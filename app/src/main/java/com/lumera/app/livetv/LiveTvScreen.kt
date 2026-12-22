@@ -146,6 +146,8 @@ fun LiveTvScreen(
     var focusList by remember { mutableStateOf(false) }
     // Neon Tokyo OS: the channel in focus, whose programme the guide shows large above the rows
     var guideFocus by remember { mutableStateOf<IptvChannel?>(null) }
+    // Neon Tokyo OS: how far past now the guide's time line starts (Right / fast forward)
+    var guideShift by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var guideEnter by remember { mutableStateOf(false) }
     val osGuide = com.lumera.app.os.NeonOs.active
     // OS: the groups fold away while the focus is in the guide's rows, so the time line gets
@@ -464,6 +466,7 @@ fun LiveTvScreen(
                 // Channels
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     // The heading and hint name the group whose channels are shown
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                     NeonText(
                         when {
                             shown == FAVOURITES -> "Favourites"
@@ -477,8 +480,26 @@ fun LiveTvScreen(
                         // OS: the group's name a size under the programme's own, which leads the page (critic round 17)
                         style = NeonType.headline(if (osGuide) 21.sp else 28.sp),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    // OS: with the groups folded away, where they are (critic round 0: the
+                    // categories, favourites and search could not be seen from the rows)
+                    if (osGuide && folded && list.isNotEmpty()) {
+                        Spacer(Modifier.width(18.dp))
+                        Box(
+                            Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) { Text("◀", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (guideShift > 0L) "Back towards now" else "Groups, favourites, search", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
+                        Spacer(Modifier.width(18.dp))
+                        Box(
+                            Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) { Text("▶", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                        Spacer(Modifier.width(8.dp))
+                        Text("Later", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
+                    }
+                    }
                     // OS: the empty Favourites and Search pages say how to fill them in the line
                     // below; the hint under the heading said it again
                     val saidBelow = osGuide && list.isEmpty() && listReady &&
@@ -486,8 +507,14 @@ fun LiveTvScreen(
                     if (osGuide && list.isNotEmpty()) {
                         val hero = guideFocus?.takeIf { c -> list.any { it.id == c.id } } ?: list.first()
                         Spacer(Modifier.height(10.dp))
-                        OsGuideHero(hero, guide[hero.epgId], now)
-                        OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp))
+                        // what is on, and beside it the channel in focus live and silent once the
+                        // focus rests on it (only while the rows have the focus and nothing plays)
+                        Row(verticalAlignment = Alignment.Top) {
+                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f))
+                            Spacer(Modifier.width(20.dp))
+                            OsGuidePreview(hero, active = folded && playing == null && guideFocus != null)
+                        }
+                        OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), shift = guideShift)
                     } else if (!saidBelow) Text(
                         when {
                             shown in index.groupSet -> "Hold OK on a channel to add it to a list · hold OK on a group to hide it"
@@ -570,8 +597,21 @@ fun LiveTvScreen(
                                         .onPreviewKeyEvent { e ->
                                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                             when (e.key) {
+                                                // Neon Tokyo OS: Right (and fast forward) moves the time line an hour
+                                                // later, up to twelve; Left (and rewind) back towards now first
+                                                // (critic round 1: no way to see what is on later, and the "›"
+                                                // cells at the rows' ends had no job)
+                                                Key.DirectionRight, Key.MediaFastForward -> {
+                                                    if (guideShift < GUIDE_SHIFT_MAX) { guideShift += GUIDE_SHIFT_STEP; android.util.Log.i("NeonGuide", "later: +${guideShift / 3_600_000L} h") }
+                                                    true
+                                                }
+                                                Key.MediaRewind -> { if (guideShift > 0L) guideShift -= GUIDE_SHIFT_STEP; true }
                                                 // The groups are folded away beside the rows: Left goes back to them
-                                                Key.DirectionLeft -> { toGroups(); true }
+                                                Key.DirectionLeft -> {
+                                                    if (guideShift > 0L) { guideShift -= GUIDE_SHIFT_STEP; android.util.Log.i("NeonGuide", "earlier: +${guideShift / 3_600_000L} h") }
+                                                    else toGroups()
+                                                    true
+                                                }
                                                 // ...and the top and the end of the guide are walls, not a way into
                                                 // them (with the menu on top, Up from the first row goes to it)
                                                 Key.DirectionUp -> {
@@ -610,6 +650,7 @@ fun LiveTvScreen(
                                     now = now,
                                     favourite = channel.id in favouriteSet,
                                     last = channel.id == lastPlayed,
+                                    shift = guideShift,
                                     onFocus = { guideFocus = channel },
                                     onClick = { playing = list to list.indexOf(channel) },
                                     onHold = { channelMenu = channel }

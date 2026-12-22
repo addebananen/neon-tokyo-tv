@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference
  *  POST /api/search      {q, where} (Neon Tokyo OS: a YouTube or Spotify link in q opens it)
  *  GET  /api/apps        the TV's apps;  GET /api/icon?pkg=&k= one app's banner
  *  POST /api/open        {pkg}
+ *  GET  /api/find?q=     Neon Tokyo OS: apps, films and series, YouTube videos for the words
  *
  * Everything under /api but hello and pair wants the key, in the X-Neon-Key header or as k=.
  */
@@ -63,6 +64,9 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("links", com.lumera.app.os.NeonOs.active)
                 // Neon Tokyo OS: "What should we watch?" starts from the phone too
                 addProperty("watch", com.lumera.app.os.NeonOs.active)
+                // Neon Tokyo OS: the page wears the box's own night (its TV sheets' look), not the app's dusk
+                addProperty("os", com.lumera.app.os.NeonOs.active)
+                addProperty("find", com.lumera.app.os.NeonOs.active)
             })
             "pair" -> {
                 if (session.method != Method.POST) return notFound()
@@ -124,6 +128,13 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             "apps" -> json(Response.Status.OK, JsonObject().apply {
                 add("apps", RemoteActions.apps(context))
             })
+            // Neon Tokyo OS: the Search tab's results as the phone types (apps, films and
+            // series, YouTube); a pick goes back through search or open
+            "find" -> {
+                if (!com.lumera.app.os.NeonOs.active) return notFound()
+                val q = session.parameters["q"]?.firstOrNull()?.take(120) ?: return bad()
+                json(Response.Status.OK, PhoneFind.find(context, q))
+            }
             "icon" -> {
                 val pkg = session.parameters["pkg"]?.firstOrNull()?.takeIf { PKG.matches(it) } ?: return bad()
                 val bytes = RemoteActions.icon(context, pkg) ?: return notFound()
@@ -146,7 +157,9 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             .putExtra(com.lumera.app.launcher.NeonHomeActivity.EXTRA_PANEL, "watch")
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { context.startActivity(open) }.isFailure) return null
-        repeat(50) {
+        // (up to 20 s: Home coming back from another app on the 4K test emulator took 18 s to
+        // open it, run 51065759676; on the box it is there within a second)
+        repeat(100) {
             Thread.sleep(200)
             com.lumera.app.os.WatchMatchServer.address?.let { return it }
         }

@@ -106,8 +106,13 @@ internal object QuietClock {
     }
 }
 
-private val OutfitRegular = FontFamily(Font(R.font.outfit_regular, FontWeight.Normal))
-private val OutfitSemi = FontFamily(Font(R.font.outfit_semibold, FontWeight.SemiBold))
+// (Bold text makes the clock's faces heavier too, round t1)
+private val OutfitRegularOwn = FontFamily(Font(R.font.outfit_regular, FontWeight.Normal))
+private val OutfitSemiOwn = FontFamily(Font(R.font.outfit_semibold, FontWeight.SemiBold))
+private val OutfitRegularBold = FontFamily(Font(R.font.outfit_semibold, FontWeight.Normal))
+private val OutfitSemiBold = FontFamily(Font(R.font.outfit_bold, FontWeight.SemiBold))
+private val OutfitRegular: FontFamily get() = if (com.lumera.app.os.OsAccess.bold) OutfitRegularBold else OutfitRegularOwn
+private val OutfitSemi: FontFamily get() = if (com.lumera.app.os.OsAccess.bold) OutfitSemiBold else OutfitSemiOwn
 private val NeonJp = FontFamily(Font(R.font.neon_jp, FontWeight.Normal))
 private val Night = Color(0x73000A1E)
 private val TubeCore = Color(0xFFF4FBFF)

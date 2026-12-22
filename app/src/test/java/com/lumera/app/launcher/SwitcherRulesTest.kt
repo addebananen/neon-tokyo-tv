@@ -142,4 +142,18 @@ class SwitcherRulesTest {
         assertEquals(listOf("yt", "spotify"), SwitcherRules.withOwn(listOf("yt", "spotify"), listOf(RecentApp("yt", 1)), "own"))
         assertEquals(listOf("own", "yt"), SwitcherRules.withOwn(listOf("yt"), listOf(RecentApp("own", 2), RecentApp("old", 1)), "own"))
     }
+
+    @Test
+    fun whatPlaysBelongsToItsOwnCard() {
+        val own = "com.neontokyo.os"
+        // the OS's own YouTube plays inside Neon Tokyo, under its own card
+        assertEquals(true, SwitcherRules.plays(SwitcherRules.NEON_YOUTUBE, own, "neon-youtube", own))
+        assertEquals(false, SwitcherRules.plays(own, own, "neon-youtube", own))
+        // a film in Neon Tokyo's own player is Neon Tokyo's
+        assertEquals(true, SwitcherRules.plays(own, own, "neon-film", own))
+        assertEquals(false, SwitcherRules.plays(SwitcherRules.NEON_YOUTUBE, own, "neon-film", own))
+        assertEquals(true, SwitcherRules.plays("com.spotify.tv.android", "com.spotify.tv.android", null, own))
+        assertEquals(false, SwitcherRules.plays("com.spotify.tv.android", own, null, own))
+        assertEquals("Paused \u00b7 Dune", SwitcherRules.nowLine(false, "Dune"))
+    }
 }

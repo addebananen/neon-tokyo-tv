@@ -1,0 +1,438 @@
+package com.lumera.app.livetv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.ui.components.NeonPalette
+
+/** The night under the OS player's words, the same blue as the film player's shade. */
+private val Night = Color(0xFF050B1E)
+
+/** The keyline of the OS's player screens (Home's 55 dp). */
+private val Edge = 55.dp
+
+private val Lift = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 12f)
+
+/**
+ * Neon Tokyo OS: what is on a channel, along the foot of the picture, in the words of the guide's
+ * own hero above its rows, so a channel reads the same in the guide and on the whole screen: the
+ * channel in small cyan capitals, the programme as the title, its times with the line of how far
+ * it has come and what is left, then what comes next. The logo sits on a plain plate of frost, and
+ * the keys are said as every hint in the OS says them, the key in its chip and then the word.
+ */
+@Composable
+internal fun OsLiveBanner(
+    channel: IptvChannel,
+    programmes: List<Programme>?,
+    now: Long,
+    favourite: Boolean,
+    problem: String?,
+    position: Int,
+    count: Int
+) {
+    val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
+    val on = nowNext?.now
+    val next = nowNext?.next
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(
+                // (deeper over the words: the cyan channel line over a bright orange band read at
+                // 2.5:1, critic round 2)
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.25f to Night.copy(alpha = 0.2f),
+                    0.55f to Night.copy(alpha = 0.6f),
+                    1f to Night.copy(alpha = 0.9f)
+                )
+            )
+            .padding(start = Edge, end = Edge, top = 140.dp, bottom = 44.dp)
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            LogoPlate(channel)
+            Spacer(Modifier.width(28.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    buildString {
+                        append("${channel.number}  ·  ${channel.name}".uppercase())
+                        if (favourite) append("  ·  ★")
+                    },
+                    style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    on?.title ?: channel.name,
+                    style = words(30.sp, Color.White, FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(8.dp))
+                when {
+                    problem != null -> Text(problem, style = words(15.sp, Color(0xFFFFB4C8)), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    on != null -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${hhmm(on.start)} – ${hhmm(on.stop)}", style = words(15.sp, Color.White.copy(alpha = 0.8f)))
+                            Spacer(Modifier.width(14.dp))
+                            Progress(on.progress(now), Modifier.width(180.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Text(leftOf(on.stop - now), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
+                        }
+                        // What follows on a line of its own, whole (beside the times it was cut to
+                        // "Next 09:44 H…", critic round 1)
+                        if (next != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Next ${hhmm(next.start)}  ·  ${next.title}",
+                                style = words(15.sp, Color.White.copy(alpha = 0.66f)),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(0.78f)
+                            )
+                        }
+                        on.description.takeIf { it.isNotBlank() }?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                it,
+                                style = words(14.sp, Color.White.copy(alpha = 0.62f)),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(0.78f)
+                            )
+                        }
+                    }
+                    next != null -> Text(
+                        "Next ${hhmm(next.start)}  ·  ${next.title}",
+                        style = words(15.sp, Color.White.copy(alpha = 0.7f)),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    else -> Text(
+                        channel.group.ifBlank { "No guide for this channel" },
+                        style = words(15.sp, Color.White.copy(alpha = 0.6f)),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.width(32.dp))
+            // The time now and where in the list, then the keys, their chips on one left line
+            // (critic round 1: no clock, and the right-aligned hints made a ragged column)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold))
+                    Spacer(Modifier.width(12.dp))
+                    Text("$position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), modifier = Modifier.padding(bottom = 2.dp))
+                }
+                KeyHint("▲ ▼", "Change channel")
+                if (count > 1) KeyHint("◀", "All channels")
+                KeyHint("Hold OK", if (favourite) "Unfavourite" else "Favourite")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogoPlate(channel: IptvChannel) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier
+            .size(width = 136.dp, height = 76.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.1f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (channel.logo.isNotBlank()) {
+            AsyncImage(channel.logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(12.dp))
+        } else {
+            Text(
+                channel.name.filter { it.isLetterOrDigit() }.take(3).uppercase().ifBlank { "${channel.number}" },
+                style = words(22.sp, Color.White.copy(alpha = 0.86f), FontWeight.Bold).copy(letterSpacing = 1.sp)
+            )
+        }
+    }
+}
+
+/** A key in its chip, then the word, as the OS writes every hint. */
+@Composable
+private fun KeyHint(key: String, word: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) { Text(key, style = words(11.sp, Color.White.copy(alpha = 0.9f), FontWeight.Medium)) }
+        Spacer(Modifier.width(8.dp))
+        Text(word, style = words(13.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1)
+    }
+}
+
+/**
+ * Neon Tokyo OS: a channel number being typed on the remote, large in the corner with a cursor
+ * for the next digit, and the channel it will tune when the typing stops.
+ */
+@Composable
+internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(Night.copy(alpha = 0.82f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(horizontal = 22.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.End
+    ) {
+        Text(
+            typed + if (typed.length < 4) "_" else "",
+            style = words(40.sp, Color.White, FontWeight.SemiBold),
+            maxLines = 1
+        )
+        Text(
+            name ?: "No channel with that number yet",
+            style = words(14.sp, Color.White.copy(alpha = if (name != null) 0.78f else 0.5f)),
+            maxLines = 1
+        )
+    }
+}
+
+/** A short notice along the top of the picture, on the glass the OS's other notices use. */
+@Composable
+internal fun OsLiveToast(text: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(999.dp)
+    Text(
+        text,
+        style = words(15.sp, Color.White, FontWeight.Medium),
+        modifier = modifier
+            .clip(shape)
+            .background(Night.copy(alpha = 0.78f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(horizontal = 22.dp, vertical = 10.dp)
+    )
+}
+
+/**
+ * Neon Tokyo OS: a live channel held by Play/Pause, or playing on behind live: a pause mark (or
+ * how far behind) and the key that goes back to now.
+ */
+@Composable
+internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(999.dp)
+    val s = (behindMs / 1000L).coerceAtLeast(0L)
+    val time = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    Row(
+        modifier
+            .clip(shape)
+            .background(Night.copy(alpha = 0.78f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (paused) {
+            // two bars, the pause mark
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(Modifier.size(width = 4.dp, height = 14.dp).background(Color.White, RoundedCornerShape(1.dp)))
+                Box(Modifier.size(width = 4.dp, height = 14.dp).background(Color.White, RoundedCornerShape(1.dp)))
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            if (paused) "Paused  ·  $time" else "$time behind live",
+            style = words(15.sp, Color.White, FontWeight.Medium)
+        )
+        Spacer(Modifier.width(14.dp))
+        KeyHint("▶", "Live")
+    }
+}
+
+/** "1 h 4 min left", "42 min left", as the Top Shelf and the guide write it. */
+internal fun leftOf(ms: Long): String {
+    val left = (ms / 60_000L).coerceAtLeast(1)
+    return if (left >= 60) "${left / 60} h ${left % 60} min left".replace(" 0 min", "") else "$left min left"
+}
+
+/** The words of the screen in the face the theme gives every text, with a soft shade under them. */
+@Composable
+private fun words(size: androidx.compose.ui.unit.TextUnit, color: Color, weight: FontWeight = FontWeight.Normal) =
+    LocalTextStyle.current.merge(TextStyle(fontSize = size, color = color, fontWeight = weight, shadow = Lift))
+
+/**
+ * Neon Tokyo OS: the channels without leaving the picture. Left while a channel plays lays the
+ * list along the left edge on a fall of night: each channel's number, logo, name and what is on
+ * it with how far it has come. Up and down move the white plate (the OS's focus), OK tunes in,
+ * Back or Right puts the list away. The channel playing carries a small cyan mark.
+ */
+@Composable
+internal fun OsChannelList(
+    channels: List<IptvChannel>,
+    at: Int,
+    playing: Int,
+    guide: Map<String, List<Programme>>,
+    now: Long,
+    isFavourite: (IptvChannel) -> Boolean,
+    modifier: Modifier = Modifier
+) {
+    val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (at - 3).coerceAtLeast(0))
+    androidx.compose.runtime.LaunchedEffect(at) {
+        // The plate keeps a few rows above it, so the list reads around it, not from its top edge
+        val first = list.firstVisibleItemIndex
+        val seen = list.layoutInfo.visibleItemsInfo.size.coerceAtLeast(6)
+        if (at < first + 2 || at > first + seen - 3) list.animateScrollToItem((at - 3).coerceAtLeast(0))
+    }
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(
+                // Night under the whole list, rows' ends and bars included, softening only past
+                // them (critic round 2: the bars at the rows' ends sat on the bare picture)
+                Brush.horizontalGradient(
+                    0f to Night.copy(alpha = 0.92f),
+                    0.5f to Night.copy(alpha = 0.86f),
+                    0.6f to Night.copy(alpha = 0.6f),
+                    0.74f to Color.Transparent
+                )
+            )
+    ) {
+        // (the list ends above the key hints, its last row fading out: in the first CI shots the
+        // rows ran on under "OK Watch")
+        Column(Modifier.width(560.dp).fillMaxSize().padding(start = Edge, top = 48.dp, end = 24.dp, bottom = 88.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("CHANNELS", style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp))
+                Spacer(Modifier.weight(1f))
+                Text("${at + 1} of ${channels.size}", style = words(13.sp, Color.White.copy(alpha = 0.5f)))
+            }
+            Spacer(Modifier.height(14.dp))
+            androidx.compose.foundation.lazy.LazyColumn(
+                state = list,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
+                userScrollEnabled = false,
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            Brush.verticalGradient(0.84f to Color.Black, 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+            ) {
+                items(channels.size, key = { channels[it].id + "#" + it }) { i ->
+                    ChannelLine(channels[i], guide[channels[i].epgId], now, chosen = i == at, playing = i == playing, favourite = isFavourite(channels[i]))
+                }
+            }
+        }
+        Row(
+            Modifier.align(Alignment.BottomStart).padding(start = Edge, bottom = 40.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            KeyHint("OK", "Watch")
+            KeyHint("Back", "Close")
+        }
+    }
+}
+
+@Composable
+private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now: Long, chosen: Boolean, playing: Boolean, favourite: Boolean) {
+    val on = remember(programmes, now) { programmes?.nowNext(now)?.now }
+    val shape = RoundedCornerShape(14.dp)
+    val ink = if (chosen) Color(0xFF0A1726) else Color.White
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(68.dp)
+            .clip(shape)
+            .background(if (chosen) Color(0xF2F4F9FF) else Color.Transparent)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "${channel.number}",
+            style = words(15.sp, ink.copy(alpha = if (chosen) 0.6f else 0.5f), FontWeight.Medium).copy(shadow = null),
+            modifier = Modifier.width(34.dp)
+        )
+        Box(
+            Modifier
+                .size(width = 64.dp, height = 36.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (chosen) Color(0x140A1726) else Color.White.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (channel.logo.isNotBlank()) {
+                AsyncImage(channel.logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(5.dp))
+            } else {
+                Text(
+                    channel.name.filter { it.isLetterOrDigit() }.take(3).uppercase(),
+                    style = words(12.sp, ink.copy(alpha = 0.8f), FontWeight.Bold).copy(shadow = null)
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    channel.name + if (favourite) "  ★" else "",
+                    style = words(17.sp, ink, FontWeight.SemiBold).copy(shadow = null),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (playing) {
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(if (chosen) Color(0xFF0B8FB8) else NeonPalette.Cyan))
+                }
+            }
+            if (on != null) {
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        on.title,
+                        style = words(13.sp, ink.copy(alpha = if (chosen) 0.7f else 0.6f)).copy(shadow = null),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    // How far the programme has come, in the ink of the line
+                    Box(Modifier.width(48.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(ink.copy(alpha = 0.16f))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(on.progress(now)).background(if (chosen) Color(0xFF0B8FB8) else NeonPalette.Cyan))
+                    }
+                }
+            }
+        }
+    }
+}

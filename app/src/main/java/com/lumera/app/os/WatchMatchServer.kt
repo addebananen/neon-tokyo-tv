@@ -42,6 +42,9 @@ class WatchMatchServer(
     val room = WatchMatch()
     @Volatile var kind = "movie"
         private set
+    /** The pile's mood, a Cinemeta genre ([WatchMatch.MOODS]); null is any. */
+    @Volatile var mood: String? = null
+        private set
     @Volatile var loading = true
         private set
     /** Why there is no pile, when there is none. */
@@ -71,13 +74,14 @@ class WatchMatchServer(
         posters.shutdownNow()
     }
 
-    /** A new pile: "movie", "series" or "both". The phones stay in the room. */
-    fun choose(what: String) {
+    /** A new pile: "movie", "series" or "both", of a mood or any. The phones stay in the room. */
+    fun choose(what: String, genre: String? = mood) {
         kind = what
+        mood = genre
         loading = true
         problem = null
         tell()
-        work.execute { load(what) }
+        work.execute { load(what, genre) }
     }
 
     override fun serve(session: IHTTPSession): Response {
@@ -124,6 +128,12 @@ class WatchMatchServer(
                 tell()
                 json(state(session.parameters["p"]?.firstOrNull().orEmpty(), now))
             }
+            path == "/solo" && session.method == Method.POST -> {
+                room.goSolo(now)
+                android.util.Log.i(TAG, "just me" + (room.match?.let { ": ${it.name}" } ?: ""))
+                tell()
+                json(state(session.parameters["p"]?.firstOrNull().orEmpty(), now))
+            }
             path == "/open" && session.method == Method.POST -> {
                 val match = room.match
                 if (match != null) main.post { listener.onOpen(match) }
@@ -148,9 +158,11 @@ class WatchMatchServer(
     private fun state(id: String, now: Long): JSONObject = JSONObject()
         .put("v", room.version)
         .put("kind", kind)
+        .put("mood", mood ?: JSONObject.NULL)
         .put("loading", loading)
         .put("problem", problem ?: JSONObject.NULL)
         .put("inRoom", room.inRoom(now))
+        .put("solo", room.solo)
         .put("players", JSONArray().apply {
             room.players(now).forEach { p ->
                 put(JSONObject().put("name", p.name).put("seat", p.seat).put("swiped", p.swiped).put("away", p.away).put("you", p.id == id))
@@ -168,22 +180,24 @@ class WatchMatchServer(
 
     // ---- The pile, from Cinemeta ----
 
-    private fun load(what: String) {
+    private fun load(what: String, genre: String?) {
         val titles = runCatching {
             val pile = when (what) {
-                "series" -> WatchMatch.mix(fetch("series", 2), seed)
-                "both" -> WatchMatch.weave(WatchMatch.mix(fetch("movie", 1), seed), WatchMatch.mix(fetch("series", 1), seed + 1))
-                else -> WatchMatch.mix(fetch("movie", 2), seed)
+                "series" -> WatchMatch.mix(fetch("series", 2, genre), seed)
+                "both" -> WatchMatch.weave(WatchMatch.mix(fetch("movie", 1, genre), seed), WatchMatch.mix(fetch("series", 1, genre), seed + 1))
+                else -> WatchMatch.mix(fetch("movie", 2, genre), seed)
             }
-            val (wanted, seen) = profileSay(what)
+            val (listed, seen) = profileSay(what)
+            // (the profile's list joins a mood's pile only with what is of that mood)
+            val wanted = listed.filter { WatchMatch.fits(it, genre) }
             if (wanted.isNotEmpty() || seen.isNotEmpty()) android.util.Log.i(TAG, "from the profile: ${wanted.size} on its list, ${seen.size} watched")
             WatchMatch.personal(pile, wanted, seen)
         }.onFailure { android.util.Log.w(TAG, "no pile: ${it.message}") }.getOrNull().orEmpty()
-        if (kind != what) return
+        if (kind != what || mood != genre) return
         room.setDeck(titles)
         loading = false
         problem = if (titles.isEmpty()) "The box couldn't get the films. Is it online?" else null
-        android.util.Log.i(TAG, "pile: ${titles.size} ($what)")
+        android.util.Log.i(TAG, "pile: ${titles.size} ($what${genre?.let { ", $it" } ?: ""})")
         titles.take(8).forEach { t -> posters.execute { runCatching { posterFile(t.id) } } }
         tell()
     }
@@ -192,13 +206,14 @@ class WatchMatchServer(
         if (moreAsked || loading) return
         moreAsked = true
         val what = kind
+        val genre = mood
         work.execute {
             try {
                 val fresh = when (what) {
-                    "both" -> WatchMatch.weave(fetch("movie", 1), fetch("series", 1))
-                    else -> fetch(what, 1)
+                    "both" -> WatchMatch.weave(fetch("movie", 1, genre), fetch("series", 1, genre))
+                    else -> fetch(what, 1, genre)
                 }
-                if (kind == what) {
+                if (kind == what && mood == genre) {
                     val added = room.addToDeck(WatchMatch.mix(fresh, seed + room.version))
                     android.util.Log.i(TAG, "more: $added")
                     tell()
@@ -254,14 +269,18 @@ class WatchMatchServer(
         )
     }
 
-    /** The next [count] pages of Cinemeta's most watched of [type]. */
-    private fun fetch(type: String, count: Int): List<WatchMatch.Title> {
+    /** The next [count] pages of Cinemeta's most watched of [type], of [genre] when one is asked. */
+    private fun fetch(type: String, count: Int, genre: String? = null): List<WatchMatch.Title> {
         val out = ArrayList<WatchMatch.Title>()
+        val key = "$type|${genre.orEmpty()}"
+        val top = com.lumera.app.data.repository.CatalogUrls.catalog(
+            CINEMETA, type, "top", genre?.let { com.lumera.app.data.repository.CatalogUrls.genreExtra(it) }
+        )
         repeat(count) {
-            val skip = pages[type] ?: 0
-            val url = if (skip == 0) "$CINEMETA/catalog/$type/top.json" else "$CINEMETA/catalog/$type/top/skip=$skip.json"
+            val skip = pages[key] ?: 0
+            val url = com.lumera.app.data.repository.CatalogUrls.withSkip(top, skip)
             val metas = JSONObject(get(url)).optJSONArray("metas") ?: JSONArray()
-            pages[type] = skip + metas.length()
+            pages[key] = skip + metas.length()
             for (i in 0 until metas.length()) {
                 titleOf(metas.optJSONObject(i) ?: continue, type)?.let { out += it }
             }

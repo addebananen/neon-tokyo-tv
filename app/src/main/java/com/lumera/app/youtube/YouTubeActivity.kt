@@ -75,6 +75,8 @@ class YouTubeActivity : ComponentActivity() {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         com.lumera.app.os.NeonOs.fullScreen(this)
+        // (a video cast from a phone's YouTube app wakes the box and, over HDMI-CEC, the TV)
+        if (intent?.getBooleanExtra("fromPhone", false) == true) com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
         if (intent?.getBooleanExtra(EXTRA_WATCH_MAIN, false) == true) MainWatch.start()
         if (intent?.getBooleanExtra("demo_quality", false) == true) YtPlayback.demoQualities = true
         YtPlayback.screens++
@@ -619,6 +621,7 @@ class YouTubeActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra("fromPhone", false)) com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
         applyIntent(intent)
     }
 

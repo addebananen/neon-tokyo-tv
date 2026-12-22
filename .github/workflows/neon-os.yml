@@ -5,6 +5,19 @@ name: Neon Tokyo OS
 # workflow, which it never slows down or changes.
 on:
   workflow_dispatch:
+    inputs:
+      four_k:
+        description: "4K parts to run, comma-separated (a,b,c or a thread's own letter), or none"
+        default: a,b,c
+      motion:
+        description: "Motion parts to run, comma-separated, or none"
+        default: a,b,c
+      module:
+        description: "Build the Magisk module"
+        type: boolean
+        default: true
+  # (on a push, the head commit's message may pick the parts: "[os-ci 4k:a,t motion:none module:yes]";
+  # no tag runs every part, as before; see the plan job)
   push:
     # every thread's branch (2026-12-22: six threads work on the OS side by side; each run is its
     # own, and publishes its screens to a branch of its own, see the screens job)
@@ -13,6 +26,9 @@ on:
       - .github/workflows/neon-os.yml
       - .github/scripts/os-4k.sh
       - .github/scripts/os-motion.sh
+      # (each thread's own part of the passes, in a file of its own)
+      - .github/scripts/os-4k-*.sh
+      - .github/scripts/os-motion-*.sh
       - app/**
       - third_party/airplay/**
       - tools/sk3/magisk/**
@@ -29,6 +45,56 @@ env:
   VERSION_NAME: 0.2.0-nt.${{ github.run_number }}
 
 jobs:
+  # Which parts of the 4K and motion passes this run takes, and whether it builds the module: from
+  # the dispatch's inputs, or on a push from a tag in the head commit's message, e.g.
+  # "[os-ci 4k:a,t motion:none module:yes]" (2026-12-22: seven branches push side by side, and a
+  # thread working on one part needn't take the runners for all of them). No tag: every part, and
+  # the module on the OS branch alone
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      four_k: ${{ steps.p.outputs.four_k }}
+      motion: ${{ steps.p.outputs.motion }}
+      module: ${{ steps.p.outputs.module }}
+    steps:
+      - id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          IN_4K: ${{ inputs.four_k }}
+          IN_MOTION: ${{ inputs.motion }}
+          IN_MODULE: ${{ inputs.module }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          # "a,b, t" -> ["a","b","t"]; none / empty -> []
+          tojson() {
+            local out="" p
+            for p in $(echo "$1" | tr ',' ' '); do
+              case "$p" in none|"") ;; [a-z]) out="$out${out:+,}\"$p\"" ;; *) echo "not a part: $p" >&2 ;; esac
+            done
+            echo "[$out]"
+          }
+          k=a,b,c; m=a,b,c; mod=false
+          [ "$BRANCH" = claude/project-thread-a33w5v ] && mod=true
+          if [ "$EVENT" = workflow_dispatch ]; then
+            k="${IN_4K:-a,b,c}"; m="${IN_MOTION:-a,b,c}"; mod="${IN_MODULE:-true}"
+          else
+            tag=$(printf '%s' "$MSG" | grep -o '\[os-ci [^]]*\]' | head -n 1 | tr -d '[]' || true)
+            for w in $tag; do
+              case "$w" in
+                4k:*) k="${w#4k:}" ;;
+                motion:*) m="${w#motion:}" ;;
+                module:yes) mod=true ;;
+                module:no) mod=false ;;
+              esac
+            done
+          fi
+          echo "four_k=$(tojson "$k")" >> "$GITHUB_OUTPUT"
+          echo "motion=$(tojson "$m")" >> "$GITHUB_OUTPUT"
+          echo "module=$mod" >> "$GITHUB_OUTPUT"
+          echo "4K parts: $(tojson "$k") · motion parts: $(tojson "$m") · module: $mod" | tee -a "$GITHUB_STEP_SUMMARY"
+
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -58,11 +124,15 @@ jobs:
           test -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties"
       - name: Build Siri Remote engine
         run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           cargo install cargo-ndk --locked --version 3.5.4
           cd native/siri-remote
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
             -o ../../app/src/main/jniLibs build --release
+          # the emulator's own build, kept out of the box's APK: the 4K pass's bridge loads it (run
+          # 51065759676: the phone's arrows found no engine for the bridge to start with)
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t x86_64 --platform 26 \
+            -o ../../siri-x86_64 build --release
       - name: Write local.properties
         run: |
           echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
@@ -124,6 +194,8 @@ jobs:
           cp "$cxx" airplay-x86_64/
           oboe=$(find ~/.gradle/caches -path '*x86_64*' -name liboboe.so | head -1)
           cp "$oboe" airplay-x86_64/
+          # and the Siri Remote bridge's engine, for the phone remote's arrows through the bridge
+          cp siri-x86_64/x86_64/libneon_siri.so airplay-x86_64/
           ls -la airplay-x86_64
       - uses: actions/upload-artifact@v4
         with:
@@ -187,7 +259,8 @@ jobs:
           [ -z "$UNIT_FAILED" ]
 
   module:
-    needs: apk
+    needs: [plan, apk]
+    if: needs.plan.outputs.module == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -222,7 +295,8 @@ jobs:
   # In two parts side by side (Home, Today, the sea and the themes; then the quiet Home, waking,
   # the Control Center and YouTube), each on an emulator of its own
   four-k:
-    needs: apk
+    needs: [plan, apk]
+    if: needs.plan.outputs.four_k != '[]'
     runs-on: ubuntu-latest
     # (part b, with Games' new sheets, ran past 40 minutes on 2026-12-19 and lost its last logs)
     timeout-minutes: 52
@@ -230,8 +304,8 @@ jobs:
       fail-fast: false
       matrix:
         # Home, the film app and the theme picker; Quiet, wake, Games and the controller sheets;
-        # the Control Center, banners, the game bar, captures and YouTube
-        part: [a, b, c]
+        # the Control Center, banners, the game bar, captures and YouTube (or the plan's pick)
+        part: ${{ fromJSON(needs.plan.outputs.four_k) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -296,13 +370,14 @@ jobs:
   # The motion pass in three parts side by side: Home's shelves, the switcher and the zoom; the
   # film app, search, the guide and the player; YouTube and YouTube Music
   motion:
-    needs: apk
+    needs: [plan, apk]
+    if: needs.plan.outputs.motion != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        part: [a, b, c]
+        part: ${{ fromJSON(needs.plan.outputs.motion) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -40,7 +40,8 @@ class SentLinkTest {
         assertNull(SentLink.of("city pop"))
         assertNull(SentLink.of("open YouTube"))
         assertNull(SentLink.of("https://www.youtube.com/@channel"))
-        assertNull(SentLink.of("https://example.com/watch?v=dQw4w9WgXcQ"))
+        // (another site's ?v= is no YouTube video: a page of its own)
+        assertEquals(SentLink.Web("https://example.com/watch?v=dQw4w9WgXcQ", "example.com"), SentLink.of("https://example.com/watch?v=dQw4w9WgXcQ"))
         assertNull(SentLink.of("https://www.imdb.com/name/nm0000151/"))
         assertNull(SentLink.of("https://www.imdb.com/title/abc/"))
     }
@@ -54,5 +55,21 @@ class SentLinkTest {
         assertEquals(SentLink.Film("tt0903747", "series"), SentLink.of("https://web.stremio.com/#/detail/series/tt0903747"))
         assertEquals(SentLink.Film("tt0111161", "movie"), SentLink.of("stremio:///detail/movie/tt0111161"))
         assertEquals(SentLink.Film("tt0903747", "series"), SentLink.of("stremio:///detail/series/tt0903747/tt0903747%3A1%3A1"))
+    }
+
+    @Test
+    fun `a video file or stream plays in the box's own player`() {
+        assertEquals(SentLink.Media("https://cdn.example.org/films/night.mp4"), SentLink.of("https://cdn.example.org/films/night.mp4"))
+        assertEquals(SentLink.Media("https://live.example.org/hls/master.m3u8?token=1"), SentLink.of("Watch: https://live.example.org/hls/master.m3u8?token=1"))
+        assertEquals(SentLink.Media("http://192.168.1.20:8080/Clip.MKV"), SentLink.of("http://192.168.1.20:8080/Clip.MKV"))
+    }
+
+    @Test
+    fun `any other page is a page, with its host`() {
+        assertEquals(SentLink.Web("https://www.netflix.com/title/80057281", "netflix.com"), SentLink.of("https://www.netflix.com/title/80057281"))
+        assertEquals(SentLink.Web("https://www.svtplay.se/video/abc/rapport", "svtplay.se"), SentLink.of("Kolla https://www.svtplay.se/video/abc/rapport."))
+        // (a known site's link that the box can't place stays words to search for)
+        assertNull(SentLink.of("https://open.spotify.com/user/someone"))
+        assertNull(SentLink.of("https://localhost/x"))
     }
 }

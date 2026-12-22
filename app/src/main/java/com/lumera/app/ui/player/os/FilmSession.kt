@@ -1,0 +1,72 @@
+package com.lumera.app.ui.player.os
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaSession
+
+/**
+ * Neon Tokyo OS: the film player as a media session ("neon-film"), so the box knows a film is
+ * playing: the Control Center's Now Playing shows its picture, name and time and drives it
+ * (play/pause, seek, 10 s back and on), and the remote's media keys reach it from anywhere.
+ * Opened with the player, closed with it. OS app only.
+ */
+object FilmSession {
+    private var session: MediaSession? = null
+
+    /** What the player shows next: its name, the show it is part of, a picture of it. */
+    private data class Described(val title: String, val show: String?, val art: String?)
+    @Volatile private var described: Described? = null
+
+    /** Called by the player screen before it loads a title. */
+    fun describe(title: String, show: String?, art: String?) {
+        described = Described(
+            title = title.trim(),
+            show = show?.trim()?.takeIf { it.isNotEmpty() && !it.equals(title.trim(), true) },
+            art = art?.takeIf { it.startsWith("http") }
+        )
+    }
+
+    /** The media item's metadata for [fallbackTitle] (the title the backend was handed). */
+    fun metadata(fallbackTitle: String): MediaMetadata {
+        val d = described
+        val title = d?.title?.takeIf { it.isNotEmpty() } ?: fallbackTitle
+        return MediaMetadata.Builder()
+            .setTitle(title)
+            .setDisplayTitle(title)
+            .apply {
+                d?.show?.let { setArtist(it); setSubtitle(it); setAlbumTitle(it) }
+                d?.art?.let { setArtworkUri(Uri.parse(it)) }
+            }
+            .setMediaType(if (d?.show != null) MediaMetadata.MEDIA_TYPE_TV_SHOW else MediaMetadata.MEDIA_TYPE_MOVIE)
+            .build()
+    }
+
+    fun open(context: Context, player: Player) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        close()
+        session = runCatching {
+            val back = Intent(context, com.lumera.app.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            val activity = PendingIntent.getActivity(
+                context, 7311, back, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            MediaSession.Builder(context, player)
+                .setId(ID)
+                .setSessionActivity(activity)
+                .build()
+        }.onFailure { android.util.Log.w("FilmSession", "no session: ${it.message}") }.getOrNull()
+        if (session != null) android.util.Log.i("FilmSession", "open")
+    }
+
+    fun close() {
+        session?.let { runCatching { it.release() } }
+        if (session != null) android.util.Log.i("FilmSession", "closed")
+        session = null
+    }
+
+    const val ID = "neon-film"
+}

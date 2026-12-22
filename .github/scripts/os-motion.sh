@@ -302,6 +302,13 @@ shot film-after
 adb logcat -d -s TitleLogo:I | tail -n 40 > "$OUT/title-logo.txt" 2>&1 || true
 adb shell input keyevent DPAD_RIGHT; sleep 0.18
 adb exec-out screencap -p > "$OUT/film-tilt.png"
+# OK held on a poster: its menu (Play, its page, My list, Mark as watched), then Back
+sleep 1.5
+hold_keys 23 1.4; sleep 1.5
+shot film-title-menu
+adb logcat -d -s TitleMenu:I | tail -n 4 > "$OUT/title-menu-log.txt"
+grep -q "open" "$OUT/title-menu-log.txt" || echo "::warning::OK held on a film home title opened no menu"
+key BACK; sleep 1.5
 # The film app's looks (box-wide, from the theme picker's Films tab): the same page in each, a poster
 # in focus glowing in the look's colour; then back to Deep Blue
 sleep 2
@@ -312,6 +319,49 @@ for look in glass_midnight glass_ice glass_aurora glass_ember glass_sakura glass
 done
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_blue > /dev/null 2>&1
 sleep 3
+
+# --- Film and series pages ---------------------------------------------------------------------
+# A film's page, the rows under it, a series' page with its seasons and episodes, and the sources
+# a held OK on Play opens. Opened the way Neon Home's Continue watching opens them (the profile
+# made above is the first, id 1)
+open_title() {
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ei nt_open_profile 1 \
+    --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1
+}
+open_title movie tt15239678 "Dune: Part Two"
+wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
+sleep 6
+shot page-film
+key DPAD_DOWN; sleep 2.5
+shot page-film-cast
+key DPAD_DOWN DPAD_DOWN; sleep 2.5
+shot page-film-more
+# On to the foot of the page: the trailers and extras, the rows, the Information
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2.5
+shot page-film-info
+# The page again from its top (Back, then opened anew) for the sources
+key BACK; sleep 2
+open_title movie tt15239678 "Dune: Part Two"
+wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never came back"
+sleep 4
+# Held OK on Play: every source to choose from
+hold_keys 23 1.4; sleep 6
+shot page-film-sources
+key BACK; sleep 1.5
+key BACK; sleep 2
+open_title series tt2788316 "Shogun"
+wait_for "Play\\|Resume" 30 || echo "::warning::the series' page never showed its Play button"
+sleep 6
+shot page-series
+key DPAD_DOWN; sleep 2.5
+shot page-series-episodes
+key DPAD_RIGHT DPAD_RIGHT; sleep 2
+shot page-series-episode-focus
+# Below the episodes: the cast and the rest of the page (the OS has no Episodes side panel
+# where the page shows them itself)
+key DPAD_DOWN; sleep 2.5
+shot page-series-below
+key BACK; sleep 2
 
 # Search as the OS lays it out: a compact grid of keys, the best match wide, one grid of results,
 # then the letters taken away again for what to watch
@@ -386,6 +436,12 @@ with open(out + "/guide.xml", "w") as f:
             at += length; i += 1
     f.write("</tv>\n")
 PY
+# A channel that really plays: a minute and a half of the test film as a transport stream
+if command -v ffmpeg > /dev/null && [ -f "film/Tokyo Nights.mp4" ]; then
+  for c in hockey sport; do
+    ffmpeg -hide_banner -loglevel error -y -i "film/Tokyo Nights.mp4" -t 90 -c copy -bsf:v h264_mp4toannexb -f mpegts "/tmp/iptv/$c.ts" || true
+  done
+fi
 (cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
 adb reverse tcp:8091 tcp:8091 > /dev/null
 sleep 1
@@ -394,8 +450,50 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://lo
 sleep 14
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
-key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
-shot live-guide-hockey
+# (plain screencaps from here: the banner stands 5 s after a key, and a uiautomator dump of a
+# playing picture, the guide's live window too, can take 20 s)
+lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+# Down to the hockey channel; resting there, its picture starts live and silent in the window
+# beside the guide's hero
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5
+lshot live-guide-hockey
+adb logcat -d -s NeonLive:* | grep "preview" | tail -n 3 > "$OUT/live-preview-log.txt"
+# Right moves the guide's time line on: two hours later, then Left twice back to now
+key DPAD_RIGHT DPAD_RIGHT; sleep 2
+lshot live-guide-later
+adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-log.txt"
+key DPAD_LEFT DPAD_LEFT; sleep 1.5
+[ -s /tmp/iptv/hockey.ts ] && { grep -q "preview: playing" "$OUT/live-preview-log.txt" || echo "::warning::The guide's live window never showed a picture"; }
+# OK plays the channel in focus: its banner over the picture (a minute of the test film as the
+# channel's stream, when the runner made one)
+if [ -s /tmp/iptv/hockey.ts ]; then
+  key DPAD_CENTER; sleep 6
+  # Right brings the banner back over the running picture
+  key DPAD_RIGHT; sleep 1.2
+  lshot live-channel
+  # Up zaps to the channel before it (Nordic Sport, the other one that plays); Play/Pause holds it
+  # where it is (the pause mark and how long), Right goes back to live
+  key DPAD_UP; sleep 3.5
+  key MEDIA_PLAY_PAUSE; sleep 3
+  lshot live-channel-paused
+  key DPAD_RIGHT; sleep 3
+  # Left lays the channel list over the picture; Down moves its plate, OK tunes in
+  key DPAD_LEFT; sleep 1.2
+  lshot live-channel-list
+  key DPAD_DOWN; sleep 0.8
+  key DPAD_CENTER; sleep 3.5
+  lshot live-channel-from-list
+  # The remote's digits: "4" stands in the corner with the channel it will tune, which it does
+  # when the typing stops; 0 alone goes back to the channel before
+  adb shell input keyevent KEYCODE_4
+  lshot live-channel-digits
+  sleep 3
+  key KEYCODE_0; sleep 2
+  adb logcat -d -s NeonLive:* | tail -n 10 > "$OUT/live-list-log.txt"
+  grep -q "digits: 4 -> " "$OUT/live-list-log.txt" || echo "::warning::Live TV never tuned a typed channel number"
+  grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
+  key BACK; sleep 2
+fi
 key BACK; sleep 1; key BACK; sleep 1
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
@@ -487,6 +585,16 @@ PY
   adb shell input keyevent DPAD_RIGHT; sleep 0.8
   adb shell input keyevent DPAD_RIGHT; sleep 1
   pshot player-seekbar
+  # Paused and left alone for ten seconds: the pause screen over the dimmed frame; then the
+  # Picture and sound panel (Up out of it, Up to the buttons, along to the last but one)
+  adb shell input keyevent DPAD_CENTER; sleep 12
+  pshot player-pause-info
+  adb shell input keyevent DPAD_UP; sleep 2
+  adb shell input keyevent DPAD_UP; sleep 1.2
+  for k in 1 2 3; do adb shell input keyevent DPAD_RIGHT; sleep 0.8; done
+  adb shell input keyevent DPAD_CENTER; sleep 2.5
+  pshot player-tools
+  adb shell input keyevent BACK; sleep 1.5
   adb logcat -d | grep -iE "PlaybackException|ExoPlayerImpl|MediaCodecRenderer|ExoPlayerBackend|Codec.*error|NeonSignal|SeekThumbnailer" | tail -n 60 > "$OUT/player-errors.txt"
   sleep 3
   record_end player-controls
@@ -503,6 +611,27 @@ PY
   sleep 3
   pshot player-up-next
   adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent BACK; sleep 2
+  # Picked up again (the hook starts the file at 2:00, as a title with progress): Start over waits
+  # bottom right for a few seconds; then "Still watching?" as at the end of a third episode in a row
+  moment() { local i; for i in $(seq 1 "$2"); do adb logcat -d -s NeonMoments:I | grep -q "$1" && return 0; sleep 1; done; return 1; }
+  adb logcat -c
+  # (played as an episode, S2 E4, so the player's episode line shows: the series' name small over
+  # the episode's own, large)
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --es nt_episode "'S2:E4 - The Neon Bridge'" --el nt_resume_at 120000 > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  moment "start over offered" 20 || echo "::warning::the player never offered Start over"
+  sleep 1.5
+  pshot player-start-over
+  adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent BACK; sleep 2
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --ez nt_still true > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  moment "still watching asked" 20 || echo "::warning::the player never asked Still watching?"
+  sleep 2
+  pshot player-still-watching
+  adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null

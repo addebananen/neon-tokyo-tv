@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <memory>
 #include <android/log.h>
+#include <sys/system_properties.h>
 
 extern "C" {
 #include "raop.h"
@@ -33,6 +34,17 @@ typedef struct {
     char hw_addr[6];
     std::shared_ptr<LogSink> log;
 } server_ctx_t;
+
+/* Neon Tokyo OS: the receiver's own log stays at errors, unless "debug.neon.airplay" asks for
+   more (1 = info, 2 = debug), as the CI does to see a request through; debug.* properties can be
+   set from adb's shell and are gone at the next start */
+static int _log_level(void) {
+    char v[PROP_VALUE_MAX] = {0};
+    if (__system_property_get("debug.neon.airplay", v) <= 0) return LOGGER_ERR;
+    if (v[0] == '2') return LOGGER_DEBUG;
+    if (v[0] == '1') return LOGGER_INFO;
+    return LOGGER_ERR;
+}
 
 static void _log_callback(void *cls, int level, const char *msg) {
     int prio = ANDROID_LOG_DEBUG;
@@ -68,7 +80,7 @@ Java_io_github_jqssun_airplay_bridge_NativeBridge_nativeInit(
     }
     ctx->cb_ctx.raop = ctx->raop;
 
-    raop_set_log_level(ctx->raop, LOGGER_ERR);
+    raop_set_log_level(ctx->raop, _log_level());
     raop_set_log_callback(ctx->raop, _log_callback, NULL);
 
     const char *keyfile_c = env->GetStringUTFChars(keyFile, NULL);
@@ -125,6 +137,7 @@ Java_io_github_jqssun_airplay_bridge_NativeBridge_nativeStart(
     if (!ctx || !ctx->raop) return -1;
 
     unsigned short port = (unsigned short)(requestedPort > 0 ? requestedPort : 7000);
+    raop_set_log_level(ctx->raop, _log_level());
     int ret = raop_start_httpd(ctx->raop, &port);
     if (ret < 0) {
         LOGE("raop_start_httpd failed: %d", ret);

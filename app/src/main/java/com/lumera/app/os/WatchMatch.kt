@@ -41,6 +41,12 @@ class WatchMatch {
         private set
     var match: Title? = null
         private set
+    /**
+     * One phone alone asked for a pick of its own ("Just me"): while no other phone is in the
+     * room, its first yes is the match. A second phone in makes it a room again.
+     */
+    var solo = false
+        private set
 
     /** A new pile (films, series or both): the votes start again, the phones stay. */
     @Synchronized
@@ -140,6 +146,13 @@ class WatchMatch {
             .toList()
     }
 
+    /** "Just me": the phone alone in the room picks for itself (its first yes, even one made already). */
+    @Synchronized
+    fun goSolo(now: Long) {
+        solo = true
+        check(now)
+    }
+
     /** The room swipes on past the match; the next one every phone likes is the new match. */
     @Synchronized
     fun keepGoing(now: Long) {
@@ -154,7 +167,7 @@ class WatchMatch {
     private fun check(now: Long) {
         if (match != null) return
         val here = seats.values.filter { now - it.seen <= AWAY_MS }
-        if (here.size < 2) return
+        if (here.size < 2 && !(solo && here.size == 1)) return
         match = deck.firstOrNull { t -> t.id !in passed && here.all { it.votes[t.id] == true } }
     }
 
@@ -193,6 +206,35 @@ class WatchMatch {
             }
             return out
         }
+
+        /**
+         * The moods the TV offers for the pile, as Cinemeta names its genres (null: any mood).
+         * Ten, so the row of them runs on past the column and the focus brings the rest in.
+         */
+        val MOODS: List<String?> = listOf(null, "Comedy", "Action", "Thriller", "Horror", "Romance", "Sci-Fi", "Animation", "Drama", "Crime")
+
+        /** A mood's name on its chip. */
+        fun moodLabel(mood: String?): String = mood ?: "Any mood"
+
+        /**
+         * What the pile is, after "of the most watched": nothing for any mood, else "comedies",
+         * "horror films", "sci-fi series", "animated films and series".
+         */
+        fun pileWords(kind: String, mood: String?): String {
+            val things = when (kind) { "series" -> "series"; "both" -> "films and series"; else -> "films" }
+            return when (mood) {
+                null -> ""
+                "Comedy" -> "comedies"
+                "Thriller" -> "thrillers"
+                "Drama" -> "dramas"
+                "Romance" -> "romances"
+                "Animation" -> "animated $things"
+                else -> "${mood.lowercase()} $things"
+            }
+        }
+
+        /** Whether [t] belongs in a pile of [mood] (any title for any mood). */
+        fun fits(t: Title, mood: String?): Boolean = mood == null || t.genres.any { it.equals(mood, ignoreCase = true) }
 
         /** Films and series taken in turn, for "Both". */
         fun weave(a: List<Title>, b: List<Title>): List<Title> {

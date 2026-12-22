@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -86,8 +88,57 @@ import kotlinx.coroutines.delay
  * ============================================================================
  */
 
-private val ITEM_WIDTH = 120.dp
-private val ITEM_SPACING = 20.dp
+// Neon Tokyo OS: a little wider and further apart, so the sixth poster stands cut by the screen's
+// edge (a row that goes on) instead of ending 17 dp short of it (critic round 0); the row keeps its
+// height, so the rows below stay where they were
+private val ITEM_WIDTH: androidx.compose.ui.unit.Dp get() = if (com.lumera.app.os.NeonOs.active) 126.dp else 120.dp
+private val ITEM_SPACING: androidx.compose.ui.unit.Dp get() = if (com.lumera.app.os.NeonOs.active) 26.dp else 20.dp
+
+/** Neon Tokyo OS: the room left of a top list's poster where its place stands, large. */
+private val RANK_GUTTER = 50.dp
+
+/** A top list's place in the OS ("#3" gives "3"), or null. */
+private fun osRankOf(badge: String?): String? =
+    badge?.takeIf { com.lumera.app.os.NeonOs.active && it.startsWith("#") }
+        ?.removePrefix("#")?.takeIf { it.isNotEmpty() && it.all { c -> c.isDigit() } }
+
+/**
+ * Neon Tokyo OS: a top list's poster with its place beside it, large and outlined, the poster
+ * over the numeral's right part, as the TV apps' charts set them (critic round 2: the numeral on
+ * the poster hid the poster's own title). [card] is laid out at the poster's own width.
+ */
+@Composable
+private fun OsRankSlot(rank: String?, card: @Composable () -> Unit) {
+    Box(Modifier.width(ITEM_WIDTH + RANK_GUTTER)) {
+        if (rank != null) OsRankNumeral(rank, Modifier.align(androidx.compose.ui.Alignment.BottomStart))
+        Box(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).width(ITEM_WIDTH)) { card() }
+    }
+}
+
+/** In a top list (OS), [card] goes beside its numeral and leaves the place off the poster. */
+@Composable
+private fun RankWrap(ranked: Boolean, badge: String?, card: @Composable (badge: String?) -> Unit) {
+    if (!ranked) card(badge) else OsRankSlot(osRankOf(badge)) { card(null) }
+}
+
+@Composable
+private fun OsRankNumeral(rank: String, modifier: Modifier) {
+    val two = rank.length > 1
+    val size = if (two) 92f else 124f
+    val stroke = with(LocalDensity.current) { 2.dp.toPx() }
+    val style = androidx.compose.ui.text.TextStyle(
+        fontSize = size.sp,
+        fontWeight = FontWeight.Black,
+        letterSpacing = if (two) (-9).sp else 0.sp,
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    )
+    // (the line box ends some 0.22 em under the figures' foot: moved down by that, they stand on
+    // the poster's foot line)
+    Box(modifier.offset(y = (size * 0.22f).dp)) {
+        Text(rank, style = style.copy(color = Color(0xE6050B1E)), maxLines = 1, softWrap = false)
+        Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.62f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
+    }
+}
 
 sealed class GridRowItem {
     data class MovieItem(val movie: MetaItem) : GridRowItem()
@@ -159,7 +210,9 @@ fun InfiniteLoopRow(
 
     // Calculate end padding to allow last item to align to left (pivot position)
     // End padding = Screen Width - Start Padding - Item Width
-    val effectiveItemWidth = if (isLandscapeCards) 190.dp else ITEM_WIDTH
+    // A top list in the OS has room for each place's numeral left of its poster
+    val ranked = !isLandscapeCards && osRankOf(items.firstOrNull()?.badge) != null
+    val effectiveItemWidth = if (isLandscapeCards) 190.dp else if (ranked) ITEM_WIDTH + RANK_GUTTER else ITEM_WIDTH
     val configuration = LocalConfiguration.current
     val screenWidth = configuration.screenWidthDp.dp
     val endPadding = remember(screenWidth, startPadding, effectiveItemWidth) {
@@ -222,7 +275,8 @@ fun InfiniteLoopRow(
                         pivotFocusRequester = pivotFocusRequester,
                         isLandscapeCards = isLandscapeCards,
                         enrichedItems = enrichedItems,
-                        effectiveItemWidth = effectiveItemWidth
+                        effectiveItemWidth = effectiveItemWidth,
+                        ranked = ranked
                     )
                 }
             }
@@ -251,7 +305,9 @@ fun InfiniteLoopRow(
                         rowHeight = rowHeight,
                         upKeyDebouncer = upKeyDebouncer,
                         repeatGate = repeatGate,
-                        pivotFocusRequester = pivotFocusRequester
+                        pivotFocusRequester = pivotFocusRequester,
+                        slotWidth = effectiveItemWidth,
+                        ranked = ranked
                     )
                 }
             }
@@ -278,7 +334,9 @@ fun InfiniteLoopRow(
                         rowHeight = rowHeight,
                         upKeyDebouncer = upKeyDebouncer,
                         repeatGate = repeatGate,
-                        pivotFocusRequester = pivotFocusRequester
+                        pivotFocusRequester = pivotFocusRequester,
+                        slotWidth = effectiveItemWidth,
+                        ranked = ranked
                     )
                 }
             }
@@ -317,7 +375,8 @@ private fun LinearContent(
     pivotFocusRequester: FocusRequester? = null,
     isLandscapeCards: Boolean = false,
     enrichedItems: Map<String, MetaItem> = emptyMap(),
-    effectiveItemWidth: Dp = ITEM_WIDTH
+    effectiveItemWidth: Dp = ITEM_WIDTH,
+    ranked: Boolean = false
 ) {
     val context = LocalContext.current
 
@@ -448,24 +507,26 @@ private fun LinearContent(
                     )
                 } else {
                     val watchedIds = LocalWatchedIds.current
-                    LumeraCard(
-                        title = item.name,
-                        posterUrl = item.poster,
-                        onClick = { onMovieClick(item) },
-                        progress = item.progress,
-                        isWatched = rowIndex != -1 && item.id in watchedIds,
-                        hasNewEpisode = item.hasNewEpisode,
-                        badge = item.badge,
-                        onFocused = {
-                            ImagePrefetcher.prefetchAround(context, imageUrls, index)
-                            onFocused(item, uniqueKey)
-                        },
-                        modifier = Modifier.then(
-                            if (shouldRequestFocus) Modifier.focusRequester(entryRequester)
-                            else if (pivotFocusRequester != null && index == listState.firstVisibleItemIndex) Modifier.focusRequester(pivotFocusRequester)
-                            else Modifier
+                    RankWrap(ranked, item.badge) { shownBadge ->
+                        LumeraCard(
+                            title = item.name,
+                            posterUrl = item.poster,
+                            onClick = { onMovieClick(item) },
+                            progress = item.progress,
+                            isWatched = rowIndex != -1 && item.id in watchedIds,
+                            hasNewEpisode = item.hasNewEpisode,
+                            badge = shownBadge,
+                            onFocused = {
+                                ImagePrefetcher.prefetchAround(context, imageUrls, index)
+                                onFocused(item, uniqueKey)
+                            },
+                            modifier = Modifier.then(
+                                if (shouldRequestFocus) Modifier.focusRequester(entryRequester)
+                                else if (pivotFocusRequester != null && index == listState.firstVisibleItemIndex) Modifier.focusRequester(pivotFocusRequester)
+                                else Modifier
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -515,7 +576,9 @@ private fun InfiniteGridContent(
     rowHeight: Dp,
     upKeyDebouncer: UpKeyDebouncer,
     repeatGate: DpadRepeatGate,
-    pivotFocusRequester: FocusRequester? = null
+    pivotFocusRequester: FocusRequester? = null,
+    slotWidth: Dp = ITEM_WIDTH,
+    ranked: Boolean = false
 ) {
     val context = LocalContext.current
 
@@ -621,7 +684,7 @@ private fun InfiniteGridContent(
                 is GridRowItem.MovieItem -> {
                     Box(
                         modifier = Modifier
-                            .width(ITEM_WIDTH)
+                            .width(slotWidth)
                             .graphicsLayer { clip = false }
                             .onPreviewKeyEvent { keyEvent ->
                                 if (repeatGate.shouldConsume(keyEvent)) return@onPreviewKeyEvent true
@@ -673,27 +736,29 @@ private fun InfiniteGridContent(
                     ) {
                         val uniqueKey = "${rowIndex}_${item.movie.id}_$scrollIndex"
                         val watchedIds = LocalWatchedIds.current
-                        LumeraCard(
-                            title = item.movie.name,
-                            posterUrl = item.movie.poster,
-                            onClick = { onMovieClick(item.movie) },
-                            progress = item.movie.progress,
-                            isWatched = rowIndex != -1 && item.movie.id in watchedIds,
-                            badge = item.movie.badge,
-                            onFocused = {
-                                currentFocusedIndex = scrollIndex
-                                val logicalIndex = scrollIndex % sectionSize
-                                if (logicalIndex < imageUrls.size) {
-                                    ImagePrefetcher.prefetchAround(context, imageUrls, logicalIndex)
-                                }
-                                onFocused(item.movie, uniqueKey)
-                            },
-                            modifier = Modifier.then(
-                                if (shouldRequestFocus) Modifier.focusRequester(entryRequester)
-                                else if (pivotFocusRequester != null && scrollIndex == listState.firstVisibleItemIndex) Modifier.focusRequester(pivotFocusRequester)
-                                else Modifier
+                        RankWrap(ranked, item.movie.badge) { shownBadge ->
+                            LumeraCard(
+                                title = item.movie.name,
+                                posterUrl = item.movie.poster,
+                                onClick = { onMovieClick(item.movie) },
+                                progress = item.movie.progress,
+                                isWatched = rowIndex != -1 && item.movie.id in watchedIds,
+                                badge = shownBadge,
+                                onFocused = {
+                                    currentFocusedIndex = scrollIndex
+                                    val logicalIndex = scrollIndex % sectionSize
+                                    if (logicalIndex < imageUrls.size) {
+                                        ImagePrefetcher.prefetchAround(context, imageUrls, logicalIndex)
+                                    }
+                                    onFocused(item.movie, uniqueKey)
+                                },
+                                modifier = Modifier.then(
+                                    if (shouldRequestFocus) Modifier.focusRequester(entryRequester)
+                                    else if (pivotFocusRequester != null && scrollIndex == listState.firstVisibleItemIndex) Modifier.focusRequester(pivotFocusRequester)
+                                    else Modifier
+                                )
                             )
-                        )
+                        }
                     }
                 }
 
@@ -767,7 +832,9 @@ private fun FiniteGridContent(
     rowHeight: Dp,
     upKeyDebouncer: UpKeyDebouncer,
     repeatGate: DpadRepeatGate,
-    pivotFocusRequester: FocusRequester? = null
+    pivotFocusRequester: FocusRequester? = null,
+    slotWidth: Dp = ITEM_WIDTH,
+    ranked: Boolean = false
 ) {
     val context = LocalContext.current
     
@@ -839,7 +906,7 @@ private fun FiniteGridContent(
                 is GridRowItem.MovieItem -> {
                     Box(
                         modifier = Modifier
-                            .width(ITEM_WIDTH)
+                            .width(slotWidth)
                             .graphicsLayer { clip = false }
                             .onPreviewKeyEvent { keyEvent ->
                                 if (repeatGate.shouldConsume(keyEvent)) return@onPreviewKeyEvent true
@@ -884,23 +951,25 @@ private fun FiniteGridContent(
                             }
                     ) {
                         val watchedIds = LocalWatchedIds.current
-                        LumeraCard(
-                            title = item.movie.name,
-                            posterUrl = item.movie.poster,
-                            onClick = { onMovieClick(item.movie) },
-                            progress = item.movie.progress,
-                            isWatched = rowIndex != -1 && item.movie.id in watchedIds,
-                            badge = item.movie.badge,
-                            onFocused = {
-                                ImagePrefetcher.prefetchAround(context, imageUrls, index)
-                                onFocused(item.movie, uniqueKey)
-                            },
-                            modifier = Modifier.then(
-                                if (shouldRequestFocus) Modifier.focusRequester(entryRequester)
-                                else if (pivotFocusRequester != null && index == listState.firstVisibleItemIndex) Modifier.focusRequester(pivotFocusRequester)
-                                else Modifier
+                        RankWrap(ranked, item.movie.badge) { shownBadge ->
+                            LumeraCard(
+                                title = item.movie.name,
+                                posterUrl = item.movie.poster,
+                                onClick = { onMovieClick(item.movie) },
+                                progress = item.movie.progress,
+                                isWatched = rowIndex != -1 && item.movie.id in watchedIds,
+                                badge = shownBadge,
+                                onFocused = {
+                                    ImagePrefetcher.prefetchAround(context, imageUrls, index)
+                                    onFocused(item.movie, uniqueKey)
+                                },
+                                modifier = Modifier.then(
+                                    if (shouldRequestFocus) Modifier.focusRequester(entryRequester)
+                                    else if (pivotFocusRequester != null && index == listState.firstVisibleItemIndex) Modifier.focusRequester(pivotFocusRequester)
+                                    else Modifier
+                                )
                             )
-                        )
+                        }
                     }
                 }
 

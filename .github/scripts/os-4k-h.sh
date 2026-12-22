@@ -1,0 +1,161 @@
+# Neon Tokyo OS 4K pass, part h: Home's Control Center with Now Playing, and other apps'
+# notifications as banners and in the Control Center (the Home & Control Center thread's own part).
+# os-4k.sh sources this for part h after its setup (the emulator at 3840x2160 and density 640, the
+# app installed, the log cleared); its helpers (shot, glass_caught_up, fail) and $OUT/$PKG are set.
+step=150
+h_log="$OUT/home-cc.txt"
+: > "$h_log"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 14
+shot h-home
+
+# The notification listener (Now Playing reads the players' media sessions through it, and other
+# apps' notifications come through it): on the box the OS app turns it on itself, as a priv-app
+# may; here the shell does
+adb shell cmd notification allow_listener "$PKG/com.lumera.app.launcher.NowPlayingListener" >> "$h_log" 2>&1
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+for _ in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && break; sleep 1; done
+sleep 3
+
+H_DEVICES="AirPods Pro,Erika AirPods,JBL Flip 6"
+# hcc <page> [what plays: music|video] [the button in focus]: the Control Center opened fresh by
+# broadcast (keys from adb never reach an accessibility filter), with the same stand-in headphones
+hcc() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" --es devices "'$H_DEVICES'" ${2:+--es nowplaying "$2"} ${3:+--es focus "$3"} > /dev/null 2>&1; }
+hoff() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show off > /dev/null 2>&1; sleep 3; }
+# The remote inside the open Control Center, by broadcast
+hkey() { local k; for k in "$@"; do adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:key --es key "$k" > /dev/null 2>&1; sleep 1; done; }
+h_drawn() { adb logcat -d -s ControlCenter:I | grep -c "drawn"; }
+# Until the panel says it was drawn after <count> (at most 20 s), then <s> more for the software GPU
+h_wait() { local _; for _ in $(seq 1 40); do [ "$(h_drawn)" -gt "$1" ] && break; sleep 0.5; done; sleep "${2:-8}"; glass_caught_up 20 > /dev/null || true; }
+# Plain screencaps (a uiautomator dump takes Accessibility over and drops the overlay service)
+h_shot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+h_open() { local d0; d0=$(h_drawn); hcc "$@"; h_wait "$d0" 10; }
+
+# One opening that is not shot (the first one in part c said it was drawn yet showed Home alone)
+d0=$(h_drawn); hcc control:main; h_wait "$d0" 4; hoff
+
+# Now Playing: a song heads the Control Center as a wide tile (cover, title, who and where, time)
+h_open control:main music
+h_shot cc-now-music
+hoff
+# A video (YouTube's 16:9 picture), the tile in focus
+h_open control:main video NowPlaying
+h_shot cc-now-video-focus
+hoff
+# Its own page: the cover large, the time line, the buttons (a song skips, a long video steps 10 s)
+h_open control:playing music
+h_shot cc-playing-music
+hoff
+h_open control:playing video
+h_shot cc-playing-video
+# OK on play/pause pauses it (the stand-in pauses as a real player would)
+hkey DPAD_CENTER; sleep 4
+h_shot cc-playing-video-paused
+# Down to "Sound output", OK: the Sound page; Back comes back to Now Playing on that row
+hkey DPAD_DOWN DPAD_DOWN; sleep 3
+h_shot cc-playing-sound-focus
+hkey DPAD_CENTER; sleep 6
+h_shot cc-playing-sound-page
+hkey BACK; sleep 5
+h_shot cc-playing-back
+hoff
+adb logcat -d -s ControlCenter:I | grep -E "now playing|open " | tail -n 12 >> "$h_log"
+grep -q "now playing: Play" "$h_log" || fail "Now Playing: OK on play/pause did nothing"
+grep -q "now playing: Sound" "$h_log" || fail "Now Playing: OK on Sound output did nothing"
+
+# Other apps' notifications: one comes as the box's own banner with the app's icon, and every one
+# stays in the Control Center's notifications (the shell posts them here, so the app is "Shell")
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show banner:hold --es ms 25000 > /dev/null 2>&1
+b0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
+adb shell "cmd notification post -t 'Download finished' nt-dl 'Dune: Part Two is ready to watch offline'" >> "$h_log" 2>&1
+for _ in $(seq 1 50); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$b0" ] && break; sleep 0.5; done
+sleep 5
+h_shot banner-app
+adb logcat -d -s OsAppNotices:I | tail -n 4 >> "$h_log"
+adb logcat -d -s OsAppNotices:I | grep -q "kept from com.android.shell" || fail "an app's notification never reached the notices ($(adb shell cmd notification list 2>/dev/null | tr -d '\r' | tr '\n' ' ' | cut -c1-200))"
+sleep 22
+adb shell "cmd notification post -t 'New episode' nt-ep 'The Bear: season 4 is out now'" >> "$h_log" 2>&1
+sleep 4
+# (then one of the box's own: headphones connecting; their notice opens the Sound page)
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show banner --es devices "'AirPods Pro'" > /dev/null 2>&1
+sleep 27
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show banner:hold --es ms 0 > /dev/null 2>&1
+h_open control:main
+h_shot cc-main-with-notices
+hoff
+h_open control:notices
+h_shot cc-notices-apps
+# OK on the newest (the headphones): the Sound page
+hkey DPAD_CENTER; sleep 6
+h_shot cc-notice-opened
+hoff
+adb logcat -d -s ControlCenter:I | grep "notice " | tail -n 4 >> "$h_log"
+grep -q "notice AirPods Pro -> Sound" "$h_log" || fail "notifications: OK on the headphones' notice did not open the Sound page"
+adb logcat -d -s OsAppNotices:I | tail -n 8 >> "$h_log"
+adb shell cmd notification list >> "$h_log" 2>&1
+
+# A notice's own buttons: Right from a notice into them; OK on Clear takes just that one away
+h_open control:notices
+hkey DPAD_DOWN DPAD_RIGHT
+sleep 3
+h_shot cc-notice-chips
+hkey DPAD_CENTER; sleep 3
+h_shot cc-notice-cleared
+hoff
+adb logcat -d -s ControlCenter:I | grep "notice cleared" | tail -n 1 >> "$h_log"
+grep -q "notice cleared New episode" "$h_log" || fail "notifications: Clear on a notice did not take it away"
+
+# Under the notices, each app's banners on or off: the shell's turned off, its next one comes in
+# quietly (kept in the list, no banner)
+h_open control:notices
+hkey DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
+sleep 3
+h_shot cc-notices-banners
+hkey DPAD_CENTER; sleep 3
+h_shot cc-notices-banners-off
+hoff
+adb logcat -d -s ControlCenter:I | grep "banners " | tail -n 2 >> "$h_log"
+grep -q "banners off for com.android.shell" "$h_log" || fail "notifications: the app's banner switch did not turn its banners off"
+adb shell "cmd notification post -t 'Quiet one' nt-q 'This one comes in without a banner'" >> "$h_log" 2>&1
+sleep 6
+adb logcat -d -s OsAppNotices:I | grep "Quiet one" | tail -n 1 >> "$h_log"
+if adb logcat -d -s OsAppNotices:I | grep "kept from com.android.shell: Quiet one" | grep -q "(banner)"; then
+  fail "notifications: an app with its banners off still showed one"
+fi
+
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
+key BACK; sleep 4
+
+# The app switcher: what plays is said beside its card's name (a stand-in video playing in the
+# OS's own YouTube, whose card is the newest)
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,neon.youtube" --es nowplaying video > /dev/null 2>&1
+sleep 18
+shot switcher-playing
+key DPAD_LEFT; sleep 3
+shot switcher-side
+key BACK; sleep 3
+
+# The YouTube tile's Top Shelf: with the remote brought onto the YouTube tile, Home's picture
+# becomes YouTube's (four of Blender's open films stand in for a feed here)
+adb shell am force-stop "$PKG"
+yt0=$(adb logcat -d -s TopShelf:I | grep -c "showing")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf youtube > /dev/null 2>&1
+sleep 16
+key DPAD_RIGHT; sleep 2; key DPAD_LEFT
+for _ in $(seq 1 60); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] && break; sleep 0.5; done
+sleep 2
+shot yt-shelf
+# (the next title comes 7 s on, in a slow dissolve)
+yt1=$(adb logcat -d -s TopShelf:I | grep -c "showing")
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt1" ] && break; sleep 0.5; done
+sleep 2
+shot yt-shelf-next
+# Back onto YT Music: the home picture comes back
+key DPAD_RIGHT; sleep 4
+shot yt-shelf-gone
+adb logcat -d -s TopShelf:I | grep "showing" | tail -n 4 >> "$h_log"
+[ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] || echo "::warning::the YouTube tile's Top Shelf never showed a video"
+
+echo "--- Home and Control Center ---"; cat "$h_log"
