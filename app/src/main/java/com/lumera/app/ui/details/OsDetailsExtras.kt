@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -110,11 +111,12 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
                 modifier = Modifier.fillMaxSize()
             )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
-            // A quiet play mark, brighter in focus: these play, they don't open a page
+            // A play mark on the one in focus only: these play, they don't open a page (critic
+            // round 2: a disc on every still sat over faces and the trailers' own lettering)
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .graphicsLayer { val s = 0.9f + 0.1f * lit; scaleX = s; scaleY = s }
+                    .graphicsLayer { val s = 0.8f + 0.2f * lit; scaleX = s; scaleY = s; alpha = lit }
                     .size(42.dp)
                     .background(Color.Black.copy(alpha = 0.35f + 0.15f * lit), CircleShape),
                 contentAlignment = Alignment.Center
@@ -123,13 +125,16 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text(
-            text = video.type.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp).themed(),
-            color = Color.White.copy(alpha = 0.5f + 0.15f * lit),
-            maxLines = 1
-        )
-        Spacer(Modifier.height(2.dp))
+        // The kind ("TEASER", "CLIP") only when the name doesn't say it already
+        if (!video.name.contains(video.type, ignoreCase = true)) {
+            Text(
+                text = video.type.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp).themed(),
+                color = Color.White.copy(alpha = 0.5f + 0.15f * lit),
+                maxLines = 1
+            )
+            Spacer(Modifier.height(2.dp))
+        }
         Text(
             text = video.name,
             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium).themed(),
@@ -146,10 +151,10 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
  * Down reaches it, and its pane lights faintly while it has the focus.
  */
 @Composable
-internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier: Modifier = Modifier) {
+internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier: Modifier = Modifier, story: String? = null) {
     val facts = remember(enrichment, series) {
         buildList {
-            enrichment.releaseInfo?.takeIf { it.isNotBlank() }?.let { add((if (series) "First aired" else "Released") to it) }
+            enrichment.releaseInfo?.takeIf { it.isNotBlank() }?.let { add((if (series) "First aired" else "Released") to osLongDate(it)) }
             enrichment.runtimeMinutes?.takeIf { it > 0 }?.let { m ->
                 add((if (series) "Episodes" else "Runtime") to if (m >= 60) "${m / 60} h ${m % 60} min".replace(" 0 min", "") else "$m min")
             }
@@ -167,7 +172,8 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
             studios.takeIf { it.isNotEmpty() }?.let { add((if (series) "Network" else "Studio") to it.take(2).joinToString(", ") { c -> c.name }) }
         }
     }
-    if (facts.isEmpty()) return
+    val about = story?.trim()?.takeIf { it.length > 40 }
+    if (facts.isEmpty() && about == null) return
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(200), label = "information")
     Column(
@@ -186,6 +192,17 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
             color = Color.White.copy(alpha = 0.9f)
         )
         Spacer(Modifier.height(14.dp))
+        // The whole story, which the top of the page cuts to three lines (critic round 2: "the
+        // synopsis can never be read in full")
+        if (about != null) {
+            Text(
+                about,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp).themed(),
+                color = Color.White.copy(alpha = 0.86f),
+                modifier = Modifier.widthIn(max = 760.dp)
+            )
+            if (facts.isNotEmpty()) Spacer(Modifier.height(20.dp))
+        }
         // Four to a line, each a small label over its value
         facts.chunked(4).forEachIndexed { line, row ->
             if (line > 0) Spacer(Modifier.height(16.dp))
@@ -213,3 +230,9 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
         }
     }
 }
+
+/** "2024-02-27" as "27 February 2024" (anything else as it came). */
+internal fun osLongDate(iso: String): String = runCatching {
+    val d = java.time.LocalDate.parse(iso.trim().take(10))
+    "${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)} ${d.year}"
+}.getOrDefault(iso)

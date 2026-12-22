@@ -160,6 +160,11 @@ fun LiveTvPlayer(
     // it runs behind live until Right (or another channel) brings it back to now
     var pausedSince by remember { mutableLongStateOf(0L) }
     var behindMs by remember { mutableLongStateOf(0L) }
+    // Neon Tokyo OS: a channel's number typed on the remote's digits tunes it once the typing
+    // stops ("2_" in the corner meanwhile); Last channel (or 0 alone) goes back to the one before
+    var typed by remember { mutableStateOf("") }
+    var shownIndex by remember { mutableIntStateOf(-1) }
+    var lastIndex by remember { mutableIntStateOf(-1) }
 
     fun tune(target: IptvChannel, asHls: Boolean = false) {
         pausedSince = 0L
@@ -239,6 +244,8 @@ fun LiveTvPlayer(
     }
 
     LaunchedEffect(index) {
+        if (shownIndex != -1 && shownIndex != index) lastIndex = shownIndex
+        shownIndex = index
         attempt[0] = 0
         triedHls[0] = false
         tune(channel)
@@ -260,6 +267,17 @@ fun LiveTvPlayer(
         if (!banner) return@LaunchedEffect
         delay(BANNER_MS)
         if (problem == null) banner = false
+    }
+    LaunchedEffect(typed) {
+        if (typed.isEmpty()) return@LaunchedEffect
+        delay(1_500)
+        val n = typed.toIntOrNull()
+        val at = if (n == null) -1 else channels.indexOfFirst { it.number == n }
+        Log.i("NeonLive", "digits: $typed -> ${channels.getOrNull(at)?.name ?: "none"}")
+        if (at >= 0) {
+            if (at != index) index = at else { banner = true; poke = System.currentTimeMillis() }
+        } else toast = "No channel $typed"
+        typed = ""
     }
     LaunchedEffect(toast) {
         if (toast == null) return@LaunchedEffect
@@ -356,6 +374,25 @@ fun LiveTvPlayer(
                         poke = System.currentTimeMillis()
                         return@onPreviewKeyEvent true
                     }
+                    if (osLive && e.nativeKeyEvent.repeatCount == 0) {
+                        val digit = when (code) {
+                            in AndroidKeyEvent.KEYCODE_0..AndroidKeyEvent.KEYCODE_9 -> code - AndroidKeyEvent.KEYCODE_0
+                            in AndroidKeyEvent.KEYCODE_NUMPAD_0..AndroidKeyEvent.KEYCODE_NUMPAD_9 -> code - AndroidKeyEvent.KEYCODE_NUMPAD_0
+                            else -> -1
+                        }
+                        val back = code == AndroidKeyEvent.KEYCODE_LAST_CHANNEL || (digit == 0 && typed.isEmpty())
+                        if (back) {
+                            if (lastIndex in channels.indices && lastIndex != index) {
+                                Log.i("NeonLive", "last channel: ${channels[lastIndex].name}")
+                                index = lastIndex
+                            } else toast = "No channel before this one yet"
+                            return@onPreviewKeyEvent true
+                        }
+                        if (digit >= 0) {
+                            typed = (typed + digit).takeLast(4)
+                            return@onPreviewKeyEvent true
+                        }
+                    }
                     when (code) {
                         AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1); true }
                         AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_CHANNEL_UP -> { zap(1); true }
@@ -412,6 +449,10 @@ fun LiveTvPlayer(
                 }
                 val behind = behindMs + if (pausedSince != 0L) (tick - pausedSince).coerceAtLeast(0L) else 0L
                 OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp))
+            }
+            if (os && typed.isNotEmpty()) {
+                val n = typed.toIntOrNull()
+                OsLiveDigits(typed, channels.firstOrNull { it.number == n }?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp))
             }
             if (os) toast?.let { OsLiveToast(it, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)) }
             else toast?.let {

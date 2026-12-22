@@ -53,7 +53,7 @@ import kotlinx.coroutines.delay
 private const val PREVIEW_AFTER_MS = 1_200L
 
 /** The guide's live window: 16:9 beside the hero, as tall as it. */
-internal val GUIDE_PREVIEW_HEIGHT: Dp = 112.dp
+internal val GUIDE_PREVIEW_HEIGHT: Dp = 128.dp
 
 /**
  * Neon Tokyo OS: the channel in focus, live and silent, in a small window at the right of the

@@ -65,6 +65,7 @@ import com.lumera.app.data.tmdb.TmdbEpisodeEnrichment
 import com.lumera.app.livetv.okPress
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.FocusPivotSpec
+import com.lumera.app.ui.motion.osLeadingFade
 import com.lumera.app.ui.theme.Glass
 import com.lumera.app.ui.theme.glassLift
 import com.lumera.app.ui.theme.themed
@@ -154,6 +155,9 @@ internal fun OsEpisodeShelf(
         CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
             LazyRow(
                 state = rowState,
+                // Episodes scrolled past the page's edge melt away there, as Home's rows do (critic
+                // round 2: the last one's story stood cut at the screen's edge under the avatar)
+                modifier = Modifier.osLeadingFade(clearUntil = 28.dp, opaqueAt = 42.dp, tail = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
                 contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
             ) {

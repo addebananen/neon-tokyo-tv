@@ -635,7 +635,9 @@ fun CinematicLayout(
                             // (some 17 dp down) stays whole
                             .osTopFade(15.dp, clear = 0.25f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 },
                         contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
-                        verticalArrangement = Arrangement.spacedBy((-12).dp)
+                        // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
+                        // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)
+                        verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 6.dp else (-12).dp)
                     ) {
                         if (historyItems.isNotEmpty()) {
                             item(key = "history_header", contentType = "row") {

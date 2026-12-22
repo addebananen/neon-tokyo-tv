@@ -63,7 +63,9 @@ internal val GUIDE_CELL: Dp = 200.dp
  * whole (at 2.5 hours across the line it was 56 dp, and titles cut to "Fo…"). The line shows
  * as much time as fits, about an hour and a half with the groups folded away.
  */
-internal val GUIDE_HALF_HOUR: Dp = 200.dp
+// (160 dp: about two hours across the line with the groups folded, as the TV guides show it;
+// critic round 2 found 85 minutes too little to plan by)
+internal val GUIDE_HALF_HOUR: Dp = 160.dp
 /** How far past the start of the line programmes are looked at; more than ever fits on it. */
 private const val GUIDE_REACH = 4 * 60 * 60_000L
 private const val HALF_HOUR = 30 * 60_000L
@@ -167,7 +169,9 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     val on = nowNext?.now
     val next = nowNext?.next
-    Column(modifier.fillMaxWidth().height(112.dp)) {
+    // (tall enough for the programme's story under its times: at 112 dp the story was laid out
+    // 4 px high, critic round 2)
+    Column(modifier.fillMaxWidth().height(128.dp)) {
         Text(
             channel?.let { "${it.number}  ·  ${it.name}".uppercase() } ?: " ",
             color = NeonPalette.Cyan.copy(alpha = 0.9f),
@@ -181,7 +185,8 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
         Text(
             on?.title ?: channel?.name ?: " ",
             color = Color.White,
-            fontSize = 30.sp,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -212,7 +217,7 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
         }
         on?.description?.takeIf { it.isNotBlank() }?.let {
             Spacer(Modifier.height(6.dp))
-            Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(it, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
         }
     }
 }
@@ -265,7 +270,8 @@ internal fun OsGuideRow(
     Row(
         modifier
             .fillMaxWidth()
-            .height(62.dp)
+            // (56 dp: five rows and more under the time line, round 2 asked for the guide's density)
+            .height(56.dp)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()

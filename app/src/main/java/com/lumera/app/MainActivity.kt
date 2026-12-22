@@ -717,9 +717,12 @@ class MainActivity : ComponentActivity() {
     private val pendingOpen = mutableStateOf<OpenRequest?>(null)
     /** Neon Tokyo OS test files: a file to play in Neon's own player (sk3-measure.ps1), OS app only. */
     private val ntPlay = mutableStateOf<String?>(null)
+    /** With [ntPlay]: play the file as this episode ("S2:E4 - Name") of a series named as the file. */
+    private var ntEpisode: String? = null
     private fun takeNtPlay(intent: Intent?) {
         if (!com.lumera.app.os.NeonOs.active) return
         intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let {
+            ntEpisode = intent.getStringExtra("nt_episode")?.takeIf { e -> e.isNotBlank() }
             ntPlay.value = it
             com.lumera.app.os.OsPlayerPreview.testFile = it
         }
@@ -1103,10 +1106,15 @@ class MainActivity : ComponentActivity() {
                 ntPlay.value = null
                 android.util.Log.i("NeonSignal", "play $url")
                 selectedPlaybackId = ""
-                selectedPlaybackType = "movie"
-                selectedPlaybackTitle = android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
+                val fileName = android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
+                // (`--es nt_episode "S2:E4 - Name"`: played as an episode of a series named as the
+                // file, so the player's episode line can be seen in CI)
+                val episode = ntEpisode
+                ntEpisode = null
+                selectedPlaybackType = if (episode != null) "series" else "movie"
+                selectedPlaybackTitle = episode ?: fileName
                 // A loose file: nothing of the last film opened (its logo, name, poster) goes with it
-                selectedMovieTitle = ""
+                selectedMovieTitle = if (episode != null) fileName else ""
                 selectedMovieLogo = ""
                 selectedPlaybackPoster = ""
                 selectedTrailerAudioUrl = ""

@@ -118,7 +118,8 @@ fun Modifier.neonFocus(
     sweep: Boolean = true,
     breathe: Boolean = true,
     glow: Color = Color.Unspecified,
-    ring: Boolean = true
+    ring: Boolean = true,
+    shadow: androidx.compose.ui.unit.Dp = 26.dp
 ): Modifier = composed {
     val t = remember { Animatable(0f) }
     val tiltX = remember { Animatable(0f) }
@@ -174,7 +175,7 @@ fun Modifier.neonFocus(
         rotationY = tiltX.value + swayX
         rotationX = tiltY.value + swayY
         cameraDistance = 18f * density
-        shadowElevation = 26.dp.toPx() * k.coerceIn(0f, 1f)
+        shadowElevation = shadow.toPx() * k.coerceIn(0f, 1f)
         this.shape = shape
         clip = false
         // The spin on Apple's lift: the shadow under the card in focus carries the theme's neon
