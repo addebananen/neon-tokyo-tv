@@ -30,6 +30,7 @@ on:
       - .github/scripts/os-4k-*.sh
       - .github/scripts/os-motion-*.sh
       - app/**
+      - native/neon-jam/**
       - third_party/airplay/**
       - tools/sk3/magisk/**
       - tools/sk3/bootanim/**
@@ -129,6 +130,17 @@ jobs:
           cd native/siri-remote
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
             -o ../../app/src/main/jniLibs build --release
+      # The bass & guitar mode's sound engine (native/neon-jam): the box's builds into the OS app
+      # (src/os/jniLibs, the Google TV app has none), the emulator's for the 4K pass's test APK
+      - name: Build the bass engine
+        run: |
+          rustup target add x86_64-linux-android
+          cd native/neon-jam
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
+            -o ../../app/src/os/jniLibs build --release
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t x86_64 --platform 26 \
+            -o ../../jam-x86_64 build --release
+          ls -la ../../app/src/os/jniLibs/* ../../jam-x86_64/*
       - name: Write local.properties
         run: |
           echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
@@ -161,6 +173,8 @@ jobs:
           cp "$APK" "neon-tokyo-os-$VERSION_NAME.apk"
           # the SK3's AirPlay receiver is in it
           unzip -l "$APK" | grep -E "lib/arm64-v8a/(libairplay_native|liboboe|libc\+\+_shared)" || { echo "no AirPlay receiver in the APK"; exit 1; }
+          # and the bass mode's engine
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/libneon_jam.so" || { echo "no bass engine in the APK"; exit 1; }
           # and every library it needs is in the APK or on the box (run 50660744445: it needed a
           # libcrypto.so that wasn't, so it could never load)
           unzip -p "$APK" lib/arm64-v8a/libairplay_native.so > /tmp/airplay_native.so
@@ -190,6 +204,8 @@ jobs:
           cp "$cxx" airplay-x86_64/
           oboe=$(find ~/.gradle/caches -path '*x86_64*' -name liboboe.so | head -1)
           cp "$oboe" airplay-x86_64/
+          # (the bass engine's emulator build rides along with it)
+          cp jam-x86_64/x86_64/libneon_jam.so airplay-x86_64/
           ls -la airplay-x86_64
       - uses: actions/upload-artifact@v4
         with:
@@ -232,6 +248,8 @@ jobs:
         run: echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
       - name: Siri Remote engine (its own tests)
         run: cd native/siri-remote && cargo test --release --quiet 2>&1 | tail -n 15
+      - name: Bass engine (its own tests: never past the ceiling, modes level-matched, notes heard on time)
+        run: cd native/neon-jam && cargo test --release 2>&1 | tail -n 40; test "${PIPESTATUS[0]}" -eq 0
       - name: All of the app's unit tests (the OS edition)
         run: ./gradlew :app:testReleaseUnitTest -PntEdition=os --continue --stacktrace || echo "UNIT_FAILED=1" >> "$GITHUB_ENV"
       - name: What passed and what failed

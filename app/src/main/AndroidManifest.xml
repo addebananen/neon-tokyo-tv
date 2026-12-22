@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- YouTube music keeps playing on Neon Home and in other apps -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Neon Tokyo OS: the bass & guitar mode keeps the sound card's input open while other apps play -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Neon Home asks the TV to uninstall an app; the TV asks to be sure itself -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
@@ -253,6 +255,34 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+
+        <!-- Neon Tokyo OS: the bass & guitar mode (com.lumera.app.jam): plays the sound card's input
+             with the OS's amps and pedals while YouTube goes on. Off in the Google TV app -->
+        <service
+            android:name="com.lumera.app.jam.JamService"
+            android:exported="false"
+            android:enabled="@bool/nt_os_jam"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Neon Tokyo OS: asks once for the cable input, over whatever is on screen -->
+        <activity
+            android:name="com.lumera.app.jam.JamAllowActivity"
+            android:exported="false"
+            android:enabled="@bool/nt_os_jam"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.neontokyo.os.jam"
+            android:theme="@style/Theme.NeonVoice" />
+
+        <!-- Neon Tokyo OS: Bass Dojo, the bass practice app, its own task -->
+        <activity
+            android:name="com.lumera.app.dojo.DojoActivity"
+            android:exported="true"
+            android:enabled="@bool/nt_os_jam"
+            android:label="Bass Dojo"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.neontokyo.os.dojo"
+            android:configChanges="keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density"
+            android:theme="@style/Theme.Lumera" />
 
         <!-- Opened by the Siri Remote bridge (shell) when Siri is held -->
         <activity

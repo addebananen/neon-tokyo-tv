@@ -1,0 +1,70 @@
+package com.lumera.app.jam
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.core.content.ContextCompat
+
+/**
+ * From a PC or the CI (DUMP-protected, so only ADB's shell can send it):
+ * `adb shell am broadcast -a com.neontokyo.os.JAM --es jam sim|guitar-sim|notes|stop|panel|close`
+ * `--es mode bass:3|guitar:7` picks an instrument's mode, `--es page main|amp|output` with
+ * `--ei focus N` puts a page and a line in focus, `--es problem feedback|clipping|nocard|off`
+ * shows a warning, `--es banner card|unplugged` a banner.
+ */
+internal object JamDebug {
+    const val ACTION = "com.neontokyo.os.JAM"
+    private val main = Handler(Looper.getMainLooper())
+
+    fun register(c: Context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                main.post { handle(c, intent) }
+            }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(c, receiver, IntentFilter(ACTION), "android.permission.DUMP", main, ContextCompat.RECEIVER_EXPORTED)
+        }.onFailure { Log.w("JamDebug", "receiver", it) }
+    }
+
+    private fun handle(c: Context, intent: Intent) {
+        Log.i("JamDebug", "asked: ${intent.extras?.keySet()?.joinToString { "$it=${intent.extras?.get(it)}" }}")
+        intent.getStringExtra("mode")?.let { m ->
+            val parts = m.split(':')
+            Jam.pickInstrument(parts[0] == "guitar")
+            parts.getOrNull(1)?.toIntOrNull()?.let { Jam.pickMode(it - 1) }
+        }
+        when (intent.getStringExtra("jam")) {
+            "sim" -> Jam.startSim(c, 1)
+            "guitar-sim" -> { Jam.pickInstrument(true); Jam.startSim(c, 2) }
+            "notes" -> Jam.startSim(c, 3)
+            "stop" -> Jam.stop("asked over ADB")
+            "start" -> Jam.start(c, "asked over ADB")
+            "panel" -> JamPanel.open(c)
+            "close" -> JamPanel.close()
+        }
+        intent.getStringExtra("page")?.let { p ->
+            val page = when (p) { "amp" -> JamPage.Amp; "output" -> JamPage.Output; else -> JamPage.Main }
+            JamPanel.show(page, intent.getIntExtra("focus", if (page == JamPage.Main) 1 else 0))
+        }
+        intent.getStringExtra("problem")?.let { p ->
+            Jam.problem = when (p) {
+                "feedback" -> JamProblem.Feedback
+                "clipping" -> JamProblem.Clipping
+                "nocard" -> JamProblem.NoCard
+                "unplugged" -> JamProblem.Unplugged
+                else -> null
+            }
+            JamWidgets.publish()
+        }
+        when (intent.getStringExtra("banner")) {
+            "card" -> JamWidgets.banner("Sound card connected", "Bass is live · Warm")
+            "unplugged" -> JamWidgets.banner(JamProblem.Unplugged.title, "Bass stopped · YouTube plays as before")
+        }
+        if (intent.hasExtra("level")) Jam.setLevel(intent.getFloatExtra("level", 0f))
+    }
+}

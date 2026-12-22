@@ -31,6 +31,8 @@ android {
     // app's APK stays exactly as it was
     if ((project.findProperty("ntEdition") as String?) == "os") {
         sourceSets["main"].assets.srcDir("src/os/assets")
+        // the bass & guitar mode's sound engine (native/neon-jam, built by the CI into here)
+        sourceSets["main"].jniLibs.srcDir("src/os/jniLibs")
     }
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none
@@ -47,6 +49,8 @@ android {
         // for a frame between an app and Home's zoom out of it); the TV app's stays as it was
         resValue("bool", "nt_home_no_preview", "$neonOs")
         resValue("color", "nt_home_cover", if (neonOs) "#FF040A14" else "#00000000")
+        // Neon Tokyo OS: the bass & guitar mode and Bass Dojo (com.lumera.app.jam, .dojo) exist only there
+        resValue("bool", "nt_os_jam", "$neonOs")
         minSdk = 26
         targetSdk = 34
         // CI passes -PntVersionCode / -PntVersionName so every build is a new, updatable release

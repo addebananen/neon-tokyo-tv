@@ -51,6 +51,11 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         com.lumera.app.remote_input.phone.PhoneRemote.init(this)
         // "Fortsätt på TV:n" from the phone: listens while the screen is on
         handoffReceiver.start()
+        // Neon Tokyo OS: the bass & guitar mode watches for a sound card from the start (after the
+        // first frame, so it never slows the way in)
+        if (com.lumera.app.os.NeonOs.active) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ com.lumera.app.jam.Jam.init(this) }, 1_500L)
+        }
     }
 
     override fun newImageLoader(): ImageLoader = imageLoader

@@ -1,0 +1,195 @@
+package com.lumera.app.jam
+
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lumera.app.control.CcExtra
+import com.lumera.app.launcher.Glyph
+import com.lumera.app.launcher.LocalHomeLook
+import com.lumera.app.launcher.NeonTile
+import com.lumera.app.launcher.TodayExtra
+import com.lumera.app.os.NeonOs
+import com.lumera.app.overlay.BannerNote
+import com.lumera.app.overlay.NeonOverlayService
+
+/**
+ * Where the bass mode shows itself in the rest of the OS, so it is plain that a bass plays too:
+ * a wide tile in the Control Center under Now Playing (its mark, "Live · Warm"), a card first in
+ * Home's Today row, and a banner as the sound card comes or goes or the mode changes. OK on the
+ * tile or the card opens the mode's own panel ([JamPanel]).
+ */
+internal object JamWidgets {
+    private const val TAG = "JamWidgets"
+    private val main = Handler(Looper.getMainLooper())
+    private var panelUp = false
+    private var icons = HashMap<Boolean, androidx.compose.ui.graphics.ImageBitmap>()
+
+    fun panelOpen(open: Boolean) {
+        panelUp = open
+    }
+
+    /** Puts the tile and the card in step with the mode (from the main thread). */
+    fun publish() {
+        if (!NeonOs.active) return
+        if (Looper.myLooper() != Looper.getMainLooper()) { main.post { publish() }; return }
+        val show = Jam.live || Jam.cardIn
+        CcExtra.icon = ccIcon
+        CcExtra.open = { JamPanel.open(it) }
+        CcExtra.title = if (Jam.guitar) "Guitar" else "Bass"
+        CcExtra.status = statusLine()
+        CcExtra.live = Jam.live
+        CcExtra.shown = show
+        TodayExtra.card = todayCard
+        TodayExtra.width = 236.dp
+        TodayExtra.shown = show
+    }
+
+    private fun statusLine(): String = when {
+        Jam.live -> "Live · ${Jam.current?.name ?: ""}"
+        Jam.problem != null -> Jam.problem!!.title
+        Jam.cardIn -> "Ready · OK to play"
+        else -> "Plug in a sound card"
+    }
+
+    /** A banner in the top right corner, as the OS's others (left in the Control Center's notices). */
+    fun banner(title: String, detail: String, notice: Boolean = true, holdMs: Long = 3_400L) {
+        if (!NeonOs.active) return
+        main.post {
+            val service = NeonOverlayService.current ?: return@post
+            val icon = icons.getOrPut(Jam.guitar) {
+                BassShape.bitmap(128, Color.White, Jam.guitar, back = accentOf(Jam.guitar).copy(alpha = 0.55f).compositeOverDark())
+            }
+            runCatching { service.showBanner(BannerNote(Glyph.Speaker, title, detail, icon = icon), holdMs, notice) }
+                .onFailure { Log.w(TAG, "banner", it) }
+        }
+    }
+
+    /**
+     * The mode just picked, said briefly over what is on screen (not while the panel is open: it
+     * shows the mode itself). Not kept in the notices.
+     */
+    fun flash(text: String, mode: Int) {
+        if (panelUp) return
+        val n = Jam.modes.size
+        val key = if (mode == 9) "0" else "${mode + 1}"
+        banner(text, if (Jam.live) "Mode $key of $n · Live" else "Mode $key of $n", notice = false, holdMs = 2_200L)
+    }
+
+    private val ccIcon: @Composable (Color) -> Unit = { c -> BassMark(c, Modifier.size(17.dp), guitar = Jam.guitar, plain = true) }
+
+    private val todayCard: @Composable (Modifier) -> Unit = { m -> TodayCard(m) }
+}
+
+private fun Color.compositeOverDark(): Color {
+    val base = Color(0xFF0B1A33)
+    val a = alpha
+    return Color(red * a + base.red * (1 - a), green * a + base.green * (1 - a), blue * a + base.blue * (1 - a), 1f)
+}
+
+/**
+ * Today's card: the mark in its disc ringing with what is played, the mode, and a line saying
+ * it is live; OK opens the panel.
+ */
+@Composable
+private fun TodayCard(modifier: Modifier) {
+    val context = LocalContext.current
+    val look = LocalHomeLook.current
+    val accent = accentOf(Jam.guitar)
+    val shape = RoundedCornerShape(look.corner)
+    NeonTile(
+        width = 236.dp, height = 84.dp, shape = shape, color = accent,
+        onClick = { JamPanel.open(context) },
+        onFocus = {},
+        modifier = modifier,
+    ) { focused ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val live = Jam.live
+            val level = ((Jam.meters.outRmsDb + 48f) / 40f).coerceIn(0f, 1f)
+            val ring by animateFloatAsState(if (live) level else 0f, spring(stiffness = 900f), label = "JamCardRing")
+            Box(
+                Modifier.size(58.dp).drawBehind {
+                    drawCircle(accent.copy(alpha = 0.16f))
+                    if (live) drawCircle(accent.copy(alpha = 0.3f + 0.6f * ring), style = Stroke((1.5f + 2.5f * ring) * density))
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                BassMark(accent, Modifier.size(42.dp), guitar = Jam.guitar)
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                CardWords(if (Jam.guitar) "Guitar" else "Bass", 13.sp, bold = true)
+                CardWords(
+                    when {
+                        live -> Jam.current?.name ?: ""
+                        Jam.problem != null -> Jam.problem!!.title
+                        else -> "Sound card ready"
+                    },
+                    11.sp, alpha = 0.75f
+                )
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).drawBehind { drawCircle(if (live) LiveGreen else Color.White.copy(alpha = 0.4f)) })
+                    Spacer(Modifier.width(6.dp))
+                    CardWords(if (live) (if (Jam.simulated) "Live · demo" else "Live") else "OK to play", 10.sp, color = if (live) LiveGreen else accent, alpha = 0.95f)
+                    Spacer(Modifier.width(8.dp))
+                    if (live) Box(
+                        Modifier.weight(1f).height(3.dp).drawBehind {
+                            val r = CornerRadius(size.height / 2f)
+                            drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = r)
+                            drawRoundRect(accent, size = Size(size.width * level, size.height), cornerRadius = r)
+                        }
+                    )
+                }
+                CardWords("OK opens the modes", 9.sp, alpha = if (focused) 0.6f else 0f)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardWords(text: String, size: TextUnit, color: Color? = null, alpha: Float = 1f, bold: Boolean = false) {
+    val look = LocalHomeLook.current
+    BasicText(
+        text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            fontFamily = look.font,
+            fontWeight = if (bold) FontWeight.SemiBold else look.weight,
+            fontSize = size,
+            color = (color ?: look.text).copy(alpha = alpha),
+            shadow = look.shade?.let { Shadow(it, blurRadius = 8f) }
+        )
+    )
+}
