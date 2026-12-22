@@ -398,9 +398,15 @@ class NeonOverlayService : AccessibilityService() {
      * kept it (and every key on the TV behind it) for up to 5 s. No answer in time: null, and the
      * digit goes on to the app, as if a field had it.
      */
-    private fun fieldFocusedWithin(ms: Long): Boolean? = runCatching {
-        fieldAsk.submit<Boolean> { focusedField() != null }.get(ms, TimeUnit.MILLISECONDS)
-    }.getOrNull()
+    private fun fieldFocusedWithin(ms: Long): Boolean? {
+        // An ask still out (the app in front is hung): no new one queued behind it, the answer is
+        // "don't know" at once, so a row of digit presses doesn't wait 250 ms each
+        fieldPending?.let { if (!it.isDone) return null }
+        return runCatching {
+            fieldAsk.submit<Boolean> { focusedField() != null }.also { fieldPending = it }.get(ms, TimeUnit.MILLISECONDS)
+        }.getOrNull()
+    }
+    @Volatile private var fieldPending: java.util.concurrent.Future<Boolean>? = null
 
     private val fieldAsk by lazy {
         java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "field-ask").apply { isDaemon = true } }

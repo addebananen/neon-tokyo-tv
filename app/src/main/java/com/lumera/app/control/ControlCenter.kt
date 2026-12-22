@@ -413,6 +413,9 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         closeNow()
         warning?.close()
         warning = null
+        // Neon Tokyo OS: its sounds go with it (a new Control Center comes with each reconnect of
+        // the overlay service, and each kept a SoundPool of its own)
+        if (NeonOs.active) { sounds?.release(); sounds = null }
         scope.cancel()
     }
 
