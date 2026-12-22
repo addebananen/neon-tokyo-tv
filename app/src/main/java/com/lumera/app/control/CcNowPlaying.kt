@@ -365,8 +365,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                 Spacer(Modifier.weight(1f))
                 // A film or a long video says when it ends, by the box's clock, as tvOS's player does
                 if (track.duration >= NowRules.LONG_MS) {
-                    val format = remember { android.text.format.DateFormat.getTimeFormat(context) }
-                    TimeText({ "Ends at " + format.format(java.util.Date(System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L))) }, time.copy(color = Color.White.copy(alpha = 0.6f)))
+                    // (the OS's one clock, 24 hours as the panel's own clock writes it)
+                    TimeText({ "Ends at " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)) }, time.copy(color = Color.White.copy(alpha = 0.6f)))
                     Spacer(Modifier.weight(1f))
                 }
                 TimeText({ "-" + NowRules.clock((track.duration - pos.longValue).coerceAtLeast(0L)) }, time)
