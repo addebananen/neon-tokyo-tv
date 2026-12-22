@@ -394,6 +394,19 @@ t_wait OsThemes "shown" "$n0" 30 || echo "::warning::Look & feel's Wake row neve
 sleep 5
 shot settings-look-wake-picker
 key BACK; sleep 4
+# An own look: what is worn kept under a name (the hook stands in for the name sheet), named by
+# Look & feel's Look row and first among the picker's looks, then forgotten again
+t_home --es os_my_look save:Evenings; sleep 3
+t_settings settings:look
+shot settings-look-mine
+t_close
+n0=$(t_count OsThemes "shown")
+t_home --es panel themes:looks
+t_wait OsThemes "shown" "$n0" 30 || echo "::warning::the picker never stood on its Look tab"
+sleep 6
+shot themes-looks-mine
+key BACK; sleep 4
+t_home --es os_my_look forget; sleep 2
 # Accessibility: Bold text and the text sizes
 t_settings settings:access
 t_to_row access:text 6
