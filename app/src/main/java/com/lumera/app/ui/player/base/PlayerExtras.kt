@@ -130,6 +130,9 @@ internal object PlayerPrefs {
 
     fun nightMode(context: Context): Boolean = prefs(context).getBoolean("night_mode", false)
     fun setNightMode(context: Context, on: Boolean) = prefs(context).edit().putBoolean("night_mode", on).apply()
+    /** Clear voices, kept on for the TV once chosen, as Night mode is */
+    fun clearVoices(context: Context): Boolean = prefs(context).getBoolean("clear_voices", false)
+    fun setClearVoices(context: Context, on: Boolean) = prefs(context).edit().putBoolean("clear_voices", on).apply()
 
     /** Sound sync belongs to the sound system, not the film: one value for the TV. */
     fun audioDelayMs(context: Context): Long = prefs(context).getLong("audio_delay_ms", 0L)

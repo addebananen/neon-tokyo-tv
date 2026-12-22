@@ -199,10 +199,16 @@ fun InfiniteLoopRow(
         }
     }
     
+    // A top list in the OS has room for each place's numeral left of its poster
+    val ranked = !isLandscapeCards && osRankOf(items.firstOrNull()?.badge) != null
+    // ...and its focused poster stops that far in from the keyline, so its numeral stands on the
+    // keyline instead of in the row's leading fade (critic round 3: the "1" all but hidden)
+    val pivotPx = paddingPx + if (ranked) with(density) { RANK_GUTTER.toPx() } else 0f
+
     // Create pivot spec with skip provider and dynamic stiffness
-    val pivotSpec = remember(paddingPx) { 
+    val pivotSpec = remember(pivotPx) { 
         FocusPivotSpec(
-            customOffset = paddingPx,
+            customOffset = pivotPx,
             skipScrollProvider = { skipBringIntoViewScroll },
             stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         ) 
@@ -210,8 +216,6 @@ fun InfiniteLoopRow(
 
     // Calculate end padding to allow last item to align to left (pivot position)
     // End padding = Screen Width - Start Padding - Item Width
-    // A top list in the OS has room for each place's numeral left of its poster
-    val ranked = !isLandscapeCards && osRankOf(items.firstOrNull()?.badge) != null
     val effectiveItemWidth = if (isLandscapeCards) 190.dp else if (ranked) ITEM_WIDTH + RANK_GUTTER else ITEM_WIDTH
     val configuration = LocalConfiguration.current
     val screenWidth = configuration.screenWidthDp.dp
@@ -239,7 +243,7 @@ fun InfiniteLoopRow(
 
     Column(modifier = Modifier.graphicsLayer { clip = false }) {
         Text(
-            text = title,
+            text = com.lumera.app.os.osListName(title),
             color = Color.White.copy(0.9f),
             style = NeonType.rowTitle().themed(),
             // (Neon Tokyo OS: more air under the name, which a poster in focus grows up toward:

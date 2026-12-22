@@ -165,8 +165,10 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
 
 /** What is on now on the channel in focus, large: its name, time, how far in, what follows. */
 @Composable
-internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, now: Long, modifier: Modifier = Modifier) {
-    val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
+internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
+    // With the line moved later, what is on at its start (the plate the row in focus lights)
+    val at = if (shift > 0L) guideStart(now) + shift else now
+    val nowNext = remember(programmes, at) { programmes?.nowNext(at) }
     val on = nowNext?.now
     val next = nowNext?.next
     // (tall enough for the programme's story under its times: at 112 dp the story was laid out
@@ -193,7 +195,13 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
         )
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (on != null) {
+            if (on != null && on.start > now) {
+                // later: when it starts, and how soon
+                Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                Spacer(Modifier.width(12.dp))
+                val wait = ((on.start - now) / 60_000L).coerceAtLeast(1)
+                Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+            } else if (on != null) {
                 Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
                 Spacer(Modifier.width(12.dp))
                 Progress(on.progress(now), Modifier.width(140.dp))
@@ -240,6 +248,9 @@ internal fun OsGuideRow(
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 200 else 150), label = "guideLit")
     val start = guideStart(now) + shift
+    // The time the row is about: now, or with the line moved later the start of the line, so the
+    // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
+    val at = if (shift > 0L) start else now
     val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH } }
     // The first programme, when the guide has nothing for the few minutes before it at the line's
     // start: its block reaches back to the start, so the row never opens on a hole too narrow to
@@ -265,7 +276,7 @@ internal fun OsGuideRow(
         tail != null && p !== tail && kotlin.math.abs(p.stop - opens(tail)) <= 60_000L
     val cellShape = RoundedCornerShape(12.dp)
     // With nothing on now to light, the channel cell is the ice-white plate itself
-    val solid = remember(shows, now) { shows.none { it.isOn(now) } }
+    val solid = remember(shows, at) { shows.none { it.isOn(at) } }
     val cellOn = if (solid) Ice else Color.White.copy(alpha = 0.17f)
     Row(
         modifier
@@ -383,7 +394,7 @@ internal fun OsGuideRow(
                         // (and one cut by the end: the programme before it runs on over its place)
                         if (p === tail) continue
                         val onNow = p.isOn(now)
-                        val plate = if (onNow) lit else 0f
+                        val plate = if (p.isOn(at)) lit else 0f
                         // a block too narrow for its name (the tail of one that began before the line)
                         // recedes, so it never reads as an empty box with its title missing
                         val nameless = x1 - x0 < 70.dp.toPx()
@@ -432,7 +443,9 @@ internal fun OsGuideRow(
                             val left = x0 + gap / 2 + 12.dp.toPx()
                             val right = x1 - gap / 2 - 12.dp.toPx()
                             val bar = (if (plate > 0.5f) 3 else 2).dp.toPx()
-                            val y = h - bar - 7.dp.toPx()
+                            // (8 dp clear under the words, which sit up from the foot for it: at
+                            // 7 dp up it struck through "1 h 4 min left", critic round 3)
+                            val y = h - bar - 5.dp.toPx()
                             if (right > left) {
                                 drawRoundRect(lerp(Color.White.copy(alpha = 0.1f), Ink.copy(alpha = 0.12f), plate), topLeft = Offset(left, y), size = Size(right - left, bar), cornerRadius = CornerRadius(bar / 2))
                                 // (filled by how far the programme itself has got, not to the now
@@ -449,10 +462,13 @@ internal fun OsGuideRow(
                     val line = NeonPalette.Cyan.copy(alpha = 0.85f)
                     drawRect(line, topLeft = Offset(xn, -6.dp.toPx()), size = Size(2f, 6.dp.toPx()))
                     drawRect(line, topLeft = Offset(xn, h), size = Size(2f, 6.dp.toPx()))
-                    // and through the row itself, under the titles (they are drawn over it), so now
-                    // reads as one line down the guide (critic round 1: only stubs showed); not on
-                    // the white plate of the row in focus, whose bar says it there
-                    drawRect(line.copy(alpha = 0.5f * (1f - lit)), topLeft = Offset(xn, 0f), size = Size(2f, h))
+                    // and on into the row above and below its words, so now reads as one line down
+                    // the guide (critic round 1: only stubs showed) without striking a title
+                    // (round 3: it ran through "Shibuya After Dark"); not on the white plate of the
+                    // row in focus, whose bar says it there
+                    val faint = line.copy(alpha = 0.5f * (1f - lit))
+                    drawRect(faint, topLeft = Offset(xn, 0f), size = Size(2f, 5.dp.toPx()))
+                    drawRect(faint, topLeft = Offset(xn, h - 13.dp.toPx()), size = Size(2f, 13.dp.toPx()))
                 }
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -471,16 +487,18 @@ internal fun OsGuideRow(
                             .offset(x = x0)
                             .width(bw)
                             .fillMaxHeight()
-                            .padding(horizontal = 12.dp),
+                            // (up off the foot, where the programme's bar runs)
+                            .padding(start = 12.dp, end = 12.dp, bottom = 9.dp),
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                     ) {
                         val onNow = p.isOn(now)
-                        val plate = if (onNow) lit else 0f
+                        val plate = if (p.isOn(at)) lit else 0f
                         // One line; at half an hour to 200 dp only a really long title needs the dots
                         Text(
                             p.title,
                             color = lerp(Color.White.copy(alpha = if (onNow) 0.96f else 0.74f), Ink, plate),
                             fontSize = 14.sp,
+                            lineHeight = 18.sp,
                             fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             softWrap = false,
@@ -493,6 +511,7 @@ internal fun OsGuideRow(
                             } else hhmm(p.start),
                             color = lerp(Color.White.copy(alpha = 0.5f), Ink.copy(alpha = 0.6f), plate),
                             fontSize = 12.sp,
+                            lineHeight = 15.sp,
                             maxLines = 1
                         )
                     }
