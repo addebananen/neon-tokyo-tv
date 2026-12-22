@@ -9,9 +9,24 @@ on:
       - "tools/sk3/day1/**"
       - "tools/sk3/testfiles/sk3-measure.ps1"
       - ".github/workflows/sk3-scripts.yml"
+      - "tools/sk3/magisk/**"
   workflow_dispatch:
 
 jobs:
+  # The Magisk module's boot scripts, one simulated boot per scenario (a good boot, a crash loop,
+  # Home never seen, a stale mark, the app missing, the module removed, the Siri loop): a script
+  # that could leave the box without a Home or boot-looping is caught here, not on the box
+  magisk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot scenarios against stand-ins for Android's tools
+        run: bash tools/sk3/magisk/test/run.sh
+      - name: shellcheck (errors)
+        run: |
+          shellcheck -s sh -S error tools/sk3/magisk/module/*.sh
+          shellcheck -S error tools/sk3/magisk/build.sh tools/sk3/magisk/test/run.sh
+
   linux:
     runs-on: ubuntu-latest
     steps:

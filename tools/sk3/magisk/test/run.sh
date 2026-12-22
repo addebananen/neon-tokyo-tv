@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# Tests the Magisk module's boot scripts (post-fs-data.sh, service.sh, uninstall.sh, siri-loop.sh)
+# on Linux, against stand-ins for Android's tools (getprop, pm, cmd, am, wm, dumpsys, logcat, su),
+# in a scratch folder that stands in for /data and /proc. Each scenario is one boot of the box.
+# CI: .github/workflows/sk3-scripts.yml. Run: tools/sk3/magisk/test/run.sh
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+module="$here/../module"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+fails=0
+ok() { echo "OK   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails + 1)); }
+expect() { local what="$1"; shift; if "$@"; then ok "$what"; else bad "$what"; fi; }
+has() { grep -q -- "$2" "$1" 2>/dev/null; }
+
+# The scripts with their absolute paths moved into the scratch box (sed), run by a POSIX shell
+# (dash here; mksh on the box) with a `wait` at the end so the background halves finish too
+box() {
+  local s="$1" out="$2"
+  sed -e "s#/data/adb#$ROOT/data/adb#g" \
+      -e "s#/data/local/tmp#$ROOT/data/local/tmp#g" \
+      -e "s#/data/user/0#$ROOT/data/user/0#g" \
+      -e "s#/proc/sys/kernel/random/boot_id#$ROOT/boot_id#g" \
+      -e "s#/proc/uptime#$ROOT/uptime#g" \
+      "$s" > "$out"
+  echo wait >> "$out"
+}
+
+# Stand-ins: each logs its call to $ROOT/calls and answers from the scenario's files
+stubs() {
+  local bin="$ROOT/bin" t
+  mkdir -p "$bin"
+  for t in getprop pm cmd am wm dumpsys logcat su sleep chown; do
+    cat > "$bin/$t" <<'STUB'
+#!/usr/bin/env bash
+t="$(basename "$0")"
+echo "$t $*" >> "$ROOT/calls"
+case "$t $*" in
+  "getprop sys.boot_completed") echo 1 ;;
+  "pm path com.neontokyo.os") [ -f "$ROOT/installed" ] && echo "package:$ROOT/app.apk" || exit 1 ;;
+  "pm list packages -e") echo "package:com.ugoos.afr" ;;
+  "cmd package compile"*) echo "Success" ;;
+  "dumpsys activity activities") cat "$ROOT/top" 2>/dev/null ;;
+  "dumpsys package com.neontokyo.os") echo "    dataDir=$ROOT/data/user/0/com.neontokyo.os" ;;
+  "logcat -b crash -d") cat "$ROOT/crashes" 2>/dev/null ;;
+  "wm size") echo "Physical size: 3840x2160" ;;
+  "wm density") echo "Physical density: 240" ;;
+esac
+exit 0
+STUB
+    chmod +x "$bin/$t"
+  done
+  # app_process (the Siri bridge): each run takes the next exit code from the list
+  cat > "$bin/app_process" <<'STUB'
+#!/usr/bin/env bash
+echo "app_process $*" >> "$ROOT/calls"
+c=$(head -n 1 "$ROOT/bridge-exits" 2>/dev/null); [ -n "$c" ] || c=4
+sed -i 1d "$ROOT/bridge-exits" 2>/dev/null
+exit "$c"
+STUB
+  chmod +x "$bin/app_process"
+}
+
+fresh() {
+  ROOT="$work/$1"
+  export ROOT
+  rm -rf "$ROOT"; mkdir -p "$ROOT/data/adb/modules/neon-os" "$ROOT/data/adb/neon-os" "$ROOT/data/local/tmp" "$ROOT/data/user/0/com.neontokyo.os/files"
+  : > "$ROOT/calls"
+  echo "1f2e3d4c-boot" > "$ROOT/boot_id"
+  echo "1234.56 5000.00" > "$ROOT/uptime"
+  echo "apk" > "$ROOT/app.apk"
+  touch "$ROOT/installed"
+  stubs
+  cp -r "$module/." "$ROOT/data/adb/modules/neon-os/"
+  for f in post-fs-data.sh service.sh uninstall.sh siri-loop.sh; do box "$module/$f" "$ROOT/data/adb/modules/neon-os/$f"; done
+}
+run() { PATH="$ROOT/bin:$PATH" timeout 30 sh "$ROOT/data/adb/modules/neon-os/$1" "${@:2}" > "$ROOT/out-$1.txt" 2>&1; }
+
+echo "== syntax"
+for f in post-fs-data.sh service.sh uninstall.sh siri-loop.sh customize.sh; do
+  expect "$f parses (sh -n)" sh -n "$module/$f"
+done
+
+echo "== 1. a good boot: Neon Home comes up"
+fresh good
+echo 1 > "$ROOT/data/adb/neon-os/boots"
+run post-fs-data.sh
+expect "post-fs-data counts the boot" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "2" ]
+cp "$ROOT/boot_id" "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
+echo "  mResumedActivity: ActivityRecord{1 u0 com.android.tv.settings/.MainSettings t1}" > "$ROOT/top"
+run service.sh
+expect "the boot counter is cleared once Home was on screen this boot" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
+expect "Neon Home set as Home" has "$ROOT/calls" "cmd package set-home-activity com.neontokyo.os/com.neontokyo.os.NeonHome"
+expect "the HOME role given to the OS app" has "$ROOT/calls" "cmd role add-role-holder android.app.role.HOME com.neontokyo.os"
+expect "Home brought up over the firmware's screen" has "$ROOT/calls" "am start -a android.intent.action.MAIN -c android.intent.category.HOME"
+expect "the OS app compiled with speed" has "$ROOT/calls" "cmd package compile -m speed -f com.neontokyo.os"
+expect "the compiled version remembered" has "$ROOT/data/adb/neon-os/compiled" "$ROOT/app.apk"
+expect "density 640 for a 2160p UI" has "$ROOT/calls" "wm density 640"
+expect "the Siri bridge started as the shell user" has "$ROOT/calls" "su 2000 -c"
+expect "nothing disabled" bash -c "! grep -q 'pm disable' '$ROOT/calls'"
+
+echo "== 2. the next boot: already compiled, Home already in front"
+: > "$ROOT/calls"
+echo "  mResumedActivity: ActivityRecord{1 u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity t1}" > "$ROOT/top"
+run service.sh
+expect "not compiled again" bash -c "! grep -q 'cmd package compile' '$ROOT/calls'"
+expect "Home not started again over itself" bash -c "! grep -q 'am start' '$ROOT/calls'"
+
+echo "== 3. Home crashes over and over"
+fresh crashloop
+echo 1 > "$ROOT/data/adb/neon-os/boots"
+run post-fs-data.sh
+printf 'Process: com.neontokyo.os, PID: 1\nProcess: com.neontokyo.os, PID: 2\nProcess: com.neontokyo.os, PID: 3\n' > "$ROOT/crashes"
+run service.sh
+expect "the boot is not counted as good" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "2" ]
+expect "Neon Home switched off for this boot" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
+expect "the HOME role handed back" has "$ROOT/calls" "cmd role remove-role-holder android.app.role.HOME com.neontokyo.os"
+expect "the log says why" has "$ROOT/data/adb/neon-os/log" "crashed 3 times"
+run post-fs-data.sh
+expect "the third bad boot switches the module off" [ -f "$ROOT/data/adb/modules/neon-os/disable" ]
+expect "and the counter starts over" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
+
+echo "== 4. Home never seen, but no crash (a box left on the firmware's screen)"
+fresh quiet
+echo 1 > "$ROOT/data/adb/neon-os/boots"
+run service.sh
+expect "counted as good after 10 minutes" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
+expect "the log says so" has "$ROOT/data/adb/neon-os/log" "not seen in 10 min"
+
+echo "== 5. a home-ok mark from an earlier boot does not count"
+fresh stale
+echo 1 > "$ROOT/data/adb/neon-os/boots"
+echo "an-older-boot" > "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
+printf 'Process: com.neontokyo.os, PID: 1\nProcess: com.neontokyo.os, PID: 2\nProcess: com.neontokyo.os, PID: 3\n' > "$ROOT/crashes"
+run service.sh
+expect "an old mark is not this boot's" bash -c "grep -q 'crashed 3 times' '$ROOT/data/adb/neon-os/log'"
+
+echo "== 6. OS app missing"
+fresh missing
+rm -f "$ROOT/installed"
+run service.sh
+expect "Home left alone" has "$ROOT/data/adb/neon-os/log" "Home left alone"
+expect "no Home change, no compile" bash -c "! grep -qE 'set-home-activity|cmd package compile' '$ROOT/calls'"
+
+echo "== 7. the module removed"
+fresh removed
+touch "$ROOT/data/adb/neon-os/afr-off"
+run uninstall.sh
+undo="$ROOT/data/adb/service.d/neon-os-undo.sh"
+expect "pm and wm wait for the booted system (nothing run at removal)" bash -c "! grep -qE '^(pm|wm|cmd) ' '$ROOT/calls'"
+expect "a one-time undo script left in service.d" [ -x "$undo" ]
+expect "the module's state removed" [ ! -d "$ROOT/data/adb/neon-os" ]
+touch "$ROOT/data/local/tmp/neon-siri-loop.sh"
+PATH="$ROOT/bin:$PATH" timeout 30 sh "$undo" > /dev/null 2>&1
+expect "screen size and density reset" bash -c "grep -q 'wm size reset' '$ROOT/calls' && grep -q 'wm density reset' '$ROOT/calls'"
+expect "an updated OS app left on /data gives the Home button back" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
+expect "Ugoos' AFR back on" has "$ROOT/calls" "pm enable com.ugoos.afr"
+expect "the Siri loop script removed" [ ! -f "$ROOT/data/local/tmp/neon-siri-loop.sh" ]
+expect "the undo script removed itself" [ ! -f "$undo" ]
+
+echo "== 8. the Siri bridge loop"
+fresh siri
+printf '1\n1\n1\n1\n1\n1\n1\n3\n' > "$ROOT/bridge-exits"
+run siri-loop.sh com.neontokyo.os
+expect "restarts after each crash and stops on exit 3 (already running)" [ "$(grep -c '^app_process' "$ROOT/calls")" = "8" ]
+expect "waits longer after each quick failure, up to a minute" bash -c "grep '^sleep ' '$ROOT/calls' | tr '\n' ' ' | grep -q 'sleep 4 sleep 8 sleep 16 sleep 32 sleep 60 sleep 60'"
+printf '4\n' > "$ROOT/bridge-exits"; : > "$ROOT/calls"
+run siri-loop.sh com.neontokyo.os
+expect "exit 4 (switched off in Neon's settings) ends it at once" [ "$(grep -c '^app_process' "$ROOT/calls")" = "1" ]
+
+echo
+if [ "$fails" -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
+echo "Magisk module scripts: all checks passed"
