@@ -1117,6 +1117,17 @@ private fun ControlDeck(
                 // Neon Tokyo OS: the length's place is held ("--:--") until the video tells it
                 val shownDur by remember { derivedStateOf { clock().dur.let { if (it <= 0 && osDeck) "--:--" else formatDuration(it) } } }
                 Text(shownPos, style = Yt.body(14.sp, Yt.Text).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it })
+                // (Neon Tokyo OS: the green under the bar named, the part still to come or playing:
+                // whole-OS critic round 55 found the band with no word for it, m-86)
+                val bandName by remember(now.segments) {
+                    derivedStateOf { now.segments.firstOrNull { it.endMs > clock().pos }?.let { askName(it.category).replaceFirstChar { c -> c.uppercase() } } }
+                }
+                if (osDeck) bandName?.let { name ->
+                    Spacer(Modifier.width(14.dp))
+                    Box(Modifier.size(width = 12.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Yt.Sponsor))
+                    Spacer(Modifier.width(6.dp))
+                    Text(name, style = Yt.body(13.sp, Yt.Text.copy(alpha = 0.82f)).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)), maxLines = 1)
+                }
                 Spacer(Modifier.weight(1f))
                 // Neon Tokyo OS: Up next between the times, on their line, so the buttons and the line
                 // sit as low as the film player's (critic round 32: the deck floated mid-picture over
