@@ -1078,7 +1078,7 @@ internal class NeonGlassRenderer private constructor() {
                                 // was posted ahead of a strip still waiting out its gap, and the
                                 // layers then popped in unfaded and unlogged, run 507's
                                 // "3375 of 3600", the speed critic, round 10)
-                                if (had < DeepBlueTide.DEPTH_H && depthRows >= DeepBlueTide.DEPTH_H) depthReady()
+                                if (had < DeepBlueTide.DEPTH_H && depthRows >= DeepBlueTide.DEPTH_H) depthArrived()
                             }
                         } finally {
                             back()
@@ -1099,7 +1099,7 @@ internal class NeonGlassRenderer private constructor() {
         )
     }
 
-    private fun depthReady() {
+    private fun depthArrived() {
         depthInAt = SystemClock.elapsedRealtime()
         Log.i(TAG, "tide depth ready ($DEPTH_STRIPS strips)")
         dirty = true
