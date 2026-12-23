@@ -157,6 +157,34 @@ object YtEngine {
             ?.let { YtRow(com.lumera.app.os.osEn("Senaste videorna", "Latest videos"), it, null, 0) }
     }
 
+    /**
+     * Neon Tokyo OS: the feed's uploads with their lengths and live marks, which the feed does not
+     * carry: read from the channel's own uploads list ("UU…") through the newest video's watch
+     * page, a call apart from the channel page that did not answer. Each card keeps its place and
+     * its key (the row may hold the focus); one the list does not name stays as the feed had it.
+     */
+    // (function critic round 12: the feed's cards had no lengths and no LIVE mark)
+    suspend fun withUploadLengths(channelId: String, feed: YtRow): YtRow? {
+        if (!channelId.startsWith("UC")) return null
+        val newest = feed.items.firstOrNull { it.playable } ?: return null
+        val list = "UU" + channelId.drop(2)
+        val meta = kotlinx.coroutines.withTimeoutOrNull(12_000) { metadata(newest.copy(playlistId = list, playlistIndex = 0, raw = null)) } ?: return null
+        val named = meta.suggestions.orEmpty()
+            .flatMap { g -> g.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) } }
+            .filter { it.playable && it.playlistId == list }
+            .associateBy { it.id }
+        if (named.isEmpty()) return null
+        var told = 0
+        val items = feed.items.map { v ->
+            val f = named[v.id] ?: return@map v
+            if (f.durationMs <= 0L && !f.isLive && !f.isUpcoming) return@map v
+            told++
+            v.copy(durationMs = f.durationMs, isLive = f.isLive, isUpcoming = f.isUpcoming, badge = f.badge ?: v.badge)
+        }
+        Log.i("NeonYouTube", "channel $channelId: lengths for $told of ${feed.items.size} feed uploads from its list")
+        return if (told == 0) null else feed.copy(items = items)
+    }
+
     /** Neon Tokyo OS: the videos of a channel's Atom feed, newest first (its Shorts left out). */
     internal fun feedVideos(input: java.io.InputStream, now: Long = System.currentTimeMillis()): List<YtVideo> {
         val p = android.util.Xml.newPullParser()

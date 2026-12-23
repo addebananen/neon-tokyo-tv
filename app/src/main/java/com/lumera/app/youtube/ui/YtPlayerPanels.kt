@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -44,6 +45,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -111,6 +113,42 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
             else onChanged(p.id, on)
         }
     }
+}
+
+/**
+ * Neon Tokyo OS: YouTube's "Share" for a TV: the video's link as a QR a phone's camera opens, the
+ * short link under it, and a switch to have it start where the TV is now.
+ */
+@Composable
+internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, back: Boolean) {
+    val id = now.video?.id ?: return
+    // (the time as the panel opened: a link that changed under the camera would never be read)
+    val at = remember(id, active) { (posMs() / 1000L).toInt() }
+    var fromHere by remember(id) { mutableStateOf(false) }
+    val url = "https://youtu.be/$id" + if (fromHere && at >= 5) "?t=$at" else ""
+    val qr = remember(url) { com.lumera.app.ui.profiles.qrCode(url, 360) }
+    val me = remember { FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { me.requestFocus() } } }
+    ReadPanel("SHARE", back) {
+        Row(Modifier.onFocusChanged { inside = it.hasFocus }.padding(horizontal = 24.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(196.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp)) {
+                if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the video's link", Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(24.dp))
+            Column(Modifier.weight(1f)) {
+                Text(playerTitle(now.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(url.removePrefix("https://"), style = Yt.body(16.sp, Yt.Text, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
+                Text("Point a phone\u2019s camera at the code to open the video there.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+                if (at >= 5) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, modifier = Modifier.focusRequester(me)) {
+                    if (active) { fromHere = !fromHere; android.util.Log.i("YtPlayer", "share: start at ${if (fromHere) "$at s" else "the start"}") }
+                }
+                // (with no switch to stand on, the panel itself holds the focus, so Back still closes it)
+                else Box(Modifier.size(1.dp).focusRequester(me).focusable())
+            }
+        }
+    }
+    LaunchedEffect(id) { android.util.Log.i("YtPlayer", "share: link for $id") }
 }
 
 /** A wider glass panel for words to read (the description, the comments), at the bottom right. */

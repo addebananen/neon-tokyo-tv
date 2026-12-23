@@ -722,7 +722,7 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("stats")
         }
         // Neon Tokyo OS test hook: a player panel opened as its button would (`--es player_menu more`)
-        if (intent?.hasExtra("player_menu") == true && ciBox) intent.getStringExtra("player_menu")?.takeIf { it == "more" }?.let {
+        if (intent?.hasExtra("player_menu") == true && ciBox) intent.getStringExtra("player_menu")?.takeIf { it == "more" || it == "share" }?.let {
             // (only to a player in front: run 435's hook waited for one and opened More minutes later)
             if (model.stack.value.lastOrNull() == YtScreen.Player) com.lumera.app.youtube.ui.playerHookForTest.value = it
             else android.util.Log.w("NeonYouTube", "test hook: $it left, no player in front (${model.stack.value.lastOrNull()?.javaClass?.simpleName})")

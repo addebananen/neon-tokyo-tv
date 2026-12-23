@@ -897,6 +897,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
         val up = com.lumera.app.youtube.YtEngine.channelUploads(screen.channelId)
         android.util.Log.i("NeonYouTube", "channel ${screen.channelId}: ${up?.items?.size ?: 0} uploads from its feed")
         if (up != null) uploads = up
+        // (then their lengths and LIVE marks, from the channel's own uploads list, if the page has
+        // still not come)
+        if (up != null && feed.value.rows.isEmpty()) com.lumera.app.youtube.YtEngine.withUploadLengths(screen.channelId, up)?.let { if (uploads === up) uploads = it }
     }
     // (once the page's own Videos row is there, it takes the feed row's place, the first row's slot
     // and key kept: the same uploads twice, the feed's without lengths, read as a fault; function

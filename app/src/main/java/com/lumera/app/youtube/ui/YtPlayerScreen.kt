@@ -138,7 +138,7 @@ private fun controlsHideMs() = maxOf(CONTROLS_HIDE_MS, controlsHoldForTest)
  * The player's side panels, as in YouTube's TV app: the gear opens [Settings], whose rows open
  * [Quality], [Speed] and [Captions]; the CC button opens [Captions] straight away.
  */
-private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats, More, Playlists, Description, Chapters, Comments }
+private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats, More, Playlists, Description, Chapters, Comments, Share }
 
 /** The More panel's switches (not lists): kept apart from the panels' own keys. */
 private const val MORE_DISLIKE = 100
@@ -382,6 +382,8 @@ fun YtPlayerScreen(
         when (hook) {
             "deck" -> if (menu == null) { controls = false; runCatching { root.requestFocus() } }
             "more" -> openMenu(Menu.More)
+            // (Share as from More's row: Back goes to More)
+            "share" -> { openMenu(Menu.More); openMenu(Menu.Share, fromSettings = true) }
         }
         android.util.Log.i("YtPlayer", "test hook: $hook")
     }
@@ -629,7 +631,7 @@ fun YtPlayerScreen(
                     // left of it; under a tall panel, the description or the comments, they rest:
                     // run 395's ran on under the panels and the card, cut off)
                     val dp = v.resources.displayMetrics.density
-                    val tall = menu == Menu.Description || menu == Menu.Comments
+                    val tall = menu == Menu.Description || menu == Menu.Comments || menu == Menu.Share
                     val panelW = when {
                         menu != null && menu != Menu.Stats && !tall -> 436f
                         // (only while the card shows: put away under the deck, it left the words
@@ -804,6 +806,9 @@ fun YtPlayerScreen(
         }
         SidePanel(menu == Menu.Chapters && now.chapters.isNotEmpty()) {
             ChaptersSheet(now, { player.currentPosition }, active = menu == Menu.Chapters, back = viaSettings) { ms -> player.seekTo(ms); closeMenu() }
+        }
+        SidePanel(menu == Menu.Share && now.video != null) {
+            SharePanel(now, { player.currentPosition }, active = menu == Menu.Share, back = viaSettings)
         }
         SidePanel(menu == Menu.Comments && now.commentsKey != null) {
             now.commentsKey?.let { k -> CommentsPanel(k, active = menu == Menu.Comments, back = viaSettings) }
@@ -1728,6 +1733,8 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         if (now.chapters.isNotEmpty()) add(PickItem(Menu.Chapters.ordinal, "Chapters", "${now.chapters.size}"))
         if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
         if (now.chatKey != null) add(PickItem(MORE_CHAT, "Live chat", if (liveChatOn.value) "On" else "Off", toggle = true))
+        // (the link as a QR for a phone, as YouTube's own Share)
+        if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))
         if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))
         if (signedIn) add(PickItem(MORE_WATCH_LATER, if (now.inWatchLater == true) "In Watch later" else "Save to Watch later", if (now.inWatchLater == true) "✓" else null, toggle = true))
         add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { "$it dislikes" }, toggle = true))

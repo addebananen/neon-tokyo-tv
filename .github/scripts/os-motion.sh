@@ -964,6 +964,13 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-comments
   key BACK BACK; sleep 1
   key BACK; sleep 1.5
+  # Share (More's row): the link as a QR a phone opens, and a switch to start where the TV is
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es player_menu share > /dev/null 2>&1
+  sleep 2.5
+  yshot yt-share
+  adb logcat -d -s YtPlayer:I | grep -q "share: link for" || echo "::warning::The player's Share panel did not open (test hook)"
+  key BACK BACK; sleep 1
+  key BACK; sleep 1.5
   # SponsorBlock's offered kinds (intros, recaps, credits): a "Skip intro" pill on the picture, a
   # key shows the deck with "Skip intro" in focus, OK skips it (the stand-in gets an intro by hook)
   # (the hook grows the video in the corner back first; the deck that comes with it goes by
