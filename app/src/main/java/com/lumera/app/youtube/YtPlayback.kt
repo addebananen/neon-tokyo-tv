@@ -1651,7 +1651,7 @@ object YtPlayback {
     private fun online(): Boolean {
         val ctx = app ?: return true
         return runCatching {
-            val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+            val cm = ctx.applicationContext.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
             val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
             caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                 caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
