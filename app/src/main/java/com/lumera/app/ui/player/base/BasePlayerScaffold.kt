@@ -562,6 +562,14 @@ fun BasePlayerScaffold(
         }
     }
     val osOfferOthers = osSlowStart && osWaitingFirst && sources.size > 1
+    // ...and which source it is starting, in the title page's words ("4K  ·  Dolby Vision  ·
+    // Atmos 7.1"), so a slow one can be told from the others (critic film round 20)
+    val osLoadingSourceLine = remember(sources, uiState.currentSourceId) {
+        if (!com.lumera.app.os.NeonOs.active) null
+        else sources.firstOrNull { it.id == uiState.currentSourceId }?.let { o ->
+            com.lumera.app.ui.details.osSourceHeadline(listOfNotNull(o.name, o.title, o.description, o.fileName.ifBlank { null }).joinToString(" "))
+        }
+    }
     // The opening curtain lifts on the first picture of a source, or when something goes wrong
     var curtainLifted by remember(playbackController) { mutableStateOf(false) }
     LaunchedEffect(uiState.hasRenderedFirstFrame, uiState.errorMessage) {
@@ -1098,7 +1106,7 @@ fun BasePlayerScaffold(
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(120))
         ) {
-            LoadingOverlay(torrentProgress = torrentProgress, title = if (isTrailer) null else headerInfo.primaryText, offerOthers = osOfferOthers && !isTrailer)
+            LoadingOverlay(torrentProgress = torrentProgress, title = if (isTrailer) null else headerInfo.primaryText, offerOthers = osOfferOthers && !isTrailer, sourceLine = if (isTrailer) null else osLoadingSourceLine)
         }
 
         AnimatedVisibility(
@@ -3144,7 +3152,7 @@ private fun PlayerErrorOverlay(
 }
 
 @Composable
-private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: String? = null, offerOthers: Boolean = false) {
+private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: String? = null, offerOthers: Boolean = false, sourceLine: String? = null) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -3217,6 +3225,15 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: Stri
                     color = Color.White.copy(alpha = 0.62f),
                     maxLines = 1
                 )
+                if (!sourceLine.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        sourceLine,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, letterSpacing = 0.2.sp),
+                        color = Color.White.copy(alpha = 0.44f),
+                        maxLines = 1
+                    )
+                }
                 // (with other sources to go to, the way out: OK opens them)
                 val offer by animateFloatAsState(if (offerOthers) 1f else 0f, tween(320), label = "loadingOffer")
                 if (offer > 0f) {
