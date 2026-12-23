@@ -981,11 +981,17 @@ private fun rowsOf(
                 val yt = remember { com.lumera.app.youtube.YtSettings.get(context) }
                 val lang = yt.captionLang
                 val name = when (lang.lowercase()) { "" -> "Off"; "en" -> "English"; "sv" -> "Swedish"; else -> Locale(lang).getDisplayLanguage(Locale.ENGLISH) }
+                // (a list of its values as every other row with values, not a press that turns
+                // them round: round t3 found it the one row that changed on OK)
                 OsSetRow("access:captions", "Captions on YouTube", name, glyph = Glyph.YouTube,
-                    note = "On every video that has them in this language, written ones before auto-generated") {
-                    yt.captionLang = when (lang.lowercase()) { "" -> "en"; "en" -> "sv"; else -> "" }
-                    changed()
-                }
+                    note = "On every video that has them in this language, written ones before auto-generated",
+                    choices = listOf(
+                        SetChoice("", "Off", "No captions unless you turn them on in a video"),
+                        SetChoice("en", "English", "English captions on every video that has them"),
+                        SetChoice("sv", "Swedish", "Swedish captions on every video that has them")
+                    ).let { c -> if (c.any { it.key == lang.lowercase() }) c else c + SetChoice(lang.lowercase(), name) },
+                    chosen = lang.lowercase(),
+                    choose = { yt.captionLang = it; changed() })
             },
             // (the same row as Video & audio's, the same list of voices, Off among them: round 34
             // read "Soft" there and "On" here)
