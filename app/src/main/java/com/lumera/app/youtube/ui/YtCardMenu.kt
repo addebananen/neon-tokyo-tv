@@ -254,9 +254,9 @@ private fun actionsFor(
         else -> {
             add(CardAction.Play to "Play")
             add(CardAction.Listen to "Listen (sound only)")
-            // (Neon Tokyo OS: a song's with nothing playing too, then starting it; a video's waits
-            // for something playing, as an idle queue would play it as sound only)
-            if ((playing || (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Music)) && !video.isLive) {
+            // (Neon Tokyo OS: with nothing playing too, then starting it, a video as a video:
+            // function critic round 15 found a video's queue rows missing until something played)
+            if ((playing || com.lumera.app.os.NeonOs.active) && !video.isLive) {
                 add(CardAction.PlayNext to "Play next")
                 add(CardAction.AddToQueue to "Add to queue")
             }
@@ -271,6 +271,8 @@ private fun actionsFor(
             // it: looks critic round 7 found a signed-out card's menu with Play and Listen alone)
             else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "More from ${channelName(video).take(40)}")
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
+            // (a video's or song's link for a phone, from its card too: function critic round 15)
+            if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         }
     }
 }

@@ -409,6 +409,9 @@ class YouTubeActivity : ComponentActivity() {
         lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
     }
 
+    /** Neon Tokyo OS: a video (not a song) asked into the queue while nothing plays at all. */
+    private fun idleVideo(video: YtVideo): Boolean = NeonOs.active && video.kind != YtVideo.Kind.Music && YtPlayback.state.value.video == null
+
     /** Neon Tokyo OS: what was picked in a card's menu (OK held on it). */
     private fun cardAction(video: YtVideo, action: com.lumera.app.youtube.ui.CardAction) {
         android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}")
@@ -419,12 +422,14 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.Play -> if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Queue) YtPlayback.pickFromQueue(this, video) else openCard(video, null, false)
             com.lumera.app.youtube.ui.CardAction.Open -> openCard(video, null, false)
             com.lumera.app.youtube.ui.CardAction.Listen -> openCard(video, null, true)
-            com.lumera.app.youtube.ui.CardAction.PlayNext -> {
+            // (Neon Tokyo OS: a video queued with nothing playing just plays, as a video, not as the
+            // sound an idle queue would start: function critic round 15 found no way to queue one then)
+            com.lumera.app.youtube.ui.CardAction.PlayNext -> if (idleVideo(video)) openCard(video, null, false) else {
                 YtPlayback.enqueue(this, video, next = true)
                 // (Neon Tokyo OS: with nothing playing, it starts: said so)
                 model.toast(if (NeonOs.active && YtPlayback.state.value.video?.id == video.id) "Playing" else "Plays next")
             }
-            com.lumera.app.youtube.ui.CardAction.AddToQueue -> {
+            com.lumera.app.youtube.ui.CardAction.AddToQueue -> if (idleVideo(video)) openCard(video, null, false) else {
                 YtPlayback.enqueue(this, video, next = false)
                 model.toast(if (NeonOs.active && YtPlayback.state.value.video?.id == video.id) "Playing" else "Added to queue  ·  #${YtPlayback.state.value.queued}")
             }

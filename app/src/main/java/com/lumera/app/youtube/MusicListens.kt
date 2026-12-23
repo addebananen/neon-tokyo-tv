@@ -284,8 +284,14 @@ internal object MusicListens {
     fun row(): YtRow? {
         val songs = all()
         val pages = pages()
-        val fromPages = pages.flatMap { it.songs }.toSet()
-        val mixed = (pages.map { it.card to it.at } + songs.filter { it.id !in fromPages }.mapIndexed { i, v -> v to (heardAt[v.id] ?: (-i).toLong()) })
+        // (a song is shown by its page only when it was heard as part of it, within three hours of
+        // the page's playing; heard on its own another time, it shows itself: function critic
+        // round 15 found a song hidden for good once any kept album held it)
+        fun fromPage(id: String): Boolean {
+            val at = heardAt[id] ?: return false
+            return pages.any { p -> id in p.songs && at >= p.at && at - p.at < 3 * 3_600_000L }
+        }
+        val mixed = (pages.map { it.card to it.at } + songs.filter { !fromPage(it.id) }.mapIndexed { i, v -> v to (heardAt[v.id] ?: (-i).toLong()) })
             .sortedByDescending { it.second }.map { it.first }
         return mixed.takeIf { it.size >= ROW_AT }?.let { YtRow(osEn("Lyssna igen", "Listen again"), it.take(20), null, 0) }
     }

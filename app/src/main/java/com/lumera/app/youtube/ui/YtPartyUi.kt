@@ -119,7 +119,7 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                 }
                 Column {
                     val p = party
-                    Eyebrow("TONIGHT\u2019S RULES")
+                    Eyebrow("PARTY RULES")
                     val skip = p?.skip ?: YtParty.SkipRule.Anyone
                     // (the line under the rules explains the row in focus: at rest it explained
                     // Skipping from under Joining; looks critic round 9, m-122)
@@ -165,7 +165,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             ruleFocused == 0 -> "Phones can\u2019t skip; the remote still can."
                             // (at rest it says how the rules change, not the first rule again: looks
                             // critic round 12, m-124)
-                            else -> "OK on a rule changes it for tonight."
+                            // (kept for the next party, which "for tonight" didn\u2019t say: function critic round 15)
+                            else -> "OK on a rule changes it. The TV keeps it for the next party."
                         },
                         style = Yt.body(13.sp, Yt.Muted), maxLines = 2,
                         modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 14.dp)

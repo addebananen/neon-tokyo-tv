@@ -681,6 +681,11 @@ object YtParty {
                 if (_info.value?.guestPause != true) { note(g, "tvpause", "Bara TV:n pausar musiken i kväll", "Only the TV pauses the music tonight"); return }
                 val forId = m.optString("id")
                 if (forId.isNotEmpty() && forId != YtPlayback.state.value.video?.id) { note(g, "ended", "Den låten hade redan tagit slut", "That song had already ended"); return }
+                // (once every few seconds for the whole party: a guest can't make the music stutter
+                // by pressing on and off; function critic round 15)
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastPauseAt < 3_000) { note(g, "slowpause", "Vänta ett ögonblick", "Wait a moment"); publishState(force = true); return }
+                lastPauseAt = nowMs
                 val play = m.optBoolean("play")
                 if (play == YtPlayback.isPlaying()) { publishState(force = true); return }
                 YtPlayback.togglePause()
@@ -789,6 +794,9 @@ object YtParty {
     private val asks = HashMap<String, ArrayDeque<Long>>()
 
     /** A phone's searches and lists: 40 in ten minutes, a second and a half apart at the least. */
+    /** When a guest last paused or played the music (Neon Tokyo OS). */
+    private var lastPauseAt = 0L
+
     private fun askAllowed(g: String): Boolean = synchronized(asks) {
         val now = System.currentTimeMillis()
         val seen = asks.getOrPut(g) { ArrayDeque() }

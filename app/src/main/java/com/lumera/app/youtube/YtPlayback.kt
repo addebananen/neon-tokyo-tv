@@ -1394,6 +1394,13 @@ object YtPlayback {
     private fun recover(error: PlaybackException): Boolean {
         val player = exo ?: return false
         val video = _state.value.video ?: return false
+        // (Neon Tokyo OS: the sound's way out failing, as at an HDMI or receiver handshake, is a
+        // sound fault too: prepared again, then the other format; function critic round 15 found
+        // it ending on the problem page and a queue skipping the song)
+        if (com.lumera.app.os.NeonOs.active && (error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED || error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)) {
+            Log.w("NeonYouTube", "player error ${error.errorCodeName} on ${video.id}: the sound's output")
+            return recoverSound(player, video, player.audioFormat?.sampleMimeType)
+        }
         if (com.lumera.app.os.NeonOs.active && (error.errorCode in DECODER_ERRORS || error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK)) {
             // (what really broke, for the log: a runtime check names only its own code)
             Log.w("NeonYouTube", "player error ${error.errorCodeName} on ${video.id}: ${error.cause?.javaClass?.simpleName}: ${error.cause?.message?.take(160)}")
@@ -1786,7 +1793,9 @@ object YtPlayback {
             // (a video moves on only through a list someone made (a queue, a playlist, a channel's
             // Play all), as YouTube's TV app skips a private one; YouTube's own suggestions don't
             // play over a video's problem page; a song with nothing after it stays)
-            val listGoesOn = if (now.songMode) now.upNext.isNotEmpty() else now.queued > 0
+            // (a YouTube playlist played through its own list, as a phone's cast with a list: its
+            // next video comes from that list, queued or not; function critic round 15)
+            val listGoesOn = if (now.songMode) now.upNext.isNotEmpty() else now.queued > 0 || (video.playlistId != null && now.upNext.isNotEmpty())
             if (!listGoesOn) return@launch
             // (songs refused one after another (a bot check, an outage at YouTube's end) stop after
             // three rather than running round the queue for ever, one every three seconds; and a
@@ -1943,6 +1952,8 @@ object YtPlayback {
                 launch {
                     delay(1_200)
                     val got = runCatching { YtMusicApi.lengths(ids) }.getOrDefault(emptyMap())
+                    // (unanswered, they may be asked again when the queue next changes: function critic round 15)
+                    if (got.isEmpty()) lengthAsked -= ids.toSet()
                     if (got.isNotEmpty()) _state.update { st -> st.copy(upNext = st.upNext.map { v -> got[v.id]?.takeIf { v.durationMs <= 0 }?.let { v.copy(durationMs = it) } ?: v }) }
                 }
             }
@@ -2161,9 +2172,15 @@ object YtPlayback {
     val detailsFailed = MutableStateFlow<String?>(null)
 
     /** Neon Tokyo OS: the details of what plays asked for again (a Short's that never came). */
+    /** The ask [refreshDetails] has going, and for which video: one at a time (function critic round 15). */
+    private var detailsJob: Job? = null
+    private var detailsJobFor: String? = null
+
     fun refreshDetails() {
         val v = _state.value.video ?: return
-        scope.launch {
+        if (detailsJob?.isActive == true && detailsJobFor == v.id) return
+        detailsJobFor = v.id
+        detailsJob = scope.launch {
             // (its name and maker first from YouTube's small public answer (oEmbed), which comes
             // when the whole details don't: function critic round 10 found Shorts nameless in CI)
             if (com.lumera.app.os.NeonOs.active && _state.value.let { it.title.isBlank() && it.channel.isBlank() }) {

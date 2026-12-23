@@ -94,7 +94,9 @@ internal fun ChannelHeader(
         // count ending the search)
         var any = false
         for (s in listOf(v) + spares) {
-            val meta = YtEngine.metadata(s)?.takeIf { it.channelId == null || it.channelId == screen.channelId } ?: continue
+            // (an answer that names no channel counts only for a card that is the channel's own: a
+            // featured video of someone else's gave its picture and count; function critic round 15)
+            val meta = YtEngine.metadata(s)?.takeIf { it.channelId == screen.channelId || (it.channelId == null && s.channelId == screen.channelId) } ?: continue
             if (any) Log.i("NeonYouTube", "channel ${screen.title}: more facts from its video ${s.id}")
             any = true
             if (avatar == null) avatar = meta.authorImageUrl?.takeIf { it.isNotBlank() }

@@ -97,6 +97,8 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
     // found a song could go only into a list that already existed)
     var naming by remember(videoId) { mutableStateOf(false) }
     var asked by remember(videoId) { mutableStateOf(0) }
+    // (what came of a new playlist, said at the list's head: function critic round 15 found a refusal said nothing)
+    var made by remember(videoId) { mutableStateOf<String?>(null) }
     LaunchedEffect(videoId, asked) {
         val got = YtEngine.playlistsFor(videoId)
         // Watch later first, as YouTube lists it
@@ -108,7 +110,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
             naming = false
             if (name != null) scope.launch {
                 slots = null
-                YtEngine.newPlaylist(name, videoId)
+                made = if (YtEngine.newPlaylist(name, videoId)) "\u2713 Made" else "Not made, try again"
                 asked++
             }
         })
@@ -119,7 +121,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
         list == null -> listOf(PickItem(-1, "Finding your playlists…"))
         list.isEmpty() -> listOf(PickItem(-1, "No playlists on this account yet"))
         else -> list.mapIndexed { i, p -> PickItem(i, if (p.id == "WL") "Watch later" else p.title, if (p.has) "✓ Saved" else null) }
-    } + (if (com.lumera.app.os.NeonOs.active && list != null) listOf(PickItem(NEW_PLAYLIST, "New playlist")) else emptyList())
+    } + (if (com.lumera.app.os.NeonOs.active && list != null) listOf(PickItem(NEW_PLAYLIST, "New playlist", made)) else emptyList())
     PickSheet("SAVE TO", items, items.first().key, active, back = back, dots = false) { i ->
         if (i == NEW_PLAYLIST) { naming = true; return@PickSheet }
         val p = list?.getOrNull(i) ?: return@PickSheet
@@ -143,6 +145,8 @@ private const val NEW_PLAYLIST = -2
 private fun NewPlaylistSheet(active: Boolean, onDone: (String?) -> Unit) {
     var name by remember { mutableStateOf("") }
     val field = remember { FocusRequester() }
+    // (Back leaves the name unmade and the list shows again, not the whole menu closed)
+    androidx.activity.compose.BackHandler(enabled = active) { onDone(null) }
     LaunchedEffect(active) { if (active) { delay(120); runCatching { field.requestFocus() } } }
     val make = { if (name.isNotBlank()) onDone(name.trim().take(150)) }
     Column(
