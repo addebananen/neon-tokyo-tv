@@ -191,8 +191,10 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 if (now.hy > 0.5f) seen[KeyEvent.KEYCODE_DPAD_DOWN] = true
                 if (now.hx < -0.5f) seen[KeyEvent.KEYCODE_DPAD_LEFT] = true
                 if (now.hx > 0.5f) seen[KeyEvent.KEYCODE_DPAD_RIGHT] = true
-                if (now.l2 > 0.9f) seen[KeyEvent.KEYCODE_BUTTON_L2] = true
-                if (now.r2 > 0.9f) seen[KeyEvent.KEYCODE_BUTTON_R2] = true
+                // (a trigger counts once past 0.7: some pads never report the last tenth, so 0.9
+                // left them "not tested" pressed all the way; function critic 6)
+                if (now.l2 > 0.7f) seen[KeyEvent.KEYCODE_BUTTON_L2] = true
+                if (now.r2 > 0.7f) seen[KeyEvent.KEYCODE_BUTTON_R2] = true
                 // A stick let go: where it settles is its rest (a few readings, smoothed)
                 fun settle(rest: Offset, x: Float, y: Float): Offset =
                     if (hypot(x, y) < 0.3f) Offset(rest.x + (x - rest.x) * 0.25f, rest.y + (y - rest.y) * 0.25f) else rest
