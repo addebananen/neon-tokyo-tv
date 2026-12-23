@@ -2007,11 +2007,24 @@ private fun GlassSample(glass: HomeGlass) {
                 }
                 HomeGlass.Frost -> {
                     if (focus) {
-                        drawRoundRect(Color.White.copy(alpha = 0.94f), at, box, r)
+                        // the white plate lifted off the picture: its shadow under it, a little of
+                        // the picture's light through its foot and a bright top edge (round 54: a
+                        // flat grey slab)
+                        drawRoundRect(Color.Black.copy(alpha = 0.32f), Offset(x + 2.dp.toPx(), top + 5.dp.toPx()), box, r)
+                        drawRoundRect(
+                            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.97f), 0.6f to Color(0xFFEFF4FB).copy(alpha = 0.93f), 1f to Color(0xFFD6E2F2).copy(alpha = 0.86f), startY = top, endY = top + th),
+                            at, box, r
+                        )
+                        drawRoundRect(
+                            Brush.verticalGradient(0f to Color.White, 0.18f to Color.White.copy(alpha = 0f), startY = top, endY = top + th),
+                            at, box, r, style = Stroke(1.2f.dp.toPx())
+                        )
                         sampleIcon(c, th * 0.5f, dark = true)
                     } else {
+                        // smoked glass: the picture darkened through it, a faint sheen at the top
                         drawRoundRect(Color(0xFF070D1C).copy(alpha = 0.62f), at, box, r)
-                        drawRoundRect(Color.White.copy(alpha = 0.1f), at, box, r, style = Stroke(1.dp.toPx()))
+                        drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.1f), 0.45f to Color.Transparent, startY = top, endY = top + th), at, box, r)
+                        drawRoundRect(Color.White.copy(alpha = 0.12f), at, box, r, style = Stroke(1.dp.toPx()))
                         sampleIcon(c, th * 0.5f)
                     }
                 }

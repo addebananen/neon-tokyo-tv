@@ -27,6 +27,19 @@ shot home
 { adb shell settings get secure screensaver_components; adb shell settings get secure screensaver_enabled; adb shell settings get system screen_off_timeout; adb shell settings get secure sleep_timeout; adb logcat -d -s OsRest:I | tail -n 4; } > "$OUT/rest-start.txt" 2>&1
 grep -q "NeonDreamService" "$OUT/rest-start.txt" || fail "Home's start didn't make Neon's screensaver the system's: $(tr '\n' ' ' < "$OUT/rest-start.txt")"
 
+# Two halves, each on an emulator of its own (round t4: the whole part ran past the job's 52
+# minutes): t = the picker, the quiet clock, the wakes, the welcome and accessibility; u (os-4k-u.sh)
+# = Settings and Day & night
+T_HALF=${T_HALF:-themes}
+if [ "$T_HALF" = settings ]; then
+  step=400
+  # (what the first half set up for Settings: the profile named, a second one)
+  t_home --es os_profile_name Adrian; sleep 3
+  t_home --es os_profiles two; sleep 3
+  t_home --es bold on; sleep 3
+fi
+
+if [ "$T_HALF" = themes ]; then
 # ---- The theme picker: every tab, the card in focus tried on Home behind it ----
 n0=$(t_count OsThemes "shown")
 t_home --es panel themes
@@ -290,6 +303,8 @@ t_home --es bold on
 sleep 6
 shot home-bold
 
+fi
+if [ "$T_HALF" = settings ]; then
 # ---- Settings ----
 t_settings() {
   local n0 v0
@@ -523,3 +538,4 @@ t_home --es tide clock; sleep 2
 t_home --es os_daynight follow; sleep 6
 t_home --es os_daynight off; sleep 2
 adb logcat -d -s OsDayNight:I > "$OUT/daynight.txt" 2>&1
+fi

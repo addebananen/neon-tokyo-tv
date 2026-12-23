@@ -174,6 +174,27 @@ internal object OsSetUndo {
     fun now(): Last? = last?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000L }
 }
 
+/**
+ * How Settings' lists follow the focus: not at all while the row in focus stands whole in the
+ * list, else just far enough that it does, landing on a whole row's step ([gap] apart, [pad] in
+ * from the list's edge) so the first row shown is never cut.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class WholeRows(private val gap: Float, private val pad: Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val pitch = size + gap
+        return when {
+            offset >= pad - 1f && offset + size <= containerSize + 1f -> 0f
+            offset < pad -> offset - pad
+            else -> {
+                // the lowest step where the row stands whole
+                val n = kotlin.math.floor((containerSize - pad - size) / pitch).coerceAtLeast(0f)
+                offset - (pad + n * pitch)
+            }
+        }
+    }
+}
+
 /** The main list's first row, and the list of what it found (Settings' value-list slot holds it). */
 private const val FIND = "find"
 
@@ -198,6 +219,7 @@ private val Faint = Color.White.copy(alpha = 0.72f)
 private val Ink = Color(0xFF0A1222)
 private val RowShape = RoundedCornerShape(14.dp)
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun OsSettingsSheet(
     start: OsSetPage?,
@@ -459,7 +481,8 @@ internal fun OsSettingsSheet(
                                     // (kept to be put back from the main list for a while)
                                     val was = of?.chosen
                                     if (of != null && was != null && was != c.key) {
-                                        val wasTitle = of.choices?.firstOrNull { it.key == was }?.title
+                                        // (a value set outside the list, as the emulator's own screensaver time, by what the row said)
+                                        val wasTitle = of.choices?.firstOrNull { it.key == was }?.title ?: of.value
                                         val back = of.choose
                                         if (wasTitle != null) OsSetUndo.last = OsSetUndo.Last(of.title, wasTitle, c.title, System.currentTimeMillis()) { back(was) }
                                     }
@@ -494,6 +517,12 @@ internal fun OsSettingsSheet(
                         }
                         FocusOnceShown(first) { rows.any { it.key == focusedKey } }
                         val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (target - 5).coerceAtLeast(0))
+                        // (whole rows: the list moves only when the focus would leave it, and then by
+                        // whole rows, so none stands cut under the title: round 54 found Reduce motion
+                        // half gone above Accessibility's Text size)
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        val wholeRows = remember(density) { with(density) { WholeRows(gap = 8.dp.toPx(), pad = 4.dp.toPx()) } }
+                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides wholeRows) {
                         LazyColumn(
                             state = list,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -502,7 +531,7 @@ internal fun OsSettingsSheet(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .osBottomFade(36.dp) { list.canScrollForward }
-                                .osTopFade(28.dp, clear = 0f) { list.canScrollBackward }
+                                .osTopFade(10.dp, clear = 0f) { list.canScrollBackward }
                         ) {
                             itemsIndexed(rows, key = { _, r -> r.key }) { i, r ->
                                 SetRowView(
@@ -515,6 +544,7 @@ internal fun OsSettingsSheet(
                                     }
                                 )
                             }
+                        }
                         }
                     }
                 }

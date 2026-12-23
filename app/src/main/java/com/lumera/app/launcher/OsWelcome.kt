@@ -383,33 +383,31 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
     val begin = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     TakeFocus(begin, "hello") { has }
-    // (the wake's own words when it has just said them: one greeting, round 30)
-    val greeting = remember { com.lumera.app.os.OsGreeting.again().uppercase() }
+    // (the wake's own words when it has just said them: one greeting, round 30; said in the line
+    // under the name, round 54: it stood as a second eyebrow under the step's own)
+    val greeting = remember { com.lumera.app.os.OsGreeting.again().trim().let { g -> if (g.endsWith("!") || g.endsWith(".")) g else "$g." } }
     // (every step's buttons on one line at the foot, round t1: they stood at five heights)
     Column(Modifier.fillMaxSize()) {
-        Spacer(Modifier.weight(1f))
+        // (the words sit low, near their buttons, the sign's height beside them: round 54 found a
+        // dead band between the two)
+        Spacer(Modifier.weight(1.5f))
         Column {
-            BasicText(
-                greeting,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 2.4.sp, color = Faint)
-            )
-            Spacer(Modifier.height(10.dp))
             BasicText(
                 "Neon Tokyo",
                 style = TextStyle(
-                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 66.sp, color = Color.White,
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 72.sp, color = Color.White,
                     shadow = Shadow(Cyan.copy(alpha = 0.5f), blurRadius = 36f)
                 )
             )
             Spacer(Modifier.height(12.dp))
             BasicText(
                 // (wider, and never one word alone on the last line: round 44 read "with." so)
-                "Set up in about a minute: the network, your controllers and phone, your name and a look to begin with.".noWidow(),
+                "$greeting Set up in about a minute: the network, your controllers and phone, your name and a look to begin with.".noWidow(),
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 600.dp)
             )
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.weight(0.6f))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WelcomeButton("Begin", Modifier.focusRequester(begin), primary = true, first = true, onFocus = { has = it }, onClick = onBegin)
             WelcomeButton("Skip for now", onClick = onSkip)
