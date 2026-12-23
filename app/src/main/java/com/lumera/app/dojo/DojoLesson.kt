@@ -314,6 +314,8 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         private set
     /** Average timing of the hits, ms (positive: late). */
     var meanMs by mutableFloatStateOf(0f)
+    /** How far the notes' timing spread round that mean (ms, one standard deviation). */
+    var spreadMs by mutableFloatStateOf(0f)
         private set
     private var startAt = 0L
     private var lastKick = 0L
@@ -458,6 +460,7 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
             judged(j)
             val got = hits.filter { it.judge != null && it.judge != Judge.Miss }
             meanMs = if (got.isEmpty()) 0f else got.map { it.errMs }.average().toFloat()
+            spreadMs = if (got.size < 2) 0f else kotlin.math.sqrt(got.map { (it.errMs - meanMs) * (it.errMs - meanMs) }.average()).toFloat()
         }
         // the root's pitch, once the tuner has it
         if (chart != null) for (n in notes) {

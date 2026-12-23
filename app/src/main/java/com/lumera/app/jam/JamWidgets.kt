@@ -35,6 +35,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.control.CcExtra
@@ -203,7 +204,12 @@ private fun TodayCard(modifier: Modifier) {
                 // one layout, chord or not (nothing jumps when a song starts): the state, then one
                 // large word (the song's chord with its key, or the mode), then a line under it
                 Column(Modifier.weight(1f)) {
-                    LiveRow(level, accent, title = if (Jam.guitar) "Guitar" else "Bass")
+                    // (with no song the mode is the large word under it: the row says Live and the
+                    // delay, never the mode twice)
+                    LiveRow(
+                        level, accent, title = if (Jam.guitar) "Guitar" else "Bass",
+                        words = if (chord == null) listOfNotNull("Live", Jam.latencyMs?.let { "${it.roundToInt()} ms" }).joinToString(" · ") else null
+                    )
                     Row(verticalAlignment = Alignment.Bottom) {
                         if (chord != null) {
                             // (a short chord keeps a little room: the key moves less as names change)
@@ -242,7 +248,7 @@ private fun TodayCard(modifier: Modifier) {
  * a green dot, "Live · Warm", and the level as a thin bar after it.
  */
 @Composable
-private fun LiveRow(level: Float, accent: Color, title: String? = null) {
+private fun LiveRow(level: Float, accent: Color, title: String? = null, words: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // (the card's title kept where the chord takes the card: Bass or Guitar, then its state)
         if (title != null) { CardWords(title, 11.sp, bold = true); Spacer(Modifier.width(7.dp)) }
@@ -253,7 +259,7 @@ private fun LiveRow(level: Float, accent: Color, title: String? = null) {
         Spacer(Modifier.width(6.dp))
         // (the panel's own title for it, short enough to stay whole beside "Bass"; the level bar
         // gives its room while the guard holds the sound down)
-        CardWords(if (guard) "Feedback caught" else JamWidgets.liveWords(), 11.sp, color = c, alpha = 0.95f)
+        CardWords(if (guard) "Feedback caught" else words ?: JamWidgets.liveWords(), 11.sp, color = c, alpha = 0.95f)
         if (guard) return@Row
         Spacer(Modifier.width(8.dp))
         Box(

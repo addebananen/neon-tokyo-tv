@@ -230,15 +230,15 @@ private fun NoteLessonUi(l: NoteLesson) {
             when {
                 // (the card isn't heard: say so where the hint goes, in amber)
                 deaf -> com.lumera.app.jam.Jam.problem?.let { "${it.title} · ${it.detail}" } ?: "Bass isn’t on · start it in Control Center"
-                l.phase == NoteLesson.Phase.Listen -> "Listening to the question…"
-                l.showMap -> "The neck shows where · play it on your bass"
+                l.phase == NoteLesson.Phase.Listen -> "Playing the phrase · listen"
+                l.showMap && l.question?.map != null -> "The neck shows where · play it on your bass"
                 // (the answer is on the neck for a moment after a wrong note: say it in words too)
                 l.wrong != null && now() - l.wrongAt < l.wrongMs && l.target?.spot != null ->
                     l.target!!.spot!!.let { "Here it is · ${if (it.f == 0) "open" else Theory.ordinal(it.f) + " fret"}, ${Theory.STRING_NAMES[it.s]} string" }
                 else -> "From memory · play it on your bass"
             },
-            12.sp,
-            color = if (deaf) Amber else if (l.wrong != null && now() - l.wrongAt < l.wrongMs && !l.showMap) Mint else Faint,
+            14.sp,
+            color = if (deaf) Amber else if (l.wrong != null && now() - l.wrongAt < l.wrongMs && !l.showMap) Mint else Soft,
             font = if (deaf || l.wrong != null) Heavy else Text,
             modifier = Modifier.underPill()
         )
@@ -384,20 +384,32 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         for ((i, m) in l.played.withIndex()) {
             // (where the map has that very note, only there: a second place for it read as a slip)
             val mapped = map?.filterNotNull()?.filter { it.midi == m && it.f in frets }.orEmpty()
-            for (s in 0 until 4) {
+            val places = (0 until 4).mapNotNull { s ->
                 val f = m - Theory.STRING_MIDI[s]
-                if (f !in frets) continue
-                if (q.strings.size == 1 && s != q.strings[0]) continue
-                if (mapped.isNotEmpty() && mapped.none { it.s == s && it.f == f }) continue
+                if (f !in frets || (q.strings.size == 1 && s != q.strings[0])) null
+                else if (mapped.isNotEmpty() && mapped.none { it.s == s && it.f == f }) null
+                else s to f
+            }
+            if (places.isEmpty()) continue
+            // (the pitch says the note, not the string: one place lit, where it was asked or else
+            // the lowest on the neck; the same note's other places a faint ring, there too)
+            val one = places.firstOrNull { (s, f) -> sp != null && sp.s == s && sp.f == f } ?: places.minBy { it.second }
+            val last = i == l.played.lastIndex
+            val a = if (last) 1f else 0.55f
+            for ((s, f) in places) {
                 val c = Offset(x(f), y(s))
+                if ((s to f) != one) {
+                    if (last) drawCircle(accent.copy(alpha = 0.45f), 14.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
+                    continue
+                }
                 // (lit, and still named: a played scale's notes kept their letters)
-                drawCircle(accent, 14.dp.toPx(), c)
-                drawCircle(Color.White.copy(alpha = 0.85f), 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                drawCircle(accent.copy(alpha = a), 14.dp.toPx(), c)
+                drawCircle(Color.White.copy(alpha = 0.85f * a), 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 val nm = q.targets.firstOrNull { it.midi == m }?.name ?: Theory.pcName(m)
                 val tl = laid.getOrPut("p$nm") { words.measure(nm, TextStyle(color = Ink, fontSize = 13.sp, fontFamily = Heavy)) }
-                drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f))
-                if (i == l.played.lastIndex && t in 0f..0.55f) burst(c, 15.dp.toPx(), t / 0.55f, accent)
-                if (i == l.played.lastIndex && hitAt == null) hitAt = c
+                drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f), alpha = a)
+                if (last && t in 0f..0.55f) burst(c, 15.dp.toPx(), t / 0.55f, accent)
+                if (last) hitAt = c
             }
         }
         // the right note's word, over the note just played: where the eyes are
@@ -408,9 +420,14 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
             val pop = if (t < 0.12f) 0.85f + 1.25f * t else 1f
             val a = if (t < 0.7f) 1f else (1f - (t - 0.7f) / 0.35f).coerceIn(0f, 1f)
             val x = (hc.x - tl.size.width / 2f).coerceIn(0f, size.width - tl.size.width)
-            // (over the neck's top edge, above the note's fret: never across a string or a note)
-            val y = top - 18.dp.toPx() - tl.size.height - 4.dp.toPx() * t
-            withTransform({ scale(pop, pop, Offset(hc.x, y + tl.size.height / 2f)) }) { drawText(tl, topLeft = Offset(x, y), alpha = a) }
+            // (right over the note it scores, on a dark pill of its own so the string under it never
+            // runs through the word; it rises a little as it fades)
+            val y = (hc.y - 14.dp.toPx() - 6.dp.toPx() - tl.size.height - 4.dp.toPx() * t).coerceAtLeast(top - 17.dp.toPx() - tl.size.height)
+            withTransform({ scale(pop, pop, Offset(hc.x, y + tl.size.height / 2f)) }) {
+                val padX = 8.dp.toPx()
+                drawRoundRect(Night.copy(alpha = 0.82f * a), Offset(x - padX, y), Size(tl.size.width + 2 * padX, tl.size.height.toFloat()), CornerRadius(tl.size.height / 2f))
+                drawText(tl, topLeft = Offset(x, y), alpha = a)
+            }
         }
         // a wrong note: a red ring where it was, fading
         val w = l.wrong
@@ -422,6 +439,10 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
                 if (f !in frets) continue
                 if (q.strings.size == 1 && s != q.strings[0]) continue
                 drawCircle(Color(0xFFFF6B8B).copy(alpha = 1f - wt / wd), 14.dp.toPx(), Offset(x(f), y(s)), style = Stroke(3.dp.toPx()))
+                // (the note that was played, named in its ring: "that was E" said on the neck too)
+                val wn = Theory.pcName(w.midi)
+                val wl = laid.getOrPut("w$wn") { words.measure(wn, TextStyle(color = Color(0xFFFF8FA6), fontSize = 13.sp, fontFamily = Heavy)) }
+                drawText(wl, topLeft = Offset(x(f) - wl.size.width / 2f, y(s) - wl.size.height / 2f), alpha = 1f - wt / wd)
             }
             // (played from memory: where the asked note was, shown for that moment)
             val at = l.target?.spot
@@ -534,10 +555,11 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
         now()
         val b = l.beatNow
         val lineX = size.width * 0.22f
-        val perBeat = size.width * 0.12f
+        // (wide enough that two eighths never touch: a note's disc is under half a beat)
+        val perBeat = size.width * 0.16f
         val cy = size.height / 2f
         // (a lane of its own, dark enough that the floor's grid never runs through the notes)
-        drawRoundRect(Night.copy(alpha = 0.6f), Offset(0f, cy - 44.dp.toPx()), Size(size.width, 88.dp.toPx()), CornerRadius(44.dp.toPx()))
+        drawRoundRect(Night.copy(alpha = 0.93f), Offset(0f, cy - 44.dp.toPx()), Size(size.width, 88.dp.toPx()), CornerRadius(44.dp.toPx()))
         drawRoundRect(Color.White.copy(alpha = 0.06f), Offset(0f, cy - 44.dp.toPx()), Size(size.width, 88.dp.toPx()), CornerRadius(44.dp.toPx()))
         // everything on the lane fades out towards its round ends, and nothing is drawn past them
         val fadeW = 48.dp.toPx()
@@ -638,7 +660,11 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 .width(560.dp)
                 .drawBehind {
                     drawRoundRect(Brush.verticalGradient(listOf(Deep, Night)), cornerRadius = CornerRadius(28.dp.toPx()))
-                    drawRoundRect(accent.copy(alpha = 0.6f), cornerRadius = CornerRadius(28.dp.toPx()), style = Stroke(2.dp.toPx()))
+                    // (three stars: the card's rim turns gold, its own moment, not the same card as one star)
+                    if (r.stars == 3) {
+                        drawRoundRect(Gold.copy(alpha = 0.16f), cornerRadius = CornerRadius(28.dp.toPx()), style = Stroke(10.dp.toPx()))
+                        drawRoundRect(Gold, cornerRadius = CornerRadius(28.dp.toPx()), style = Stroke(2.5.dp.toPx()))
+                    } else drawRoundRect(accent.copy(alpha = 0.6f), cornerRadius = CornerRadius(28.dp.toPx()), style = Stroke(2.dp.toPx()))
                 }
                 .padding(horizontal = 36.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -694,7 +720,9 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 if (lesson is GrooveLesson) {
                     // (within 10 ms is on time: no one hears that, and "late by 3 ms" read as a fault)
                     val ms = abs(lesson.meanMs).roundToInt()
-                    Stat(if (ms < 10) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 10) "On time" else "$ms ms")
+                    // (and how steady: the notes' spread round that, as the engine hears it)
+                    val sd = lesson.spreadMs.roundToInt()
+                    Stat(if (ms < 10) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 10) "On time" else "$ms ms", sub = if (sd > 0) "steady ±$sd ms" else null)
                 }
                 Stat("XP", "+${xpShown.value.roundToInt()}", Gold)
             }
@@ -719,7 +747,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     val k = if (r.xp > 0) (xpShown.value / r.xp).coerceIn(0f, 1f) else 1f
                     val p = frac(r.xpFrom) + (frac(xpTo) - frac(r.xpFrom)) * k
                     Box(Modifier.width(200.dp).height(8.dp).drawBehind { bar(p, belt.color.takeIf { it.luminanceOk() } ?: Cyan) })
-                    next?.let { Spacer(Modifier.width(10.dp)); Say("${(it.from - xpTo).coerceAtLeast(0)} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
+                    next?.let { Spacer(Modifier.width(10.dp)); Say("${(it.from - xpTo).coerceAtLeast(0)} XP to ${it.name.substringBefore(" ")}", 13.sp, color = Soft, font = Heavy) }
                 }
                 if (b > 0f) {
                     val t = now() / 1000f
@@ -738,7 +766,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                             Say(belt.name, 24.sp, font = Display, color = belt.color.takeIf { it.luminanceOk() } ?: Color.White, glow = belt.color)
                         }
                         // (what the bar would have said: the way on from here)
-                        next?.let { Spacer(Modifier.width(14.dp)); Say("${it.from - (r.xpFrom + r.xp)} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
+                        next?.let { Spacer(Modifier.width(14.dp)); Say("${it.from - (r.xpFrom + r.xp)} XP to ${it.name.substringBefore(" ")}", 13.sp, color = Soft, font = Heavy) }
                     }
                 }
             }
@@ -767,10 +795,11 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
 private fun Color.luminanceOk() = (red + green + blue) / 3f > 0.25f
 
 @Composable
-private fun Stat(label: String, value: String, color: Color = Color.White) {
+private fun Stat(label: String, value: String, color: Color = Color.White, sub: String? = null) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Say(label, 10.sp, color = Faint, font = Heavy, spacing = 2.sp)
+        Say(label, 11.sp, color = Soft, font = Heavy, spacing = 2.sp)
         Say(value, 24.sp, color = color, font = Digits)
+        if (sub != null) Say(sub, 12.sp, color = Soft, font = Heavy)
     }
 }
 
@@ -874,7 +903,7 @@ internal fun TunerScreen(t: Tuner) {
                 drawArc(Color.White.copy(alpha = 0.12f), -141f, 102f, false, box, bs, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
                 // flat and sharp at its two ends: which way is which
                 for ((sign, deg) in listOf("♭" to -146.0, "♯" to -34.0)) {
-                    val tl = signs.getOrPut(sign) { signWords.measure(sign, TextStyle(color = Color.White.copy(alpha = 0.6f), fontSize = 20.sp, fontFamily = Heavy)) }
+                    val tl = signs.getOrPut(sign) { signWords.measure(sign, TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 28.sp, fontFamily = Heavy)) }
                     val a = Math.toRadians(deg)
                     val at = c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (ar + 4.dp.toPx())
                     drawText(tl, topLeft = Offset(at.x - tl.size.width / 2f, at.y - tl.size.height / 2f))
@@ -908,7 +937,12 @@ internal fun TunerScreen(t: Tuner) {
                         when {
                             restTuned -> if (t.tuned.all { it }) "In tune" else "In tune · now the next string"
                             s < 0 -> if (n == null || fading) "Pluck a string" else "Not an open string"
-                            inTune || cents.roundToInt() == 0 -> if (t.tuned[s]) "In tune" else "In tune · let it ring"
+                            inTune || cents.roundToInt() == 0 -> {
+                                // (the cents said even in tune: a tuner that reads to the cent shows it)
+                                val c = cents.roundToInt()
+                                val by = if (c == 0) "" else " · ${if (c > 0) "+" else "−"}${abs(c)} ¢"
+                                if (t.tuned[s]) "In tune$by" else "In tune$by · let it ring"
+                            }
                             cents > 0 -> "${cents.roundToInt()} cents sharp · tune down"
                             else -> "${(-cents).roundToInt()} cents flat · tune up"
                         },
@@ -937,7 +971,7 @@ internal fun TunerScreen(t: Tuner) {
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Say(Theory.STRING_NAMES[i], 26.sp, font = Heavy, color = if (done) Mint else Color.White)
-                            Say(if (done) "✓" else "${"%.1f".format(Theory.hz(t.strings[i].toFloat()))} Hz", 10.sp, color = if (done) Mint else Faint, font = Digits)
+                            Say(if (done) "✓" else "${"%.1f".format(Theory.hz(t.strings[i].toFloat()))} Hz", 12.sp, color = if (done) Mint else Soft, font = Digits)
                         }
                     }
                 }

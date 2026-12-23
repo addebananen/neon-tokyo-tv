@@ -118,7 +118,12 @@ internal fun SongNeck(
         if (labels) {
             val names = if (guitar) GUITAR_NAMES else BASS_NAMES
             // (large enough to read from the sofa; the fret numbers low, clear of a root's halo)
-            for (s in 0 until n) word(names[s], 12f, ink, Offset(left - 34.dp.toPx(), y(s)), 0.75f)
+            // (an open string that is one of the chord's notes has its ring at the nut, named: the
+            // string's own name beside it read as "G G", so it gives way)
+            for (s in 0 until n) {
+                val ringed = chord?.tones?.contains(open[s] % 12) == true
+                word(names[s], 12f, ink, Offset(left - 34.dp.toPx(), y(s)), 0.75f * (if (ringed) 1f - shown else 1f))
+            }
             for (f in listOf(1, 3, 5, 7)) if (f <= frets) word("$f", 12f, ink, Offset(x(f), size.height - 6.dp.toPx()), 0.7f)
         }
         val c = chord ?: return@Canvas
@@ -143,6 +148,9 @@ internal fun SongNeck(
                 if (labels && r > 4.dp.toPx()) word(c.rootName, if (guitar) 9f else 12f, if (lit > 0.5f) Ink0 else Color.White, at, shown)
             } else {
                 if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit * shown), r * ring, at)
+                // (the third, what makes it major or minor, tinted in the instrument's colour; the
+                // fifth a plain ring)
+                if (labels && i == 1 && lit < 0.5f) drawCircle(accent.copy(alpha = 0.3f * shown), r * ring, at)
                 drawCircle((if (lit > 0.5f) LiveGreenHit else ink).copy(alpha = (0.62f + 0.38f * lit) * shown), r * ring, at, style = Stroke((if (labels) 1.6f else 1.3f).dp.toPx()))
                 // (its note's name, as the panel's discs say it: on a neck a bassist reads notes,
                 // and a "3" over the fret numbers read as a fret)
@@ -166,7 +174,7 @@ private fun intervalOf(q: Int, i: Int): String = when (i) {
  * name beside the new neck), rising the last few pixels into place as it brightens.
  */
 @Composable
-internal fun ChordName(chord: SongChord?, size: TextUnit, accent: Color, modifier: Modifier = Modifier, ink: Color = Color.White, glow: Boolean = true, font: androidx.compose.ui.text.font.FontFamily = Body) {
+internal fun ChordName(chord: SongChord?, size: TextUnit, accent: Color, modifier: Modifier = Modifier, ink: Color = Color.White, glow: Boolean = true, font: androidx.compose.ui.text.font.FontFamily = Body, tight: Boolean = false) {
     val name = chord?.name ?: "–"
     val rise = remember(name) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(name) { rise.animateTo(1f, tween(260, easing = LinearOutSlowInEasing)) }
@@ -178,7 +186,12 @@ internal fun ChordName(chord: SongChord?, size: TextUnit, accent: Color, modifie
         modifier = modifier.graphicsLayer {
             translationY = (1f - k) * size.toPx() * 0.12f
         },
-        style = TextStyle(color = ink, fontSize = size, fontFamily = font, shadow = if (glow) Shadow(accent.copy(alpha = 0.85f), Offset.Zero, 18f) else null)
+        // (tight: the line no taller than the letters, so a large chord sits close over its key)
+        style = TextStyle(
+            color = ink, fontSize = size, fontFamily = font, shadow = if (glow) Shadow(accent.copy(alpha = 0.85f), Offset.Zero, 18f) else null,
+            lineHeight = if (tight) size * 1.02f else TextUnit.Unspecified,
+            lineHeightStyle = if (tight) androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both) else null
+        )
     )
 }
 
@@ -318,14 +331,14 @@ private fun HudCard(shown: Boolean) {
             .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(132.dp)) {
+            Column(Modifier.width(140.dp)) {
                 // the key over the chord, the chord large, the ones just before it under it
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BassMark(accent, Modifier.size(14.dp), guitar = guitar, plain = true)
                     Spacer(Modifier.width(6.dp))
                     HudWords(key?.let { "Key ${it.name}" } ?: "Listening…", 13.sp, Color.White.copy(alpha = 0.8f))
                 }
-                ChordName(chord, 40.sp, accent)
+                ChordName(chord, 54.sp, accent, tight = true)
                 val before = JamSong.recent
                 // (said as the chords before, the last one first: read from the chord now back)
                 HudWords(if (before.isEmpty()) " " else "Before  " + before.reversed().joinToString(" · "), 13.sp, Color.White.copy(alpha = 0.72f))

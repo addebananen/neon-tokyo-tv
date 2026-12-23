@@ -214,7 +214,10 @@ internal fun SyncScreen(t: DojoSync) {
                             },
                             contentAlignment = Alignment.Center
                         ) {
-                            Say("${beat + 1}", 56.sp, font = Display, glow = accent)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Say("${beat + 1}", 56.sp, font = Display, glow = accent)
+                                Say("of ${t.beats}", 13.sp, color = Soft, font = Heavy)
+                            }
                         }
                     }
                 }
@@ -238,7 +241,7 @@ internal fun SyncScreen(t: DojoSync) {
                             } else drawCircle(Color.White.copy(alpha = 0.22f), r, style = Stroke(1.5.dp.toPx()))
                         })
                         Spacer(Modifier.height(4.dp))
-                        Say(e?.let { DojoSync.msText(it.roundToInt()) } ?: "", 11.sp, color = if (e != null) accent else Faint, font = Digits)
+                        Say(e?.let { DojoSync.msText(it.roundToInt()) } ?: "", 13.sp, color = if (e != null) accent else Faint, font = Digits)
                     }
                 }
             }

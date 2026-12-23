@@ -133,7 +133,8 @@ internal fun pedalsOf(guitar: Boolean): List<JamPedal> = if (guitar) listOf(
     JamPedal("Reverb", JamP.REVERB_ON, Color(0xFF8FB8FF), "a room round the sound"),
 ) else listOf(
     JamPedal("Comp", JamP.COMP_ON, Color(0xFF64D2FF), "evens out your attack"),
-    JamPedal("Octave", JamP.OCT_ON, Color(0xFFFF7EB6), "a note an octave under"),
+    // (not "Octave": mode 8 has that name, one word for two things in one sheet)
+    JamPedal("Sub", JamP.OCT_ON, Color(0xFFFF7EB6), "a note an octave under"),
     JamPedal("Amp", JamP.AMP_ON, Color(0xFFA296FF), "the amp's warmth and grit"),
     JamPedal("Speaker", JamP.CAB_ON, Color(0xFFFFB340), "a bass cabinet's tone"),
     JamPedal("Chorus", JamP.CHORUS_ON, Color(0xFFC3A6FF), "a wide shimmer over the lows"),
@@ -624,7 +625,7 @@ private fun Header(accent: Color) {
                     live -> listOfNotNull("Live", Jam.current?.name, Jam.latencyMs?.let { "${it.roundToInt()} ms" }).joinToString(" · ")
                     else -> "Ready · ${Jam.current?.name ?: ""}"
                 }
-                Words(status, 12.sp, if (p != null && !live) WarnAmber else Soft)
+                Words(status, 13.sp, if (p != null && !live) WarnAmber else Soft)
             }
         }
         // bass or guitar
@@ -712,7 +713,21 @@ private fun Meter(accent: Color) {
                         drawRect(WarnAmber.copy(alpha = 0.6f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height))
                     }
                     val w = size.width * level
-                    if (w > 0f) drawRoundRect(
+                    // (while the feedback guard holds the sound down the bar says so, as the warning
+                    // does: amber, and what it cut drawn after it, hatched)
+                    if (guarding) {
+                        if (w > 0f) drawRoundRect(WarnAmber.copy(alpha = 0.85f), size = Size(w, size.height), cornerRadius = r)
+                        val cut = size.width * (maxOf(m.duckDb, 12f) / 48f)
+                        val to = minOf(size.width, w + cut)
+                        clipPath(Path().apply { addRect(androidx.compose.ui.geometry.Rect(w, 0f, to, size.height)) }) {
+                            drawRect(WarnAmber.copy(alpha = 0.18f), Offset(w, 0f), Size(to - w, size.height))
+                            var hx = w - size.height
+                            while (hx < to) {
+                                drawLine(WarnAmber.copy(alpha = 0.7f), Offset(hx, size.height), Offset(hx + size.height, 0f), 1.5.dp.toPx())
+                                hx += 5.dp.toPx()
+                            }
+                        }
+                    } else if (w > 0f) drawRoundRect(
                         Brush.horizontalGradient(0f to accent.copy(alpha = 0.75f), 0.82f to accent, 1f to Color.White, endX = size.width),
                         size = Size(w, size.height), cornerRadius = r
                     )
@@ -724,7 +739,7 @@ private fun Meter(accent: Color) {
                     val now = System.nanoTime() / 1e9f
                     if (peak >= hold[0] || now - hold[1] > 1.2f) { hold[0] = peak; hold[1] = now }
                     val x = (size.width * hold[0]).coerceAtMost(size.width - 6.dp.toPx())
-                    if (hold[0] > 0.02f) drawCircle(if (hold[0] >= hot) WarnAmber else Color.White, 3.dp.toPx(), Offset(x, size.height / 2f))
+                    if (hold[0] > 0.02f && !guarding) drawCircle(if (hold[0] >= hot) WarnAmber else Color.White, 3.dp.toPx(), Offset(x, size.height / 2f))
                 }
             )
             Spacer(Modifier.width(8.dp))
@@ -786,7 +801,9 @@ private fun SongLine(accent: Color, focused: Boolean) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.weight(1f)) {
-            if (chord != null) SongNow(chord, accent, plate) else TunerLine(accent, plate)
+            // (a song line only: with the chords off or no music it says so; the tuner has its
+            // place on the Amp page, a row that turned into a tuner read as another control)
+            if (chord != null) SongNow(chord, accent, plate) else SongIdle(plate)
         }
         Spacer(Modifier.width(8.dp))
         // (its position read here, in the composition: a draw-only change inside the glass pane
@@ -803,12 +820,31 @@ private fun SongLine(accent: Color, focused: Boolean) {
 private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
     val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // (the chord the line's hero: larger than the panel's title words, set tight over its key)
         Column(Modifier.width(92.dp)) {
-            ChordName(chord, 21.sp, accent, ink = ink, glow = !plate)
-            Words(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.sp, ink.copy(alpha = 0.7f), shade = !plate)
+            ChordName(chord, 28.sp, accent, ink = ink, glow = !plate, tight = true)
+            Words(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.5.sp, ink.copy(alpha = 0.75f), shade = !plate)
         }
         ChordTones(chord, accent, ink)
         Spacer(Modifier.weight(1f))
+    }
+}
+
+/** The song line with no chord to show: the chords off, or no music playing. */
+@Composable
+private fun SongIdle(plate: Boolean) {
+    val ink = if (plate) Ink else Color.White
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Words("Song chords", 12.sp, ink.copy(alpha = 0.85f), shade = !plate)
+        Spacer(Modifier.width(8.dp))
+        Words(
+            when {
+                !JamSong.enabled -> if (plate) "Off · OK turns them on" else "Off"
+                Jam.live -> "Waiting for music"
+                else -> "Shown while you play"
+            },
+            11.sp, ink.copy(alpha = 0.6f), shade = !plate
+        )
     }
 }
 
@@ -916,6 +952,8 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
         ) {
             Words(key, 9.sp, if (dark) Ink.copy(alpha = 0.7f) else Soft, numbers = true, shade = false)
         }
+        // (the mode playing keeps a mark when focus turns it white: its colour's dot at the top right)
+        if (on > 0f) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 7.dp).size(7.dp).drawBehind { drawCircle(accent.copy(alpha = on * lit.coerceAtLeast(0f))) })
         // (five to a row for the guitar: a little smaller, so "Acoustic" keeps air at its sides)
         Words(m.name, if (Jam.guitar) 11.5.sp else 12.5.sp, if (dark) Ink else Color.White, Modifier.align(Alignment.Center).padding(top = 6.dp, start = 6.dp, end = 6.dp), align = TextAlign.Center, shade = !dark)
     }
@@ -951,7 +989,7 @@ private fun Pedals() {
                         }
                 )
                 Spacer(Modifier.height(4.dp))
-                Words(p.name, 10.5.sp, if (focused) Color.White else Soft)
+                Words(p.name, 11.5.sp, if (focused) Color.White else Soft)
             }
         }
     }
@@ -1004,7 +1042,7 @@ private fun DrawScope.pedalGlyph(name: String, c: Color) {
                 drawArc(c.copy(alpha = c.alpha * (0.85f - 0.25f * k)), -40f, 80f, false, at(-6f - r, -r), androidx.compose.ui.geometry.Size(2 * r * u, 2 * r * u), style = Stroke(w, cap = StrokeCap.Round))
             }
         }
-        "Octave" -> {
+        "Sub" -> {
             drawCircle(c, 2f * u, at(-3f, -3.5f), style = Stroke(1.4f * u))
             drawLine(c, at(-1f, -3.5f), at(-1f, -8f), 1.4f * u, StrokeCap.Round)
             drawCircle(c, 3.2f * u, at(1.5f, 4f))
@@ -1144,6 +1182,16 @@ private fun ListPage(p: JamPage) {
                 val path = Path().apply { moveTo(cx - 7f * u, cy - 3.5f * u); lineTo(cx, cy + 3.5f * u); lineTo(cx + 7f * u, cy - 3.5f * u) }
                 drawPath(path, Color.White.copy(alpha = if (more) 0.8f else 0.18f), style = Stroke(2.2f * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             })
+        }
+        // the Amp page's foot: the tuner (its place in the panel), in the room under the lines
+        if (p == JamPage.Amp && !long && sheetH != null) {
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.fillMaxWidth().height(44.dp)
+                    .drawBehind { drawRoundRect(Color.White.copy(alpha = 0.07f), cornerRadius = CornerRadius(14.dp.toPx())) }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) { TunerLine(accentOf(Jam.guitar)) }
         }
         val focus = JamPanel.line
         LaunchedEffect(p, focus, lines.size) {
