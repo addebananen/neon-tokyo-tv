@@ -1129,6 +1129,7 @@ fun BasePlayerScaffold(
                 onSeekBy = { deltaMs ->
                     markInteraction()
                     pendingPreviewSeekPosition = null
+                    if (barSeekPreviewMs == null) OsScrubFrom.longValue = liveUiState.value.positionMs
                     val base = barSeekPreviewMs ?: liveUiState.value.positionMs
                     val max = uiState.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
                     barSeekPreviewMs = (base + deltaMs).coerceIn(0L, max)
@@ -2307,6 +2308,12 @@ private fun Modifier.osRise(enter: androidx.compose.animation.core.Animatable<Fl
 
 /** Neon Tokyo OS: true while the seek bar shows the time over its playhead. */
 private val OsScrubbing = mutableStateOf(false)
+/**
+ * Where the scrub under way set out from, read off the player when its first press came (the bar's
+ * own idea of the time had already moved on by then: the first CI run showed no start, critic film
+ * round 18); -1 with none.
+ */
+private val OsScrubFrom = androidx.compose.runtime.mutableLongStateOf(-1L)
 
 /** Neon Tokyo OS: time played on the left; when the film ends and the time left on the right. */
 @Composable
@@ -2610,13 +2617,10 @@ private fun FocusableSeekBar(
     // Neon Tokyo OS: a skip just made, so the time over the playhead shows only while scrubbing
     var skippedAt by remember { mutableLongStateOf(0L) }
     var scrubbing by remember { mutableStateOf(false) }
-    // (and where the scrub set out from: a mark stays there on the line and the pill says how far
-    // it has gone, "1:12  ·  +0:43", so the start is never lost, critic film round 17)
-    var scrubFrom by remember { mutableLongStateOf(0L) }
+    // (and where the scrub set out from, OsScrubFrom: a mark stays there on the line and the pill
+    // says how far it has gone, "1:12  ·  +0:43", so the start is never lost, critic film round 17)
     fun scrubStep() {
-        val t = System.currentTimeMillis()
-        if (t - skippedAt > 2_500L) scrubFrom = currentPosition
-        skippedAt = t
+        skippedAt = System.currentTimeMillis()
     }
     LaunchedEffect(skippedAt) {
         if (skippedAt == 0L) return@LaunchedEffect
@@ -2693,8 +2697,9 @@ private fun FocusableSeekBar(
             Box(Modifier.matchParentSize().onSizeChanged { barW = it.width })
             if (shown > 0.01f) {
                 val at = (currentPosition.toFloat() / duration).coerceIn(0f, 1f)
-                val from = (scrubFrom.toFloat() / duration).coerceIn(0f, 1f)
-                val moved = currentPosition - scrubFrom
+                val origin = OsScrubFrom.longValue.takeIf { it >= 0L } ?: currentPosition
+                val from = (origin.toFloat() / duration).coerceIn(0f, 1f)
+                val moved = currentPosition - origin
                 // where it set out from: a small hollow mark across the line
                 Spacer(
                     Modifier
