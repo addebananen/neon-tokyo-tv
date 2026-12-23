@@ -1331,7 +1331,17 @@ private fun DetailsScreenBody(
                 // Neon Tokyo OS: the title's facts at the foot of its page
                 if (com.lumera.app.os.NeonOs.active && enrichment != null) {
                     item(key = "os_information") {
-                        OsInformation(enrichment, series = type == "series", modifier = Modifier.padding(top = 28.dp))
+                        val osBestWords = remember(state.bestSource) {
+                            state.bestSource?.labels?.filterNot { osSourceChipOnly(it) }?.joinToString("  ·  ")?.takeIf { it.isNotBlank() }
+                        }
+                        val osSubWords = remember(state.addonSubtitles) { osSubtitleLanguages(state.addonSubtitles.map { it.lang }) }
+                        OsInformation(
+                            enrichment,
+                            series = type == "series",
+                            modifier = Modifier.padding(top = 28.dp),
+                            bestSource = osBestWords,
+                            subtitles = osSubWords
+                        )
                     }
                 }
 
