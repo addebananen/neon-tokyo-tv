@@ -1196,17 +1196,29 @@ private fun ControlDeck(
                 val earlyLeft by remember(now.countdown) {
                     derivedStateOf { if (now.countdown?.early == true) ((clock().dur - clock().pos) / 1000L).coerceAtLeast(0L) else -1L }
                 }
-                if (osDeck) Text(
-                    // (and names what comes: critic round 4 read a count to nothing)
-                    if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
-                    style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium),
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 460.dp)
+                // (Neon Tokyo OS: counting down, the next video's own picture leads the line, so what
+                // comes is seen and not only read while the deck hides the card: looks critic round 14)
+                val nextThumb = now.countdown?.next?.thumb?.takeIf { earlyLeft >= 0 && it.isNotBlank() }
+                if (osDeck) Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.widthIn(max = 500.dp)
                         .graphicsLayer { alpha = hintIn }
-                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))
+                        .padding(start = if (nextThumb != null) 4.dp else 16.dp, end = 16.dp, top = if (nextThumb != null) 2.dp else 4.dp, bottom = if (nextThumb != null) 2.dp else 4.dp)
                         .focusProperties { canFocus = false }
                         .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now.upNext.isNotEmpty(), onClick = onUpNext)
-                )
+                ) {
+                    if (nextThumb != null) {
+                        AsyncImage(nextThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(width = 40.dp, height = 23.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(
+                        // (and names what comes: critic round 4 read a count to nothing)
+                        if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
+                        style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium),
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
                 if (osDeck) Spacer(Modifier.weight(1f))
                 // (Neon Tokyo OS: the length as white as the time beside it, a little quieter;
                 // round 48 read a grey "--:--" as greyed out)
