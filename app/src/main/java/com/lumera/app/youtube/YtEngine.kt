@@ -212,7 +212,7 @@ object YtEngine {
 
     /** Tells YouTube how far into [videoId] the account got, so history and resume match the YouTube app. */
     suspend fun saveProgress(videoId: String, positionSec: Float) = io {
-        runCatching { items.updateHistoryPositionObserve(videoId, positionSec).blockingSubscribe() }
+        runCatching { items.updateHistoryPositionObserve(videoId, positionSec).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "History not saved", it) }
     }
 
@@ -226,19 +226,19 @@ object YtEngine {
 
     /** True when YouTube took it (signed out, or no answer: false). */
     suspend fun like(video: YtVideo, on: Boolean): Boolean = io {
-        runCatching { (if (on) items.setLikeObserve(actionItem(video)) else items.removeLikeObserve(actionItem(video))).blockingSubscribe() }
+        runCatching { (if (on) items.setLikeObserve(actionItem(video)) else items.removeLikeObserve(actionItem(video))).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "Like ${video.id} not taken", it) }.isSuccess
     }
 
     /** True when YouTube took it. */
     suspend fun subscribe(channelId: String, on: Boolean): Boolean = io {
-        runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).blockingSubscribe() }
+        runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "Subscribe $channelId not taken", it) }.isSuccess
     }
 
     /** Neon Tokyo OS: a thumbs down (or taken back); a like and a dislike never stand together. True when YouTube took it. */
     suspend fun dislike(video: YtVideo, on: Boolean): Boolean = io {
-        runCatching { (if (on) items.setDislikeObserve(actionItem(video)) else items.removeDislikeObserve(actionItem(video))).blockingSubscribe() }
+        runCatching { (if (on) items.setDislikeObserve(actionItem(video)) else items.removeDislikeObserve(actionItem(video))).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "Dislike ${video.id} not taken", it) }.isSuccess
     }
 
@@ -258,13 +258,13 @@ object YtEngine {
     /** Puts [videoId] in the playlist [playlistId] ("WL": Watch later), or takes it out. True when YouTube took it. */
     suspend fun keepIn(playlistId: String, videoId: String, on: Boolean): Boolean = io {
         runCatching {
-            (if (on) items.addToPlaylistObserve(playlistId, videoId) else items.removeFromPlaylistObserve(playlistId, videoId)).blockingSubscribe()
+            (if (on) items.addToPlaylistObserve(playlistId, videoId) else items.removeFromPlaylistObserve(playlistId, videoId)).act().blockingSubscribe()
         }.onFailure { Log.w(TAG, "Playlist $playlistId not changed", it) }.isSuccess
     }
 
     /** Saves a whole playlist to the account's library. */
     suspend fun savePlaylist(item: YtVideo): Boolean {
-        item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).blockingSubscribe() }.isSuccess } }
+        item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).act().blockingSubscribe() }.isSuccess } }
         // Neon Tokyo OS: a YouTube Music card carries no engine item (function critic round 8: Save
         // always failed on them): its list's own id is saved, an album's being the list its Play
         // button plays (OLAK5uy_…), read from the album's page
@@ -272,7 +272,7 @@ object YtEngine {
         var id = (item.playlistId ?: item.id).removePrefix("VL")
         if (id.startsWith("MPREb_")) id = YtMusicApi.page(id)?.shuffleId?.removePrefix("VL") ?: return false
         if (id.isBlank() || id.startsWith("UC")) return false
-        val ok = io { runCatching { items.savePlaylistObserve(id).blockingSubscribe() }.isSuccess }
+        val ok = io { runCatching { items.savePlaylistObserve(id).act().blockingSubscribe() }.isSuccess }
         Log.i("NeonYouTube", "save to library: $id ${if (ok) "saved" else "refused"}")
         return ok
     }
@@ -280,7 +280,7 @@ object YtEngine {
     /** "Not interested": YouTube shows fewer like it. False when the card carries no way to say so. */
     suspend fun notInterested(item: YtVideo): Boolean = io {
         val token = item.raw?.feedbackToken ?: return@io false
-        runCatching { items.markAsNotInterestedObserve(token).blockingSubscribe() }.isSuccess
+        runCatching { items.markAsNotInterestedObserve(token).act().blockingSubscribe() }.isSuccess
     }
 
     /** A page of a video's comments ([key] from its metadata, then each page's next key). */
@@ -323,7 +323,11 @@ object YtEngine {
         .flowOn(Dispatchers.IO)
 
     private suspend fun group(source: Observable<MediaGroup>): YtRow? = io {
-        runCatching { source.off(ROWS_S).awaitFirstOrNull() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "Group failed", it) }.getOrNull()?.let { YtRow.from(it) }
+        runCatching { source.off(ROWS_S).awaitFirstOrNull() }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            if (it is java.util.concurrent.TimeoutException) noAnswerAt = System.currentTimeMillis()
+            Log.w(TAG, "Group failed", it)
+        }.getOrNull()?.let { YtRow.from(it) }
     }
 
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
@@ -338,8 +342,13 @@ object YtEngine {
     private fun <T : Any> Observable<T>.off(seconds: Long = 30): Observable<T> =
         subscribeOn(io.reactivex.schedulers.Schedulers.io()).let { if (seconds > 0) it.timeout(seconds, java.util.concurrent.TimeUnit.SECONDS) else it }
 
+    /** Neon Tokyo OS: an action (a like, a save, a subscribe) gives up past [ACTION_S] with no answer. */
+    private fun <T : Any> Observable<T>.act(): Observable<T> = if (com.lumera.app.os.NeonOs.active) off(ACTION_S) else this
+
     private const val METADATA_S = 25L
     private const val ROWS_S = 35L
+    /** A like, a save, a subscribe: past this with no answer it failed (function critic round 10). */
+    private const val ACTION_S = 15L
 }
 
 sealed interface SignInStep {

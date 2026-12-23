@@ -87,8 +87,12 @@ class YouTubeActivity : ComponentActivity() {
         YtPlayback.warm()
         CoverArt.init(this)
         model = YtModel(lifecycleScope)
+        // (Neon Tokyo OS: a phone that stops casting closes the video it sent: back to the page
+        // that was open, or out of YouTube if the cast opened it; the phone function critic)
+        openedByCast = savedInstanceState == null && intent?.getBooleanExtra("fromPhone", false) == true && intent?.hasExtra(EXTRA_VIDEO) == true
         applyIntent(intent)
         if (NeonOs.active) watchNetwork()
+        if (NeonOs.active) lifecycleScope.launch { YtCast.stopped.collect { id -> castStopped(id) } }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -336,6 +340,26 @@ class YouTubeActivity : ComponentActivity() {
         model.push(YtScreen.Player)
     }
 
+    /** Neon Tokyo OS: the video a phone cast here (null once anything else was opened). */
+    private var castVideo: String? = null
+    /** Neon Tokyo OS: this screen was opened by a phone's cast, over whatever the TV showed. */
+    private var openedByCast = false
+
+    private fun castStopped(id: String) {
+        val cast = castVideo
+        if (cast == null || cast != id || YtPlayback.state.value.video?.id != id) return
+        castVideo = null
+        val alone = openedByCast && model.stack.value.all { it == YtScreen.Player }
+        android.util.Log.i("NeonYouTube", "cast: the phone stopped $id, the video closes" + if (alone) " and YouTube with it" else "")
+        mini.value = false
+        miniGrowing.value = false
+        YtPlayback.leaveVideo()
+        if (alone) { finish(); return }
+        model.popTo { it == YtScreen.Player }
+        model.refreshResume()
+        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+    }
+
     /** The corner video, in its own scope so what plays is read only here (OS app only). */
     @androidx.compose.runtime.Composable
     private fun MiniCorner(top: YtScreen?) {
@@ -419,9 +443,10 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast(if (ok) "Got it: fewer videos like this" else "YouTube didn't take it, try again")
             }
             com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {
+                // (signed out, said at once, before any ask of YouTube that can only fail)
                 model.toast(when {
-                    YtEngine.savePlaylist(video) -> "Saved to your library"
                     com.lumera.app.os.NeonOs.active && YtEngine.account.value == null -> "Sign in to save to your library"
+                    YtEngine.savePlaylist(video) -> "Saved to your library"
                     else -> "YouTube didn't save it, try again"
                 })
             }
@@ -486,12 +511,15 @@ class YouTubeActivity : ComponentActivity() {
                     val idle = s.video == null || (YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED && s.upNext.isEmpty())
                     if (idle) some.forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = false) }
                     else some.asReversed().forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = true) }
-                    model.toast("${some.size} songs play next")
+                    // (with nothing playing they start: said so; function critic round 10)
+                    model.toast(if (idle) "Playing ${page.title.ifBlank { video.title }}" else "${some.size} songs play next")
                 }
                 com.lumera.app.youtube.ui.CardAction.PageAddToQueue -> {
                     val some = songs.take(50)
+                    val s = YtPlayback.state.value
+                    val idle = s.video == null || (YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED && s.upNext.isEmpty())
                     some.forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = false) }
-                    model.toast("${some.size} songs added to the queue")
+                    model.toast(if (idle) "Playing ${page.title.ifBlank { video.title }}" else "${some.size} songs added to the queue")
                 }
                 else -> {
                     val radio = page.radioId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }.orEmpty()
@@ -787,6 +815,7 @@ class YouTubeActivity : ComponentActivity() {
             return bare.copy(title = title, channel = intent?.getStringExtra("channel").orEmpty())
         }
         intent?.getStringExtra(EXTRA_VIDEO)?.let { id ->
+            castVideo = if (intent?.getBooleanExtra("fromPhone", false) == true) id else null
             // Neon Tokyo OS: a video from a phone's YouTube app plays on in the phone's own queue
             val list = intent?.getStringExtra("list")?.takeIf { com.lumera.app.os.NeonOs.active && it.isNotBlank() }
             val video = if (list != null) known(id).copy(playlistId = list, playlistIndex = intent?.getIntExtra("index", -1) ?: -1) else known(id)

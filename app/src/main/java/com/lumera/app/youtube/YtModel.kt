@@ -666,6 +666,7 @@ class YtModel(private val scope: CoroutineScope) {
         jobs[library]?.cancel()
         library.value = Feed(loading = true)
         jobs[library] = scope.launch {
+            val askedAt = System.currentTimeMillis()
             val rows = mutableListOf<YtRow>()
             runCatching { YtEngine.history() }.getOrNull()?.let { rows += it.copy(title = osEn("Historik", "History")) }
             library.value = Feed(rows.toList(), loading = true, loadedAt = System.currentTimeMillis())
@@ -678,7 +679,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }
             library.value = Feed(rows.distinctBy { it.title }.take(16), loading = false, loadedAt = System.currentTimeMillis(),
-                error = if (rows.isEmpty()) osEn("Logga in för att se ditt bibliotek", "Sign in to see your library") else null)
+                error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), "Nothing in your library yet") else null)
         }
     }
 
@@ -686,6 +687,7 @@ class YtModel(private val scope: CoroutineScope) {
         jobs[subscriptions]?.cancel()
         subscriptions.value = Feed(loading = true)
         jobs[subscriptions] = scope.launch {
+            val askedAt = System.currentTimeMillis()
             val channels = runCatching { YtEngine.subscribedChannels() }.getOrNull()?.copy(title = osEn("Dina kanaler", "Your channels"))
             val videos = runCatching { YtEngine.subscriptions() }.getOrNull()
             // The newest videos, cut into rows of six so the D-pad can walk them like the home feed
@@ -694,7 +696,18 @@ class YtModel(private val scope: CoroutineScope) {
             }
             val rows = listOfNotNull(channels) + chunks
             subscriptions.value = Feed(rows, loading = false, loadedAt = System.currentTimeMillis(),
-                error = if (rows.isEmpty()) osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions") else null)
+                error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"), "No subscriptions yet") else null)
         }
+    }
+
+    /**
+     * What an empty account tab says: signed out, to sign in; Neon Tokyo OS signed in, that YouTube
+     * didn't answer (a list asked since [askedAt] went unanswered) or that there is nothing yet,
+     * never "Sign in" to someone who is (function critic round 10).
+     */
+    private fun emptyAccountNote(askedAt: Long, signIn: String, nothingYet: String): String = when {
+        !com.lumera.app.os.NeonOs.active || YtEngine.account.value == null -> signIn
+        YtEngine.noAnswerAt >= askedAt -> "YouTube didn\u2019t answer. Try again"
+        else -> nothingYet
     }
 }
