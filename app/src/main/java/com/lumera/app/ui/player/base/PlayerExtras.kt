@@ -703,14 +703,33 @@ internal fun NextUpCard(
                     // own play button as a second one)
                     // (the series' name, not "S2 E5" again: the line beside says it, and the corner
                     // padding even, critic film round 19)
-                    Text(
-                        seriesName?.takeIf { it.isNotBlank() } ?: "S${info.seasonNumber} E${info.episodeNumber}",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 17.sp),
-                        color = Color.White.copy(alpha = 0.9f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
-                    )
+                    // (set in type as a poster with no art is: a short rule, the name in the display
+                    // face, the episode under it, critic film round 20)
+                    Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                        Box(
+                            Modifier
+                                .padding(bottom = 6.dp)
+                                .width(18.dp)
+                                .height(2.dp)
+                                .background(androidx.compose.ui.graphics.lerp(accent, Color.White, 0.3f), RoundedCornerShape(1.dp))
+                        )
+                        Text(
+                            seriesName?.takeIf { it.isNotBlank() } ?: "S${info.seasonNumber} E${info.episodeNumber}",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                                fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 19.sp
+                            ),
+                            color = Color.White.copy(alpha = 0.95f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!seriesName.isNullOrBlank()) Text(
+                            "S${info.seasonNumber} E${info.episodeNumber}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = Color.White.copy(alpha = 0.62f),
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
             }
             if (!info.thumbnail.isNullOrBlank()) {
