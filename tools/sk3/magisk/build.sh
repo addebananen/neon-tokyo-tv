@@ -22,7 +22,11 @@ if [ -d "$libs/lib/arm64-v8a" ]; then
 fi
 
 # Whitelist every permission the APK asks for. Android 12 enforces this list for priv-apps and
-# refuses to boot when a privileged permission is requested but not listed.
+# refuses to boot when a privileged permission is requested but not listed: system_server goes
+# down at every boot, and RescueParty can end at the factory-reset prompt. Every name, not only
+# android.permission.*: a library's or another app's privileged one (com.android.providers.tv.*
+# and the like) would loop the boot just the same; a name that is not privileged is ignored there.
+# The app's own permissions are its own to grant (the speed critic, round 9).
 aapt="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/aapt | sort -V | tail -1)"
 pkg="$("$aapt" dump badging "$apk" | awk -F"'" '/^package:/{print $2}')"
 mkdir -p "$stage/system/etc/permissions"
@@ -30,11 +34,12 @@ mkdir -p "$stage/system/etc/permissions"
   echo '<?xml version="1.0" encoding="utf-8"?>'
   echo '<permissions>'
   echo "    <privapp-permissions package=\"$pkg\">"
-  "$aapt" dump permissions "$apk" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" | grep '^android\.permission\.' | sort -u |
+  "$aapt" dump permissions "$apk" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" | { grep -v "^$pkg\." || true; } | sort -u |
     while read -r p; do echo "        <permission name=\"$p\"/>"; done
   echo '    </privapp-permissions>'
   echo '</permissions>'
 } > "$stage/system/etc/permissions/privapp-permissions-neontokyo-os.xml"
+echo "privileged allowlist: $(grep -c '<permission ' "$stage/system/etc/permissions/privapp-permissions-neontokyo-os.xml") permissions ($(grep -c '<permission name="android\.permission\.' "$stage/system/etc/permissions/privapp-permissions-neontokyo-os.xml") android.permission.*)"
 
 # Both sizes ride along; customize.sh keeps the one that matches the box's framebuffer
 if [ -n "$boot1080" ]; then

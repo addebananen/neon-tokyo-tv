@@ -237,6 +237,23 @@ jobs:
           path: airplay-x86_64/*.so
           retention-days: 3
 
+  # Android 12 keeps the last ConnectivityManager made in a static, and an NsdManager's thread for
+  # good: one made from a screen or a service keeps that screen alive (a kept Home in the first
+  # health pass, a kept YouTubeActivity in run 507). Each is asked of the app's context. A job of
+  # its own, which fails the run but holds nothing up (in the tests job it stopped the unit tests
+  # and, that job being allowed to fail, could not fail the run: run 51414984524, PcFinder:158
+  # from the merge; the speed critic, round 11). The app's code and the AirPlay library's.
+  context-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: System services that keep a screen alive
+        run: |
+          bad=$(grep -rnE "getSystemService\((android\.net\.(nsd\.)?)?(ConnectivityManager|NsdManager)::class|getSystemService\(Context\.(CONNECTIVITY|NSD)_SERVICE\)" app/src/main/java third_party/airplay/src --include=*.kt --include=*.java | grep -vE "applicationContext|owner\.getSystemService" || true)
+          if [ -n "$bad" ]; then echo "::error::asked of a screen's or a service's context, not the app's: $bad"; exit 1; fi
+          echo "every ConnectivityManager and NsdManager is the app's own"
+
   # Every unit test the app has, run beside the build (the build itself runs only the OS's own
   # few first, so it isn't held up), with the Siri Remote engine's: a test that fails is listed by
   # name, and does not stop the screens
@@ -345,8 +362,9 @@ jobs:
     needs: [plan, apk]
     if: needs.plan.outputs.four_k != '[]'
     runs-on: ubuntu-latest
-    # (part b, with Games' new sheets, ran past 40 minutes on 2026-12-19 and lost its last logs)
-    timeout-minutes: 52
+    # (part b, with Games' new sheets, ran past 40 minutes on 2026-12-19 and lost its last logs;
+    # part t, with the welcome and Settings after the picker, was cut at 52 in run 502)
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -398,6 +416,8 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           force-avd-creation: true
+          # (os-4k.sh sets Android's own timeouts for slow hardware first, ro.hw_timeout_multiplier;
+          # the health pass keeps the plain ones, as it judges the app's ANRs)
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/os-4k.sh neon-os-test.apk os-shots ${{ matrix.part }}

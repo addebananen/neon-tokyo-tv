@@ -123,10 +123,14 @@ internal class NeonGlassRenderer private constructor() {
     private val rawTex = IntArray(4)
     private val rawW = IntArray(4)
     private val rawH = IntArray(4)
-    // Deep Blue in layers: its depth through the film, one texture (DeepBlueTide.readDepth)
+    // Deep Blue in layers: its depth through the film, one texture (DeepBlueTide.streamDepth)
     private val depthTex = IntArray(1)
-    @Volatile private var depthBytes: java.nio.ByteBuffer? = null
     private var depthAsked = false
+    // (which asking the strips on their way belong to: a dropped depth or a glass let go makes
+    // the ones still coming void; read by the reader's thread too)
+    @Volatile private var depthGen = 0
+    // (GL thread) when the last strip went to the GPU, so the strips keep apart
+    private var lastStripAt = 0L
     // (GL thread) how many of the depth's rows have reached the GPU
     private var depthRows = 0
     // (GL thread) when this glass first drew, and when the depth came in (its layers fade in)
@@ -348,12 +352,11 @@ internal class NeonGlassRenderer private constructor() {
     private val dropLow = Runnable {
         if (window != EGL14.EGL_NO_SURFACE || released) return@Runnable
         dropTargets()
-        if (depthTex[0] != 0 || depthBytes != null) {
-            handler.removeCallbacks(depthStrip)
+        if (depthTex[0] != 0 || depthAsked) {
+            depthGen++
             if (depthTex[0] != 0) GLES20.glDeleteTextures(1, depthTex, 0)
             depthTex[0] = 0
             depthRows = 0
-            depthBytes = null
             depthAsked = false
             Log.i(TAG, "tide depth freed while Home is away (memory low)")
         }
@@ -503,11 +506,10 @@ internal class NeonGlassRenderer private constructor() {
 
     fun release() {
         released = true
-        depthBytes = null
+        depthGen++
         com.lumera.app.os.OsMemory.forget(onLow)
         handler.post {
             handler.removeCallbacks(stillWake)
-            handler.removeCallbacks(depthStrip)
             handler.removeCallbacks(depthNudge)
             runCatching {
                 EGL14.eglMakeCurrent(egl, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
@@ -1024,11 +1026,11 @@ internal class NeonGlassRenderer private constructor() {
 
     /**
      * The depth texture, made once its bytes have been read (on their own thread, asked for once)
-     * and sent to the GPU, a strip at a time between frames ([depthStrip]).
+     * and sent to the GPU, a strip at a time between frames ([askDepth]).
      */
     private fun depthReady(): Boolean {
         if (depthTex[0] != 0 && depthRows >= DeepBlueTide.DEPTH_H) return true
-        if (depthBytes == null && !depthAsked) {
+        if (!depthAsked) {
             // (Neon Tokyo OS, the box's first glass: not in Home's first seconds, nor just after a
             // key: the 6 MB read into 29.5 MB and its upload sat inside every cold start's 5-7 s
             // freeze in the health pass, the speed critic, round 8. The film is relit without its
@@ -1052,15 +1054,64 @@ internal class NeonGlassRenderer private constructor() {
     }
 
     private fun askDepth() {
-        if (depthAsked || depthBytes != null) return
+        if (depthAsked) return
+        // (for the CI: when, against the glass's first frame, and whether it was the process's first)
+        Log.i(TAG, "tide depth asked (${if (firstDrawnAt == 0L) "before the first frame" else "${SystemClock.elapsedRealtime() - firstDrawnAt} ms after the first frame"}${if (bootDepthAsked) "" else ", the process's first"})")
         bootDepthAsked = true
         depthAsked = true
-        DeepBlueTide.readDepth { read ->
-            // (a glass let go while the bytes were read keeps none of them: the speed critic, round 5)
-            if (released) return@readDepth
-            depthBytes = read
-            if (read != null) handler.post(depthStrip)
-        }
+        val gen = depthGen
+        val step = (DeepBlueTide.DEPTH_H + DEPTH_STRIPS - 1) / DEPTH_STRIPS
+        DeepBlueTide.streamDepth(
+            step,
+            // (a glass let go, or one that dropped its depth, while the strips came: the speed
+            // critic, round 5)
+            stop = { released || depthGen != gen },
+            strip = { buf, row0, n, back ->
+                val send = object : Runnable {
+                    override fun run() {
+                        val live = !released && depthGen == gen
+                        val wait = lastStripAt + DEPTH_STRIP_GAP_MS - SystemClock.uptimeMillis()
+                        // (strictly in order: a strip whose turn hasn't come waits for the one
+                        // before it. Two strips put off to the same moment could swap by a
+                        // millisecond of the handler's clock, and depthStrip dropped the early
+                        // one and every strip after it, so the depth stopped short for good and
+                        // nothing said so: run 544's health pass, no depth in two of its three
+                        // processes, the soak's one included)
+                        if (live && (wait > 0 || row0 > depthRows)) { handler.postDelayed(this, maxOf(wait, 1L)); return }
+                        try {
+                            if (live) {
+                                val had = depthRows
+                                depthStrip(buf, row0, n)
+                                // (ready as the last strip lands, not as the reader ends: its end
+                                // was posted ahead of a strip still waiting out its gap, and the
+                                // layers then popped in unfaded and unlogged, run 507's
+                                // "3375 of 3600", the speed critic, round 10)
+                                if (had < DeepBlueTide.DEPTH_H && depthRows >= DeepBlueTide.DEPTH_H) depthArrived()
+                            }
+                        } finally {
+                            back()
+                        }
+                        lastStripAt = SystemClock.uptimeMillis()
+                    }
+                }
+                if (!handler.post(send)) back()
+            },
+            end = { ok ->
+                // (a reader that stopped short: told once the strips it did send have landed)
+                if (!ok) handler.postDelayed({
+                    if (released || depthGen != gen || depthRows >= DeepBlueTide.DEPTH_H) return@postDelayed
+                    // (not asked again: the film stays relit without its layers, as before)
+                    Log.w(TAG, "tide depth not all in ($depthRows of ${DeepBlueTide.DEPTH_H} rows)")
+                }, 4 * DEPTH_STRIP_GAP_MS)
+            },
+        )
+    }
+
+    private fun depthArrived() {
+        depthInAt = SystemClock.elapsedRealtime()
+        Log.i(TAG, "tide depth ready ($DEPTH_STRIPS strips)")
+        dirty = true
+        wake()
     }
 
     /**
@@ -1083,48 +1134,34 @@ internal class NeonGlassRenderer private constructor() {
      * and the bytes, a Java array under a direct buffer on Android, are let go the moment the
      * last strip is in, not kept while no frame comes to send them on).
      */
-    private val depthStrip: Runnable = object : Runnable {
-        override fun run() {
-            if (released) return
-            val bytes = depthBytes ?: return
-            // (the context is current on this thread from setup on: the screen's or the small one)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
-            if (depthTex[0] == 0) {
-                GLES20.glGenTextures(1, depthTex, 0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
-                GLES20.glTexImage2D(
-                    GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE_ALPHA, DeepBlueTide.DEPTH_W, DeepBlueTide.DEPTH_H, 0,
-                    GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, null
-                )
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-                depthRows = 0
-            } else {
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
-            }
-            val step = (DeepBlueTide.DEPTH_H + DEPTH_STRIPS - 1) / DEPTH_STRIPS
-            val rows = minOf(step, DeepBlueTide.DEPTH_H - depthRows)
-            bytes.position(depthRows * DeepBlueTide.DEPTH_W * 2)
-            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-            GLES20.glTexSubImage2D(
-                GLES20.GL_TEXTURE_2D, 0, 0, depthRows, DeepBlueTide.DEPTH_W, rows,
-                GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, bytes
+    private fun depthStrip(bytes: java.nio.ByteBuffer, row0: Int, rows: Int) {
+        if (row0 != depthRows) return
+        // (the context is current on this thread from setup on: the screen's or the small one)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
+        if (depthTex[0] == 0) {
+            GLES20.glGenTextures(1, depthTex, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE_ALPHA, DeepBlueTide.DEPTH_W, DeepBlueTide.DEPTH_H, 0,
+                GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, null
             )
-            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            depthRows += rows
-            if (depthRows < DeepBlueTide.DEPTH_H) {
-                handler.postDelayed(this, DEPTH_STRIP_GAP_MS)
-                return
-            }
-            depthBytes = null
-            depthInAt = SystemClock.elapsedRealtime()
-            Log.i(TAG, "tide depth ready ($DEPTH_STRIPS strips)")
-            dirty = true
-            wake()
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            depthRows = 0
+        } else {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
         }
+        bytes.position(0)
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        GLES20.glTexSubImage2D(
+            GLES20.GL_TEXTURE_2D, 0, 0, row0, DeepBlueTide.DEPTH_W, rows,
+            GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, bytes
+        )
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        depthRows += rows
     }
 
     private fun film(target: Int, w: Int, h: Int, r: FloatArray, prog: Int = if (tideOn) progTide else progOes) {
@@ -1362,6 +1399,22 @@ internal class NeonGlassRenderer private constructor() {
          * main thread waiting. Let go by itself if no Home takes it within [EARLY_KEPT_MS].
          */
         fun warm() {
+            // (on the glass's lane: making the renderer waits for its GL thread to have started,
+            // which held Home's main thread in onCreate, and inside earlyLock, on a loaded chip:
+            // the speed critic, round 11)
+            lane.execute { warmNow() }
+        }
+
+        /**
+         * The one lane the glass is made on, off the main thread: [warm] first, then [create] for
+         * the Home it was warmed for, in that order (each waits on the GL thread: its start, its
+         * setup). Its thread goes after 30 s idle.
+         */
+        internal val lane: java.util.concurrent.Executor = java.util.concurrent.ThreadPoolExecutor(
+            0, 1, 30L, TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()
+        ) { r -> Thread(r, "glass-made").apply { isDaemon = true } }
+
+        private fun warmNow() {
             val s = synchronized(earlyLock) {
                 if (early != null) return
                 Started(NeonGlassRenderer()).also { early = it }
@@ -1372,7 +1425,10 @@ internal class NeonGlassRenderer private constructor() {
             }, EARLY_KEPT_MS)
         }
 
-        /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
+        /**
+         * A renderer with its GL thread running, or null where the chip can't do it (the old path
+         * stays). Waits up to 3.5 s for its setup: never call it on the main thread.
+         */
         fun create(): NeonGlassRenderer? {
             val startedAt = SystemClock.elapsedRealtime()
             val s = synchronized(earlyLock) { early.also { early = null } } ?: Started(NeonGlassRenderer())
@@ -1384,9 +1440,10 @@ internal class NeonGlassRenderer private constructor() {
                 r.release()
                 return null
             }
-            // (the setup's own time, which the box-day script holds to its budget, and how long Home's
-            // main thread waited for it, less when [warm] started it early)
-            Log.i(TAG, "NeonGlass running (set up in ${s.setupMs} ms, Home waited ${SystemClock.elapsedRealtime() - startedAt} ms)")
+            // (the setup's own time, which the box-day script holds to its budget, and how long the
+            // film waited for it, less when [warm] started it early: Home itself no longer does,
+            // PlaneSurface asks for it off the main thread)
+            Log.i(TAG, "NeonGlass running (set up in ${s.setupMs} ms, the film waited ${SystemClock.elapsedRealtime() - startedAt} ms, off the main thread)")
             if (com.lumera.app.os.NeonOs.active) r.handler.post { runCatching { r.prepareTide() }.onFailure { Log.w(TAG, "tide shaders failed", it) } }
             return r
         }

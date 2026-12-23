@@ -559,13 +559,51 @@ grep -q "titles" "$OUT/search-wish.txt" || echo "::warning::a search said as a w
 for i in $(seq 1 32); do adb shell input keyevent DEL; sleep 0.12; done
 key BACK; sleep 1
 # The remote's search key on Home opens this same search (the OS's own, not Google's)
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
-sleep 5
+# (Home's first start in this part, in the film app's process: its first frame waited for (-W),
+# then its main thread answering a dumpsys, which it serves itself, before the key. Runs 502, 507
+# and 544 pressed it 5 s after a bare start, while Home's first composition and shaders still
+# held main on the software chip: Home's ANR, and a later key took the dialog's Close)
+adb shell am start -W -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > "$OUT/search-home-start.txt" 2>&1
+hs0=$(date +%s)
+timeout 60 adb shell dumpsys gfxinfo "$PKG" > /dev/null 2>&1 || true
+echo "Home's main answered $(( $(date +%s) - hs0 )) s after its first frame" >> "$OUT/search-home-start.txt"
+sleep 3
+sp0=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
 adb shell input keyevent SEARCH
 sleep 7
 shot search-from-home
 adb logcat -d -s NeonHome:I | grep "search: OS search" | tail -n 2 > "$OUT/search-home.txt"
 [ -s "$OUT/search-home.txt" ] || echo "::warning::the search key on Home never opened the OS search"
+# (runs 502 and 507: the OS app's process was gone 7 s after the search key, the TV's own home in
+# the shot, and every Live TV step after it began on Who's watching?, with no crash left to read
+# once the guide's step cleared the log: what was in front, and why the process ended, kept here)
+sp1=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
+{
+  echo "pid before the search key: ${sp0:--}, after: ${sp1:--}"
+  adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -E "mResumedActivity|topResumedActivity" | head -n 2
+} >> "$OUT/search-home.txt"
+if [ "${sp0:-}" != "${sp1:-}" ]; then
+  {
+    echo "--- the system's word on the process"
+    adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | tr -d '\r' | grep -E "timestamp=|reason=|description=|status=" | head -n 8
+    adb logcat -d -b events 2>/dev/null | grep -E "am_proc_died|am_kill|am_crash|am_anr|am_low_memory" | grep -i "neontokyo" | tail -n 6
+    echo "--- crash buffer"
+    adb logcat -d -b crash 2>/dev/null | grep -v "^-" | tail -n 60
+    # (run 544: an ANR of Home 5 s after its start over the search ("Waited 5003ms for
+    # KeyEvent"), and a later key took the dialog's Close: where Home's main thread and its
+    # RenderThread stood, from the system's record of it)
+    rec=$(adb shell su 0 sh -c "ls -t /data/anr 2>/dev/null | head -n 1" 2>/dev/null | tr -d '\r')
+    if [ -n "$rec" ]; then
+      echo "--- $rec: main and RenderThread"
+      adb shell su 0 cat "/data/anr/$rec" 2>/dev/null | tr -d '\r' \
+        | awk '/^"main"|^"RenderThread"|^"NeonGlass"/{n=40} n>0{print; n--}' | head -n 130
+    fi
+    echo "--- the app's own journal (its freezes)"
+    { adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" 2>/dev/null \
+      || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" 2>/dev/null; } | tr -d '\r' | tail -n 60
+  } > "$OUT/search-home-death.txt"
+  echo "::warning::the OS app's process ended as the search key on Home opened the search (${sp0:--} -> ${sp1:--}): $(grep -m1 -E "reason=|am_crash|am_kill|am_proc_died|FATAL|signal" "$OUT/search-home-death.txt" | cut -c1-200) (search-home-death.txt)"
+fi
 # Asked from Home, the search stands alone (no film app menu) and Back goes back to Home
 key BACK; sleep 2
 adb logcat -d -s OsSearch:I | grep "back to Home" | tail -n 1 >> "$OUT/search-home.txt"
@@ -1618,6 +1656,13 @@ if [ -s "$OUT/yt-process.txt" ]; then echo "::warning::The OS app's process was 
 fi
 
 
+# The OS app's own journal (OsHealth: its crashes and ends, which a step's logcat -c can't clear)
+adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null \
+  || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null || true
+# (run 544's were empty on the API 30 image: the shell can't read another app's Android/data there)
+[ -s "$OUT/journal.txt" ] || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null || true
+jc=$(grep -cE "^[0-9-]+ [0-9:]+ .* (CRASH|EXIT) " "$OUT/journal.txt" 2>/dev/null || true)
+[ "${jc:-0}" -gt 0 ] && echo "::warning::the OS app's journal has $jc crash(es) or end(s): $(grep -m2 -E "^[0-9-]+ [0-9:]+ .* (CRASH|EXIT) " "$OUT/journal.txt" | cut -c1-200 | tr '\n' ' ') (journal.txt)"
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
 if adb logcat -d | grep -q "AndroidRuntime: Process: $PKG"; then
   adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: $PKG" | head -40 > "$OUT/crash.txt"

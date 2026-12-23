@@ -144,7 +144,7 @@ object YtParty {
     }
 
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).followRedirects(true).build()
+        com.lumera.app.os.OsNet.builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).followRedirects(true).build()
     }
 
     fun start(context: Context): Info? {

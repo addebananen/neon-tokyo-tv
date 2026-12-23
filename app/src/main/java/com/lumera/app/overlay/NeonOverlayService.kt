@@ -299,7 +299,9 @@ class NeonOverlayService : AccessibilityService() {
                     showBanner(BannerNote(com.lumera.app.launcher.Glyph.LiveTv, title, "${r.title} · ${r.channelName} · in Live TV"), REMINDER_BANNER_MS)
                 }
             }
-            handler.postDelayed(this, REMINDER_TICK_MS)
+            // (none left: the tick rests until one is set, rather than wake the box every 15 s
+            // all day and all night for nothing: the speed critic, round 11)
+            if (live.all.isNotEmpty()) handler.postDelayed(this, REMINDER_TICK_MS)
         }
     }
 
@@ -332,6 +334,12 @@ class NeonOverlayService : AccessibilityService() {
         // Neon Tokyo OS: reminders for programmes kept across restarts, and said over any app
         if (com.lumera.app.os.NeonOs.active) {
             com.lumera.app.livetv.LiveReminders.attach(this)
+            com.lumera.app.livetv.LiveReminders.onSet = {
+                handler.post {
+                    handler.removeCallbacks(reminderTick)
+                    handler.postDelayed(reminderTick, REMINDER_TICK_MS)
+                }
+            }
             handler.removeCallbacks(reminderTick)
             handler.postDelayed(reminderTick, REMINDER_TICK_MS)
         }
@@ -732,6 +740,8 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        // (the reminders' object would keep this service, gone, through its tick)
+        com.lumera.app.livetv.LiveReminders.onSet = null
         if (instance === this) instance = null
         OsBanners.over = false
         PhoneRemote.worker.removeCallbacks(checkField)

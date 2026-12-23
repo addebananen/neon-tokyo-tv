@@ -45,8 +45,9 @@ case "$t $*" in
   "dumpsys package com.neontokyo.os") echo "    dataDir=$ROOT/data/user/0/com.neontokyo.os" ;;
   "logcat -b crash -d") cat "$ROOT/crashes" 2>/dev/null ;;
   "logcat -b events -d") cat "$ROOT/anrs" 2>/dev/null ;;
+  "wm size reset") rm -f "$ROOT/wm-size" ;;
   "settings get global wifi_p2p_device_name") cat "$ROOT/p2p-name" 2>/dev/null || echo null ;;
-  "wm size") echo "Physical size: 3840x2160"; cat "$ROOT/wm-size" 2>/dev/null ;;
+  "wm size") cat "$ROOT/wm-phys" 2>/dev/null || echo "Physical size: 3840x2160"; cat "$ROOT/wm-size" 2>/dev/null ;;
   "wm density") echo "Physical density: 240"; cat "$ROOT/wm-density" 2>/dev/null ;;
 esac
 exit 0
@@ -195,6 +196,17 @@ echo "Override size: 3840x2160" > "$ROOT/wm-size"
 echo "Override density: 640" > "$ROOT/wm-density"
 run service.sh
 expect "already so: neither set again (each change rebuilds every screen)" bash -c "! grep -qE 'wm (size 3840x2160|density 640)' '$ROOT/calls'"
+
+echo "== 5d2. a 4K UI asked for, but the box shows a 1080p framebuffer"
+fresh ui4k-fb1080
+echo "ui4k=1" > "$ROOT/data/adb/neon-os/config"
+echo "Physical size: 1920x1080" > "$ROOT/wm-phys"
+echo "Override size: 3840x2160" > "$ROOT/wm-size"
+run service.sh
+expect "no 4K size or density 640 put on a 1080p framebuffer" bash -c "! grep -qE 'wm (size 3840x2160|density 640)' '$ROOT/calls'"
+expect "an earlier boot's 4K size taken back" bash -c "grep -q 'wm size reset' '$ROOT/calls'"
+expect "said in the log" has "$ROOT/data/adb/neon-os/log" "framebuffer is 1920x1080"
+rm -f "$ROOT/wm-phys"
 
 echo "== 5f. the box's own AirPlay as the only receiver, and back"
 fresh airplay

@@ -105,7 +105,7 @@ private val CLIENTS = listOf(
 class YouTubeExtractor @Inject constructor() {
     private val gson = Gson()
 
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = com.lumera.app.os.OsNet.builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
@@ -395,7 +395,7 @@ class YouTubeExtractor @Inject constructor() {
         return try { withTimeoutOrNull(2_000L) { result.await() } ?: url } finally { probeScope.cancel() }
     }
 
-    private val probeClient = OkHttpClient.Builder()
+    private val probeClient = com.lumera.app.os.OsNet.builder()
         .connectTimeout(2, TimeUnit.SECONDS)
         .readTimeout(2, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(true)

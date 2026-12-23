@@ -32,7 +32,7 @@ class PcFinder(private val context: Context) {
         private set
 
     private val main = Handler(Looper.getMainLooper())
-    private val nsd = context.getSystemService(NsdManager::class.java)
+    private val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
     private var listener: NsdManager.DiscoveryListener? = null
 
     fun start() {
@@ -140,7 +140,7 @@ class PcFinder(private val context: Context) {
         /** Whether the box itself is on a cable (true), on Wi-Fi (false), or neither is known (null). */
         fun boxOnCable(context: Context): Boolean? = runCatching {
             if (OsGames.demo) return@runCatching true
-            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val cm = context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
             val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching null
             when {
                 caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> true
@@ -155,7 +155,7 @@ class PcFinder(private val context: Context) {
          */
         fun fastWifi(context: Context): Boolean = runCatching {
             if (OsGames.demo) return@runCatching false
-            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val cm = context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
             val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching false
             if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return@runCatching false
             val info = (if (android.os.Build.VERSION.SDK_INT >= 29) caps.transportInfo as? android.net.wifi.WifiInfo else null)

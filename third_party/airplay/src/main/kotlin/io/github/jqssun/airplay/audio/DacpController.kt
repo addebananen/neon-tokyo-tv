@@ -17,7 +17,9 @@ import java.util.concurrent.Executors
  */
 class DacpController(ctx: Context) {
 
-    private val nsdManager = ctx.getSystemService(Context.NSD_SERVICE) as NsdManager
+    // (the app's context: Android 12 keeps an NsdManager's thread, and the context it was asked
+    // of, for good, so one asked of the service kept every AirPlayService ever made)
+    private val nsdManager = ctx.applicationContext.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val exec = Executors.newSingleThreadExecutor()
 
     @Volatile var dacpId = ""

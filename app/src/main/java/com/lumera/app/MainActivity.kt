@@ -815,14 +815,15 @@ class MainActivity : ComponentActivity() {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         // (the look at the disk and the picture's 3.7 MB made off the main thread, which every
         // pause held for both: 30 disk reads a CI run, the speed critic, round 7; once one is
-        // there, looked for again only after the switcher let one go, round 8)
-        Thread {
+        // there, looked for again only after the switcher let one go, round 8; on one worker of the
+        // process, not a new thread per pause and per copy, round 9)
+        ownPictureWork.execute {
             val epoch = com.lumera.app.launcher.RecentApps.shotsDropped
             if (com.lumera.app.launcher.RecentApps.hasShot(app, pkg)) {
                 ownPictureAt = epoch
-                return@Thread
+                return@execute
             }
-            val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return@Thread
+            val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return@execute
             main.post {
                 val win = window
                 if (win == null || isDestroyed) {
@@ -832,7 +833,7 @@ class MainActivity : ComponentActivity() {
                 runCatching {
                     android.view.PixelCopy.request(win, bitmap, { result ->
                         if (result != android.view.PixelCopy.SUCCESS) { bitmap.recycle(); return@request }
-                        Thread {
+                        ownPictureWork.execute {
                             // (unless the overlay's picture, taken as Home was pressed, came in the meantime)
                             if (!com.lumera.app.launcher.RecentApps.hasShot(app, pkg)) {
                                 runCatching { com.lumera.app.launcher.RecentApps.keepShot(app, pkg, bitmap) }
@@ -840,11 +841,11 @@ class MainActivity : ComponentActivity() {
                             }
                             ownPictureAt = epoch
                             bitmap.recycle()
-                        }.start()
+                        }
                     }, main)
                 }.onFailure { bitmap.recycle() }
             }
-        }.start()
+        }
     }
 
     override fun onStop() {
@@ -2799,6 +2800,11 @@ class MainActivity : ComponentActivity() {
          * once, and again only after the switcher has let a picture go.
          */
         @Volatile private var ownPictureAt = -1
+
+        /** Neon Tokyo OS: the one worker the switcher picture's disk look and write run on. */
+        private val ownPictureWork by lazy {
+            java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "films-own-picture").apply { isDaemon = true } }
+        }
 
         private const val KEY_SPLASH_SHOWN = "splash_shown"
         private const val KEY_SPLASH_SHOWN_AT = "splash_shown_at"

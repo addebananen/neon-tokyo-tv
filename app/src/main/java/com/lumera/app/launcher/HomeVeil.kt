@@ -124,9 +124,38 @@ private class StillTaker(val width: Int, val height: Int) {
     var heldMs = 0L
         private set
 
+    // The surface's own renderer is made by its first lock, and made and ended with a wait for the
+    // RenderThread each time: done on a thread of its own, with one empty frame, so the main
+    // thread never waits on it (the games thread's run 51354669153: main held 6.2 s in
+    // nCreateProxy as a sheet settled, and the sheet's close was drawn that much late)
+    private val warmed = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    init {
+        stillWork.execute {
+            runCatching {
+                val surface = reader.surface
+                val canvas = surface.lockHardwareCanvas()
+                try {
+                    canvas.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR)
+                } finally {
+                    surface.unlockCanvasAndPost(canvas)
+                }
+                // (its empty picture taken out of the reader, so a still never comes out empty)
+                val until = android.os.SystemClock.uptimeMillis() + 5_000L
+                while (android.os.SystemClock.uptimeMillis() < until) {
+                    val got = runCatching { reader.acquireLatestImage() }.getOrNull()
+                    if (got != null) { got.close(); break }
+                    Thread.sleep(16)
+                }
+            }
+            warmed.complete(Unit)
+        }
+    }
+
     suspend fun take(layer: GraphicsLayer, density: Density, dir: LayoutDirection): ImageBitmap? {
         shown?.close()
         shown = null
+        withTimeoutOrNull(10_000L) { warmed.await() } ?: return null
         val image = withTimeoutOrNull(5_000L) {
             suspendCancellableCoroutine<android.media.Image?> { cont ->
                 reader.setOnImageAvailableListener({ r ->
@@ -162,8 +191,15 @@ private class StillTaker(val width: Int, val height: Int) {
         reader.setOnImageAvailableListener(null, null)
         shown?.close()
         shown = null
-        reader.close()
+        // (after its warm-up, on the same thread: ending the surface's renderer waits for the
+        // RenderThread too)
+        stillWork.execute { runCatching { reader.close() } }
     }
+}
+
+/** The still taker's own thread: its surface's renderer made and ended there, never on main. */
+private val stillWork by lazy {
+    java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "veil-still").apply { isDaemon = true } }
 }
 
 /** How long a still's surface is kept after the last sheet over Home has gone. */

@@ -40,7 +40,7 @@ object VodLibrary {
     private val episodes = HashMap<String, List<VodEpisode>>()
 
     private val http by lazy {
-        OkHttpClient.Builder()
+        com.lumera.app.os.OsNet.builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .followRedirects(true)

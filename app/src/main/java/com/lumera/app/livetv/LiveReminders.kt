@@ -26,6 +26,9 @@ object LiveReminders {
 
     private var prefs: android.content.SharedPreferences? = null
 
+    /** Told when a reminder is set (any thread): the overlay's tick, which rests while there is none, runs again. */
+    @Volatile var onSet: (() -> Unit)? = null
+
     /** Keeps the reminders in the app's preferences from now on, with those kept before (main thread). */
     fun attach(context: android.content.Context) {
         if (prefs != null) return
@@ -57,6 +60,7 @@ object LiveReminders {
         val had = all.removeAll { it.channelId == r.channelId && it.start == r.start }
         if (!had) all.add(r)
         save()
+        if (!had) onSet?.invoke()
         android.util.Log.i("NeonLive", "reminder ${if (had) "off" else "on"}: ${r.title} on ${r.channelName}")
         return !had
     }

@@ -12,6 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import com.lumera.app.os.prefsOf
 
 /** A team as SHL names it: "LHF", "Luleå", "Luleå Hockey", and its badge. */
 data class HockeyTeam(val code: String, val short: String, val long: String, val icon: String?)
@@ -84,7 +85,7 @@ internal object HomeHockey {
         "TIK" to "Timrå IK", "OHK" to "Örebro Hockey", "BIF" to "Brynäs IF", "LHC" to "Linköping HC", "DIF" to "Djurgården"
     )
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.prefsOf(PREFS)
 
     fun team(context: Context): String = prefs(context).getString(TEAM, null) ?: DEFAULT_TEAM
 

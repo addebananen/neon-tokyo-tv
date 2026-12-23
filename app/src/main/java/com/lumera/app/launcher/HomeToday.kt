@@ -114,6 +114,7 @@ import org.json.JSONArray
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.lumera.app.os.prefsOf
 
 /** The everyday cards a profile can have in the Today row on Neon Home. */
 enum class TodayCard(val title: String) {
@@ -133,7 +134,7 @@ object HomeToday {
     val version: StateFlow<Int> = _version.asStateFlow()
 
     fun cards(context: Context, profileId: String): Set<TodayCard> = runCatching {
-        val text = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(profileId, null) ?: return TodayCard.entries.toSet()
+        val text = context.prefsOf(PREFS).getString(profileId, null) ?: return TodayCard.entries.toSet()
         val off = JSONArray(text).let { a -> (0 until a.length()).mapNotNull { i -> runCatching { TodayCard.valueOf(a.getString(i)) }.getOrNull() } }
         TodayCard.entries.toSet() - off.toSet()
     }.getOrDefault(TodayCard.entries.toSet())

@@ -14,9 +14,17 @@ sleep 5
 # (the speed critic, round 9). The switches (ui4k=1, density=stock) are described below.
 # (only when not so already: each change rebuilds every screen, Home's included; the 4K size
 # first, so the density below reads it and finds 640 already)
+# (and only on a 4K framebuffer: on a 1080p one a 4K UI is drawn at four times the pixels and
+# scaled down, every frame; an earlier boot's 4K size is taken back there, the speed critic, round 10)
 if grep -q '^ui4k=1' "$state/config" 2>/dev/null; then
-  [ "$(wm size | sed -n 's/^Override size: //p')" = "3840x2160" ] || { wm size 3840x2160 && log "ui 4K"; }
-  [ "$(wm density | sed -n 's/^Override density: //p')" = "640" ] || { wm density 640 && log "ui 4K density 640"; }
+  fb="$(wm size | sed -n 's/^Physical size: //p')"
+  if [ "$fb" = "3840x2160" ]; then
+    [ "$(wm size | sed -n 's/^Override size: //p')" = "3840x2160" ] || { wm size 3840x2160 && log "ui 4K"; }
+    [ "$(wm density | sed -n 's/^Override density: //p')" = "640" ] || { wm density 640 && log "ui 4K density 640"; }
+  else
+    log "ui 4K asked, but the framebuffer is ${fb:-not told}: the UI keeps its own size"
+    [ "$(wm size | sed -n 's/^Override size: //p')" = "3840x2160" ] && wm size reset && log "ui 4K size taken back for the ${fb:-unknown} framebuffer"
+  fi
 fi
 
 # Neon is laid out for 960x540 dp, like Google TV (1080p at density 320). Ugoos ships density 240,
