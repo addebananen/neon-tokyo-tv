@@ -23,7 +23,11 @@ import java.util.Locale
  * on a 100 by 100 grid, lit as a thin tube with a soft glow around it. None of them copies
  * an app's own logo.
  */
-enum class Glyph(pathData: String, solidData: String? = null, private val holes: Boolean = false) {
+/**
+ * [accent]: the solid form is a small mark drawn over the outline (the room's heart on its two
+ * cards), never in its place: plain icons draw the outline and the mark both.
+ */
+enum class Glyph(pathData: String, solidData: String? = null, private val holes: Boolean = false, val accent: Boolean = false) {
     YouTube(rect(14, 26, 72, 48, 16) + "M44 39 L62 50 L44 61 Z"),
     YtMusic(circle(50, 50, 32) + circle(50, 50, 19) + "M45 42 L58 50 L45 58 Z"),
     Spotify(circle(50, 50, 33) + "M31 40 Q50 33 70 42 M34 51 Q50 45 66 53 M37 61 Q50 57 62 63"),
@@ -54,7 +58,7 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Popcorn("M28 46 L36 88 H64 L72 46 Z M44 46 L46 88 M56 46 L54 88 M28 46 A10 10 0 0 1 38 30 A12 12 0 0 1 62 30 A10 10 0 0 1 72 46"),
     // What should we watch?: two film cards being swiped, a heart on the front one (the phone's own
     // mark; the popcorn tub read as a bin at row size, round 54)
-    Match(rect(44, 26, 36, 56, 8) + "M40 20 H28 A8 8 0 0 0 20 28 V68 A8 8 0 0 0 28 76 H38", solidData = "M62 65 L52 55 A6.5 6.5 0 0 1 62 46.5 A6.5 6.5 0 0 1 72 55 Z"),
+    Match(rect(44, 26, 36, 56, 8) + "M40 20 H28 A8 8 0 0 0 20 28 V68 A8 8 0 0 0 28 76 H38", solidData = "M62 65 L52 55 A6.5 6.5 0 0 1 62 46.5 A6.5 6.5 0 0 1 72 55 Z", accent = true),
     Gamepad("M27 34 H73 A16 16 0 0 1 88 52 L85 70 A10 10 0 0 1 67 74 L61 64 H39 L33 74 A10 10 0 0 1 15 70 L12 52 A16 16 0 0 1 27 34 Z M30 46 V58 M24 52 H36" + circle(66, 48, 3) + circle(74, 56, 3)),
     Ball(circle(58, 52, 24) + "M48 58 Q58 66 68 58" + circle(50, 46, 2) + circle(64, 46, 2) + "M10 40 H24 M8 52 H22 M12 64 H26"),
     Download("M50 14 V60 M32 44 L50 62 L68 44 M18 66 V84 H82 V66"),
@@ -160,11 +164,14 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Bulb("M50 12 A24 24 0 0 1 64 55 Q60 59 60 66 H40 Q40 59 36 55 A24 24 0 0 1 50 12 Z M40 74 H60 M42 82 H58 M46 90 H54"),
     // Increase contrast: a disc half dark, half lit (lines across its lit half)
     Contrast(circle(50, 50, 34) + "M50 16 V84 M50 28 H76 M50 39 H82 M50 50 H84 M50 61 H82 M50 72 H76"),
+    // Colour filters: three lights overlapping, as colour is mixed
+    Filters(circle(38, 40, 21) + circle(62, 40, 21) + circle(50, 61, 21)),
     Stick("M28 10 L50 68 Q54 78 64 78 H86 V88 H60 Q46 88 41 74 L18 14 Z M14 84 A12 5 0 1 0 38 84 A12 5 0 1 0 14 84 Z"),
     Play("M34 22 L76 50 L34 78 Z"),
     Pause("M32 22 V78 M68 22 V78"),
     Next("M24 24 L60 50 L24 76 Z M74 24 V76"),
     FastForward("M14 26 L48 50 L14 74 Z M50 26 L84 50 L50 74 Z"),
+    Rewind("M86 26 L52 50 L86 74 Z M50 26 L16 50 L50 74 Z"),
     Previous("M76 24 L40 50 L76 76 Z M26 24 V76"),
     Phone(rect(30, 10, 40, 80, 9) + "M44 20 H56" + circle(50, 78, 3)),
 
@@ -175,7 +182,9 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Bell("M20 70 H80 Q70 62 70 48 V42 A20 20 0 0 0 30 42 V48 Q30 62 20 70 Z M42 77 A8 8 0 0 0 58 77 M50 14 V22"),
     Check("M26 52 L43 69 L76 32"),
     Pulse("M8 54 H28 L38 30 L52 76 L62 42 L68 54 H92"),
-    Dream("M40 22 A30 30 0 1 0 78 62 A24 24 0 0 1 40 22 Z M70 18 L72 24 L78 26 L72 28 L70 34 L68 28 L62 26 L68 24 Z M84 40 L85 43 L88 44 L85 45 L84 48 L83 45 L80 44 L83 43 Z"),
+    // The screensaver: a screen resting, a crescent and a star on it (round t3: the same moon as
+    // sleep and "After sunset")
+    Dream(rect(14, 20, 72, 52, 9) + "M45 31 A14 14 0 1 0 61 53 A11 11 0 0 1 45 31 Z M66 31 L67.5 35 L71.5 36.5 L67.5 38 L66 42 L64.5 38 L60.5 36.5 L64.5 35 Z M38 84 H62 M50 72 V84"),
     // Neon Tokyo OS's Settings: a figure with open arms, as accessibility is drawn
     Access(circle(50, 19, 8) + "M22 38 Q50 45 78 38 M50 43 V62 M50 62 L38 87 M50 62 L62 87"),
     // A chip with its pins (Settings › System: the box itself)
@@ -274,7 +283,10 @@ fun NeonGlyph(glyph: Glyph, color: () -> Color, modifier: Modifier = Modifier, p
                 scale(k, k)
                 translate((size.width / k - 100f) / 2f, (size.height / k - 100f) / 2f)
             }
-            val solid = if (plain && !lines) glyph.solid else null
+            // (an accent's solid is drawn over the outline: run 502's focused room row showed the
+            // heart alone, its two cards gone, round 55)
+            val solid = if (plain && !lines && !glyph.accent) glyph.solid else null
+            val mark = if (glyph.accent && !lines) glyph.solid?.let { m -> Path().apply { addPath(m); transform(place) } } else null
             val source = solid ?: glyph.path
             val line = Path().apply { addPath(source); transform(place); fillType = source.fillType }
             val glow = Stroke(width = 10f * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -289,6 +301,7 @@ fun NeonGlyph(glyph: Glyph, color: () -> Color, modifier: Modifier = Modifier, p
                         drawPath(line, c, style = tube)
                     }
                 }
+                mark?.let { drawPath(it, c) }
             }
         }
     )

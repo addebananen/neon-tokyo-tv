@@ -18,14 +18,16 @@ internal object MusicListens {
     private const val PREFS = "yt_music_listens"
     private const val KEY = "songs"
     private const val MAX = 40
-    /** Songs needed before the row shows: three or fewer read as a stray row. */
-    const val ROW_AT = 4
+    /** Songs needed before the row shows (two: function critic round 9 waited four songs for it; one alone reads as a stray card). */
+    const val ROW_AT = 2
 
     @Volatile private var app: Context? = null
     @Volatile private var cache: List<YtVideo>? = null
     /** Goes up with each song kept, so a party can send its phones the list again. */
     @Volatile var version = 0
         private set
+    /** [version] to watch: the music tab's Listen again follows each song as it is kept. */
+    val changes = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
@@ -37,6 +39,7 @@ internal object MusicListens {
         val now = (listOf(kept) + all()).distinctBy { it.id }.take(MAX)
         cache = now
         version++
+        changes.value = version
         val arr = JSONArray()
         now.forEach { s ->
             arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())

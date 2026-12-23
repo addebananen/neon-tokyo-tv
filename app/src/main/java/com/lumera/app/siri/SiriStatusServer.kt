@@ -87,6 +87,22 @@ object SiriStatusServer {
                             else -> "error not injected"
                         }.also { println("hold $code from the phone: $it") }
                     }
+                    // The phone's keyboard into an app with no text field (Neon Tokyo OS):
+                    // `type <deletes> <enter 0|1> <letters, + for space>`, letters and digits only,
+                    // from Neon's own app only; what was typed is never written out
+                    "type" -> {
+                        val parts = line.removePrefix(cmd).trim().split(' ', limit = 3)
+                        val deletes = parts.getOrNull(0)?.toIntOrNull()
+                        val enter = parts.getOrNull(1) == "1"
+                        val text = parts.getOrNull(2).orEmpty().replace('+', ' ')
+                        when {
+                            deletes == null || deletes !in 0..64 || parts.getOrNull(1) !in setOf("0", "1") -> "error not allowed"
+                            text.length > 64 || !text.all(::typable) -> "error not allowed"
+                            !fromOwnApp(s) -> "error not Neon"
+                            typeLine(deletes, text, enter) -> "ok"
+                            else -> "error not injected"
+                        }.also { println("type from the phone (${text.length} letters, $deletes deletes${if (enter) ", Enter" else ""}): $it") }
+                    }
                     "config" -> {
                         val pairs = line.removePrefix(cmd).trim().split(' ')
                             .mapNotNull { p -> p.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }
@@ -105,8 +121,8 @@ object SiriStatusServer {
 
     /**
      * What the phone remote presses: arrows, OK, Back, Home, menu, the media keys and Wake (a
-     * phone's press or link turns a sleeping box on, as a remote's power button does); nothing
-     * that types.
+     * phone's press or link turns a sleeping box on, as a remote's power button does). Letters
+     * come only through `type`, from the phone's keyboard sheet.
      */
     private val ALLOWED_KEYS = setOf(
         KeyEvent.KEYCODE_WAKEUP,
@@ -121,6 +137,22 @@ object SiriStatusServer {
         val source = if (code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER) InputDevice.SOURCE_DPAD or InputDevice.SOURCE_KEYBOARD else InputDevice.SOURCE_KEYBOARD
         fun event(action: Int) = KeyEvent(t, SystemClock.uptimeMillis(), action, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, source)
         return ShellEnv.inject(event(KeyEvent.ACTION_DOWN)) && ShellEnv.inject(event(KeyEvent.ACTION_UP))
+    }
+
+    /** What `type` may press: letters, digits and space, as a keyboard's own keys. */
+    private fun typable(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == ' '
+
+    /** Deletes, then the letters as a virtual keyboard sends them (Shift for capitals), then Enter. */
+    private fun typeLine(deletes: Int, text: String, enter: Boolean): Boolean {
+        repeat(deletes) { if (!press(KeyEvent.KEYCODE_DEL)) return false }
+        if (text.isNotEmpty()) {
+            val events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray()) ?: return false
+            for (e in events) {
+                val t = SystemClock.uptimeMillis()
+                if (!ShellEnv.inject(KeyEvent(t, t, e.action, e.keyCode, 0, e.metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD))) return false
+            }
+        }
+        return !enter || press(KeyEvent.KEYCODE_ENTER)
     }
 
     /** A held key: down, a long press after 0.65 s (as a remote's held button repeats), then up. */

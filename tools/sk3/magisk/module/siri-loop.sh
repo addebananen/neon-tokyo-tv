@@ -4,12 +4,14 @@
 # each quick failure, up to a minute (a bridge that can't start doesn't spin every 2 s all day);
 # a run that lasted a minute or more counts as healthy again. Exit 3 (already running) and 4
 # (stopped in Neon's settings) end it. The log (neon-siri.log beside it) is kept under 256 KB.
+# A second word "keys" runs it with no remote: only the phone's keys and typing (siri=off).
 pkg="$1"
+mode="$2"
 log=/data/local/tmp/neon-siri.log
 wait=2
 while :; do
   start=$(cut -d. -f1 /proc/uptime)
-  CLASSPATH=$(pm path "$pkg" | head -n 1 | cut -d: -f2) app_process /system/bin com.lumera.app.siri.SiriBridge "$pkg"
+  CLASSPATH=$(pm path "$pkg" | head -n 1 | cut -d: -f2) app_process /system/bin com.lumera.app.siri.SiriBridge "$pkg" $mode
   c=$?
   { [ $c -eq 3 ] || [ $c -eq 4 ]; } && break
   ran=$(( $(cut -d. -f1 /proc/uptime) - start ))

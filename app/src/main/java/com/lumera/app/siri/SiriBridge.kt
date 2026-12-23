@@ -61,7 +61,11 @@ object SiriBridge : SiriLink.Listener {
         private set
     @Volatile var keysSent = 0L
         private set
-    val linkState: String get() = if (::link.isInitialized) link.state else "starting"
+    val linkState: String get() = when {
+        keysOnly -> KEYS_ONLY
+        ::link.isInitialized -> link.state
+        else -> "starting"
+    }
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -80,19 +84,30 @@ object SiriBridge : SiriLink.Listener {
             exitProcess(0)
         }
         sim = args.getOrNull(1) == "sim"
+        keysOnly = args.getOrNull(1) == "keys"
         debug = sim || args.getOrNull(1) == "debug"
         if (!SiriStatusServer.start(this)) {
             System.err.println("another bridge is already running")
             exitProcess(EXIT_ALREADY_RUNNING)
         }
-        println("Neon Tokyo Siri Remote bridge $VERSION running (pid ${android.os.Process.myPid()})${if (sim) " in simulation" else ""}")
+        println("Neon Tokyo Siri Remote bridge $VERSION running (pid ${android.os.Process.myPid()})" +
+            when { sim -> " in simulation"; keysOnly -> " for the phone's keys only"; else -> "" })
         updateWakeLock()
-        if (!sim) {
+        if (!sim && !keysOnly) {
             link = SiriLink(handler, this)
             link.start(config.address)
         }
         Looper.loop()
     }
+
+    /**
+     * `... SiriBridge <package> keys`: no remote at all (the module's `siri=off`), only the phone's
+     * keys and typing for every app ([SiriStatusServer]'s key, hold and type). No Bluetooth, no
+     * wake lock.
+     */
+    @Volatile var keysOnly = false
+        private set
+    const val KEYS_ONLY = "keys only"
 
     /** Prints what it does: every report, key and action. */
     private var debug = false
@@ -192,13 +207,13 @@ object SiriBridge : SiriLink.Listener {
 
     fun pair() = handler.post {
         problem = ""
-        if (!sim) link.pair()
+        if (::link.isInitialized) link.pair()
     }
 
     fun forget() = handler.post {
         config = config.copy(address = "")
         config.save()
-        if (sim) return@post
+        if (!::link.isInitialized) return@post
         link.close()
         link.start("")
     }
@@ -212,7 +227,7 @@ object SiriBridge : SiriLink.Listener {
 
     fun stop() = handler.post {
         release()
-        if (!sim) link.close()
+        if (::link.isInitialized) link.close()
         wakeLock?.let { if (it.isHeld) it.release() }
         exitProcess(EXIT_STOPPED)
     }
@@ -232,7 +247,7 @@ object SiriBridge : SiriLink.Listener {
      */
     private fun updateWakeLock() {
         val pm = ShellEnv.context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (config.wakeFromRemote) {
+        if (config.wakeFromRemote && !keysOnly) {
             if (wakeLock == null) wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NeonTokyo:SiriRemote")
             wakeLock?.let { if (!it.isHeld) it.acquire() }
         } else {

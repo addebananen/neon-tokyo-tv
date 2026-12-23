@@ -1,19 +1,62 @@
 package com.lumera.app.os
 
 import android.app.Activity
+import android.content.Context
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.lumera.app.BuildConfig
 
 /**
- * Whether this is Neon Tokyo OS, the Ugoos SK3 edition: a separate app (com.neontokyo.os, built
- * with -PntEdition=os) with its own name and update channel. Everything made for the OS (Deep Blue
- * as the base look, NeonGlass) checks this, so the Google TV app, Adrian's and his friends',
- * never changes because of it, whatever box it runs on.
+ * Neon Tokyo OS, in two editions built from the same code:
+ *
+ * - [box]: the Ugoos SK3 edition, its own app (com.neontokyo.os, built with -PntEdition=os) with
+ *   its own name and update channel. Root, the HDMI mode, NeonGlass on the GPU, games staged as
+ *   root, the firmware's screen sharing: everything that needs that box lives behind [box].
+ * - [lite]: the Google TV app (com.neontokyo.tv) wearing the OS, for the TCL TVs (Adrian,
+ *   2026-12-23: "uppdatera det befintliga Google TV-systemet", the same looks, Home, Control
+ *   Center, film app and player and YouTube, with what the TCL can't run left out or drawn
+ *   lighter). Its 32-bit Mali-G52 at 1080p has none of the box's headroom, so [lite] keeps the
+ *   film on the video chip, the glass smoked and the loops few.
+ *
+ * [active] is the OS experience, true in both. In the Google TV app it can be turned off
+ * (Settings › Neon Tokyo OS look) to go back to the classic Neon Tokyo; that choice is read once
+ * as the process starts ([load]), so every screen of a process agrees.
  */
 object NeonOs {
-    val active: Boolean get() = BuildConfig.NEON_OS
+    /** The Ugoos SK3 build (com.neontokyo.os): root, HDMI modes, GPU glass, games. */
+    val box: Boolean get() = BuildConfig.NEON_OS
+
+    /** The OS experience: the box, or the Google TV app with the OS look on. */
+    val active: Boolean get() = BuildConfig.NEON_OS || tvLook
+
+    /** The Google TV app wearing the OS (the TCL edition): the same looks, the heavy parts lighter. */
+    val lite: Boolean get() = !BuildConfig.NEON_OS && tvLook
+
+    /** Prefs file and key of the Google TV app's choice (on unless turned off). */
+    const val PREFS = "neon_os_edition"
+    const val KEY_LOOK = "os_look"
+
+    @Volatile private var tvLook = true
+
+    /** Reads the Google TV app's choice; called first thing as the process starts. */
+    fun load(context: Context) {
+        if (BuildConfig.NEON_OS) return
+        tvLook = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LOOK, true)
+    }
+
+    /** Saves the Google TV app's choice; it takes hold when the app starts again. */
+    fun setLook(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_LOOK, on).commit()
+    }
+
+    /** The saved choice (which the next start will use), for the setting's switch. */
+    fun lookSaved(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LOOK, true)
+
+    /** For unit tests: the edition a test runs as. */
+    @androidx.annotation.VisibleForTesting
+    fun forTest(look: Boolean) { tvLook = look }
 
     /** The film app's starting theme: Deep Blue on the OS, the house neon in the Google TV app. */
     val baseThemeId: String get() = if (active) "deep_blue" else "neon_tokyo"

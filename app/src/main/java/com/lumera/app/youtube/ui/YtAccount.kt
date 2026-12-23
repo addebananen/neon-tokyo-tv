@@ -120,8 +120,9 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             SettingRow(osEn("Logga ut", "Sign out"), account.email) { scope.launch { YtEngine.signOut(); model.resetAll(); rev++ } }
         }
 
-        // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code)
-        if (com.lumera.app.os.NeonOs.active) {
+        // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code).
+        // The box's own DIAL/Cast receiver: the TCL has Google's own Cast built in.
+        if (com.lumera.app.os.NeonOs.box) {
             item { Group(osEn("MOBILEN", "YOUR PHONE")) }
             item {
                 val on = com.lumera.app.youtube.YtCast.isOn(context).also { rev }

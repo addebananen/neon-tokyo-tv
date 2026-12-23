@@ -191,8 +191,10 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 if (now.hy > 0.5f) seen[KeyEvent.KEYCODE_DPAD_DOWN] = true
                 if (now.hx < -0.5f) seen[KeyEvent.KEYCODE_DPAD_LEFT] = true
                 if (now.hx > 0.5f) seen[KeyEvent.KEYCODE_DPAD_RIGHT] = true
-                if (now.l2 > 0.9f) seen[KeyEvent.KEYCODE_BUTTON_L2] = true
-                if (now.r2 > 0.9f) seen[KeyEvent.KEYCODE_BUTTON_R2] = true
+                // (a trigger counts once past 0.7: some pads never report the last tenth, so 0.9
+                // left them "not tested" pressed all the way; function critic 6)
+                if (now.l2 > 0.7f) seen[KeyEvent.KEYCODE_BUTTON_L2] = true
+                if (now.r2 > 0.7f) seen[KeyEvent.KEYCODE_BUTTON_R2] = true
                 // A stick let go: where it settles is its rest (a few readings, smoothed)
                 fun settle(rest: Offset, x: Float, y: Float): Offset =
                     if (hypot(x, y) < 0.3f) Offset(rest.x + (x - rest.x) * 0.25f, rest.y + (y - rest.y) * 0.25f) else rest
@@ -313,7 +315,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 val done = TESTED.count { seen[it] == true }
                 BasicText(
                     if (done == TESTED.size) "Every button works" else "$done of ${TESTED.size} buttons tested",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == TESTED.size) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.8f))
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == TESTED.size) OsChosen else Color.White.copy(alpha = 0.8f))
                 )
                 // (room under it for the keys at the foot)
                 Spacer(Modifier.height(30.dp))

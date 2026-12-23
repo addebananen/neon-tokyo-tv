@@ -36,7 +36,7 @@ object SpeedCompile {
                 // ('speed', as for the launcher and SystemUI); only once root has already said yes
                 // in this process, so this never puts Magisk's prompt on the screen by itself. The
                 // module's service.sh compiles a new version at the next boot in any case.
-                val os = com.lumera.app.os.NeonOs.active
+                val os = com.lumera.app.os.NeonOs.box
                 if (os && !com.lumera.app.os.RootShell.granted) return@thread
                 if (!os && !ShizukuBridge.granted()) return@thread
                 // (and, done, the Magisk module's own mark for this APK, in the form its service.sh

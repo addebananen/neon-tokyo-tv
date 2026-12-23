@@ -116,6 +116,7 @@ input.name::placeholder { color: var(--faint); }
 .card .about .aname { font-size: 22px; margin-bottom: 10px; }
 .card.open .about { opacity: 1; }
 .card .mine { position: absolute; top: 14px; left: 14px; font-size: 12px; color: #fff; padding: 5px 10px; border-radius: 999px; background: rgba(255,106,213,.32); box-shadow: inset 0 0 0 1px rgba(255,106,213,.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.card .mine.on { background: rgba(10,16,32,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); }
 .card .tap { position: absolute; top: 14px; right: 14px; font-size: 12px; color: var(--soft); padding: 5px 10px; border-radius: 999px; background: rgba(5,10,26,.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .stamp {
   position: absolute; top: 28px; font-size: 30px; letter-spacing: 3px; padding: 4px 14px; border-radius: 12px; border: 3px solid; opacity: 0;
@@ -139,6 +140,24 @@ input.name::placeholder { color: var(--faint); }
 .round.yes svg { fill: var(--yes); }
 .round.yes:active { box-shadow: inset 0 0 0 2px var(--yes), 0 0 30px rgba(57,196,255,.45); }
 .round.no:active { box-shadow: inset 0 0 0 2px var(--no), 0 0 30px rgba(255,138,107,.4); }
+.buttons { align-items: center; }
+.round.small { width: 52px; height: 52px; }
+.round.small svg { width: 22px; height: 22px; stroke: var(--soft); }
+.round.small:disabled { opacity: .32; cursor: default; }
+.round.small:disabled:active { transform: none; }
+.note.asks { border-radius: 20px; padding: 11px 16px 12px; }
+/* The room's own code on this phone (Invite with no share sheet) */
+.codebox { position: fixed; inset: 0; z-index: 40; display: none; place-items: center; background: rgba(3, 7, 18, 0.72);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.codebox.on { display: grid; }
+.code-card { width: min(300px, 84vw); padding: 22px 22px 18px; border-radius: 26px; text-align: center; background: var(--glass); box-shadow: inset 0 0 0 1px var(--rim), 0 20px 50px rgba(0, 0, 0, 0.5); }
+.code-qr { width: 196px; height: 196px; margin: 0 auto 14px; padding: 10px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(57, 196, 255, 0.28), 0 0 26px rgba(57, 196, 255, 0.16); }
+.code-qr svg { display: block; width: 100%; height: 100%; }
+.code-card p { margin: 0 0 14px; font-size: 15px; line-height: 1.4; color: var(--soft); }
+.code-card .solo { margin: 0; padding: 9px 26px; border: 0; border-radius: 999px; font: inherit; font-size: 15px; color: var(--night); background: #fff; }
+.note .acts { display: flex; justify-content: center; gap: 10px; margin-top: 9px; }
+.note .acts .solo { margin: 0; padding: 6px 18px; font-size: 14px; }
+.note .solo.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--rim); }
 .hint { text-align: center; font-size: 12px; color: var(--faint); margin-top: 10px; }
 
 /* Match */
@@ -196,6 +215,7 @@ input.name::placeholder { color: var(--faint); }
   </div>
   <div class="buttons">
     <button class="round no" id="noBtn" aria-label="No"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg></button>
+    <button class="round small undo" id="undoBtn" aria-label="Undo the last swipe" disabled><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
     <button class="round yes" id="yesBtn" aria-label="Yes"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.7 4.5c2.1 0 3.6 1.1 5.3 3 1.7-1.9 3.2-3 5.3-3 3.7 0 5.8 3.7 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg></button>
   </div>
   <div class="hint">Swipe right for yes, left for no. Tap a poster for the story.</div>
@@ -242,6 +262,16 @@ input.name::placeholder { color: var(--faint); }
     // its own piece, as the line is a flex row that ate the spaces round the dots, round 53)
     if (t.rating) bits.push("IMDb " + t.rating);
     return bits.map(function (b) { return "<span>" + esc(b) + "</span>"; }).join('<span class="sep">·</span>');
+  }
+  // (two genres that would wrap the card's facts line keep the first: round 55 found a dot left at
+  // the end of a line, "2014 · Adventure, Drama ·")
+  // (read again whenever the cards change size: the room's note coming makes them narrower)
+  function fitMeta(c, t) {
+    var m = c && t && c.querySelector(".words .meta");
+    if (!m || !t.genres || t.genres.length < 2) return;
+    m.innerHTML = metaOf(t);
+    var lh = parseFloat(getComputedStyle(m).fontSize) * 1.3 || 20;
+    if (m.offsetHeight > lh * 1.4) m.innerHTML = metaOf({ year: t.year, genres: t.genres.slice(0, 1), type: t.type, rating: t.rating });
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
@@ -298,15 +328,46 @@ input.name::placeholder { color: var(--faint); }
     else if (joined && (s.inRoom || 0) < 2 && s.solo) { note.textContent = "Just you: your first yes is the one"; note.classList.add("on"); }
     else if (joined && (s.inRoom || 0) < 2) {
       // (alone: wait for someone, or pick for yourself)
-      note.innerHTML = 'Waiting for someone else: they scan the code on the TV. <button class="solo" id="soloBtn">Just me</button>';
-      note.classList.add("on");
+      // (the buttons on a row of their own under the words, Invite first where the phone can send
+      // the room: round 55 found them squeezed in at the end of the words' second line)
+      note.innerHTML = 'Waiting for someone: they scan the TV’s code, or you invite them.' +
+        '<div class="acts"><button class="solo" id="inviteBtn">Invite</button>' +
+        '<button class="solo ghost" id="soloBtn">Just me</button></div>';
+      note.classList.add("on", "asks");
       $("soloBtn").addEventListener("click", function () { post("/solo", {}).then(take); });
+      $("inviteBtn").addEventListener("click", invite);
     }
     else note.classList.remove("on");
+    if (!(joined && (s.inRoom || 0) < 2 && !s.solo)) note.classList.remove("asks");
     if (s.v !== v && !s.loading) get("/deck").then(function (d) { takeDeck(d.v, d.deck); });
     if (s.loading && !queue.length) emptyAs("Getting the films", "");
     if (s.match && s.match.id !== matchId) showMatch(s.match);
     if (!s.match && matchId) { matchId = null; opened = false; show("swipe"); }
+  }
+  // Another phone on the same Wi-Fi joins from a link as well as from the TV's code: the share
+  // sheet sends this room's address (never the way back to this phone's remote)
+  // (the box's page is plain http, where phones have no share sheet: there this phone shows the
+  // room's code for the other one's camera, fc4)
+  function invite() {
+    if (navigator.share) {
+      navigator.share({ title: "What should we watch?", text: "Swipe films with me on the TV", url: location.href.split("#")[0] }).catch(function () {});
+      return;
+    }
+    var box = $("codeBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "codeBox";
+      box.className = "codebox";
+      box.innerHTML = '<div class="code-card"><div class="code-qr" id="codeQr"></div>' +
+        '<p>Point the other phone’s camera at this code. It joins this room.</p>' +
+        '<button class="solo" id="codeDone">Done</button></div>';
+      document.body.appendChild(box);
+      $("codeDone").addEventListener("click", function () { box.classList.remove("on"); });
+      box.addEventListener("click", function (e) { if (e.target === box) box.classList.remove("on"); });
+    }
+    if (!$("codeQr").firstChild) fetch(BASE + "/qr.svg", { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (t) { $("codeQr").innerHTML = t; }).catch(function () {});
+    box.classList.add("on");
   }
   function listOf(a) { return a.length < 3 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
 
@@ -330,8 +391,12 @@ input.name::placeholder { color: var(--faint); }
     var cw = Math.min(w, h * 2 / 3);
     st.style.setProperty("--cw", cw + "px");
     st.style.setProperty("--ch", cw * 1.5 + "px");
+    cards.forEach(function (c) { fitMeta(c, c._t); });
   }
   window.addEventListener("resize", fit);
+  // (and whenever the room's note above it comes, goes or wraps: the cards shrink to the room
+  // left, never over the note's buttons or under Yes and No)
+  if (window.ResizeObserver) new ResizeObserver(fit).observe($("stage"));
   function draw() {
     var stage = $("stage");
     cards.forEach(function (c) { c.remove(); });
@@ -340,6 +405,8 @@ input.name::placeholder { color: var(--faint); }
       var c = card(t);
       if (i < a.length - 1) c.classList.add("back"); else hold(c, t);
       stage.appendChild(c);
+      c._t = t;
+      fitMeta(c, t);
       cards.push(c);
     });
     queue.slice(2, 5).forEach(function (t) { var im = new Image(); im.src = t.poster; });
@@ -363,7 +430,7 @@ input.name::placeholder { color: var(--faint); }
       '<div class="pic" style="background-image:url(\'' + t.poster + '\')"></div><div class="shade"></div>' +
       '<div class="stamp yes">YES</div><div class="stamp no">NO</div>' +
       (t.about ? '<div class="tap">Story</div>' : '') +
-      (t.mine ? '<div class="mine">On your list</div>' : '') +
+      (t.mine ? '<div class="mine">On your list</div>' : t.from ? '<div class="mine on">' + esc(t.from) + '</div>' : '') +
       '<div class="words"><div class="name">' + esc(t.name) + '</div><div class="meta">' + metaOf(t) + '</div></div>' +
       '<div class="about"><div class="aname">' + esc(t.name) + '</div>' + esc(t.about || "") + '</div>';
     return c;
@@ -408,14 +475,33 @@ input.name::placeholder { color: var(--faint); }
     }
     if (navigator.vibrate) navigator.vibrate(like ? 12 : 6);
     post("/vote", { id: me, title: t.id, like: like }).then(take).catch(function () {});
+    $("undoBtn").disabled = false;
     setTimeout(function () { busy = false; draw(); }, 230);
   }
+  // The last swipe back (a slipped thumb): the box forgets it and the card comes back on top
+  function undo() {
+    if (busy || matchId || !shown.length) return;
+    busy = true;
+    post("/undo", { id: me }).then(function (s) {
+      if (s.back) {
+        shown = shown.filter(function (id) { return id !== s.back.id; });
+        queue = queue.filter(function (t) { return t.id !== s.back.id; });
+        queue.unshift(s.back);
+        if (navigator.vibrate) navigator.vibrate(8);
+      } else $("undoBtn").disabled = true;
+      take(s);
+      busy = false;
+      draw();
+    }).catch(function () { busy = false; });
+  }
+  $("undoBtn").addEventListener("click", undo);
   $("yesBtn").addEventListener("click", function () { vote(true); });
   $("noBtn").addEventListener("click", function () { vote(false); });
   document.addEventListener("keydown", function (e) {
     if (!joined || matchId) return;
     if (e.key === "ArrowRight") vote(true);
     if (e.key === "ArrowLeft") vote(false);
+    if (e.key === "Backspace" && e.target.tagName !== "INPUT") undo();
   });
 
   // ---- The match ----

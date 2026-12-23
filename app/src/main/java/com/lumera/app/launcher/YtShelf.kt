@@ -46,6 +46,19 @@ internal object YtShelf {
 
     fun lineOf(entry: ContinueEntry): String? = lines[entry.id]
 
+    /** Plays [entry] (a video of the shelf) in the OS's own YouTube, from where it was left. */
+    fun play(context: Context, entry: ContinueEntry) {
+        val id = entry.id.removePrefix("yt:").takeIf { it.isNotBlank() && entry.id.startsWith("yt:") } ?: return
+        runCatching {
+            context.startActivity(
+                android.content.Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                    .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, id)
+                    .putExtra("title", entry.name)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }
+    }
+
     /** Reads YouTube again when the last reading is old (the tile just took the focus). */
     fun refresh(context: Context) {
         if (demo) {

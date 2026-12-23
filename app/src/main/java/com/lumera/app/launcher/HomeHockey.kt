@@ -185,6 +185,12 @@ internal object HomeHockey {
         }
     }
 
+    /**
+     * Neon Tokyo OS: a played game's day in the panel's list, always as the games coming write theirs
+     * ("Sat 19 Dec"): round 55 read "Saturday" over "Sat 5 Dec" in one column as two ways of saying it.
+     */
+    fun listDay(start: Long): String = SimpleDateFormat("EEE d MMM", Locale.ENGLISH).format(start)
+
     private fun dayNumber(time: Long): Long {
         val zone = TimeZone.getDefault()
         return Math.floorDiv(time + zone.getOffset(time), 86_400_000L)

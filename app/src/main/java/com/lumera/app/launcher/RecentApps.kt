@@ -130,6 +130,18 @@ internal object SwitcherRules {
     /** What the card in front says of it: "Playing · <title>" or "Paused · <title>". */
     fun nowLine(playing: Boolean, title: String): String = (if (playing) "Playing" else "Paused") + " \u00b7 " + title
 
+    /**
+     * Neon Tokyo OS: how long a film or a long video has left, at the end of that line ("28 min
+     * left", "1 h 12 min left"), as tvOS's app switcher and player say it; nothing for a song or
+     * an unknown length.
+     */
+    fun left(duration: Long, position: Long): String? {
+        if (duration < 10L * 60_000L || position < 0) return null
+        val min = ((duration - position).coerceAtLeast(0L) + 59_999L) / 60_000L
+        if (min <= 0L) return null
+        return if (min < 60L) "$min min left" else "${min / 60L} h" + (if (min % 60L > 0L) " ${min % 60L} min" else "") + " left"
+    }
+
     /** The OS's own YouTube's window, as the system names its task. */
     const val YOUTUBE_ACTIVITY = "youtube.YouTubeActivity"
 
@@ -323,7 +335,7 @@ object RecentApps {
     private val SAFE_PKG = Regex("[A-Za-z0-9_.]+")
 
     // Neon Tokyo OS: room for six of its wider pictures
-    private val cache = object : LruCache<String, ImageBitmap>((if (NeonOs.active) 24 else 8) * 1024 * 1024) {
+    private val cache = object : LruCache<String, ImageBitmap>((if (NeonOs.box) 24 else if (NeonOs.active) 12 else 8) * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }.also { com.lumera.app.os.OsMemory.keep(it) }
 

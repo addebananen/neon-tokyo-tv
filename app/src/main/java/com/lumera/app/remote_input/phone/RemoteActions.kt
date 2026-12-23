@@ -225,15 +225,19 @@ object RemoteActions {
      * The phone's text into what is up on the TV: Neon's search page, or the text field in front.
      * Answers where it went: "neon", "field", or "none" when nothing on the TV takes text.
      */
-    fun text(text: String, submit: Boolean): String {
+    fun text(text: String, submit: Boolean, fresh: Boolean = false): String {
         if (RemoteSearch.visible && PhoneRemote.neonInFront) {
             RemoteSearch.type(text)
             return "neon"
         }
         // (the OS's own keys on the TV: a profile's name, YouTube's search)
         if (PhoneRemote.neonInFront && PhoneTyping.type(text, submit)) return "neon"
-        val service = NeonOverlayService.current ?: return "service"
-        return if (service.typeInto(text, submit)) "field" else "none"
+        val service = NeonOverlayService.current
+        if (service != null && service.typeInto(text, submit)) return "field"
+        // Neon Tokyo OS: an app with no text field (Netflix's letter grid): its keys, pressed by
+        // the bridge as a keyboard on the box would
+        if (com.lumera.app.os.NeonOs.active && !PhoneRemote.neonInFront && com.lumera.app.os.BridgeTyping.type(text, submit, fresh)) return "keys"
+        return if (service == null) "service" else "none"
     }
 
     // ── Searching and apps ──
@@ -305,16 +309,48 @@ object RemoteActions {
             // The video's name and channel from YouTube's oEmbed (a second at most), so the player
             // names it from the first frame, even where the streams are refused
             val named = videoName(link.id)
+            // (where the link starts it, "?t=1m35s", and the playlist it plays on in, "&list=")
+            if (link.startS > 0) com.lumera.app.youtube.YtPlayback.startAt(link.id, link.startS * 1000L)
             onMain {
                 context.startActivity(
                     Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
                         .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, link.id)
                         .putExtra("fromPhone", true)
+                        .apply { link.list?.let { putExtra("list", it); putExtra("index", link.index) } }
                         .apply { named?.let { (title, channel) -> putExtra("title", title); putExtra("channel", channel) } }
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 )
             }
-            "Playing it on the TV"
+            if (link.startS > 0) "Playing it on the TV from ${link.startS / 60}:${"%02d".format(link.startS % 60)}" else "Playing it on the TV"
+        }
+        is com.lumera.app.os.SentLink.YouTubePlaylist -> {
+            // (played from its first video, on in the list as a phone's YouTube app plays it)
+            val page = youTubePage("https://www.youtube.com/playlist?list=${link.list}")
+            val first = page?.let { Regex(""""videoId":"([A-Za-z0-9_-]{11})"""").find(it)?.groupValues?.get(1) }
+            if (first == null) null
+            else {
+                val name = page.let(::ogTitle)
+                openLink(context, com.lumera.app.os.SentLink.YouTube(first, list = link.list, index = 0))
+                if (name != null) "Playing “$name” on the TV" else "Playing the playlist on the TV"
+            }
+        }
+        is com.lumera.app.os.SentLink.YouTubeChannel -> {
+            // By its id, or its handle looked up on its own page (the page's canonical link has the id)
+            val page = if (link.channelId == null) youTubePage("https://www.youtube.com/${link.handle}") else null
+            val id = link.channelId ?: page?.let { Regex("""youtube\.com/channel/(UC[A-Za-z0-9_-]{22})""").find(it)?.groupValues?.get(1) }
+            if (id == null) null
+            else {
+                val name = page?.let(::ogTitle) ?: link.handle?.removePrefix("@") ?: "the channel"
+                onMain {
+                    context.startActivity(
+                        Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                            .putExtra("open_channel", "$id|$name")
+                            .putExtra("fromPhone", true)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    )
+                }
+                "Opening $name on YouTube"
+            }
         }
         is com.lumera.app.os.SentLink.YouTubeMusic -> {
             onMain {
@@ -429,6 +465,31 @@ object RemoteActions {
         } finally { c.disconnect() }
     }.getOrNull()
 
+    /**
+     * A youtube.com page's HTML (a channel's, a playlist's), in four seconds at most, or null.
+     * (Cookie SOCS=CAI is the consent page's "reject all": in the EU the page is otherwise that page.)
+     */
+    private fun youTubePage(url: String): String? = runCatching {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 2000; c.readTimeout = 2500
+        c.setRequestProperty("Cookie", "SOCS=CAI")
+        c.setRequestProperty("Accept-Language", "en")
+        try {
+            if (c.responseCode != 200) return@runCatching null
+            c.inputStream.bufferedReader().use { r ->
+                // (what's needed is near the top: 600 kB at most)
+                val buf = CharArray(600_000); var n = 0
+                while (n < buf.size) { val k = r.read(buf, n, buf.size - n); if (k < 0) break; n += k }
+                String(buf, 0, n)
+            }
+        } finally { c.disconnect() }
+    }.getOrNull()
+
+    private fun ogTitle(html: String): String? =
+        Regex("""<meta property="og:title" content="([^"]{1,200})"""").find(html)?.groupValues?.get(1)
+            ?.let { androidx.core.text.HtmlCompat.fromHtml(it, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim() }
+            ?.takeIf { it.length in 1..120 }
+
     private fun filmKind(id: String): String? {
         fun has(type: String): Boolean? = runCatching {
             val c = java.net.URL("https://v3-cinemeta.strem.io/meta/$type/$id.json").openConnection() as java.net.HttpURLConnection
@@ -448,6 +509,9 @@ object RemoteActions {
 
     /** Neon Tokyo's Search tab with [query] in it. */
     private fun neon(context: Context, query: String) {
+        // (Neon Tokyo OS: the OS's own search page, as Home's search opens it, not the film app's
+        // Search tab with its side menu)
+        if (com.lumera.app.os.NeonOs.active && !(RemoteSearch.visible && PhoneRemote.neonInFront)) RemoteSearch.standAlone()
         RemoteSearch.want(query)
         if (!(RemoteSearch.visible && PhoneRemote.neonInFront)) {
             startOnMain(context, Intent(context, MainActivity::class.java))
@@ -469,8 +533,15 @@ object RemoteActions {
      * no such receiver: the TV's sharing page, which says to pick the box. Answers what to tap
      * next on the phone, in the box's own name.
      */
-    fun share(context: Context, android: Boolean, turnOn: Boolean = false): JsonObject {
+    fun share(context: Context, android: Boolean, turnOn: Boolean = false, stop: Boolean = false): JsonObject {
         val out = JsonObject()
+        // Stop from the phone's Share tab: the phone that shares is let go, the box stays on offer
+        if (stop) {
+            com.lumera.app.os.share.ScreenShare.engine?.letGo()
+            com.lumera.app.os.share.ScreenShare.demo.value?.let { com.lumera.app.os.share.ScreenShare.demo.value = null }
+            Log.i(TAG, "screen sharing stopped from a phone")
+            return out.apply { addProperty("result", "ok"); addProperty("how", "Stopped. The TV is back to what it showed") }
+        }
         com.lumera.app.os.WakeTv.fromPhone(context, "screen sharing from a phone")
         val share = com.lumera.app.os.share.ScreenShare
         val name = share.name(context)
@@ -488,9 +559,23 @@ object RemoteActions {
             }
         }
         if (android && com.lumera.app.os.share.RockchipWfd.open(context)) {
+            // (the phone lists the box under its Wi-Fi Direct name, which may not be the box's)
+            val listed = com.lumera.app.os.share.RockchipWfd.listedAs(context) ?: name
             return out.apply {
                 addProperty("result", "ok")
-                addProperty("how", "Open Smart View or Cast on your phone and pick $name")
+                addProperty("listed", listed)
+                // (a Pixel lists only Cast devices, and the page can't tell a Pixel from the rest:
+                // its browser hides the model on plain http, fc4; so the words say it)
+                addProperty("how", "Open Smart View or Screen cast on your phone and pick $listed. A Pixel can't share its screen here: in YouTube tap Cast")
+            }
+        }
+        if (android) {
+            // No receiver for an Android phone's screen on this box (the firmware's Miracast sink
+            // didn't open): say what does work instead of "pick the box" in a list it isn't in
+            Log.i(TAG, "share my screen: no receiver for an Android phone")
+            return out.apply {
+                addProperty("result", "none")
+                addProperty("how", "This TV can't show an Android phone's screen yet. In YouTube tap Cast and pick $name, or send a link here")
             }
         }
         val page = Intent(context, com.lumera.app.launcher.NeonHomeActivity::class.java)
@@ -500,12 +585,64 @@ object RemoteActions {
         Log.i(TAG, "share my screen: ${if (opened) "the TV's page is up" else "the TV's page did not open"}")
         return out.apply {
             addProperty("result", if (opened) "ok" else "none")
-            addProperty(
-                "how",
-                if (android) "Open Smart View or Cast on your phone and pick $name"
-                else "Open Control Center, tap Screen Mirroring and pick $name"
-            )
+            addProperty("how", "Open Control Center, tap Screen Mirroring and pick $name")
         }
+    }
+
+    /** Neon Tokyo OS: plays the game the phone's search found ([PhoneFind]) by its key. */
+    fun playGame(context: Context, key: String): String {
+        val game = PhoneFind.allGames(context).firstOrNull { it.key == key } ?: return "none"
+        com.lumera.app.os.WakeTv.fromPhone(context, "a game started from a phone")
+        onMain { com.lumera.app.launcher.playGame(context, game) }
+        Log.i("PhoneRemote", "game from the phone: ${game.title} (${game.group})")
+        NeonOverlayService.sentFromPhone("Starting ${game.title}")
+        return "ok"
+    }
+
+    /**
+     * Neon Tokyo OS: plays the live channel the phone's search found ([PhoneFind]), as the TV's
+     * own search does: Live TV opens on it (after Who's watching?, when the box asks first).
+     */
+    fun live(context: Context, id: String): String {
+        val channels = when (val s = com.lumera.app.livetv.LiveTv.state.value) {
+            is com.lumera.app.livetv.LiveTv.State.Ready -> s.channels
+            is com.lumera.app.livetv.LiveTv.State.Failed -> s.channels
+            else -> emptyList()
+        }
+        val channel = channels.firstOrNull { it.id == id } ?: return "none"
+        com.lumera.app.os.WakeTv.fromPhone(context, "a live channel from a phone")
+        com.lumera.app.livetv.LiveTv.want(channel.id)
+        onMain { HomeApps.start(context, Intent(context, com.lumera.app.MainActivity::class.java)) }
+        Log.i("PhoneRemote", "live channel from the phone: ${channel.name}")
+        NeonOverlayService.sentFromPhone("Tuning in ${channel.name}")
+        return "ok"
+    }
+
+    /**
+     * A reminder for a programme still to come, set (or taken off) from the phone's search: the
+     * TV's notice comes up a minute before it starts, as one set in the guide. "on", "off", or
+     * "none" when the guide no longer has it.
+     */
+    fun remind(context: Context, id: String, start: Long): String {
+        val channels = when (val s = com.lumera.app.livetv.LiveTv.state.value) {
+            is com.lumera.app.livetv.LiveTv.State.Ready -> s.channels
+            is com.lumera.app.livetv.LiveTv.State.Failed -> s.channels
+            else -> emptyList()
+        }
+        val channel = channels.firstOrNull { it.id == id } ?: return "none"
+        val show = com.lumera.app.livetv.LiveTv.guide.value[channel.epgId]?.firstOrNull { it.start == start } ?: return "none"
+        if (show.start <= System.currentTimeMillis()) return "none"
+        val r = com.lumera.app.livetv.LiveReminders.Reminder(channel.id, channel.name, show.title, show.start)
+        // (the list is Compose state the guide draws from: changed on the main thread)
+        val on = java.util.concurrent.FutureTask(java.util.concurrent.Callable {
+            com.lumera.app.livetv.LiveReminders.attach(context)
+            com.lumera.app.livetv.LiveReminders.toggle(r)
+        })
+        onMain { on.run() }
+        val set = runCatching { on.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
+        Log.i("PhoneRemote", "reminder from the phone ${if (set) "on" else "off"}: ${show.title} on ${channel.name}")
+        if (set) NeonOverlayService.sentFromPhone("Reminder: ${show.title} at ${com.lumera.app.livetv.hhmm(show.start)}")
+        return if (set) "on" else "off"
     }
 
     fun open(context: Context, pkg: String): String {

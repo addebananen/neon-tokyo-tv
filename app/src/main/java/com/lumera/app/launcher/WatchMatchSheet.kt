@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -84,7 +86,6 @@ private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
 private val Warm = Color(0xFFFFB86B)
 private val Cyan = Color(0xFF39C4FF)
-private val Pink = Color(0xFFFF6AD5)
 
 /** Each phone's colour by its seat, the same on the phones' own page. */
 internal val SeatColours = listOf(
@@ -227,7 +228,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             Spacer(Modifier.width(12.dp))
                             BasicText(
                                 when {
-                                    noNetwork -> "Connect the box to your network first"
+                                    noNetwork -> osTv("Connect the box to your network first")
                                     address != null -> address!!.removePrefix("http://")
                                     else -> "Starting…"
                                 },
@@ -538,7 +539,7 @@ private fun KindChip(label: String, chosen: Boolean, modifier: Modifier = Modifi
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (chosen) {
-                    Box(Modifier.size(6.dp).background(lerp(Pink, Color(0xFF0A1222), lit), CircleShape))
+                    Box(Modifier.size(6.dp).background(lerp(Cyan, Color(0xFF0A1222), lit), CircleShape))
                     Spacer(Modifier.width(8.dp))
                 }
                 BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = lerp(if (chosen) Color.White else Soft, Color(0xFF0A1222), lit)))

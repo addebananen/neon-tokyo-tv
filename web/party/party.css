@@ -101,7 +101,7 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .row .t { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .s { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .by { color: var(--sun); }
-.row .eta { color: var(--text); font-weight: 500; }
+.row .eta { color: var(--text); font-weight: 500; white-space: nowrap; }
 .row.mine { background: rgba(255,61,154,.10); }
 .add { width: 44px; height: 44px; flex: none; border-radius: 50%; background: rgba(255,61,154,.16); color: var(--pink); font-size: 26px; line-height: 1; transition: transform .3s var(--spring), background .2s; }
 .add.done { background: var(--cyan); color: var(--night); animation: bump .5s var(--spring); }
@@ -134,7 +134,7 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .how b { color: var(--text); font-weight: 500; }
 
 .tabs { position: fixed; left: 12px; right: 12px; bottom: calc(10px + var(--safe-b)); display: flex; padding: 6px; border-radius: 26px;
-  background: rgba(20,10,40,.96); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4); box-shadow: 0 10px 40px rgba(0,0,0,.45); }
+  background: rgb(20,10,40); border: 1px solid rgba(255,255,255,.1); z-index: 6; backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4); box-shadow: 0 10px 40px rgba(0,0,0,.45); }
 .tabs button { flex: 1; position: relative; padding: 8px 0 6px; border-radius: 20px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; transition: color .2s, background .3s, transform .3s var(--spring); }
 .tabs button b { font-size: 20px; line-height: 1; font-weight: 400; }
 .searchBox button svg { width: 24px; height: 24px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
@@ -170,3 +170,5 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 @keyframes bump { 40% { transform: scale(1.12); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+/* (the strip under the tab bar: rows passing there fade into the night, not peeking out under it; looks critic round 10) */
+#party::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(34px + var(--safe-b)); background: linear-gradient(rgba(11,6,32,0), var(--night) 55%); pointer-events: none; z-index: 5; }

@@ -151,12 +151,29 @@ internal object GameClips {
     /** What is in front changed (a game, or null): replay follows it. */
     fun gameChanged(context: Context, game: String?) {
         main.post {
-            if (game != null && seconds(context) > 0 && projection != null) start(context)
+            // (a heavy game, GameCube/Wii in Dolphin or a 3D console in RetroArch, is kept at 720p
+            // 30 so the mirroring never takes the GPU the game needs; a change of weight starts
+            // the recording again; function critic 7)
+            val heavy = game != null && heavyGame(context, game)
+            if (game != null && replay != null && heavy != replayHeavy) stop()
+            if (game != null && seconds(context) > 0 && projection != null) start(context, heavy)
             else if (game == null && !test) stop()
         }
     }
 
-    private fun start(context: Context) {
+    /** Whether [pkg]'s game asks the box's GPU for much: Dolphin's, or a classic one off RetroArch's light consoles. */
+    private fun heavyGame(context: Context, pkg: String): Boolean {
+        if (pkg == com.lumera.app.os.RetroLibrary.DOLPHIN) return true
+        // (the game kept in the box's settings too, so after the OS has started again an N64 game
+        // still records light; function critic 8)
+        val console = com.lumera.app.os.RetroLibrary.playing(context, pkg)?.console?.short ?: return false
+        return !com.lumera.app.os.RetroCommand.rewinds(console)
+    }
+
+    /** Whether the recording now is a heavy game's (720p 30). */
+    private var replayHeavy = false
+
+    private fun start(context: Context, heavy: Boolean = false) {
         val mp = projection ?: return
         if (replay != null) return
         val metrics = context.resources.displayMetrics
@@ -164,11 +181,13 @@ internal object GameClips {
         val screenH = minOf(metrics.widthPixels, metrics.heightPixels)
         // A game's clip at 1080p60 (a 4K screen scaled to it); the CI's emulator a small one, its
         // encoder being software
-        val (w, h) = if (test) 960 to 540 else if (screenH >= 1080) 1920 to 1080 else (screenW and 1.inv()) to (screenH and 1.inv())
-        val fps = if (test) 30 else 60
-        val rate = if (test) 3_000_000 else 14_000_000
+        val (w, h) = if (test) 960 to 540 else if (heavy) 1280 to 720 else if (screenH >= 1080) 1920 to 1080 else (screenW and 1.inv()) to (screenH and 1.inv())
+        val fps = if (test || heavy) 30 else 60
+        val rate = if (test) 3_000_000 else if (heavy) 6_000_000 else 14_000_000
+        replayHeavy = heavy
         val keep = (seconds(context).takeIf { it > 0 } ?: DEFAULT_SECONDS) * 1_000_000L
-        val vd = display ?: runCatching {
+        // (the screen kept from before at the size this recording takes: a heavy game's is smaller)
+        val vd = display?.also { d -> runCatching { d.resize(w, h, metrics.densityDpi) } } ?: runCatching {
             mp.createVirtualDisplay("NeonReplay", w, h, metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, main)
         }.onFailure { Log.w(TAG, "no screen to record: ${it.message}") }.getOrNull() ?: return
         display = vd

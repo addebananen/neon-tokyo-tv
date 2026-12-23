@@ -451,6 +451,12 @@ if ! adb install -r -g "$APK" > "$OUT/install.txt" 2>&1; then
   exit 1
 fi
 
+# The classic Neon Tokyo: the Google TV app wears the Neon Tokyo OS look by default (NeonOs.lite);
+# this test walks the classic screens, so the look is turned off before the app first starts (the
+# OS look has its own pass, tv-os.sh). The receiver is DUMP-protected: only the shell may.
+adb shell am broadcast -n "$PKG/com.lumera.app.os.NeonOsLookReceiver" --ez on false > "$OUT/os-look.txt" 2>&1 || true
+sleep 2
+
 adb logcat -v time > "$OUT/logcat-full.txt" 2>&1 &
 LOGCAT_PID=$!
 

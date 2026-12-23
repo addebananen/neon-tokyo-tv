@@ -596,6 +596,10 @@ object YtParty {
                 // as a search's add is; function critic round 8)
                 if (!NeonOs.active && !allow(guest)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
                 val url = m.optString("url").trim().take(500)
+                // (Neon Tokyo OS: the TV looks a link up only so often for one phone, before any
+                // network work: the add's own limit comes after the duplicate check; function critic
+                // round 9 found a phone could make the TV fetch links without end)
+                if (NeonOs.active && !lookupAllowed(g)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
                 reply(g, JSONObject().put("op", "note").put("k", "looking").put("text", osEn("Letar upp låten…", "Finding the song…")).put("busy", true))
                 when (val found = withContext(Dispatchers.IO) { runCatching { resolveLink(url) }.getOrElse { LinkResult.Missing } }) {
                     is LinkResult.Song -> {
@@ -612,6 +616,9 @@ object YtParty {
             "search" -> {
                 val q = m.optString("q").trim().take(120)
                 if (q.isEmpty()) return
+                // (Neon Tokyo OS: a phone searches only so often, as it looks links up: function
+                // critic round 10 found a phone could keep the TV searching without end)
+                if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
                 // Neon Tokyo OS: songs first, as YouTube Music finds them (its own song names, singers and
                 // covers), YouTube's videos only when it has too few
                 val music = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.search(q) }.getOrNull() }.orEmpty()
@@ -624,6 +631,7 @@ object YtParty {
             }
             "list" -> {
                 val pl = lists[m.optString("id")] ?: return
+                if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
                 val row = runCatching { withTimeoutOrNull(15_000) { YtEngine.open(pl) } }.getOrNull()
                 val items = JSONArray()
                 row?.items?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
@@ -722,6 +730,30 @@ object YtParty {
     private fun ownerKey(g: String, name: String): String = if (NeonOs.active) g else name
 
     /** At most 25 songs per guest per ten minutes, so nobody floods the queue. */
+    /** Neon Tokyo OS: links looked up for one phone: 30 in ten minutes, never two at once within 3 s. */
+    private val lookups = HashMap<String, ArrayDeque<Long>>()
+
+    private fun lookupAllowed(g: String): Boolean = synchronized(lookups) {
+        val now = System.currentTimeMillis()
+        val seen = lookups.getOrPut(g) { ArrayDeque() }
+        while (seen.isNotEmpty() && now - seen.first() > 600_000) seen.removeFirst()
+        if (seen.size >= 30 || (seen.isNotEmpty() && now - seen.last() < 3_000)) return@synchronized false
+        seen.addLast(now)
+        true
+    }
+
+    private val asks = HashMap<String, ArrayDeque<Long>>()
+
+    /** A phone's searches and lists: 40 in ten minutes, a second and a half apart at the least. */
+    private fun askAllowed(g: String): Boolean = synchronized(asks) {
+        val now = System.currentTimeMillis()
+        val seen = asks.getOrPut(g) { ArrayDeque() }
+        while (seen.isNotEmpty() && now - seen.first() > 600_000) seen.removeFirst()
+        if (seen.size >= 40 || (seen.isNotEmpty() && now - seen.last() < 1_500)) return@synchronized false
+        seen.addLast(now)
+        true
+    }
+
     private fun allow(g: Guest): Boolean {
         val now = System.currentTimeMillis()
         while (g.adds.isNotEmpty() && now - g.adds.first() > 600_000) g.adds.removeFirst()
@@ -778,6 +810,19 @@ object YtParty {
         if (Regex("open\\.spotify\\.com/(?:intl-[a-z]+/)?(album|playlist|artist|show|episode)/").containsMatchIn(url)) return LinkResult.NotASong
         val (song, artist) = spotifySong(url) ?: return LinkResult.Missing
         Log.i(TAG, "spotify -> $artist - $song")
+        // (Neon Tokyo OS: YouTube Music's songs first, the record itself rather than a video of it:
+        // function critic round 9 found Spotify links landing on live versions and covers)
+        if (com.lumera.app.os.NeonOs.active) {
+            val songs = withTimeoutOrNull(10_000) { runCatching { YtMusicApi.searchKind("$artist $song", -1) }.getOrNull() }.orEmpty()
+                .flatMap { it.items }.filter { it.playable && !it.isLive }
+            // (the one whose name holds the song's, else YouTube Music's first)
+            val key = song.lowercase().substringBefore(" (").substringBefore(" - ").trim()
+            val pick = songs.firstOrNull { key.isNotEmpty() && it.title.lowercase().contains(key) } ?: songs.firstOrNull()
+            if (pick != null) {
+                Log.i(TAG, "spotify: YouTube Music's song ${pick.id}")
+                return LinkResult.Song(pick.copy(kind = YtVideo.Kind.Music))
+            }
+        }
         val rows = withTimeoutOrNull(12_000) { YtEngine.search("$artist $song").firstOrNull() }.orEmpty()
         val hits = rows.flatMap { it.items }.filter { it.playable && !it.isLive && !it.isShorts }
         val best = hits.firstOrNull { it.kind == YtVideo.Kind.Music } ?: hits.firstOrNull() ?: return LinkResult.Missing

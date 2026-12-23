@@ -49,7 +49,8 @@ import com.lumera.app.os.PcFinder
 
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
-private val Good = Color(0xFF86FF6A)
+// (the OS's one done colour, cyan, as "Connected" in pairing; games critic 4)
+private val Good = OsChosen
 private val Warm = Color(0xFFFFB86B)
 private val Moon = Color(0xFF8AB4FF)
 
@@ -117,8 +118,9 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                 BasicText("Play from your PC", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "Your PC runs the game and the TV shows it. With a cable at both ends, about 30 to 50 ms from button to screen at 4K, less at 1080p.",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                    // (two balanced lines, no word left alone on the second; games critic 4)
+                    "Your PC runs the game and the TV shows it.\nWith a cable at both ends and the TV in game mode, about 40 to 60 ms from button to screen at 4K.",
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -126,10 +128,14 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         BasicText("SET UP ONCE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(10.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Step(1, "On the PC, install Apollo or Sunshine (free), with its controller driver")
+                            // (Apollo's own screen for the stream, so the PC draws at the TV's 4K 60 and
+                            // HDR, not its monitor's; function critic 7)
+                            Step(1, "On the PC, install Apollo (free) with its controller driver, and turn on its virtual display")
                             Step(2, "Connect the PC and the box to the router by cable")
                             Step(3, "Choose the PC here, then type Moonlight's PIN on the PC")
-                            Step(4, "Its games show in All your games: one press plays, your controller and its motion go to the PC")
+                            // (Apollo lists only what it is given: Playnite with ApolloSync gives it every
+                            // Steam game on its own; function critic 7)
+                            Step(4, "Add Playnite with ApolloSync on the PC: each Steam game then shows in All your games, one press plays")
                         }
                         Spacer(Modifier.height(18.dp))
                         BasicText("SET UP BY THE BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
@@ -141,6 +147,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         Spacer(Modifier.height(6.dp))
                         BasicText(
                             when {
+                                cable == false && com.lumera.app.os.MoonlightSettings.words(tune).startsWith("1440p") -> "On fast Wi-Fi now, so 1440p keeps it smooth. A cable gives 4K 60."
                                 cable == false -> "On Wi-Fi now, so 1080p keeps it smooth. A cable gives 4K 60."
                                 tuned -> "Moonlight is set up for this box. Nothing to change there."
                                 else -> "Moonlight is set up for this box as its first game starts."

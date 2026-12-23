@@ -62,6 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
@@ -171,6 +172,8 @@ internal fun OsSearch(
     // apps, on the line above), each played straight from here...
     var games by remember { mutableStateOf(emptyList<com.lumera.app.launcher.AnyGame>()) }
     LaunchedEffect(Unit) {
+        // (the SK3 box's games alone: the TCL edition has no Games)
+        if (!com.lumera.app.os.NeonOs.box) return@LaunchedEffect
         games = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val pc = com.lumera.app.os.PcLibrary.load(context, freshMs = 30 * 60_000L)
@@ -408,7 +411,11 @@ internal fun OsSearch(
                 // screen's foot, critic round 2)
                 val phones by com.lumera.app.remote_input.phone.PhoneRemote.phones.collectAsState()
                 if (words.isEmpty()) Spacer(Modifier.height(14.dp))
-                if (words.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                // (OS, with no phone joined yet: the code to scan stands right there, so the phone's
+                // keyboard is one look away, not a trip to Settings, critic film round 19)
+                val phoneQr = if (words.isEmpty() && phones == 0) rememberOsTypeQr() else null
+                if (phoneQr != null) OsPhoneTypeHint(phoneQr)
+                else if (words.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if (phones > 0) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.3f)))
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -444,7 +451,16 @@ internal fun OsSearch(
                     }
                     Spacer(Modifier.height(10.dp))
                 }
-                if (showHits.isNotEmpty()) {
+                // (what is on now on a channel the Live TV line already lists is said there, with
+                // its channel, so On TV leaves it out: the two lines showed the same programme,
+                // whole-OS round 54)
+                val listed = remember(channelHits) { channelHits.map { it.id }.toSet() }
+                val tvHits = remember(showHits, listed) {
+                    val t = System.currentTimeMillis()
+                    showHits.filterNot { (c, p) -> c.id in listed && p.isOn(t) }
+                }
+                if (tvHits.isNotEmpty()) {
+                    val showHits = tvHits
                     var reminded by remember(showHits) {
                         mutableStateOf(showHits.filter { (c, p) -> com.lumera.app.livetv.LiveReminders.has(c.id, p.start) }.map { (c, p) -> c.id + "@" + p.start }.toSet())
                     }
@@ -1207,19 +1223,30 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                 Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0x66050B1E))
             )
         )
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 28.dp).width(420.dp)) {
+        // (the label at the same spot as a person's top result, 28 dp in and 18 dp down: it stood
+        // top left on a film and beside the photo on a person, critic film round 20)
+        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(420.dp)) {
             Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
             Spacer(Modifier.height(10.dp))
-            if (!item.logo.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.logo,
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart,
-                    modifier = Modifier.height(64.dp).width(300.dp)
-                )
-            } else {
-                Text(item.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // (the name stands until the logo has come, and stays if it never does: a logo that
+            // failed to load left the top result with no title at all, whole-OS round 54)
+            var logoShown by remember(item.logo) { mutableStateOf(false) }
+            var logoFailed by remember(item.logo) { mutableStateOf(item.logo.isNullOrBlank()) }
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (!logoShown) {
+                    Text(item.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (!logoFailed) {
+                    AsyncImage(
+                        model = item.logo,
+                        contentDescription = item.name,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        onSuccess = { logoShown = true },
+                        onError = { logoFailed = true },
+                        modifier = Modifier.height(64.dp).width(300.dp).graphicsLayer { alpha = if (logoShown) 1f else 0f }
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
             val kind = when (item.type) { "movie" -> "Film"; "series" -> "Series"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
@@ -1306,22 +1333,24 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 )
             )
         }
-        Row(Modifier.align(Alignment.CenterStart).padding(start = 24.dp, end = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (the label where a film's top result has it, over the photo, not beside it)
+        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp)) {
+        Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
                 model = person.photo,
                 contentDescription = person.name,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
                 modifier = Modifier
-                    .size(128.dp)
+                    .size(118.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.1f))
                     .border(2.dp, Color.White.copy(alpha = if (focused) 0.9f else 0.25f), RoundedCornerShape(50))
             )
             Spacer(Modifier.width(22.dp))
             Column(Modifier.width(360.dp)) {
-                Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
-                Spacer(Modifier.height(6.dp))
                 Text(person.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 // "Actor  ·  Spider-Man, Dune, Euphoria": the work, not "Known for" and one long
@@ -1331,6 +1360,7 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 val facts = listOfNotNull(what, work)
                 Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
         }
     }
 }
@@ -1586,5 +1616,58 @@ private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
         )
         Spacer(Modifier.width(10.dp))
         Text(text, color = ink, fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * The phone remote's own pairing link as a code to scan, or null while the remote is off (it is
+ * never switched on from here) or the box has no address on the network.
+ */
+@Composable
+private fun rememberOsTypeQr(): androidx.compose.ui.graphics.ImageBitmap? {
+    val context = LocalContext.current
+    var qr by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(Unit) {
+        val remote = com.lumera.app.remote_input.phone.PhoneRemote
+        if (!remote.isOn(context)) return@LaunchedEffect
+        remote.ensureRunning()
+        // (the page's server may still be finding its port)
+        repeat(20) {
+            val url = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { remote.pairUrl(context) }
+            if (url != null && remote.port > 0) {
+                qr = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    com.lumera.app.ui.profiles.qrCode(url, 240)?.asImageBitmap()
+                }
+                android.util.Log.i("NeonSearch", "phone code shown")
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    return qr
+}
+
+/** Under the keys: the code to scan and what it does, in two short lines beside it. */
+@Composable
+private fun OsPhoneTypeHint(qr: androidx.compose.ui.graphics.ImageBitmap) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.Image(
+            bitmap = qr,
+            contentDescription = "Code to type on your phone",
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+            modifier = Modifier
+                .size(76.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.White)
+                .padding(4.dp)
+        )
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text("Type on your phone", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.height(3.dp))
+            // (plain words at a set line height: "its camera, and its keyboard" read as two loose
+            // lines, critic film round 21)
+            Text("Scan with your phone\u2019s camera, then type on it", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
+        }
     }
 }

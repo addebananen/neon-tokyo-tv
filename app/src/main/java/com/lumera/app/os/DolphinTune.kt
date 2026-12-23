@@ -44,7 +44,7 @@ object DolphinTune {
         val files = DolphinPads.files(console, devices, rx)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val written = files.keys.mapNotNull { n -> prefs.getString(n, null)?.let { n to it } }.toMap()
-        val ports = (if (console == "Wii") "" else DolphinPads.portsScript(pkg, devices.size)) + DolphinPads.askedScript(pkg)
+        val ports = (if (console == "Wii") "" else DolphinPads.portsScript(pkg, devices.size)) + DolphinPads.askedScript(pkg) + DolphinPads.gfxScript(pkg)
         val out = RootShell.run(DolphinPads.script(pkg, files, written, ports), 8_000) ?: return true
         val edit = prefs.edit()
         for ((name, text) in files) if (out.contains("wrote $name")) edit.putString(name, DolphinPads.md5(text))

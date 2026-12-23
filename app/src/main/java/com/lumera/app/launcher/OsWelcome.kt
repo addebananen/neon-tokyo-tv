@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import com.lumera.app.os.noWidow
 import android.content.Context
 import android.content.Intent
@@ -137,7 +139,9 @@ private val Night = Color(0xFF040914)
 private val Cyan = Color(0xFF39C6FF)
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
-private val Good = Color(0xFF5CF29A)
+// (what says connected is the OS's one cyan, as in Settings and the Control Center: round 54
+// found the network step's Wi-Fi disc green)
+private val Good = OsChosen
 private val Warm = Color(0xFFFFB86B)
 
 // (getters: Bold text changes the typeface while the welcome is up)
@@ -155,7 +159,12 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
     val context = LocalContext.current
     val last = WelcomeStep.entries.lastIndex
     var at by remember(start) { mutableIntStateOf(start.coerceIn(0, last)) }
-    fun go(to: Int) { at = to.coerceIn(0, last) }
+    fun go(to: Int) {
+        var t = to.coerceIn(0, last)
+        // (the TCL edition has no controllers to set up: the step is passed over either way)
+        if (com.lumera.app.os.NeonOs.lite && WelcomeStep.entries[t] == WelcomeStep.Controllers) t = (if (t >= at) t + 1 else t - 1).coerceIn(0, last)
+        at = t
+    }
     fun finish() {
         Log.i("OsWelcome", "done")
         OsWelcome.done(context)
@@ -381,33 +390,31 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
     val begin = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     TakeFocus(begin, "hello") { has }
-    // (the wake's own words when it has just said them: one greeting, round 30)
-    val greeting = remember { com.lumera.app.os.OsGreeting.again().uppercase() }
+    // (the wake's own words when it has just said them: one greeting, round 30; said in the line
+    // under the name, round 54: it stood as a second eyebrow under the step's own)
+    val greeting = remember { com.lumera.app.os.OsGreeting.again().trim().let { g -> if (g.endsWith("!") || g.endsWith(".")) g else "$g." } }
     // (every step's buttons on one line at the foot, round t1: they stood at five heights)
     Column(Modifier.fillMaxSize()) {
-        Spacer(Modifier.weight(1f))
+        // (the words sit low, near their buttons, the sign's height beside them: round 54 found a
+        // dead band between the two)
+        Spacer(Modifier.weight(1.5f))
         Column {
-            BasicText(
-                greeting,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 2.4.sp, color = Faint)
-            )
-            Spacer(Modifier.height(10.dp))
             BasicText(
                 "Neon Tokyo",
                 style = TextStyle(
-                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 66.sp, color = Color.White,
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 72.sp, color = Color.White,
                     shadow = Shadow(Cyan.copy(alpha = 0.5f), blurRadius = 36f)
                 )
             )
             Spacer(Modifier.height(12.dp))
             BasicText(
                 // (wider, and never one word alone on the last line: round 44 read "with." so)
-                "Set up in about a minute: the network, your controllers and phone, your name and a look to begin with.".noWidow(),
+                (if (com.lumera.app.os.NeonOs.lite) "A new look for this TV. A minute to make it yours: the network, your phone, your name and a look to begin with." else "$greeting Set up in about a minute: the network, your controllers and phone, your name and a look to begin with.").noWidow(),
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 600.dp)
             )
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.weight(0.6f))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WelcomeButton("Begin", Modifier.focusRequester(begin), primary = true, first = true, onFocus = { has = it }, onClick = onBegin)
             WelcomeButton("Skip for now", onClick = onSkip)
@@ -478,7 +485,7 @@ private fun NetworkStep(onNext: () -> Unit) {
                 NeonGlyph(Glyph.Sun, Faint, Modifier.size(16.dp), plain = true)
                 Spacer(Modifier.width(8.dp))
                 BasicText(
-                    "The weather and Deep Blue\u2019s sunlight follow $it. Change town in Settings \u203a General.",
+                    if (com.lumera.app.os.NeonOs.lite) "The weather and the sun\u2019s times follow $it. Change town in Settings \u203a General." else "The weather and Deep Blue\u2019s sunlight follow $it. Change town in Settings \u203a General.",
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -551,12 +558,12 @@ private fun ControllersStep(onNext: () -> Unit) {
 
 /** A controller connected (or the line saying none is yet): its mark, name and battery. */
 @Composable
-private fun PadLine(glyph: Glyph, brand: Color, name: String, what: String, pad: OsGames.Pad?) {
+private fun PadLine(glyph: Glyph, brand: Color, name: String, what: String, pad: OsGames.Pad?, tall: androidx.compose.ui.unit.Dp = 62.dp) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .height(62.dp)
+            .height(tall)
             .clip(shape)
             .background(Color(0x4D0E2A55))
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
@@ -673,19 +680,21 @@ private fun PhoneStep(onNext: () -> Unit) {
             BasicText("Your phone as the remote", style = TitleStyle)
             Spacer(Modifier.height(8.dp))
             BasicText(
-                "Scan with your phone\u2019s camera: it becomes a remote, a keyboard and a microphone. iPhone screens and the YouTube app find this box by themselves.".noWidow(),
+                // (two lines, round t3: the last two words stood alone on a third, and the list
+                // under it pushed Continue down onto its last card)
+                (if (com.lumera.app.os.NeonOs.lite) "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone." else "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone. iPhones and YouTube find the box by themselves.").noWidow(),
                 style = SubStyle,
-                modifier = Modifier.widthIn(max = 500.dp)
+                modifier = Modifier.widthIn(max = 540.dp)
             )
-            Spacer(Modifier.height(24.dp))
-            Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(18.dp))
+            Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PadLine(
                     Glyph.Phone, if (joined) Good else Cyan,
                     if (joined) "Your phone is the remote now" else "Remote, keyboard and voice",
-                    if (joined) "Its keyboard opens by itself when the box asks for words" else "Nothing to install: the camera opens it in the browser", null
+                    if (joined) osTv("Its keyboard opens by itself when the box asks for words") else "Nothing to install: the camera opens it in the browser", null, tall = 54.dp
                 )
-                PadLine(Glyph.AirPlay, Color.White.copy(alpha = 0.8f), "Share a screen", "Screen Mirroring on an iPhone, Smart View on Android", null)
-                PadLine(Glyph.YouTube, Color(0xFFFF4E45), "YouTube from the phone", "Cast in the YouTube app, then choose this box", null)
+                PadLine(Glyph.AirPlay, Color.White.copy(alpha = 0.8f), "Share a screen", "Screen Mirroring on an iPhone, Smart View on Android", null, tall = 54.dp)
+                PadLine(Glyph.YouTube, Color(0xFFFF4E45), "YouTube from the phone", osTv("Cast in the YouTube app, then choose this box"), null, tall = 54.dp)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -710,8 +719,8 @@ private fun PhoneStep(onNext: () -> Unit) {
                         modifier = Modifier.fillMaxSize(),
                         filterQuality = androidx.compose.ui.graphics.FilterQuality.None
                     )
-                    offline -> BasicText("Once the box is on a network, its code shows here", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
-                    else -> BasicText("Finding the box\u2019s address\u2026", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
+                    offline -> BasicText(osTv("Once the box is on a network, its code shows here"), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                    else -> BasicText(osTv("Finding the box\u2019s address\u2026"), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
                 }
             }
         }
@@ -723,6 +732,7 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
     val first = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     TakeFocus(first, "you") { has }
+    val onward = remember { FocusRequester() }
     // (a name of its own already given is kept to change; the box's own word for a profile isn't)
     var name by remember { mutableStateOf(profile.name.takeUnless { it.startsWith("Profile") || it.equals("Home", true) || it.equals("Me", true) }.orEmpty()) }
     fun save() {
@@ -738,7 +748,7 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             BasicText("What should we call you?", style = TitleStyle)
             Spacer(Modifier.height(8.dp))
             BasicText(
-                "Your name on Who\u2019s watching? and in the greeting as the box wakes. Everyone can have a Home of their own: add them in Settings \u203a Profiles.".noWidow(),
+                osTv("Your name on Who\u2019s watching? and in the greeting as the box wakes. Everyone can have a Home of their own: add them in Settings \u203a Profiles.").noWidow(),
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 470.dp)
             )
@@ -750,7 +760,7 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WelcomeButton("Continue", primary = true, onClick = { save() })
+                WelcomeButton("Continue", Modifier.focusRequester(onward), primary = true, onClick = { save() })
                 WelcomeButton("Skip for now", onClick = onNext)
             }
             Spacer(Modifier.height(ButtonsFoot))
@@ -762,7 +772,9 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             onKey = { name = typed(name, it, 20) },
             onSpace = { name = spaced(name, 20) },
             onDelete = { name = name.dropLast(1) },
-            onDone = { save() },
+            // (Done hands over to Continue rather than finishing the step itself: round t3 found
+            // two ways to finish it, Continue a long way from the keys)
+            onDone = { runCatching { onward.requestFocus() }.onFailure { save() } },
             modifier = Modifier.padding(top = 4.dp)
         )
     }
@@ -783,9 +795,12 @@ private fun ReadyStep(onDone: () -> Unit) {
                 Tip(listOf("Home"), "twice", "Every app you have open, side by side")
                 Tip(listOf("OK"), "held", "On an app: swap it for another, or keep holding to move it")
                 // (one press a line: round 36 still read "Y  Start" as a combination)
-                Tip(listOf("Y"), null, "On a controller: search")
-                Tip(listOf("Start"), null, "On a controller: the Control Center")
-                Tip(listOf("PS", "Guide"), null, "In a game: the game bar, for screenshots and clips of the last 30 seconds", either = true)
+                // (the controller's buttons and the game bar are the SK3's)
+                if (com.lumera.app.os.NeonOs.box) {
+                    Tip(listOf("Y"), null, "On a controller: search")
+                    Tip(listOf("Start"), null, "On a controller: the Control Center")
+                    Tip(listOf("PS", "Guide"), null, "In a game: the game bar, for screenshots and clips of the last 30 seconds", either = true)
+                }
             }
         }
         Spacer(Modifier.weight(1f))

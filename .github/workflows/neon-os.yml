@@ -37,6 +37,9 @@ on:
       - third_party/airplay/**
       - tools/sk3/magisk/**
       - tools/sk3/bootanim/**
+      # (the phone remote's page ships in the app, and its test runs here)
+      - web/remote/**
+      - web/test/remote-*
 
 permissions:
   contents: write
@@ -143,6 +146,9 @@ jobs:
           cd native/siri-remote
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
             -o ../../app/src/main/jniLibs build --release
+          # (and Neon Tokyo's hot data paths in Rust, native/neon-jni: the IPTV guide and playlists)
+          ( cd ../neon-jni && ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
+            -o ../../app/src/main/jniLibs build --release )
           # the emulator's own build, kept out of the box's APK: the 4K pass's bridge loads it (run
           # 51065759676: the phone's arrows found no engine for the bridge to start with)
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t x86_64 --platform 26 \
@@ -289,6 +295,24 @@ jobs:
           PY
           [ -z "$UNIT_FAILED" ]
 
+  # The phone remote's page in a phone's browser, an iPhone's and an Android phone's, as the OS
+  # box serves it and as the Google TV app does: it must draw, with no script error (2026-12-23:
+  # an element missing on Android stopped the page before it drew, "Can't reach the TV")
+  phone-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright's Chromium
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm install --silent playwright@1.49.1
+          npx playwright install --with-deps chromium > /dev/null
+      - name: The phone page on an iPhone and an Android phone
+        run: NODE_PATH=/tmp/pw/node_modules node web/test/remote-page.test.cjs
+
   module:
     needs: [plan, apk]
     if: needs.plan.outputs.module == 'true'
@@ -368,6 +392,9 @@ jobs:
           "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
       - name: 4K pass
         uses: reactivecircus/android-emulator-runner@v2
+        # (the step stops short of the job's own limit, so a part that runs long still keeps and
+        # uploads the shots it took: two runs of part t on 2026-12-23 lost all theirs at 52 minutes)
+        timeout-minutes: 47
         with:
           # Android 12 (API 31) as on the SK3: the Control Center's blurred glass (LiquidLens)
           # only runs from 31, so the pass shows what the box will
@@ -439,9 +466,14 @@ jobs:
       - name: Test film for the player
         if: matrix.part == 'b'
         continue-on-error: true
+        # (the apt mirror once hung this step 40 minutes and the job ran out of time before a
+        # single shot: it gets 8, and the pass runs on without the film if it must)
+        timeout-minutes: 8
         run: |
           # Six minutes of slow dusk colours with a soft tone, so the player has a picture to sit on
-          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
+          # (the runner's own ffmpeg when it has one; the package list only if the install needs it)
+          command -v ffmpeg > /dev/null || timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null \
+            || { timeout 150 sudo apt-get update -qq > /dev/null; timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null; }
           mkdir -p film
           ffmpeg -hide_banner -loglevel error -f lavfi \
             -i "gradients=s=960x540:c0=0x0b1d4d:c1=0xd6336c:c2=0xf6a35b:c3=0x1b6ca8:nb_colors=4:speed=0.012:rate=24:d=360" \

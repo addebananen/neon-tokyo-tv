@@ -7,6 +7,9 @@ import android.os.SystemClock
 import com.lumera.app.R
 import com.lumera.app.remote_input.DisconnectBanner
 import fi.iki.elonen.NanoHTTPD
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -74,6 +77,8 @@ class WatchMatchServer(
     override fun stop() {
         if (ahead?.first === this) ahead = null
         address = null
+        // (the phone remote's "a room is open" goes)
+        com.lumera.app.remote_input.phone.PhoneRemote.fieldChanged()
         super.stop()
         work.shutdownNow()
         posters.shutdownNow()
@@ -123,6 +128,14 @@ class WatchMatchServer(
                 tell()
                 json(state(id, now))
             }
+            path == "/undo" && session.method == Method.POST -> {
+                val body = body(session) ?: return plain(Response.Status.BAD_REQUEST, "No body")
+                val id = body.optString("id")
+                val back = room.undo(id, now)
+                if (back != null) android.util.Log.i(TAG, "a swipe taken back")
+                tell()
+                json(state(id, now).apply { if (back != null) put("back", title(back)) })
+            }
             path == "/more" && session.method == Method.POST -> {
                 more()
                 json(JSONObject().put("ok", true))
@@ -161,6 +174,11 @@ class WatchMatchServer(
                 tell()
                 json(JSONObject().put("ok", true))
             }
+            // (this room's code, for a phone with no share sheet on the plain http page: another
+            // phone's camera joins from it, as from the TV's)
+            path == "/qr.svg" -> address?.let { com.lumera.app.remote_input.phone.QrSvg.of(it) }
+                ?.let { newFixedLengthResponse(Response.Status.OK, "image/svg+xml", it).apply { addHeader("Cache-Control", "no-store") } }
+                ?: plain(Response.Status.NOT_FOUND, "Not found")
             path.startsWith("/poster/") -> poster(path.removePrefix("/poster/"))
             path == "/outfit.ttf" -> resource(R.font.outfit_medium, "font/ttf")
             else -> plain(Response.Status.NOT_FOUND, "Not found")
@@ -194,21 +212,35 @@ class WatchMatchServer(
         .put("genres", JSONArray(t.genres.take(3))).put("rating", t.rating).put("about", t.about)
         .put("poster", "$base/poster/${t.id}")
         .put("mine", t.mine)
+        .put("from", t.from)
 
     // ---- The pile, from Cinemeta ----
 
     private fun load(what: String, genre: String?) {
         val titles = runCatching {
-            val pile = when (what) {
+            // (the rows of the film app's Home asked for beside Cinemeta; the pile is dealt without
+            // them and they are woven in when they come, a slow row never holds the room, fc5)
+            val rows = java.util.concurrent.CompletableFuture.supplyAsync { shelves(what, genre) }
+            val top = when (what) {
                 "series" -> WatchMatch.mix(fetch("series", 2, genre), seed)
                 "both" -> WatchMatch.weave(WatchMatch.mix(fetch("movie", 1, genre), seed), WatchMatch.mix(fetch("series", 1, genre), seed + 1))
                 else -> WatchMatch.mix(fetch("movie", 2, genre), seed)
             }
-            val (listed, seen) = profileSay(what)
+            // (what is in hand already: a row as quick as Cinemeta joins the first deal)
+            val early = rows.getNow(null).orEmpty()
+            val pile = WatchMatch.fromHome(top, WatchMatch.mix(early, seed + 7))
+            val (listed, seen, going) = profileSay(what)
             // (the profile's list joins a mood's pile only with what is of that mood)
             val wanted = listed.filter { WatchMatch.fits(it, genre) }
-            if (wanted.isNotEmpty() || seen.isNotEmpty()) android.util.Log.i(TAG, "from the profile: ${wanted.size} on its list, ${seen.size} watched")
-            WatchMatch.personal(pile, wanted, seen)
+            val started = going.filter { WatchMatch.fits(it, genre) && it.id !in seen }
+            if (wanted.isNotEmpty() || seen.isNotEmpty() || started.isNotEmpty()) android.util.Log.i(TAG, "from the profile: ${wanted.size} on its list, ${started.size} started, ${seen.size} watched")
+            if (early.isEmpty()) rows.thenAccept { home ->
+                if (kind != what || mood != genre || home.isNullOrEmpty()) return@thenAccept
+                val added = room.weaveIn(WatchMatch.mix(home.filter { it.id !in seen && it.id !in started.map { s -> s.id } }, seed + 7))
+                android.util.Log.i(TAG, "from the film app's Home rows: ${home.size}, $added new in the pile")
+                tell()
+            } else android.util.Log.i(TAG, "from the film app's Home rows: ${early.size}")
+            WatchMatch.withGoing(WatchMatch.personal(pile, wanted, seen), started)
         }.onFailure { android.util.Log.w(TAG, "no pile: ${it.message}") }.getOrNull().orEmpty()
         if (kind != what || mood != genre) return
         room.setDeck(titles)
@@ -247,21 +279,68 @@ class WatchMatchServer(
      * The watching profile's list (of the kind asked for, newest first, with Cinemeta's facts) and
      * what it has watched to the end, from Neon Tokyo's own database.
      */
-    private fun profileSay(what: String): Pair<List<WatchMatch.Title>, Set<String>> = runCatching {
+    private fun profileSay(what: String): Triple<List<WatchMatch.Title>, Set<String>, List<WatchMatch.Title>> = runCatching {
         val dao = dagger.hilt.android.EntryPointAccessors.fromApplication(context, com.lumera.app.launcher.HomeWatchingEntryPoint::class.java).dao()
         kotlinx.coroutines.runBlocking {
             val profile = dao.getActiveProfileId()
-            val seen = if (profile == null) emptySet() else dao.getHistoryOf(profile).filter { h ->
+            val history = if (profile == null) emptyList() else dao.getHistoryOf(profile)
+            val seen = history.filter { h ->
                 h.watched || (!h.isShare && h.duration > 0 && h.position >= h.duration * 0.9)
             }.mapTo(HashSet()) { it.id }
+            // (started and not finished, newest first: a film or a series by its own id)
+            val going = history.filter { h ->
+                !h.watched && !h.isShare && h.id.matches(Regex("tt\\d+")) && h.id !in seen && (what == "both" || h.type == what) &&
+                    h.duration > 0 && h.position >= h.duration * 0.03
+            }.sortedByDescending { it.lastWatched }.take(4).mapNotNull { h ->
+                (runCatching { meta(h.type, h.id) }.getOrNull()
+                    ?: WatchMatch.Title(h.id, if (h.type == "series") "series" else "movie", h.title, poster = h.poster.orEmpty()).takeIf { h.poster != null })
+                    ?.copy(from = "Continue watching")
+            }
             val list = dao.getWatchlistOnce().filter { it.id.startsWith("tt") && (what == "both" || it.type == what) }.take(12)
             val wanted = list.mapNotNull { w ->
                 runCatching { meta(w.type, w.id) }.getOrNull()
                     ?: WatchMatch.Title(w.id, if (w.type == "series") "series" else "movie", w.title, poster = w.poster.orEmpty())
             }
-            wanted to seen
+            Triple(wanted, seen, going)
         }
-    }.onFailure { android.util.Log.w(TAG, "no word from the profile: ${it.message}") }.getOrDefault(emptyList<WatchMatch.Title>() to emptySet())
+    }.onFailure { android.util.Log.w(TAG, "no word from the profile: ${it.message}") }.getOrDefault(Triple(emptyList(), emptySet(), emptyList()))
+
+    /**
+     * A page of each row the film app's Home, Films or Series tab shows from the box's own addons
+     * (Cinemeta's left out: its most watched are the pile already), of [what]'s kind, the first
+     * [SHELVES] in their order. A streaming service's row marks its cards ("On Netflix"), so the
+     * room weighs what the home can play tonight. A mood asks a row that takes a genre for it, and
+     * keeps only that mood's titles from one that doesn't.
+     */
+    private fun shelves(what: String, genre: String?): List<WatchMatch.Title> = runCatching {
+        val dao = dagger.hilt.android.EntryPointAccessors.fromApplication(context, com.lumera.app.launcher.HomeWatchingEntryPoint::class.java).dao()
+        val kinds = if (what == "both") setOf("movie", "series") else setOf(what)
+        val gson = com.google.gson.Gson()
+        kotlinx.coroutines.runBlocking {
+            val addons = dao.getAllAddons().first().filter { it.isEnabled && it.transportUrl.trimEnd('/') != CINEMETA }.associateBy { it.transportUrl }
+            val manifests = addons.mapValues { (_, a) ->
+                runCatching { gson.fromJson(a.catalogsJson, Array<com.lumera.app.data.model.stremio.CatalogManifest>::class.java)?.toList() }.getOrNull().orEmpty()
+            }
+            val rows = dao.getAllCatalogConfigs().first()
+                .filter { (it.showInHome || it.showInMovies || it.showInSeries) && it.catalogType in kinds && it.transportUrl in addons }
+                .mapNotNull { c -> manifests[c.transportUrl]?.firstOrNull { it.type == c.catalogType && it.id == c.catalogId }?.takeIf { !it.needsExtraToBrowse() }?.let { c to it } }
+                .sortedBy { (c, _) -> minOf(c.homeOrder, if (c.catalogType == "series") c.seriesOrder else c.moviesOrder) }
+                .take(SHELVES)
+            rows.map { (c, m) ->
+                async(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val byGenre = genre != null && m.extra.orEmpty().any { e -> e.name == "genre" && (e.options.isNullOrEmpty() || e.options.any { it.equals(genre, true) }) }
+                        val extras = listOfNotNull(c.extraArgs?.takeIf { it.isNotBlank() }, genre?.takeIf { byGenre }?.let { com.lumera.app.data.repository.CatalogUrls.genreExtra(it) }).joinToString("&")
+                        val metas = JSONObject(get(com.lumera.app.data.repository.CatalogUrls.catalog(c.transportUrl, c.catalogType, c.catalogId, extras))).optJSONArray("metas") ?: JSONArray()
+                        val service = com.lumera.app.data.profile.NeonTokyoStarterPack.serviceOf(c.catalogId).orEmpty()
+                        (0 until minOf(metas.length(), PER_SHELF)).mapNotNull { i -> metas.optJSONObject(i)?.let { titleOf(it, c.catalogType) } }
+                            .filter { byGenre || WatchMatch.fits(it, genre) }
+                            .map { it.copy(from = if (service.isEmpty()) "" else "On $service") }
+                    }.onFailure { android.util.Log.w(TAG, "no row ${c.catalogId}: ${it.message}") }.getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten().distinctBy { it.id }
+        }
+    }.onFailure { android.util.Log.w(TAG, "no Home rows: ${it.message}") }.getOrDefault(emptyList())
 
     private fun meta(type: String, id: String): WatchMatch.Title? {
         val m = JSONObject(get("$CINEMETA/meta/$type/$id.json")).optJSONObject("meta") ?: return null
@@ -392,6 +471,9 @@ class WatchMatchServer(
     companion object {
         private const val TAG = "WatchMatch"
         private const val CINEMETA = "https://v3-cinemeta.strem.io"
+        /** Rows of the film app's Home that join the pile, and titles from each. */
+        private const val SHELVES = 4
+        private const val PER_SHELF = 20
         private const val PORT_START = 8111
         private const val PORT_END = 8120
         private const val TOKEN_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -456,6 +538,7 @@ class WatchMatchServer(
                     s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
                     s.choose("movie")
                     address = "http://$ip:$port/$token"
+                    com.lumera.app.remote_input.phone.PhoneRemote.fieldChanged()
                     return s to "http://$ip:$port/$token"
                 } catch (_: BindException) {
                     continue

@@ -16,7 +16,9 @@
 set -u
 APK="$1"
 OUT="$2"
-PKG=com.neontokyo.os
+PKG=${NT_PKG:-com.neontokyo.os}
+# The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES and no tide depth (SK3 only)
+LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
 HOME_ACT="$PKG/com.lumera.app.launcher.NeonHomeActivity"
 FILMS_ACT="$PKG/com.lumera.app.MainActivity"
 YT_ACT="$PKG/com.lumera.app.youtube.YouTubeActivity"
@@ -321,7 +323,7 @@ for i in $(seq 1 "$CYCLES"); do
     dok=""
     for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")" -gt "$d0" ] && { dok=1; break; }; sleep 0.5; done
     # (run 454: the depth never came in the whole soak, so this row measured a glass without it)
-    [ -n "$dok" ] || fail "the rebuilt glass had no depth 20 s after the rebuild: the rebuilt row has none of it in"
+    [ -n "$dok" ] || [ -n "$LITE" ] || fail "the rebuilt glass had no depth 20 s after the rebuild: the rebuilt row has none of it in"
     sleep 2
     sample rebuilt
     leak_heap rebuilt
@@ -344,6 +346,16 @@ idle_frames=$(sed -n 's/^Total frames rendered: *//p' "$OUT/health-idle-gfx.txt"
 idle_windows=$(awk '/^Window: /{ w = $2 } /^Total frames rendered:/ && w != "" { n = $NF; if (n > 0) { sub(/.*\//, "", w); printf "%s%s %d", (c++ ? ", " : ""), w, n } }' "$OUT/health-idle-gfx.txt")
 home_idle=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 home_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
+# On the Google TV app Home plays Deep Blue on the video plane (SurfaceView, the TV's own
+# decoder): the emulator's software decode answers through these threads, so in the TV app's
+# pass the budget is for the rest, the interface, and the film's share is reported beside it
+home_video=""
+if [ -n "$LITE" ]; then
+  home_video=$(awk 'NR == FNR { was[$1] = $2; next } { d = $2 - ($1 in was ? was[$1] : 0); if (d > 0 && $3 ~ /^(HwBinder|ExoPlayer|MediaCodec|CodecLooper|Playback)/) s += d } END { printf "%.1f", s / 60 }' "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
+  home_all=$home_idle
+  home_idle=$(awk -v a="$home_all" -v v="$home_video" 'BEGIN { d = a - v; if (d < 0) d = 0; printf "%.1f", d }')
+  echo "idle: Home settled ${home_all}% of a core, of it the Home film's decode ${home_video}%, the interface ${home_idle}%"
+fi
 # What the glass said while Home sat still (a size step or a restart would show here)
 adb logcat -d -s NeonGlass:I NeonGlassPerf:I DeepBlueTide:I 2>/dev/null | tr -d '\r' > "$OUT/health-glass.txt"
 home_glass=$(tail -n +"$(( ${glass0:-0} + 1 ))" "$OUT/health-glass.txt" | sed 's/.*NeonGlass[A-Za-z]*: //' | sort | uniq -c | sort -rn | head -n 3 \
@@ -499,10 +511,15 @@ first=$(grep "^sample round2 " "$OUT/health-samples.txt" | head -n 1)
 last=$(grep "^sample round$CYCLES " "$OUT/health-samples.txt" | head -n 1)
 if [ -n "$first" ] && [ -n "$last" ]; then
   dpss=$(( ($(field pss "$last") - $(field pss "$first")) / 1024 ))
-  djava=$(( ($(field java "$last") - $(field java "$first")) / 1024 ))
+  # (the Java heap from its warmed-up level, the larger of rounds 1 and 2: a cache let go just
+  # before one sample, as round 2 caught on the Google TV app with its catalogs online (Java 22,
+  # 21, 11, then 22-27 MB and falling over rounds 4-6), read as 15 MB of growth that was never there)
+  r1=$(grep "^sample round1 " "$OUT/health-samples.txt" | head -n 1)
+  jwarm=$(field java "$first"); [ -n "$r1" ] && [ "$(field java "$r1")" -gt "$jwarm" ] && jwarm=$(field java "$r1")
+  djava=$(( ($(field java "$last") - jwarm) / 1024 ))
   dthreads=$(( $(field threads "$last") - $(field threads "$first") ))
   dfds=$(( $(field fds "$last") - $(field fds "$first") ))
-  md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB, threads ${dthreads}, open files ${dfds}."
+  md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB (from rounds 1-2's higher), threads ${dthreads}, open files ${dfds}."
   [ "$dthreads" -gt 12 ] && fail "threads grew by $dthreads over $((CYCLES - 2)) rounds (a thread leak: see health-threads.txt)"
   [ "$dfds" -gt 40 ] && fail "open files grew by $dfds over $((CYCLES - 2)) rounds (a file/socket leak)"
   # (the speed critic, round 7: 8dfe8830's 27 MB of kept depth bytes passed green; runs since
@@ -514,8 +531,8 @@ if [ -n "$first" ] && [ -n "$last" ]; then
   # (and after every screen was rebuilt: the new glass's depth bytes are let go once in)
   reb=$(grep "^sample rebuilt " "$OUT/health-samples.txt" | head -n 1)
   if [ -n "$reb" ]; then
-    drj=$(( ($(field java "$reb") - $(field java "$first")) / 1024 ))
-    md "After every screen was rebuilt: Java ${drj} MB over round 2."
+    drj=$(( ($(field java "$reb") - jwarm) / 1024 ))
+    md "After every screen was rebuilt: Java ${drj} MB over the warmed-up level."
     if [ "$drj" -gt 10 ]; then fail "the Java heap stood $drj MB over round 2 after every screen was rebuilt (fails past 10 MB)"
     elif [ "$drj" -gt 4 ]; then warn "the Java heap stood $drj MB over round 2 after every screen was rebuilt"; fi
   fi
@@ -549,6 +566,7 @@ md ""
 md "## Idle (CPU of one core, averaged over 60 s)"
 md ""
 md "- Home settled: ${home_idle}% · behind another app: ${behind}% (threads then: $threads_behind)"
+[ -n "$home_video" ] && md "- Google TV app: the interface ${home_idle}% of ${home_all}%; the rest, ${home_video}%, is the Home film on the video plane (the emulator decodes it in software, the TV in its own chip)"
 md "- Home settled, by thread: ${home_top:-none}"
 md "- Frames drawn by the app's windows in that minute: ${idle_frames:-?}${idle_windows:+ (by window: $idle_windows)}"
 md "- Bitmaps held at the end of the soak: $(head -n 1 "$OUT/health-bitmaps.txt" 2>/dev/null || echo "not read")"

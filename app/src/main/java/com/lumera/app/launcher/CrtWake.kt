@@ -46,6 +46,10 @@ internal fun CrtWake(
 ) {
     val clock = remember { Animatable(0f) }
     val paint = remember { crtPaint() }
+    // (the weather under the greeting, as the tide's wake says it: round t3 found the old set's
+    // greeting the only one without it)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val weather = remember { runCatching { wakeWeatherLine(context) }.getOrNull() }
     // Home's own things wait under the set's picture and come up once the greeting has gone,
     // as the tide holds them (see TideVeil)
     LaunchedEffect(Unit) {
@@ -73,7 +77,7 @@ internal fun CrtWake(
         clock.animateTo(1f, tween(240, easing = LinearEasing))
         onDone()
     }
-    Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, night, tag, paint) }
+    Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, night, tag, paint, second = weather) }
 }
 
 /** The whole wake in ms (the picture is open after a third of it; the rest is it settling). */
@@ -97,7 +101,7 @@ private fun smooth(x: Float) = x * x * (3f - 2f * x)
  * corners, and [tag] in the corner ([osd]: the letters' height as a share of the screen's).
  * Shared by the wake itself and its card in the theme picker.
  */
-internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: android.graphics.Paint?, osd: Float = 0.05f) {
+internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: android.graphics.Paint?, osd: Float = 0.05f, second: String? = null) {
     val w = size.width
     val h = size.height
     val cx = w / 2f
@@ -183,10 +187,16 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         drawRoundRect(Color(0xFFF2F7FF).copy(alpha = glare), Offset(0f, top), Size(w, tall), CornerRadius(rr * 1.5f, rr))
     }
     // the opening's two bright edges while it moves
+    // (only along the straight of the opening, ending where its rounded corners begin: round t3
+    // read the rails running edge to edge past the band's round ends as a rectangle)
     if (open < 1f) {
         val edge = (1f - open) * 0.9f
         val band = 10f * unit
-        for (y in floatArrayOf(top, cy + halfH)) drawRect(
+        val rr = minOf(halfH, h * 0.11f)
+        val rx = minOf(rr * 1.5f, halfW)
+        val from = cx - halfW + rx
+        val run = (halfW - rx) * 2f
+        if (run > 1f) for (y in floatArrayOf(top, cy + halfH)) drawRect(
             Brush.verticalGradient(
                 0f to Color.Transparent,
                 0.5f to Color(0xFFEAF4FF).copy(alpha = edge),
@@ -194,8 +204,8 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
                 startY = y - band,
                 endY = y + band
             ),
-            Offset(0f, y - band),
-            Size(w, band * 2f)
+            Offset(from, y - band),
+            Size(run, band * 2f)
         )
     }
     // The set's lines, and its corners darker, both gone once it has warmed
@@ -244,5 +254,13 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         // (alone at the top left: Home's clock comes up there only once the letters have gone)
         // (larger and further in, round t2: the letters were 16 px of 720 and hugged the corner)
         drawContext.canvas.nativeCanvas.drawText(tag, w * 0.075f, h * 0.065f + h * osd, paint)
+        // its second line, smaller, as a set's channel line has the programme under it
+        if (second != null) {
+            val big = paint.textSize
+            paint.textSize = big * 0.62f
+            paint.color = android.graphics.Color.argb((a * 200).toInt(), 156, 255, 176)
+            drawContext.canvas.nativeCanvas.drawText(second, w * 0.075f, h * 0.065f + h * osd + big * 1.1f, paint)
+            paint.textSize = big
+        }
     }
 }

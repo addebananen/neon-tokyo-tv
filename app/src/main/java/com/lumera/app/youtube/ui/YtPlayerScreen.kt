@@ -506,7 +506,7 @@ fun YtPlayerScreen(
                             }
                             true
                         }
-                        !controls && !sheet -> { show(); true }
+                        !controls && !sheet && canShow -> { show(); true }
                         else -> false
                     }
                     Key.DirectionDown -> when {
@@ -533,7 +533,11 @@ fun YtPlayerScreen(
                         }
                         else -> true
                     }
-                    else -> if (!controls && !sheet) {
+                    // (Neon Tokyo OS: on a page that says the video can't play or is still to come,
+                    // the keys are its buttons': the first OK went to a deck that can't show there,
+                    // and Check now took a second press; run 527's upcoming card never checked)
+                    else -> if (os && !canShow && !sheet) false
+                    else if (!controls && !sheet) {
                         when (e.key) {
                             // a seek shows the bar too, with focus on it so the next presses keep seeking
                             Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); show(onBar = true); true }
@@ -639,14 +643,17 @@ fun YtPlayerScreen(
                     val left = side + keyline
                     val right = side + keyline + (panelW * dp).toInt()
                     if (sv.paddingLeft != left || sv.paddingRight != right) sv.setPadding(left, sv.paddingTop, right, sv.paddingBottom)
-                    val seen = if (tall) 0f else 1f
+                    // (and never over a page that says the video can't play or is still to come:
+                    // run 527's stand-in words ran through the upcoming card, m-88/m-95)
+                    val seen = if (tall || now.problem != null) 0f else 1f
                     if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks
                     // critic round 5 found them flush on the bottom edge)
                     // (and over the "Skip intro" pill at the foot while it shows: looks critic round 9
                     // found the pill on the words' line, m-85)
                     val pill = now.asking != null && !controls && menu == null && !browseShown
-                    val lift = if (controls && !browseShown) -0.40f * h else if (pill) -0.14f * h else if (short) -0.06f * h else -0.05f * h
+                    // (0.20: at 0.14 the words still touched the pill's top corner, looks critic round 10, m-85)
+                    val lift = if (controls && !browseShown) -0.40f * h else if (pill) -0.20f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -658,7 +665,9 @@ fun YtPlayerScreen(
         // Loading: the video's own picture, dim, with the neon ring running over it
         val waiting = now.loading || startBuffering
         AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(420))) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // (Neon Tokyo OS: on the video's own frame when the page below has drawn it in, so the
+            // ring stands in the video's middle, not the screen's: looks critic round 10, m-91)
+            Box(Modifier.fillMaxSize().then(if (os) Modifier.graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) } else Modifier), contentAlignment = Alignment.Center) {
                 // (Neon Tokyo OS: the picture plainly there, round 28 read the waiting player as
                 // ~90 % dark under the controls' own scrims)
                 val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
@@ -671,7 +680,13 @@ fun YtPlayerScreen(
             }
         }
         // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
-        if (!waiting && buffering && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
+        if (!waiting && buffering && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) {
+            if (os) Box(Modifier.fillMaxSize().graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) }, contentAlignment = Alignment.Center) {
+                // (drawn larger as the frame shrinks it, so it lands near its full-screen size)
+                NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
+            }
+            else NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
+        }
 
         // Seek bubble when skipping with the D-pad and no controls showing
         AnimatedVisibility(
@@ -843,7 +858,7 @@ fun YtPlayerScreen(
         }
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
-        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
+        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
     }
 }
 
@@ -965,6 +980,8 @@ private fun ControlDeck(
                     contentAlignment = Alignment.Center
                 ) {
                     if (who.isNotEmpty()) Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold))
+                    // (the title there and no channel: YouTube's mark, not an empty disc; looks critic round 10)
+                    else if (now.title.isNotBlank()) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
                 }
                 Spacer(Modifier.width(16.dp))
             }
@@ -1186,7 +1203,9 @@ private fun SeekBar(
     var barWidth by remember { mutableIntStateOf(0) }
     LaunchedEffect(previewKey) {
         if (previewKey == 0) return@LaunchedEffect
-        delay(2_000)
+        // (longer on a CI box holding the controls: its slow screen grab came after the picture had
+        // gone, runs 493 and 517)
+        delay(if (controlsHoldForTest > 0) 8_000 else 2_000)
         previewAt = -1L
     }
     LaunchedEffect(focused) { if (!focused) previewAt = -1L }
@@ -1435,10 +1454,14 @@ fun DeckButton(
             // Subscriptions; named small, always, at one size so the names never run together)
             // (a step larger, with the row's discs a little further apart: looks critic round 9
             // read the names at about 11 px, m-108)
-            label, style = Yt.body(11.5.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
+            label, style = Yt.body(11.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
             modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).padding(top = 10.dp)
         ) else Text(
-            label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), maxLines = 1, softWrap = !os,
+            // (Neon Tokyo OS: on a soft pool of shade, read on a pale picture too: whole-OS critic
+            // round 55 found "Pause" white on a pale video, m-90/m-93)
+            label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text).let { st ->
+                if (os) st.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 1f), 10f)) else st
+            }, maxLines = 1, softWrap = !os,
             modifier = (if (os) Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true) else Modifier)
                 .padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = f }
         )
@@ -1530,11 +1553,15 @@ fun SkipToast(
         Row(
             Modifier
                 .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xE6071A12))
+                // (Neon Tokyo OS: the night's own dark, not a green one, beside the white mark)
+                .background(if (com.lumera.app.os.NeonOs.active) Color(0xE60D0F1C) else Color(0xE6071A12))
                 .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 9.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(if (compact) 8.dp else 10.dp).background(Yt.Sponsor, CircleShape))
+            // (Neon Tokyo OS: a white skip mark, not a green dot: the OS's status dots are cyan, and
+            // green here read as one; looks critic round 10, m-122)
+            if (com.lumera.app.os.NeonOs.active) Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(if (compact) 16.dp else 18.dp))
+            else Box(Modifier.size(if (compact) 8.dp else 10.dp).background(Yt.Sponsor, CircleShape))
             Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
             Text(shown ?: "", style = Yt.body(if (compact) 14.sp else 16.sp, Color.White, FontWeight.Medium), maxLines = 1)
         }
@@ -1563,7 +1590,7 @@ private fun osSkippedShort(category: String): String = when (category) {
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "Credits skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "Recap skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "Filler skipped"
-    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Non-music skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Non-music part skipped" // ("Non-music skipped" beside a party's "♪ Erik skipped" read as one event: looks critic round 10)
     else -> "Part skipped"
 }
 
@@ -1606,7 +1633,9 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, aut
         if (now.audioTracks.size > 1) add(PickItem(Menu.Audio.ordinal, "Audio track", now.audioTracks.firstOrNull { it.tag == now.audioTrack }?.label ?: "Auto"))
         // (videos only: songs go on by themselves, as YouTube Music's do)
         if (com.lumera.app.os.NeonOs.active && !now.music) add(PickItem(SET_AUTOPLAY, "Autoplay", if (autoplay) "On" else "Off", toggle = true))
-        if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off"))
+        // (a switch like Autoplay, so both read alike, with no ›: looks critic round 10 found one
+        // with the mark and one without)
+        if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off", toggle = true))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(it) }
@@ -1831,8 +1860,25 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     }
 }
 
+/** Neon Tokyo OS: "Starts in 42 min", "Starts at 18:00", "Starts tomorrow at 18:00", "Starts 27 Dec at 18:00". */
+private fun startsIn(left: Long, at: Long): String {
+    if (at == com.lumera.app.youtube.YtPlayback.START_UNKNOWN) return "Starts soon"
+    if (left <= 60_000L) return "Starting any moment"
+    if (left < 60 * 60_000L) return "Starts in ${(left + 59_999) / 60_000} min"
+    val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(at))
+    val day = java.util.Calendar.getInstance().apply { timeInMillis = at }
+    val today = java.util.Calendar.getInstance()
+    val days = ((java.time.LocalDate.of(day.get(java.util.Calendar.YEAR), day.get(java.util.Calendar.MONTH) + 1, day.get(java.util.Calendar.DAY_OF_MONTH)).toEpochDay()) -
+        java.time.LocalDate.of(today.get(java.util.Calendar.YEAR), today.get(java.util.Calendar.MONTH) + 1, today.get(java.util.Calendar.DAY_OF_MONTH)).toEpochDay())
+    return when (days) {
+        0L -> "Starts at $clock"
+        1L -> "Starts tomorrow at $clock"
+        else -> "Starts " + java.text.SimpleDateFormat("d MMM", java.util.Locale.UK).format(java.util.Date(at)) + " at $clock"
+    }
+}
+
 @Composable
-private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNext: () -> Unit) {
+private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, onRetry: () -> Unit, onNext: () -> Unit) {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
     // (on the chip itself, and kept there for as long as the page shows: rounds 20 and 21 found
@@ -1873,11 +1919,28 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
                 playerTitle(video!!.title), style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
             )
+            if (os && upcomingAt > 0L) {
+                // (Neon Tokyo OS: a stream still to come: when it begins, counted down, and that it
+                // plays here by itself; function critic round 9)
+                val left by androidx.compose.runtime.produceState(upcomingAt - System.currentTimeMillis(), upcomingAt) {
+                    while (true) { value = upcomingAt - System.currentTimeMillis(); delay(1_000) }
+                }
+                Text(
+                    "UPCOMING", style = YtType.eyebrow(12.sp, Yt.Night),
+                    modifier = Modifier.padding(bottom = 14.dp).clip(RoundedCornerShape(6.dp)).background(Yt.Sun).padding(horizontal = 9.dp, vertical = 3.dp)
+                )
+                Text(startsIn(left, upcomingAt), style = YtType.display(34.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(
+                    "It plays here by itself as it begins. Stay on this page or go on browsing.", style = Yt.body(17.sp, Yt.Muted),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp)
+                )
+            } else {
             Text(osEn("Hoppsan", if (os) "Can\u2019t play this video" else "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
             // (OS: one apostrophe on the page, the curly one, as the heading has it)
             Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.onFocusChanged { inside = it.hasFocus }) {
-                TextChip(osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
+                TextChip(if (os && upcomingAt > 0L) "Check now" else osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
                 if (video != null) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
                     // The safety net: Google's own app plays anything ours can't
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${video.id}"))
@@ -1906,7 +1969,9 @@ internal fun loadingBreath(): androidx.compose.runtime.State<Float> =
 private val bracketTag = Regex("""\s*[\(\[][^\)\]]*(official|video|audio|4k|hd|hq|remaster|lyric|visuali[sz]er|music video|mv)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
 
 internal fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim().ifEmpty { raw }
-    .let { if (com.lumera.app.os.NeonOs.active) hangulKeepAll(it) else it }
+    // (Neon Tokyo OS: " - " keeps to the words after it, never left hanging at a line's end:
+    // whole-OS critic round 55, m-91 "...(Part 2) -" over "Rick Astley")
+    .let { if (com.lumera.app.os.NeonOs.active) hangulKeepAll(it).replace(" - ", " -\u00A0").replace(" \u2013 ", " \u2013\u00A0") else it }
 
 /** Neon Tokyo OS: YouTube's "Published on Oct 25, 2009" as "25 Oct 2009", the way dates read in the OS. */
 internal fun osDate(published: String): String {

@@ -69,6 +69,8 @@ object YtCardMenu {
 
     /** Neon Tokyo OS: where Now Playing's More button stands on screen (its menu opens above it). */
     var playingButton: androidx.compose.ui.geometry.Rect? = null
+    /** Neon Tokyo OS: where Now Playing's queue pane stands (a song's menu there opens inside it). */
+    var queuePane: androidx.compose.ui.geometry.Rect? = null
 
     fun ask(video: YtVideo, from: Place = Place.Card) {
         place = from
@@ -175,7 +177,7 @@ private fun actionsFor(
     val album = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtMusicApi.albumOf(video.id) != null
     if (place == YtCardMenu.Place.Playing) {
         add(CardAction.StartRadio to "Start radio from this song")
-        add(CardAction.Party to if (party) "Party options" else "Start a party")
+        add(CardAction.Party to if (party) "Party options" else "Listen together") // (the name the music tab and the party card give it: looks critic round 10)
         add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
         if (album) add(CardAction.Album to "Go to album")
@@ -208,24 +210,28 @@ private fun actionsFor(
         add(CardAction.Open to "Open the $noun")
         add(CardAction.PagePlay to "Play")
         add(CardAction.PageShuffle to "Shuffle")
-        if (playing && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) {
+        // (Neon Tokyo OS: with nothing playing too, the first song then starting: function critic round 9)
+        if ((playing || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) {
             add(CardAction.PagePlayNext to "Play next")
             add(CardAction.PageAddToQueue to "Add to queue")
         }
         add(CardAction.PageRadio to "Start radio")
-        if (signedIn && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to "Save to your library")
+        // (signed out too in the OS: it then says to sign in, rather than the row missing)
+        if ((signedIn || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to "Save to your library")
         return@buildList
     }
     when (video.kind) {
         YtVideo.Kind.Channel -> add(CardAction.Open to "Open the channel")
         YtVideo.Kind.Playlist -> {
             add(CardAction.Open to "Open the playlist")
-            if (signedIn) add(CardAction.SaveToLibrary to "Save to your library")
+            if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToLibrary to "Save to your library")
         }
         else -> {
             add(CardAction.Play to "Play")
             add(CardAction.Listen to "Listen (sound only)")
-            if (playing && !video.isLive) {
+            // (Neon Tokyo OS: a song's with nothing playing too, then starting it; a video's waits
+            // for something playing, as an idle queue would play it as sound only)
+            if ((playing || (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Music)) && !video.isLive) {
                 add(CardAction.PlayNext to "Play next")
                 add(CardAction.AddToQueue to "Add to queue")
             }
@@ -320,6 +326,11 @@ fun CardMenuSheet(
             val actions = remember(v.key, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null) {
                 actionsFor(v, now.video != null, account != null, place, now, party != null)
             }
+            // (Neon Tokyo OS: Now Playing's menus open inside its queue pane, the pane's width,
+            // clear of the buttons below: whole-OS critic round 55 found them spilling over the
+            // pane, cutting its names and covering the YouTube button, m-120/121)
+            val pane = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && anchor == null && (place == YtCardMenu.Place.Queue || place == YtCardMenu.Place.Playing) }
+            val paneWidth = pane?.let { with(density) { it.width.toDp() } - 12.dp }
             val first = remember { FocusRequester() }
             var inside by remember { mutableStateOf(false) }
             // (OK was still held when the panel came: its repeats and its lift must not press a row)
@@ -340,8 +351,8 @@ fun CardMenuSheet(
                             if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) { armed = true; false } else true
                         }
                     }
-                    .padding(end = 36.dp, bottom = 36.dp)
-                    .width(440.dp)
+                    .padding(end = if (paneWidth != null) 0.dp else 36.dp, bottom = if (paneWidth != null) 0.dp else 36.dp)
+                    .width(paneWidth ?: 440.dp)
                     .clip(RoundedCornerShape(24.dp))
                     // (Neon Tokyo OS: solid, the cards' titles no longer read through it: critic round 4)
                     .background(Yt.Panel.copy(alpha = if (com.lumera.app.os.NeonOs.active) 1f else 0.95f))
@@ -394,7 +405,15 @@ fun CardMenuSheet(
                 val left = a?.let { it.left - gap - w + edge }?.takeIf { it >= edge }
                 val x = (right ?: left)
                 val above = YtCardMenu.playingButton.takeIf { com.lumera.app.os.NeonOs.active && a == null && YtCardMenu.place == YtCardMenu.Place.Playing }
-                if (above != null) {
+                val pane = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && a == null && (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing) }
+                if (pane != null) {
+                    // (inside the pane, its foot no lower than four fifths down the screen, above
+                    // the row of buttons; a list too long for that keeps a little air at the top)
+                    val inset = with(density) { 6.dp.toPx() }
+                    val foot = minOf(pane.bottom - inset, c.maxHeight * 0.79f)
+                    val y = (foot - h).coerceAtLeast(with(density) { 20.dp.toPx() })
+                    panel.place((pane.left + inset).toInt(), y.toInt())
+                } else if (above != null) {
                     // (Neon Tokyo OS: Now Playing's More opens above its button, its foot clear of the
                     // buttons' row, at the screen's right as before; a list too long to fit there
                     // keeps a little air at the top instead)

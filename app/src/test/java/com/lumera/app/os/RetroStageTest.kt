@@ -38,4 +38,13 @@ class RetroStageTest {
         // the settings go as base64, so no word of them can end the script's own quotes
         assertTrue(s.contains("echo '" + java.util.Base64.getEncoder().encodeToString("x".toByteArray()) + "' | base64 -d"))
     }
+
+    @Test
+    fun aSheetBringsTheFilesItNames() {
+        val s = RetroStage.script("com.retroarch", "PS1", "/storage/emulated/0/Download/G/PS1/Game.cue", "/b", "x", named = setOf("track01.bin"))
+        assertTrue(s.contains("'/data/media/0/Download/G/PS1/track01.bin'"))
+        assertTrue(s.contains("|'track01.bin')"))
+        // (a named file missing: not staged, so the box says so instead of RetroArch's own error)
+        assertTrue(s.contains("/neon/games/PS1/track01.bin'; do [ -f"))
+    }
 }

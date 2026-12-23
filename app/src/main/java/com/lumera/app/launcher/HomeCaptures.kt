@@ -485,12 +485,13 @@ internal fun CaptureViewer(
                             BasicText(captureWhen(context, c.at), style = quiet, maxLines = 1)
                             // (where this one is among them, with its facts, not alone at the foot:
                             // round 53 and games round 3 found the column empty down to it)
-                            BasicText((if (c.clip) "" else "Screenshot · ") + "${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
+                            // (one form for both: "Clip · 1 of 2" as "Screenshot · 1 of 2", its time under it; games critic 4)
+                            BasicText((if (c.clip) "Clip · " else "Screenshot · ") + "${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
                             // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
                             if (c.clip) BasicText(
                                 // (out of the length the line under the frame goes by, the file's own once it
                                 // is open: round 49 read 0:00 of the kept 0:29 with the dot well along)
-                                (if (paused) "Paused " else "Clip ") + "${clipClock(clipAt)} / ${clipLength(clipOf.takeIf { it > 0L } ?: c.videoMs)}",
+                                (if (paused) "Paused " else "") + "${clipClock(clipAt)} / ${clipLength(clipOf.takeIf { it > 0L } ?: c.videoMs)}",
                                 style = quiet, maxLines = 1
                             )
                         }
@@ -521,7 +522,7 @@ internal fun CaptureViewer(
                         Spacer(Modifier.height(18.dp))
                         // (how it reaches a phone: the Add games page lists what the TV kept)
                         BasicText(
-                            "To keep it on your phone: Add games on the Games tab, then Captures from the TV",
+                            "To get it on your phone: Games, Add games, scan the code, then Captures from the TV",
                             style = quiet.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.5f))
                         )
                     }

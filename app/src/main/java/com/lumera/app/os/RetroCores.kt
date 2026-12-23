@@ -42,16 +42,19 @@ object RetroCores {
      * or null (no player named for the console, no root, no network). [onStart] runs (on this
      * thread) once a fetch really begins.
      */
-    fun fetch(context: Context, console: String, pkg: String, onStart: (String) -> Unit = {}): String? {
-        synchronized(lock) { return fetchLocked(context, console, pkg, onStart) }
+    fun fetch(context: Context, console: String, pkg: String, force: Boolean = false, onStart: (String) -> Unit = {}): String? {
+        synchronized(lock) { return fetchLocked(context, console, pkg, force, onStart) }
     }
 
-    private fun fetchLocked(context: Context, console: String, pkg: String, onStart: (String) -> Unit): String? {
+    private fun fetchLocked(context: Context, console: String, pkg: String, force: Boolean, onStart: (String) -> Unit): String? {
         val core = RetroCoreList.forConsole(console) ?: return null
         val abi = RetroCoreList.abiFor(pkg, Build.SUPPORTED_ABIS.toList())
         val file = RetroCoreList.fileName(core)
         val dir = RetroCoreList.ownFolder(pkg)
         val key = "$pkg/$file"
+        // ([force]: fetched again over the one there, from the game's options, should a nightly
+        // build have broken it; function critic 8)
+        if (force) tried -= key
         if (key in tried) return installedPath(pkg, dir, file)
         if (!RootShell.possible && !OsGames.demo) return null
         tried += key
@@ -106,7 +109,11 @@ object RetroCores {
                     val e = zip.nextEntry ?: break
                     if (e.isDirectory || !e.name.endsWith(".so")) continue
                     to.outputStream().use { zip.copyTo(it) }
-                    return to.length() > 0
+                    // (a whole Android library, not a cut-off or an error page: ELF's mark first)
+                    val mark = runCatching { to.inputStream().use { s -> ByteArray(4).also { s.read(it) } } }.getOrNull()
+                    val elf = mark != null && mark[0] == 0x7F.toByte() && mark[1] == 'E'.code.toByte() && mark[2] == 'L'.code.toByte() && mark[3] == 'F'.code.toByte()
+                    if (!elf) Log.w(TAG, "$url: not a library")
+                    return elf && to.length() > 64 * 1024
                 }
             }
             return false

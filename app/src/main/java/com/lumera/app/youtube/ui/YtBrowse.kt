@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.key
@@ -848,15 +849,37 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
             }
         }
         // (OS: a channel that sends nothing in 15 s says so, with Try again, instead of grey rows for ever)
+        // (the reader is let go of, not waited for: run 493's join waited on the engine's blocking
+        // call and the grey rows stood on, Try again never came; function critic round 9. The first
+        // time it is asked again once by itself, before the error)
+        var gaveUp = false
         if (com.lumera.app.os.NeonOs.active) {
             val waited = android.os.SystemClock.uptimeMillis()
-            while (reader.isActive && rows.isEmpty() && android.os.SystemClock.uptimeMillis() - waited < 15_000) delay(250)
-            if (reader.isActive && rows.isEmpty()) { reader.cancel(); android.util.Log.w("NeonYouTube", "channel ${screen.channelId}: nothing in 15 s") }
+            // (the ask again waits longer: a slow YouTube answered past 15 s twice in run 517)
+            val patience = if (attempt == 0) 15_000L else 30_000L
+            while (reader.isActive && rows.isEmpty() && android.os.SystemClock.uptimeMillis() - waited < patience) delay(250)
+            if (reader.isActive && rows.isEmpty()) {
+                reader.cancel(); gaveUp = true
+                android.util.Log.w("NeonYouTube", "channel ${screen.channelId}: nothing in ${patience / 1000} s${if (attempt == 0) ", asked again" else ""}")
+            }
         }
-        reader.join()
+        if (gaveUp && attempt == 0) { attempt++; return@LaunchedEffect }
+        if (!gaveUp) reader.join()
         feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) osEn("Kanalen gick inte att öppna", "Couldn't open the channel") else null)
     }
     val state by feed.collectAsState()
+    // (Neon Tokyo OS: a channel whose page is slow to come shows its latest uploads from its public
+    // feed meanwhile, and keeps them if the page never comes; looks critic round 11 / function
+    // critic round 10 found the channel an error page alone, two runs running)
+    var uploads by remember(screen) { mutableStateOf<YtRow?>(null) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) {
+        delay(8_000)
+        if (feed.value.rows.isNotEmpty()) return@LaunchedEffect
+        val up = com.lumera.app.youtube.YtEngine.channelUploads(screen.channelId)
+        android.util.Log.i("NeonYouTube", "channel ${screen.channelId}: ${up?.items?.size ?: 0} uploads from its feed")
+        uploads = up
+    }
+    val pageRows = state.rows.ifEmpty { listOfNotNull(uploads) }
     val first = remember { FocusRequester() }
     // Neon Tokyo OS: the channel's videos sorted as YouTube's own page offers (Latest, Popular,
     // Oldest): the chosen order takes the Videos row's place (function critic rounds 6 and 7)
@@ -886,9 +909,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     }
     // (the sorted row in place of the channel's first Videos row, or first of all when it has none)
     val shownRows = sorted?.let { s ->
-        val at = state.rows.indexOfFirst { it.title.contains("video", ignoreCase = true) && !com.lumera.app.youtube.HomeRows.isShorts(it) }
-        if (at >= 0) state.rows.toMutableList().also { it[at] = s } else listOf(s) + state.rows
-    } ?: state.rows
+        val at = pageRows.indexOfFirst { it.title.contains("video", ignoreCase = true) && !com.lumera.app.youtube.HomeRows.isShorts(it) }
+        if (at >= 0) pageRows.toMutableList().also { it[at] = s } else listOf(s) + pageRows
+    } ?: pageRows
     // Neon Tokyo OS: the channel's own header (picture, name, subscribers, Play all, Shuffle,
     // Subscribe) heads the page and scrolls away with it; focus starts on Play all
     if (com.lumera.app.os.NeonOs.active) {
@@ -897,15 +920,18 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
             // (the head stays whole while its buttons have the focus: the rows' pivot would lift
             // Play all to the top line and cut the picture and the name off; run 326)
             val channelList = rememberLazyListState()
-            YtRowsPivot { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            YtRowsPivot { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+                // (Neon Tokyo OS: what scrolls up fades out under the screen's top, never cut
+                // through: whole-OS critic round 55 found the sort chips sliced at y 0, m-100)
+                modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytTopFade { channelList.canScrollBackward } else Modifier) {
                 item(key = "header") {
                     Box(Modifier.onFocusChanged { f ->
                         if (f.hasFocus) scope.launch { delay(16); channelList.animateScrollToItem(0) }
                     }) {
                         Column {
-                            ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
+                            ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, sortedRow = sorted, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
                             // (the orders under the head, quiet chips, the chosen one lit)
-                            if (sorts.size > 1 && state.rows.isNotEmpty()) Row(
+                            if (sorts.size > 1 && pageRows.isNotEmpty()) Row(
                                 Modifier.padding(start = Yt.Gutter, top = 4.dp, bottom = 4.dp).focusGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -918,9 +944,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                     }
                 }
                 when {
-                    state.rows.isEmpty() && state.loading -> item(key = "loading") { YtSkeletonRows() }
-                    state.rows.isEmpty() && state.error != null -> item(key = "empty") { RetryNote(state.error!!) { attempt++ } }
-                    state.rows.isEmpty() -> item(key = "empty") { EmptyNote("This channel is empty") }
+                    pageRows.isEmpty() && state.loading -> item(key = "loading") { YtSkeletonRows() }
+                    pageRows.isEmpty() && state.error != null -> item(key = "empty") { RetryNote(state.error!!) { attempt++ } }
+                    pageRows.isEmpty() -> item(key = "empty") { EmptyNote("This channel is empty") }
                     else -> itemsIndexed(shownRows, key = { i, r -> "${r.title}#$i" }) { _, row ->
                         YtRowView(
                             row,
@@ -1044,3 +1070,14 @@ private fun MoodChips(model: YtModel, first: FocusRequester? = null) {
         }
     }
 }
+
+/** Neon Tokyo OS: a scrolled list fades out over its top 44 dp, while [on] (it has scrolled). */
+internal fun Modifier.ytTopFade(on: () -> Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (on()) drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.25f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 44.dp.toPx()),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+        )
+    }

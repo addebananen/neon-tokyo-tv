@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -40,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
@@ -75,7 +77,6 @@ import com.lumera.app.launcher.NeonGlyph
 import com.lumera.app.launcher.Track
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
@@ -90,7 +91,7 @@ import androidx.compose.ui.graphics.drawscope.scale
  */
 object NowRules {
     /** What the page's controls are, left to right and then top to bottom. */
-    enum class Key { Previous, Back, Play, Ahead, Next, Open, Sound }
+    enum class Key { Previous, Back, Play, Ahead, Next, Open, Sound, ExtraA, ExtraB, UpNext }
 
     /** How far Back and Ahead step. */
     const val STEP_MS = 10_000L
@@ -119,8 +120,39 @@ object NowRules {
         }
     }
 
-    /** Every control on the page, in the order the focus takes them. */
-    fun keys(actions: Long, duration: Long): List<Key> = transport(actions, duration) + Key.Open + Key.Sound
+    /**
+     * Every control on the page, in the order the focus takes them. Neon Tokyo OS: the app's own
+     * buttons ([extras] of them, two at most: like, shuffle) flank the transport, as Apple Music's
+     * shuffle and repeat do; one alone stands at its right.
+     */
+    fun keys(actions: Long, duration: Long, extras: Int = 0, upNext: Boolean = false): List<Key> {
+        val row = transport(actions, duration)
+        val withExtras = when {
+            extras >= 2 -> listOf(Key.ExtraA) + row + Key.ExtraB
+            extras == 1 -> row + Key.ExtraB
+            else -> row
+        }
+        // (Neon Tokyo OS: a song's "Up next" line under the buttons opens the app's queue)
+        return withExtras + (if (upNext) listOf(Key.UpNext) else emptyList()) + Key.Open + Key.Sound
+    }
+
+    /** Where the row of buttons ends: the first of the lines under it. */
+    fun rowEnd(keys: List<Key>): Int = keys.indexOfFirst { it == Key.UpNext || it == Key.Open }.let { if (it < 0) keys.size else it }
+
+    /** Which of the app's [count] buttons [key] is (ExtraB is the only one when there is one). */
+    fun extraAt(key: Key, count: Int): Int? = when (key) {
+        Key.ExtraA -> 0.takeIf { count >= 2 }
+        Key.ExtraB -> (if (count >= 2) 1 else 0).takeIf { count >= 1 }
+        else -> null
+    }
+
+    /**
+     * Neon Tokyo OS: whether the time line takes the focus (Up from the buttons), where Left and
+     * Right step 10 s back and ahead, as tvOS's scrubber does: a track of known length whose app
+     * lets it be moved (or says nothing of what it lets).
+     */
+    fun scrubs(actions: Long, duration: Long): Boolean =
+        duration > 0 && (actions == 0L || actions and SEEKS != 0L)
 
     /** Where the focus lands as the page opens: on play/pause. */
     fun first(keys: List<Key>): Int = keys.indexOf(Key.Play).coerceAtLeast(0)
@@ -134,7 +166,7 @@ object NowRules {
 
     /** The way the focus moves on the page: along the buttons, then down the two rows under them. */
     fun move(keys: List<Key>, at: Int, dir: Direction): Int? {
-        val transport = keys.indexOf(Key.Open).let { if (it < 0) keys.size else it }
+        val transport = rowEnd(keys)
         val inRow = at < transport
         return when (dir) {
             Direction.Left -> if (inRow && at > 0) at - 1 else null
@@ -183,6 +215,9 @@ internal fun nowAppName(context: Context, track: Track): String {
 }
 
 /** A video's picture is wide; a song's cover is square. */
+/** Neon Tokyo OS: a song whose app shares what comes after it: its "Up next" line opens the queue. */
+internal fun Track.hasQueue(): Boolean = queue.isNotEmpty() && !wideArt()
+
 internal fun Track.wideArt(): Boolean {
     val a = art
     if (a != null) return a.width > a.height * 1.25f
@@ -279,28 +314,10 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             // In focus a title too long for the tile runs through it, after a beat, as tvOS's do
-            // (critic h2: the run cut letters hard at both ends: a title that runs fades in and out at
-            // the edges; one that fits is left whole)
-            var boxW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-            var textW by remember(track.title) { androidx.compose.runtime.mutableIntStateOf(0) }
-            // (it runs on without stopping once it starts, so its start never rests in the fade)
-            var runs by remember(track.title) { mutableStateOf(false) }
-            LaunchedEffect(focused, track.title) { runs = false; if (focused) { delay(1200); runs = true } }
-            BasicText(
-                track.title, maxLines = 1, overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
-                modifier = if (focused) Modifier
-                    .onSizeChanged { boxW = it.width }
-                    .fadedEdges({ runs }) { boxW in 1 until textW }
-                    .basicMarquee(
-                        iterations = Int.MAX_VALUE, initialDelayMillis = 1200, repeatDelayMillis = 0,
-                        spacing = androidx.compose.foundation.MarqueeSpacing(48.dp)
-                    ) else Modifier,
-                onTextLayout = { textW = it.size.width },
-                style = TextStyle(fontFamily = Body, fontSize = 12.5.sp, color = ink, shadow = shadeOf(lit))
-            )
+            RunningTitle(track.title, focused, TextStyle(fontFamily = Body, fontSize = 12.5.sp, color = ink, shadow = shadeOf(lit)))
             BasicText(
                 track.artist?.takeIf { it.isNotBlank() } ?: app, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = small, shadow = shadeOf(lit))
+                style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = small, shadow = shadeOf(lit))
             )
             if (track.duration > 0 && track.position >= 0) {
                 Spacer(Modifier.height(7.dp))
@@ -310,6 +327,63 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
         Spacer(Modifier.width(10.dp))
         // Playing: the bars of a meter; paused: the pause mark, so the state reads at a glance
         if (track.playing) Bars(ink, Modifier.size(14.dp)) else NeonGlyph(Glyph.Pause, { ink }, Modifier.size(13.dp), plain = true)
+    }
+}
+
+/** How fast a long title runs through the Now Playing tile, and the gap before it comes round. */
+private val MarqueeSpeed = 34.dp
+private val MarqueeGap = 48.dp
+
+/**
+ * A title too long for its room, running through it while [run], as tvOS's do: it waits 1.2 s with
+ * its start in view, runs through once at an even pace until its start comes round again, and rests
+ * there 2.5 s. Both edges fade while it moves, the right one also while it rests (the words go on
+ * past it), and the left never at rest, so its first letter stands whole (h4). Its own clock moves
+ * both the words and the fade: h6 caught basicMarquee's run and the fade's guess at it drifting
+ * apart on a slow frame, the title resting mid-word between hard edges. One that fits stays whole.
+ */
+@Composable
+private fun RunningTitle(text: String, run: Boolean, style: TextStyle) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var boxW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var textW by remember(text) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val offset = remember(text) { Animatable(0f) }
+    val long = run && boxW in 1 until textW
+    val gap = with(density) { MarqueeGap.toPx() }
+    LaunchedEffect(text, long) {
+        offset.snapTo(0f)
+        if (!long) return@LaunchedEffect
+        val speed = with(density) { MarqueeSpeed.toPx() } / 1000f
+        val dist = textW + gap
+        val ms = (dist / speed).toInt().coerceAtLeast(1)
+        delay(1200)
+        while (true) {
+            offset.animateTo(dist, tween(ms, easing = androidx.compose.animation.core.LinearEasing))
+            offset.snapTo(0f)
+            delay(2500)
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { boxW = it.width }
+            .fadedEdges({ offset.value > 0f }) { long }
+            .clipToBounds()
+    ) {
+        // (in focus laid out at its whole width, so it is known how long it is and how far to run)
+        val whole = if (run) Modifier.wrapContentWidth(Alignment.Start, unbounded = true) else Modifier
+        BasicText(
+            text, maxLines = 1, softWrap = false, overflow = if (run) TextOverflow.Clip else TextOverflow.Ellipsis,
+            modifier = whole.graphicsLayer { translationX = -offset.value },
+            onTextLayout = { if (run) textW = it.size.width },
+            style = style
+        )
+        // (the start coming round behind it, so the run ends where it began, with no jump)
+        if (long) BasicText(
+            text, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
+            modifier = whole.graphicsLayer { translationX = textW + gap - offset.value },
+            style = style
+        )
     }
 }
 
@@ -348,7 +422,7 @@ private fun shadeOf(lit: Float) = Shadow(Color.Black.copy(alpha = 0.5f * (1f - l
 internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Float) -> Modifier) {
     val track = model.track ?: return
     val context = LocalContext.current
-    val keys = remember(track.actions, track.duration) { NowRules.keys(track.actions, track.duration) }
+    val keys = remember(track.actions, track.duration, track.extras.size, track.queue.isEmpty(), track.art) { NowRules.keys(track.actions, track.duration, track.extras.size, track.hasQueue()) }
     val focus = keys.getOrNull(model.row)
     val pos = rememberPosition(track)
     val app = remember(track.packageName, track.tag, track.title) { nowAppName(context, track) }
@@ -362,7 +436,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         // (h4: a video's page still ended 15 px under a song's: its frame 220 wide, so both end alike)
         val coverW = (width - 8).coerceAtMost(220)
         // (critic h2: a song's page still ran 46 px longer than the front page: a smaller square)
-        val coverMod = if (wide) Modifier.width(coverW.dp).height((coverW * 9f / 16f).dp) else Modifier.size(128.dp)
+        // (h5: "Up next" cramped between the buttons and Open: the square gives it 6 dp)
+        val coverMod = if (wide) Modifier.width(coverW.dp).height((coverW * 9f / 16f).dp) else Modifier.size(122.dp)
         // The cover's own colour as a soft light round it, as the music shelf's widget glows: a
         // round pool that fades out before the page's title and the panel's sides (no edge to it)
         val glow = remember(track.art) { track.art?.let { vividOf(it) } ?: Color(0xFF39C4FF) }
@@ -399,12 +474,33 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
         )
         if (track.duration > 0 && track.position >= 0) {
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(4.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { 0f }))
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(8.dp))
+            // (Neon Tokyo OS: Up from the buttons gives the line the focus: it grows, its place
+            // gets a knob, and Left and Right step 10 s through the track)
+            val scrub by animateFloatAsState(if (model.nowScrub) 1f else 0f, tween(160), label = "NowScrub")
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(4.dp + 3.dp * scrub)
+                        .timeLine({ pos.longValue.toFloat() / track.duration }, { 0f })
+                        .drawWithContent {
+                            drawContent()
+                            if (scrub > 0.01f) {
+                                val x = size.width * (pos.longValue.toFloat() / track.duration).coerceIn(0f, 1f)
+                                val r = 6.dp.toPx() * scrub
+                                drawCircle(Color.Black.copy(alpha = 0.3f * scrub), r + 1.5.dp.toPx(), Offset(x, size.height / 2f + 1.dp.toPx()))
+                                drawCircle(Color.White.copy(alpha = scrub), r, Offset(x, size.height / 2f))
+                            }
+                        }
+                )
+            }
+            Spacer(Modifier.height(1.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                 // (digits of one width, so the time never jitters as it counts)
-                val time = TextStyle(fontFamily = Body, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f), fontFeatureSettings = "tnum", shadow = shadeOf(0f))
+                // (the times light up while the line has the focus, as they are what moves then)
+                val time = TextStyle(fontFamily = Body, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f + 0.25f * scrub), fontFeatureSettings = "tnum", shadow = shadeOf(0f))
                 TimeText({ NowRules.clock(pos.longValue) }, time)
                 Spacer(Modifier.weight(1f))
                 // A film or a long video says when it ends, by the box's clock, as tvOS's player does
@@ -418,20 +514,33 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         } else Spacer(Modifier.height(10.dp))
         Spacer(Modifier.height(12.dp))
         // The transport: the middle button larger, as Apple's play button is
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (the app's own buttons at the ends, smaller: the row stays inside the page)
+        Row(horizontalArrangement = Arrangement.spacedBy(if (track.extras.size >= 2) 14.dp else if (track.extras.isNotEmpty()) 18.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {
             keys.filter { it != NowRules.Key.Open && it != NowRules.Key.Sound }.forEach { key ->
-                RoundKey(key, track.playing, focus == key, model.pressedKey(key), pane)
+                val extra = NowRules.extraAt(key, track.extras.size)?.let { track.extras.getOrNull(it) }
+                RoundKey(key, track.playing, focus == key && !model.nowScrub, model.pressedKey(key), pane, extra)
             }
         }
         // A song's playlist: what comes after it, under the buttons (Next goes there)
-        val upNext = track.upNext
+        val upNext = track.upNext ?: track.queue.firstOrNull()?.title
         if (!wide && upNext != null) {
-            Spacer(Modifier.height(7.dp))
-            BasicText(
-                "Up next \u00b7 $upNext", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.62f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
-            )
-            Spacer(Modifier.height(6.dp))
+            // (Neon Tokyo OS: where the app shares its queue the line takes the focus, a capsule
+            // of white with an arrow, and opens the whole queue, as tvOS's Up Next does)
+            val opens = NowRules.Key.UpNext in keys
+            val on = focus == NowRules.Key.UpNext
+            val lit by animateFloatAsState(if (on) 1f else 0f, tween(120), label = "UpNextLit")
+            Spacer(Modifier.height(if (opens) 5.dp else 10.dp))
+            Box(
+                Modifier.height(if (opens) 28.dp else 14.dp).fillMaxWidth().padding(horizontal = 18.dp)
+                    .drawBehind { if (lit > 0.01f) drawRoundRect(Color.White.copy(alpha = 0.94f * lit), cornerRadius = CornerRadius(size.height / 2f)) },
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText(
+                    "Up next \u00b7 $upNext" + (if (opens) "  \u203a" else ""), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp),
+                    style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = lerp(Color.White.copy(alpha = 0.62f), Ink, lit), textAlign = TextAlign.Center, shadow = if (lit > 0.5f) null else shadeOf(0f))
+                )
+            }
+            Spacer(Modifier.height(if (opens) 4.dp else 9.dp))
         } else Spacer(Modifier.height(14.dp))
         // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
         // as the front page's tile draws it; both lead somewhere, so both end in the arrow
@@ -472,7 +581,7 @@ private fun PageHead(title: String) {
 
 /** One of the round transport buttons, glass at rest and white in focus; play/pause the larger. */
 @Composable
-private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pressedAt: Long?, pane: Modifier.(lit: () -> Float) -> Modifier) {
+private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pressedAt: Long?, pane: Modifier.(lit: () -> Float) -> Modifier, extra: com.lumera.app.launcher.TrackExtra? = null) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "NowKeyLit")
     // (8 %: the round keys grew more than every other control: critic h2)
     val scale by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowKeyScale")
@@ -483,7 +592,7 @@ private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pres
         dip.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium))
     }
     val big = key == NowRules.Key.Play
-    val side = if (big) 56.dp else 44.dp
+    val side = if (big) 56.dp else if (extra != null) 36.dp else 44.dp
     Box(
         Modifier.size(side).graphicsLayer { val s = scale * dip.value; scaleX = s; scaleY = s }.clip(CircleShape).pane { lit },
         contentAlignment = Alignment.Center
@@ -498,7 +607,55 @@ private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pres
             NowRules.Key.Next -> SolidMark(Mark.Next, ink, Modifier.size(20.dp))
             NowRules.Key.Back -> Skip(back = true, ink, Modifier.size(26.dp))
             NowRules.Key.Ahead -> Skip(back = false, ink, Modifier.size(26.dp))
+            NowRules.Key.ExtraA, NowRules.Key.ExtraB -> extra?.let { ExtraMark(it, ink, Modifier.size(18.dp)) }
             else -> Unit
+        }
+    }
+}
+
+/**
+ * One of the app's own buttons: its own icon in the key's ink where the app gave one, else a mark
+ * of the box's own for what its name says (a heart for a like, crossed arrows for shuffle, a loop
+ * for repeat, three dots for anything else); [TrackExtra.on] fills the heart.
+ */
+@Composable
+private fun ExtraMark(extra: com.lumera.app.launcher.TrackExtra, ink: () -> Color, modifier: Modifier) {
+    val icon = extra.icon
+    if (icon != null) {
+        val bitmap = remember(icon) { icon.asImageBitmap() }
+        Image(bitmap, extra.name, modifier, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(ink()))
+        return
+    }
+    val name = extra.name.lowercase()
+    Canvas(modifier) {
+        val c = ink()
+        val s = size.minDimension
+        val w = s * 0.12f
+        when {
+            "like" in name || "thumb" in name || "favo" in name || "love" in name || "heart" in name -> {
+                val heart = Path().apply {
+                    moveTo(s * 0.5f, s * 0.86f)
+                    cubicTo(s * 0.08f, s * 0.58f, s * 0.02f, s * 0.3f, s * 0.2f, s * 0.18f)
+                    cubicTo(s * 0.34f, s * 0.08f, s * 0.46f, s * 0.16f, s * 0.5f, s * 0.28f)
+                    cubicTo(s * 0.54f, s * 0.16f, s * 0.66f, s * 0.08f, s * 0.8f, s * 0.18f)
+                    cubicTo(s * 0.98f, s * 0.3f, s * 0.92f, s * 0.58f, s * 0.5f, s * 0.86f)
+                    close()
+                }
+                if (extra.on) drawPath(heart, c) else drawPath(heart, c, style = Stroke(width = w * 0.85f, join = StrokeJoin.Round))
+            }
+            "shuffle" in name -> {
+                val st = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawLine(c, Offset(s * 0.1f, s * 0.28f), Offset(s * 0.8f, s * 0.72f), w, StrokeCap.Round)
+                drawLine(c, Offset(s * 0.1f, s * 0.72f), Offset(s * 0.8f, s * 0.28f), w, StrokeCap.Round)
+                drawPath(Path().apply { moveTo(s * 0.66f, s * 0.2f); lineTo(s * 0.86f, s * 0.26f); lineTo(s * 0.8f, s * 0.46f) }, c, style = st)
+                drawPath(Path().apply { moveTo(s * 0.8f, s * 0.54f); lineTo(s * 0.86f, s * 0.74f); lineTo(s * 0.66f, s * 0.8f) }, c, style = st)
+            }
+            "repeat" in name || "loop" in name -> {
+                val st = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawRoundRect(c, Offset(s * 0.12f, s * 0.26f), Size(s * 0.76f, s * 0.48f), CornerRadius(s * 0.18f), style = st)
+                drawPath(Path().apply { moveTo(s * 0.5f, s * 0.12f); lineTo(s * 0.64f, s * 0.26f); lineTo(s * 0.5f, s * 0.4f) }, c, style = st)
+            }
+            else -> repeat(3) { i -> drawCircle(c, s * 0.08f, Offset(s * (0.22f + 0.28f * i), s * 0.5f)) }
         }
     }
 }
@@ -545,7 +702,8 @@ private fun NowRow(
     val scale by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowRowScale")
     val ink = lerp(Color.White, Ink, lit)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(42.dp)
+        // (Neon Tokyo OS: as wide as the front page's tiles at rest, as the list pages' rows are)
+        Modifier.fillMaxWidth().padding(horizontal = if (com.lumera.app.os.NeonOs.active) 0.dp else 4.dp).height(42.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(50))
             .pane { lit }
@@ -596,6 +754,12 @@ private fun AppMark(track: Track, modifier: Modifier, plate: Boolean = true) {
         val shown = icon
         when {
             shown != null -> Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // The OS's own YouTube: YouTube's own mark, the red play button filled, as its tile and
+            // its app show it (critic h5 read the outlined mark on a grey drop in a well as a double ring)
+            youtube -> Box(
+                Modifier.fillMaxSize().then(if (plate) Modifier.drawBehind { drawCircle(Color(0xFF151B33)) } else Modifier),
+                contentAlignment = Alignment.Center
+            ) { YouTubeButton(Modifier.fillMaxSize(if (plate) 0.66f else 0.86f)) }
             else -> {
                 // (no icon to read: the app's mark from the box's own set, in its colour)
                 val (glyph, tint) = when {
@@ -604,13 +768,38 @@ private fun AppMark(track: Track, modifier: Modifier, plate: Boolean = true) {
                     track.packageName.contains("spotify") -> Glyph.Spotify to Color(0xFF1ED760)
                     else -> Glyph.Note to Color.White
                 }
-                // (on its row the same grey drop of glass as the Sound output row's: critic h2)
-                Box(Modifier.fillMaxSize().drawBehind { drawCircle(if (plate) Color(0xFF151B33) else Color.White.copy(alpha = 0.14f)) }, contentAlignment = Alignment.Center) {
-                    NeonGlyph(glyph, { tint }, Modifier.fillMaxSize(0.62f), plain = true)
+                // (on its row the well round it is the drop of glass the Sound output row's mark
+                // has: no second drop inside it, h5's double ring)
+                Box(Modifier.fillMaxSize().then(if (plate) Modifier.drawBehind { drawCircle(Color(0xFF151B33)) } else Modifier), contentAlignment = Alignment.Center) {
+                    // (in a row's well as large as the Sound row's mark: h6 measured YT Music's 12 px)
+                    NeonGlyph(glyph, { tint }, Modifier.fillMaxSize(if (plate) 0.62f else 0.84f), plain = true)
                 }
             }
         }
     }
+}
+
+/** YouTube's play button: the red rounded plate, the white play mark in it. */
+@Composable
+private fun YouTubeButton(modifier: Modifier) {
+    Spacer(
+        modifier.drawBehind {
+            val w = size.width
+            val h = w * 0.7f
+            val top = (size.height - h) / 2f
+            drawRoundRect(Color(0xFFFF0033), Offset(0f, top), Size(w, h), CornerRadius(h * 0.3f))
+            val cx = w * 0.52f
+            val cy = top + h / 2f
+            val t = h * 0.42f
+            val play = androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx - t * 0.42f, cy - t / 2f)
+                lineTo(cx + t * 0.5f, cy)
+                lineTo(cx - t * 0.42f, cy + t / 2f)
+                close()
+            }
+            drawPath(play, Color.White)
+        }
+    )
 }
 
 private enum class Mark { Play, Pause, Previous, Next }
@@ -675,7 +864,19 @@ private fun vividOf(art: Bitmap): Color? {
 /** The CI's stand-ins, since the emulator plays nothing: a song (the music shelf's) or a video. */
 internal object NowDemo {
     fun track(kind: String?): Track? = when (kind) {
-        "music", "song" -> com.lumera.app.launcher.MusicShelfDemo.track.copy(positionAt = SystemClock.elapsedRealtime(), actions = 16L or 32L or 512L or 256L, upNext = "Neon Rain on Shibuya")
+        "music", "song" -> com.lumera.app.launcher.MusicShelfDemo.track.copy(
+            positionAt = SystemClock.elapsedRealtime(), actions = 16L or 32L or 512L or 256L, upNext = "Neon Rain on Shibuya",
+            // (YouTube Music's own buttons, as its session offers them: shuffle and a like)
+            extras = listOf(com.lumera.app.launcher.TrackExtra("demo.shuffle", "Shuffle"), com.lumera.app.launcher.TrackExtra("demo.like", "Like")),
+            // (each with a cover, as YouTube Music's queue hands them over)
+            queue = listOf(
+                com.lumera.app.launcher.QueueEntry(1, "Neon Rain on Shibuya", "Neon Tokyo FM", cover(0xFF1B2C6B.toInt(), 0xFFD9467A.toInt())),
+                com.lumera.app.launcher.QueueEntry(2, "Last Train to Odaiba", "Night Drive Club", cover(0xFF0D3B4F.toInt(), 0xFF39C4FF.toInt())),
+                com.lumera.app.launcher.QueueEntry(3, "Glass City Lights", "Neon Tokyo FM", cover(0xFF2A1450.toInt(), 0xFF8E6BFF.toInt())),
+                com.lumera.app.launcher.QueueEntry(4, "Ginza After Hours", "Night Drive Club", cover(0xFF3B1630.toInt(), 0xFFFF9A5A.toInt())),
+                com.lumera.app.launcher.QueueEntry(5, "Midnight Expressway (Reprise)", "Neon Tokyo FM", cover(0xFF0B2A4A.toInt(), 0xFF5AE0C8.toInt()))
+            )
+        )
         "video", "youtube" -> Track(
             title = "Tokyo after midnight: a walk through Shinjuku in the rain",
             artist = "Night Walks Japan",
@@ -689,6 +890,20 @@ internal object NowDemo {
             tag = "neon-youtube"
         )
         else -> null
+    }
+
+    /** A small square cover for a song in the stand-in's queue: a night sky from [from] to [to] and a moon. */
+    private fun cover(from: Int, to: Int): Bitmap {
+        val s = 96f
+        val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val c = AndroidCanvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(0f, 0f, s, s, from, to, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, s, s, p)
+        p.shader = null
+        p.color = 0x66FFFFFF
+        c.drawCircle(s * 0.68f, s * 0.32f, s * 0.14f, p)
+        return bmp
     }
 
     /** A rainy neon street at night, 16:9. */

@@ -39,6 +39,8 @@ import com.lumera.app.os.prefsOf
  * tells the phone what plays and where, so the phone's own controls follow the TV.
  */
 object YtCast {
+    /** Neon Tokyo OS: the id of the video playing when a phone stopped casting. */
+    val stopped = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
     private const val TAG = "YtCast"
     private const val PREFS = "neon_yt_cast"
 
@@ -66,7 +68,9 @@ object YtCast {
 
     /** Starts both ways in once (Home's first resume); cheap to call again. OS only. */
     fun start(context: Context) {
-        if (!NeonOs.active || started || !isOn(context)) return
+        // (the SK3 alone: on Google TV the TV's own Chromecast already takes the phone's Cast, and
+        // a second receiver would list the TV twice under Cast)
+        if (!NeonOs.box || started || !isOn(context)) return
         started = true
         val ctx = context.applicationContext
         app = ctx
@@ -173,6 +177,9 @@ object YtCast {
             Command.TYPE_STOP -> {
                 YtPlayback.playerOrNull?.pause()
                 post(null)
+                // (Neon Tokyo OS: the phone's stop closes the video it cast, as a Chromecast or a
+                // Google TV does; YouTubeActivity closes it only if the phone opened it)
+                if (com.lumera.app.os.NeonOs.active) YtPlayback.state.value.video?.id?.let { stopped.tryEmit(it) }
             }
             Command.TYPE_GET_STATE -> postNow()
             Command.TYPE_VOLUME -> volume(context, command)

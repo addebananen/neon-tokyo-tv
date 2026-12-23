@@ -21,7 +21,14 @@ object MoonlightTune {
     private const val PREFS = "neon_os_moonlight"
     private const val SURROUND_KEPT = "surround_kept"
 
-    private fun wanted(cable: Boolean?, surround: Int) = MoonlightSettings.wanted(cable, surround)
+    private fun wanted(cable: Boolean?, surround: Int, fastWifi: Boolean, hdr: Boolean) = MoonlightSettings.wanted(cable, surround, fastWifi, hdr)
+
+    /** Whether the TV on the HDMI shows HDR (the box's own display says so); true when it can't be told. */
+    fun hdr(context: Context): Boolean = runCatching {
+        if (OsGames.demo) return@runCatching true
+        context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.isHdr ?: true
+    }.getOrDefault(true)
     private fun stamp(e: List<MoonlightSettings.Entry>) = MoonlightSettings.stamp(e)
     fun words(e: List<MoonlightSettings.Entry>) = MoonlightSettings.words(e)
     fun tags(e: List<MoonlightSettings.Entry>) = MoonlightSettings.tags(e)
@@ -49,7 +56,7 @@ object MoonlightTune {
     }
 
     /** What the box wants now (the network it is on, the sound it has). */
-    fun wantedNow(context: Context): List<MoonlightSettings.Entry> = wanted(PcFinder.boxOnCable(context), surroundKept(context))
+    fun wantedNow(context: Context): List<MoonlightSettings.Entry> = wanted(PcFinder.boxOnCable(context), surroundKept(context), PcFinder.fastWifi(context), hdr(context))
 
     /**
      * The stamp kept for [pkg]: what the box wants, and when this Moonlight was installed (one put

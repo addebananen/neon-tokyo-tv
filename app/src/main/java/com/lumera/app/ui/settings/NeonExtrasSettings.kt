@@ -47,6 +47,31 @@ fun NeonExtrasSettings(onGoBack: () -> Unit) {
         homeActive = isNeonHomeActive(context)
     }
 
+    // The Google TV app: the Neon Tokyo OS look (on unless turned off), back from the classic look
+    if (!com.lumera.app.os.NeonOs.box) {
+        SettingRow("Neon Tokyo OS look") {
+            Column {
+                Text(
+                    "Neon Tokyo OS on this TV: its Home, Control Center, film app and player, YouTube and looks, made light for the TV. Changing it starts the app again.",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = Color.White.copy(0.6f),
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+                VoidSegmentedControl(
+                    options = listOf("On" to true, "Off" to false),
+                    selectedOption = com.lumera.app.os.NeonOs.active,
+                    onOptionSelected = { on ->
+                        if (on != com.lumera.app.os.NeonOs.active) com.lumera.app.os.NeonOsSwitch.turn(context, on)
+                    },
+                    onBack = onGoBack
+                )
+            }
+        }
+        Spacer(Modifier.height(15.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(0.1f)))
+        Spacer(Modifier.height(15.dp))
+    }
+
     SettingRow("Home screen") {
         Column {
             Text(

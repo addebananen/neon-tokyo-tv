@@ -42,7 +42,7 @@ class FrameRateManager(private val activity: Activity) {
         if (videoFrameRate < MIN_VALID_FPS || videoFrameRate > MAX_VALID_FPS) return false
         // Neon Tokyo OS: one owner of the HDMI mode (never above 60 Hz for Dolby Vision), told the
         // film's size for the upscaling choice
-        if (NeonOs.active) return HdmiModeOwner.claim(activity, "film", videoFrameRate, dolbyVision, width, height)
+        if (NeonOs.box) return HdmiModeOwner.claim(activity, "film", videoFrameRate, dolbyVision, width, height)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
 
         val window = activity.window ?: return false
@@ -74,7 +74,7 @@ class FrameRateManager(private val activity: Activity) {
     }
 
     fun restoreOriginalMode() {
-        if (NeonOs.active) {
+        if (NeonOs.box) {
             HdmiModeOwner.release(activity, "film")
             return
         }

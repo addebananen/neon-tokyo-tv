@@ -404,8 +404,29 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         val seconds = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt()
         // (Neon Tokyo OS: says it as the hint under the deck does, "Up next in 7 s": looks critic
         // round 6 read "UP NEXT IN 7" beside "Up next in 9 s" as two voices)
-        Text(if (com.lumera.app.os.NeonOs.active) "Up next in $seconds s" else "UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
-        Spacer(Modifier.height(10.dp))
+        if (com.lumera.app.os.NeonOs.active) {
+            // (Neon Tokyo OS: the seconds big in a ring that runs out, as YouTube's TV app counts
+            // down: "Up next in 9 s" in small grey type and a red line under the picture read as the
+            // video's own progress; looks critic round 10, m-81)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                        val w = 3.dp.toPx()
+                        val inset = w / 2
+                        val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+                        drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                        drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    }
+                    Text("$seconds", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Up next", style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold))
+                    Text(if (passive) "Plays when this one ends" else "Plays in $seconds s", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                }
+            }
+        } else Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
+        Spacer(Modifier.height(if (com.lumera.app.os.NeonOs.active) 14.dp else 10.dp))
         // (Neon Tokyo OS: a soft night, not black, while the picture comes: looks critic round 6
         // found a black hole where it hadn't yet)
         Box(Modifier.fillMaxWidth().height(pictureH).clip(RoundedCornerShape(16.dp)).background(if (com.lumera.app.os.NeonOs.active) Yt.Raised else Color.Black)) {
@@ -419,9 +440,11 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                 stills.getOrNull(tried), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(pictureH),
                 onError = { if (tried < stills.size - 1) tried++ }
             )
-            // the time left, as a red line running out along the picture's foot
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.4f)))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(left).height(4.dp).background(Yt.Red))
+            // the time left, as a red line running out along the picture's foot (the OS: the ring)
+            if (!com.lumera.app.os.NeonOs.active) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.4f)))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(left).height(4.dp).background(Yt.Red))
+            }
         }
         Spacer(Modifier.height(12.dp))
         Text(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)

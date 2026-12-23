@@ -291,11 +291,20 @@ private fun FlapHalf(figure: Char, upper: Boolean, modifier: Modifier = Modifier
             .then(modifier)
             .size(FLAP_W, FLAP_H / 2)
             .clip(shape)
+            // Smoked glass: the film shows through, the upper leaf catching the light from above and
+            // the lower one in its shadow, a bright rim along the top edge and the hinge's dark line
+            // (round t3 read solid navy blocks)
             .background(
                 Brush.verticalGradient(
-                    if (upper) listOf(Color(0xB3202C44), Color(0xB3141E33)) else listOf(Color(0xB3101A2E), Color(0xB30A1222))
+                    if (upper) listOf(Color(0x8C55678C), Color(0x73283A5C)) else listOf(Color(0x80122038), Color(0x99070D1C))
                 )
             )
+            .drawBehind {
+                if (upper) {
+                    drawRect(Color.White.copy(alpha = 0.22f), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
+                    drawRect(Color.Black.copy(alpha = 0.35f), topLeft = Offset(0f, size.height - 1.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
+                }
+            }
     ) {
         // the figure drawn at the tile's full height, this half of it showing
         Box(

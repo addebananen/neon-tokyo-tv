@@ -47,9 +47,10 @@ android {
         buildConfigField("boolean", "NEON_OS", "$neonOs")
         if (neonOs) resValue("string", "app_name", "Neon Tokyo OS")
         // Neon Tokyo OS: Home comes up with no starting window of the TV app's skyline (it flashed
-        // for a frame between an app and Home's zoom out of it); the TV app's stays as it was
-        resValue("bool", "nt_home_no_preview", "$neonOs")
-        resValue("color", "nt_home_cover", if (neonOs) "#FF040A14" else "#00000000")
+        // for a frame between an app and Home's zoom out of it); the Google TV app wears the OS
+        // too now (NeonOs.lite), so both start the same way
+        resValue("bool", "nt_home_no_preview", "true")
+        resValue("color", "nt_home_cover", "#FF040A14")
         minSdk = 26
         targetSdk = 34
         // CI passes -PntVersionCode / -PntVersionName so every build is a new, updatable release
@@ -182,6 +183,37 @@ val phoneRemoteAssets = tasks.register<PhoneRemoteAssets>("phoneRemoteAssets") {
 }
 
 /**
+ * The Google TV app wearing the OS (NeonOs.lite, the TCL edition): the OS's own assets it uses too,
+ * its fonts (the film start's neon tube), its interface sounds, the room's "What should we watch?"
+ * page and Deep Blue's looks, without what only the SK3 runs: the film's depth atlas for the GPU
+ * relight (6 MB) and the games' drop page.
+ */
+abstract class OsLiteAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val osAssets: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(osAssets) {
+                exclude("tide/depth.bin*", "game_drop.html")
+            }
+            into(outputDir)
+        }
+    }
+}
+
+val osLiteAssets = tasks.register<OsLiteAssets>("osLiteAssets") {
+    osAssets.set(layout.projectDirectory.dir("src/os/assets"))
+}
+
+/**
  * Neon Tokyo OS only: looking for nearby controllers to pair (the Games tab's pairing sheet) asks
  * BLUETOOTH_SCAN, never used for a location; Instant replay (the Games tab's clips) records the
  * screen from a foreground service, after Android's own "Start now", and asks for that service and
@@ -270,6 +302,10 @@ abstract class OsManifestPermissions : DefaultTask() {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(phoneRemoteAssets, PhoneRemoteAssets::outputDir)
+        // The Google TV app: the OS's light assets for its TCL edition (NeonOs.lite)
+        if ((project.findProperty("ntEdition") as String?) != "os") {
+            variant.sources.assets?.addGeneratedSourceDirectory(osLiteAssets, OsLiteAssets::outputDir)
+        }
         if ((project.findProperty("ntEdition") as String?) == "os") {
             val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
             val task = project.tasks.register<OsManifestPermissions>(name)

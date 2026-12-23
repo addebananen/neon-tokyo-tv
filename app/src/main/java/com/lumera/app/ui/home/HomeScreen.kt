@@ -1552,6 +1552,15 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             Text(text = it, style = textStyle, color = valueColor)
         }
 
+        // (Neon Tokyo OS: a series says how many seasons it has where the title page does, when
+        // its episodes are known: "Series · Drama · 2026" alone was thin, critic film round 20)
+        if (os && item.type == "series") {
+            val seasons = remember(item.videos) { item.videos.orEmpty().map { it.season }.filter { it > 0 }.distinct().size }
+            if (seasons > 0) {
+                HomeMetaDot()
+                Text(text = if (seasons == 1) "1 season" else "$seasons seasons", style = textStyle, color = valueColor)
+            }
+        }
         // (Neon Tokyo OS: a series' runtime is one episode's, which read as the length of the show)
         item.runtime?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { !(os && item.type == "series") }?.let { mins ->
             HomeMetaDot()

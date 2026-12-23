@@ -5,7 +5,7 @@
 set -u
 APK="$1"
 OUT="$2"
-PKG=com.neontokyo.os
+PKG=${NT_PKG:-com.neontokyo.os}
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c
 PART="${3:-all}"
@@ -180,7 +180,7 @@ sleep 6
 # What the emulator has installed, so the switcher's stand-ins can be apps with icons of their own
 adb shell pm list packages > "$OUT/packages.txt" 2>&1
 record switcher 30
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,com.google.android.youtube.tv,com.neontokyo.os" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,com.google.android.youtube.tv,$PKG" > /dev/null 2>&1
 sleep 3
 quick DPAD_LEFT DPAD_LEFT DPAD_RIGHT
 sleep 1.5
@@ -379,6 +379,11 @@ open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
 shot page-film
+# (the box: at rest on Play the trailer comes in silent behind the buttons; a bare screencap)
+for i in $(seq 1 12); do adb logcat -d -s NeonFilm:I | grep -q "hero trailer" && break; sleep 1; done
+sleep 1.6
+adb exec-out screencap -p > "$OUT/page-film-motion.png"
+adb logcat -d -s NeonFilm:I | grep "hero trailer" | tail -n 2 > "$OUT/hero-motion-log.txt"
 # Up from Play: the story's "More" in focus (a soft plate behind it); OK opens the whole story on
 # glass, Back closes it, Down is Play again (bare screencaps for the critic, not numbered shots)
 key DPAD_UP; sleep 1.2
@@ -600,6 +605,9 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://lo
 sleep 14
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
+# The guide and the playlist read by the Rust core (native/neon-jni) where its library loaded
+fast=$(adb logcat -d -s NeonFast:I 2>/dev/null | tr -d '\r' | grep -E "read in Rust" | tail -n 2 | sed 's/.*NeonFast: //' | tr '\n' ';')
+if [ -n "$fast" ]; then echo "Rust core: $fast"; else echo "::warning::the guide and playlist were not read by the Rust core (no NeonFast line)"; fi
 # (plain screencaps from here: the banner stands 5 s after a key, and a uiautomator dump of a
 # playing picture, the guide's live window too, can take 20 s)
 lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
@@ -835,6 +843,54 @@ PY
   pshot player-still-watching
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+  # A film's scenes: Down on the line opens ten stills along the film, the one playing in focus
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 3
+  adb shell input keyevent DPAD_UP; sleep 2.5
+  adb shell input keyevent DPAD_DOWN
+  moment "scenes opened" 8 || echo "::warning::Down on a film's line never opened its scenes"
+  for i in $(seq 1 25); do adb logcat -d -s NeonMoments:I | grep -q "scenes: " && break; sleep 1; done
+  sleep 1.5
+  pshot player-scenes
+  adb logcat -d -s NeonMoments:I | grep "scene" | tail -n 3 > "$OUT/scenes-log.txt"
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
+  # Subtitles from a phone: the subtitle menu's "From your phone" shows its code; the runner
+  # stands in for the phone and sends a file to the address the code holds (logged for the test
+  # file only); the player adds it from where the film is and turns it on
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 2
+  adb shell input keyevent DPAD_UP; sleep 2.5
+  adb shell input keyevent DPAD_CENTER; sleep 2
+  adb shell input keyevent DPAD_UP; sleep 1.2
+  adb shell input keyevent DPAD_RIGHT; sleep 1.5
+  adb shell input keyevent DPAD_CENTER; sleep 2.5
+  adb shell input keyevent DPAD_DOWN; sleep 1.2
+  adb shell input keyevent DPAD_CENTER
+  for i in $(seq 1 15); do adb logcat -d -s NeonSubs:I | grep -q "phone page" && break; sleep 1; done
+  sleep 1.5
+  pshot player-subtitles-phone
+  page=$(adb logcat -d -s NeonSubs:I | grep -o "phone page :[0-9]*/[a-z0-9]*" | tail -n 1 | sed 's/phone page ://')
+  if [ -n "$page" ]; then
+    printf '1\r\n00:00:00,000 --> 01:00:00,000\r\nSent from the phone, on the TV now\r\n' > /tmp/phone-sub.srt
+    adb forward tcp:18095 "tcp:${page%%/*}" > /dev/null 2>&1
+    curl -s -m 15 -X POST --data-binary @/tmp/phone-sub.srt "http://127.0.0.1:18095/${page#*/}/subtitle?name=Tokyo.Nights.en.srt" > "$OUT/phone-subs-answer.txt" 2>&1
+    adb forward --remove tcp:18095 > /dev/null 2>&1
+    for i in $(seq 1 15); do adb logcat -d -s NeonSubs:I | grep -q "phone subtitle added" && break; sleep 1; done
+    sleep 4
+    pshot player-subtitles-phone-on
+  else
+    echo "::warning::the subtitle menu never showed the phone's code"
+  fi
+  adb logcat -d -s NeonSubs:* | tail -n 8 > "$OUT/phone-subs-log.txt"
+  grep -q "phone subtitle added: true" "$OUT/phone-subs-log.txt" || echo "::warning::a subtitle file from the phone never came on"
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
   # A film's credits (the hook starts the file at 5:30 of its 6:00, the end's 95 % a few seconds
   # on): the film steps into the corner over "More like this", the first poster in focus
   adb logcat -c
@@ -930,8 +986,13 @@ hold_controls() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActi
 hold_controls 40
 # Scrubbing: the first press shows the bar on its line, the next two scrub on, and the picture of
 # that moment (the storyboard) stands over the bar
+scrub_base=$(adb logcat -d -s YtPlayer:I | grep -c "scrub: picture at")
 key DPAD_RIGHT; sleep 1.5
 quick DPAD_RIGHT DPAD_RIGHT
+# (the shot waits for the last press to land: the picture goes 2 s after it, and with keys taking
+# seconds here run 493's shot came after it had gone; looks critic round 10, m-74)
+for i in $(seq 1 24); do [ "$(adb logcat -d -s YtPlayer:I | grep -c "scrub: picture at")" -ge $((scrub_base + 2)) ] && break; sleep 0.5; done
+sleep 0.4
 yshot yt-scrub
 # (run 395's shot had no picture over the bar: what the bar said it showed)
 adb logcat -d -s YtPlayer:I | grep -E "scrub:" | tail -n 4 > "$OUT/yt-scrub.txt" 2>&1 || true
@@ -1000,18 +1061,38 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # key shows the deck with "Skip intro" in focus, OK skips it (the stand-in gets an intro by hook)
   # (the hook grows the video in the corner back first; the deck that comes with it goes by
   # itself after 5 s, then the pill shows)
+  sk_base=$(adb logcat -d -s NeonYouTube:I | grep -c "offering to skip" || true)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es sb_ask intro > /dev/null 2>&1
-  sleep 9
+  sleep 6
+  # (the shot waits for the offer itself: run 527's came 13 s after the hook, past the shots)
+  for i in $(seq 1 15); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "offering to skip" || true)" -gt "$sk_base" ] && break; sleep 1; done
+  sleep 6
   yshot yt-skip-intro
+  # (the deck held up between the two presses: with a key taking up to 9 s here, the deck had gone
+  # by itself before the second OK, which then only showed it again; runs 493 and 517)
+  hold_controls 40
   key DPAD_CENTER; sleep 1.5
   yshot yt-skip-intro-deck
-  key DPAD_CENTER; sleep 1.2
+  key DPAD_CENTER
+  # (the emulator can take seconds per key: the shot waits for the skip itself, not a set time;
+  # looks critic round 10 read run 493's "done" shot as a skip that never fired, m-87)
+  for i in $(seq 1 14); do adb logcat -d -s NeonYouTube:I | grep -q "when asked" && break; sleep 1; done
+  sleep 1.2
   yshot yt-skip-intro-done
+  hold_controls 0
   adb logcat -d -s NeonYouTube:I | grep -E "segment|offering|when asked" | tail -n 6 > "$OUT/yt-skip-intro.txt" 2>&1 || true
   # (the deck goes by itself, as it was before)
   sleep 6
   { adb logcat -d -s NeonYouTube:I | grep -E "stand-in|speed|quality|frame rate|sound|picture" | tail -n 14
     adb logcat -d -s NeonMode:I | tail -n 4; } > "$OUT/yt-standin.txt" 2>&1 || true
+  # An upcoming live stream (hook): its card says when it starts and counts down; Check now asks
+  # again (the stand-in then plays on, as a stream that has begun)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei upcoming_in 135 > /dev/null 2>&1
+  sleep 4
+  yshot yt-upcoming
+  adb logcat -d -s NeonYouTube:I | grep -E "upcoming" | tail -n 4 > "$OUT/yt-upcoming.txt" 2>&1 || true
+  grep -q "test card" "$OUT/yt-upcoming.txt" || echo "::warning::the upcoming stream's card never showed"
+  key DPAD_CENTER; sleep 6
 fi
 sleep 2
 key BACK
@@ -1020,7 +1101,14 @@ yshot yt-mini
 quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
 sleep 2
 yshot yt-mini-browse
-key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
+# (a card under the corner: the window tucks small out of its way, in the same corner, and comes
+# out again as the focus leaves; whole-OS critic round 55 found it hopping between corners)
+quick DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 2
+yshot yt-mini-tucked
+adb logcat -d -s YtPlayer:I | grep -E "mini: (tucked|out again)" | tail -n 4 > "$OUT/yt-mini.txt" 2>&1 || true
+grep -q "tucked" "$OUT/yt-mini.txt" || echo "::warning::the corner video never tucked out of a focused card's way"
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP
 sleep 3
 yshot yt-grown
 # More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
@@ -1045,8 +1133,12 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # (the card takes no keys and steps aside while the deck shows: no key here, the deck fades after
   # 5 s and the card shows; the video then runs out and the next one plays by itself)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
-  # (run 381's shot came a second before the card, which shows at ten seconds left)
-  sleep 14
+  # (run 381's shot came a second before the card, which shows at ten seconds left; run 517's
+  # hook landed late and the shot caught the deck at 11 s left: the shot waits for the card itself)
+  cd_base=$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")
+  sleep 6
+  for i in $(seq 1 20); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")" -gt "$cd_base" ] && break; sleep 1; done
+  sleep 2.5
   yshot yt-countdown
   adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
   sleep 12
@@ -1087,8 +1179,9 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat fa
 key BACK; sleep 1.5
 # A channel's page: its head (picture, name, subscribers, Play all, Shuffle, Subscribe), then its rows
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_channel "'UCuAXFkgsw1L7xaCfnd5JJOw|Rick Astley'" > /dev/null 2>&1
-# (its rows, up to 40 s: run 395's came after the shots, and its search had nothing to search)
-for i in $(seq 1 20); do
+# (its rows, up to 60 s: run 395's came after the shots, and its search had nothing to search;
+# the page asks again once after 15 s and then waits 30 s)
+for i in $(seq 1 30); do
   adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "channel Rick Astley: " && break
   sleep 2
 done
@@ -1419,7 +1512,8 @@ adb logcat -d -s NeonYouTube:I | grep -E "listen again" | tail -n 4 > "$OUT/ytm-
 if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
   sleep 12
-  key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 2
+  # (one step down: the row is the second, and run 527's two steps put it above the screen's top)
+  key DPAD_DOWN; sleep 2.5
   yshot ytm-listen-again
   adb logcat -d -s NeonYouTube:I | grep -E "music rows=" | tail -n 1 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   key BACK; sleep 1; key BACK; sleep 1
@@ -1447,8 +1541,8 @@ adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journ
 jc=$(grep -cE "^[0-9-]+ [0-9:]+ .* (CRASH|EXIT) " "$OUT/journal.txt" 2>/dev/null || true)
 [ "${jc:-0}" -gt 0 ] && echo "::warning::the OS app's journal has $jc crash(es) or end(s): $(grep -m2 -E "^[0-9-]+ [0-9:]+ .* (CRASH|EXIT) " "$OUT/journal.txt" | cut -c1-200 | tr '\n' ' ') (journal.txt)"
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
-if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
-  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
+if adb logcat -d | grep -q "AndroidRuntime: Process: $PKG"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: $PKG" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

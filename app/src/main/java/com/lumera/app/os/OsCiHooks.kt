@@ -14,6 +14,7 @@ import android.util.Log
  * - `--es os_ask_wake on|off`: Who's watching? as the box wakes.
  * - `--es os_daynight on|follow|off`: Day & night (with `--es tide night` for the evening).
  * - `--es os_my_look save:<name>|forget`: what is worn now kept as a look of its own, or every one forgotten.
+ * - `--es os_find <word>`: Settings opens on what Find a setting finds for the word (the keys stood in for).
  */
 object OsCiHooks {
     private const val TAG = "OsCiHooks"
@@ -63,6 +64,10 @@ object OsCiHooks {
                 val p = profiles.active()
                 mine.save(context, it.removePrefix("save:"), p, com.lumera.app.launcher.wornThemeKey(p))
             } else mine.list.forEach { s -> mine.forget(context, s.key) }
+            took = true
+        }
+        intent.getStringExtra("os_find")?.takeIf { it.isNotBlank() }?.let {
+            com.lumera.app.launcher.OsSetFind.ask = it
             took = true
         }
         return took

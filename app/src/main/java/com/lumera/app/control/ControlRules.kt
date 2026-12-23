@@ -261,6 +261,9 @@ object SleepRules {
 
 /** Neon Tokyo OS: where OK on a notice in the Control Center goes. */
 object NoticeRules {
+    /** Neon Tokyo OS: the button a notice that goes somewhere shows first in focus. */
+    const val OPEN = "Open"
+
     enum class To { App, Sound, Controllers, Captures, Phone, Nowhere }
 
     /** Another app's notice opens that app; the box's own open the page about what they tell. */
@@ -273,6 +276,36 @@ object NoticeRules {
             com.lumera.app.launcher.Glyph.Picture, com.lumera.app.launcher.Glyph.Replay -> To.Captures
             com.lumera.app.launcher.Glyph.Phone, com.lumera.app.launcher.Glyph.YouTube -> To.Phone
             else -> To.Nowhere
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: whose a notice of the box's own is, for the small line over its title, as an
+     * app's notice names its app ("Sound · 1 min ago" over "AirPods Pro"): one layout for both
+     * (critic h5 found the headphones' notice laid out apart from the apps').
+     */
+    fun source(glyph: com.lumera.app.launcher.Glyph): String = when (goesTo(null, glyph)) {
+        To.Sound -> "Sound"
+        To.Controllers -> "Controllers"
+        To.Captures -> "Captures"
+        To.Phone -> "Phone"
+        else -> "Neon Tokyo"
+    }
+
+    /** Neon Tokyo OS: what Clear all's Undo row says it took. */
+    fun clearedAll(count: Int): String = if (count == 1) "Notification cleared" else "$count notifications cleared"
+
+    /**
+     * The titles it took, as a phone names a stack: "New episode and AirPods Pro", or from three on
+     * "New episode and 2 more", which fits the Undo row's one line (critic h6: "A, B and 2 m…").
+     */
+    fun names(titles: List<String>): String {
+        val seen = titles.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        return when (seen.size) {
+            0 -> ""
+            1 -> seen[0]
+            2 -> "${seen[0]} and ${seen[1]}"
+            else -> "${seen[0]} and ${seen.size - 1} more"
         }
     }
 }

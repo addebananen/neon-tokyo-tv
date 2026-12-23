@@ -68,8 +68,10 @@ object DolphinPads {
         appendLine("C-Stick/Down = ${if (rxStick) RX_DOWN else RIGHT_DOWN}")
         appendLine("C-Stick/Left = ${if (rxStick) RX_LEFT else RIGHT_LEFT}")
         appendLine("C-Stick/Right = ${if (rxStick) RX_RIGHT else RIGHT_RIGHT}")
-        appendLine("Triggers/L = ${k("Button L2")}")
-        appendLine("Triggers/R = ${k("Button R2")}")
+        // (the click also from a trigger that is only an axis, an Xbox pad's or an 8BitDo's in
+        // X-input: pressed past half way; function critic 9 found those pads never clicked)
+        appendLine("Triggers/L = ${k("Button L2")} | $L_ANALOG")
+        appendLine("Triggers/R = ${k("Button R2")} | $R_ANALOG")
         appendLine("Triggers/L-Analog = $L_ANALOG")
         appendLine("Triggers/R-Analog = $R_ANALOG")
         for ((d, e) in DPAD) appendLine("D-Pad/$d = $e")
@@ -156,6 +158,30 @@ object DolphinPads {
     }
 
     /**
+     * Root's lines that start Dolphin's picture settings on what the box's small GPU keeps smooth,
+     * each only where GFX.ini doesn't set it already (a choice made in Dolphin stays): the
+     * console's own resolution, and shaders built behind without holding the frame (mode 3,
+     * "skip drawing": an effect seen for the first time is left out for a frame or two rather
+     * than the game stuttering; ubershaders, mode 2, are too heavy for a phone-class GPU);
+     * function critics 7 and 8. Key by key, under [Settings] (made where missing): function
+     * critic 9 found the whole set skipped once Dolphin had written a [Settings] of its own.
+     */
+    fun gfxScript(pkg: String): String = buildString {
+        val ini = quote(configDir(pkg) + "/GFX.ini")
+        append("g=$ini; if [ -d \"\$(dirname \"\$g\")\" ]; then ")
+        append("[ -f \"\$g\" ] || : > \"\$g\"; ")
+        append("grep -q '^\\[Settings\\]' \"\$g\" || printf '\\n[Settings]\\n' >> \"\$g\"; ")
+        append("for kv in ${GFX.joinToString(" ") { "'$it'" }}; do k=\"\${kv%% =*}\"; ")
+        append("if ! awk -v k=\"\$k\" '/^\\[/{s=(\$0==\"[Settings]\")} s && \$1==k {f=1} END{exit !f}' \"\$g\"; then ")
+        append("awk -v kv=\"\$kv\" '{print} \$0==\"[Settings]\"{print kv}' \"\$g\" > \"\$g.neon\" && cat \"\$g.neon\" > \"\$g\"; rm -f \"\$g.neon\"; fi; done; ")
+        append("chown \$(stat -c %u:%g \"\$(dirname \"\$g\")\") \"\$g\"; chmod 660 \"\$g\"; ")
+        append("chcon \$(ls -Zd \"\$(dirname \"\$g\")\" | awk '{print \$1}') \"\$g\" 2>/dev/null; fi; ")
+    }
+
+    /** Dolphin's picture settings the box starts with ([gfxScript]), each "Key = value" as GFX.ini has them. */
+    internal val GFX = listOf("InternalResolution = 1", "ShaderCompilationMode = 3", "WaitForShadersBeforeStarting = False")
+
+    /**
      * Whether a pad's right stick is on RX/RY rather than Z/RZ, by the axes it has: Z/RZ where the
      * triggers have axes of their own (Android's layouts for DualSense, Xbox and 8BitDo pads) or
      * where it has no RX/RY ([PadTest]'s rule).
@@ -193,6 +219,23 @@ object DolphinPads {
         // (and the GameCube ports for every player, [portsScript], once the folder is there)
         if (ports.isNotEmpty()) append("[ -d \"\$d\" ] && { $ports}; ")
         append("fi; echo done")
+    }
+
+    /**
+     * Root's lines that end Dolphin [pkg] once its saves have settled: a GameCube memory card is
+     * written by a thread of Dolphin's own a moment after the game saves, and a Wii save goes
+     * into its NAND, so the process is stopped only when nothing under GC or the Wii's saves
+     * has changed for [quietS] seconds (WiiWare and Virtual Console saves too, under title/00010001) (at most [waitS] seconds of waiting), never mid-write;
+     * function critic 6. Says "settled" or "still writing", then "stopped" when Dolphin is gone.
+     */
+    fun quitScript(pkg: String, quietS: Int = 2, waitS: Int = 10): String = buildString {
+        val files = quote(configDir(pkg).substringBeforeLast('/'))
+        append("f=$files; i=0; s='still writing'; ")
+        append("while [ \$i -lt $waitS ]; do ")
+        append("l=\$(find \"\$f/GC\" \"\$f/Wii/title\" -type f -exec stat -c %Y {} + 2>/dev/null | sort -n | tail -1); ")
+        append("n=\$(date +%s); if [ -z \"\$l\" ] || [ \$((n - l)) -ge $quietS ]; then s=settled; break; fi; ")
+        append("sleep 1; i=\$((i + 1)); done; echo \"\$s\"; ")
+        append("am force-stop ${quote(pkg)} && echo stopped")
     }
 
     /** [s] in single quotes for the shell. */

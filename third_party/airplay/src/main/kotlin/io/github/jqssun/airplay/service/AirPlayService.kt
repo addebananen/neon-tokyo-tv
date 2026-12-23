@@ -485,9 +485,16 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         NativeBridge.nativeSetDisplaySize(nativeHandle, w, h, maxFps)
 
         val requestedPort = prefs[Prefs.SERVER_PORT]
-        val port = NativeBridge.nativeStart(nativeHandle, requestedPort)
+        // (Neon Tokyo OS: another receiver on the box, AirScreen say, may hold 7000; the port is
+        // announced over Bonjour with the rest, so any free one serves an iPhone as well)
+        var port = -1
+        for (p in listOf(requestedPort, 7100, 7200, 7300, 7400).distinct()) {
+            port = NativeBridge.nativeStart(nativeHandle, p)
+            if (port >= 0) break
+            log("Port $p is taken, trying the next")
+        }
         if (port < 0) {
-            log("Failed to start on port $requestedPort")
+            log("Failed to start on port $requestedPort or the ones after it")
             _failStart()
             return
         }

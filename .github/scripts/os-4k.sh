@@ -5,7 +5,10 @@
 set -u
 APK="$1"
 OUT="$2"
-PKG=com.neontokyo.os
+PKG=${NT_PKG:-com.neontokyo.os}
+# The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES, no relit tide, no decoder
+# report (SK3 only), so those checks are the box's alone
+LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c
 PART="${3:-all}"
@@ -282,10 +285,17 @@ sleep 7
 # the five seconds Android allows, and the "isn't responding" dialog took the next keys)
 key DPAD_LEFT
 sleep 3
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
+s0=$(adb logcat -d -s HomeVeil:I | grep -c "still ")
 key DPAD_CENTER
 # (run 146 caught only the panel's dimmed backdrop at 7 s: its first frame on the software-drawn
 # 4K emulator takes longer than that)
 sleep 14
+# (as the sky panel: Home veiled again and a new still of it kept before the shot; run 51352026934
+# shot the hockey panel over a sharp Home, "veiled" came 27 s after the sheet opened)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c "still ")" -gt "$s0" ] && break; sleep 0.5; done
+sleep 2
 adb logcat -d -s NeonHome:I HomeVeil:I | grep -E "sheet over|veiled|HomeVeil" | tail -n 8 >> "$OUT/panel-veil-a.txt"
 shot home-hockey-panel
 adb logcat -d -s HockeyCrest:I | tail -n 40 > "$OUT/crests-a.txt" 2>&1
@@ -312,11 +322,11 @@ sleep 1
 shot home-top
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-home.txt"
 adb logcat -d -s NeonGlass:* PlaneSurface:* > "$OUT/neonglass.txt" 2>&1
-grep -q "NeonGlass running" "$OUT/neonglass.txt" || fail "NeonGlass did not start in the OS app"
+[ -n "$LITE" ] || grep -q "NeonGlass running" "$OUT/neonglass.txt" || fail "NeonGlass did not start in the OS app"
 grep -q "showing" "$OUT/neonglass.txt" || fail "the Deep Blue film never showed"
 # Decoder manager: the report of what the box decodes, written at the OS app's start
 adb logcat -d -s NeonDecoders:* NeonMode:* > "$OUT/decoders-log.txt" 2>&1
-grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt" || fail "no decoder report"
+[ -n "$LITE" ] || { grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt"; } || fail "no decoder report"
 
 # Home's menus: the profile sheet behind the N button (the focus is on it after home-top)
 key DPAD_CENTER
@@ -388,12 +398,23 @@ theme_walk() {
   done
   adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" || echo "::warning::the theme picker never tried $1"
 }
+if [ -n "$LITE" ]; then
+  # (the TV app lists Deep Blue once, as filmed, then Ice Lake and the paintings: a walk to
+  # Deep Blue's lights went past the end of the row and the tabs after it all shot Films, run 2)
+  theme_walk icelake 3
+  sleep 6
+  shot themes-golden
+  theme_walk dusk 4
+  sleep 7
+  shot themes-aurora
+else
 theme_walk deepblue:golden 8
 sleep 6
 shot themes-golden
 theme_walk deepblue:aurora 10
 sleep 7
 shot themes-aurora
+fi
 # The Glass tab: Up to the tabs, Right opens Glass, Down lands on the glass in use, Right tries Soft glass on Home
 key DPAD_UP DPAD_RIGHT
 sleep 4
@@ -473,7 +494,7 @@ shot themes-looks
 key BACK
 sleep 3
 adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
-grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker never tried Deep Blue at golden hour"
+[ -n "$LITE" ] || grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker never tried Deep Blue at golden hour"
 grep -q "trying glass:" "$OUT/themes.txt" || echo "::warning::the theme picker's Glass tab never tried a glass"
 grep -q "trying motion:" "$OUT/themes.txt" || echo "::warning::the theme picker's Motion tab never tried a motion"
 grep -q "trying clock:" "$OUT/themes.txt" || echo "::warning::the theme picker's Clock tab never showed a face"
@@ -484,7 +505,7 @@ grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's 
 grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
 grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
 grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
-[ "$PART" = a ] && tide_checks
+[ "$PART" = a ] && [ -z "$LITE" ] && tide_checks
 
 fi
 
@@ -748,6 +769,40 @@ PY
   grep -q '"console":"SNES"' "$OUT/game-drop.txt" || echo "::warning::the SNES game sent to Add games was not kept as SNES"
   grep -q '"console":"GBA"' "$OUT/game-drop.txt" || echo "::warning::the zipped GBA game was not told apart"
   grep -q '"console":"BIOS"' "$OUT/game-drop.txt" || echo "::warning::the PlayStation BIOS was not kept as BIOS"
+  # A send cut in two (the phone's Wi-Fi lost at 5 of 6 MB) goes on from where it stopped: the
+  # page asks /have where, and sends only the rest. The test cart's own name, so the library
+  # shows no extra game; the file on the box must be the file sent, byte for byte
+  cut_name="Neon Test Cart (World).sfc"
+  head -c 6291456 /dev/urandom > /tmp/drop/cut.sfc
+  python3 - "$drop_port" "/$drop_token/game" "$cut_name" /tmp/drop/cut.sfc <<'PY2' >> "$OUT/game-drop.txt" 2>&1 || true
+import socket, sys, time, urllib.parse
+port, path, name, f = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+data = open(f, 'rb').read()
+s = socket.create_connection(('127.0.0.1', port))
+s.sendall(('POST %s HTTP/1.1\r\nHost: tv\r\nx-name: %s\r\nContent-Length: %d\r\n\r\n' % (path, urllib.parse.quote(name), len(data))).encode())
+s.sendall(data[:5 * 1024 * 1024])
+time.sleep(1)
+s.close()
+print('cut the send at 5 MB')
+PY2
+  sleep 2
+  cut_q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$cut_name")
+  cut_have=$(curl -s "http://127.0.0.1:$drop_port/$drop_token/have?name=$cut_q&size=6291456")
+  echo "have after the cut: $cut_have" >> "$OUT/game-drop.txt"
+  cut_from=$(echo "$cut_have" | grep -o '"from":[0-9]*' | grep -o '[0-9]*$')
+  if [ -n "$cut_from" ] && [ "$cut_from" -gt 0 ]; then
+    tail -c +"$((cut_from + 1))" /tmp/drop/cut.sfc | curl -s -X POST -H "x-name: $cut_q" -H "x-from: $cut_from" -H "x-total: 6291456" \
+      --data-binary @- "http://127.0.0.1:$drop_port/$drop_token/game" >> "$OUT/game-drop.txt"
+    echo >> "$OUT/game-drop.txt"
+    sleep 1
+    cut_box=$(adb shell md5sum "'/sdcard/Download/Neon Tokyo Games/SNES/$cut_name'" 2>/dev/null | awk '{print $1}')
+    cut_here=$(md5sum /tmp/drop/cut.sfc | awk '{print $1}')
+    echo "md5 box $cut_box here $cut_here" >> "$OUT/game-drop.txt"
+    [ "$cut_box" = "$cut_here" ] || echo "::warning::a send cut at 5 MB went on from ${cut_from} but the file on the box is not the file sent"
+  else
+    echo "::warning::a send cut at 5 MB did not go on from where it stopped ($cut_have)"
+  fi
+  adb logcat -d -s GameDrop:I | grep -E "kept [0-9]+ KB of|going on with|no part of" | tail -n 4 >> "$OUT/game-drop.txt"
 else
   echo "::warning::Add games never said where its page is"
 fi
@@ -1122,6 +1177,9 @@ cc_shot game-menu-restart-ask
 # Right on to Speed (fast forward), at the game's own speed
 menu_key DPAD_RIGHT 4
 cc_shot game-menu-speed
+# and Rewind beside it (the light consoles keep the last seconds)
+menu_key DPAD_RIGHT 4
+cc_shot game-menu-rewind
 adb logcat -d -s GameBar:I RetroSaves:I | tail -n 12 > "$OUT/game-menu.txt"
 grep -q "slots: save" "$OUT/game-menu.txt" || echo "::warning::the game menu never took the CI's keys (its window may not have the focus)"
 overlay gamebar:off
@@ -1307,6 +1365,12 @@ else
   adb logcat -d -s OsBanner:I | tail -n 2 >> "$ps"
   sleep 10
   shot phone-sent-player
+  # A channel's link by its id opens the channel's page in the OS's YouTube (no lookup needed)
+  r=$(curl -s -m 15 "$R/api/send?k=$k&url=https://www.youtube.com/channel/UCBR8-60-B28hp2BmDPdntcQ")
+  echo "send a channel: $r" >> "$ps"
+  echo "$r" | grep -q '"did":"Opening the channel on YouTube"' || echo "::warning::send to the TV: a channel's link did not open its page ($r)"
+  sleep 6
+  shot phone-sent-channel
   # (a link it can't open is searched for instead, never an error)
   r=$(curl -s -m 15 -X POST -H "X-Neon-Key: $k" -H 'Content-Type: application/json' -d '{"url":"not a link at all"}' "$R/api/send")
   echo "send text: $r" >> "$ps"
@@ -1316,6 +1380,20 @@ else
   echo "find: $(echo "$r" | head -c 600)" >> "$ps"
   echo "$r" | grep -q '"titles":\[{' || echo "::warning::phone search: no films or series found for interstellar ($(adb logcat -d -s PhoneFind:I | tail -n 2 | tr '\n' ' '))"
   echo "$r" | grep -q '"link":"stremio:///detail/\(movie\|series\)/tt' || echo "::warning::phone search: a title found has no link to open it with"
+  # (fc5) the quick answer comes at once with no films, the page's script carries the app's
+  # version, and a reminder for a programme the guide doesn't have is refused, not set
+  t0=$(date +%s%N)
+  rl=$(curl -s -m 10 -H "X-Neon-Key: $k" "$R/api/find?q=interstellar&local=1")
+  ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+  echo "find quick: ${ms} ms $(echo "$rl" | head -c 200)" >> "$ps"
+  echo "$rl" | grep -q '"local":true' || echo "::warning::phone search: the quick answer (local=1) didn't say it is the quick one"
+  echo "$rl" | grep -q '"titles"' && echo "::warning::phone search: the quick answer waited for films"
+  [ "$ms" -lt 1500 ] || echo "::warning::phone search: the quick answer took ${ms} ms"
+  page=$(curl -s -m 10 "$R/")
+  echo "$page" | grep -q 'remote.js?v=1"' && echo "::warning::phone page: its script is still ?v=1, a phone keeps an old page after an update"
+  rr=$(curl -s -m 10 -X POST -H "X-Neon-Key: $k" -H 'Content-Type: application/json' -d '{"id":"no-such-channel","start":1}' "$R/api/remind")
+  echo "remind (no such programme): $rr" >> "$ps"
+  echo "$rr" | grep -q '"result":"none"' || echo "::warning::phone reminder: a programme the guide doesn't have gave $rr"
 fi
 adb forward --remove tcp:18765 > /dev/null 2>&1
 adb logcat -d -s PhoneRemote:I | tail -n 12 >> "$ps"
@@ -1323,6 +1401,8 @@ cat "$ps"
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 key BACK; sleep 3
 
+# (screen sharing and the DIAL TV are the SK3's: the Google TV app has Google's own Cast)
+if [ -z "$LITE" ]; then
 # Screen sharing, built into the box (AirPlay): the screen that says how to pick the box, the
 # receiver on offer on the network (mDNS) and answering an iPhone's first question (/info) as an
 # Apple TV does; then, with no phone in the emulator, the music, phone-screen and video screens
@@ -1379,6 +1459,14 @@ shot share-music
 share_open mirror mirroring
 sleep 2
 shot share-mirror
+# The phone's Share tab hears it: the box's state names what a phone shares now
+if [ -n "${rkey:-}" ]; then
+  adb forward tcp:18765 tcp:8765 > /dev/null
+  st=$(curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state")
+  adb forward --remove tcp:18765 > /dev/null 2>&1
+  echo "phone's state while mirroring: $(echo "$st" | grep -o '"share":{[^}]*}')" >> "$ss"
+  echo "$st" | grep -q '"share":{"state":"mirroring"' || echo "::warning::phone Share tab: the box's state did not say a phone's screen shows ($(echo "$st" | head -c 200))"
+fi
 share_open video video
 shot share-video
 share_open off ready
@@ -1421,6 +1509,7 @@ shot youtube-link-code
 adb logcat -d -s YtCast:I DialServer:I LoungeService:E | tail -n 14 >> "$yc"
 cat "$yc"
 key BACK; sleep 2
+fi
 
 # One search for everything: the films and series, the apps, the games (the demo library's PC and
 # classic games, played from the search) and what YouTube has, on one page
@@ -1476,6 +1565,16 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s PhoneConnect:I | grep -c "drawn")" -gt "$c0" ] && break; sleep 0.5; done
 sleep 3
 shot phone-connect
+# The page by name: the box answers to neontokyo.local (multicast DNS). A plain resolver's
+# question from the emulator's own shell gets its answer back to it alone, with the box's address.
+{ echo "--- neontokyo.local"; adb logcat -d -s LocalName:I LocalName:W | tail -n 4; } >> "$pc"
+if adb logcat -d -s LocalName:I | grep -q "answering for neontokyo.local"; then
+  adb exec-out sh -c "(printf '\022\064\000\000\000\001\000\000\000\000\000\000\011neontokyo\005local\000\000\001\000\001'; sleep 2) | timeout 4 nc -u 224.0.0.251 5353" > "$OUT/local-name.bin" 2>/dev/null || true
+  echo "answer from the shell: $(od -An -tx1 "$OUT/local-name.bin" | tr -d '\n' | head -c 200)" >> "$pc"
+  grep -a -q neontokyo "$OUT/local-name.bin" || echo "::warning::neontokyo.local: a question from the emulator's shell got no answer (nc or multicast in the emulator, or the name)"
+else
+  echo "::warning::neontokyo.local: the box does not answer to its name ($(adb logcat -d -s LocalName:W | tail -n 1))"
+fi
 adb forward tcp:18765 tcp:8765 > /dev/null
 if [ -n "$rkey" ]; then
   j0=$(adb logcat -d -s PhoneConnect:I | grep -c "a phone joined")
@@ -1517,6 +1616,15 @@ if [ -n "$rkey" ]; then
   adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | tail -n 6 >> "$pc"
   adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -q "key 20 from the phone: ok" \
     || fail "phone remote: the arrows did not reach another app through the bridge ($(adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -E 'from the phone|crashed|running' | tail -n 1 | tr -d '\r'))"
+  # The phone's keyboard in an app with no text field (Settings here, Netflix's letter grid on
+  # the box): the bridge presses the letters, then deletes them again as the line empties
+  curl -s -m 10 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"text":"neon","submit":false}' "http://127.0.0.1:18765/api/text" >> "$pc"; echo >> "$pc"
+  sleep 1
+  curl -s -m 10 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"text":"","submit":false}' "http://127.0.0.1:18765/api/text" >> "$pc"; echo >> "$pc"
+  sleep 1
+  adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -E "^type from the phone" | tail -n 2 >> "$pc"
+  adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -q "type from the phone (4 letters, 0 deletes): ok" \
+    || echo "::warning::phone keyboard: letters did not reach an app with no text field through the bridge ($(adb logcat -d -s PhoneRemote:I | grep 'typed through' | tail -n 1 | tr -d '\r'))"
   # OK held on the phone's pad reaches the app in front too (the bridge's one held key)
   curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"okhold"}' "http://127.0.0.1:18765/api/key" >> "$pc"; echo >> "$pc"
   sleep 1
@@ -1536,6 +1644,19 @@ if [ -n "$rkey" ]; then
   adb shell input keyevent KEYCODE_WAKEUP > /dev/null 2>&1; sleep 1
   adb shell wm dismiss-keyguard > /dev/null 2>&1; sleep 1
   adb shell "pkill -f com.lumera.app.siri.SiriBridge" > /dev/null 2>&1
+  # "Share my screen" from the phone: an Android phone on a box with no Miracast receiver (the
+  # emulator has no com.rockchip.wfd) is told what works instead; an iPhone gets the TV's page
+  ra=$(curl -s -m 15 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"phone":"android"}' "http://127.0.0.1:18765/api/share")
+  echo "share from an Android phone: $ra" >> "$pc"
+  echo "$ra" | grep -q '"result":"none"' && echo "$ra" | grep -q "YouTube" \
+    || fail "share my screen: an Android phone with no receiver was not told what works ($ra)"
+  s0=$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")
+  ri=$(curl -s -m 15 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"phone":"iphone"}' "http://127.0.0.1:18765/api/share")
+  echo "share from an iPhone: $ri" >> "$pc"
+  echo "$ri" | grep -q '"result":"ok"' || fail "share my screen: an iPhone's ask did not open the TV's page ($ri)"
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] || echo "::warning::share my screen: the TV's page for an iPhone was not drawn"
+  key BACK; sleep 2
   # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:
   # run 51073638718's room then never opened from the phone)
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 4
@@ -1612,6 +1733,11 @@ else
     sleep 4
     shot watch-match-room
     m0=$(wlog | grep -c "match drawn")
+    # Mia's thumb slips (no), Undo gives the film back, then her yes makes the match
+    vote ciphonec3 "$w3" false
+    ub=$(curl -s -m 10 -X POST -H 'Content-Type: application/json' -d '{"id":"ciphonec3"}' "$W/undo" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("back") or {}).get("id",""))' 2>/dev/null)
+    echo "undo gave back: $ub" >> "$wm"
+    [ "$ub" = "$w3" ] || fail "what should we watch: Undo did not give the last film back (got '$ub', wanted $w3)"
     vote ciphonec3 "$w3" true
     for _ in $(seq 1 30); do [ "$(wlog | grep -c "match drawn")" -gt "$m0" ] && break; sleep 0.5; done
     curl -s -m 8 "$W/state?p=ciphonea1" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("match for the phones:", (d.get("match") or {}).get("name"))' >> "$wm" 2>/dev/null
@@ -1648,11 +1774,11 @@ if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then).
 # The crash buffer as well as the main log: a long pass rolls an early crash out of the main one
 adb logcat -d -b crash 2>/dev/null | tr -d '\r' > "$OUT/crashes.txt" || true
-if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
-  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
+if adb logcat -d | grep -q "AndroidRuntime: Process: $PKG"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: $PKG" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
-elif grep -q "Process: com.neontokyo.os," "$OUT/crashes.txt"; then
-  grep -B1 -A20 "Process: com.neontokyo.os," "$OUT/crashes.txt" | head -40 > "$OUT/crash.txt"
+elif grep -q "Process: $PKG," "$OUT/crashes.txt"; then
+  grep -B1 -A20 "Process: $PKG," "$OUT/crashes.txt" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
 # An ANR of the OS app with its main thread in code of its own (not waiting on the emulator's

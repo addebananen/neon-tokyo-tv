@@ -2,7 +2,9 @@ package com.lumera.app.control
 
 import com.lumera.app.launcher.Glyph
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NowRulesTest {
@@ -41,6 +43,70 @@ class NowRulesTest {
     }
 
     @Test
+    fun `the app's own buttons flank the transport`() {
+        val skips = 16L or 32L
+        assertEquals(listOf(NowRules.Key.ExtraA, NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next, NowRules.Key.ExtraB, NowRules.Key.Open, NowRules.Key.Sound), NowRules.keys(skips, 200_000L, 2))
+        // one alone stands at the right; more than two: two
+        assertEquals(listOf(NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next, NowRules.Key.ExtraB, NowRules.Key.Open, NowRules.Key.Sound), NowRules.keys(skips, 200_000L, 1))
+        assertEquals(NowRules.keys(skips, 200_000L, 2), NowRules.keys(skips, 200_000L, 5))
+        assertEquals(NowRules.keys(skips, 200_000L), NowRules.keys(skips, 200_000L, 0))
+        assertEquals(0, NowRules.extraAt(NowRules.Key.ExtraA, 2))
+        assertEquals(1, NowRules.extraAt(NowRules.Key.ExtraB, 2))
+        assertEquals(0, NowRules.extraAt(NowRules.Key.ExtraB, 1))
+        assertNull(NowRules.extraAt(NowRules.Key.ExtraA, 1))
+        assertNull(NowRules.extraAt(NowRules.Key.ExtraB, 0))
+        assertNull(NowRules.extraAt(NowRules.Key.Play, 2))
+        // the focus starts on play/pause, walks the whole row, and Down from any of it reaches Open
+        val keys = NowRules.keys(skips, 200_000L, 2)
+        assertEquals(2, NowRules.first(keys))
+        assertEquals(4, NowRules.move(keys, 3, Direction.Right))
+        assertNull(NowRules.move(keys, 4, Direction.Right))
+        assertEquals(0, NowRules.move(keys, 1, Direction.Left))
+        assertEquals(5, NowRules.move(keys, 0, Direction.Down))
+        assertEquals(2, NowRules.move(keys, 5, Direction.Up))
+    }
+
+    @Test
+    fun `a song's up next line sits between the buttons and open`() {
+        val skips = 16L or 32L
+        val keys = NowRules.keys(skips, 200_000L, 0, upNext = true)
+        assertEquals(listOf(NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next, NowRules.Key.UpNext, NowRules.Key.Open, NowRules.Key.Sound), keys)
+        assertEquals(3, NowRules.rowEnd(keys))
+        assertEquals(3, NowRules.move(keys, 0, Direction.Down))
+        assertEquals(4, NowRules.move(keys, 3, Direction.Down))
+        assertEquals(1, NowRules.move(keys, 3, Direction.Up))
+        assertEquals(3, NowRules.move(keys, 4, Direction.Up))
+        assertNull(NowRules.move(keys, 3, Direction.Right))
+        // without it, Open follows the buttons as before
+        assertEquals(3, NowRules.rowEnd(NowRules.keys(skips, 200_000L)))
+        assertEquals(5, NowRules.rowEnd(NowRules.keys(skips, 200_000L, 2, upNext = true)))
+    }
+
+    @Test
+    fun `the time line takes the focus only where the track can be moved`() {
+        // a song or a video whose app lets it seek, rewind or fast-forward, or says nothing of what it lets
+        assertTrue(NowRules.scrubs(256L, 214_000L))
+        assertTrue(NowRules.scrubs(8L, 214_000L))
+        assertTrue(NowRules.scrubs(64L or 512L, 2L * 3_600_000L))
+        assertTrue(NowRules.scrubs(0L, 90_000L))
+        // only skips and play/pause: no line to move; no length known: no line at all
+        assertFalse(NowRules.scrubs(16L or 32L or 512L, 214_000L))
+        assertFalse(NowRules.scrubs(256L, 0L))
+        assertFalse(NowRules.scrubs(256L, -1L))
+    }
+
+    @Test
+    fun `clear all's undo names what it took`() {
+        assertEquals("Notification cleared", NoticeRules.clearedAll(1))
+        assertEquals("4 notifications cleared", NoticeRules.clearedAll(4))
+        assertEquals("New episode", NoticeRules.names(listOf("New episode")))
+        assertEquals("New episode and AirPods Pro", NoticeRules.names(listOf("New episode", "AirPods Pro", "New episode")))
+        assertEquals("A and 2 more", NoticeRules.names(listOf("A", "B", "C")))
+        assertEquals("A and 4 more", NoticeRules.names(listOf("A", "B", "C", "D", "E", " ")))
+        assertEquals("", NoticeRules.names(emptyList()))
+    }
+
+    @Test
     fun `times read as a player writes them`() {
         assertEquals("3:07", NowRules.clock(187_400L))
         assertEquals("0:00", NowRules.clock(0L))
@@ -70,5 +136,13 @@ class NowRulesTest {
         assertEquals(NoticeRules.To.Captures, NoticeRules.goesTo(null, Glyph.Replay))
         assertEquals(NoticeRules.To.Phone, NoticeRules.goesTo(null, Glyph.Phone))
         assertEquals(NoticeRules.To.Nowhere, NoticeRules.goesTo(null, Glyph.Pulse))
+    }
+
+    @Test
+    fun `a notice of the box's own names what it is about`() {
+        assertEquals("Sound", NoticeRules.source(Glyph.Headphones))
+        assertEquals("Controllers", NoticeRules.source(Glyph.Gamepad))
+        assertEquals("Captures", NoticeRules.source(Glyph.Picture))
+        assertEquals("Neon Tokyo", NoticeRules.source(Glyph.Pulse))
     }
 }
