@@ -338,6 +338,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var musicShelf by remember { mutableStateOf<List<String>?>(null) }
     // ...and YouTube's while the remote brought the focus onto the YouTube tile (YtShelf.kt)
     var ytShelf by remember { mutableStateOf(false) }
+    // (the video its shelf shows now, for the remote's play key)
+    val ytNow = remember { mutableStateOf<ContinueEntry?>(null) }
     fun focusMoved() {
         if (SystemClock.uptimeMillis() - lastArrow[0] < 400) sounds.move()
         shelfOn = false
@@ -994,6 +996,20 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     }
                     true
                 }
+                // Neon Tokyo OS: the remote's play key on the YouTube tile plays the video its Top
+                // Shelf shows, as tvOS's Top Shelf lets it (OK still opens the app)
+                .onPreviewKeyEvent { event ->
+                    if (!com.lumera.app.os.NeonOs.active || lifted != null || switcher || !ytShelf || tab != HomeTab.Home) return@onPreviewKeyEvent false
+                    val code = event.nativeKeyEvent.keyCode
+                    if (code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && code != KeyEvent.KEYCODE_MEDIA_PLAY) return@onPreviewKeyEvent false
+                    val entry = ytNow.value ?: return@onPreviewKeyEvent false
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                        sounds.select()
+                        android.util.Log.i("TopShelf", "play ${entry.name}")
+                        YtShelf.play(context, entry)
+                    }
+                    true
+                }
                 // Neon Tokyo OS: on a controller, as a console's home answers it: Y (Triangle) to
                 // search, Start (Options) to the Control Center
                 .onPreviewKeyEvent { event ->
@@ -1097,7 +1113,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     val ytEntries by YtShelf.entries.collectAsState()
                     LaunchedEffect(ytShelf) { if (ytShelf) YtShelf.refresh(appContext) }
-                    TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf)
+                    TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf, now = ytNow)
                 }
 
                 Row(

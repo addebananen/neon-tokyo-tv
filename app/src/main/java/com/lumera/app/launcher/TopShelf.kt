@@ -88,7 +88,9 @@ internal fun TopShelf(
     ignite: () -> Float,
     // (the YouTube tile's shelf: videos' long titles on two lines, and its own words under them)
     video: Boolean = false,
-    lineOf: ((ContinueEntry) -> String?)? = null
+    lineOf: ((ContinueEntry) -> String?)? = null,
+    // (Neon Tokyo OS: the title in front, for the remote's play key to play it; null while none shows)
+    now: androidx.compose.runtime.MutableState<ContinueEntry?>? = null
 ) {
     val context = LocalContext.current
     // Artwork that would not load is left out, and the shelf waits for a picture before it shows
@@ -119,6 +121,7 @@ internal fun TopShelf(
     LaunchedEffect(first?.id) { if (first != null && first.id !in loaded) fetch(first) }
     val wanted = shown && first != null && first.id in loaded
     val on by animateFloatAsState(if (wanted) 1f else 0f, tween(if (wanted) 650 else 420), label = "shelf")
+    if (now != null) LaunchedEffect(wanted) { if (!wanted) now.value = null }
     if (on == 0f && !wanted) return
     LaunchedEffect(wanted, list.size) {
         if (!wanted) return@LaunchedEffect
@@ -143,7 +146,7 @@ internal fun TopShelf(
     // (said once a title is in front, so the CI's shots wait for one title standing still and
     // never catch two mid-change: round 38 read a half-faded Inception logo as grey)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(entry.id, wanted) {
-        if (wanted) { delay(900); android.util.Log.i("TopShelf", "showing ${entry.name}") }
+        if (wanted) { now?.value = entry; delay(900); android.util.Log.i("TopShelf", "showing ${entry.name}") }
     }
     val ready by animateFloatAsState(if (entry.id in loaded) 1f else 0f, tween(400, delayMillis = 250), label = "shelfReady")
     // A title with only a standing poster keeps the home picture behind it: a poster blown up to
@@ -484,10 +487,17 @@ internal fun TopShelf(
                 // (over the row's name line: round 28 found them crowding the focused tile, round 31
                 // standing on the "Watch & listen" line itself; since round 38 level with the tabs,
                 // the block above them having moved up)
-                .padding(end = Side, top = tabsTop + 9.dp)
+                .padding(end = Side, top = tabsTop + (if (now != null) 2.dp else 9.dp))
                 .graphicsLayer { alpha = ready },
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            // (the remote's play key plays the title in front, as tvOS's Top Shelf lets it: said
+            // once, small, on the dots' line, where it never moves the words)
+            if (now != null) {
+                PlayKeyHint(Modifier)
+                Spacer(Modifier.width(16.dp))
+            }
             list.indices.forEach { i ->
                 val lit = i == index
                 val w by animateDpAsState(if (lit) 18.dp else 6.dp, tween(320, easing = FastOutSlowInEasing), label = "shelfDot")
@@ -498,6 +508,37 @@ internal fun TopShelf(
                 )
             }
         }
+    }
+}
+
+/** The remote's play/pause key, drawn as a small key with its mark, then what it does here. */
+@Composable
+private fun PlayKeyHint(modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(30.dp, 20.dp)
+                .background(Color.Black.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                .drawBehind {
+                    drawRoundRect(Color.White.copy(alpha = 0.7f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+                    // ▶❚❚: a play mark and two bars
+                    val h = size.height * 0.42f
+                    val cy = size.height / 2f
+                    val x0 = size.width * 0.27f
+                    val tri = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(x0, cy - h / 2f); lineTo(x0 + h * 0.8f, cy); lineTo(x0, cy + h / 2f); close()
+                    }
+                    drawPath(tri, Color.White)
+                    val bw = h * 0.22f
+                    val bx = x0 + h * 0.95f
+                    drawRect(Color.White, Offset(bx, cy - h / 2f), Size(bw, h))
+                    drawRect(Color.White, Offset(bx + bw * 1.8f, cy - h / 2f), Size(bw, h))
+                }
+        )
+        Spacer(Modifier.width(8.dp))
+        BasicText(
+            "Play",
+            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f))
+        )
     }
 }
 

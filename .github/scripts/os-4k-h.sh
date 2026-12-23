@@ -240,5 +240,18 @@ key DPAD_RIGHT; sleep 4
 h_shot yt-shelf-gone
 adb logcat -d -s TopShelf:I | grep "showing" | tail -n 4 >> "$h_log"
 [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] || echo "::warning::the YouTube tile's Top Shelf never showed a video"
+# Back onto the YouTube tile, and the remote's play key: the video its shelf shows plays in the
+# OS's own YouTube (OK on the tile still opens the app)
+yt2=$(adb logcat -d -s TopShelf:I | grep -c "showing")
+key DPAD_LEFT
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt2" ] && break; sleep 0.5; done
+sleep 2
+key MEDIA_PLAY_PAUSE; sleep 10
+h_shot yt-shelf-play
+adb logcat -d -s TopShelf:I | grep "play " | tail -n 1 >> "$h_log"
+if [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ]; then
+  adb logcat -d -s TopShelf:I | grep -q "TopShelf: play " || fail "the YouTube shelf: the play key did not play the video it showed"
+fi
+key BACK; sleep 3
 
 echo "--- Home and Control Center ---"; cat "$h_log"
