@@ -31,6 +31,8 @@ object GameDrop {
     const val MOST_BYTES = 9L * 1024 * 1024 * 1024
     /** What [keep] says of a file it can't tell as any game (a USB stick's other files are left out on it). */
     const val NOT_A_GAME = "Not a game this box plays"
+    /** What [keep] says of a .7z sent with no console said (the phone's page then asks which). */
+    const val SAY_CONSOLE = "Which console is it for?"
     /** What [keep] says of a file cut off on its way (the phone's page then sends the rest). */
     const val STOPPED = "The file stopped arriving"
     /** What [keep] says when told to go on with a file it kept no part of (the page sends it whole). */
@@ -122,7 +124,7 @@ object GameDrop {
     }
 
     /** The endings a game's page may send, for its picker (and what this box can play of them). */
-    val ENDINGS: List<String> = (BY_ENDING.keys + LOOKED_AT).sorted()
+    val ENDINGS: List<String> = (BY_ENDING.keys + LOOKED_AT + PackedGames.ENDING).sorted()
 
     /**
      * What [name] is, by its ending, else by [head] (its first 64 KB or so): a zip's first file, a
@@ -257,7 +259,9 @@ object GameDrop {
         progress: (Long) -> Unit,
         why: (String) -> Unit,
         resumable: Boolean = false,
-        from: Long = 0L
+        from: Long = 0L,
+        /** The console said for a file the box can't look into (a .7z): by its folder or the player's choice. */
+        console: String? = null
     ): Kept? {
         val clean = safeName(name)
         if (total <= 0L) { why("Nothing arrived"); return null }
@@ -273,7 +277,15 @@ object GameDrop {
             got += n
         }
         if (got < head.size) { why("The file stopped arriving"); return null }
-        val kind = kindOf(clean, head) ?: run { why(NOT_A_GAME); return null }
+        val kind = kindOf(clean, head) ?: if (PackedGames.packed(clean) && PackedGames.isSevenZip(head)) {
+            // (a .7z: kept as it is for RetroArch to open, in the console said for it; function critic 8)
+            val folder = ConsoleFolders.folderFor(console)
+            when {
+                folder == null -> { why(SAY_CONSOLE); return null }
+                !PackedGames.playsPacked(folder) -> { why("A $folder game can't be played packed: unpack the .7z and send what's in it"); return null }
+                else -> kindOfFolder(folder) ?: run { why(NOT_A_GAME); return null }
+            }
+        } else run { why(NOT_A_GAME); return null }
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/${kind.folder}/"
         // (one of the same name sent again takes the place of the first, and of a part of it kept)
@@ -521,11 +533,14 @@ object GameDrop {
             // (only what can be a game or a start-up file: a manual or a picture beside the games
             // is left where it is)
             val ending = name.substringAfterLast('.', "").lowercase()
-            if (ending !in BY_ENDING && ending !in LOOKED_AT && !BIOS_NAMES.matches(name)) return@mapNotNull null
+            // (a .7z too, where its folder names a cartridge console: RetroArch opens it packed,
+            // [PackedGames])
+            if (ending !in BY_ENDING && ending !in LOOKED_AT && ending != PackedGames.ENDING && !BIOS_NAMES.matches(name)) return@mapNotNull null
             if ("$ROOT_PATH/$rel" in seen) return@mapNotNull null
             // (the nearest folder that names a console, by the OS's names or the ones other front
             // ends use, "snes", "gbc", "nds", "gc"; else the file's own ending)
             val byFolder = folders.asReversed().firstNotNullOfOrNull { folderKind(it) }
+            if (ending == PackedGames.ENDING && !PackedGames.playsPacked(byFolder?.folder)) return@mapNotNull null
             Found(rel, name, size, (at ?: 0L) * 1000L, if (BIOS_NAMES.matches(name)) BIOS else byFolder ?: BY_ENDING[ending])
         }.toList()
         // A loose disc or zip is told by its first bytes, as one sent is (one root call, at most 24
@@ -560,24 +575,10 @@ object GameDrop {
     fun folderKind(folder: String): Kind? {
         kindOfFolder(folder)?.let { return it }
         if (folder.equals(BIOS_FOLDER, ignoreCase = true) || folder.equals("system", ignoreCase = true)) return BIOS
-        return FOLDER_NAMES[folder.lowercase().filter { it.isLetterOrDigit() }]
+        // (the names other front ends and RetroArch give the folders: one list, [ConsoleFolders])
+        return ConsoleFolders.folderFor(folder)?.let { kindOfFolder(it) }
     }
 
-    private val FOLDER_NAMES: Map<String, Kind> = mapOf(
-        "nes" to NES, "fc" to NES, "famicom" to NES, "fds" to FDS, "famicomdisk" to FDS,
-        "snes" to SNES, "sfc" to SNES, "superfamicom" to SNES, "supernintendo" to SNES, "supernes" to SNES,
-        "n64" to N64, "nintendo64" to N64, "gb" to GB, "gameboy" to GB, "gbc" to GBC, "gameboycolor" to GBC,
-        "gba" to GBA, "gameboyadvance" to GBA, "nds" to NDS, "ds" to NDS, "nintendods" to NDS,
-        "vb" to VB, "virtualboy" to VB, "gc" to GC, "ngc" to GC, "gcn" to GC, "gamecube" to GC, "wii" to WII,
-        "md" to MD, "megadrive" to MD, "genesis" to MD, "sms" to SMS, "mastersystem" to SMS,
-        "gg" to GG, "gamegear" to GG, "32x" to S32X, "sega32x" to S32X,
-        "psx" to PS1, "ps1" to PS1, "playstation" to PS1, "psp" to PSP,
-        "pce" to PCE, "pcengine" to PCE, "tg16" to PCE, "turbografx16" to PCE, "turbografx" to PCE,
-        "ngp" to NGP, "ngpc" to NGP, "neogeopocket" to NGP, "neogeopocketcolor" to NGP,
-        "atari2600" to A2600, "2600" to A2600, "atari7800" to A7800, "7800" to A7800, "lynx" to LYNX, "atarilynx" to LYNX,
-        "ws" to WS, "wonderswan" to WS, "wsc" to WSC, "wonderswancolor" to WSC,
-        "arcade" to ARCADE, "mame" to ARCADE, "fbneo" to ARCADE, "fba" to ARCADE, "neogeo" to ARCADE
-    )
 
     /**
      * A game sent to the box taken off it: its file (a disc's sheet with every file whose name

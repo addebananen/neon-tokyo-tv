@@ -68,8 +68,10 @@ object DolphinPads {
         appendLine("C-Stick/Down = ${if (rxStick) RX_DOWN else RIGHT_DOWN}")
         appendLine("C-Stick/Left = ${if (rxStick) RX_LEFT else RIGHT_LEFT}")
         appendLine("C-Stick/Right = ${if (rxStick) RX_RIGHT else RIGHT_RIGHT}")
-        appendLine("Triggers/L = ${k("Button L2")}")
-        appendLine("Triggers/R = ${k("Button R2")}")
+        // (the click also from a trigger that is only an axis, an Xbox pad's or an 8BitDo's in
+        // X-input: pressed past half way; function critic 9 found those pads never clicked)
+        appendLine("Triggers/L = ${k("Button L2")} | $L_ANALOG")
+        appendLine("Triggers/R = ${k("Button R2")} | $R_ANALOG")
         appendLine("Triggers/L-Analog = $L_ANALOG")
         appendLine("Triggers/R-Analog = $R_ANALOG")
         for ((d, e) in DPAD) appendLine("D-Pad/$d = $e")
@@ -157,17 +159,27 @@ object DolphinPads {
 
     /**
      * Root's lines that start Dolphin's picture settings on what the box's small GPU keeps smooth,
-     * once, only where GFX.ini has no [Settings] of its own (a choice made in Dolphin stays):
-     * the console's own resolution, and shaders built behind while a stand-in draws (no stutter
-     * the first time an effect shows); function critic 7.
+     * each only where GFX.ini doesn't set it already (a choice made in Dolphin stays): the
+     * console's own resolution, and shaders built behind without holding the frame (mode 3,
+     * "skip drawing": an effect seen for the first time is left out for a frame or two rather
+     * than the game stuttering; ubershaders, mode 2, are too heavy for a phone-class GPU);
+     * function critics 7 and 8. Key by key, under [Settings] (made where missing): function
+     * critic 9 found the whole set skipped once Dolphin had written a [Settings] of its own.
      */
     fun gfxScript(pkg: String): String = buildString {
         val ini = quote(configDir(pkg) + "/GFX.ini")
-        append("g=$ini; if [ -d \"\$(dirname \"\$g\")\" ] && ! grep -q '^\\[Settings\\]' \"\$g\" 2>/dev/null; then ")
-        append("printf '\\n[Settings]\\nInternalResolution = 1\\nShaderCompilationMode = 2\\nWaitForShadersBeforeStarting = False\\n' >> \"\$g\"; ")
+        append("g=$ini; if [ -d \"\$(dirname \"\$g\")\" ]; then ")
+        append("[ -f \"\$g\" ] || : > \"\$g\"; ")
+        append("grep -q '^\\[Settings\\]' \"\$g\" || printf '\\n[Settings]\\n' >> \"\$g\"; ")
+        append("for kv in ${GFX.joinToString(" ") { "'$it'" }}; do k=\"\${kv%% =*}\"; ")
+        append("if ! awk -v k=\"\$k\" '/^\\[/{s=(\$0==\"[Settings]\")} s && \$1==k {f=1} END{exit !f}' \"\$g\"; then ")
+        append("awk -v kv=\"\$kv\" '{print} \$0==\"[Settings]\"{print kv}' \"\$g\" > \"\$g.neon\" && cat \"\$g.neon\" > \"\$g\"; rm -f \"\$g.neon\"; fi; done; ")
         append("chown \$(stat -c %u:%g \"\$(dirname \"\$g\")\") \"\$g\"; chmod 660 \"\$g\"; ")
         append("chcon \$(ls -Zd \"\$(dirname \"\$g\")\" | awk '{print \$1}') \"\$g\" 2>/dev/null; fi; ")
     }
+
+    /** Dolphin's picture settings the box starts with ([gfxScript]), each "Key = value" as GFX.ini has them. */
+    internal val GFX = listOf("InternalResolution = 1", "ShaderCompilationMode = 3", "WaitForShadersBeforeStarting = False")
 
     /**
      * Whether a pad's right stick is on RX/RY rather than Z/RZ, by the axes it has: Z/RZ where the

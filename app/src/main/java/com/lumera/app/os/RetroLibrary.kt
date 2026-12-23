@@ -382,10 +382,17 @@ object RetroLibrary {
         "DOS" to listOf("dosbox_pure")
     )
 
-    private fun coreFor(game: Game, w: Where): String? {
+    private fun coreFor(context: Context, game: Game, w: Where): String? {
+        // (a player fetched again from the game's options comes first, over RetroArch's own and
+        // its playlist's: the mend asked for is the one that plays; function critic 9)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(againKey(w.pkg, game.console.short), null)?.let { again ->
+            if (again.substringAfterLast('/') in cores(w, again.substringBeforeLast('/'))) return again
+        }
         game.core?.let { return it }
         return coreOf(game.console.short, w)
     }
+
+    private fun againKey(pkg: String, console: String) = "core_again_${pkg}_$console"
 
     /**
      * The player RetroArch [w] has for [console]: in its own cores folder (what its menu fetched),
@@ -425,6 +432,21 @@ object RetroLibrary {
 
     /** The emulator of its own that [console] plays in, if it has one. */
     internal fun ownEngine(console: String): String? = OWN_ENGINE[console]
+
+    /**
+     * [game]'s player (its console's libretro core) fetched again over the one RetroArch has, as
+     * the game's options ask: a nightly build that broke a console is mended in one press
+     * (function critic 8). Whether it was. Never on the main thread.
+     */
+    fun playerAgain(context: Context, game: Game): Boolean {
+        if (ownEngine(game.console.short) != null) return false
+        val path = RetroCores.fetch(context, game.console.short, game.pkg, force = true)
+        val ok = path != null
+        if (path != null) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(againKey(game.pkg, game.console.short), path).apply()
+        forgetCores(game.pkg)
+        Log.i(TAG, "player for ${game.console.short} fetched again: $ok")
+        return ok
+    }
 
     private fun has(context: Context, pkg: String): Boolean =
         runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
@@ -585,7 +607,7 @@ object RetroLibrary {
         val own = ownEngine(game.console.short)
         // (no player for the console yet: the box fetches it, once, and the game starts after;
         // RetroArch's menu only where it can't)
-        val core = w?.let { coreFor(game, it) } ?: game.core
+        val core = w?.let { coreFor(context, game, it) } ?: game.core
             ?: if (own == null && w != null) RetroCores.fetch(context, game.console.short, w.pkg) { fetching ->
                 Log.i(TAG, "play ${game.name}: fetching $fetching first")
                 gettingReady(context, game)
@@ -618,6 +640,9 @@ object RetroLibrary {
         // hold for it too; function critic 5)
         val ownData = core != null && staged == null && RootShell.possible && !readsSharedStorage(context, game.pkg) &&
             RootShell.run(RetroStage.settingsScript(game.pkg, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game)), picture(context, game)), 10_000)?.contains("set") == true
+        // (its saves then go into RetroArch's own data too: the game menu reads its slots there;
+        // function critic 9 found them looked for beside the games until a staged game had run)
+        if (ownData) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("saves_in_${game.pkg}", RetroStage.saves(game.pkg)).apply()
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(game.pkg, ACTIVITY)
             putExtra("ROM", staged ?: game.path)
@@ -767,7 +792,8 @@ object RetroLibrary {
 
     /** The picture look chosen for [game] in its options ([RetroPicture]), Sharp until one is. */
     fun picture(context: Context, game: Game): RetroPicture.Look =
-        RetroPicture.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("picture_${game.path.hashCode().toUInt()}", null))
+        if (!RetroPicture.offered(game.console.short)) RetroPicture.Look.Sharp
+        else RetroPicture.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("picture_${game.path.hashCode().toUInt()}", null))
 
     /** Keeps [look] as [game]'s picture, from its next start. */
     fun setPicture(context: Context, game: Game, look: RetroPicture.Look) {

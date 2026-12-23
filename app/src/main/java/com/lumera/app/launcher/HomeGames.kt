@@ -265,7 +265,9 @@ internal fun GamesTab(
                             glyph = Glyph.Grid,
                             title = "All your games",
                             // (one count with the view's own, and words that fit the tile: round 42)
-                            detail = if (gameCount == 1) "1 game in one view" else "$gameCount games in one view",
+                            // (no count while none has come in yet: whole-OS round 55 read "0 games"
+                            // before the PC's and the classic lists had answered)
+                            detail = when (gameCount) { 0 -> "Every game, one view"; 1 -> "1 game in one view"; else -> "$gameCount games in one view" },
                             brand = Color(0xFF39C4FF),
                             shape = shape,
                             focus = if (last == null) lead else null,

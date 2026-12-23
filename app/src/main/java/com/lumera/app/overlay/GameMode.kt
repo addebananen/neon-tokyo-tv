@@ -31,7 +31,9 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         GameBar.calledOff(pkg)
         // (Dolphin in front is never left held still: a menu of an OS app that ended while it
         // held it can't let it go itself)
-        if (pkg == com.lumera.app.os.RetroLibrary.DOLPHIN && com.lumera.app.os.RootShell.granted && !GameBar.anyOpen) kotlin.concurrent.thread(name = "dolphin-go") {
+        // (root possible, not only granted in this run: after the OS app has started again, a
+        // Dolphin it held still under its menu is let go as it comes to the front; function critic 8)
+        if (pkg == com.lumera.app.os.RetroLibrary.DOLPHIN && com.lumera.app.os.RootShell.possible && !GameBar.anyOpen) kotlin.concurrent.thread(name = "dolphin-go") {
             com.lumera.app.os.RootShell.run("for p in \$(pidof '${pkg}'); do kill -CONT \$p; done; echo ok")
         }
         if (com.lumera.app.os.PcLibrary.isMoonlight(pkg)) com.lumera.app.os.PcLibrary.stale()

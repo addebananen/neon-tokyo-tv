@@ -88,8 +88,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         fun home()
         fun switcher()
         fun modeChanged()
-        /** Keeps the screen as a picture once the menu has gone ([game]: its name, for the file). */
-        fun capture(game: String)
+        /** Keeps the screen as a picture once the menu has gone ([game]: its name, for the file); [taken] as the picture is taken (or isn't). */
+        fun capture(game: String, taken: () -> Unit = {})
         /** Keeps the last half minute as a clip (Create held). */
         fun clip(game: String)
         /** A word over the game once the menu has gone ("Saved in slot 2"). */
@@ -248,7 +248,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         val w = OverlayWindow(context, OverlayWindow.FULL, exitMs = 260L, fullScreen = true, onKey = ::fromWindow) { on ->
             shown.value?.let { s ->
                 GameMenuUi(
-                    MenuState(s, pads.value, mode.value, volume.value, retro.value, classic.value, acts(), focus.value, slotsFor.value, menuSlots(), savedSlot.value, asked.value, fast = fastNow()),
+                    MenuState(s, pads.value, mode.value, volume.value, retro.value, classic.value, acts(), focus.value, slotsFor.value, menuSlots(), savedSlot.value, asked.value, fast = fastNow(), held = heldStill.value),
                     on, touched.longValue, idle.longValue
                 ) { close() }
             }
@@ -266,12 +266,20 @@ internal class GameBar(private val context: Context, private val actions: Action
     /** The app game [pkg] held still (SIGSTOP) or let go (SIGCONT), as root, in the order asked. */
     private fun freeze(pkg: String, hold: Boolean) {
         if (hold) frozen = pkg else if (frozen == pkg) frozen = null else return
+        if (!hold) heldStill.value = false
         val q = com.lumera.app.os.RootShell.quote(pkg)
         freezeLane.execute {
             val said = com.lumera.app.os.RootShell.run("for p in \$(pidof $q); do kill -${if (hold) "STOP" else "CONT"} \$p; done; echo ${if (hold) "held" else "let go"}")
             android.util.Log.i("GameBar", "$pkg ${said?.trim() ?: "not ${if (hold) "held" else "let go"}"}")
+            // (the menu waits for the player only once root has really held the game: with root
+            // not given, Dolphin plays on and the menu goes by itself as over any game;
+            // function critic 9)
+            if (hold && said?.contains("held") == true) main.post { if (frozen == pkg) heldStill.value = true }
         }
     }
+
+    /** Root has held the app game still under the menu (said back by the shell). */
+    private val heldStill = mutableStateOf(false)
 
     /** The app game the menu holds still, if one. */
     @Volatile private var frozen: String? = null
@@ -285,10 +293,11 @@ internal class GameBar(private val context: Context, private val actions: Action
      * focus, and an idle RetroArch drops the commands that act as its hotkeys (fast forward, the
      * disc's lid, a save into the slot in use), so those are sent only then (function critic 5).
      */
-    fun close(fast: Boolean = false, after: (() -> Unit)? = null) {
+    fun close(fast: Boolean = false, letGo: Boolean = true, after: (() -> Unit)? = null) {
         if (isOpen) android.util.Log.i("GameBar", "closed")
-        // (Dolphin let go first, whatever comes next: back to it, Home, the switcher or Quit)
-        frozen?.let { freeze(it, false) }
+        // (Dolphin let go first, whatever comes next: back to it, Home, the switcher or Quit; held
+        // on only for a screenshot, let go once the picture is taken)
+        if (letGo) frozen?.let { freeze(it, false) }
         // (the classic game carries on as the menu goes, if it was the menu that paused it)
         val resume = pausedByBar
         pausedByBar = false
@@ -373,7 +382,7 @@ internal class GameBar(private val context: Context, private val actions: Action
             // R2 saves the game where it is (the quick save), L2 goes back to it
             KeyEvent.KEYCODE_BUTTON_R2 -> if (isClassic) saveInto(0)
             KeyEvent.KEYCODE_BUTTON_L2 -> if (isClassic) loadFrom(0)
-            KeyEvent.KEYCODE_BUTTON_X -> { holdPaused(); close(); actions.switcher() }
+            KeyEvent.KEYCODE_BUTTON_X -> leave { actions.switcher() }
             KeyEvent.KEYCODE_BUTTON_Y -> toggleMode()
             // Create (Select): pressed, the game's screen kept as a picture as it is let go; held,
             // the last half minute kept as a clip
@@ -484,14 +493,8 @@ internal class GameBar(private val context: Context, private val actions: Action
             Act.Screenshot -> shot()
             Act.Clip -> { val game = shown.value?.name ?: "Game"; close(); actions.clip(game) }
             Act.Mode -> toggleMode()
-            Act.Switcher -> { holdPaused(); close(); actions.switcher() }
-            Act.Home -> {
-                // (the game's own saves written as it is left waiting, a command RetroArch takes
-                // even without the focus: should Android end it behind, the battery save is kept;
-                // function critic 7)
-                if (retro.value != null && !OsGames.demo) retroLane.execute { com.lumera.app.os.RetroCommand.send("SAVE_FILES") }
-                holdPaused(); close(); actions.home()
-            }
+            Act.Switcher -> leave { actions.switcher() }
+            Act.Home -> leave { actions.home() }
             Act.Quit -> {
                 // (asks once, as a console does: a second OK ends the game, saved as it is left)
                 if (asked.value != "quit") { asked.value = "quit"; return }
@@ -544,7 +547,9 @@ internal class GameBar(private val context: Context, private val actions: Action
                 else "am force-stop ${com.lumera.app.os.RootShell.quote(pkg)} && echo stopped"
             // (and never while it is in front again: the script itself looks first)
             // (an if, never an exit: root's shell is kept open for the next script)
-            val front = "if dumpsys activity activities | grep -q \"mResumedActivity.*${pkg.replace(".", "\\.")}/\"; then echo 'in front'; else $stop; fi"
+            // ("ResumedActivity" as Android 14 says it too: "mResumedActivity" before, "ResumedActivity:"
+            // and "topResumedActivity=" since 12; function critic 8)
+            val front = "if dumpsys activity activities | grep -q \"ResumedActivity.*${pkg.replace(".", "\\.")}/\"; then echo 'in front'; else $stop; fi"
             val said = if (com.lumera.app.os.RootShell.possible) com.lumera.app.os.RootShell.run(front, timeoutMs = 15_000L) else null
             quitting.remove(pkg, token)
             if (said?.contains("in front") == true) { android.util.Log.i("GameBar", "quit app $pkg: in front again, kept"); return@execute }
@@ -567,14 +572,54 @@ internal class GameBar(private val context: Context, private val actions: Action
         if (retro.value != null && !OsGames.demo) {
             close(fast = true) {
                 val held = catchPlaying()
-                main.post { actions.capture(game) }
-                Thread.sleep(CAPTURE_HOLD_MS)
+                // (let go the moment the picture is taken, not after a fixed wait; function critic 8)
+                val taken = java.util.concurrent.CountDownLatch(1)
+                main.post { actions.capture(game) { taken.countDown() } }
+                taken.await(CAPTURE_HOLD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
                 if (held) com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
             }
             return
         }
+        // (Dolphin held still under the menu: still held as the picture is taken, so it is of the
+        // moment the menu opened, then let go; function critic 8 found it let go first)
+        val still = frozen
+        if (still != null) {
+            close(fast = true, letGo = false)
+            actions.capture(game) { if (frozen == still && !isOpen) freeze(still, false) }
+            main.postDelayed({ if (frozen == still && !isOpen) freeze(still, false) }, CAPTURE_HOLD_MS)
+            return
+        }
         close()
         actions.capture(game)
+    }
+
+    /**
+     * Leaving the game for Home or the app switcher ([go]). A classic game is first kept where it
+     * is, in RetroArch's own "where you left it" (slot -1, the one it loads as the game starts),
+     * with its battery save written: should Android end RetroArch behind (memory, a power cut),
+     * the game still picks up here, not at the last time it was quit (function critic 8). The
+     * game stays paused until it is back in front.
+     */
+    /** Over a classic game RetroArch answers for (its save and load cards shown). */
+    val overClassic: Boolean get() = isOpen && retro.value != null
+
+    /** The remote's Home with the menu up over a classic game: kept where it is, then Home, as the menu's Home. */
+    fun homeAsked() = leave { actions.home() }
+
+    private fun leave(go: () -> Unit) {
+        holdPaused()
+        if (retro.value == null || OsGames.demo) {
+            close()
+            go()
+            return
+        }
+        close(fast = true) {
+            val held = catchPlaying()
+            if (held) Thread.sleep(SLOT_STEP_MS)
+            keepWhereItIs()
+            android.util.Log.i("GameBar", "classic: kept where it is, then left")
+            main.post { go() }
+        }
     }
 
     /**
@@ -658,6 +703,10 @@ internal class GameBar(private val context: Context, private val actions: Action
             // then its save key, a few frames apart, and a word over the game)
             val game = shown.value?.name ?: "Game"
             val kept = classic.value
+            // (said at once: the game stands still a second as the slot is found, and with no
+            // word it looked frozen; a banner takes no focus, so RetroArch still takes the keys;
+            // function critic 8)
+            main.post { actions.note(game, "Saving…") }
             close(fast = true) {
                 // (paused again at once, the moment kept as near the one chosen as RetroArch
                 // allows: a paused RetroArch still takes its slot and save keys, an unfocused one
@@ -667,7 +716,7 @@ internal class GameBar(private val context: Context, private val actions: Action
                 // (the slot in use found again each time, never kept in memory: down to RetroArch's
                 // floor, -1, where it stops, then up to [slot]; a slot changed in RetroArch's own
                 // menu or a game it loaded itself never sends the save elsewhere; function critic 6)
-                for (key in com.lumera.app.os.RetroCommand.slotKeys(slot)) {
+                for (key in com.lumera.app.os.RetroCommand.slotKeys(slot, SLOT_FLOOR)) {
                     com.lumera.app.os.RetroCommand.send(key)
                     Thread.sleep(SLOT_STEP_MS)
                 }
@@ -675,10 +724,22 @@ internal class GameBar(private val context: Context, private val actions: Action
                 com.lumera.app.os.RetroCommand.send("SAVE_STATE")
                 if (held) { Thread.sleep(SLOT_STEP_MS * 3); com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
                 // (where the box can read the saves: "Saved" only once the slot's file is new,
-                // function critic 1; else it says so)
-                Thread.sleep(1_200L)
-                val after = kept?.let { c -> runCatching { RetroSaves.read(context, c) }.getOrNull() }?.firstOrNull { it.slot == slot }?.at ?: 0L
-                val saved = !com.lumera.app.os.RootShell.possible || kept == null || after > maxOf(before, since - 2_000L)
+                // function critic 1; asked every 300 ms for up to 5 s, as RetroArch writes a big
+                // state (N64, PlayStation) on a thread of its own: a fixed 1.2 s said "Couldn't
+                // save" of a save still being written; function critic 8)
+                var saved = kept == null
+                var known = kept == null
+                if (kept != null) {
+                    val until = SystemClock.uptimeMillis() + 5_000L
+                    while (!saved && SystemClock.uptimeMillis() < until) {
+                        Thread.sleep(300L)
+                        val at = runCatching { RetroSaves.savedAt(context, kept, slot) }.getOrNull()
+                        if (at != null) known = true
+                        saved = at != null && com.lumera.app.os.RetroSaveFiles.madeSince(at, since) && at >= before
+                    }
+                    // (a box that can't read RetroArch's folder can't tell: it says Saved, as before)
+                    if (!known) saved = true
+                }
                 if (!saved) android.util.Log.w("GameBar", "slot $slot: no new save")
                 main.post { actions.note(game, if (!saved) "Couldn't save" else if (slot == 0) "Saved" else "Saved in slot $slot") }
             }
@@ -693,6 +754,25 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     /** Goes back to [slot]'s save and back into the game. */
     private fun loadFrom(slot: Int) {
+        val game = classic.value
+        val name = shown.value?.name ?: "Game"
+        // (L2 with no quick save, or a slot not known to hold one: asked of the box first, as
+        // RetroArch's own "no save" word is hidden with its widgets, and the menu just went;
+        // function critic 8)
+        if (game != null && !OsGames.demo && slots.value.none { it.slot == slot && !it.empty }) {
+            close()
+            retroLane.execute {
+                val at = runCatching { RetroSaves.savedAt(context, game, slot) }.getOrNull()
+                if (at == 0L) {
+                    android.util.Log.i("GameBar", "classic: no save in slot $slot")
+                    main.post { actions.note(name, if (slot == 0) "No quick save yet · R2 saves one" else "Nothing saved in slot $slot") }
+                    return@execute
+                }
+                android.util.Log.i("GameBar", "classic: LOAD_STATE_SLOT $slot")
+                com.lumera.app.os.RetroCommand.send("LOAD_STATE_SLOT $slot")
+            }
+            return
+        }
         retroDo("LOAD_STATE_SLOT $slot")
         close()
     }
@@ -796,18 +876,59 @@ internal class GameBar(private val context: Context, private val actions: Action
             if (SystemClock.uptimeMillis() - at > 1_500L) quitting.remove(pkg, at)
         }
 
+        /**
+         * On RetroArch's lane, with RetroArch in front: the game kept where it is in its auto slot
+         * (the one RetroArch picks up at the next start), the slot in use back to the quick save,
+         * and the game's own battery save written, before the box may stop RetroArch.
+         */
+        private fun keepWhereItIs() {
+            for (key in com.lumera.app.os.RetroCommand.slotKeys(com.lumera.app.os.RetroSaveFiles.AUTO, SLOT_FLOOR)) {
+                com.lumera.app.os.RetroCommand.send(key)
+                Thread.sleep(SLOT_STEP_MS)
+            }
+            com.lumera.app.os.RetroCommand.send("SAVE_STATE")
+            Thread.sleep(SLOT_STEP_MS * 3)
+            // (the slot in use back to the quick save, as RetroArch starts with)
+            com.lumera.app.os.RetroCommand.send("STATE_SLOT_PLUS")
+            Thread.sleep(SLOT_STEP_MS)
+            com.lumera.app.os.RetroCommand.send("SAVE_FILES")
+        }
+
+        /**
+         * Leaving a classic game with no menu over it (the Guide button held, the remote's Home):
+         * where it is kept first, as the menu's Home does, then [then] on the main thread; at once
+         * for any other app, or a RetroArch with no game (function critic 9: only the menu's own
+         * ways out kept the game where it was).
+         */
+        fun keepThen(pkg: String?, then: () -> Unit) {
+            if (pkg == null || OsGames.serviceOf(pkg)?.name != "RetroArch" || OsGames.demo) { then(); return }
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            retroLane.execute {
+                val status = com.lumera.app.os.RetroCommand.status()
+                if (status?.game != null) {
+                    keepWhereItIs()
+                    android.util.Log.i("GameBar", "classic: kept where it is, then left (no menu)")
+                }
+                main.post(then)
+            }
+        }
+
         /** How long the menu stays untouched over a game that goes on under it. */
         const val IDLE_MS = 12_000L
+        /** The longest the menu holds Dolphin still untouched before it lets it go (and goes). */
+        const val HELD_MAX_MS = 10 * 60_000L
         /** How long Create is held for a clip rather than a screenshot. */
         const val CREATE_HOLD_MS = 600L
         /** After the menu's window has gone, for RetroArch to have the focus again. */
         private const val AFTER_GONE_MS = 150L
         /** Between two steps of RetroArch's slot in use (it takes each on a frame of its own). */
-        private const val SLOT_STEP_MS = 70L
+        private const val SLOT_STEP_MS = 50L
+        /** Steps down that reach RetroArch's floor (-1) from any slot the OS uses (0 to 3), with one to spare. */
+        private const val SLOT_FLOOR = 5
         /** How long Rewind holds RetroArch's rewind: 5 s back at every second frame kept. */
         private const val REWIND_HOLD_MS = 2_500L
-        /** How long RetroArch is held still for the screenshot (the picture is taken 420 ms in). */
-        private const val CAPTURE_HOLD_MS = 1_400L
+        /** The longest a game is held still for its screenshot (let go as the picture is taken, about 0.5 s in). */
+        private const val CAPTURE_HOLD_MS = 3_000L
         /** How long a game app has, once Home is in front, to write what it keeps before it is ended. */
         private const val QUIT_APP_WAIT_MS = 5_000L
         /** Between the lid opening, the disc changing and the lid shutting (RetroArch takes each on its next frame). */
@@ -861,7 +982,9 @@ internal class MenuState(
     val savedSlot: Int?,
     val asked: String?,
     /** The classic game goes at fast forward. */
-    val fast: Boolean = false
+    val fast: Boolean = false,
+    /** The app game under it is held still (Dolphin): it waits for the player, as a paused classic game does. */
+    val held: Boolean = false
 )
 
 private val Night = Color(0xFF050A1A)
@@ -886,10 +1009,15 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
         if (on) spring(dampingRatio = 0.86f, stiffness = 300f) else tween(220, easing = FastOutSlowInEasing),
         label = "gameMenu"
     )
-    LaunchedEffect(touched, idleMs, m.retro != null) {
-        // (a classic game paused under the menu waits for the player: the menu stays)
+    LaunchedEffect(touched, idleMs, m.retro != null, m.held) {
+        // (a classic game paused under the menu waits for the player: the menu stays; so does
+        // one over Dolphin held still, which the menu going by itself let play on with nobody at
+        // the pad; function critic 8)
         if (m.retro != null) return@LaunchedEffect
-        delay(idleMs)
+        // (Dolphin held still at most ten minutes untouched: a process stopped that long can miss
+        // what Android asks of it and be ended, the game lost with it; let go with the menu then,
+        // as a console left paused for ages would carry on; function critic 8)
+        delay(if (m.held) GameBar.HELD_MAX_MS else idleMs)
         idle()
     }
     // The clock, on the minute itself, as Home's clock turns

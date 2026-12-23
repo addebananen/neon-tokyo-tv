@@ -48,4 +48,15 @@ class RetroPictureTest {
         assertEquals(RetroPicture.Look.Sharp, RetroPicture.Look.Grid.next())
         assertEquals(RetroPicture.Look.Sharp, RetroPicture.of("crt-royale"))
     }
+
+    @Test
+    fun aLookIsOfferedForTheTwoDConsolesOnly() {
+        assertTrue(RetroPicture.offered("SNES"))
+        assertTrue(RetroPicture.offered("GBA"))
+        // (six times an N64's or a PlayStation's picture is more than the box draws each frame)
+        assertFalse(RetroPicture.offered("N64"))
+        assertFalse(RetroPicture.offered("PlayStation"))
+        assertFalse(RetroPicture.offered("GameCube"))
+        assertFalse(RetroPicture.offered(null))
+    }
 }

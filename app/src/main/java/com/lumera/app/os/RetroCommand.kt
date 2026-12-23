@@ -272,6 +272,9 @@ object RetroCommand {
         appendLine("state_slot = \"0\"")
         // (and nothing of RetroArch's own moves or thins the slots: no new slot number per save,
         // none cleared away; function critic 7)
+        // (states written as they are, not packed: an N64's or a PlayStation's state written in a
+        // blink on the box's small cores, so the game menu's "Saved" comes at once; function critic 8)
+        appendLine("savestate_file_compression = \"false\"")
         appendLine("savestate_auto_index = \"false\"")
         appendLine("savestate_max_keep = \"0\"")
         // Each core's options in one file the box starts with what plays best on a TV
