@@ -185,6 +185,9 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
     val drifting: GraphicsLayerScope.() -> Unit = {
         layer()
         alpha *= night
+        // (the alpha laid on each thing drawn, not on a layer the size of the face: a layer's own
+        // bounds cut the neon face's wide glow into a box, round 54)
+        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
         translationX += driftX.dp.toPx()
         translationY += driftY.dp.toPx()
     }
@@ -453,7 +456,10 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
         // Home's margin as every other face's does, whatever the digit: a fixed 10 dp put a "1"
         // at x 60 of 1280 against the 75 of the rest, round 38)
         val lead = tubeLead(time)
-        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(-lead, 0) }.graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(-lead, 0) }.graphicsLayer {
+            alpha = 0.55f + 0.45f * flicker.value
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+        }) {
             val base = TextStyle(fontFamily = tube, fontSize = 92.sp, letterSpacing = 1.sp)
             // The light the tube throws on the air round it: a wide soft bloom, drawn as the glyphs'
             // own shadow (a blurred copy of the whole face took the 4K screen's renderer seconds a
