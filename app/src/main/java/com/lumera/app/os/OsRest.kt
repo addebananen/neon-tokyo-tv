@@ -121,7 +121,9 @@ object OsRest {
      * points at another app that has since gone.
      */
     fun ensure(context: Context) {
-        if (!NeonOs.active) return
+        // (the box's alone: on a TV the owner chose its screensaver in the TV setup, and an update
+        // of the app never takes it over)
+        if (!NeonOs.box) return
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val ours = com.lumera.app.dream.NeonDreamService.component(app.packageName)
