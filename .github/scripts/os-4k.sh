@@ -1339,6 +1339,14 @@ shot share-music
 share_open mirror mirroring
 sleep 2
 shot share-mirror
+# The phone's Share tab hears it: the box's state names what a phone shares now
+if [ -n "${rkey:-}" ]; then
+  adb forward tcp:18765 tcp:8765 > /dev/null
+  st=$(curl -s -m 8 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/state")
+  adb forward --remove tcp:18765 > /dev/null 2>&1
+  echo "phone's state while mirroring: $(echo "$st" | grep -o '"share":{[^}]*}')" >> "$ss"
+  echo "$st" | grep -q '"share":{"state":"mirroring"' || echo "::warning::phone Share tab: the box's state did not say a phone's screen shows ($(echo "$st" | head -c 200))"
+fi
 share_open video video
 shot share-video
 share_open off ready

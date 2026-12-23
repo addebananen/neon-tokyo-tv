@@ -266,6 +266,9 @@
       let page = 'remote';
       let where = store.get(WHERE, 'smart');
       let warnedService = false;
+      // Neon Tokyo OS: sharing has a tab of its own (the owner's "own mode"): the box's live
+      // sharing state with Stop, Share my screen, the room, sending from other apps, YouTube's Cast
+      const shareTab = !!(hello.os && hello.share);
 
       app.innerHTML = `
         <div class="top">
@@ -325,6 +328,13 @@
             <div class="section" id="recent-h">Recent</div>
             <div class="list" id="recent"></div>
           </section>
+          ${shareTab ? `<section class="page scroll away" data-page="share">
+            <div class="share-now" id="share-now"><span class="sn-glow"></span>
+              <div class="sn-words"><b id="sn-title">Ready to share</b><span id="sn-sub"></span></div>
+              <button class="pill" id="sn-stop" hidden>Stop</button>
+            </div>
+            <div class="list" id="share-rows"></div>
+          </section>` : ''}
           <section class="page scroll away" data-page="apps">
             <div class="apps" id="apps"></div>
           </section>
@@ -333,6 +343,7 @@
           <i class="mark"></i>
           <button class="tab on" data-page="remote">${svg('remote')}Remote</button>
           <button class="tab" data-page="search">${svg('search')}Search</button>
+          ${shareTab ? `<button class="tab" data-page="share">${svg('cast')}Share</button>` : ''}
           <button class="tab" data-page="apps">${svg('apps')}Apps</button>
         </nav>
         <div class="scrim" id="scrim"></div>
@@ -417,8 +428,28 @@
         if (p.on && p.duration > 0) npTimer = setInterval(npDraw, 1000);
       }
 
+      // The box's screen sharing as it is now, on the Share tab, with Stop while a phone shares
+      const SHARE_SAYS = {
+        off: ['Screen sharing is off', 'Share my screen turns it on'],
+        ready: ['Ready to share', null],
+        connecting: ['A phone is connecting', 'Its screen shows in a moment'],
+        mirroring: ['Showing a phone’s screen', 'Stop ends it on the TV'],
+        music: ['Playing from a phone', 'Stop ends it on the TV'],
+        video: ['A video from a phone', 'Stop ends it on the TV'],
+      };
+      function shareNow(sh) {
+        if (!shareTab || !sh) return;
+        const [title, sub] = SHARE_SAYS[sh.state] || SHARE_SAYS.ready;
+        const box = $('#share-now');
+        box.dataset.state = sh.state;
+        $('#sn-title').textContent = title;
+        $('#sn-sub').textContent = sh.what || sub || `Phones nearby list it as ${state.name || 'the TV'}`;
+        $('#sn-stop').hidden = !['mirroring', 'music', 'video', 'connecting'].includes(sh.state);
+      }
+
       function show(s) {
         state = s;
+        shareNow(s.share);
         $('#tv-name').textContent = s.name || 'TV';
         $('#now').textContent = s.appLabel ? `On the TV: ${s.appLabel}` : 'Connected';
         const vol = $('#vol');
@@ -609,7 +640,7 @@
             <div class="field"><input id="share-url" type="text" readonly value="${esc(address)}"><button class="go" id="share-copy" aria-label="Copy">${svg('copy')}</button></div>
             <p class="say">The first time, the iPhone asks to find devices on your network: allow it.</p>
           </div>`;
-        links.after(share);
+        if (shareTab) $('#share-rows').append(share); else links.after(share);
         $('#share-open').addEventListener('click', () => {
           haptic();
           const box = $('#share-steps');
@@ -640,7 +671,7 @@
         watch.className = 'row';
         watch.id = 'watch';
         watch.innerHTML = `${svg('popcorn')}<span>What should we watch?</span>${svg('send')}`;
-        $('#recent-h').before(watch);
+        if (shareTab) $('#share-rows').append(watch); else $('#recent-h').before(watch);
         watch.addEventListener('click', async () => {
           haptic(true);
           toast('Opening the room on the TV');
@@ -651,6 +682,21 @@
         });
       }
 
+      if (shareTab) {
+        $('#sn-stop').addEventListener('click', async () => {
+          haptic(true);
+          const r = await send('share', { stop: true });
+          if (r?.result === 'ok') toast(r.how || 'Stopped'); else toast('The TV didn’t stop it', true);
+        });
+        // (the room, then sending from other apps; Share my screen goes on top as it is made)
+        ['#watch', '.share-steps'].forEach((sel) => { const el = $(sel); if (el) $('#share-rows').append(el); });
+        // YouTube's own Cast: the phone's YouTube app lists the box and becomes its remote
+        const yt = document.createElement('div');
+        yt.className = 'row info';
+        yt.innerHTML = `${svg('tv')}<span class="two">YouTube from your phone<em class="sub">In the YouTube app tap Cast and pick ${esc(state.name || 'the TV')}. The phone becomes the remote.</em></span>`;
+        $('#share-rows').append(yt);
+      }
+
       // Neon Tokyo OS: "Share my screen": the TV gets ready for this phone (an Android phone's
       // receiver opens on it, an iPhone's page comes up) and the phone says what to tap next
       if (hello.share) {
@@ -658,7 +704,7 @@
         share.className = 'row';
         share.id = 'share';
         share.innerHTML = `${svg('cast')}<span>Share my screen</span>${svg('send')}`;
-        $('#recent-h').before(share);
+        if (shareTab) $('#share-rows').prepend(share); else $('#recent-h').before(share);
         // Off on the TV: the row says so, and the next tap turns it on (turnOn)
         let turnOn = false;
         const shareSays = (sub) => {

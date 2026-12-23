@@ -134,9 +134,10 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val asked = body(session)
                 val android = asked?.get("phone")?.asStringOrNull() == "android"
                 val turnOn = runCatching { asked?.get("turnOn")?.asBoolean }.getOrNull() == true
+                val stop = runCatching { asked?.get("stop")?.asBoolean }.getOrNull() == true
                 Log.i(TAG, "share my screen, from ${if (android) "an Android phone" else "an iPhone"}${if (turnOn) ", turning it on" else ""}")
                 json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 6, slow = true) {
-                    RemoteActions.share(context, android, turnOn)
+                    RemoteActions.share(context, android, turnOn, stop)
                 })
             }
             "apps" -> json(Response.Status.OK, JsonObject().apply {

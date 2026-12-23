@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.net.BindException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -259,6 +260,36 @@ object PhoneRemote {
             playingWatch?.cancel(); playingWatch = null
             playing?.stop(); playing = null
         }
+        watchSharing(on)
+    }
+
+    // ── Screen sharing, for the phone's Share tab (Neon Tokyo OS) ──
+
+    private var shareWatch: kotlinx.coroutines.Job? = null
+
+    private fun watchSharing(on: Boolean) {
+        if (on && shareWatch == null) {
+            val share = com.lumera.app.os.share.ScreenShare
+            shareWatch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                // (only a change of kind is news to the phone: a song's position running on isn't)
+                val engine: StateFlow<com.lumera.app.os.share.ScreenShare.State> = share.engine?.state ?: MutableStateFlow<com.lumera.app.os.share.ScreenShare.State>(com.lumera.app.os.share.ScreenShare.State.Off)
+                kotlinx.coroutines.flow.combine(engine, share.demo) { real, demo -> sharingOf(demo ?: real) }
+                    .distinctUntilChanged()
+                    .collect { fieldChanged() }
+            }
+        } else if (!on) {
+            shareWatch?.cancel(); shareWatch = null
+        }
+    }
+
+    /** What the phone's Share tab says of the box's receiver: its kind and, for music or a video, what plays. */
+    private fun sharingOf(s: com.lumera.app.os.share.ScreenShare.State): Pair<String, String?> = when (s) {
+        is com.lumera.app.os.share.ScreenShare.State.Off -> "off" to null
+        is com.lumera.app.os.share.ScreenShare.State.Ready -> "ready" to null
+        is com.lumera.app.os.share.ScreenShare.State.Connecting -> "connecting" to null
+        is com.lumera.app.os.share.ScreenShare.State.Mirroring -> "mirroring" to null
+        is com.lumera.app.os.share.ScreenShare.State.Music -> "music" to listOf(s.title, s.artist).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }
+        is com.lumera.app.os.share.ScreenShare.State.Video -> "video" to s.title.ifBlank { null }
     }
 
     /** The phone's −10 s / +10 s: moves what plays, as its own app's buttons would. */
@@ -334,6 +365,16 @@ object PhoneRemote {
             })
         }
         RemoteActions.volume(app)?.let { add("volume", it) }
+        // The box's screen sharing (OS): off, on offer, or what a phone shows on it now
+        if (com.lumera.app.os.NeonOs.active) {
+            val share = com.lumera.app.os.share.ScreenShare
+            val (kind, what) = sharingOf(if (!share.isOn(app)) com.lumera.app.os.share.ScreenShare.State.Off else share.demo.value ?: share.engine?.state?.value ?: com.lumera.app.os.share.ScreenShare.State.Off)
+            add("share", JsonObject().apply {
+                addProperty("state", kind)
+                addProperty("on", share.isOn(app))
+                what?.let { addProperty("what", it) }
+            })
+        }
         // What plays (OS): its name, where it is, and whether it can be moved
         if (com.lumera.app.os.NeonOs.active) nowPlaying?.let { t ->
             add("playing", JsonObject().apply {
