@@ -99,7 +99,38 @@ internal object HomeMotion {
         icons = Icons.values().firstOrNull { it.key == prefs.getString("motion.icons", null) } ?: Icons.Full
         wakeIntro = prefs.getBoolean("motion.wakeIntro", true)
         wakeStyle = prefs.getString("motion.wakeStyle", null) ?: "neon"
+        wakeLate = prefs.getString("motion.wakeLate", null) ?: "same"
     }
+
+    /**
+     * How the box comes on late at night, from 10 in the evening to 6 in the morning: "same" (the
+     * wake as by day), "tide" (the calmest one) or "off" (straight to Home). Settings › Look &
+     * feel › Late at night.
+     */
+    var wakeLate by mutableStateOf("same")
+        private set
+
+    internal val lateWakes = listOf(
+        SetChoice("same", "As by day", "The wake chosen above, whatever the hour"),
+        SetChoice("tide", "The rising tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
+        SetChoice("off", "Straight to Home", "No wake at all from 10 at night to 6 in the morning")
+    )
+
+    fun setWakeLate(context: Context, key: String) {
+        load(context)
+        wakeLate = key
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("motion.wakeLate", key).apply()
+        android.util.Log.i("HomeMotion", "late wake $key")
+    }
+
+    /** From 10 at night to 6 in the morning. */
+    fun lateNow(): Boolean {
+        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return h >= 22 || h < 6
+    }
+
+    /** A wake plays as the box comes on now (late at night it may go straight to Home). */
+    fun wakesNow(): Boolean = wakeIntro && !(wakeLate == "off" && lateNow())
 
     /** The theme picker's Wake tab: "neon", "tide" or "off" (straight to Home). */
     fun setWake(context: Context, style: String) {
@@ -295,7 +326,7 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
             PanelButton(pop.title, look, primary = pop == HomeMotion.pop, modifier = after) { HomeMotion.set(context, pop = pop) }
         }
     }
-    MotionRow("APP ICONS", "The little animation each app's own icon does", paused = still, sayPaused = false) {
+    MotionRow("APP ICONS", "The little animation each app\u2019s own icon does", paused = still, sayPaused = false) {
         HomeMotion.Icons.values().forEach { icons ->
             PanelButton(icons.title, look, primary = icons == HomeMotion.icons, modifier = after) { HomeMotion.set(context, icons = icons) }
         }
@@ -316,12 +347,13 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, sayP
     // (a paused row half there, still well readable: round 39 measured 2.5:1 at 38 %)
     Column(Modifier.graphicsLayer { alpha = if (paused) 0.56f else 1f }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // (Neon Tokyo OS: the note under the name, as the panel's two columns are narrower)
-        if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // (a little more air between the name and its note, round 53 found the captions dense)
+        if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             PanelNote(title, look)
             // (white at three quarters and a size up: round 32 found the look's pale tint at 11 sp
             // hard to read on the blue glass)
             // (said once, on the first of the paused rows: round 35 read it three times over)
-            BasicText(if (paused && sayPaused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f)))
+            BasicText(if (paused && sayPaused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, lineHeight = 18.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f)))
         } else Row(verticalAlignment = Alignment.CenterVertically) {
             PanelNote(title, look)
             BasicText(

@@ -84,12 +84,13 @@ else
   echo "::warning::Play never showed the screensaver full screen"
 fi
 # (back from the screensaver the picker's focus is not where the tab walk expects it: run 51079084501
-# walked on to Sound, so the picker is closed and opened again on its Wake tab, as Look & feel does)
-c0=$(t_count OsThemes "shown")
-key BACK; sleep 4
+# walked on to Sound, so the picker is turned to its Wake tab as Look & feel turns it, and Down
+# brings the focus from the tabs onto the cards; run 51129730792 left it on the tabs)
+w0=$(t_count OsThemes "trying wake:")
 t_home --es panel themes:wake
-t_wait OsThemes "shown" "$c0" 30 || echo "::warning::the picker never stood again on its Wake tab"
-sleep 5
+t_wait OsThemes "trying wake:" "$w0" 30 || echo "::warning::the picker never turned to its Wake tab"
+sleep 4
+key DPAD_DOWN; sleep 4
 # The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
 # emulator draws a playing sample frame by frame)
 t_walk wake:crt 3
@@ -101,8 +102,8 @@ adb shell input keyevent KEYCODE_MEDIA_PLAY
 t_wait OsThemes "playing wake crt" "$p0" 15 || echo "::warning::Play never played the old TV wake full screen"
 sleep 1.5
 shot themes-wake-played
-adb shell input keyevent DPAD_LEFT
-sleep 6
+# (left to end by itself: a key that ends it went on to move the picker's focus, run 51129730792)
+sleep 8
 shot themes-wake-played-back
 t_walk wake:day 3
 sleep 4
@@ -225,7 +226,8 @@ d0=$(t_count NeonHome "os intro done")
 t_home --es intro tide
 t_wait NeonHome "os intro done" "$d0" 120 || echo "::warning::the wake played for Who's watching? never ended"
 t_wait HomeProfiles "open" "$p0" 30 || fail "Who's watching? didn't come up as the box woke with two profiles"
-sleep 6
+# (the sheet fades in over the blurred Home: run 51129730792 shot the blur before it came)
+sleep 12
 shot wake-whos-watching
 key BACK
 sleep 3
@@ -331,6 +333,22 @@ t_home --es bold off
 sleep 3
 t_settings settings
 shot settings-main
+# Find a setting: the main list's first row, above where it opens
+key DPAD_UP; sleep 3
+shot settings-main-find
+t_close
+# ...and what it finds for "sleep" (the hook stands in for the keys), OK opening the page on the row
+t_home --es os_find sleep; sleep 2
+n0=$(t_count OsSettings "finding")
+t_settings settings
+t_wait OsSettings "finding" "$n0" 10 || echo "::warning::Find a setting showed nothing for sleep"
+sleep 3
+shot settings-find
+n0=$(t_count OsSettings "found ")
+key DPAD_CENTER
+t_wait OsSettings "found " "$n0" 10 || echo "::warning::a row Find a setting found opened nothing"
+sleep 5
+shot settings-find-opened
 t_close
 # General, and its Screen saver & sleep page
 t_settings settings:general
@@ -352,6 +370,30 @@ t_wait OsRest "screensaver after" "$r0" 12 || echo "::warning::choosing a screen
 sleep 6
 shot settings-rest-chosen
 { adb logcat -d -s OsRest:I | tail -n 6; adb shell settings get system screen_off_timeout; adb shell settings get secure screensaver_enabled; } > "$OUT/rest-chosen.txt" 2>&1
+t_close
+# The main list then offers that change back for a while: Up onto Undo, OK puts it back
+t_settings settings
+t_up_to() {
+  local i
+  for i in 1 2 3; do
+    adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" && return 0
+    key DPAD_UP; sleep 2
+  done
+  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$"
+}
+if t_up_to undo; then
+  sleep 2
+  shot settings-main-undo
+  n0=$(t_count OsSettings "undid")
+  key DPAD_CENTER
+  t_wait OsSettings "undid" "$n0" 10 || echo "::warning::Undo put nothing back"
+  sleep 4
+  shot settings-main-undone
+else
+  echo "::warning::the main list had no Undo row in focus ($(adb logcat -d -s OsSettings:I | grep 'in focus' | tail -n 1))"
+  shot settings-main-undo
+fi
+adb logcat -d -s OsRest:I | tail -n 3 >> "$OUT/rest-chosen.txt" 2>&1
 t_close
 # Profiles: each profile with its face, Add, how the box wakes, greeting by name
 t_settings settings:profiles
@@ -401,6 +443,12 @@ t_wait OsThemes "shown" "$n0" 30 || echo "::warning::Look & feel's Wake row neve
 sleep 5
 shot settings-look-wake-picker
 key BACK; sleep 4
+# Late at night: the calm tide, or straight to Home, from 10 at night to 6
+t_to_row look:wakelate 18
+t_ok_until "values look:wakelate"
+sleep 4
+shot settings-look-wakelate
+key BACK; sleep 3
 # An own look: what is worn kept under a name (the hook stands in for the name sheet), named by
 # Look & feel's Look row and first among the picker's looks, then forgotten again
 t_home --es os_my_look save:Evenings; sleep 3
@@ -450,6 +498,12 @@ shot settings-look-daynight
 t_ok_until "values look:night"
 sleep 5
 shot settings-look-daynight-night
+key BACK; sleep 3
+# When the evening look comes: by the sun, an hour after, or a fixed hour
+t_to_row look:turn 3
+t_ok_until "values look:turn"
+sleep 4
+shot settings-look-turn
 key BACK; sleep 3
 # Keep the day look tonight: the evening given back to the day look, then to the sun again
 t_to_row look:tonight 3
