@@ -271,7 +271,9 @@ internal fun OsLiveBanner(
                         Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold), maxLines = 1, softWrap = false)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text("Channel $position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+                    // (with one channel there is nothing to count or change to, whole-OS round 54:
+                    // "Channel 1 of 1" and "▲ ▼ Change channel")
+                    if (count > 1) Text("Channel $position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
                 }
                 if (typed.isNotEmpty()) {
                     // (round 8: "OK Start over" stood here while a number waited for OK)
@@ -283,7 +285,7 @@ internal fun OsLiveBanner(
                     KeyHint("◀ ▶", "Earlier, later")
                     // (Up and Down still change channel here, and the banner says so as its others
                     // do, critic film round 19)
-                    KeyHint("▲ ▼", "Change channel")
+                    if (count > 1) KeyHint("▲ ▼", "Change channel")
                 } else {
                     // (said on every banner that can: it is the one way to it; then at most two more,
                     // the likeliest first: five keys outweighed the programme, critic film round 16)
@@ -293,7 +295,7 @@ internal fun OsLiveBanner(
                             // (behind live, Right goes back to it, and the key says so; looking ahead
                             // only works on the live picture)
                             add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
-                            add("▲ ▼" to "Change channel")
+                            if (count > 1) add("▲ ▼" to "Change channel")
                             if (count > 1) add("◀" to "Channels")
                             add("Hold OK" to if (favourite) "Remove from favourites" else "Add to favourites")
                         }
