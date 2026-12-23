@@ -337,6 +337,24 @@ object YtMusicParse {
             albumId = albumOf(runs))
     }
 
+    /**
+     * Neon Tokyo OS: a playlist's songs list past its first hundred: the key of the list's next
+     * part (the song shelf's own, never the page's further shelves), from a page or from a part.
+     */
+    fun songsContinuation(root: JsonElement): String? {
+        val list = findFirst(root) { key, _ -> key == "musicPlaylistShelfRenderer" || key == "musicPlaylistShelfContinuation" || key == "appendContinuationItemsAction" }
+            ?: return null
+        list.arr("continuations")?.let { c -> findFirst(c) { key, _ -> key == "nextContinuationData" }?.str("continuation") }?.let { return it }
+        val items = list.arr("contents") ?: list.arr("continuationItems") ?: return null
+        return items.lastOrNull()?.obj()?.obj("continuationItemRenderer")?.let { findFirst(it) { key, _ -> key == "continuationCommand" }?.str("token") }
+    }
+
+    /** Neon Tokyo OS: the songs of a playlist's next part ([songsContinuation]'s answer). */
+    fun continuationSongs(root: JsonElement): List<Item> {
+        val list = findFirst(root) { key, _ -> key == "musicPlaylistShelfContinuation" || key == "appendContinuationItemsAction" } ?: return emptyList()
+        return (list.arr("contents") ?: list.arr("continuationItems"))?.mapNotNull { item(it) }?.filter { it.videoId != null }.orEmpty()
+    }
+
     /** The key for the page's next part, where YouTube gives one. */
     fun continuation(root: JsonElement): String? {
         // (the page's own list first: a shelf or a chip may carry a key of its own that only reloads itself)

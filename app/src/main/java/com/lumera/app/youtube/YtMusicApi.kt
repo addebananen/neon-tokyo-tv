@@ -178,7 +178,25 @@ object YtMusicApi {
                 albumId = item.albumId ?: browseId.takeIf { type == YtMusicParse.Type.Album }
             )
         } else emptyList()
-        val tracks = songs.mapNotNull { videoOf(it) }
+        // (Neon Tokyo OS: a playlist longer than its first hundred songs comes whole, up to five
+        // hundred: Play and Shuffle used to stop at the hundredth; function critic round 6)
+        val more = mutableListOf<YtMusicParse.Item>()
+        if (com.lumera.app.os.NeonOs.active && type == YtMusicParse.Type.Playlist && songs.size >= 90) {
+            var key = YtMusicParse.songsContinuation(root)
+            var parts = 0
+            while (key != null && parts < 4) {
+                val k: String = key
+                val part = post("browse?ctoken=$k&continuation=$k&type=next", null)?.takeIf { YtMusicParse.continuationSongs(it).isNotEmpty() }
+                    ?: post("browse", "\"continuation\":${quote(k)}") ?: break
+                val got = YtMusicParse.continuationSongs(part)
+                if (got.isEmpty()) break
+                more += got.map { it.copy(thumb = it.thumb ?: page.thumb) }
+                parts++
+                key = YtMusicParse.songsContinuation(part)?.takeIf { it != k }
+            }
+            if (more.isNotEmpty()) Log.i(TAG, "page $browseId: ${more.size} more songs in $parts parts")
+        }
+        val tracks = (songs + more).mapNotNull { videoOf(it) }.distinctBy { it.id }
         val rest = rowsOf(page.shelves.filterIndexed { i, _ -> i != songsAt || type == YtMusicParse.Type.Artist })
         Log.i(TAG, "page $browseId ($type): '${page.title}', ${tracks.size} songs, ${rest.size} shelves")
         if (page.title.isBlank() && tracks.isEmpty() && rest.isEmpty()) null
