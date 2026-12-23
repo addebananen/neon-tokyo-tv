@@ -710,7 +710,7 @@ fun YtPlayerScreen(
         // "Skip intro" first in focus; OK there skips it)
         // (at the left, where the deck's own "Skip intro" chip stands once a key shows it, so the
         // offer stays in one place: looks critic round 7 found it at the right, then at the left)
-        if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp))
+        if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, { player.currentPosition }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp))
 
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
@@ -1508,28 +1508,44 @@ internal fun askName(category: String): String = when (category) {
     else -> (YtSettings.CATEGORIES[category] ?: category).lowercase()
 }
 
-/** Neon Tokyo OS: the offered segment's pill on the picture while the deck is hidden. */
+/**
+ * Neon Tokyo OS: the offered segment's pill on the picture while the deck is hidden, the film
+ * player's pill at rest (its glass, its height, its words), lit from the left as the part plays
+ * (whole-OS critic round 55 found a dark pill here beside the film player's, m-85/m-66).
+ */
 @Composable
-private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, modifier: Modifier = Modifier) {
+private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, at: () -> Long, modifier: Modifier = Modifier) {
     var last by remember { mutableStateOf(asking) }
     if (asking != null) last = asking
+    // (its own quarter-second read while it shows: the screen's clock rests with the deck away)
+    var played by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(asking) {
+        val a = asking ?: return@LaunchedEffect
+        while (true) {
+            played = if (a.endMs > a.startMs) ((at() - a.startMs).toFloat() / (a.endMs - a.startMs)).coerceIn(0f, 1f) else 0f
+            delay(250)
+        }
+    }
     AnimatedVisibility(
         asking != null, modifier = modifier,
         enter = fadeIn(tween(200)) + slideInHorizontally(tween(320)) { -it / 3 },
         exit = fadeOut(tween(220)) + slideOutHorizontally(tween(300)) { -it / 3 }
     ) {
         val a = last ?: return@AnimatedVisibility
+        val shape = RoundedCornerShape(50)
         Row(
             Modifier
-                .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xE6101318))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
-                .padding(horizontal = 22.dp, vertical = 13.dp),
+                .height(44.dp)
+                .clip(shape)
+                .background(Color(0xCC16161C))
+                .drawBehind { if (played > 0f) drawRect(Color.White.copy(alpha = 0.13f), size = Size(size.width * played, size.height)) }
+                .border(1.dp, Color(0x24FFFFFF), shape)
+                .padding(start = 16.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(10.dp))
-            Text("Skip " + askName(a.category), style = Yt.body(16.sp, Color.White, FontWeight.SemiBold))
+            Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Skip " + askName(a.category), style = Yt.body(15.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
         }
     }
 }
