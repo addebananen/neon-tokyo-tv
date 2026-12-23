@@ -37,6 +37,9 @@ on:
       - third_party/airplay/**
       - tools/sk3/magisk/**
       - tools/sk3/bootanim/**
+      # (the phone remote's page ships in the app, and its test runs here)
+      - web/remote/**
+      - web/test/remote-*
 
 permissions:
   contents: write
@@ -280,6 +283,24 @@ jobs:
           for b in sorted(bad)[:80]: print(f"- FAILED {b}")
           PY
           [ -z "$UNIT_FAILED" ]
+
+  # The phone remote's page in a phone's browser, an iPhone's and an Android phone's, as the OS
+  # box serves it and as the Google TV app does: it must draw, with no script error (2026-12-23:
+  # an element missing on Android stopped the page before it drew, "Can't reach the TV")
+  phone-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright's Chromium
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm install --silent playwright@1.49.1
+          npx playwright install --with-deps chromium > /dev/null
+      - name: The phone page on an iPhone and an Android phone
+        run: NODE_PATH=/tmp/pw/node_modules node web/test/remote-page.test.cjs
 
   module:
     needs: [plan, apk]

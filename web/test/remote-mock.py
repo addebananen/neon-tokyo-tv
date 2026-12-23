@@ -1,0 +1,51 @@
+"""
+A stand-in for the box's phone remote server (PhoneRemoteServer), for web/test/remote-page.test.cjs:
+the page as the box serves it, and made-up answers for what it asks. Usage: remote-mock.py PORT [os|tv]
+("os": the Neon Tokyo OS box, with links, the room, sharing and its own search; "tv": the Google
+TV app). Env SHARE_STATE (default mirroring) is what the box's receiver does in the events.
+"""
+import json, http.server, os, sys
+ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "remote")
+PORT=int(sys.argv[1]) if len(sys.argv) > 1 else 8198
+KIND=sys.argv[2] if len(sys.argv) > 2 else "os"
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def send(self,code,ct,body):
+        self.send_response(code); self.send_header("Content-Type",ct); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        p=self.path.split("?")[0]
+        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True) if KIND=="os" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/api/state": return self.send(200,"application/json",b'{"name":"Neon Tokyo","app":"Home"}')
+        if p=="/api/events":
+            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers(); self.wfile.write(b'event: state\ndata: {"name":"Neon Tokyo","appLabel":"YouTube","volume":{"level":9,"max":15,"muted":false},"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","app":"YouTube Music","on":true,"duration":265000,"position":83000,"speed":1,"seek":true},"share":{"state":"'+os.environ.get("SHARE_STATE","mirroring").encode()+b'","on":true}}\n\n'); self.wfile.flush(); import time; time.sleep(8); return
+        if p=="/api/apps": return self.send(200,"application/json",json.dumps(dict(apps=[dict(pkg=p,label=l) for p,l in [("com.neontokyo.youtube","YouTube"),("com.spotify.tv.android","Spotify"),("com.google.android.youtube.tvmusic","YT Music"),("com.lumera.app","Neon Tokyo"),("com.limelight","Moonlight"),("com.retroarch","RetroArch"),("com.android.vending","Play Store"),("com.plexapp.android","Plex")]])).encode())
+        if p=="/api/find":
+            T=[("tt1160419","movie","Dune","2021","#c8873e"),("tt15239678","movie","Dune: Part Two","2024","#b5652d"),("tt0087182","movie","Dune","1984","#6b4a8f"),("tt0142032","series","Frank Herbert's Dune","2000–","#2f6f8f"),("tt10466872","series","Dune: Prophecy","2024–","#3c3f7a")]
+            V=[("a1","Dune: Part Two | Official Trailer","Warner Bros.","2:58","#d89a4a"),("a2","The Making of Dune: Part Two","Behind the scenes","14:21","#4a7ad8"),("a3","Dune explained in 10 minutes","Screen Junkies","10:02","#8a4ad8")]
+            body=dict(q="dune",apps=[],games=[dict(key="pc:spice",title="Dune: Spice Wars",where="Gaming PC",pc=True),dict(key="retro:md:dune2",title="Dune II: Battle for Arrakis",where="Mega Drive",pc=False)],titles=[dict(id=i,type=t,name=n,year=y,poster="/mockimg?c="+c[1:]+"&w=200&h=300",link="https://www.imdb.com/title/"+i+"/") for i,t,n,y,c in T],
+                      videos=[dict(id=i,title=n,channel=ch,thumb="/mockimg?c="+c[1:]+"&w=320&h=180",length=l,link="https://youtu.be/"+i) for i,n,ch,l,c in V])
+            return self.send(200,"application/json",json.dumps(body).encode())
+        if p=="/mockimg":
+            from urllib.parse import parse_qs
+            a=parse_qs(self.path.split("?",1)[1]); c="#"+a["c"][0]; w=int(a["w"][0]); h=int(a["h"][0]); r=min(w,h)*0.28
+            svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{c}"/><stop offset="1" stop-color="#0b1020"/></linearGradient></defs><rect width="{w}" height="{h}" fill="url(#g)"/><circle cx="{w/2}" cy="{h*0.42}" r="{r}" fill="#ffffff" fill-opacity=".35"/></svg>'
+            return self.send(200,"image/svg+xml",svg.encode())
+        if p.startswith("/fonts/") or p.startswith("/icons/"):
+            # (the box serves the web app's fonts and icons beside the page, as its assets pack them)
+            g=os.path.join(os.path.dirname(ROOT), p.lstrip("/"))
+            if os.path.exists(g): return self.send(200,"font/woff2" if g.endswith(".woff2") else "image/png",open(g,"rb").read())
+        f=os.path.join(ROOT, p.lstrip("/") or "index.html")
+        if os.path.isdir(f): f=os.path.join(f,"index.html")
+        if os.path.exists(f):
+            ct="text/html" if f.endswith(".html") else "text/css" if f.endswith(".css") else "application/javascript" if f.endswith(".js") else "application/octet-stream"
+            return self.send(200,ct,open(f,"rb").read())
+        self.send(404,"text/plain",b"no")
+    def do_POST(self):
+        if self.path.split("?")[0]=="/api/share":
+            n=int(self.headers.get("Content-Length",0) or 0); raw=self.rfile.read(n) if n else b"{}"
+            try: b=json.loads(raw or b"{}")
+            except Exception: b={}
+            if os.environ.get("SHARE_OFF") and not b.get("turnOn"): return self.send(200,"application/json",json.dumps(dict(result="off",name="Neon Tokyo",how="Screen sharing is off on the TV. Tap again to turn it on")).encode())
+            return self.send(200,"application/json",json.dumps(dict(result="ok",name="Neon Tokyo",how="Open Control Center, tap Screen Mirroring and pick Neon Tokyo")).encode())
+        self.send(200,"application/json",b'{"result":"ok"}')
+http.server.ThreadingHTTPServer(("127.0.0.1",PORT),H).serve_forever()

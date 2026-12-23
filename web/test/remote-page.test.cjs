@@ -1,0 +1,94 @@
+// The phone remote's page (web/remote) in a phone's browser, an iPhone's and an Android phone's,
+// as the Neon Tokyo OS box serves it and as the Google TV app does (web/test/remote-mock.py stands
+// in for the box). It must draw with no script error: on 2026-12-23 an element missing on Android
+// stopped the page before it drew, and the phone said "Can't reach the TV".
+//
+// Usage: node web/test/remote-page.test.cjs   (needs Playwright's Chromium: npm i playwright)
+const { chromium, devices } = require('playwright');
+const { spawn } = require('child_process');
+const path = require('path');
+
+const MOCK = path.join(__dirname, 'remote-mock.py');
+const PHONES = ['iPhone 13', 'Pixel 7'];
+const failures = [];
+const fail = (what) => { failures.push(what); console.log('FAIL ' + what); };
+const ok = (what) => console.log('ok   ' + what);
+
+async function serve(port, kind) {
+  const p = spawn('python3', [MOCK, String(port), kind], { stdio: 'ignore' });
+  for (let i = 0; i < 50; i++) {
+    try { const r = await fetch(`http://127.0.0.1:${port}/api/hello`); if (r.ok) return p; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  p.kill();
+  throw new Error('the stand-in box did not start');
+}
+
+async function visit(browser, port, kind, phone) {
+  const name = `${kind} box, ${phone}`;
+  const context = await browser.newContext({ ...devices[phone] });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // (a picture the stand-in hasn't, an app's icon, is the page's fallback, not a script error)
+  page.on('console', (m) => {
+    if (m.text().startsWith('Failed to load resource')) return;
+    if (m.type() === 'error' || (m.type() === 'warning' && m.text().startsWith('remote'))) errors.push(m.text());
+  });
+  page.on('response', (r) => { const at = new URL(r.url()).pathname; if (r.status() >= 400 && at !== '/api/icon') errors.push(`${r.status()} for ${at}`); });
+  try {
+    await page.goto(`http://127.0.0.1:${port}/#k=testkey`);
+    const drew = await page.waitForSelector('#tabs', { timeout: 8000 }).then(() => true, () => false);
+    if (!drew) {
+      const said = (await page.textContent('body').catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 120);
+      fail(`${name}: the remote did not draw (the page says: ${said})`);
+      return;
+    }
+    ok(`${name}: the remote draws`);
+    const shareTab = await page.$('.tab[data-page="share"]');
+    if (kind === 'os') {
+      if (!shareTab) fail(`${name}: no Share tab on the OS box`);
+      else {
+        await shareTab.click();
+        const title = await page.waitForFunction(() => document.querySelector('#sn-title')?.textContent.trim(), null, { timeout: 5000 })
+          .then((h) => h.jsonValue(), () => '');
+        if (!title) fail(`${name}: the Share tab says nothing about what the TV shows`);
+        else ok(`${name}: Share tab says "${title}"`);
+        const rows = await page.$$eval('#share-rows .row', (r) => r.length);
+        if (rows < 3) fail(`${name}: the Share tab has ${rows} rows (Share my screen, the room, sending)`); else ok(`${name}: ${rows} rows on the Share tab`);
+      }
+      await page.click('.tab[data-page="search"]');
+      await page.fill('#q', 'dune');
+      const games = await page.waitForSelector('#f-games-h:not([hidden])', { timeout: 6000 }).then(() => true, () => false);
+      if (!games) fail(`${name}: the search found no games for "dune"`); else ok(`${name}: the search shows games`);
+    } else if (shareTab) fail(`${name}: a Share tab on the Google TV app's page`);
+    else ok(`${name}: no Share tab (not an OS box)`);
+    await page.click('.tab[data-page="apps"]');
+    await page.waitForTimeout(400);
+    await page.click('.tab[data-page="remote"]');
+    await page.waitForTimeout(300);
+    if (errors.length) fail(`${name}: script errors: ${errors.slice(0, 3).join(' | ')}`);
+    else ok(`${name}: no script errors`);
+  } finally {
+    await context.close();
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  let port = 18230;
+  for (const kind of ['os', 'tv']) {
+    const box = await serve(++port, kind);
+    try {
+      for (const phone of PHONES) await visit(browser, port, kind, phone);
+    } finally {
+      box.kill();
+    }
+  }
+  await browser.close();
+  if (failures.length) {
+    console.log(`\n${failures.length} problem(s) with the phone page`);
+    process.exit(1);
+  }
+  console.log('\nThe phone page draws on both phones, for both boxes');
+})().catch((e) => { console.error(e); process.exit(1); });
