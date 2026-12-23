@@ -553,7 +553,11 @@ object YtPlayback {
             // YouTube never sends to a cloud address), so the player is pictured while it plays
             standIn?.takeIf { com.lumera.app.os.NeonOs.active }?.let { sub ->
                 playStandIn(context, player, video, sub, music, settings, continued)
-                applyMetadata(meta.await())
+                val details = meta.await()
+                applyMetadata(details)
+                // (asked again as for YouTube's own streams: run 563's video, played again after
+                // its upcoming card, got no details, so no Up next and no countdown at its end)
+                if (details == null) detailsAgain(video)
                 _state.update { it.copy(segments = segments.await()) }
                 return@launch
             }
@@ -2194,6 +2198,22 @@ object YtPlayback {
             exo?.let { it.seekTo(0); it.play() }
             return
         }
+        // Neon Tokyo OS: a video that ends with nothing in its Up next (its details never came)
+        // asks YouTube once more, and counts down to what comes, rather than stopping on Play
+        if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued == 0 && nextVideo == null && s.video != null && !s.video.isLive &&
+            YtSettings.get(ctx).autoplay && endAskFor != s.video.id) {
+            val ended = s.video
+            endAskFor = ended.id
+            Log.i("NeonYouTube", "up next: nothing after ${ended.id} as it ended, asking YouTube again")
+            scope.launch {
+                val meta = YtEngine.metadata(ended)
+                if (_state.value.video?.id != ended.id) return@launch
+                applyMetadata(meta)
+                Log.i("NeonYouTube", "up next: ${_state.value.upNext.size} after ${ended.id} on the second ask")
+                if (_state.value.upNext.isNotEmpty() && exo?.playbackState == Player.STATE_ENDED) onEnded()
+            }
+            return
+        }
         if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued == 0 && nextVideo != null && YtSettings.get(ctx).autoplay) {
             val length = 8_000L
             val countdown = YtCountdown(nextVideo, android.os.SystemClock.uptimeMillis() + length, length)
@@ -2210,6 +2230,9 @@ object YtPlayback {
     }
 
     private var countdownJob: Job? = null
+
+    /** Neon Tokyo OS: the video whose empty Up next was asked for again as it ended (once each). */
+    private var endAskFor: String? = null
 
     /** Neon Tokyo OS: when the playing video's stream was set to begin past its start (0 from the start): one ending right after never really played. */
     @Volatile private var openedAt = 0L
