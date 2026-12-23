@@ -411,7 +411,7 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             BasicText(
                 // (wider, and never one word alone on the last line: round 44 read "with." so)
-                "Set up in about a minute: the network, your controllers and phone, your name and a look to begin with.".noWidow(),
+                (if (com.lumera.app.os.NeonOs.lite) "Set up in about a minute: the network, your phone, your name and a look to begin with." else "Set up in about a minute: the network, your controllers and phone, your name and a look to begin with.").noWidow(),
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 600.dp)
             )
