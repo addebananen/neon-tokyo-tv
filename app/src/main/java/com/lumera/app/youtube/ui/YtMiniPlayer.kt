@@ -148,6 +148,23 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
                 val now by YtPlayback.state.collectAsState()
                 val problem = now.problem
                 val v = now.video
+                // (the corner's own surface starts empty, and a paused video sends it no frame: the
+                // video's still stands in until the first frame is drawn there, never a black slab
+                // as it shrinks; looks critic round 8, shot m-88)
+                var framed by remember { androidx.compose.runtime.mutableStateOf(false) }
+                androidx.compose.runtime.DisposableEffect(player) {
+                    val l = object : androidx.media3.common.Player.Listener {
+                        override fun onRenderedFirstFrame() { framed = true }
+                    }
+                    player.addListener(l)
+                    onDispose { player.removeListener(l) }
+                }
+                val still by androidx.compose.animation.core.animateFloatAsState(if (framed) 0f else 1f, tween(if (framed) 260 else 0), label = "miniStill")
+                if (problem == null && v != null && still > 0.01f) coil.compose.AsyncImage(
+                    v.thumb ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg", null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = still }
+                )
                 // (what plays, and the way back to it, on a pool at the window's foot: the corner
                 // had no name of its own; looks critic round 5. Only once it sits in the corner)
                 if (problem == null && v != null) Box(

@@ -470,7 +470,11 @@ fun YtPlayerScreen(
                     // nothing over the video does Back leave it. A held Back never runs through them.
                     Key.Back, Key.Escape -> when {
                         menu != null -> {
-                            if (repeat == 0) { if (viaSettings && menu != parentMenu) menu = parentMenu else closeMenu() }
+                            // (Neon Tokyo OS: from a comment's replies, back to the comments first)
+                            if (repeat == 0) {
+                                if (os && menu == Menu.Comments && commentThread.value != null) { commentThread.value = null; android.util.Log.i("YtPlayer", "comment replies: back to the comments") }
+                                else if (viaSettings && menu != parentMenu) menu = parentMenu else closeMenu()
+                            }
                             true
                         }
                         upNext -> { if (repeat == 0) { upNext = false; controls = true }; true }
@@ -540,12 +544,39 @@ fun YtPlayerScreen(
     ) {
         // (Neon Tokyo OS: the video's own colours round its frame while browsing)
         if (os && browseShown) WatchMoreBackdrop(now.video) { browseIn.value }
+        // Neon Tokyo OS: a subtitle too long for one line breaks near its middle, two even lines,
+        // never a long line over one lone word (looks critic round 8). The player's own view hands
+        // the words over first; this listener, added after it, hands them over again re-broken.
+        // (only words that come as one line: two lines as sent stay as they are, as auto-captions
+        // roll a line up at a time)
+        val subRef = remember { arrayOfNulls<androidx.media3.ui.SubtitleView>(1) }
+        if (os) androidx.compose.runtime.DisposableEffect(player) {
+            val l = object : androidx.media3.common.Player.Listener {
+                override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                    val sv = subRef[0] ?: return
+                    val room = sv.width - sv.paddingLeft - sv.paddingRight
+                    val px = androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * (capApplied[0].takeIf { it > 0f } ?: 1f) * sv.height
+                    if (room <= 0 || px <= 0f || cueGroup.cues.isEmpty()) return
+                    val fits = (room / (0.48f * px)).toInt()
+                    var changed = false
+                    val cues = cueGroup.cues.map { c ->
+                        val t = c.text?.toString() ?: return@map c
+                        val b = balancedLine(t, fits)
+                        if (b == t) c else { changed = true; c.buildUpon().setText(b).build() }
+                    }
+                    if (changed) sv.setCues(cues)
+                }
+            }
+            player.addListener(l)
+            onDispose { player.removeListener(l) }
+        }
         AndroidView(
             factory = { ctx ->
                 // From a layout with only the picture and the subtitles: building media3's own
                 // controls (never shown here) cost a good part of every video's opening
                 (android.view.LayoutInflater.from(ctx).inflate(com.lumera.app.R.layout.yt_player_view, null) as PlayerView).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    subRef[0] = subtitleView
                     // Subtitles as on YouTube's TV app: white on a soft dark box, in the mode's own type
                     subtitleView?.apply {
                         setStyle(androidx.media3.ui.CaptionStyleCompat(
@@ -1232,6 +1263,22 @@ private fun SeekBar(
         drawCircle(Yt.GlowCore, knob, Offset(played, size.height / 2))
     }
     }
+}
+
+/**
+ * Neon Tokyo OS: one subtitle line too long for [fits] characters, broken at the space nearest its
+ * middle (two even lines), or as it was: lines as sent, ones that fit, and ones longer than two.
+ */
+internal fun balancedLine(text: String, fits: Int): String {
+    if (fits < 12 || '\n' in text) return text
+    val flat = text.trim()
+    if (flat.length <= fits || flat.length > fits * 2) return text
+    val mid = flat.length / 2
+    var best = -1
+    for (i in flat.indices) if (flat[i] == ' ' && (best < 0 || kotlin.math.abs(i - mid) < kotlin.math.abs(best - mid))) best = i
+    // (a break that leaves a line still too long is no better than the view's own)
+    if (best <= 0 || best > fits || flat.length - best - 1 > fits) return text
+    return flat.substring(0, best) + "\n" + flat.substring(best + 1)
 }
 
 /** Neon Tokyo OS: where a scrub will land while its picture shows (-1: none), for the time under the bar. */

@@ -241,7 +241,7 @@ object YtEngine {
             ?.let { g ->
                 YtCommentPage(
                     g.comments.orEmpty().filter { !it.isEmpty }.map { c ->
-                        YtComment(c.authorName.orEmpty(), c.authorPhoto, c.message.orEmpty(), c.publishedDate.orEmpty(), c.likeCount.orEmpty(), c.replyCount.orEmpty())
+                        YtComment(c.authorName.orEmpty(), c.authorPhoto, c.message.orEmpty(), c.publishedDate.orEmpty(), c.likeCount.orEmpty(), c.replyCount.orEmpty(), c.nestedCommentsKey?.takeIf { it.isNotBlank() })
                     },
                     g.nextCommentsKey
                 )
@@ -287,7 +287,11 @@ data class YtPlaylistSlot(val id: String, val title: String, val has: Boolean)
 
 /** A page of comments and the key of the next one (null: the last). */
 data class YtCommentPage(val comments: List<YtComment>, val next: String?)
-data class YtComment(val author: String, val photo: String?, val text: String, val published: String, val likes: String, val replies: String)
+data class YtComment(
+    val author: String, val photo: String?, val text: String, val published: String, val likes: String, val replies: String,
+    /** Neon Tokyo OS: the key of its replies' first page (null: none to open) */
+    val repliesKey: String? = null
+)
 
 /** A row of cards, as YouTube groups them ("Recommended", "Mixes", a channel's uploads...). */
 data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGroup?, val type: Int) {
