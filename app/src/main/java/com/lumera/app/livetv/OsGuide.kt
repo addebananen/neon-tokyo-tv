@@ -439,7 +439,13 @@ internal fun OsGuideRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (last) Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(NeonPalette.Cyan))
+            // (the channel watched last says so in a word: a bare cyan dot said nothing, whole-OS
+            // round 56)
+            if (last) Text(
+                "LAST",
+                color = lerp(NeonPalette.Cyan.copy(alpha = 0.85f), if (solid) Ink.copy(alpha = 0.6f) else NeonPalette.Cyan, lit),
+                fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
+            )
         }
         Spacer(Modifier.width(8.dp))
         // The programmes, each a block from its start to its end, half an hour always as wide;
@@ -588,6 +594,38 @@ internal fun OsGuideRow(
                 val liftAt = liftBox.first
                 val liftW = liftBox.second
                 val coverTo = if (liftW > 0.dp) liftAt + liftW else 0.dp
+                // (a stretch the guide has nothing for says so: two blank outlined cells read as
+                // something missing to load, whole-OS round 56)
+                if (shows.isNotEmpty()) {
+                    val gaps = buildList {
+                        var from = start
+                        for (p in shows.sortedBy { it.start }) {
+                            if (opens(p) > from + 60_000L) add(from to opens(p))
+                            from = maxOf(from, p.stop)
+                        }
+                        if (guideX(from, start) < w) add(from to start + GUIDE_REACH)
+                    }
+                    for ((a, b) in gaps) {
+                        val gx0 = guideX(a, start).coerceAtLeast(0.dp)
+                        val gx1 = guideX(b, start).coerceAtMost(w)
+                        if (gx1 - gx0 < 110.dp) continue
+                        Text(
+                            "No information",
+                            color = Color.White.copy(alpha = 0.34f),
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .offset(x = gx0)
+                                .width(gx1 - gx0)
+                                .fillMaxHeight()
+                                .padding(start = 12.dp, end = 8.dp)
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                    }
+                }
                 for (p in shows) {
                     if (p === tail) continue
                     val x0 = guideX(opens(p), start).coerceAtLeast(0.dp)

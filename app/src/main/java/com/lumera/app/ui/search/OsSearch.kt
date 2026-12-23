@@ -801,7 +801,9 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
 @Composable
 private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Boolean) -> Unit, onOpen: (T) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-        Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        // (every line's pills start at one x, whatever its label: "Live TV" and "On TV" set them
+        // 10 px apart, whole-OS round 56)
+        Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp))
         Spacer(Modifier.width(14.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
             itemsIndexed(hits) { i, hit ->
@@ -856,7 +858,13 @@ private fun OsChannelHits(
                 modifier = Modifier.size(width = 34.dp, height = 22.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF0B1426))
             ) {
                 if (c.logo.isNotBlank()) AsyncImage(model = c.logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(2.dp))
-                else Text(c.name.take(1).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                // (the guide's own letters, "N24", "NOR", set on the tile's middle: one "N" sat 6 px
+                // low, whole-OS round 56)
+                else Text(
+                    com.lumera.app.livetv.osChannelLetters(c.name),
+                    color = Color.White.copy(alpha = 0.8f), fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    style = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
+                )
             }
             Spacer(Modifier.width(8.dp))
             Text(c.name, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
@@ -888,7 +896,13 @@ private fun OsProgrammeHits(
                 modifier = Modifier.size(width = 34.dp, height = 22.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF0B1426))
             ) {
                 if (c.logo.isNotBlank()) AsyncImage(model = c.logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(2.dp))
-                else Text(c.name.take(1).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                // (the guide's own letters, "N24", "NOR", set on the tile's middle: one "N" sat 6 px
+                // low, whole-OS round 56)
+                else Text(
+                    com.lumera.app.livetv.osChannelLetters(c.name),
+                    color = Color.White.copy(alpha = 0.8f), fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    style = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
+                )
             }
             Spacer(Modifier.width(8.dp))
             val onNow = p.start <= now
@@ -1217,8 +1231,17 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
-        AsyncImage(
-            model = item.background ?: item.poster,
+        val topArt = item.background ?: item.poster
+        if (topArt.isNullOrBlank()) {
+            // (no picture: the night with a soft glow at the right, as a person's card has, not
+            // a flat plate that read as one still to load, whole-OS round 56)
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Brush.horizontalGradient(0f to Color(0xFF0A1530), 1f to Color(0xFF0E2140)))
+                    .background(Brush.radialGradient(listOf(NeonPalette.Cyan.copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f), radius = 900f))
+            )
+        } else AsyncImage(
+            model = topArt,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -1236,14 +1259,24 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
         // top left on a film and beside the photo on a person, critic film round 20)
         Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(420.dp)) {
             Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
-            Spacer(Modifier.height(10.dp))
+            // (8, 6 and 6 dp between the lines: at 10, 10 and 8 the story's second line ran into
+            // the card's foot, whole-OS round 56, 4k-145)
+            Spacer(Modifier.height(8.dp))
             // (the name stands until the logo has come, and stays if it never does: a logo that
             // failed to load left the top result with no title at all, whole-OS round 54)
             var logoShown by remember(item.logo) { mutableStateOf(false) }
             var logoFailed by remember(item.logo) { mutableStateOf(item.logo.isNullOrBlank()) }
-            Box(contentAlignment = Alignment.CenterStart) {
+            // (as tall as the logo whether the name or the logo shows, so nothing under it moves
+            // when one gives way to the other: the name stood 18 px higher and the story took a
+            // line more, whole-OS round 56; a name on two lines steps down a size to fit)
+            Box(Modifier.height(64.dp), contentAlignment = Alignment.CenterStart) {
                 if (!logoShown) {
-                    Text(item.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    var nameSize by remember(item.name) { mutableStateOf(30f) }
+                    Text(
+                        item.name, fontFamily = GlassFamily, fontSize = nameSize.sp, lineHeight = (nameSize + 2f).sp, fontWeight = FontWeight.Bold, color = Color.White,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { r -> if (r.lineCount > 1 && nameSize > 23f) nameSize = 23f }
+                    )
                 }
                 if (!logoFailed) {
                     AsyncImage(
@@ -1257,7 +1290,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             val kind = when (item.type) { "movie" -> "Film"; "series" -> "Series"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
             // (in the title page's order and words, and the IMDb badge, the length and a line of
             // the story: "Dune / Film · 2021" alone left a wide card thin, critic film round 13)
@@ -1282,7 +1315,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                 }
             }
             item.description?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 // (on a whole word with the dots after it, critic film round 19: "after a …")
                 com.lumera.app.os.OsWholeWordText(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
             }

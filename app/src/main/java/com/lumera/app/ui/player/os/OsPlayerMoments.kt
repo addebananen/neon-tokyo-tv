@@ -111,7 +111,20 @@ fun StillWatchingOverlay(
                 // (the OS's one cyan, as Up next's and the guide's eyebrows: round 2 found it paler)
                 color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f)
             )
-            Spacer(Modifier.height(12.dp))
+            // (why it asks, and that nothing plays until it is answered: the question alone left
+            // open what would happen next, critic film round 19; as the fourth and dimmest line it
+            // was read last, after the buttons' question had been taken in: it is the question's
+            // own second half, right under it, whole-OS round 56)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = when (StillWatching.ASK_AFTER) { 2 -> "Two"; 3 -> "Three"; else -> "${StillWatching.ASK_AFTER}" } +
+                    " episodes played on their own, so the next one waits for you",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp).themed(),
+                color = Color.White.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(18.dp))
             Text(
                 text = show,
                 style = MaterialTheme.typography.headlineMedium.copy(fontSize = 36.sp, fontWeight = FontWeight.SemiBold).themed(),
@@ -131,18 +144,6 @@ fun StillWatchingOverlay(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            // (why it asks, and that nothing plays until it is answered: the question alone left
-            // open what would happen next, critic film round 19; read before the buttons, under
-            // what is next, as the answer's reason, round 21)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = when (StillWatching.ASK_AFTER) { 2 -> "Two"; 3 -> "Three"; else -> "${StillWatching.ASK_AFTER}" } +
-                    " episodes played on their own, so the next one waits for you",
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp).themed(),
-                color = Color.White.copy(alpha = 0.5f),
-                textAlign = TextAlign.Center,
-                maxLines = 1
-            )
             Spacer(Modifier.height(30.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 MomentButton("Keep watching", Modifier.focusRequester(continueRequester), onContinue)

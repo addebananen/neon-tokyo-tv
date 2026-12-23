@@ -3439,6 +3439,22 @@ private fun PauseBrandOverlay(
     }
 }
 
+/**
+ * Neon Tokyo OS: the error's words as the page can stand behind them. With no other source to
+ * offer, "Try another source" pointed at a button that wasn't there, and the player's own code
+ * name ("failed runtime check") said nothing to a viewer (whole-OS round 56).
+ */
+internal fun osErrorWords(message: String, otherSources: Boolean): String {
+    var words = message.replace('\'', '\u2019')
+    words = words.replace(Regex("^Playback stopped \\([^)]*\\)"), "Playback stopped")
+    if (!otherSources) {
+        words = words
+            .replace(" Try another audio track or source.", " Try another audio track.")
+            .replace(" Try another source.", " It\u2019s the only source found for it.")
+    }
+    return words.trim()
+}
+
 @Composable
 private fun PlayerErrorOverlay(
     errorMessage: String,
@@ -3496,7 +3512,7 @@ private fun PlayerErrorOverlay(
                 textAlign = textSide
             )
             Text(
-                text = if (com.lumera.app.os.NeonOs.active) errorMessage.replace('\'', '\u2019') else errorMessage,
+                text = if (com.lumera.app.os.NeonOs.active) osErrorWords(errorMessage, onSwitchSource != null) else errorMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.66f),
                 textAlign = textSide,
