@@ -495,6 +495,7 @@
         keyOf: (f) => `${f.target || 'field'}|${f.app || ''}|${f.hint || ''}`,
         show(f, auto) {
           this.auto = !!auto;
+          this.warned = false;
           this.target = f?.target || 'field';
           $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : 'Type on the TV';
           this.input.type = f?.password ? 'password' : 'text';
@@ -522,7 +523,8 @@
         clearTimeout(kb.timer);
         lastTyped = Date.now();
         return send('text', { text: kb.input.value, submit }).then((r) => {
-          if (r?.result === 'none' && submit) toast('Nothing on the TV takes text right now', true);
+          // (on an OS box it says so at the first letter nothing took, not only after Go)
+          if (r?.result === 'none' && (submit || (isOs() && !kb.warned))) { kb.warned = true; toast('Nothing on the TV takes text right now', true); }
           return outcome(r);
         });
       };
