@@ -484,8 +484,9 @@ $('skip').addEventListener('click', () => {
 function songRow(s, i, opts = {}) {
   const li = document.createElement('li');
   li.className = 'row' + (opts.mine ? ' mine' : '');
-  // (a result already playing or waiting says so, in place of a + the TV would refuse)
-  const at = opts.add ? (state?.q || []).findIndex((q) => q.id === s.id) : -1;
+  // (a result already playing or waiting says so, in place of a + the TV would refuse; only the
+  // queue's own songs count: YouTube's next picks after them can still be added, and the TV takes them)
+  const at = opts.add ? (state?.q || []).filter((q) => q.m).findIndex((q) => q.id === s.id) : -1;
   const there = !opts.add ? '' : state?.np?.id === s.id ? T.onNow : at >= 0 ? T.inQueue(at + 1) : '';
   li.style.setProperty('--i', Math.min(i, 12));
   const sub = [s.c && esc(s.c), s.d && fmt(s.d), s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).join(' · ');
@@ -754,7 +755,7 @@ function demo() {
   renderNow(true); renderQueue(); renderRules();
   $('q').value = 'city pop';
   [{ id: 'Q6ttKWKQx5o', t: 'Mayonaka no Door / Stay With Me', c: 'Miki Matsubara', d: 334 }, { id: 'eDdUMyG7tM0', t: 'Sparkle', c: 'Tatsuro Yamashita', d: 432 },
-    { id: 'GHdj-vZQXl0', t: 'Fly-Day Chinatown', c: 'Yasuha', d: 240 }, { id: 'JXu3Z4u0VPs', t: 'Midnight Pretenders', c: 'Tomoko Aran', d: 316 }]
+    { id: 'GHdj-vZQXl0', t: 'Fly-Day Chinatown', c: 'Yasuha', d: 240 }, { id: 'jIyyPn3j3Bw', t: 'Midnight Pretenders', c: 'Tomoko Aran', d: 316 }]
     .forEach((s, i) => $('results').append(songRow(s, i, { add: true })));
   lib = { liked: state.q, lists: [{ id: 'a', t: LANG === 'sv' ? 'Fredagsmys' : 'Friday night', s: T.songs(48), th: thumb('eDdUMyG7tM0') }, { id: 'b', t: 'Synthwave', s: T.songs(112), th: thumb('GHdj-vZQXl0') }, { id: 'c', t: 'Gym', s: T.songs(35), th: thumb('JXu3Z4u0VPs') }] };
   renderLib();
