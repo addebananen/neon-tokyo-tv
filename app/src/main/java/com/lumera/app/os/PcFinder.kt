@@ -149,6 +149,21 @@ class PcFinder(private val context: Context) {
             }
         }.getOrNull()
 
+        /**
+         * Whether the box's Wi-Fi is on 5 GHz or more with a link of 400 Mbps or faster (Wi-Fi 5/6
+         * near the router): enough for a 1440p stream. False on a cable or unknown.
+         */
+        fun fastWifi(context: Context): Boolean = runCatching {
+            if (OsGames.demo) return@runCatching false
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching false
+            if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return@runCatching false
+            val info = (if (android.os.Build.VERSION.SDK_INT >= 29) caps.transportInfo as? android.net.wifi.WifiInfo else null)
+                ?: @Suppress("DEPRECATION") context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)?.connectionInfo
+                ?: return@runCatching false
+            info.frequency >= 4_900 && info.linkSpeed >= 400
+        }.getOrDefault(false)
+
         /** One PC from its page's XML. */
         fun parse(xml: String, fallbackName: String, address: String): Pc {
             fun tag(t: String) = Regex("<$t>([^<]*)</$t>").find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }

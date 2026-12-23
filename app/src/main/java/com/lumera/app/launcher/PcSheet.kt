@@ -49,7 +49,8 @@ import com.lumera.app.os.PcFinder
 
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
-private val Good = Color(0xFF86FF6A)
+// (the OS's one done colour, cyan, as "Connected" in pairing; games critic 4)
+private val Good = OsChosen
 private val Warm = Color(0xFFFFB86B)
 private val Moon = Color(0xFF8AB4FF)
 
@@ -117,8 +118,9 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                 BasicText("Play from your PC", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "Your PC runs the game and the TV shows it. With a cable at both ends, about 30 to 50 ms from button to screen at 4K, less at 1080p.",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                    // (two balanced lines, no word left alone on the second; games critic 4)
+                    "Your PC runs the game and the TV shows it.\nWith a cable at both ends, about 30 to 50 ms from button to screen at 4K, less at 1080p.",
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -141,6 +143,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         Spacer(Modifier.height(6.dp))
                         BasicText(
                             when {
+                                cable == false && com.lumera.app.os.MoonlightSettings.words(tune).startsWith("1440p") -> "On fast Wi-Fi now, so 1440p keeps it smooth. A cable gives 4K 60."
                                 cable == false -> "On Wi-Fi now, so 1080p keeps it smooth. A cable gives 4K 60."
                                 tuned -> "Moonlight is set up for this box. Nothing to change there."
                                 else -> "Moonlight is set up for this box as its first game starts."

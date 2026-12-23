@@ -41,11 +41,11 @@ class RetroCommandTest {
     @Test
     fun theLightConsolesRunAFrameAheadAndTheHeavyOnesDont() {
         val snes = RetroCommand.settingsText(null, "SNES").lines()
-        assertTrue("run_ahead_enabled = \"true\"" in snes)
-        assertTrue("run_ahead_secondary_instance = \"true\"" in snes)
+        assertTrue("preemptive_frames_enable = \"true\"" in snes)
+        assertTrue("run_ahead_enabled = \"false\"" in snes)
         assertTrue("video_frame_delay_auto = \"true\"" in snes)
         val n64 = RetroCommand.settingsText(null, "N64").lines()
-        assertTrue("run_ahead_enabled = \"false\"" in n64)
+        assertTrue("preemptive_frames_enable = \"false\"" in n64)
         // (no console known: nothing run ahead)
         assertTrue("run_ahead_enabled = \"false\"" in RetroCommand.settingsText(null).lines())
     }
@@ -75,5 +75,13 @@ class RetroCommandTest {
         assertTrue(lines.any { it.startsWith("savestate_directory") && it.contains("Neon Tokyo Games/Saves") })
         assertTrue("sort_savestates_enable = \"false\"" in lines)
         assertTrue("video_smooth = \"false\"" in lines)
+    }
+
+    @Test
+    fun theLightConsolesKeepSecondsToRewind() {
+        assertTrue("rewind_enable = \"true\"" in RetroCommand.settingsText(null, "SNES").lines())
+        assertTrue("rewind_enable = \"false\"" in RetroCommand.settingsText(null, "N64").lines())
+        assertTrue(RetroCommand.rewinds("NES"))
+        assertTrue(!RetroCommand.rewinds("PS1"))
     }
 }

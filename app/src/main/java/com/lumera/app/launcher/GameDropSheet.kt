@@ -59,7 +59,8 @@ import kotlinx.coroutines.withContext
 
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
-private val Good = Color(0xFF86FF6A)
+// (the OS's one done colour, cyan, as "Connected" in pairing; games critic 4)
+private val Good = OsChosen
 private val Warm = Color(0xFFFFB86B)
 private val Cyan = Color(0xFF39C4FF)
 
@@ -160,7 +161,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
         Thread({
             val lock = app.getSystemService(android.os.PowerManager::class.java)
                 ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "neon:usb-games")
-                ?.apply { setReferenceCounted(false); acquire(60 * 60_000L) }
+                ?.apply { setReferenceCounted(false); acquire(3 * 60 * 60_000L) }
             var found: List<GameUsb.Found>? = null
             var result: Pair<Int, Int>? = null
             try {
@@ -234,7 +235,8 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                 )
             }
         ) {
-            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
+            // (Done inside the TV's title-safe edge, 5 % from the foot; whole-OS round 54)
+            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 32.dp)) {
                 BasicText("Add games", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(

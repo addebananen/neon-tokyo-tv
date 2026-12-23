@@ -143,6 +143,9 @@ object RetroCommand {
     /** Whether [console] runs a frame ahead. */
     fun runsAhead(console: String?): Boolean = console in AHEAD
 
+    /** Whether [console] keeps the last seconds to go back through (the game menu's Rewind): the same light ones. */
+    fun rewinds(console: String?): Boolean = console in AHEAD
+
     /**
      * The settings' words ([own]: RetroArch's own file, read first; [console]: the game's, "SNES";
      * [saves] and [system]: the folders RetroArch saves into and finds BIOS files in, beside the
@@ -186,6 +189,16 @@ object RetroCommand {
         // No words of RetroArch's own over the game (its "Paused", "Saved state to slot 0"): the
         // OS's menu and banners say what happened, and a screenshot of a paused game is clean
         appendLine("video_font_enable = \"false\"")
+        // (and none of its drawn widgets either: the slot's picture as the game menu steps the slot
+        // in use, "Saved state", fast forward's mark; function critic 6)
+        appendLine("menu_enable_widgets = \"false\"")
+        // GL, RetroArch's own on Android and the one every core the box fetches draws with (the
+        // N64's GLES3 core above all), whatever was picked in RetroArch's menu before; one thread,
+        // so no frame waits in a queue of its own (function critic 6)
+        appendLine("video_driver = \"gl\"")
+        appendLine("video_threaded = \"false\"")
+        // (OpenSL ES, the only Android sound RetroArch 1.22 has: no AAudio in that build)
+        appendLine("audio_driver = \"opensl\"")
         // The whole TV, smoothly
         appendLine("video_fullscreen = \"true\"")
         appendLine("video_vsync = \"true\"")
@@ -193,10 +206,20 @@ object RetroCommand {
         // As little lag as the box allows: RetroArch waits as late in each frame as it safely can
         // before it reads the controller, and the light consoles run a frame ahead
         appendLine("video_frame_delay_auto = \"true\"")
+        // (a frame ahead by preemptive frames: RetroArch runs the frame again only when a button
+        // changes, with no second copy of the core, about half run-ahead's work on the box's small
+        // cores and the same frame sooner; run-ahead's second instance may fail on scoped storage;
+        // function critic 6. RetroArch 1.22 runs it where run-ahead is off, runloop.c)
         val ahead = runsAhead(console)
-        appendLine("run_ahead_enabled = \"$ahead\"")
+        appendLine("run_ahead_enabled = \"false\"")
+        appendLine("preemptive_frames_enable = \"$ahead\"")
         appendLine("run_ahead_frames = \"1\"")
-        appendLine("run_ahead_secondary_instance = \"$ahead\"")
+        appendLine("run_ahead_secondary_instance = \"false\"")
+        // The game menu's Rewind on the light consoles: the last seconds kept, every second frame
+        // (half the work of every frame, the same way back)
+        val back = rewinds(console)
+        appendLine("rewind_enable = \"$back\"")
+        if (back) appendLine("rewind_granularity = \"2\"")
         // (and a frame less queued on the light consoles where RetroArch draws with Vulkan)
         appendLine("video_max_swapchain_images = \"${if (ahead) 2 else 3}\"")
         // (and with GL, RetroArch's own on Android, the GPU waited for each frame on the light

@@ -614,9 +614,8 @@ private fun GameTile(
         if (retro) com.lumera.app.os.RetroLibrary.lastGame(context) ?: (if (OsGames.demo) com.lumera.app.os.RetroLibrary.demoPlaying() else null)
         else com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)
     } else null
-    val classicArt = classicGame?.let { rememberClassicArt(it) }
-    // (the card's backdrop is the game's own moment, as the game view's top: its box, cropped
-    // there, read as a box's writing and spine dots; games critic round 3)
+    // (the card's backdrop is the game's own moment, as the game view's top, not its box: a box
+    // cropped there read as a box's writing and spine dots; games critic round 3)
     val classicScene = classicGame?.let { rememberClassicScene(it) }
     NeonTile(
         width = if (wide) BigTile.first * 2 + Gap else BigTile.first,

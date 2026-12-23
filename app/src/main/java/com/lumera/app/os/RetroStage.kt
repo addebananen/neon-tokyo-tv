@@ -108,7 +108,7 @@ object RetroStage {
             "if [ -f $f ]; then echo set; else echo failed; fi"
     }
 
-    fun script(pkg: String, console: String, game: String, bios: String, settingsText: String, backup: String? = null): String {
+    fun script(pkg: String, console: String, game: String, bios: String, settingsText: String, backup: String? = null, named: Set<String> = emptySet()): String {
         val data = quote("/data/data/$pkg")
         val n = quote(dir(pkg))
         val into = quote("${dir(pkg)}/games/${folderOf(console)}")
@@ -116,17 +116,23 @@ object RetroStage {
         val target = quote(gamePath(pkg, console, src.substringAfterLast('/')))
         // the game itself, or a disc's sheet with every file in its folder whose name starts as
         // the sheet's does ("Game (USA).cue" brings "Game (USA).bin" and "Game (USA) (Track 2).bin")
-        val files = if (isSheet(src)) quote(src.substringBeforeLast('.')) + "*" else quote(src)
+        // (and every file the sheet names in its own folder, whatever it is called: a .cue's
+        // "track01.bin", an .m3u's discs; function critic 6)
+        val folder = src.substringBeforeLast('/')
+        val names = named.filter { it.isNotBlank() && '/' !in it }
+        val files = if (isSheet(src)) (listOf(quote(src.substringBeforeLast('.')) + "*") + names.map { quote("$folder/$it") }).joinToString(" ") else quote(src)
         // (only the sheet's own: "Mario.cue" never brings "Mario Kart 64.z64" along, function critic 5)
         val b = src.substringAfterLast('/').substringBeforeLast('.')
-        val own = if (isSheet(src)) "case \"\$(basename \"\$f\")\" in ${quote(b)}.*|${quote("$b (Track ")}*|${quote("$b (Disc ")}*) ;; *) continue;; esac; " else ""
+        val alsoNamed = names.joinToString("") { "|" + quote(it) }
+        val own = if (isSheet(src)) "case \"\$(basename \"\$f\")\" in ${quote(b)}.*|${quote("$b (Track ")}*|${quote("$b (Disc ")}*$alsoNamed) ;; *) continue;; esac; " else ""
         val settings64 = java.util.Base64.getEncoder().encodeToString(settingsText.toByteArray())
         return buildString {
             append("u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); ")
             append("mkdir -p $into $n/saves $n/system; ")
             // (copied when missing or changed in size; touched each time it plays, for the clean-up)
             append("for f in $files; do [ -f \"\$f\" ] || continue; $own t=$into/\$(basename \"\$f\"); ")
-            append("if [ ! -f \"\$t\" ] || [ \"\$(stat -c %s \"\$f\")\" != \"\$(stat -c %s \"\$t\")\" ]; then cp \"\$f\" \"\$t.neon\" && mv \"\$t.neon\" \"\$t\"; fi; ")
+            // (or newer than the copy: a hack patched to the same size; function critic 6)
+            append("if [ ! -f \"\$t\" ] || [ \"\$f\" -nt \"\$t\" ] || [ \"\$(stat -c %s \"\$f\")\" != \"\$(stat -c %s \"\$t\")\" ]; then cp \"\$f\" \"\$t.neon\" && mv \"\$t.neon\" \"\$t\"; fi; ")
             append("touch \"\$t\"; done; ")
             append("for f in ${quote(lower(bios))}/*; do [ -f \"\$f\" ] || continue; t=$n/system/\$(basename \"\$f\"); ")
             append("if [ ! -f \"\$t\" ] || [ \"\$(stat -c %s \"\$f\")\" != \"\$(stat -c %s \"\$t\")\" ]; then cp \"\$f\" \"\$t\"; fi; done; ")
@@ -141,6 +147,9 @@ object RetroStage {
             append("chcon -R \"\$c\" $n 2>/dev/null || restorecon -R $n 2>/dev/null; ")
             // (a copy not played for 30 days goes; the saves stay)
             append("find $n/games -type f -mtime +30 -delete 2>/dev/null; ")
+            // (every file the sheet names there, or RetroArch fails on its own screen: said here)
+            val need = names.joinToString(" ") { quote("${dir(pkg)}/games/${folderOf(console)}/$it") }
+            if (names.isNotEmpty()) append("m=0; for t in $need; do [ -f \"\$t\" ] || m=1; done; [ \"\$m\" = 0 ] || rm -f $target; ")
             append("if [ -f $target ]; then echo staged; else echo failed; fi")
         }
     }

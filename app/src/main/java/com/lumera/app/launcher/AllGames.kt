@@ -562,6 +562,8 @@ internal fun rememberGameCover(g: AnyGame): ImageBitmap? {
     return when {
         g.pc != null -> rememberPcCover(g.pc)
         g.classic != null -> produceState(RetroLibrary.cachedArt(g.classic), g.key) {
+            // (the new game's own box first: the state outlives a change of game)
+            value = RetroLibrary.cachedArt(g.classic)
             if (value == null) value = withContext(Dispatchers.IO) { RetroLibrary.art(context, g.classic) }
         }.value
         g.app != null -> rememberAppArt(g.app.packageName)
@@ -995,7 +997,8 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
                 Spacer(Modifier.width(16.dp))
                 // The controllers it will play with, as they are now (by their short names, as
                 // the Games tab says them)
-                pads.take(if (g.pc != null) 1 else 2).forEachIndexed { i, p ->
+                // (one for every game, the classic one's scene comes in as far left; games critic 4)
+                pads.take(1).forEachIndexed { i, p ->
                     if (i > 0) Spacer(Modifier.width(16.dp))
                     BasicText(OsGames.shortName(p), style = words, maxLines = 1)
                     p.battery?.let { b ->
@@ -1033,7 +1036,7 @@ internal val CoverGap = 18.dp
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit) {
+internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit, named: Boolean = true) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "CoverLit")
     val art = rememberCover(g)
@@ -1084,7 +1087,9 @@ internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boole
                 g.pc?.isFrontEnd == true -> if (g.title.contains("desktop", ignoreCase = true)) Glyph.Pc else Glyph.TvScreen
                 else -> Glyph.Gamepad
             },
-            title = g.title,
+            // (left off where the name is written under the cover, the search's: games critic 4
+            // read "Mario Kart 64" twice)
+            title = if (named) g.title else "",
             lit = lit,
             frame = if (wide) cellShape else CoverShape,
             modifier = Modifier.fillMaxSize()
@@ -1203,10 +1208,10 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
             NeonGlyph(
                 glyph,
                 lerp(color, Color.White, 0.55f).copy(alpha = 0.62f),
-                Modifier.align(Alignment.Center).padding(bottom = 30.dp).size(56.dp),
+                Modifier.align(Alignment.Center).padding(bottom = if (title.isEmpty()) 0.dp else 30.dp).size(56.dp),
                 plain = true, lines = true
             )
-            BasicText(
+            if (title.isNotEmpty()) BasicText(
                 // (a short last word, "64" or "II", kept with the word before it, and the lines
                 // balanced: round 44 read "Mario Kart / 64" on two lines)
                 remember(title) { keepLastWord(title) },
