@@ -1208,7 +1208,9 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                 Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0x66050B1E))
             )
         )
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 28.dp).width(420.dp)) {
+        // (the label at the same spot as a person's top result, 28 dp in and 18 dp down: it stood
+        // top left on a film and beside the photo on a person, critic film round 20)
+        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(420.dp)) {
             Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
             Spacer(Modifier.height(10.dp))
             // (the name stands until the logo has come, and stays if it never does: a logo that
@@ -1316,22 +1318,24 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 )
             )
         }
-        Row(Modifier.align(Alignment.CenterStart).padding(start = 24.dp, end = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (the label where a film's top result has it, over the photo, not beside it)
+        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp)) {
+        Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
                 model = person.photo,
                 contentDescription = person.name,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
                 modifier = Modifier
-                    .size(128.dp)
+                    .size(118.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.1f))
                     .border(2.dp, Color.White.copy(alpha = if (focused) 0.9f else 0.25f), RoundedCornerShape(50))
             )
             Spacer(Modifier.width(22.dp))
             Column(Modifier.width(360.dp)) {
-                Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
-                Spacer(Modifier.height(6.dp))
                 Text(person.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 // "Actor  ·  Spider-Man, Dune, Euphoria": the work, not "Known for" and one long
@@ -1341,6 +1345,7 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 val facts = listOfNotNull(what, work)
                 Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
         }
     }
 }
