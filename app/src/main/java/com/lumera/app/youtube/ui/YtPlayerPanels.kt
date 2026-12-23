@@ -198,9 +198,12 @@ internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
         loading = true
         scope.launch {
             val page = YtEngine.comments(k)
-            if (page == null) failed = comments.isEmpty()
-            else { comments += page.comments; next = page.next }
-            if (page?.comments.isNullOrEmpty()) next = null
+            // (Neon Tokyo OS: no answer keeps the page to ask for again, Try again or the next
+            // reach of the end: it read as "No comments" and stayed so; function critic round 7)
+            if (page == null) failed = true
+            else { failed = false; comments += page.comments; next = page.next }
+            if (page != null && page.comments.isEmpty()) next = null
+            if (page == null && !com.lumera.app.os.NeonOs.active) next = null
             loading = false
             android.util.Log.i("NeonYouTube", "comments: ${comments.size} so far")
         }
@@ -212,6 +215,13 @@ internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
     ReadPanel("COMMENTS", back) {
         when {
             comments.isEmpty() && (loading || next != null) && !failed -> Text("Finding the comments…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            comments.isEmpty() && failed && next != null -> Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                val again = remember { FocusRequester() }
+                Text("The comments didn't load.", style = Yt.body(16.sp, Yt.Muted))
+                Spacer(Modifier.height(16.dp))
+                TextChip(if (loading) "Trying again…" else "Try again", lit = true, modifier = Modifier.focusRequester(again)) { failed = false; more() }
+                LaunchedEffect(active) { if (active) { delay(120); runCatching { again.requestFocus() } } }
+            }
             comments.isEmpty() -> Text("No comments to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             else -> {
                 val list = rememberLazyListState()

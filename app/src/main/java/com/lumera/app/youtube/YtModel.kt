@@ -230,15 +230,18 @@ class YtModel(private val scope: CoroutineScope) {
      */
     val searchMusic = MutableStateFlow(false)
 
-    fun openSearch(music: Boolean = tab.value == YtTab.Music || stack.value.any { it == YtScreen.NowPlaying }) {
+    fun openSearch(music: Boolean = tab.value == YtTab.Music || stack.value.any { it == YtScreen.NowPlaying }, focus: Boolean = true) {
         if (com.lumera.app.os.NeonOs.active && searchMusic.value != music) {
             searchMusic.value = music
+            // (the other kind's chips: the chosen one starts from All)
+            searchFilter.value = 0
             // (the other kind's answer to the same words would stand as this one's)
             searchedFor = ""
             Log.i("NeonYouTube", "search: ${if (music) "YouTube Music first" else "YouTube"}")
         }
         tab.value = YtTab.Search
-        searchFocus.value = System.nanoTime()
+        // (passing over the rail's Search shows it without taking the focus there)
+        if (focus) searchFocus.value = System.nanoTime()
     }
 
     /** A song picked while music plays, waiting for "in the queue / next / now". */
@@ -351,18 +354,20 @@ class YtModel(private val scope: CoroutineScope) {
 
     fun search(query: String) {
         val q = query.trim()
-        val filter = searchFilter.value
+        // (Neon Tokyo OS: YouTube Music's chips are below 0, only while the search is the music's)
+        val filter = searchFilter.value.let { if (it < 0 && !searchMusic.value) 0 else it }
         if (q.isBlank() || (q == searchedFor && filter == searchedWith && (searchResults.value.loading || searchResults.value.rows.isNotEmpty()))) return
         val filterChanged = filter != searchedWith
         searchedFor = q
         searchedWith = filter
         // Neon Tokyo OS: searched from the music (its tab, or Now Playing's Search & queue):
         // YouTube Music's own answer first (the top result, songs, albums, artists), YouTube's after
-        val forMusic = com.lumera.app.os.NeonOs.active && filter == 0 && searchMusic.value
+        val forMusic = com.lumera.app.os.NeonOs.active && filter <= 0 && searchMusic.value
         // (a filter starts the answer afresh: the last one's cards would stand under the new chips)
         if (filterChanged) searchResults.value = Feed()
         load(searchResults, maxRows = 12) {
             if (!forMusic) YtEngine.search(q, filter)
+            else if (filter < 0) kotlinx.coroutines.flow.flow { emit(YtMusicApi.searchKind(q, filter)) }
             else kotlinx.coroutines.flow.flow {
                 val music = runCatching { YtMusicApi.search(q) }.getOrDefault(emptyList())
                     .filterNot { it.title.equals("Episodes", true) || it.title.equals("Podcasts", true) || it.title.equals("Profiles", true) }

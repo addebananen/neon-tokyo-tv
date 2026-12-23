@@ -274,7 +274,8 @@ fun YtSearch(
             // Neon Tokyo OS: what kind of result, how new, how long, as YouTube's own filters
             if (com.lumera.app.os.NeonOs.active && query.isNotBlank() && channel == null) {
                 val filter by model.searchFilter.collectAsState()
-                SearchFilters(filter) { f ->
+                val forMusic by model.searchMusic.collectAsState()
+                SearchFilters(filter, music = forMusic) { f ->
                     model.searchFilter.value = f
                     android.util.Log.i("NeonYouTube", "search filter $f")
                     model.search(query)
@@ -337,12 +338,19 @@ private val FILTERS = listOf(
     "4K" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_4K
 )
 
+/**
+ * Neon Tokyo OS: a music search's chips, YouTube Music's own kinds (numbers below 0, see
+ * YtMusicApi.searchKind); the function critic's round 7 found YouTube's video filters over it.
+ */
+private val MUSIC_FILTERS = listOf("All" to 0, "Songs" to -1, "Albums" to -3, "Artists" to -4, "Playlists" to -5, "Videos" to -2)
+
 /** Neon Tokyo OS, for CI: a filter's bits by its chip's name ("Live", "4K"...). */
-internal fun searchFilterNamed(name: String): Int? = FILTERS.firstOrNull { it.first.equals(name.trim(), true) }?.second
+internal fun searchFilterNamed(name: String, music: Boolean = false): Int? = (if (music) MUSIC_FILTERS else FILTERS).firstOrNull { it.first.equals(name.trim(), true) }?.second
 
 /** A row of small chips over the results; the chosen one lit. */
 @Composable
-private fun SearchFilters(chosen: Int, onPick: (Int) -> Unit) {
+private fun SearchFilters(chosen: Int, music: Boolean = false, onPick: (Int) -> Unit) {
+    val chips = if (music) MUSIC_FILTERS else FILTERS
     val row = androidx.compose.foundation.lazy.rememberLazyListState()
     androidx.compose.foundation.lazy.LazyRow(
         state = row,
@@ -353,8 +361,8 @@ private fun SearchFilters(chosen: Int, onPick: (Int) -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)
             .osTrailingFade(64.dp, clear = 4.dp) { row.canScrollForward }
     ) {
-        items(FILTERS.size) { i ->
-            val (label, bits) = FILTERS[i]
+        items(chips.size, key = { i -> "${if (music) "m" else "y"}$i" }) { i ->
+            val (label, bits) = chips[i]
             FilterChip(label, on = bits == chosen) { onPick(bits) }
         }
     }

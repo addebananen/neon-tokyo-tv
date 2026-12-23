@@ -938,7 +938,7 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                     }
                     if (NeonOs.active && !all && row.items.size > 8) item(key = "all$r") {
                         Box(Modifier.padding(start = 4.dp, top = 6.dp)) {
-                            TextChip("Show all ${row.items.size.coerceAtMost(40)}") {
+                            TextChip(if (row.items.size <= 40) "Show all ${row.items.size}" else "Show ${40 - 8} more") {
                                 opened = r
                                 whole = whole + r
                                 android.util.Log.i("YtPlayer", "related: ${row.title} shown whole")

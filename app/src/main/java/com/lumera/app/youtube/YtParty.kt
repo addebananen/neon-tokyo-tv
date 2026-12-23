@@ -540,6 +540,9 @@ object YtParty {
                 val id = m.optString("id")
                 if (!ID.matches(id)) return
                 if (paused()) { note(g, "paused", "Värden har pausat nya låtar en stund", "The host paused adding songs for now"); return }
+                // (a song already there is told before the limit counts it: refused twice, a guest
+                // used up their adds on songs that never went in; function critic round 7)
+                if (alreadyThere(g, id)) return
                 if (!allow(guest)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
                 val v = YtVideo.bare(id, m.optString("t").take(200)).copy(channel = m.optString("c").take(120), kind = YtVideo.Kind.Music)
                 // Neon Tokyo OS: the cover the phone was shown (YouTube Music's own, from the TV's
@@ -631,12 +634,7 @@ object YtParty {
         val turns = NeonOs.active && _info.value?.turns == true
         // (Neon Tokyo OS: a song already waiting, or playing, stays where it is and whose it is: a
         // second add moved it and named the second guest; function critic round 6)
-        if (NeonOs.active) {
-            val s = YtPlayback.state.value
-            if (s.video?.id == v.id) { note(g, "playing", "Den spelas redan nu", "That one is playing now"); return }
-            val at = s.upNext.take(s.queued).indexOfFirst { it.id == v.id }
-            if (at >= 0) { note(g, "already", "Den ligger redan i kön, som nr ${at + 1}", "It's already in the queue, at #${at + 1}", JSONObject().put("pos", at + 1)); return }
-        }
+        if (alreadyThere(g, v.id)) return
         // (a song already waiting stays its first guest's: a second phone adding it again can't take it over)
         if (NeonOs.active && YtPlayback.state.value.let { s -> s.upNext.take(s.queued).none { it.id == v.id } }) owner[v.id] = g
         if (turns && next) Log.i("NeonYouTube", "party: $name's play-next waits its turn")
@@ -647,6 +645,16 @@ object YtParty {
         event(osEn("$name la till ${v.title.take(40)}", "$name added ${v.title.take(40)}"))
         guests[g]?.let { updateGuests() }
         publishState()
+    }
+
+    /** Neon Tokyo OS: [id] already plays or waits in the queue: guest [g] is told so (true). */
+    private fun alreadyThere(g: String, id: String): Boolean {
+        if (!NeonOs.active) return false
+        val s = YtPlayback.state.value
+        if (s.video?.id == id) { note(g, "playing", "Den spelas redan nu", "That one is playing now", JSONObject().put("id", id)); return true }
+        val at = s.upNext.take(s.queued).indexOfFirst { it.id == id }
+        if (at >= 0) { note(g, "already", "Den ligger redan i kön, som nr ${at + 1}", "It's already in the queue, at #${at + 1}", JSONObject().put("pos", at + 1).put("id", id)); return true }
+        return false
     }
 
     /** Where guest [g]'s next song goes so the guests take turns: see [PartyTurns]. */

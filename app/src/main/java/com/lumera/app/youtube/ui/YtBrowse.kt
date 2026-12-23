@@ -190,6 +190,15 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
             val shortsScope = rememberCoroutineScope()
             val shortsJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
             YtRail(tab, account, onOpen = { railOpen = it }, onPick = { picked ->
+                // Neon Tokyo OS: Search from the music (its tab, or with Now Playing open) searches
+                // YouTube Music first, as the music tab's own pill does; asked as the tab is left,
+                // by focus or by OK alike (function critic round 7: by focus it kept the last
+                // search's kind, by OK it read the tab once it was already Search)
+                if (picked == YtTab.Search && com.lumera.app.os.NeonOs.active) {
+                    shortsJob[0]?.cancel()
+                    if (model.tab.value != YtTab.Search) model.openSearch(music = model.tab.value == YtTab.Music || model.stack.value.any { it == YtScreen.NowPlaying }, focus = false)
+                    return@YtRail
+                }
                 if (picked != YtTab.Shorts) { shortsJob[0]?.cancel(); model.tab.value = picked; return@YtRail }
                 // Neon Tokyo OS: Shorts opens straight into the Shorts player, as on YouTube's TV app
                 // (straight in even while music or the corner video plays: through the card's way a
@@ -216,7 +225,7 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     android.util.Log.i("NeonYouTube", "shorts tab: ${shorts.size} shorts")
                     onShorts?.invoke(shorts.first(), row.copy(items = shorts)) ?: open(shorts.first(), row.copy(items = shorts), false)
                 }
-            }, onSearchClick = { model.openSearch() })
+            }, onSearchClick = { if (com.lumera.app.os.NeonOs.active) model.openSearch(music = model.searchMusic.value) else model.openSearch() })
         }
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
     }

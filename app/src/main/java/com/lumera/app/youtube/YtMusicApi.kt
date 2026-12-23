@@ -211,6 +211,32 @@ object YtMusicApi {
     /** YouTube Music's own "Songs" chip on a search (the params its search answer gives that chip). */
     private const val SONGS_ONLY = "EgWKAQIIAWoSEAUQChAEEAkQAxAQEA4QFRAR"
 
+    /**
+     * Neon Tokyo OS: YouTube Music's search chips, by the search filter number the search screen
+     * gives them (below 0: YouTube's own filters are 0 and up). The same params as its Songs chip,
+     * its kind field 1 to 5: songs, videos, albums, artists, playlists.
+     */
+    private val KIND_PARAMS = mapOf(
+        -1 to ("Songs" to SONGS_ONLY),
+        -2 to ("Videos" to "EgWKAQIQAWoSEAUQChAEEAkQAxAQEA4QFRAR"),
+        -3 to ("Albums" to "EgWKAQIYAWoSEAUQChAEEAkQAxAQEA4QFRAR"),
+        -4 to ("Artists" to "EgWKAQIgAWoSEAUQChAEEAkQAxAQEA4QFRAR"),
+        -5 to ("Playlists" to "EgWKAQIoAWoSEAUQChAEEAkQAxAQEA4QFRAR")
+    )
+
+    /**
+     * Neon Tokyo OS: a music search with one of YouTube Music's chips ([filter] below 0, see
+     * [KIND_PARAMS]): one row of that kind alone, as its own chip lists them (function critic
+     * round 7: music searches only had YouTube's video filters).
+     */
+    suspend fun searchKind(query: String, filter: Int): List<YtRow> = withContext(Dispatchers.IO) {
+        val (name, params) = KIND_PARAMS[filter] ?: return@withContext emptyList()
+        val root = post("search", "\"query\":${quote(query)},\"params\":\"$params\"")
+        val items = root?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty().distinctBy { it.key }
+        Log.i(TAG, "search '$query' ($name): ${items.size}")
+        if (items.isEmpty()) emptyList() else listOf(YtRow(name, items, null, 0))
+    }
+
     /** A page read from YouTube Music: an album or playlist (its songs), or an artist (top songs and shelves). */
     data class MusicPage(
         val id: String,

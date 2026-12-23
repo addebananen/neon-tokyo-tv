@@ -40,7 +40,7 @@ const WORDS = {
       album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar i kväll',
       skipped: 'Någon hoppade precis över', unqueued: 'Borttagen ur kön', notyours: 'Bara den som lade till låten kan ta bort den',
       nothingnext: 'Inget i kön att hoppa till', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
-    takeBack: 'Ta bort ur kön',
+    takeBack: 'Ta bort ur kön', inQueue: (p) => `nr ${p}`, onNow: 'Spelas',
   },
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
@@ -63,7 +63,7 @@ const WORDS = {
       album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs tonight',
       skipped: 'Someone just skipped', unqueued: 'Taken out of the queue', notyours: 'Only whoever added a song can take it out',
       nothingnext: 'Nothing in the queue to skip to', playing: 'That one is playing now', already: (m) => m.pos ? `It's already in the queue, at #${m.pos}` : 'It’s already in the queue' },
-    takeBack: 'Take out of the queue',
+    takeBack: 'Take out of the queue', inQueue: (p) => `#${p}`, onNow: 'Playing',
   },
 };
 const T = WORDS[LANG];
@@ -484,17 +484,21 @@ $('skip').addEventListener('click', () => {
 function songRow(s, i, opts = {}) {
   const li = document.createElement('li');
   li.className = 'row' + (opts.mine ? ' mine' : '');
+  // (a result already playing or waiting says so, in place of a + the TV would refuse)
+  const at = opts.add ? (state?.q || []).findIndex((q) => q.id === s.id) : -1;
+  const there = !opts.add ? '' : state?.np?.id === s.id ? T.onNow : at >= 0 ? T.inQueue(at + 1) : '';
   li.style.setProperty('--i', Math.min(i, 12));
   const sub = [s.c && esc(s.c), s.d && fmt(s.d), s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).join(' · ');
   li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
-    (opts.add ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +
+    (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
+    (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +
     (opts.remove ? `<button class="rm" aria-label="${esc(T.takeBack)}">×</button>` : '');
   if (opts.remove) {
     // One's own song not yet played: taken back from the queue (TVs that say they allow it)
     const rm = li.querySelector('.rm');
     rm.addEventListener('click', (e) => { e.stopPropagation(); rm.disabled = true; li.classList.add('going'); room?.send('unqueue', { id: s.id }); buzz(15); });
   }
-  if (opts.add) {
+  if (opts.add && !there) {
     const btn = li.querySelector('.add');
     btn.addEventListener('click', (e) => { e.stopPropagation(); addSong(s, false, btn); });
     li.addEventListener('click', () => openSheet(s, btn));
@@ -521,21 +525,35 @@ async function addSong(s, next, btn) {
   // (the cover the phone shows goes along, so the TV's queue shows the same square)
   const how = await room.send('add', { id: s.id, t: s.t, c: s.c || '', th: (s.th && /^https:\/\//.test(s.th)) ? s.th : '', next });
   buzz();
-  if (btn) { btn.textContent = '✓'; btn.classList.add('done'); }
+  // (✓ only once the TV has taken it: until then "…", and a refusal puts the + back)
+  if (btn) { btn.textContent = '…'; btn.classList.add('sending'); btn.disabled = true; waiting.set(s.id, btn); }
+  if (how !== 'tv-away' && how !== 'later') setTimeout(() => { if (waiting.get(s.id) === btn) settle(s.id, false); }, 15000);
   if (how === 'tv-away') toast(T.songAway);
   else if (how === 'later') { toast(T.songLater); room.kick(); }
   else toast(next ? T.plays(s.t) : T.sent(s.t));
+}
+
+const waiting = new Map();
+function settle(id, taken) {
+  const btn = waiting.get(id); if (!btn) return;
+  waiting.delete(id); btn.classList.remove('sending');
+  if (taken) { btn.textContent = '✓'; btn.classList.add('done'); btn.disabled = true; }
+  else { btn.textContent = '+'; btn.disabled = !!state?.lock; }
 }
 
 function onReply(m) {
   if (m.op === 'results') { pending.get(m.r)?.(m.items || []); pending.delete(m.r); }
   else if (m.op === 'added') {
     toast(m.pos > 0 ? T.queuedAt(m.pos, m.t) : T.playingNow(m.t)); buzz(25);
+    if (m.id) settle(m.id, true);
     // a song is this phone's once the TV has taken it (its × to take it back shows then)
     if (m.id) { mine.add(m.id); store.set('np_mine', JSON.stringify([...mine].slice(-200))); renderQueue(); }
   }
   else if (m.op === 'note') {
     const k = T.notes[m.k]; toast(typeof k === 'function' ? k(m) : k || m.text);
+    // (already there: in, so ✓; held back by the host or the limit: the + comes back)
+    if ((m.k === 'already' || m.k === 'playing') && m.id) settle(m.id, true);
+    if (m.k === 'slow' || m.k === 'paused') [...waiting.keys()].forEach((id) => settle(id, false));
     if (m.k === 'unqueued' && m.id) { mine.delete(m.id); store.set('np_mine', JSON.stringify([...mine])); }
     if (m.k === 'notyours') document.querySelectorAll('#queue li.going').forEach((li) => { li.classList.remove('going'); li.querySelector('.rm')?.removeAttribute('disabled'); });
   }
@@ -553,7 +571,7 @@ function renderRules() {
   // While the guests take turns, "Play next" would only wait its turn: the sheet doesn't offer it
   $('shNext').hidden = !!state?.turns;
   $('shTurns').hidden = !state?.turns;
-  document.querySelectorAll('.add').forEach((b) => { if (!b.classList.contains('done')) b.disabled = !!state?.lock; });
+  document.querySelectorAll('.add').forEach((b) => { if (!b.classList.contains('done') && !b.classList.contains('sending')) b.disabled = !!state?.lock; });
 }
 
 function ask(op, extra) {

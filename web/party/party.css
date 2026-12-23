@@ -104,6 +104,9 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .row.mine { background: rgba(255,61,154,.10); }
 .add { width: 44px; height: 44px; flex: none; border-radius: 50%; background: rgba(255,61,154,.16); color: var(--pink); font-size: 26px; line-height: 1; transition: transform .3s var(--spring), background .2s; }
 .add.done { background: #3dffa8; color: var(--night); animation: bump .5s var(--spring); }
+.add.sending { opacity: .7; font-size: 20px; letter-spacing: .05em; }
+.add.sending:disabled { opacity: .7; }
+.inq { flex: none; min-width: 44px; padding: 0 10px; height: 28px; line-height: 28px; border-radius: 14px; background: rgba(255,255,255,.08); color: var(--muted); font-size: 13px; text-align: center; white-space: nowrap; }
 .rm { width: 40px; height: 40px; flex: none; border-radius: 50%; background: rgba(255,255,255,.08); color: var(--muted); font-size: 22px; line-height: 1; transition: transform .3s var(--spring), background .2s; }
 .rm:active { transform: scale(.94); background: rgba(255,61,154,.2); color: var(--pink); }
 .row.going { opacity: .4; transition: opacity .25s; }

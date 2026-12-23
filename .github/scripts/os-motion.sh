@@ -905,6 +905,13 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_sear
 sleep 7
 yshot yt-search-live
 adb logcat -d -s NeonYouTube:I | grep -E "search \"" | tail -n 4 > "$OUT/yt-search.txt" 2>&1 || true
+# YouTube Music's own chips on a music search (function critic round 7: YouTube's video filters
+# stood over it): Albums alone, as its chip lists them
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'queen|Albums|music'" > /dev/null 2>&1
+sleep 9
+yshot ytm-search-albums
+adb logcat -d -s NeonYtMusic:I | grep -E "search 'queen' \(Albums\)" | tail -n 1 >> "$OUT/yt-search.txt" 2>&1 || true
+if ! grep -qE "\(Albums\): [1-9]" "$OUT/yt-search.txt"; then echo "::warning::YouTube Music's Albums chip found no albums"; fi
 # Shorts in the menu down the left (started afresh on Home): the menu opens on Home, Down is
 # Shorts, OK goes straight into the Shorts player as YouTube's TV app does
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1

@@ -88,7 +88,12 @@ enum class CardAction {
     /** Neon Tokyo OS: the album a YouTube Music song is on. */
     Album,
     /** Neon Tokyo OS: a search for the card's channel by its name, when its page isn't known. */
-    MoreFrom
+    MoreFrom,
+    /**
+     * Neon Tokyo OS: a YouTube Music album's, playlist's or artist's songs from its card, without
+     * opening its page (function critic round 7 found Open its menu's one choice).
+     */
+    PagePlay, PageShuffle, PagePlayNext, PageAddToQueue, PageRadio
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -182,6 +187,24 @@ private fun actionsFor(
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        return@buildList
+    }
+    val page = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtMusicApi.pageOf(video) else null
+    if (page != null) {
+        val noun = when (page) {
+            com.lumera.app.youtube.YtMusicParse.Type.Album -> "album"
+            com.lumera.app.youtube.YtMusicParse.Type.Artist -> "artist"
+            else -> "playlist"
+        }
+        add(CardAction.Open to "Open the $noun")
+        add(CardAction.PagePlay to "Play")
+        add(CardAction.PageShuffle to "Shuffle")
+        if (playing && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) {
+            add(CardAction.PagePlayNext to "Play next")
+            add(CardAction.PageAddToQueue to "Add to queue")
+        }
+        add(CardAction.PageRadio to "Start radio")
+        if (signedIn && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to "Save to your library")
         return@buildList
     }
     when (video.kind) {
