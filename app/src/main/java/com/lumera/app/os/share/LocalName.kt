@@ -111,10 +111,12 @@ object LocalName {
             try { s.receive(p) } catch (e: Exception) { if (running) Log.w(TAG, "stopped: ${e.message}"); break }
             val ip = ip() ?: continue
             if (conflicts(p.data, p.length, ip, name, probing = false)) {
-                // (another device answers for our name: the next free one, said at once)
+                // (another device answers for our name: asked again, RFC 6762 9. A device that
+                // keeps it answers and the box takes the next free one; another Neon box asking
+                // at the same moment loses or wins the tie, so one of the two keeps the name)
                 Log.w(TAG, "${p.address.hostAddress} answers for $name too")
                 answering = false
-                claim(s, number(name) + 1)
+                claim(s, number(name))
                 s.soTimeout = 0
                 runCatching { s.send(packet(announcement(ip), multicast())) }
                 answering = running
