@@ -422,7 +422,18 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                             // (the party lives here now: lit while one is on, its options a row of the menu)
                             // (Neon Tokyo OS: where it stands, so its menu opens above it, not over it:
                             // whole-OS critic round 54 found the menu covering its own button)
-                            Box(Modifier.onGloballyPositioned { YtCardMenu.playingButton = it.boundsInRoot() }) {
+                            // (Right from the last button lands on the first song to come, not on
+                            // whichever row stands level with it: function critic round 15)
+                            val paneScope = androidx.compose.runtime.rememberCoroutineScope()
+                            Box(Modifier.onGloballyPositioned { YtCardMenu.playingButton = it.boundsInRoot() }
+                                .onPreviewKeyEvent { e ->
+                                    if (e.key != Key.DirectionRight || lyricsOn || relatedOn || now.upNext.isEmpty()) return@onPreviewKeyEvent false
+                                    if (e.type == KeyEventType.KeyDown) paneScope.launch {
+                                        if (queueList.firstVisibleItemIndex > 0) runCatching { queueList.scrollToItem(0) }
+                                        if (runCatching { firstRowRequester.requestFocus() }.isFailure) runCatching { tabRequester.requestFocus() }
+                                    }
+                                    true
+                                }) {
                             DeckButton(Icons.Rounded.MoreHoriz, if (party != null) "More · party on" else "More", lit = party != null && !NeonOs.active /* (OS: the party card in the pane says it; a dot under More did not: looks critic round 6) */, requester = moreRequester, compact = true, disc = disc) {
                                 returnTo = moreRequester
                                 now.video?.let { YtCardMenu.ask(it, YtCardMenu.Place.Playing) }

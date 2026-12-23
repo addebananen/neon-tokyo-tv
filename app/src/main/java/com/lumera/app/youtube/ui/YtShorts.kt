@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.HowToReg
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -62,7 +63,9 @@ import kotlinx.coroutines.delay
 internal class ShortsActs(
     val first: androidx.compose.ui.focus.FocusRequester,
     val onComments: (() -> Unit)?,
-    val onChannel: (() -> Unit)?
+    val onChannel: (() -> Unit)?,
+    /** The player's More sheet: Description, Share, Dislike, Save (function critic round 15). */
+    val onMore: (() -> Unit)? = null
 )
 
 /**
@@ -220,7 +223,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                     if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
                     now.likeCount.ifBlank { if (now.liked) "Liked" else "Like" }, lit = now.liked, compact = true, requester = acts.first, disc = disc, named = true
                 ) { YtPlayback.toggleLike() }
-                DeckButton(Icons.Rounded.ThumbDown, if (now.disliked) "Disliked" else "Dislike", lit = now.disliked, compact = true, disc = disc, named = true) { YtPlayback.toggleDislike() }
+                // (Neon Tokyo OS: More in Dislike's place, the sheet holding Dislike with the Short's
+                // Description and Share, which a Short had no way to: function critic round 15)
+                if (acts.onMore == null) DeckButton(Icons.Rounded.ThumbDown, if (now.disliked) "Disliked" else "Dislike", lit = now.disliked, compact = true, disc = disc, named = true) { YtPlayback.toggleDislike() }
                 acts.onComments?.let { DeckButton(Icons.AutoMirrored.Rounded.Comment, "Comments", compact = true, disc = disc, named = true, onClick = it) }
                 // (a person with a plus, red until subscribed, as YouTube's own Subscribe stands out)
                 if (subscribe) DeckButton(
@@ -228,6 +233,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                     lit = now.subscribed, compact = true, disc = disc, named = true, rest = if (now.subscribed) null else Yt.Red.copy(alpha = 0.88f)
                 ) { YtPlayback.toggleSubscribe() }
                 acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, disc = disc, named = true, onClick = it) }
+                acts.onMore?.let { DeckButton(Icons.Rounded.MoreHoriz, "More", compact = true, disc = disc, named = true, onClick = it) }
             } else if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
                 Icon(Icons.Rounded.ThumbUp, null, tint = if (now.liked) Yt.Glow else Yt.Text, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

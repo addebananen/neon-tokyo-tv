@@ -32,7 +32,7 @@ const WORDS = {
     addFirst: 'Lägg till den första låten!', toTv: 'Ansluter till TV:n…', skipAsk: (t) => `Hoppa över ”${t}”?`,
     add: 'Lägg till', songAway: 'TV:n är inte ansluten. Låten skickas när den är tillbaka', songLater: 'Ingen anslutning just nu. Låten skickas så fort den är tillbaka',
     plays: (t) => `Spelas härnäst: ${t}`, sent: (t) => `Skickad: ${t}`, queuedAt: (p, t) => `I kön som nr ${p}: ${t}`, playingNow: (t) => `Spelas nu: ${t}`,
-    searching: 'Söker…', noAnswer: 'TV:n svarade inte. Är den på?', ytNoAnswer: 'YouTube svarade inte.', tryAgain: 'Försök igen', noHits: 'Inga träffar', slowSearch: 'Lugn, lugn! Vänta en stund innan du söker igen.', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen spelar YouTube',
+    searching: 'Söker…', noAnswer: 'TV:n svarade inte. Är den på?', ytNoAnswer: 'YouTube svarade inte.', tryAgain: 'Försök igen', noHits: 'Inga träffar', slowSearch: 'Lugn, lugn! Vänta en stund innan du söker igen.', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen spelar YouTube', openYtm: 'Öppna i YouTube Music ↗',
     loading: 'Hämtar…', emptyList: 'Tom spellista', libHint: 'TV:ns gillade låtar och spellistor visas här när värden är inloggad.', liked: 'Gillade låtar', again: 'Spelat på TV:n', songs: (n) => `${n} låtar`,
     noLink: 'Ingen länk hittades', onlyLinks: 'Bara Spotify- och YouTube-länkar', linkAway: 'TV:n är inte ansluten. Länken skickas när den är tillbaka',
     linkLater: 'Skickas så fort anslutningen är tillbaka', linkSent: 'Skickad till TV:n…', pasteHere: 'Klistra in länken i rutan', lockBanner: 'Värden har pausat nya låtar en stund',
@@ -55,7 +55,7 @@ const WORDS = {
     addFirst: 'Add the first song!', toTv: 'Connecting to the TV…', skipAsk: (t) => `Skip “${t}”?`,
     add: 'Add', songAway: 'The TV is offline. The song goes out when it’s back', songLater: 'No connection right now. The song goes out as soon as it’s back',
     plays: (t) => `Plays next: ${t}`, sent: (t) => `Sent: ${t}`, queuedAt: (p, t) => `In the queue at #${p}: ${t}`, playingNow: (t) => `Playing now: ${t}`,
-    searching: 'Searching…', noAnswer: 'The TV didn’t answer. Is it on?', ytNoAnswer: 'YouTube didn’t answer.', tryAgain: 'Try again', noHits: 'No results', slowSearch: 'Easy! Wait a moment before searching again.', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube plays',
+    searching: 'Searching…', noAnswer: 'The TV didn’t answer. Is it on?', ytNoAnswer: 'YouTube didn’t answer.', tryAgain: 'Try again', noHits: 'No results', slowSearch: 'Easy! Wait a moment before searching again.', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube plays', openYtm: 'Open in YouTube Music ↗',
     loading: 'Loading…', emptyList: 'Empty playlist', libHint: 'The TV’s liked songs and playlists show here when the host is signed in.', liked: 'Liked songs', again: 'Played on the TV', songs: (n) => `${n} songs`,
     noLink: 'No link found', onlyLinks: 'Only Spotify and YouTube links', linkAway: 'The TV is offline. The link goes out when it’s back',
     linkLater: 'Goes out as soon as the connection is back', linkSent: 'Sent to the TV…', pasteHere: 'Paste the link in the box', lockBanner: 'The host paused adding songs for now',
@@ -471,8 +471,12 @@ function renderNow(changed = false) {
     $('npArtist').textContent = state ? T.addFirst : T.toTv;
     $('npCover').removeAttribute('src');
     $('npBar').style.width = '0';
+    $('npOpen').hidden = true;
     return;
   }
+  // (the song playing, opened on this phone in YouTube Music: function critic round 15)
+  $('npOpen').hidden = !/^[\w-]{11}$/.test(np.id || '');
+  $('npOpen').href = `https://music.youtube.com/watch?v=${encodeURIComponent(np.id || '')}`;
   $('npEyebrow').textContent = np.by ? T.pickedBy(np.by.toUpperCase()) : (np.pl ? T.nowPlaying : T.paused);
   $('npTitle').textContent = np.t;
   $('npArtist').textContent = np.c;

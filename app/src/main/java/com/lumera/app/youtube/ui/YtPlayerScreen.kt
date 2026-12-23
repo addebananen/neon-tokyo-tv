@@ -149,6 +149,8 @@ private const val MORE_CHAT = 102
 private const val MORE_NO_COMMENTS = 104
 /** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
 private const val SET_AUTOPLAY = 103
+/** Neon Tokyo OS: the settings' sleep timer row, OK stepping through its times (function critic round 15). */
+private const val SET_SLEEP = 105
 
 /** Neon Tokyo OS: YouTube's "stats for nerds" over the video (the gear's settings turn it on). */
 internal val statsForNerds = androidx.compose.runtime.mutableStateOf(false)
@@ -754,7 +756,8 @@ fun YtPlayerScreen(
             acts = if (!shortsActs) null else ShortsActs(
                 shortsFirst,
                 onComments = if (now.commentsKey != null) ({ shortsActs = false; openMenu(Menu.Comments) }) else null,
-                onChannel = now.channelId?.let { id -> { onChannel(id, now.channel) } }
+                onChannel = now.channelId?.let { id -> { onChannel(id, now.channel) } },
+                onMore = { shortsActs = false; openMenu(Menu.More) }
             )
         )
 
@@ -799,6 +802,8 @@ fun YtPlayerScreen(
                     if (!autoplayOn) YtPlayback.cancelCountdown()
                     return@SettingsSheet
                 }
+                // (the sleep timer Now Playing has, for a video too: it stays open as OK steps on)
+                if (key == SET_SLEEP) { YtPlayback.sleepNext(); return@SettingsSheet }
                 val m = Menu.values()[key]
                 // (the stats are a switch, not a list: on or off, and back to the video)
                 if (m == Menu.Stats) { statsForNerds.value = !statsForNerds.value; settingsRow = Menu.Stats; closeMenu() }
@@ -1772,6 +1777,13 @@ private val CAPTION_SCALES = listOf(0.8f to "Small", 1f to "Standard", 1.25f to 
 private const val CAPTION_SIZE_KEY = -10
 private fun captionScaleLabel(scale: Float) = CAPTION_SCALES.firstOrNull { it.first == scale }?.second ?: "Standard"
 
+/** Neon Tokyo OS: the sleep timer's note in the player's settings: "Off", "30 min", "End of video". */
+private fun sleepNote(s: YtPlayback.Sleep?, music: Boolean): String = when {
+    s == null -> "Off"
+    s.endOfSong -> if (music) "End of song" else "End of video"
+    else -> "${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} min"
+}
+
 /** The speeds YouTube offers, in hundredths, and how each is named. */
 private val SPEEDS = listOf(25, 50, 75, 100, 125, 150, 175, 200)
 private fun speedLabel(speed: Float): String =
@@ -1783,6 +1795,10 @@ private fun speedLabel(speed: Float): String =
  */
 @Composable
 private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, autoplay: Boolean, onOpen: (Int) -> Unit) {
+    val sleepNow by YtPlayback.sleep.collectAsState()
+    // (what is left, counted down while the sheet is open)
+    var sleepTick by remember { mutableStateOf(0) }
+    if (com.lumera.app.os.NeonOs.active && sleepNow != null) LaunchedEffect(sleepNow) { while (true) { delay(15_000); sleepTick++ } }
     val rows = buildList {
         if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, osEn("Kvalitet", "Quality"), qualityChip(now)))
         add(PickItem(Menu.Speed.ordinal, osEn("Hastighet", "Speed"), speedLabel(now.speed)))
@@ -1794,6 +1810,8 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, aut
         // (a switch like Autoplay, so both read alike, with no ›: looks critic round 10 found one
         // with the mark and one without)
         if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off", toggle = true))
+        // (Neon Tokyo OS: the sleep timer, as in Now Playing's More: function critic round 15)
+        if (com.lumera.app.os.NeonOs.active && now.video?.isLive != true) add(PickItem(SET_SLEEP, "Sleep timer", sleepNote(sleepNow, now.music).also { sleepTick }))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(it) }

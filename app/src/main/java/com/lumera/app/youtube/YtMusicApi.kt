@@ -297,9 +297,15 @@ object YtMusicApi {
      * [KIND_PARAMS]): one row of that kind alone, as its own chip lists them (function critic
      * round 7: music searches only had YouTube's video filters).
      */
-    suspend fun searchKind(query: String, filter: Int): List<YtRow> = withContext(Dispatchers.IO) {
+    suspend fun searchKind(query: String, filter: Int): List<YtRow>? = withContext(Dispatchers.IO) {
         val (name, params) = KIND_PARAMS[filter] ?: return@withContext emptyList()
         val root = post("search", "\"query\":${quote(query)},\"params\":\"$params\"")
+        // (unanswered is not "no results": null, so the search says YouTube Music didn't answer
+        // and offers to try again; function critic round 15)
+        if (root == null) {
+            Log.w(TAG, "search '$query' ($name): YouTube Music didn't answer")
+            return@withContext null
+        }
         val items = root?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty().distinctBy { it.key }
         Log.i(TAG, "search '$query' ($name): ${items.size}")
         if (items.isEmpty()) emptyList() else listOf(YtRow(name, items, null, 0))

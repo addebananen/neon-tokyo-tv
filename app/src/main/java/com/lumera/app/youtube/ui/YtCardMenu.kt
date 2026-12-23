@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -457,16 +458,24 @@ fun CardMenuSheet(
                         }
                         Text(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
                     }
-                } else actions.forEachIndexed { i, (action, label) ->
-                    PickRow(
-                        PickItem(i, label, null), on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share,
-                        modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).padding(horizontal = 10.dp)
-                    ) {
-                        when (action) {
-                            CardAction.SaveToPlaylist -> playlists = true
-                            CardAction.Share -> sharing = true
-                            CardAction.Sleep -> com.lumera.app.youtube.YtPlayback.sleepNext()
-                            else -> onAction(v, action)
+                } else Column(
+                    // (Neon Tokyo OS: the rows scroll inside the menu, the focused one brought into
+                    // view, so a long list keeps to the pane or the screen: looks critic round 15
+                    // found the menu 9 px past Now Playing's pane, the function critic rows past
+                    // the screen's foot with no way to them)
+                    if (com.lumera.app.os.NeonOs.active) Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier
+                ) {
+                    actions.forEachIndexed { i, (action, label) ->
+                        PickRow(
+                            PickItem(i, label, null), on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share,
+                            modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).padding(horizontal = 10.dp)
+                        ) {
+                            when (action) {
+                                CardAction.SaveToPlaylist -> playlists = true
+                                CardAction.Share -> sharing = true
+                                CardAction.Sleep -> com.lumera.app.youtube.YtPlayback.sleepNext()
+                                else -> onAction(v, action)
+                            }
                         }
                     }
                 }
@@ -479,7 +488,8 @@ fun CardMenuSheet(
             val paneRect = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && anchor == null && (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing) }
             val paneFill = paneRect?.height?.toInt()?.takeIf { it in 1..c.maxHeight }
             val paneRoom = paneRect?.let { (c.maxHeight - it.top.toInt()).coerceAtLeast(paneFill ?: 0) }
-            val panel = ms.firstOrNull()?.measure(if (paneFill != null && paneRoom != null) c.copy(minWidth = 0, minHeight = paneFill, maxHeight = paneRoom) else c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
+            // (the pane's own height exactly, its rows scrolling inside: looks critic round 15)
+            val panel = ms.firstOrNull()?.measure(if (paneFill != null && paneRoom != null) c.copy(minWidth = 0, minHeight = paneFill, maxHeight = paneFill) else c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
             layout(c.maxWidth, c.maxHeight) {
                 val a = anchor
                 val gap = with(density) { 18.dp.toPx() }

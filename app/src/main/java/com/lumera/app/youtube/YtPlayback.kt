@@ -2471,8 +2471,13 @@ object YtPlayback {
                 if (_state.value.upNext.isEmpty()) {
                     val channel = _state.value.channelId ?: ended.channelId
                     val seen = (_state.value.history.map { it.id } + ended.id).toSet()
-                    val upload = channel?.let { id -> kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtEngine.channelUploads(id) }.getOrNull() } }
-                        ?.items?.firstOrNull { it.playable && !it.isLive && !it.isShorts && it.id !in seen }
+                    // (the one the channel put out right after this, as a series goes on; one begun
+                    // on this box counts as seen; with none newer, its newest not yet seen: function
+                    // critic round 15 found the newest taken whatever had ended)
+                    val uploads = channel?.let { id -> kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtEngine.channelUploads(id) }.getOrNull() } }?.items.orEmpty()
+                    fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && LocalResume.get(v.id) == null
+                    val at = uploads.indexOfFirst { it.id == ended.id }
+                    val upload = (if (at > 0) uploads.take(at).lastOrNull(::fresh) else null) ?: uploads.firstOrNull(::fresh)
                     if (upload != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
                         Log.i("NeonYouTube", "up next: ${upload.id} from the channel's uploads after ${ended.id}")
                         _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(upload)) else it }

@@ -419,15 +419,23 @@ class YtModel(private val scope: CoroutineScope) {
         if (filterChanged) searchResults.value = Feed()
         load(searchResults, maxRows = 12) {
             if (!forMusic) YtEngine.search(q, filter)
-            else if (filter < 0) kotlinx.coroutines.flow.flow { emit(YtMusicApi.searchKind(q, filter)) }
+            else if (filter < 0) kotlinx.coroutines.flow.flow {
+                val kind = YtMusicApi.searchKind(q, filter)
+                if (kind == null) musicNoAnswerAt = System.currentTimeMillis() else emit(kind)
+            }
             else kotlinx.coroutines.flow.flow {
-                val music = runCatching { YtMusicApi.search(q) }.getOrDefault(emptyList())
+                val asked = runCatching { YtMusicApi.searchOrNull(q) }.getOrNull()
+                if (asked == null) musicNoAnswerAt = System.currentTimeMillis()
+                val music = asked.orEmpty()
                     .filterNot { it.title.equals("Episodes", true) || it.title.equals("Podcasts", true) || it.title.equals("Profiles", true) }
                 if (music.isNotEmpty()) emit(music.take(6))
                 emitAll(YtEngine.search(q))
             }
         }
     }
+
+    /** Neon Tokyo OS: when YouTube Music last left a music search unanswered (function critic round 15). */
+    @Volatile private var musicNoAnswerAt = 0L
 
     /** The field emptied: no results either, as on YouTube. */
     fun clearSearch() {
@@ -488,16 +496,27 @@ class YtModel(private val scope: CoroutineScope) {
                         .onFailure { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it }.getOrNull().orEmpty()
                 }
             }
+            // (a page YouTube left empty is filled from a search on its subject, so Explore is
+            // never one thin row: function critic round 15)
+            val stand = mapOf("Music" to "official music video", "Gaming" to "gaming highlights", "News" to "news today", "Sports" to "sports highlights")
             for ((name, job) in pages) {
                 val rows = job.await()
                 // (up to three rows a page, as the pages have them: function critic round 14)
-                val kept = rows.map { r -> r.copy(items = r.items.filter { v -> v.playable && v.id !in seen }) }
+                var kept = rows.map { r -> r.copy(items = r.items.filter { v -> v.playable && v.id !in seen }) }
                     .filter { it.items.size >= 4 }.take(3)
+                if (kept.isEmpty()) stand[name]?.let { q ->
+                    val found = runCatching { kotlinx.coroutines.withTimeoutOrNull(10_000) { YtEngine.search(q).catch { }.firstOrNull() } }
+                        .onFailure { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it }.getOrNull().orEmpty()
+                    kept = found.take(1).map { r -> r.copy(items = r.items.filter { v -> v.playable && v.id !in seen && !v.isShorts && (v.durationMs == 0L || v.durationMs > 61_000L) }) }
+                        .filter { it.items.size >= 4 }
+                    if (kept.isNotEmpty()) Log.i("NeonYouTube", "explore: $name filled from a search")
+                }
                 Log.i("NeonYouTube", "explore: $name ${kept.size} rows of ${rows.size}")
                 kept.flatMap { it.items }.forEach { seen += it.id }
                 emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank()) name else "$name  \u00B7  ${r.title}") })
             }
-            live.await()?.let { emit(listOf(it)) }
+            // (what streams live now, less what a page above already showed)
+            live.await()?.let { l -> l.copy(items = l.items.filter { it.id !in seen }) }?.takeIf { it.items.size >= 3 }?.let { emit(listOf(it)) }
         }
     }
 
@@ -557,7 +576,8 @@ class YtModel(private val scope: CoroutineScope) {
             // (Neon Tokyo OS: a list that went unanswered says so, not "no results": function
             // critic round 10 met "No results" for a search YouTube never answered)
             val unanswered = ranOut || (com.lumera.app.os.NeonOs.active && YtEngine.noAnswerAt >= askedAt && System.currentTimeMillis() - askedAt >= 19_000L)
-            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (unanswered) osEn("YouTube svarade inte. Försök igen", "YouTube didn\u2019t answer. Try again") else if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else if (target === channelResults) osEn("Inget på kanalen matchar", "Nothing on this channel matches") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
+            val musicUnanswered = com.lumera.app.os.NeonOs.active && target === searchResults && musicNoAnswerAt >= askedAt
+            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (musicUnanswered) osEn("YouTube Music svarade inte. Försök igen", "YouTube Music didn\u2019t answer. Try again") else if (unanswered) osEn("YouTube svarade inte. Försök igen", "YouTube didn\u2019t answer. Try again") else if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else if (target === channelResults) osEn("Inget på kanalen matchar", "Nothing on this channel matches") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
             Log.i("NeonYouTube", "feed rows=${target.value.rows.size}")
         }.also { job ->
             job.invokeOnCompletion { e -> if (e is StopFeed) { target.update { it.copy(loading = false) }; Log.i("NeonYouTube", "feed rows=${target.value.rows.size}") } }
