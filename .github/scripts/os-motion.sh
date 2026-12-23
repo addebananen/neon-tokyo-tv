@@ -50,11 +50,11 @@ tap_seek() {
   done
   return 1
 }
-# focus_seek <text> <key>: presses the key until the element in focus holds the text (a TV row
+# focus_seek <text> <key> [presses]: presses the key (at most 14 times) until the element in focus holds the text (a TV row
 # takes no tap: it answers the remote only), then leaves it in focus
 focus_seek() {
   local i
-  for i in $(seq 0 14); do
+  for i in $(seq 0 "${3:-14}"); do
     timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
     adb shell cat /sdcard/ui.xml > "$OUT/.focus.xml" 2>/dev/null
     python3 - "$OUT/.focus.xml" "$1" <<'PY_FOCUS' && return 0
@@ -580,17 +580,15 @@ adb shell input text "funny%s90s%sfilms%sunder%stwo%shours"; sleep 8
 adb exec-out screencap -p > "$OUT/search-wish.png"
 adb logcat -d -s OsSearch:I | grep "wish " | tail -n 2 > "$OUT/search-wish.txt"
 grep -q "titles" "$OUT/search-wish.txt" || echo "::warning::a search said as a wish found nothing"
-# What was understood stands as chips; OK (here a tap) on one searches again without it: "1990s"
+# What was understood stands as chips; OK on one searches again without it: "1990s"
 # goes, the field keeps the words as said; a bare cap
-wish_tap() {
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  local b
-  b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1\"" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
-  [ -n "$b" ] || return 1
-  set -- $b
-  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
-}
-if wish_tap "1990s"; then
+# (with the remote, as a viewer does: Right into the titles, Up to the chips, along them to
+# "1990s", OK. A tap put the box in touch mode, where nothing holds the focus, so the shot showed
+# no chip in focus and no hint, critic film round 25)
+for i in 1 2 3 4 5 6 7; do adb shell input keyevent DPAD_RIGHT; sleep 0.35; done
+key DPAD_UP
+if focus_seek "1990s" DPAD_RIGHT 4 || focus_seek "1990s" DPAD_LEFT 4; then
+  key DPAD_CENTER
   sleep 7
   adb exec-out screencap -p > "$OUT/search-wish-less.png"
   adb logcat -d -s OsSearch:I | grep "wish " | tail -n 3 >> "$OUT/search-wish.txt"
