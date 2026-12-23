@@ -985,26 +985,30 @@ private fun Pedals() {
             val glow by animateFloatAsState(if (on) 1f else 0f, tween(200), label = "JamPedalOn")
             // (says once it has turned into the plate: the CI shoots it then)
             val told = remember(focused) { booleanArrayOf(!focused) }
+            // (read here, in the composition: a draw-only read inside the glass pane did not reach
+            // the screen, run 467 showed the focused pedal without its white disc)
+            val litNow = lit
+            val glowNow = glow
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier
                         .size(40.dp)
-                        .graphicsLayer { val s = 1f + 0.08f * lit; scaleX = s; scaleY = s }
-                        .ccPane(CircleShape, { lit })
+                        .graphicsLayer { val s = 1f + 0.08f * litNow; scaleX = s; scaleY = s }
+                        .ccPane(CircleShape, { litNow })
                         .drawBehind {
                             // (focus drawn here too, a white disc with a ring in the pedal's colour: the
                             // glass pane's own plate on a small circle hardly showed, run 445)
-                            if (lit > 0f) {
-                                drawCircle(Color.White.copy(alpha = lit), size.minDimension / 2f)
-                                drawCircle(p.color.copy(alpha = lit), size.minDimension / 2f + 3.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+                            if (litNow > 0f) {
+                                drawCircle(Color.White.copy(alpha = litNow), size.minDimension / 2f)
+                                drawCircle(p.color.copy(alpha = litNow), size.minDimension / 2f + 3.dp.toPx(), style = Stroke(2.5.dp.toPx()))
                             }
-                            if (glow > 0f) {
-                                drawCircle(p.color.copy(alpha = 0.22f * glow * (1f - lit)))
-                                drawCircle(p.color.copy(alpha = glow * (1f - 0.6f * lit)), radius = size.minDimension / 2f - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
+                            if (glowNow > 0f) {
+                                drawCircle(p.color.copy(alpha = 0.22f * glowNow * (1f - litNow)))
+                                drawCircle(p.color.copy(alpha = glowNow * (1f - 0.6f * litNow)), radius = size.minDimension / 2f - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
                             }
                             // what it does, drawn; its lamp over it at the rim, lit when on
-                            pedalGlyph(p.name, if (lit > 0.5f) Ink else if (on) p.color else Color.White.copy(alpha = 0.42f))
-                            if (!told[0] && lit > 0.98f) { told[0] = true; Log.i("JamPanel", "drawn pedal ${p.name}") }
+                            pedalGlyph(p.name, if (litNow > 0.5f) Ink else if (on) p.color else Color.White.copy(alpha = 0.42f))
+                            if (!told[0] && litNow > 0.98f) { told[0] = true; Log.i("JamPanel", "drawn pedal ${p.name}") }
                             drawCircle(if (on) p.color else Color.White.copy(alpha = 0.2f), radius = 2.dp.toPx(), center = Offset(size.width / 2f, 6.5.dp.toPx()))
                         }
                 )
