@@ -162,6 +162,7 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Pause("M32 22 V78 M68 22 V78"),
     Next("M24 24 L60 50 L24 76 Z M74 24 V76"),
     FastForward("M14 26 L48 50 L14 74 Z M50 26 L84 50 L50 74 Z"),
+    Rewind("M86 26 L52 50 L86 74 Z M50 26 L16 50 L50 74 Z"),
     Previous("M76 24 L40 50 L76 76 Z M26 24 V76"),
     Phone(rect(30, 10, 40, 80, 9) + "M44 20 H56" + circle(50, 78, 3)),
 

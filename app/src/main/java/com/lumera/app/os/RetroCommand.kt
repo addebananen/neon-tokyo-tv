@@ -143,6 +143,9 @@ object RetroCommand {
     /** Whether [console] runs a frame ahead. */
     fun runsAhead(console: String?): Boolean = console in AHEAD
 
+    /** Whether [console] keeps the last seconds to go back through (the game menu's Rewind): the same light ones. */
+    fun rewinds(console: String?): Boolean = console in AHEAD
+
     /**
      * The settings' words ([own]: RetroArch's own file, read first; [console]: the game's, "SNES";
      * [saves] and [system]: the folders RetroArch saves into and finds BIOS files in, beside the
@@ -200,6 +203,11 @@ object RetroCommand {
         appendLine("run_ahead_enabled = \"$ahead\"")
         appendLine("run_ahead_frames = \"1\"")
         appendLine("run_ahead_secondary_instance = \"$ahead\"")
+        // The game menu's Rewind on the light consoles: the last seconds kept, every second frame
+        // (half the work of every frame, the same way back)
+        val back = rewinds(console)
+        appendLine("rewind_enable = \"$back\"")
+        if (back) appendLine("rewind_granularity = \"2\"")
         // (and a frame less queued on the light consoles where RetroArch draws with Vulkan)
         appendLine("video_max_swapchain_images = \"${if (ahead) 2 else 3}\"")
         // (and with GL, RetroArch's own on Android, the GPU waited for each frame on the light

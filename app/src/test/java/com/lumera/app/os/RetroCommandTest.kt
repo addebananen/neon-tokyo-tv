@@ -76,4 +76,12 @@ class RetroCommandTest {
         assertTrue("sort_savestates_enable = \"false\"" in lines)
         assertTrue("video_smooth = \"false\"" in lines)
     }
+
+    @Test
+    fun theLightConsolesKeepSecondsToRewind() {
+        assertTrue("rewind_enable = \"true\"" in RetroCommand.settingsText(null, "SNES").lines())
+        assertTrue("rewind_enable = \"false\"" in RetroCommand.settingsText(null, "N64").lines())
+        assertTrue(RetroCommand.rewinds("NES"))
+        assertTrue(!RetroCommand.rewinds("PS1"))
+    }
 }

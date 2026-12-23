@@ -105,6 +105,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         Load("Load", Glyph.Layers),
         Restart("Restart", Glyph.Restart),
         Speed("Speed", Glyph.FastForward),
+        Rewind("Rewind", Glyph.Rewind),
         Disc("Next disc", Glyph.Ring),
         Screenshot("Screenshot", Glyph.Picture),
         Clip("Save a clip", Glyph.Replay),
@@ -167,6 +168,8 @@ internal class GameBar(private val context: Context, private val actions: Action
             // game's Game mode stays in its options: the TV's low-latency mode is always right for
             // one, and the row holds nine cards at most)
             Act.Resume, Act.Save, Act.Load, Act.Restart, Act.Speed,
+            // (the last seconds back, on the light consoles that keep them: function critic 4 and 6)
+            Act.Rewind.takeIf { com.lumera.app.os.RetroCommand.rewinds(classic.value?.console?.short) },
             // (a game on several discs, its list of them: the disc changed as the console's lid
             // was; function critic 4)
             Act.Disc.takeIf { classic.value?.path?.endsWith(".m3u", ignoreCase = true) == true },
@@ -422,6 +425,19 @@ internal class GameBar(private val context: Context, private val actions: Action
                     com.lumera.app.os.RetroCommand.send("FAST_FORWARD")
                     val at = if (on) com.lumera.app.os.RetroLibrary.lastAt(context) else 0L
                     main.post { fastAt.value = at }
+                }
+            }
+            Act.Rewind -> {
+                // (RetroArch goes back while its rewind is held: held from here, a frame at a time,
+                // once it plays again; every second frame kept, so 2.5 s held is 5 s back)
+                android.util.Log.i("GameBar", "classic: REWIND")
+                close {
+                    playing()
+                    val until = SystemClock.uptimeMillis() + REWIND_HOLD_MS
+                    while (SystemClock.uptimeMillis() < until) {
+                        com.lumera.app.os.RetroCommand.send("REWIND")
+                        Thread.sleep(15L)
+                    }
                 }
             }
             Act.Disc -> {
@@ -685,6 +701,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         private const val AFTER_GONE_MS = 150L
         /** Between two steps of RetroArch's slot in use (it takes each on a frame of its own). */
         private const val SLOT_STEP_MS = 70L
+        /** How long Rewind holds RetroArch's rewind: 5 s back at every second frame kept. */
+        private const val REWIND_HOLD_MS = 2_500L
         /** Steps down that reach RetroArch's lowest slot (-1, where it stops) from any the menu or a player chose. */
         private const val SLOT_FLOOR_STEPS = 12
         /** How long a game app has, once Home is in front, to write what it keeps before it is ended. */
@@ -962,6 +980,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
         GameBar.Act.Load -> act.words to "From a slot"
         GameBar.Act.Restart -> if (asking) "Restart?" to "Press again" else act.words to "From the start"
         GameBar.Act.Speed -> act.words to if (m.fast) "Fast" else "Normal"
+        GameBar.Act.Rewind -> act.words to "5 seconds back"
         GameBar.Act.Disc -> act.words to "When it asks"
         GameBar.Act.Screenshot -> act.words to "To Captures"
         GameBar.Act.Clip -> act.words to "Last 30 s"
