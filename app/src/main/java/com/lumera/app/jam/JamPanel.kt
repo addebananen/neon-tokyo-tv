@@ -823,7 +823,7 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // (the chord the line's hero: larger than the panel's title words, set tight over its key)
         Column(Modifier.width(92.dp)) {
-            ChordName(chord, 28.sp, accent, ink = ink, glow = !plate, tight = true)
+            ChordName(chord, if (chord.name.length > 3) 20.sp else 28.sp, accent, ink = ink, glow = !plate, tight = true)
             Words(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.5.sp, ink.copy(alpha = 0.75f), shade = !plate)
         }
         ChordTones(chord, accent, ink)

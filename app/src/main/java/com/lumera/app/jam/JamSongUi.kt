@@ -338,7 +338,8 @@ private fun HudCard(shown: Boolean) {
                     Spacer(Modifier.width(6.dp))
                     HudWords(key?.let { "Key ${it.name}" } ?: "Listening…", 13.sp, Color.White.copy(alpha = 0.8f))
                 }
-                ChordName(chord, 54.sp, accent, tight = true)
+                // (a long name, "F♯(♭5)", set smaller: the column never clips it)
+                ChordName(chord, if ((chord?.name?.length ?: 0) > 3) 38.sp else 54.sp, accent, tight = true)
                 val before = JamSong.recent
                 // (said as the chords before, the last one first: read from the chord now back)
                 HudWords(if (before.isEmpty()) " " else "Before  " + before.reversed().joinToString(" · "), 13.sp, Color.White.copy(alpha = 0.72f))

@@ -215,7 +215,7 @@ private fun TodayCard(modifier: Modifier) {
                             // (a short chord keeps a little room: the key moves less as names change)
                             Box(Modifier.widthIn(min = 30.dp)) { ChordName(chord, 25.sp, accent, font = look.font) }
                             Spacer(Modifier.width(8.dp))
-                            Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.sp, alpha = 0.6f) }
+                            Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.let { "Key ${it.name}" } ?: "", 11.sp, alpha = 0.7f) }
                         } else CardWords(Jam.current?.name ?: "", 25.sp)
                     }
                     // (the chords before, the last one first: read from the chord now back)
@@ -226,7 +226,7 @@ private fun TodayCard(modifier: Modifier) {
                             Jam.simulated -> "Demo bass · no sound card"
                             else -> Jam.route?.inName ?: "Sound card"
                         },
-                        10.sp, alpha = 0.6f
+                        11.sp, alpha = 0.7f
                     )
                 }
                 return@Row

@@ -53,6 +53,8 @@ internal class DojoSync(val demo: Boolean) {
     var resultMs by mutableStateOf<Int?>(null)
         private set
     var uneven by mutableStateOf(false)
+    /** How far the plucks lay from their middle one (ms, the median distance): how steady. */
+    var spreadMs by mutableStateOf(0)
         private set
     /** The plucks came this much before the clicks: rushing, not a delay (ms), or null. */
     var earlyMs by mutableStateOf<Int?>(null)
@@ -118,6 +120,7 @@ internal class DojoSync(val demo: Boolean) {
         val med = if (got.size % 2 == 1) got[got.size / 2] else (got[got.size / 2 - 1] + got[got.size / 2]) / 2f
         // too spread to trust (half the plucks more than 45 ms from the middle one)
         val spread = got.map { abs(it - med) }.sorted()[got.size / 2]
+        spreadMs = spread.roundToInt()
         if (spread > 45f) { uneven = true; return }
         // early is the player rushing (no output plays early): said, never kept, or every
         // groove would count rushing as right on
@@ -290,7 +293,10 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
                 },
                 15.sp, color = Soft, font = Heavy
             )
-            if (t.demo) { Spacer(Modifier.height(4.dp)); Say("A demo: not kept", 12.sp, color = Faint) }
+            // (how steady the eight were, so the figure can be trusted at a glance)
+            Spacer(Modifier.height(4.dp))
+            Say("Steady within ±${t.spreadMs} ms", 14.sp, color = if (t.spreadMs <= 15) Mint else Soft, font = Heavy)
+            if (t.demo) { Spacer(Modifier.height(4.dp)); Say("A demo: not kept", 13.sp, color = Soft) }
             else { Spacer(Modifier.height(10.dp)); Say("IN SYNC · LET’S PLAY", 20.sp, font = Display, color = Mint, glow = Mint) }
         }
     }
