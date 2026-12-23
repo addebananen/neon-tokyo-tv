@@ -175,7 +175,7 @@ private fun JudgePop(lesson: Lesson, modifier: Modifier, sub: String? = null) {
     }) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Say(j.word, 30.sp, color = j.color, font = Display, glow = j.color, align = TextAlign.Center)
-            if (sub != null && j != Judge.Miss && j != Judge.Wrong) Say(sub, 18.sp, color = Color.White.copy(alpha = 0.9f), font = Heavy)
+            if (sub != null && j != Judge.Miss && j != Judge.Wrong) Say(sub, 22.sp, color = Color.White, font = Heavy)
         }
     }
 }
@@ -314,8 +314,13 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
                             drawCircle(accent.copy(alpha = 0.32f), r)
                             drawCircle(accent, r, style = Stroke(3f * density))
                         } else if (next) {
+                            drawCircle(Color.White.copy(alpha = 0.3f), r + 5f * density, style = Stroke(2.5f * density))
                             drawCircle(Color.White.copy(alpha = 0.92f), r)
-                        } else drawCircle(Color.White.copy(alpha = 0.22f), r, style = Stroke(1.5f * density))
+                        } else {
+                            // (to come: the neck's own ring in the skill's colour)
+                            drawCircle(accent.copy(alpha = 0.16f), r)
+                            drawCircle(accent.copy(alpha = 0.75f), r, style = Stroke(2f * density))
+                        }
                     },
                     contentAlignment = Alignment.Center
                 ) {
@@ -323,7 +328,7 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
                         done || !hideNames -> tg.name
                         else -> "?"
                     }
-                    Say(text, 20.sp, font = Heavy, color = if (lastDone || (next && !done)) Ink else if (done) Color.White.copy(alpha = 0.6f) else Faint)
+                    Say(text, 20.sp, font = Heavy, color = if (lastDone || (next && !done)) Ink else if (done) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.85f))
                 }
                 Spacer(Modifier.height(4.dp))
                 // (an ear drill's degrees would give the answer away: said once the note is played)
@@ -506,7 +511,7 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
             val at = l.target?.spot
             if (!l.showMap && at != null && at.f in frets) {
                 val c = Offset(x(at.f), y(at.s))
-                drawCircle(Mint.copy(alpha = 0.35f * (1f - wt / wd)), 22.dp.toPx(), c)
+                drawCircle(Mint.copy(alpha = 0.35f * (1f - wt / wd)), 20.dp.toPx(), c)
                 drawCircle(Mint.copy(alpha = 1f - wt / wd), 17.dp.toPx(), c)
                 // (and its name in it, so the moment teaches the place)
                 val nm = l.target?.name.orEmpty()
@@ -790,7 +795,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     val ms = abs(lesson.meanMs).roundToInt()
                     // (and how steady: the notes' spread round that, as the engine hears it)
                     val sd = lesson.spreadMs.roundToInt()
-                    Stat(if (ms < 10) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 10) "On time" else "$ms ms", sub = if (sd > 0) "typical spread ±$sd ms" else null)
+                    Stat(if (ms < 10) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 10) "On time" else "$ms ms", sub = if (sd > 0) "Typical spread ±$sd ms" else null)
                 }
                 Stat("XP", "+${xpShown.value.roundToInt()}", Gold)
             }
@@ -856,7 +861,8 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             }
             Spacer(Modifier.height(if (r.beltUp) 34.dp else 10.dp))
             Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) {
-                if (day.isNotEmpty()) Say(day.joinToString("  ·  "), 13.sp, color = if (r.newBest && r.stars > 0) Gold else Soft, font = Heavy)
+                // (white, quiet: gold is for the stars, the XP and the belt alone, round 11)
+                if (day.isNotEmpty()) Say(day.joinToString("  ·  "), 13.sp, color = Color.White.copy(alpha = 0.7f), font = Heavy)
             }
             // what to work on, from this run (not after a clean one)
             val practise = remember(r) { lesson.practise }
@@ -1015,7 +1021,14 @@ internal fun TunerScreen(t: Tuner) {
                     Say(
                         when {
                             restTuned -> if (t.tuned.all { it }) "In tune" else "In tune · now the next string"
-                            s < 0 -> if (n == null || fading) "Pluck a string" else "Not an open string"
+                            // (what was heard, said as heard: a big grey "E" over "Not an open string"
+                            // read as a contradiction, round 11; an E an octave off is said so)
+                            s < 0 -> if (n == null || fading) "Pluck a string" else {
+                                val m = n.midi.roundToInt()
+                                val near = Theory.STRING_MIDI.indexOfFirst { (m - it) % 12 == 0 }
+                                if (near >= 0) "Heard ${n.name}${n.octave} · an octave off the open ${Theory.STRING_NAMES[near]}"
+                                else "Heard ${n.name} · not an open string"
+                            }
                             inTune || cents.roundToInt() == 0 -> {
                                 // (the cents said even in tune: a tuner that reads to the cent shows it)
                                 val c = cents.roundToInt()

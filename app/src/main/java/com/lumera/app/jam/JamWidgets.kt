@@ -139,13 +139,15 @@ internal object JamWidgets {
         // (no level bar here: unlabelled on a small tile it said nothing, round 10; the panel and
         // Today's card show the level)
         if (ch != null) {
-            androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.End, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
-                ChordName(ch, 19.sp, c, ink = c, glow = false)
+            // (the chord the tile's live news: large, its key beside it, round 11)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
                 JamSong.key?.let { k ->
                     // (the same words as the panel and Today's card: "Key C major", never a bare
                     // "C major" that reads as the chord's full name)
-                    androidx.compose.foundation.text.BasicText("Key ${k.name}", maxLines = 1, style = androidx.compose.ui.text.TextStyle(color = c.copy(alpha = 0.7f), fontSize = 9.5.sp, fontFamily = Body))
+                    androidx.compose.foundation.text.BasicText("Key ${k.name}", maxLines = 1, style = androidx.compose.ui.text.TextStyle(color = c.copy(alpha = 0.7f), fontSize = 10.sp, fontFamily = Body))
+                    Spacer(Modifier.width(8.dp))
                 }
+                ChordName(ch, 26.sp, c, ink = c, glow = false, tight = true)
             }
         }
     }
@@ -250,15 +252,8 @@ private fun LiveRow(level: Float, accent: Color, title: String? = null, words: S
         // (the panel's own title for it, short enough to stay whole beside "Bass"; the level bar
         // gives its room while the guard holds the sound down)
         CardWords(if (guard) "Feedback caught" else words ?: JamWidgets.liveWords(), 11.sp, color = c, alpha = 0.95f)
-        if (guard) return@Row
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier.weight(1f).height(3.dp).drawBehind {
-                val r = CornerRadius(size.height / 2f)
-                drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = r)
-                drawRoundRect(accent, size = Size(size.width * level, size.height), cornerRadius = r)
-            }
-        )
+        // (no level bar: unlabelled it said nothing, and the Control Center tile has none, round
+        // 11; the ring round the mark rings with what is played)
     }
 }
 

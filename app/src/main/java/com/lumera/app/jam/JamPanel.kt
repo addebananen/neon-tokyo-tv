@@ -836,16 +836,12 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // (the chord the line's hero, larger than the panel's title words; its key beside it in two
         // short lines: under it, the 44 dp line had no room and cut the key off, run 445)
-        Row(Modifier.width(112.dp), verticalAlignment = Alignment.CenterVertically) {
-            // (a fixed slot: the key stays put as the chords change, round 10)
-            Box(Modifier.width(46.dp)) { ChordName(chord, if (chord.name.length > 3) 20.sp else 28.sp, accent, ink = ink, glow = !plate, tight = true) }
-            Spacer(Modifier.width(5.dp))
-            JamSong.key?.let { k ->
-                Column {
-                    Words("Key", 9.5.sp, ink.copy(alpha = 0.6f), shade = !plate)
-                    Words(k.name, 11.sp, ink.copy(alpha = 0.85f), shade = !plate)
-                }
-            }
+        Row(Modifier.width(136.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (a fixed slot, room for "B♭maj7": the key stays put as the chords change, rounds 10, 11)
+            Box(Modifier.width(58.dp)) { ChordName(chord, when { chord.name.length > 4 -> 17.sp; chord.name.length > 3 -> 20.sp; else -> 28.sp }, accent, ink = ink, glow = !plate, tight = true) }
+            Spacer(Modifier.width(4.dp))
+            // (one line, as the corner card and Today say it)
+            JamSong.key?.let { k -> Words("Key ${k.name}", 11.sp, ink.copy(alpha = 0.8f), shade = !plate) }
         }
         ChordTones(chord, accent, ink)
         Spacer(Modifier.weight(1f))
@@ -902,13 +898,13 @@ private fun TunerLine(accent: Color, plate: Boolean = false) {
     val n = Jam.note
     val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Words("Tuner", 11.sp, ink.copy(alpha = 0.7f), shade = !plate)
-        Spacer(Modifier.width(8.dp))
+        Words("Tuner", 13.sp, ink, shade = !plate)
+        Spacer(Modifier.width(10.dp))
         if (n == null) {
             Words(if (Jam.live) "Play an open string" else "—", 11.sp, ink.copy(alpha = 0.45f), shade = !plate)
             return@Row
         }
-        Words("${n.name}${n.octave}", 15.sp, ink, numbers = true, shade = !plate)
+        Words("${n.name}${n.octave}", 15.sp, ink, shade = !plate)
         Spacer(Modifier.width(10.dp))
         val inTune = abs(n.cents) <= 5f
         // (on the white plate a deep green and amber: the light ones vanish on white)
@@ -1151,7 +1147,8 @@ private fun Bottom() {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (i == 1) {
-                        Words("Output · ", 10.sp, if (lit > 0.5f) Ink.copy(alpha = 0.55f) else Faint, shade = false)
+                        // (said as plainly as its neighbours: a grey "Output ·" read as disabled, round 11)
+                        Words("Output ", 11.sp, if (lit > 0.5f) Ink.copy(alpha = 0.7f) else Soft, shade = false)
                     }
                     val ink = if (lit > 0.5f) Ink else if (primary) (if (Jam.live) Color.White else Ink) else Color.White
                     // (the button's sign before its word: ■ stops, ▶ plays)
@@ -1235,7 +1232,8 @@ private fun ListPage(p: JamPage) {
         }
         // the Amp page's foot: the tuner (its place in the panel), in the room under the lines
         if (p == JamPage.Amp && !long && sheetH != null) {
-            Spacer(Modifier.weight(1f))
+            // (right under the lines, a row as they are: at the foot it left a dead band, round 11)
+            Spacer(Modifier.height(10.dp))
             Box(
                 Modifier.fillMaxWidth().height(44.dp)
                     .drawBehind { drawRoundRect(Color.White.copy(alpha = 0.07f), cornerRadius = CornerRadius(14.dp.toPx())) }
