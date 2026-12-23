@@ -85,8 +85,8 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
             val room = with(density) { 10.dp.toPx() }
             val low = androidx.compose.ui.geometry.Rect(screenW - padPx - wPx - room, screenH - padPx - hPx - room, screenW, screenH)
             androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect }.collect { r ->
-                if (r == null) return@collect
-                val under = r.overlaps(low)
+                // (focus off the cards, on a button or a chip: out again)
+                val under = r != null && r.overlaps(low)
                 if (under != tucked) { tucked = under; android.util.Log.i("YtPlayer", if (under) "mini: tucked, out of the focused card's way" else "mini: out again") }
             }
         }
