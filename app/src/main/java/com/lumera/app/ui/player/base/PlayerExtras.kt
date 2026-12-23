@@ -340,6 +340,18 @@ internal fun CinematicPauseOverlay(
                             .background(Color.White.copy(alpha = 0.92f))
                     )
                 }
+                // (OS: the controls' whole time row, the time played at its left too, critic film
+                // round 18: the pause screen dropped it)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.fillMaxWidth() else Modifier)
+                        .padding(top = if (com.lumera.app.os.NeonOs.active) 4.dp else 0.dp).step(5)
+                ) {
+                if (com.lumera.app.os.NeonOs.active) {
+                    Text(formatTime(positionMs), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.86f))
+                    Spacer(Modifier.weight(1f))
+                }
                 Text(
                     // (OS: the controls' own words, "Ends at 02:06  −5:36": the pause screen said
                     // "4 min left · Ends at 02:06" in the same place, critic film round 16)
@@ -356,11 +368,9 @@ internal fun CinematicPauseOverlay(
                     color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.86f else 0.85f),
                     // (OS: at the line's right end, where the controls say how long is left,
                     // critic film round 14: the two screens put the time on opposite sides)
-                    textAlign = if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.text.style.TextAlign.End else null,
-                    modifier = Modifier
-                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.fillMaxWidth() else Modifier)
-                        .padding(top = if (com.lumera.app.os.NeonOs.active) 4.dp else 0.dp).step(5)
+                    textAlign = if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.text.style.TextAlign.End else null
                 )
+                }
             }
         }
     }
@@ -584,7 +594,9 @@ internal fun NextUpCard(
     /** False while the controls are up (someone is scrubbing to the end): it shows, and waits */
     requestFocusOnShow: Boolean = true,
     /** The series' logo, for an episode with no still of its own (Neon Tokyo OS) */
-    fallbackArt: String? = null
+    fallbackArt: String? = null,
+    /** The series' name, in the corner of that stand-in when it has no logo either */
+    seriesName: String? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -671,26 +683,19 @@ internal fun NextUpCard(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)
                     )
                 } else {
-                    // no logo either: the OS's own mark, a short neon tube under ネオン東京 (a play
-                    // sign here stood beside the card's own play button as a second one)
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                        val y = size.height * 0.64f
-                        val a = androidx.compose.ui.geometry.Offset(size.width * 0.24f, y)
-                        val b = androidx.compose.ui.geometry.Offset(size.width * 0.76f, y)
-                        val tube = Color(0xFF39C6FF)
-                        drawLine(tube.copy(alpha = 0.22f), a, b, 7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                        drawLine(tube.copy(alpha = 0.7f), a, b, 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                        drawLine(Color(0xFFF4FBFF), a, b, 1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    }
-                    androidx.compose.foundation.text.BasicText(
-                        "ネオン東京",
-                        style = androidx.compose.ui.text.TextStyle(
-                            fontFamily = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(com.lumera.app.R.font.neon_jp)),
-                            fontSize = 11.sp,
-                            letterSpacing = 2.sp,
-                            color = Color.White.copy(alpha = 0.78f)
-                        ),
-                        modifier = Modifier.align(Alignment.Center).padding(bottom = 14.dp)
+                    // no logo either: the episode's number in the corner of the night lit in the
+                    // film's colour, as an episode's card (the OS's neon mark here read as a
+                    // loading splash, critic film round 18; a play sign stood beside the card's
+                    // own play button as a second one)
+                    // (the series' name, not "S2 E5" again: the line beside says it, and the corner
+                    // padding even, critic film round 19)
+                    Text(
+                        seriesName?.takeIf { it.isNotBlank() } ?: "S${info.seasonNumber} E${info.episodeNumber}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 17.sp),
+                        color = Color.White.copy(alpha = 0.9f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
                     )
                 }
             }

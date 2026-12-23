@@ -501,15 +501,24 @@ private fun SourcesContentBody(
         if (os) {
             // Neon Tokyo OS: the sheet in the OS's own words and type (critic film round 6: the
             // grey Lumera sheet with its dropdown and icon lines stood apart from every other panel)
+            // (headed in the small capitals every player panel has, SUBTITLES, PICTURE & SOUND, with
+            // the film's name as its title: a large "Choose a source" stood apart, critic film round 19)
             Text(
-                "Choose a source",
+                "SOURCES",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.6f)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                title.takeIf { it.isNotBlank() } ?: "Choose a source",
                 style = MaterialTheme.typography.headlineSmall.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily, fontWeight = FontWeight.SemiBold),
-                color = Color.White
+                color = Color.White,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 listOfNotNull(
-                    title,
                     streams?.size?.takeIf { it > 0 }?.let { (if (it == 1) "1 source" else "$it sources") + (LocalOsOneAddon.current?.let { a -> " from $a" } ?: "") + (if (LocalOsAllInstant.current) ", all instant" else "") }
                 ).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
@@ -1241,8 +1250,11 @@ internal fun osSourceHeadline(release: String, labels: List<String> = emptyList(
     }
     // The ranker's own words for the picture and sound first ("4K", "Dolby Vision", "Atmos 7.1"):
     // they know what this TV can show (a Dolby Vision file reads HDR on a panel without it)
+    // ...and what it speaks, as far as its name says (critic film round 18: languages only showed
+    // once playing)
+    val tongue = osSourceLanguages(release)
     val said = labels.filterNot { osSourceChipOnly(it) }
-    if (said.isNotEmpty()) return (said + listOfNotNull(kindOf)).joinToString("  ·  ")
+    if (said.isNotEmpty()) return (said + listOfNotNull(kindOf, tongue)).joinToString("  ·  ")
     val size = when {
         has("2160p|\\b4k\\b|\\buhd\\b") -> "4K"
         has("1080p|1080i") -> "1080p"
@@ -1266,7 +1278,22 @@ internal fun osSourceHeadline(release: String, labels: List<String> = emptyList(
         channels != null -> "$channels surround"
         else -> null
     }
-    return listOfNotNull(size, light, sound, kindOf).takeIf { it.isNotEmpty() }?.joinToString("  ·  ")
+    return listOfNotNull(size, light, sound, kindOf, tongue).takeIf { it.isNotEmpty() }?.joinToString("  ·  ")
+}
+
+/**
+ * Neon Tokyo OS: the languages a release's name says it has, in words: "Multi-audio" (MULTi),
+ * "Swedish" (SWEDiSH, SWE), "Nordic subs" (NORDiC), "Dubbed" (DUBBED); null when it says none.
+ */
+internal fun osSourceLanguages(release: String): String? {
+    val l = release.lowercase()
+    fun has(re: String) = Regex(re).containsMatchIn(l)
+    return listOfNotNull(
+        "Multi-audio".takeIf { has("\\bmulti\\b|\\bdual[ .-]?audio\\b") },
+        "Swedish".takeIf { has("\\bswedish\\b|\\bswe\\b|\\bsvenska\\b") },
+        "Nordic subs".takeIf { has("\\bnordic\\b") },
+        "Dubbed".takeIf { has("\\bdubbed\\b") }
+    ).takeIf { it.isNotEmpty() }?.joinToString(", ")
 }
 
 /** A source's label that is about getting it, not what it is: its size, "Instant", its seeds. */

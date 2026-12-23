@@ -334,12 +334,12 @@ open_title() {
 # A made-up sources addon on the runner (its sources the test film, named as a service's are),
 # so the page shows its best source under Play and a held Play the whole list. (Sizes in GiB as
 # the services count them: "62.4 GB" in the text is 62.4 x 1024^3 bytes, as in videoSize)
-mkdir -p /tmp/addon/stream/movie
+mkdir -p /tmp/addon/stream/movie /tmp/addon/stream/series
 python3 - /tmp/addon <<'PY'
 import json, sys
 out = sys.argv[1]
 json.dump({"id": "neon.ci.sources", "version": "1.0.0", "name": "Neon CI Sources", "description": "Made-up sources for the OS test",
-           "resources": ["stream"], "types": ["movie"], "idPrefixes": ["tt"], "catalogs": []}, open(out + "/manifest.json", "w"))
+           "resources": ["stream"], "types": ["movie", "series"], "idPrefixes": ["tt"], "catalogs": []}, open(out + "/manifest.json", "w"))
 url = "http://localhost:8090/Tokyo%20Nights.mp4"
 rows = [("4K", "Dune Part Two 2024 2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1", 62.4),
         ("4K", "Dune Part Two 2024 2160p WEB-DL DV HDR DDP5.1 Atmos H.265", 18.1),
@@ -349,6 +349,15 @@ rows = [("4K", "Dune Part Two 2024 2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.
 streams = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t, gb), "url": url,
             "behaviorHints": {"filename": t.replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in rows]
 json.dump({"streams": streams}, open(out + "/stream/movie/tt15239678.json", "w"))
+# (and the series' first season, so its page names the best source of the episode Play starts,
+# as the film's does: the critic read the missing line as a gap of the series page)
+eps = [("4K", "Shogun 2024 S01E%02d 2160p DSNP WEB-DL DV HDR10 DDP5.1 Atmos H.265", 9.6),
+       ("1080p", "Shogun 2024 S01E%02d 1080p DSNP WEB-DL DDP5.1 Atmos H.264", 3.4),
+       ("720p", "Shogun 2024 S01E%02d 720p DSNP WEB-DL DDP5.1 H.264", 1.2)]
+for e in range(1, 11):
+    rows_e = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t % e, gb), "url": url,
+               "behaviorHints": {"filename": (t % e).replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in eps]
+    json.dump({"streams": rows_e}, open(out + "/stream/series/tt2788316:1:%d.json" % e, "w"))
 PY
 (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
 adb reverse tcp:8092 tcp:8092 > /dev/null
@@ -403,17 +412,34 @@ key BACK; sleep 2
 open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never came back"
 sleep 4
+# Right along the buttons to Rate, OK: the "How was it?" menu (a bare screencap; Back closes it
+# with nothing rated), then Left as many times back to Play
+moved=0
+for i in 1 2 3 4 5 6; do
+  key DPAD_RIGHT; sleep 0.7; moved=$i
+  adb logcat -d -s NeonRatings:I | grep -q "rate button in focus" && break
+done
+if adb logcat -d -s NeonRatings:I | grep -q "rate button in focus"; then
+  key DPAD_CENTER; sleep 1.4
+  adb exec-out screencap -p > "$OUT/page-film-rate.png"
+  key BACK; sleep 1
+else
+  echo "::warning::no Rate button along the film page's buttons"
+fi
+adb logcat -d -s NeonRatings:I | tail -n 3 > "$OUT/rate-log.txt"
+for i in $(seq 1 "$moved"); do key DPAD_LEFT; sleep 0.5; done
+sleep 1
 # Held OK on Play: every source to choose from (the made-up addon's five)
 hold_keys 23 1.4; sleep 6
 shot page-film-sources
-kill "$ADDON" 2> /dev/null
-adb reverse --remove tcp:8092 > /dev/null 2>&1
 key BACK; sleep 1.5
 key BACK; sleep 2
 open_title series tt2788316 "Shogun"
 wait_for "Play\\|Resume" 30 || echo "::warning::the series' page never showed its Play button"
 sleep 6
 shot page-series
+kill "$ADDON" 2> /dev/null
+adb reverse --remove tcp:8092 > /dev/null 2>&1
 key DPAD_DOWN; sleep 2.5
 shot page-series-episodes
 key DPAD_RIGHT DPAD_RIGHT; sleep 2

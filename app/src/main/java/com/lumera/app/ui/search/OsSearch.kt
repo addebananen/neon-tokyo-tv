@@ -89,6 +89,7 @@ import com.lumera.app.ui.theme.GlassFamily
 import com.lumera.app.ui.components.filteredFor
 import com.lumera.app.ui.motion.neonFocus
 import com.lumera.app.ui.motion.osTrailingFade
+import com.lumera.app.ui.motion.osBottomFade
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 // The letters as the name step has them (å, ä and ö too: round 22 found them missing here), and
@@ -361,11 +362,15 @@ internal fun OsSearch(
                     val shown = state.results.take(OS_COLUMNS + 1).mapTo(HashSet()) { it.name.trim().lowercase() }
                     // (only titles with a poster, those that begin with the words first, and two at
                     // most: three obscure ones read as noise, critic film round 11)
+                    // (and the better known first, by their IMDb rating, the poorly rated left out:
+                    // "Dune Drifter" and "Dune Warriors" read as noise, critic film round 18)
                     if (q.isEmpty()) emptyList()
-                    else state.results.asSequence().filter { !it.poster.isNullOrBlank() }.map { it.name.trim() }
-                        .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) && it.lowercase() !in shown }
-                        .distinctBy { it.lowercase() }.take(6).toList()
-                        .sortedBy { if (it.startsWith(q, ignoreCase = true)) 0 else 1 }.take(2)
+                    else state.results.asSequence().filter { !it.poster.isNullOrBlank() }
+                        .map { it.name.trim() to it.imdbRating?.trim()?.toFloatOrNull() }
+                        .filter { (n, r) -> n.contains(q, ignoreCase = true) && !n.equals(q, ignoreCase = true) && n.lowercase() !in shown && (r == null || r >= 6f) }
+                        .distinctBy { it.first.lowercase() }.take(8).toList()
+                        .sortedWith(compareBy<Pair<String, Float?>> { if (it.first.startsWith(q, ignoreCase = true)) 0 else 1 }.thenByDescending { it.second ?: 0f })
+                        .map { it.first }.take(2)
                 }
                 // (typing, with nothing new to offer: the last searches that led somewhere instead)
                 val recentNow = state.query.isEmpty() || finishes.isEmpty()
@@ -1004,7 +1009,10 @@ private fun OsResults(
         contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 48.dp),
         // (scrolled, what goes up fades out under the chips above, as the game view's top band does:
         // the top result was cut hard there, round 52)
+        // (and the next heading at the frame's foot melts into it: a bare "On YouTube" stood under
+        // the title-safe line, critic film round 18)
         modifier = Modifier.fillMaxSize().topFade { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0 }
+            .osBottomFade(40.dp) { grid.canScrollForward }
     ) {
         if (topHit && person != null) {
             // (in a Box: a grid gives its items a fixed width, so the card's own narrower width
@@ -1226,7 +1234,8 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             }
             item.description?.trim()?.takeIf { it.isNotEmpty() }?.let {
                 Spacer(Modifier.height(8.dp))
-                Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // (on a whole word with the dots after it, critic film round 19: "after a …")
+                com.lumera.app.os.OsWholeWordText(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
             }
         }
     }
@@ -1365,6 +1374,9 @@ internal fun osRoleOf(department: String?): String? {
 }
 
 private val NAME_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() }
+// (behind &123 as on search: digits and the marks a name may have, critic film round 18: the name
+// step lacked the page key search has)
+private val NAME_MARKS = ("1234567890'.&_").map { it.toString() }
 private const val KEY_DONE = "done"
 
 /**
@@ -1386,6 +1398,7 @@ internal fun OsNameKeys(
     // Read and written through the state itself, never a copy from the last frame: keys typed
     // faster than a frame (a real keyboard, `adb input text`) each add their letter
     var name by nameState
+    var marks by remember { mutableStateOf(false) }
     fun onName(v: String) { name = v }
     fun type(ch: String) {
         if (name.length >= 24) return
@@ -1398,10 +1411,15 @@ internal fun OsNameKeys(
             KEY_SPACE -> if (name.isNotEmpty() && !name.endsWith(" ")) onName("$name ")
             KEY_DELETE -> if (name.isNotEmpty()) onName(name.dropLast(1))
             KEY_DONE -> if (name.isNotBlank() || doneWhenEmpty) onDone()
+            KEY_PAGE -> marks = !marks
             else -> type(key)
         }
     }
-    val rows = NAME_KEYS.chunked(KEY_COLUMNS) + listOf(listOf(KEY_SPACE, KEY_DELETE, KEY_DONE))
+    // (the marks' page is shorter: its empty rows keep the last row where it is, as on search)
+    val page = if (marks) NAME_MARKS else NAME_KEYS
+    val grid = page.chunked(KEY_COLUMNS)
+    val rows = grid + List((NAME_KEYS.size + KEY_COLUMNS - 1) / KEY_COLUMNS - grid.size) { emptyList<String>() } +
+        listOf(listOf(KEY_PAGE, KEY_SPACE, KEY_DELETE, KEY_DONE))
     Column(
         modifier
             .width(360.dp)
@@ -1413,6 +1431,7 @@ internal fun OsNameKeys(
                     // A keyboard's Enter is Next (the remote's OK still types the key in focus)
                     e.key == Key.Enter || e.key == Key.NumPadEnter -> { press(KEY_DONE); true }
                     ch in 'a'.code..'z'.code || ch in 'A'.code..'Z'.code -> { type(ch.toChar().lowercase()); true }
+                    ch in '0'.code..'9'.code -> { type(ch.toChar().toString()); true }
                     e.key == Key.Spacebar -> { press(KEY_SPACE); true }
                     else -> false
                 }
@@ -1420,15 +1439,18 @@ internal fun OsNameKeys(
         verticalArrangement = Arrangement.spacedBy(KEY_GAP),
     ) {
         rows.forEachIndexed { r, row ->
+            if (row.isEmpty()) { Spacer(Modifier.height(42.dp)); return@forEachIndexed }
             Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
                 row.forEachIndexed { c, key ->
-                    // (two columns each, so the last row's edges stand on the six-wide grid above: round 45, m-22)
-                    val span = when (key) { KEY_SPACE, KEY_DELETE, KEY_DONE -> 2f; else -> 1f }
+                    // (the last row's edges stand on the six-wide grid above: round 45, m-22; the
+                    // page key and delete one column each, space and Next two)
+                    val span = when (key) { KEY_SPACE, KEY_DONE -> 2f; else -> 1f }
                     if (key == KEY_DONE) {
                         OsDoneKey(enabled = name.isNotBlank() || doneWhenEmpty, onClick = { press(key) }, modifier = Modifier.weight(span), label = doneLabel)
                     } else {
                         OsKey(
                             key = key,
+                            label = if (key == KEY_PAGE) (if (marks) "abc" else "&123") else null,
                             onClick = { press(key) },
                             modifier = Modifier
                                 .weight(span)

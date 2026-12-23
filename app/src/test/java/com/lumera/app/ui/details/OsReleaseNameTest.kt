@@ -81,4 +81,14 @@ class OsReleaseNameTest {
         assertEquals(true, osSourceChipOnly("40 seeds"))
         assertEquals(false, osSourceChipOnly("Atmos 7.1"))
     }
+
+    @Test
+    fun `what a source speaks, from its name`() {
+        assertEquals("Multi-audio", osSourceLanguages("Dune.Part.Two.2024.MULTi.2160p.WEB-DL"))
+        assertEquals("Swedish, Nordic subs", osSourceLanguages("Dune Part Two 2024 SWEDiSH NORDiC 1080p"))
+        assertEquals(null, osSourceLanguages("Dune Part Two 2024 2160p UHD Remux"))
+        // (a word that only holds the letters is not a language)
+        assertEquals(null, osSourceLanguages("Sweeney Todd 2007 Multitude 1080p"))
+        assertEquals("4K  ·  Web  ·  Multi-audio", osSourceHeadline("Dune.2024.MULTi.2160p.WEB-DL", listOf("4K", "18 GB")))
+    }
 }

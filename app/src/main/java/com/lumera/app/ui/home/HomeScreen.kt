@@ -2,6 +2,7 @@ package com.lumera.app.ui.home
 
 import com.lumera.app.ui.motion.fadeLayer
 import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.theme.themed
 
 import androidx.activity.compose.BackHandler
@@ -635,7 +636,11 @@ fun CinematicLayout(
                             // (some 17 dp down) stays whole
                             // (8 dp, the list's own top room and a little: over 15 dp it caught the
                             // tops of the focused row's heading, critic film round 12)
-                            .osTopFade(8.dp, clear = 0f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 },
+                            .osTopFade(8.dp, clear = 0f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 }
+                            // ...and the next row's heading at the frame's foot melts into it, a hint of
+                            // more below rather than a bare heading under the title-safe line (critic
+                            // film round 18)
+                            .osBottomFade(40.dp) { verticalListState.canScrollForward },
                         contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
                         // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
                         // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)
@@ -1528,7 +1533,10 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
     // Catalogs that send no genre or year just leave those out instead of showing placeholders
     val yearLabel = extractHomePrimaryYear(item.releaseInfo).takeIf { it != "----" }
     val valueColor = Color.White.copy(alpha = 0.92f)
-    val textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+    // (Neon Tokyo OS: the title page's facts style, so a title's facts read the same on Home and on its
+    // page; semibold 14 sp here against medium 16 sp there were two of three styles, critic film round 18)
+    val textStyle = if (os) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+        else MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,

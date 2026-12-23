@@ -346,24 +346,27 @@ private fun FilmographySection(
             style = NeonType.rowTitle().themed(),
             color = textColor.copy(alpha = 0.9f)
         )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = "${credits.size}",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = textColor.copy(alpha = 0.6f),
-            modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color.White.copy(0.1f))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
         // (OS: says how the row runs: years read 2014, 2021, 2017 with no order given, critic
         // film round 15)
+        // (and the count in words after a dot, as a series page's "Season 1  ·  10 episodes": a
+        // chip here and words there were two ways to count, critic film round 18)
         if (com.lumera.app.os.NeonOs.active) {
-            Spacer(modifier = Modifier.width(14.dp))
             Text(
-                text = "Best known first, then newest",
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
-                color = textColor.copy(alpha = 0.5f)
+                text = "  ·  ${credits.size} title" + (if (credits.size == 1) "" else "s") + "  ·  best known first, then newest",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                color = textColor.copy(alpha = 0.55f),
+                maxLines = 1
+            )
+        } else {
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "${credits.size}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = textColor.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.White.copy(0.1f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
     }

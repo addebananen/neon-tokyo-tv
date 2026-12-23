@@ -66,8 +66,30 @@ class DetailsViewModel @Inject constructor(
     private val streamSortingService: StreamSortingService,
     private val tmdbService: TmdbService,
     private val tmdbMetadataService: TmdbMetadataService,
-    private val traktSyncManager: TraktSyncManager
+    private val traktSyncManager: TraktSyncManager,
+    private val titleRatings: com.lumera.app.data.ratings.TitleRatings
 ) : ViewModel() {
+
+    /**
+     * Neon Tokyo OS: what the profile thought of this title (-1 not for me, 1 liked, 2 loved, 0
+     * not said), rated from its page as from its film's end or the title menu (critic film round 18:
+     * the page itself had no way to say it).
+     */
+    private val _rating = MutableStateFlow(0)
+    val rating: StateFlow<Int> = _rating
+
+    /** Reads the rating of the title on the page again (once its meta is in, and after a film). */
+    fun refreshRating() {
+        val id = _state.value.meta?.id ?: return
+        _rating.value = titleRatings.of(id)?.key ?: 0
+    }
+
+    /** Rates the title on the page by its key, or with 0 takes the rating back. */
+    fun rate(key: Int) {
+        val meta = _state.value.meta ?: return
+        _rating.value = key
+        titleRatings.set(meta.id, if (meta.type == "series") "series" else "movie", com.lumera.app.data.ratings.TitleRatings.Rating.of(key), viewModelScope)
+    }
 
     /** Per-episode watch progress for the episodes sidebar. */
     data class EpisodeProgress(

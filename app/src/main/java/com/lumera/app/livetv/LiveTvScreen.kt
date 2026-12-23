@@ -53,6 +53,10 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ThumbUpOffAlt
+import androidx.compose.material.icons.rounded.ThumbDownOffAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -590,12 +594,15 @@ fun LiveTvScreen(
                         Row(verticalAlignment = Alignment.Top) {
                             OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
                             Spacer(Modifier.width(20.dp))
-                            // A reminder that is due takes the window's place (the window lets go
-                            // of its picture meanwhile)
-                            Box {
-                                OsGuidePreview(hero, active = folded && playing == null && guideFocus != null && due == null)
-                                due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.matchParentSize(), inSlot = true) }
+                            // A reminder that is due stands beside the window, the hero giving way,
+                            // and the window keeps its picture: laid over it, the reminder hid the
+                            // very channel being looked at (critic film round 19); 252 dp wide, as in
+                            // the 178 dp window its title and keys were cut (round 18)
+                            due?.let {
+                                OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true)
+                                Spacer(Modifier.width(14.dp))
                             }
+                            OsGuidePreview(hero, active = folded && playing == null && guideFocus != null)
                         }
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
                     } else if (!saidBelow) Text(
@@ -919,7 +926,8 @@ fun LiveTvScreen(
                 if (aboutLater) "${channel.name}  ·  Later ${hhmm(remindable!!.start)}"
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
-            logo = if (osGuide) channel.logo else null
+            logo = if (osGuide) channel.logo else null,
+            logoName = channel.name
         )
     }
 
@@ -1388,7 +1396,9 @@ internal fun ChoiceDialog(
     choices: List<Pair<String, () -> Unit>>,
     onDismiss: () -> Unit,
     subtitle: String? = null,
-    logo: String? = null
+    logo: String? = null,
+    /** Whose letters stand in the tile when [logo] is blank (the channel's, not a programme's). */
+    logoName: String? = null
 ) {
     val first = remember { FocusRequester() }
     // Opened by holding OK: the rest of that press (its repeats and its release) must not choose
@@ -1426,7 +1436,9 @@ internal fun ChoiceDialog(
                             modifier = Modifier.size(width = 60.dp, height = 36.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f))
                         ) {
                             if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
-                            else Text(title.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            // (the channel's letters, as its tile in the guide: titled by a programme,
+                            // "OVE" from "Overtime" read as a channel called OVE, critic film round 19)
+                            else Text((logoName ?: title).take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.width(14.dp))
                     }
@@ -1512,6 +1524,11 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label == "Mark as unwatched" -> Icons.Rounded.RemoveDone
         label == "Mark watched up to here" -> Icons.Rounded.DoneAll
         label.startsWith("Show") -> Icons.Rounded.Visibility
+        // (a title's rating, from its page)
+        label == "Love it" -> Icons.Rounded.FavoriteBorder
+        label == "Like it" -> Icons.Rounded.ThumbUpOffAlt
+        label == "Not for me" -> Icons.Rounded.ThumbDownOffAlt
+        label == "Remove rating" -> Icons.Rounded.Close
         else -> null
     }
     Row(

@@ -549,6 +549,19 @@ fun BasePlayerScaffold(
     val isPlaybackIntended = uiState.playWhenReady
     val showLoadingOverlay = uiState.errorMessage.isNullOrBlank() &&
         (uiState.isBuffering || !uiState.hasRenderedFirstFrame)
+    // Neon Tokyo OS: a source that has shown no picture after 8 s offers the others on OK ("OK  Try
+    // another source" under the ring; critic film round 18: a slow start was a dead end)
+    var osSlowStart by remember(playbackController) { mutableStateOf(false) }
+    val osWaitingFirst = com.lumera.app.os.NeonOs.active && showLoadingOverlay && !uiState.hasRenderedFirstFrame
+    // (a source chosen anew gets its own 8 s)
+    LaunchedEffect(osWaitingFirst, uiState.currentSourceId) {
+        osSlowStart = false
+        if (osWaitingFirst) {
+            delay(8_000)
+            osSlowStart = true
+        }
+    }
+    val osOfferOthers = osSlowStart && osWaitingFirst && sources.size > 1
     // The opening curtain lifts on the first picture of a source, or when something goes wrong
     var curtainLifted by remember(playbackController) { mutableStateOf(false) }
     LaunchedEffect(uiState.hasRenderedFirstFrame, uiState.errorMessage) {
@@ -814,6 +827,18 @@ fun BasePlayerScaffold(
                     return@onPreviewKeyEvent true
                 }
 
+                // (a slow start: OK, whatever has the focus, opens the other sources, as the line
+                // under the ring says)
+                if (osOfferOthers && !panelOpen && (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER)) {
+                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                        android.util.Log.i("NeonFilm", "slow start: the sources offered")
+                        activePanel = PlayerPanel.SOURCES
+                        showControls = true
+                        showSeekOverlay = false
+                    }
+                    return@onPreviewKeyEvent true
+                }
+
                 if (!isBackKey(keyEvent.nativeKeyEvent.keyCode) &&
                     (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN ||
                         keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP)
@@ -1073,7 +1098,7 @@ fun BasePlayerScaffold(
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(120))
         ) {
-            LoadingOverlay(torrentProgress = torrentProgress)
+            LoadingOverlay(torrentProgress = torrentProgress, title = if (isTrailer) null else headerInfo.primaryText, offerOthers = osOfferOthers && !isTrailer)
         }
 
         AnimatedVisibility(
@@ -1129,6 +1154,7 @@ fun BasePlayerScaffold(
                 onSeekBy = { deltaMs ->
                     markInteraction()
                     pendingPreviewSeekPosition = null
+                    if (barSeekPreviewMs == null) OsScrubFrom.longValue = liveUiState.value.positionMs
                     val base = barSeekPreviewMs ?: liveUiState.value.positionMs
                     val max = uiState.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
                     barSeekPreviewMs = (base + deltaMs).coerceIn(0L, max)
@@ -1177,6 +1203,10 @@ fun BasePlayerScaffold(
         val stackShown = com.lumera.app.os.NeonOs.active && seekStackMs != 0L && !showControls && !panelOpen && uiState.errorMessage.isNullOrBlank()
         var stackLast by remember { mutableLongStateOf(0L) }
         if (seekStackMs != 0L) stackLast = seekStackMs
+        // (and where it lands, under the jump: "+10 s" alone gave no place in the film, critic film
+        // round 19)
+        var stackAt by remember { mutableLongStateOf(-1L) }
+        pendingPreviewSeekPosition?.let { if (it != stackAt) stackAt = it }
         AnimatedVisibility(
             visible = stackShown,
             enter = fadeIn(animationSpec = tween(120)) + scaleIn(initialScale = 0.86f, animationSpec = tween(160)),
@@ -1185,7 +1215,7 @@ fun BasePlayerScaffold(
                 .align(if (stackLast < 0L) Alignment.CenterStart else Alignment.CenterEnd)
                 .padding(horizontal = 120.dp)
         ) {
-            OsSeekStack(stackLast)
+            OsSeekStack(stackLast, at = stackAt)
         }
 
         AnimatedVisibility(
@@ -1665,7 +1695,8 @@ fun BasePlayerScaffold(
                     },
                     focusRequester = nextEpisodeFocusRequester,
                     requestFocusOnShow = !showControls,
-                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl
+                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl,
+                    seriesName = headerInfo.primaryText
                 )
             }
         }
@@ -1714,7 +1745,10 @@ fun BasePlayerScaffold(
                 // where it was picked up, so the offer says what it would undo
                 Text(
                     // ("from", a place in the film: "at 2:00" read as a time of day, round 11)
-                    "Resumed from ${formatTime(resumedAtMs)}",
+                    // (an episode says which: nothing on screen named the S2 E4 picked up, critic
+                    // film round 19)
+                    (headerInfo.secondaryText?.let { osEpisodeLine.find(it)?.groupValues?.get(1) }?.let { "$it  ·  " } ?: "") +
+                        "Resumed from ${formatTime(resumedAtMs)}",
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -1805,7 +1839,8 @@ fun BasePlayerScaffold(
                     onPlayNow = {},
                     focusRequester = previewNext,
                     requestFocusOnShow = !showControls,
-                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl
+                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl,
+                    seriesName = headerInfo.primaryText
                 )
             }
         }
@@ -2307,6 +2342,12 @@ private fun Modifier.osRise(enter: androidx.compose.animation.core.Animatable<Fl
 
 /** Neon Tokyo OS: true while the seek bar shows the time over its playhead. */
 private val OsScrubbing = mutableStateOf(false)
+/**
+ * Where the scrub under way set out from, read off the player when its first press came (the bar's
+ * own idea of the time had already moved on by then: the first CI run showed no start, critic film
+ * round 18); -1 with none.
+ */
+private val OsScrubFrom = androidx.compose.runtime.mutableLongStateOf(-1L)
 
 /** Neon Tokyo OS: time played on the left; when the film ends and the time left on the right. */
 @Composable
@@ -2319,8 +2360,11 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
         // While the playhead carries the spot over the line, the same time down here goes quiet
         // but stays (round 45 read it gone as the time going missing, round 46 read it at full
         // strength beside the pill as the time said twice)
-        val quiet by animateFloatAsState(if (OsScrubbing.value) 0.38f else 1f, tween(180), label = "timeQuiet")
-        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f), modifier = Modifier.graphicsLayer { alpha = quiet })
+        // (now, while scrubbing, it keeps where the scrub set out, the start mark's time, at full
+        // strength: the pill says where it lands, this where it came from, critic film round 19)
+        val from = OsScrubFrom.longValue
+        val keepsStart = OsScrubbing.value && from >= 0L
+        Text(formatTime(if (keepsStart) from else currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
         Spacer(Modifier.weight(1f))
         if (durationMs > 0L) {
             val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)
@@ -2610,13 +2654,10 @@ private fun FocusableSeekBar(
     // Neon Tokyo OS: a skip just made, so the time over the playhead shows only while scrubbing
     var skippedAt by remember { mutableLongStateOf(0L) }
     var scrubbing by remember { mutableStateOf(false) }
-    // (and where the scrub set out from: a mark stays there on the line and the pill says how far
-    // it has gone, "1:12  ·  +0:43", so the start is never lost, critic film round 17)
-    var scrubFrom by remember { mutableLongStateOf(0L) }
+    // (and where the scrub set out from, OsScrubFrom: a mark stays there on the line and the pill
+    // says how far it has gone, "1:12  ·  +0:43", so the start is never lost, critic film round 17)
     fun scrubStep() {
-        val t = System.currentTimeMillis()
-        if (t - skippedAt > 2_500L) scrubFrom = currentPosition
-        skippedAt = t
+        skippedAt = System.currentTimeMillis()
     }
     LaunchedEffect(skippedAt) {
         if (skippedAt == 0L) return@LaunchedEffect
@@ -2693,8 +2734,9 @@ private fun FocusableSeekBar(
             Box(Modifier.matchParentSize().onSizeChanged { barW = it.width })
             if (shown > 0.01f) {
                 val at = (currentPosition.toFloat() / duration).coerceIn(0f, 1f)
-                val from = (scrubFrom.toFloat() / duration).coerceIn(0f, 1f)
-                val moved = currentPosition - scrubFrom
+                val origin = OsScrubFrom.longValue.takeIf { it >= 0L } ?: currentPosition
+                val from = (origin.toFloat() / duration).coerceIn(0f, 1f)
+                val moved = currentPosition - origin
                 // where it set out from: a small hollow mark across the line
                 Spacer(
                     Modifier
@@ -3096,7 +3138,7 @@ private fun PlayerErrorOverlay(
 }
 
 @Composable
-private fun LoadingOverlay(torrentProgress: TorrentProgress? = null) {
+private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: String? = null, offerOthers: Boolean = false) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -3135,6 +3177,45 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null) {
                 strokeCap = StrokeCap.Round,
                 modifier = Modifier.size(48.dp)
             )
+            // ...and after a moment what it is starting under it, then that it is slow, laid out at
+            // no size of its own so the ring never moves (critic film round 18: a bare ring)
+            var waited by remember { mutableIntStateOf(0) }
+            LaunchedEffect(Unit) {
+                delay(1_200)
+                waited = 1
+                delay(6_800)
+                waited = 2
+            }
+            val words by animateFloatAsState(if (waited > 0) 1f else 0f, tween(320), label = "loadingWords")
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .layout { m, _ ->
+                        val p = m.measure(androidx.compose.ui.unit.Constraints())
+                        layout(0, 0) { p.place(-p.width / 2, 42.dp.roundToPx()) }
+                    }
+                    .graphicsLayer { alpha = words }
+            ) {
+                if (!title.isNullOrBlank()) Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+                    color = Color.White.copy(alpha = 0.92f),
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (waited >= 2) "Taking longer than usual" else "Getting the picture ready",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = Color.White.copy(alpha = 0.62f),
+                    maxLines = 1
+                )
+                // (with other sources to go to, the way out: OK opens them)
+                val offer by animateFloatAsState(if (offerOthers) 1f else 0f, tween(320), label = "loadingOffer")
+                if (offer > 0f) {
+                    Spacer(Modifier.height(14.dp))
+                    com.lumera.app.os.OsKeyHint("OK", "Try another source", modifier = Modifier.graphicsLayer { alpha = offer })
+                }
+            }
         } else {
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.92f),
@@ -4933,7 +5014,7 @@ private fun normalizeEpisodeLine(rawTitle: String): String? {
 
 /** OS: how far Left/Right went, at that side of the picture: a glass disc with the arrows and "−20 s". */
 @Composable
-private fun OsSeekStack(ms: Long) {
+private fun OsSeekStack(ms: Long, at: Long = -1L) {
     val back = ms < 0L
     val secs = kotlin.math.abs(ms) / 1000L
     val label = if (secs >= 60L) "${secs / 60}:${(secs % 60).toString().padStart(2, '0')}" else "$secs s"
@@ -4958,6 +5039,11 @@ private fun OsSeekStack(ms: Long) {
             (if (back) "\u2212" else "+") + label,
             color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             fontFamily = com.lumera.app.ui.theme.GlassFamily
+        )
+        if (at >= 0L) Text(
+            formatTime(at),
+            color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
         )
     }
 }

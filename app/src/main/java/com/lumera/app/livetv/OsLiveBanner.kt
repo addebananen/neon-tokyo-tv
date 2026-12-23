@@ -564,7 +564,8 @@ internal fun OsChannelList(
                 // (a section's heading in the OS's quiet small caps, as SUBTITLES and PICTURE & SOUND are)
                 Text("CHANNELS", style = words(12.sp, Color.White.copy(alpha = 0.6f), FontWeight.Medium).copy(letterSpacing = 1.2.sp))
                 Spacer(Modifier.weight(1f))
-                Text("${at + 1} of ${channels.size}", style = words(13.sp, Color.White.copy(alpha = 0.5f)))
+                // (in the banner's words, "Channel 3 of 10", critic film round 18)
+                Text("Channel ${at + 1} of ${channels.size}", style = words(13.sp, Color.White.copy(alpha = 0.5f)))
             }
             Spacer(Modifier.height(14.dp))
             androidx.compose.foundation.lazy.LazyColumn(
@@ -592,7 +593,9 @@ internal fun OsChannelList(
             Modifier.align(Alignment.BottomStart).padding(start = Edge, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            KeyHint("OK", "Watch", column = false)
+            // (on the channel already playing OK only closes the list: it said "Watch", critic film
+            // round 19)
+            KeyHint("OK", if (at == playing) "Keep watching" else "Watch", column = false)
             KeyHint("Back", "Close", column = false)
         }
     }
@@ -600,14 +603,18 @@ internal fun OsChannelList(
 
 @Composable
 private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now: Long, chosen: Boolean, playing: Boolean, favourite: Boolean) {
-    val on = remember(programmes, now) { programmes?.nowNext(now)?.now }
+    val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
+    val on = nowNext?.now
+    // (the channel in focus says what comes next too, "Next 05:36 · Studio: Matchday", on a
+    // taller plate: the list gave only what is on now, critic film round 19)
+    val next = if (chosen) nowNext?.next else null
     val shape = RoundedCornerShape(14.dp)
     val ink = if (chosen) Color(0xFF0A1726) else Color.White
     Row(
         Modifier
             .fillMaxWidth()
             // (58 dp: seven channels show, not five, critic film round 5)
-            .height(58.dp)
+            .height(if (next != null) 76.dp else 58.dp)
             .clip(shape)
             .background(if (chosen) Color(0xF2F4F9FF) else Color.Transparent)
             .padding(horizontal = 12.dp),
@@ -689,6 +696,15 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                         Box(Modifier.fillMaxHeight().fillMaxWidth(on.progress(now)).background(if (chosen) Color(0xFF0B8FB8) else NeonPalette.Cyan))
                     }
                 }
+            }
+            if (next != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Next ${hhmm(next.start)}  ·  ${next.title}",
+                    style = words(13.sp, ink.copy(alpha = 0.62f)).copy(shadow = null),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

@@ -180,9 +180,12 @@ internal fun OsEpisodeShelf(
                         enrichment = enrichment[key],
                         progress = p?.progress?.takeIf { !p.watched && it > 0.01f },
                         watched = p?.watched == true,
+                        // (no "UP NEXT" on the first episode of a series not begun: it only said
+                        // again what "Play S1 E1" says, critic film round 19)
                         mark = when {
                             !isUpNext -> null
                             upNextBegun -> "RESUME"
+                            progress.values.none { it.watched || it.progress > 0.01f } -> null
                             else -> "UP NEXT"
                         },
                         modifier = Modifier
@@ -382,12 +385,17 @@ private fun OsEpisodeCard(
         )
         if (story != null) {
             Spacer(Modifier.height(4.dp))
+            // (cut on a whole word: "naviga…", "s…" read as broken, critic film round 18)
+            var shown by remember(story) { mutableStateOf(story) }
             Text(
-                text = story,
+                text = shown,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.52f + 0.16f * textLit),
                 maxLines = 3,
-                overflow = TextOverflow.Ellipsis
+                overflow = if (shown != story) TextOverflow.Ellipsis else TextOverflow.Clip,
+                onTextLayout = { r ->
+                    if (shown == story && r.hasVisualOverflow) shown = com.lumera.app.os.osWordCut(story, r.getLineEnd(r.lineCount - 1))
+                }
             )
         }
     }

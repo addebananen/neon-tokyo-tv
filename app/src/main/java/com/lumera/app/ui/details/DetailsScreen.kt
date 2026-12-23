@@ -56,6 +56,10 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
@@ -543,6 +547,32 @@ private fun DetailsScreenBody(
             // or not, and everything out before it watched in one go (critic film round 7, as Plex
             // and Infuse offer)
             var osEpisodeMenu by remember { mutableStateOf<MetaVideo?>(null) }
+            // Neon Tokyo OS: the page's own "How was it?" (critic film round 18), read again each
+            // time the page takes focus back, so a rating given at the film's end shows here
+            var osRateMenu by remember { mutableStateOf(false) }
+            if (com.lumera.app.os.NeonOs.active) {
+                LaunchedEffect(currentMovie.id, pageHasFocus) { viewModel.refreshRating() }
+            }
+            if (osRateMenu) {
+                val rated by viewModel.rating.collectAsState()
+                com.lumera.app.livetv.ChoiceDialog(
+                    title = currentMovie.name,
+                    subtitle = when (rated) {
+                        2 -> "You loved it"
+                        1 -> "You liked it"
+                        -1 -> "Not for you"
+                        else -> "How was it?"
+                    } + "  ·  Your rows follow what you say",
+                    // (the one said is left out: picking it again would do nothing)
+                    choices = buildList<Pair<String, () -> Unit>> {
+                        if (rated != 2) add("Love it" to { viewModel.rate(2) })
+                        if (rated != 1) add("Like it" to { viewModel.rate(1) })
+                        if (rated != -1) add("Not for me" to { viewModel.rate(-1) })
+                        if (rated != 0) add("Remove rating" to { viewModel.rate(0) })
+                    },
+                    onDismiss = { osRateMenu = false }
+                )
+            }
             osEpisodeMenu?.let { ep ->
                 val seen = state.episodeProgressMap["S${ep.season}:E${ep.episode}"]?.watched == true
                 val behind = remember(ep, currentMovie.videos, state.episodeProgressMap) {
@@ -908,6 +938,10 @@ private fun DetailsScreenBody(
                             onClick = { viewModel.toggleWatchlist() }
                         )
 
+                        if (com.lumera.app.os.NeonOs.active) {
+                            OsRateButton(viewModel.rating.collectAsState().value) { osRateMenu = true }
+                        }
+
                         if (resumePlaybackId != null) {
                             ExpandableIconButton(
                                 label = "Clear progress",
@@ -980,6 +1014,10 @@ private fun DetailsScreenBody(
                             isActive = isInWatchlist,
                             onClick = { viewModel.toggleWatchlist() }
                         )
+
+                        if (com.lumera.app.os.NeonOs.active) {
+                            OsRateButton(viewModel.rating.collectAsState().value) { osRateMenu = true }
+                        }
 
                         if (resumePlaybackId != null) {
                             ExpandableIconButton(
@@ -1363,6 +1401,28 @@ private fun DetailsScreenBody(
  * TV-style icon button that expands to reveal a text label on focus.
  * Mirrors the TopNavItem bubble-expand pattern.
  */
+/**
+ * Neon Tokyo OS: the title page's rating button: "Rate" with an open thumb until the profile has
+ * said, then what it said ("Love it" with a heart, "Like it", "Not for me"), lit as chosen.
+ */
+@Composable
+private fun OsRateButton(rating: Int, onClick: () -> Unit) {
+    ExpandableIconButton(
+        // (the rating's own words, as the film's end and the title menu say them, critic film round 19)
+        label = when (rating) { 2 -> "Love it"; 1 -> "Like it"; -1 -> "Not for me"; else -> "Rate" },
+        icon = when (rating) {
+            2 -> Icons.Rounded.Favorite
+            1 -> Icons.Rounded.ThumbUp
+            -1 -> Icons.Rounded.ThumbDown
+            else -> Icons.Outlined.ThumbUp
+        },
+        isActive = rating != 0,
+        // (the CI walks to it by this line)
+        modifier = Modifier.onFocusChanged { if (it.isFocused) android.util.Log.i("NeonRatings", "rate button in focus ($rating)") },
+        onClick = { android.util.Log.i("NeonRatings", "rate menu opened ($rating)"); onClick() }
+    )
+}
+
 @Composable
 private fun ExpandableIconButton(
     label: String,
@@ -1818,7 +1878,9 @@ private fun CastCard(
             )
             member.character?.let {
                 Text(
-                    text = it,
+                    // (OS: a part played under two names, "Ochiba No Kata / Lady Ochiba", by its
+                    // first: cut after the slash it read "Ochiba No Kata / …", critic film round 19)
+                    text = if (com.lumera.app.os.NeonOs.active) it.substringBefore(" / ").trim().ifEmpty { it } else it,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = if (com.lumera.app.os.NeonOs.active) 11.sp else 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
                     color = textColor.copy(alpha = 0.5f),
                     maxLines = 1,
@@ -1884,10 +1946,16 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
     val isFocused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "studioScale")
     val osGlass = com.lumera.app.os.NeonOs.active
+    // (OS: a logo that would not read in white on the tile, too thin or with no clear ground,
+    // gives way to the company's name in words, critic film rounds 14 and 15)
+    var logoUnread by remember(studio.logo) { mutableStateOf(false) }
+    // (a name in words gets a wider tile, so "Michael De Luca Productions" stands whole on its two
+    // lines: at 140 dp it read "Luca Producti…")
+    val asWords = osGlass && (studio.logo == null || logoUnread)
 
     Box(
         modifier = modifier
-            .width(140.dp)
+            .width(if (asWords) 184.dp else 140.dp)
             .height(56.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(12.dp))
@@ -1904,9 +1972,6 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             .focusable(interactionSource = interactionSource),
         contentAlignment = Alignment.Center
     ) {
-        // (OS: a logo that would not read in white on the tile, too thin or with no clear ground,
-        // gives way to the company's name in words, critic film rounds 14 and 15)
-        var logoUnread by remember(studio.logo) { mutableStateOf(false) }
         val logoContext = LocalContext.current
         if (studio.logo != null && !(osGlass && logoUnread)) {
             AsyncImage(
@@ -1937,14 +2002,16 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
                 text = studio.name,
                 // (OS: a name with no logo as big as a logo stands, not a 12 sp label, round 7)
                 // (a long one on two smaller lines, whole: "Michael De Luca Productions")
+                // (one size for every name, up to two lines: 13 sp on two lines beside a 17 sp
+                // "Gate 34" read as two styles, critic film round 18)
                 style = if (osGlass) MaterialTheme.typography.labelMedium.copy(
-                    fontSize = if (studio.name.length > 14) 13.sp else 17.sp,
-                    lineHeight = if (studio.name.length > 14) 16.sp else 22.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ) else MaterialTheme.typography.labelMedium,
                 color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.85f) else if (isFocused) accentColor else Color.Black,
-                maxLines = if (osGlass && studio.name.length > 14) 2 else 1,
+                maxLines = if (osGlass) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -2054,7 +2121,11 @@ private fun RecommendationCard(item: TmdbMetaPreview, accentColor: Color, modifi
         modifier = modifier
             .width(120.dp)
             .height(180.dp)
-            .then(if (glass) Modifier.glassLift(isFocused, cardShape) else Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+            // (OS: grown to the right from its own edge, as the page's other rows: grown from its
+            // middle its edge stood 7 dp left of the keyline and the row's pivot slid the whole
+            // row 7 dp in, so the poster and its caption sat off the heading's line, critic film
+            // rounds 17 and 18)
+            .then(if (glass) Modifier.glassLift(isFocused, cardShape, pinLeft = com.lumera.app.os.NeonOs.active) else Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
             .clip(cardShape)
             .background(Color.White.copy(0.06f))
             .border(
