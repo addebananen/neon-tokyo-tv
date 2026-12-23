@@ -904,6 +904,10 @@ quick DPAD_RIGHT DPAD_RIGHT
 yshot yt-scrub
 # (run 395's shot had no picture over the bar: what the bar said it showed)
 adb logcat -d -s YtPlayer:I | grep -E "scrub:" | tail -n 4 > "$OUT/yt-scrub.txt" 2>&1 || true
+# (runs 422 and 435: the keys went to the hidden feed under the player; the player now takes the
+# remote back and says so, and the feed says when it swallowed a key)
+adb logcat -d -s YtPlayer:W NeonYouTube:W | grep -E "focus:" | tail -n 6 >> "$OUT/yt-scrub.txt" 2>&1 || true
+grep -q "went to the hidden feed" "$OUT/yt-scrub.txt" && echo "::warning::A key went to the feed under the player ($(grep "focus:" "$OUT/yt-scrub.txt" | tail -n 2 | tr '\n' ' ' | cut -c1-300))"
 grep -q "scrub: picture at" "$OUT/yt-scrub.txt" || echo "::warning::Scrubbing showed no picture over the bar ($(tr '\n' ' ' < "$OUT/yt-scrub.txt" | cut -c1-200))"
 sleep 2.5
 if [ ${#YTS[@]} -gt 0 ]; then
@@ -1016,7 +1020,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
   sleep 12
   yshot yt-countdown-next
-  adb logcat -d -s NeonYouTube:I | grep -E "card menu|up next|comments|playlists|skip undone" | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
+  adb logcat -d -s NeonYouTube:I | grep -E "card menu|up next|comments|playlists|skip undone|start: " | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
 fi
 record_end yt-motion
 
@@ -1059,17 +1063,29 @@ for i in $(seq 1 20); do
 done
 sleep 2
 yshot yt-channel
+# Its videos sorted as YouTube's page offers (Latest, Popular, Oldest: chips under the head):
+# Popular takes the Videos row's place (only with the chips there: else Down is the rows)
+sorts=0
+if adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -E "channel UCuAXFkgsw1L7xaCfnd5JJOw: sorts" | tail -n 1 | grep -qv "sorts none"; then
+  sorts=1
+  key DPAD_DOWN; key DPAD_RIGHT DPAD_CENTER
+  for i in $(seq 1 8); do adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "sorted by" && break; sleep 1.5; done
+  sleep 2
+  yshot yt-channel-sorted
+fi
 key DPAD_DOWN; sleep 2
 yshot yt-channel-down
 # The channel's own search (the head's last chip): typed letters find this channel's videos alone;
 # Back from its keys goes back to the channel
 key DPAD_UP; sleep 1
+[ "$sorts" = 1 ] && { key DPAD_UP; sleep 1; }
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
 adb shell input text "never"; sleep 6
 yshot yt-channel-search
 key BACK; sleep 1.5
-adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 6 > "$OUT/yt-channel.txt" 2>&1 || true
+adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 8 > "$OUT/yt-channel.txt" 2>&1 || true
 grep -qE "channel search .*never.*: [1-9]" "$OUT/yt-channel.txt" || echo "::warning::A channel's own search found none of its videos"
+grep -qE "sorted by .*: [1-9]" "$OUT/yt-channel.txt" || echo "::warning::A channel's videos did not sort ($(grep -E "sorts|sorted" "$OUT/yt-channel.txt" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
 key BACK; sleep 1.5
 # Search with its filters (step 5): the chips over the results, All and then Live (started afresh,
 # so no player or page stands over the search)
@@ -1228,6 +1244,34 @@ try:
     else: print("related: no MPTRt tab")
 except Exception as e:
     print("related failed:", e)
+# (a playlist past its first hundred songs: the songs list's own continuation, which the app follows
+# up to four more parts; kept as playlist / playlist-next to test the parser against)
+try:
+    seen = []
+    def lists_of(o):
+        if isinstance(o, dict):
+            b = o.get("browseId")
+            if isinstance(b, str) and b.startswith("VL") and b not in seen: seen.append(b)
+            for v in o.values(): lists_of(v)
+        elif isinstance(o, list):
+            for v in o: lists_of(v)
+    for name in ("charts", "home"):
+        try:
+            with gzip.open(f"{out}/{name}.json.gz") as f: lists_of(json.load(f))
+        except Exception: pass
+    for pid in seen[:6]:
+        pl = ask("browse", {"browseId": pid}, "playlist") or {}
+        shelf = find(pl, "musicPlaylistShelfRenderer") or {}
+        items = shelf.get("contents") or []
+        last = (items[-1] if items else {}).get("continuationItemRenderer")
+        tok = ((find(last, "continuationCommand") or {}).get("token") if last else None) \
+            or (find(shelf.get("continuations") or [], "nextContinuationData") or {}).get("continuation")
+        print(f"playlist {pid}: {len(items)} entries, continuation {'yes' if tok else 'no'}")
+        if tok:
+            ask("browse", {"continuation": tok}, "playlist-next")
+            break
+except Exception as e:
+    print("playlist failed:", e)
 PYRAW
 # (with the name a song card hands over, so the page shows it rather than the loading bars)
 # (and four songs of one's own after it, so Up next is pictured as a queue: the cloud emulator often
@@ -1338,6 +1382,19 @@ sleep 7
 yshot ytm-gapless
 adb logcat -d -s NeonYouTube:I | grep -E "gapless|stand-in for" | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
 key BACK; sleep 1; key BACK; sleep 1
+# This box's own Listen again: the songs heard above as music (30 s each) stand in the music tab
+# after YouTube Music's first shelf (YouTube Music no longer lets the TV account into its own home)
+adb logcat -d -s NeonYouTube:I | grep -E "listen again" | tail -n 4 > "$OUT/ytm-listen-again.txt" 2>&1 || true
+if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
+  sleep 12
+  key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 2
+  yshot ytm-listen-again
+  adb logcat -d -s NeonYouTube:I | grep -E "music rows=" | tail -n 1 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
+  key BACK; sleep 1; key BACK; sleep 1
+else
+  echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"
+fi
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 adb shell settings put global animator_duration_scale 0
 # (run 422: the player took no keys for minutes while its video played on, and the app's process

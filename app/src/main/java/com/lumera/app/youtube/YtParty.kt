@@ -224,6 +224,8 @@ object YtParty {
         guests.clear()
         owner.clear()
         lists.clear()
+        againSent = -1
+        lastLib = null
         removed.clear()
         lobby = null
         lobbyBase = ""
@@ -382,7 +384,9 @@ object YtParty {
                 runCatching { client.subscribe("$base/in", 1) }
                 if (lobbyBase.isNotEmpty()) runCatching { client.subscribe("$lobbyBase/knock", 1) }
                 runCatching { publishRaw(client, "$base/tv", "1".toByteArray(), retained = true) }
-                scope?.launch { updateOnline(); publishState(); if (reconnect) publishLibrary() }
+                // (Neon Tokyo OS: the library made before any broker was up went nowhere: it goes
+                // again on the first connect; function critic round 8 found the tab empty)
+                scope?.launch { updateOnline(); publishState(); if (reconnect) publishLibrary() else if (NeonOs.active) lastLib?.let { send("lib", it, retained = true) } }
             }
             override fun connectionLost(cause: Throwable?) {
                 Log.w(TAG, "lost $uri", cause)
@@ -449,8 +453,27 @@ object YtParty {
 
     private var lastState = ""
 
+    /** [MusicListens.version] when the phones last got the TV's songs played lately. */
+    private var againSent = -1
+
     private fun publishState(force: Boolean = false) {
         if (_info.value == null || clients.none { it.isConnected }) return
+        // (Neon Tokyo OS: a song the box kept while the party plays goes to the phones' From the
+        // TV tab too; with no account that list is all the tab has, and it is cheap to send)
+        if (NeonOs.active && againSent != MusicListens.version) {
+            val first = againSent < 0
+            againSent = MusicListens.version
+            if (!first) scope?.launch {
+                // (signed in, only the list of songs played changes: the playlists aren't asked again)
+                val base = lastLib
+                if (YtEngine.account.value == null || base == null) publishLibrary()
+                else {
+                    val o = JSONObject(base.toString()).put("again", JSONArray().apply { MusicListens.all().take(40).forEach { put(song(it)) } })
+                    lastLib = o
+                    send("lib", o, retained = true)
+                }
+            }
+        }
         val s = YtPlayback.state.value
         val p = YtPlayback.playerOrNull
         val o = JSONObject().put("v", 1).put("host", YtEngine.account.value?.name ?: osEn("TV:n", "The TV"))
@@ -484,7 +507,18 @@ object YtParty {
 
     /** The host's liked songs and playlists, for the phones' "Från TV:n" tab. */
     private suspend fun publishLibrary() {
-        if (YtEngine.account.value == null) return
+        // (Neon Tokyo OS: the songs this box has played lately, MusicListens, signed in or not: a
+        // TV with no account still gives the phones something of its own to pick from)
+        val again = if (NeonOs.active) MusicListens.all().take(40) else emptyList()
+        if (YtEngine.account.value == null) {
+            if (again.isEmpty()) return
+            val o = JSONObject().put("v", 1).put("again", JSONArray().apply { again.forEach { put(song(it)) } })
+                .put("liked", JSONArray()).put("lists", JSONArray())
+            lastLib = o
+            send("lib", o, retained = true)
+            Log.i(TAG, "library: ${again.size} songs played lately, no account")
+            return
+        }
         val playlists = runCatching { withTimeoutOrNull(15_000) { YtEngine.playlists() } }.getOrNull()
         // The liked songs are a playlist of the account's own (YouTube Music's "Liked music", else
         // "Liked videos"); the music feed's first row is only a fallback, it is not always them
@@ -492,6 +526,7 @@ object YtParty {
         val liked = likedCard?.let { c -> runCatching { withTimeoutOrNull(15_000) { YtEngine.open(c) } }.getOrNull() }
             ?: withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
         val o = JSONObject().put("v", 1)
+        if (again.isNotEmpty()) o.put("again", JSONArray().apply { again.forEach { put(song(it)) } })
         o.put("liked", JSONArray().apply { liked?.items?.filter { it.playable }?.take(80)?.forEach { put(song(it)) } })
         o.put("lists", JSONArray().apply {
             playlists?.items?.filterNot { it === likedCard }?.take(30)?.forEach { pl ->
@@ -500,8 +535,12 @@ object YtParty {
                 put(JSONObject().put("id", id).put("t", pl.title).put("th", pl.thumb ?: "").put("s", pl.subtitle))
             }
         })
+        lastLib = o
         send("lib", o, retained = true)
     }
+
+    /** Neon Tokyo OS: the library last sent, for a broker that connects after it was made. */
+    @Volatile private var lastLib: JSONObject? = null
 
     private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|videor jag gillar", RegexOption.IGNORE_CASE)
 
@@ -553,11 +592,19 @@ object YtParty {
             }
             "link" -> {
                 if (paused()) { note(g, "paused", "Värden har pausat nya låtar en stund", "The host paused adding songs for now"); return }
-                if (!allow(guest)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
+                // (Neon Tokyo OS: a link to a song already there is told so before the limit counts it,
+                // as a search's add is; function critic round 8)
+                if (!NeonOs.active && !allow(guest)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
                 val url = m.optString("url").trim().take(500)
                 reply(g, JSONObject().put("op", "note").put("k", "looking").put("text", osEn("Letar upp låten…", "Finding the song…")).put("busy", true))
                 when (val found = withContext(Dispatchers.IO) { runCatching { resolveLink(url) }.getOrElse { LinkResult.Missing } }) {
-                    is LinkResult.Song -> add(ctx, g, found.video, m.optBoolean("next"), name)
+                    is LinkResult.Song -> {
+                        if (NeonOs.active) {
+                            if (alreadyThere(g, found.video.id)) return
+                            if (!allow(guest)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
+                        }
+                        add(ctx, g, found.video, m.optBoolean("next"), name)
+                    }
                     LinkResult.NotASong -> note(g, "album", "Det är ett album eller en spellista. Dela en enskild låt.", "That's an album or a playlist. Share a single song.")
                     LinkResult.Missing -> note(g, "missing", "Hittade ingen låt i länken", "No song found in that link")
                 }

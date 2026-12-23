@@ -160,4 +160,31 @@ class YtMusicParseTest {
         assertTrue(moods.none { it.name.equals("Podcasts", ignoreCase = true) })
         assertTrue(moods.all { it.params.isNotBlank() })
     }
+
+    private fun song(id: String) = """{"musicResponsiveListItemRenderer":{"flexColumns":[
+        {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song $id","navigationEndpoint":{"watchEndpoint":{"videoId":"$id"}}}]}}},
+        {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Artist"}]}}}],
+        "playlistItemData":{"videoId":"$id"}}}"""
+
+    @Test
+    fun playlistSongsContinueInBothLayouts() {
+        // (2024 on: the list's last entry is a continuationItemRenderer; its answer an appendContinuationItemsAction)
+        val page = YtMusicParse.parse("""{"contents":{"twoColumnBrowseResultsRenderer":{"secondaryContents":{"sectionListRenderer":{
+            "contents":[{"musicPlaylistShelfRenderer":{"contents":[${song("aaaaaaaaaaa")},
+              {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"NEXT1","request":"CONTINUATION_REQUEST_TYPE_BROWSE"}}}}]}}],
+            "continuations":[{"nextContinuationData":{"continuation":"PAGE_SHELVES"}}]}}}}}""")!!
+        assertEquals("NEXT1", YtMusicParse.songsContinuation(page))
+        val part = YtMusicParse.parse("""{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[
+            ${song("bbbbbbbbbbb")}, ${song("ccccccccccc")}]}}]}""")!!
+        assertEquals(listOf("bbbbbbbbbbb", "ccccccccccc"), YtMusicParse.continuationSongs(part).map { it.videoId })
+        assertNull(YtMusicParse.songsContinuation(part))
+        // (the older layout: the shelf's own continuations, answered in musicPlaylistShelfContinuation)
+        val old = YtMusicParse.parse("""{"contents":{"musicPlaylistShelfRenderer":{"contents":[${song("aaaaaaaaaaa")}],
+            "continuations":[{"nextContinuationData":{"continuation":"OLD1"}}]}}}""")!!
+        assertEquals("OLD1", YtMusicParse.songsContinuation(old))
+        val oldPart = YtMusicParse.parse("""{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[${song("ddddddddddd")}],
+            "continuations":[{"nextContinuationData":{"continuation":"OLD2"}}]}}}""")!!
+        assertEquals(listOf("ddddddddddd"), YtMusicParse.continuationSongs(oldPart).map { it.videoId })
+        assertEquals("OLD2", YtMusicParse.songsContinuation(oldPart))
+    }
 }

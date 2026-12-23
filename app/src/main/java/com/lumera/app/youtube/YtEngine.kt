@@ -137,6 +137,19 @@ object YtEngine {
     /** Neon Tokyo OS: what one channel has that matches [query] (its page's own search). */
     suspend fun channelSearch(channelId: String, query: String): YtRow? = group(content.getChannelSearchObserve(channelId, query))
 
+    /**
+     * Neon Tokyo OS: the ways a channel's videos can be sorted (YouTube's "Latest", "Popular",
+     * "Oldest" chips), each with the key of its first page. Empty when YouTube offers none.
+     */
+    suspend fun channelSorts(channelId: String): List<Pair<String, MediaGroup>> = io {
+        runCatching { content.getChannelSortingOptionsObserve(channelId)?.awaitFirstOrNull() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "No channel sorts", it) }.getOrNull()
+            .orEmpty().mapNotNull { g -> g?.title?.takeIf { it.isNotBlank() }?.let { it to g } }
+    }
+
+    /** Neon Tokyo OS: a channel's videos in one of its [channelSorts] orders. */
+    suspend fun channelSorted(sort: MediaGroup): YtRow? = group(content.continueGroupObserve(sort))
+
     suspend fun subscriptions(): YtRow? = group(content.subscriptionsObserve)
     suspend fun subscribedChannels(): YtRow? = group(content.subscribedChannelsByNewContentObserve)
     suspend fun history(): YtRow? = group(content.historyObserve)
@@ -243,8 +256,18 @@ object YtEngine {
     }
 
     /** Saves a whole playlist to the account's library. */
-    suspend fun savePlaylist(item: YtVideo): Boolean = io {
-        runCatching { items.savePlaylistObserve(item.raw).blockingSubscribe() }.isSuccess
+    suspend fun savePlaylist(item: YtVideo): Boolean {
+        item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).blockingSubscribe() }.isSuccess } }
+        // Neon Tokyo OS: a YouTube Music card carries no engine item (function critic round 8: Save
+        // always failed on them): its list's own id is saved, an album's being the list its Play
+        // button plays (OLAK5uy_…), read from the album's page
+        if (!com.lumera.app.os.NeonOs.active) return false
+        var id = (item.playlistId ?: item.id).removePrefix("VL")
+        if (id.startsWith("MPREb_")) id = YtMusicApi.page(id)?.shuffleId?.removePrefix("VL") ?: return false
+        if (id.isBlank() || id.startsWith("UC")) return false
+        val ok = io { runCatching { items.savePlaylistObserve(id).blockingSubscribe() }.isSuccess }
+        Log.i("NeonYouTube", "save to library: $id ${if (ok) "saved" else "refused"}")
+        return ok
     }
 
     /** "Not interested": YouTube shows fewer like it. False when the card carries no way to say so. */
@@ -260,7 +283,7 @@ object YtEngine {
             ?.let { g ->
                 YtCommentPage(
                     g.comments.orEmpty().filter { !it.isEmpty }.map { c ->
-                        YtComment(c.authorName.orEmpty(), c.authorPhoto, c.message.orEmpty(), c.publishedDate.orEmpty(), c.likeCount.orEmpty(), c.replyCount.orEmpty())
+                        YtComment(c.authorName.orEmpty(), c.authorPhoto, c.message.orEmpty(), c.publishedDate.orEmpty(), c.likeCount.orEmpty(), c.replyCount.orEmpty(), c.nestedCommentsKey?.takeIf { it.isNotBlank() })
                     },
                     g.nextCommentsKey
                 )
@@ -306,7 +329,11 @@ data class YtPlaylistSlot(val id: String, val title: String, val has: Boolean)
 
 /** A page of comments and the key of the next one (null: the last). */
 data class YtCommentPage(val comments: List<YtComment>, val next: String?)
-data class YtComment(val author: String, val photo: String?, val text: String, val published: String, val likes: String, val replies: String)
+data class YtComment(
+    val author: String, val photo: String?, val text: String, val published: String, val likes: String, val replies: String,
+    /** Neon Tokyo OS: the key of its replies' first page (null: none to open) */
+    val repliesKey: String? = null
+)
 
 /** A row of cards, as YouTube groups them ("Recommended", "Mixes", a channel's uploads...). */
 data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGroup?, val type: Int) {

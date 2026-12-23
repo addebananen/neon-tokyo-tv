@@ -121,16 +121,21 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     val p = party
                     Eyebrow("TONIGHT\u2019S RULES")
                     val skip = p?.skip ?: YtParty.SkipRule.Anyone
+                    // (the line under the rules explains the row in focus: at rest it explained
+                    // Skipping from under Joining; looks critic round 9, m-122)
+                    var ruleFocused by remember { mutableStateOf(-1) }
                     PickRow(PickItem(0, "Skipping", when (skip) {
                         YtParty.SkipRule.Anyone -> "Any guest"
                         YtParty.SkipRule.TvOnly -> "Only this TV"
-                    }), on = false, more = false, modifier = Modifier) {
+                    }), on = false, more = false, modifier = Modifier.onFocusChanged { if (it.isFocused) ruleFocused = 0 else if (ruleFocused == 0) ruleFocused = -1 }) {
                         YtParty.setSkipRule(if (skip == YtParty.SkipRule.Anyone) YtParty.SkipRule.TvOnly else YtParty.SkipRule.Anyone)
                     }
-                    PickRow(PickItem(1, "Guests\u2019 songs", if (p?.turns != false) "Take turns" else "As they come"), on = false, more = false, modifier = Modifier) {
+                    PickRow(PickItem(1, "Guests\u2019 songs", if (p?.turns != false) "Take turns" else "As they come"), on = false, more = false,
+                        modifier = Modifier.onFocusChanged { if (it.isFocused) ruleFocused = 1 else if (ruleFocused == 1) ruleFocused = -1 }) {
                         YtParty.setTurns(p?.turns == false)
                     }
-                    PickRow(PickItem(2, "Adding songs", if (p?.paused == true) "Paused" else "Open"), on = false, more = false, modifier = Modifier) {
+                    PickRow(PickItem(2, "Adding songs", if (p?.paused == true) "Paused" else "Open"), on = false, more = false,
+                        modifier = Modifier.onFocusChanged { if (it.isFocused) ruleFocused = 2 else if (ruleFocused == 2) ruleFocused = -1 }) {
                         YtParty.setPaused(p?.paused != true)
                     }
                     // Who gets in: the typed code (it knocks, the TV lets it in) or the QR alone
@@ -145,9 +150,13 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                         when {
                             joinFocused && p?.scanOnly == true -> "Only a phone that scans the QR gets in; the code alone won\u2019t."
                             joinFocused -> "A typed code asks the TV, which lets the phone in."
+                            ruleFocused == 1 && p?.turns != false -> "Guests take turns: one song each, round and round."
+                            ruleFocused == 1 -> "Guests\u2019 songs play in the order they come."
+                            ruleFocused == 2 && p?.paused != true -> "Guests add songs from their phones."
                             p?.paused == true -> "Guests can\u2019t add songs until you open it again."
-                            skip == YtParty.SkipRule.Anyone -> "Any guest skips the song at once."
-                            else -> "Phones can\u2019t skip; the remote still can."
+                            ruleFocused <= 0 && skip == YtParty.SkipRule.Anyone -> if (ruleFocused == 0) "Any guest skips the song at once." else "Skipping: any guest skips the song at once."
+                            ruleFocused == 0 -> "Phones can\u2019t skip; the remote still can."
+                            else -> "Skipping: phones can\u2019t skip; the remote still can."
                         },
                         style = Yt.body(13.sp, Yt.Muted), maxLines = 2,
                         modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 14.dp)
@@ -181,6 +190,12 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                         ) {
                             items(people, key = { it.id }) { person -> GuestRow(person) }
                         }
+                        // (and how many more are under the edge: whole-OS critic round 53)
+                        val hidden by remember(people.size) { androidx.compose.runtime.derivedStateOf {
+                            val seen = list.layoutInfo.visibleItemsInfo.count { it.offset + it.size <= list.layoutInfo.viewportEndOffset }
+                            (people.size - seen).coerceAtLeast(0)
+                        } }
+                        if (os && hidden > 0) Text("+$hidden more", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 2.dp))
                     }
                 }
                 }
@@ -263,8 +278,9 @@ private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Green while the TV reaches the internet relay, amber while it reconnects
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3DFFA8) else Yt.Sun))
+                    // Cyan while the TV reaches the internet relay, amber while it reconnects (the OS says
+                    // "connected" in cyan, never green: whole-OS critic round 54)
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when { !info.online -> "PARTY \u00B7 CONNECTING"; info.scanOnly -> "PARTY \u00B7 QR ONLY"; else -> "PARTY \u00B7 OPEN" },

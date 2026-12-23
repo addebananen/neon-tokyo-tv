@@ -204,7 +204,11 @@ data class YtQuality(val height: Int, val fps: Int, val hdr: Boolean = false) {
 }
 
 /** One subtitle track: [lang] is its language code, [auto] marks YouTube's automatic (speech) ones. */
-data class YtCaption(val label: String, val lang: String, val auto: Boolean)
+data class YtCaption(
+    val label: String, val lang: String, val auto: Boolean,
+    /** Neon Tokyo OS: YouTube's own translation of the video's track into this language */
+    val translated: Boolean = false
+)
 
 /**
  * The one YouTube player, shared by the video screen, the music screen and the media session that
@@ -328,7 +332,22 @@ object YtPlayback {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) onEnded()
+                if (playbackState == Player.STATE_ENDED) {
+                    // (Neon Tokyo OS: a video that ends the moment it opens began at, or past, its
+                    // end, from a start point the stream turned out shorter than: it plays from the
+                    // start rather than ending at once)
+                    val p = exo
+                    if (com.lumera.app.os.NeonOs.active && p != null && _state.value.video?.isLive != true &&
+                        openedAt > 0L && android.os.SystemClock.uptimeMillis() - openedAt < 6_000 && p.duration != C.TIME_UNSET && p.duration > 20_000
+                    ) {
+                        Log.i("NeonYouTube", "start: ${_state.value.video?.id} ended as it opened, from the start")
+                        openedAt = 0L
+                        p.seekTo(0)
+                        p.playWhenReady = true
+                        return
+                    }
+                    onEnded()
+                }
                 if (playbackState == Player.STATE_READY) {
                     if (_state.value.loading) Log.i("NeonYouTube", "playing ${_state.value.video?.id} video=${exo?.videoFormat?.let { f -> "${f.sampleMimeType} ${f.height}p" }} audio=${exo?.audioFormat?.sampleMimeType}")
                     _state.update { it.copy(loading = false) }
@@ -430,6 +449,10 @@ object YtPlayback {
         /** Neon Tokyo OS: how many of [given] are songs queued by hand (yours, a party's), kept first and never mixed */
         own: Int = 0
     ) {
+        // (the application, never the screen that asked: the load below can outlive the screen by
+        // many seconds (metadata, SponsorBlock), and held YouTubeActivity after it was destroyed:
+        // the OS health pass's leak check, run 51255076569)
+        @Suppress("NAME_SHADOWING") val context = context.applicationContext
         val player = player(context)
         // Neon Tokyo OS: the repeat and shuffle chosen stay on for what plays next; a playlist
         // started afresh while shuffle is on plays mixed, as YouTube Music does
@@ -573,6 +596,7 @@ object YtPlayback {
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
             if (source != null) player.setMediaSource(source, startMs)
+            openedAt = if (startMs > 0) android.os.SystemClock.uptimeMillis() else 0L
             // Music may start behind other apps (a party guest's song, the queue going on); a video waits for the screen
             if (continued) {
                 // (it plays already)
@@ -591,7 +615,9 @@ object YtPlayback {
             val pref = settings.captionLang
             captionsWanted = if (pref.isEmpty()) -1 else captions.indices
                 .filter { captions[it].lang.substringBefore('-').equals(pref, true) }
-                .minByOrNull { if (captions[it].auto) 1 else 0 } ?: -1
+                // (Neon Tokyo OS: the video's own made track, then its automatic one, a machine
+                // translation last; function critic round 8 found a translation picked first)
+                .minByOrNull { if (captions[it].translated) 2 else if (captions[it].auto) 1 else 0 } ?: -1
             _state.update {
                 it.copy(
                     title = if (it.songMode) CoverRules.keepSong(it.title, formats.title) else formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
@@ -674,6 +700,13 @@ object YtPlayback {
         sentStart?.let { (id, ms) -> sentStart = null; if (id == video.id && !video.isLive) return ms }
         if (video.isLive) return C.TIME_UNSET
         val startSec = video.raw?.startTimeSeconds ?: 0
+        // (Neon Tokyo OS: a start point in a video's last seconds, as YouTube sends for one seen to
+        // the end, begins it again from the start, as YouTube does: run 452's next video opened on
+        // its last frame and stood there on Play)
+        if (startSec > 0 && com.lumera.app.os.NeonOs.active && lengthMs > 0 && startSec * 1000L >= lengthMs - 15_000) {
+            Log.i("NeonYouTube", "start: ${video.id} was seen to its end, from the start")
+            return 0
+        }
         if (startSec > 0) return startSec * 1000L
         val pct = video.watchedPercent
         if (pct in 3..94 && lengthMs > 0) return lengthMs * pct / 100
@@ -741,7 +774,10 @@ object YtPlayback {
         val raw = (s.name ?: s.languageCode ?: "?").trimEnd('*').trim()
         val auto = s.type == "asr" || s.name?.endsWith("*") == true || raw.contains("auto-generated", true)
         val label = raw.replace(Regex("\\s*\\((auto-generated|automatiskt genererad|automatiskt skapad)\\)", RegexOption.IGNORE_CASE), "")
-        YtCaption(if (auto) osEn("$label (automatisk)", "$label (auto)") else label, s.languageCode.orEmpty(), auto)
+        // (Neon Tokyo OS: the engine adds YouTube's translations of the video's track, one per
+        // language: they are marked as such, not as tracks of the video's own)
+        val translated = com.lumera.app.os.NeonOs.active && s.baseUrl?.contains("tlang=") == true
+        YtCaption(if (translated) label else if (auto) osEn("$label (automatisk)", "$label (auto)") else label, s.languageCode.orEmpty(), auto, translated)
     }
 
     /** Shows subtitle [index] (or none for -1) and remembers its language for the next videos. */
@@ -1806,7 +1842,8 @@ object YtPlayback {
             // (Down at the row's end: the next one plays once more have come, rather than Down
             // doing nothing: function critic round 5)
             val at = s.video?.id
-            shortsThen = { if (_state.value.shorts && _state.value.video?.id == at && _state.value.queued > 0) nextShort(context) }
+            val appContext = context.applicationContext
+            shortsThen = { if (_state.value.shorts && _state.value.video?.id == at && _state.value.queued > 0) nextShort(appContext) }
             moreShortsIfLow()
             return
         }
@@ -1938,12 +1975,24 @@ object YtPlayback {
 
     private var countdownJob: Job? = null
 
+    /** Neon Tokyo OS: when the playing video's stream was set to begin past its start (0 from the start): one ending right after never really played. */
+    @Volatile private var openedAt = 0L
+
     /** Neon Tokyo OS: the counted-down video, now. */
     fun playCountdown() {
         val ctx = app ?: return
         countdownJob?.cancel()
-        if (_state.value.countdown == null) return
+        val cd = _state.value.countdown ?: return
         _state.update { it.copy(countdown = null) }
+        // (Neon Tokyo OS: the video the card named, even when the list under it changed since: run
+        // 452's video ended on Play, its card's video gone from Up next by then; looks critic round 9)
+        val s = _state.value
+        if (com.lumera.app.os.NeonOs.active && s.upNext.firstOrNull()?.id != cd.next.id) {
+            Log.i("NeonYouTube", "up next: playing ${cd.next.id} (no longer first in Up next)")
+            playInMode(ctx, cd.next, s.upNext.filter { it.id != cd.next.id }.take(s.queued))
+            return
+        }
+        Log.i("NeonYouTube", "up next: playing ${cd.next.id}")
         next(ctx, auto = true)
     }
 
@@ -2197,11 +2246,28 @@ object YtPlayback {
                 maybePrefetch(player)
                 maybeAppend(player)
                 maybeEarlyCountdown(player)
+                maybeKeepListen(player)
                 val now = System.currentTimeMillis()
                 if (now - lastSaveAt > SAVE_EVERY_MS) saveNow()
                 delay(250)
             }
         }
+    }
+
+    /** The song last kept in [MusicListens], so each play is kept once. */
+    private var listenKept: String? = null
+
+    /** Neon Tokyo OS: a song heard as music for 30 s (or half of a shorter one) goes into the box's Listen again. */
+    private fun maybeKeepListen(player: ExoPlayer) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val s = _state.value
+        val v = s.video ?: return
+        if (!s.music || s.shorts || v.isLive || v.id == listenKept) return
+        val dur = player.duration.takeIf { it > 0 } ?: v.durationMs
+        if (player.currentPosition < if (dur in 1L until 60_000L) dur / 2 else 30_000L) return
+        listenKept = v.id
+        // (the name YouTube Music gave it, not the video's channel: "ELO" vs Electric Light Orchestra)
+        MusicListens.add(v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }))
     }
 
     // ---- Neon Tokyo OS: gapless music ----
