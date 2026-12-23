@@ -821,10 +821,17 @@ private fun SongLine(accent: Color, focused: Boolean) {
 private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
     val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // (the chord the line's hero: larger than the panel's title words, set tight over its key)
-        Column(Modifier.width(92.dp)) {
+        // (the chord the line's hero, larger than the panel's title words; its key beside it in two
+        // short lines: under it, the 44 dp line had no room and cut the key off, run 445)
+        Row(Modifier.width(112.dp), verticalAlignment = Alignment.CenterVertically) {
             ChordName(chord, if (chord.name.length > 3) 20.sp else 28.sp, accent, ink = ink, glow = !plate, tight = true)
-            Words(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.5.sp, ink.copy(alpha = 0.75f), shade = !plate)
+            Spacer(Modifier.width(7.dp))
+            JamSong.key?.let { k ->
+                Column {
+                    Words("Key", 9.5.sp, ink.copy(alpha = 0.6f), shade = !plate)
+                    Words(k.name, 11.sp, ink.copy(alpha = 0.85f), shade = !plate)
+                }
+            }
         }
         ChordTones(chord, accent, ink)
         Spacer(Modifier.weight(1f))
