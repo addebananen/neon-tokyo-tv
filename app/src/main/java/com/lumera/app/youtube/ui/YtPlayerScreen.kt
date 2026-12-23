@@ -670,7 +670,10 @@ fun YtPlayerScreen(
                     // found the pill on the words' line, m-85)
                     val pill = now.asking != null && !controls && menu == null && !browseShown
                     // (0.20: at 0.14 the words still touched the pill's top corner, looks critic round 10, m-85)
-                    val lift = if (controls && !browseShown) -0.40f * h else if (pill) -0.20f * h else if (short) -0.06f * h else -0.05f * h
+                    // (Neon Tokyo OS: a video with chapters carries the chapter's name over the line,
+                    // which lifts the deck by its height: run 570's words sat on Previous and Pause, m-98)
+                    val chapterLine = if (os && controls && now.chapters.isNotEmpty()) 30f * dp else 0f
+                    val lift = if (controls && !browseShown) -0.40f * h - chapterLine else if (pill) -0.20f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },

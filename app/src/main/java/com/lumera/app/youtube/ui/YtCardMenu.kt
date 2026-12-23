@@ -419,7 +419,10 @@ fun CardMenuSheet(
                 Spacer(Modifier.height(10.dp))
                 if (sharing) {
                     // (a song opens in YouTube Music on the phone, a video on YouTube)
-                    val url = if (v.kind == YtVideo.Kind.Music) "https://music.youtube.com/watch?v=${v.id}" else "https://youtu.be/${v.id}"
+                    // (the song playing in Now Playing is music whatever its card was: run 570's
+                    // Bohemian Rhapsody came as a video and shared a youtu.be link, m-125)
+                    val asSong = v.kind == YtVideo.Kind.Music || (YtCardMenu.place != YtCardMenu.Place.Card && now.music)
+                    val url = if (asSong) "https://music.youtube.com/watch?v=${v.id}" else "https://youtu.be/${v.id}"
                     val qr = remember(url) { com.lumera.app.ui.profiles.qrCode(url, 300) }
                     LaunchedEffect(url) { android.util.Log.i("NeonYouTube", "card menu: share link for ${v.id}") }
                     Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).focusRequester(first).focusable(), verticalAlignment = Alignment.CenterVertically) {
