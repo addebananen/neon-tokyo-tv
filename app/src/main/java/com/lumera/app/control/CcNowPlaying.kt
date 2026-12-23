@@ -229,7 +229,8 @@ private fun Modifier.fadedEdges(runs: () -> Boolean = { true }, on: () -> Boolea
     .drawWithContent {
         drawContent()
         if (!on()) return@drawWithContent
-        val f = (14.dp.toPx() / size.width).coerceIn(0f, 0.3f)
+        // (24 dp: at 14 the running title's first letter was cut more than faded, h5)
+        val f = (24.dp.toPx() / size.width).coerceIn(0f, 0.3f)
         val left = if (runs()) f else 0.0001f
         drawRect(
             Brush.horizontalGradient(0f to (if (runs()) Color.Transparent else Color.Black), left to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent),

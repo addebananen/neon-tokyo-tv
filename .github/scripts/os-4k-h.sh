@@ -176,7 +176,8 @@ adb shell am force-stop "$PKG"
 yt0=$(adb logcat -d -s TopShelf:I | grep -c "showing")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf youtube > /dev/null 2>&1
 sleep 16
-key DPAD_RIGHT; sleep 2; key DPAD_LEFT
+# (Left more than once: run 51255346954's system dialog took a key and left the focus on YT Music)
+key DPAD_RIGHT; sleep 2; key DPAD_LEFT DPAD_LEFT
 for _ in $(seq 1 60); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] && break; sleep 0.5; done
 sleep 2
 shot yt-shelf

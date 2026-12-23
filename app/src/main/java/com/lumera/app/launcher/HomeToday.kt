@@ -806,7 +806,7 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
                             // (h3: a cloud drawn 14 dp across stood only ~9 px tall: 17 dp)
                             // (h4: the outline cloud still read ~9 dp beside the filled colour one
                             // over it: the same filled colour set, smaller)
-                            if (os) OsWeatherIcon(hour.kind, hour.day, Modifier.size(18.dp))
+                            if (os) OsWeatherIcon(hour.kind, hour.day, Modifier.size(21.dp))
                             else NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(11.dp), plain = true)
                             Spacer(Modifier.width(2.dp))
                             Words("${hour.celsius}°", if (os) 10.5.sp else 9.5.sp, alpha = 0.85f)
