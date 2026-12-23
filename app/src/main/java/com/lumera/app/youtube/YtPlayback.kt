@@ -425,7 +425,11 @@ object YtPlayback {
      * Plays [video]. [queue] is what follows it (a playlist, the rest of a row); without one the
      * player follows YouTube's own "up next". [music] opens the music screen and plays sound only.
      */
-    fun play(context: Context, video: YtVideo, given: List<YtVideo> = emptyList(), music: Boolean = video.kind == YtVideo.Kind.Music, fresh: Boolean = true) {
+    fun play(
+        context: Context, video: YtVideo, given: List<YtVideo> = emptyList(), music: Boolean = video.kind == YtVideo.Kind.Music, fresh: Boolean = true,
+        /** Neon Tokyo OS: how many of [given] are songs queued by hand (yours, a party's), kept first and never mixed */
+        own: Int = 0
+    ) {
         val player = player(context)
         // Neon Tokyo OS: the repeat and shuffle chosen stay on for what plays next; a playlist
         // started afresh while shuffle is on plays mixed, as YouTube Music does
@@ -446,8 +450,10 @@ object YtPlayback {
         appendJob?.cancel()
         appended = null
         appendedFormats = null
-        val queue = if (shuffleNow && fresh && given.size > 1) given.shuffled().also { unshuffled = given.map { v -> v.id } } else given
-        if (fresh && (!shuffleNow || given.size <= 1)) unshuffled = null
+        val kept = own.coerceIn(0, given.size)
+        if (fresh) given.take(kept).map { it.id }.toSet().let { ids -> synchronized(byHand) { byHand.retainAll(ids) } }
+        val queue = if (shuffleNow && fresh && given.size - kept > 1) given.take(kept) + given.drop(kept).shuffled().also { unshuffled = given.drop(kept).map { v -> v.id } } else given
+        if (fresh && (!shuffleNow || given.size - kept <= 1)) unshuffled = null
         // Neon Tokyo OS: a song started afresh leaves the radio that ran (critic round 5: a fresh
         // song that happened to be in the old radio carried that radio on); a radio's own first
         // song, as Start radio or an artist's Radio plays it, keeps it
@@ -1481,7 +1487,18 @@ object YtPlayback {
         val at = if (next) 0 else queued
         val queue = rest.toMutableList().apply { add(at, video) }
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
+        synchronized(byHand) { byHand += video.id }
         startIfStopped(context)
+    }
+
+    /** Neon Tokyo OS: songs put in the queue by hand (yours, a party's guests'), not by a list played. */
+    private val byHand = LinkedHashSet<String>()
+
+    /** Neon Tokyo OS: what waits in the queue that someone put there by hand, in its order. */
+    fun queuedByHand(): List<YtVideo> {
+        val s = _state.value
+        val ids = synchronized(byHand) { byHand.toSet() }
+        return s.upNext.take(s.queued).filter { it.id in ids || s.addedBy.containsKey(it.id) }
     }
 
     /**
@@ -1511,6 +1528,7 @@ object YtPlayback {
         val queued = (if (idx in 0 until s.queued) s.queued - 1 else s.queued).coerceAtMost(rest.size)
         val queue = rest.toMutableList().apply { add(at.coerceIn(0, queued), video) }
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
+        synchronized(byHand) { byHand += video.id }
         startIfStopped(context)
     }
 
@@ -1591,7 +1609,11 @@ object YtPlayback {
         val mode = when (s.repeat) { YtRepeat.Off -> YtRepeat.All; YtRepeat.All -> YtRepeat.One; YtRepeat.One -> YtRepeat.Off }
         musicRepeat = mode
         _state.update { now ->
-            if (mode == YtRepeat.All && now.queued == 0 && now.upNext.isNotEmpty()) {
+            // (Neon Tokyo OS: a radio running stays the radio, it never runs out to go round: made the
+            // round, its 25 songs became "Your queue" and stayed so after repeat went off; function
+            // critic round 6)
+            val radioRuns = com.lumera.app.os.NeonOs.active && now.music && musicRadio.isNotEmpty()
+            if (mode == YtRepeat.All && now.queued == 0 && now.upNext.isNotEmpty() && !radioRuns) {
                 val round = now.upNext.take(25)
                 now.copy(repeat = mode, upNext = round, queued = round.size)
             } else now.copy(repeat = mode)

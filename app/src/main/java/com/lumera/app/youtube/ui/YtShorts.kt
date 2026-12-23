@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -171,12 +172,6 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                         Spacer(Modifier.width(10.dp))
                     }
                     Text(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    // (Subscribe beside the name, as on YouTube's own Shorts, while the keys are
-                    // shown: function critic round 5 found no way to subscribe from a Short)
-                    if (acts != null && now.channelId != null) {
-                        Spacer(Modifier.width(12.dp))
-                        TextChip(if (now.subscribed) "Subscribed" else "Subscribe") { YtPlayback.toggleSubscribe() }
-                    }
                 }
                 Text(
                     playerTitle(title),
@@ -186,14 +181,20 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             }
             val facts = listOfNotNull(now.views.ifBlank { null }, now.published.ifBlank { null }?.let { osDate(it) }).joinToString("  ·  ")
             if (facts.isNotEmpty()) Text(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-            if (acts != null) Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 18.dp)) {
+            // (Subscribe among the Short's own buttons, reached as they are: function critic round 5
+            // found no way to subscribe from a Short, round 6 found the chip by the name out of reach;
+            // five buttons sit a little closer, on smaller discs, to fit beside the video)
+            val subscribe = acts != null && now.channelId != null
+            val disc = if (subscribe) 42.dp else null
+            if (acts != null) Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (subscribe) 10.dp else 14.dp), modifier = Modifier.padding(top = 18.dp)) {
                 DeckButton(
                     if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-                    now.likeCount.ifBlank { if (now.liked) "Liked" else "Like" }, lit = now.liked, compact = true, requester = acts.first
+                    now.likeCount.ifBlank { if (now.liked) "Liked" else "Like" }, lit = now.liked, compact = true, requester = acts.first, disc = disc
                 ) { YtPlayback.toggleLike() }
-                DeckButton(Icons.Rounded.ThumbDown, if (now.disliked) "Disliked" else "Dislike", lit = now.disliked, compact = true) { YtPlayback.toggleDislike() }
-                acts.onComments?.let { DeckButton(Icons.AutoMirrored.Rounded.Comment, "Comments", compact = true, onClick = it) }
-                acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, onClick = it) }
+                DeckButton(Icons.Rounded.ThumbDown, if (now.disliked) "Disliked" else "Dislike", lit = now.disliked, compact = true, disc = disc) { YtPlayback.toggleDislike() }
+                acts.onComments?.let { DeckButton(Icons.AutoMirrored.Rounded.Comment, "Comments", compact = true, disc = disc, onClick = it) }
+                if (subscribe) DeckButton(Icons.Rounded.Subscriptions, if (now.subscribed) "Subscribed" else "Subscribe", lit = now.subscribed, compact = true, disc = disc) { YtPlayback.toggleSubscribe() }
+                acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, disc = disc, onClick = it) }
             } else if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
                 Icon(Icons.Rounded.ThumbUp, null, tint = if (now.liked) Yt.Glow else Yt.Text, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

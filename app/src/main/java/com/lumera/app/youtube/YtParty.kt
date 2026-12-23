@@ -621,6 +621,14 @@ object YtParty {
         // guest instead of after everything they queued before; "Play next" can't jump the turns
         // (the page hides it then, an older page may still ask)
         val turns = NeonOs.active && _info.value?.turns == true
+        // (Neon Tokyo OS: a song already waiting, or playing, stays where it is and whose it is: a
+        // second add moved it and named the second guest; function critic round 6)
+        if (NeonOs.active) {
+            val s = YtPlayback.state.value
+            if (s.video?.id == v.id) { note(g, "playing", "Den spelas redan nu", "That one is playing now"); return }
+            val at = s.upNext.take(s.queued).indexOfFirst { it.id == v.id }
+            if (at >= 0) { note(g, "already", "Den ligger redan i kön, som nr ${at + 1}", "It's already in the queue, at #${at + 1}", JSONObject().put("pos", at + 1)); return }
+        }
         // (a song already waiting stays its first guest's: a second phone adding it again can't take it over)
         if (NeonOs.active && YtPlayback.state.value.let { s -> s.upNext.take(s.queued).none { it.id == v.id } }) owner[v.id] = g
         if (turns && next) Log.i("NeonYouTube", "party: $name's play-next waits its turn")

@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.osBottomFade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -118,7 +119,9 @@ private fun ReadPanel(title: String, back: Boolean, content: @Composable () -> U
         Modifier
             .padding(end = 36.dp, bottom = 36.dp)
             .width(660.dp)
-            .heightIn(max = 600.dp)
+            // (Neon Tokyo OS: held off the screen's top as from its foot: looks critic round 7 found
+            // the panel against the top edge, its title outside the safe area)
+            .heightIn(max = if (com.lumera.app.os.NeonOs.active) 468.dp else 600.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Yt.Panel.copy(alpha = 0.94f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
@@ -155,6 +158,9 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
                     }
                 }
                 .focusable()
+                // (Neon Tokyo OS: more words below melt away at the foot, so it reads as more to
+                // scroll, not as the end: looks critic round 7)
+                .osBottomFade(56.dp) { scroll.canScrollForward }
                 .verticalScroll(scroll)
                 .padding(horizontal = 24.dp)
         ) {

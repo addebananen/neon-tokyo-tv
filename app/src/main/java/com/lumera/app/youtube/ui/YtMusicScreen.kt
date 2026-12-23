@@ -174,7 +174,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     var relatedOn by remember { mutableStateOf(false) }
     fun showLyrics(on: Boolean) { relatedOn = false; lyricsOn = on; com.lumera.app.youtube.YtSettings.get(context).showLyrics = on }
     // Neon Tokyo OS test hook: the CI's lyrics shot asks for the words on a screen already open
-    LaunchedEffect(Unit) { if (NeonOs.active) lyricsAsked.collect { showLyrics(true) } }
+    LaunchedEffect(Unit) { if (NeonOs.active) lyricsAsked.collect { showLyrics(true); delay(120); runCatching { tabRequester.requestFocus() } } }
     // (the focus goes with it onto the Related tab, as picking it there does: run 395's shot had the
     // pane on Related with the focus still on Lyrics)
     LaunchedEffect(Unit) { if (NeonOs.active) relatedAsked.collect { relatedOn = true; android.util.Log.i("NeonYouTube", "now playing: Related shown"); delay(120); runCatching { tabRequester.requestFocus() } } }
@@ -877,7 +877,9 @@ private fun PaneTab(label: String, selected: Boolean, requester: FocusRequester?
                 drawRoundRect(androidx.compose.ui.graphics.lerp(if (selected) Yt.Glow.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.07f), Yt.GlowCore, f), cornerRadius = r)
             }
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
+            // (Neon Tokyo OS: the tab in focus is the one shown, as on tvOS: looks critic round 7
+            // found the focus on Related over the words)
+            .onFocusChanged { focused = it.isFocused; if (NeonOs.active && it.isFocused && !selected) onClick() }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = pad, vertical = 8.dp)
     )
@@ -1238,11 +1240,16 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
     ) {
         // (Neon Tokyo OS: a picture that doesn't come gives way to the next, the video's own still
         // last, on a soft square meanwhile: run 395's guests' songs stood as empty squares)
-        val pics = remember(v.id, v.thumb) { listOfNotNull(com.lumera.app.youtube.CoverArt.known(v), v.thumb, "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
-        var tried by remember(v.id) { mutableStateOf(0) }
-        AsyncImage(pics.getOrNull(tried) ?: pics.first(), null, contentScale = ContentScale.Crop,
-            onError = { if (NeonOs.active && tried < pics.size - 1) tried++ },
-            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).then(if (NeonOs.active) Modifier.background(Color.White.copy(alpha = 0.07f)) else Modifier))
+        // (round 7: still empty, a cover found for the song that never loaded held the square:
+        // the video's own still now lies under it, and the square cover lays over it once it comes)
+        if (NeonOs.active) Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f))) {
+            val still = v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg"
+            AsyncImage(still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            com.lumera.app.youtube.CoverArt.known(v)?.takeIf { it != still }?.let { cover ->
+                AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+        } else AsyncImage(com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)))
         Spacer(Modifier.width(12.dp))
         // Neon Tokyo OS: the song and who sings it, as a music app names them, not the upload's
         // title and channel ("Queen – Bohemian Rhapsody (Official Video)" by "Queen Official":

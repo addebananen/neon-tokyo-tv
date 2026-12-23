@@ -46,8 +46,9 @@ object LyricsFinder {
         Log.i(TAG, "lyrics ${video.id}: ${found?.let { "${it.lines.size} lines, synced=${it.synced}, ${it.source}" } ?: "none"}")
         // (Neon Tokyo OS: a song whose look-ups both failed on the network is asked again next
         // time, rather than kept as "no lyrics" for the rest of the visit)
-        if (found != null || failed < 2 || !com.lumera.app.os.NeonOs.active) synchronized(cache) { cache[video.id] = found }
-        lastUnreached = if (found == null && failed >= 2) video.id else null
+        // (and a song where either look-up failed is asked again too, with Try again offered)
+        if (found != null || failed == 0 || !com.lumera.app.os.NeonOs.active) synchronized(cache) { cache[video.id] = found }
+        lastUnreached = if (found == null && failed >= 1) video.id else null
         return found
     }
 
@@ -147,7 +148,12 @@ object LyricsFinder {
     // --- HTTP -----------------------------------------------------------------------------
 
     private fun get(url: String): String? =
-        http.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+        http.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r ->
+            // (Neon Tokyo OS: a server's error is a failed look-up, to try again, not "no lyrics"; only
+            // a 404 says there are none: function critic round 6)
+            if (!r.isSuccessful && r.code != 404 && com.lumera.app.os.NeonOs.active) throw java.io.IOException("HTTP ${r.code}")
+            if (r.isSuccessful) r.body?.string() else null
+        }
 
     private fun post(url: String, body: JSONObject): JSONObject? =
         http.newCall(
@@ -156,5 +162,8 @@ object LyricsFinder {
                 .header("Origin", "https://music.youtube.com")
                 .post(body.toString().toRequestBody("application/json".toMediaType()))
                 .build()
-        ).execute().use { r -> if (r.isSuccessful) r.body?.string()?.let { runCatching { JSONObject(it) }.getOrNull() } else null }
+        ).execute().use { r ->
+            if (!r.isSuccessful && com.lumera.app.os.NeonOs.active) throw java.io.IOException("HTTP ${r.code}")
+            if (r.isSuccessful) r.body?.string()?.let { runCatching { JSONObject(it) }.getOrNull() } else null
+        }
 }

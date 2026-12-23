@@ -656,6 +656,9 @@ key HOME; sleep 2
 fi
 
 if want c; then
+# The box is marked for the YouTube test hooks that change what plays or who is at a party (the
+# app ignores them on any other box: its YouTube screen is exported)
+adb shell setprop debug.neon.ci 1 > /dev/null 2>&1 || true
 # YouTube's stand-in (yt-standin.sh, made by the workflow for this part): Adrian's Ice Lake and
 # Deep Blue films as one "video" with a storyboard and English subtitles, served on 8091 and handed
 # to the app with its first opening, so every video and song below really plays (YouTube sends a

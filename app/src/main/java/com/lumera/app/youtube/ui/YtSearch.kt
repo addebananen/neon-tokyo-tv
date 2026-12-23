@@ -218,10 +218,13 @@ fun YtSearch(
     ) {
         // ── Left: what you typed, the keyboard, suggestions ──
         val panelDim by animateFloatAsState(if (resultsFocused) 0.55f else 1f, tween(260), label = "panel")
+        val forMusic = com.lumera.app.os.NeonOs.active && channel == null && model.searchMusic.collectAsState().value
         Column(Modifier.width(PANEL).fillMaxHeight().graphicsLayer { alpha = panelDim }) {
             QueryBox(
                 query, editing, results.loading, field,
-                hint = if (channel != null) "Search ${channel.title}" else osEn("Sök på YouTube", "Search YouTube"),
+                // (Neon Tokyo OS: opened from the music, it says YouTube Music: looks critic round 7
+                // read "Search YouTube" inside the music)
+                hint = if (channel != null) "Search ${channel.title}" else if (forMusic) "Search YouTube Music" else osEn("Sök på YouTube", "Search YouTube"),
                 onEdit = { setQuery(it) },
                 onImeSearch = { editing = false; go(query) },
                 onFieldFocus = { if (!it) editing = false }

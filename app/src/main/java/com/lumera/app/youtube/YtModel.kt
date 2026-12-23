@@ -223,7 +223,20 @@ class YtModel(private val scope: CoroutineScope) {
     /** What is typed in Search, kept while you browse other tabs. */
     val searchQuery = MutableStateFlow("")
 
-    fun openSearch() {
+    /**
+     * Neon Tokyo OS: the search was opened from the music (its tab, or Now Playing): YouTube Music's
+     * own answer comes first. Read as it opens (function critic round 6: tested after the tab had
+     * already become Search, it was never true, and YouTube Music could not be searched).
+     */
+    val searchMusic = MutableStateFlow(false)
+
+    fun openSearch(music: Boolean = tab.value == YtTab.Music || stack.value.any { it == YtScreen.NowPlaying }) {
+        if (com.lumera.app.os.NeonOs.active && searchMusic.value != music) {
+            searchMusic.value = music
+            // (the other kind's answer to the same words would stand as this one's)
+            searchedFor = ""
+            Log.i("NeonYouTube", "search: ${if (music) "YouTube Music first" else "YouTube"}")
+        }
         tab.value = YtTab.Search
         searchFocus.value = System.nanoTime()
     }
@@ -345,7 +358,7 @@ class YtModel(private val scope: CoroutineScope) {
         searchedWith = filter
         // Neon Tokyo OS: searched from the music (its tab, or Now Playing's Search & queue):
         // YouTube Music's own answer first (the top result, songs, albums, artists), YouTube's after
-        val forMusic = com.lumera.app.os.NeonOs.active && filter == 0 && (tab.value == YtTab.Music || stack.value.any { it == YtScreen.NowPlaying })
+        val forMusic = com.lumera.app.os.NeonOs.active && filter == 0 && searchMusic.value
         // (a filter starts the answer afresh: the last one's cards would stand under the new chips)
         if (filterChanged) searchResults.value = Feed()
         load(searchResults, maxRows = 12) {

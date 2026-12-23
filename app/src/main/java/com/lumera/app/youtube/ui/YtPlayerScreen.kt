@@ -264,7 +264,9 @@ fun YtPlayerScreen(
             (if (pendingSeek[0] >= 0) pendingSeek[0] else player.currentPosition).coerceAtLeast(0),
             player.duration.takeIf { it > 0 } ?: now.video?.durationMs ?: 0,
             player.bufferedPosition,
-            player.isPlaying,
+            // (Neon Tokyo OS: a video loading on its way to play counts as playing: Pause on the deck,
+            // the ring round it; looks critic round 7 read Play over a loading video as paused)
+            player.isPlaying || (os && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING),
             player.playbackState == Player.STATE_BUFFERING,
             // (Neon Tokyo OS: how far behind a live video's edge it plays, 0 at the edge or not live)
             if (player.isCurrentMediaItemLive) player.currentLiveOffset.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.coerceAtLeast(0) ?: 0 else 0
