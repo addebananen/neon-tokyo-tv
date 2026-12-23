@@ -686,7 +686,7 @@ private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? =
             HeaderPill(Icons.Rounded.Celebration, osEn("Lyssna tillsammans", "Listen together"), onParty)
             Spacer(Modifier.width(12.dp))
         }
-        SearchPill(onSearch)
+        SearchPill(onSearch, music = onParty != null)
     }
 }
 
@@ -719,7 +719,7 @@ private fun HeaderPill(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 /** The search, always at the top right: Up from the first row lands on it. */
 @Composable
-private fun SearchPill(onClick: () -> Unit) {
+private fun SearchPill(onClick: () -> Unit, music: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "searchLit")
     Row(
@@ -740,7 +740,8 @@ private fun SearchPill(onClick: () -> Unit) {
         val ink = androidx.compose.ui.graphics.lerp(Color.White, Yt.Night, lit)
         Icon(Icons.Rounded.Search, null, tint = ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text(osEn("Sök på YouTube", "Search YouTube"), style = Yt.body(14.sp, ink, FontWeight.Medium))
+        // (Neon Tokyo OS: on the music tab the search is YouTube Music's first, and says so)
+        Text(if (music && com.lumera.app.os.NeonOs.active) "Search YouTube Music" else osEn("Sök på YouTube", "Search YouTube"), style = Yt.body(14.sp, ink, FontWeight.Medium))
     }
 }
 
