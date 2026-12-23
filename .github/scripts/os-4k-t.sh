@@ -453,6 +453,12 @@ t_ok_until "values look:night"
 sleep 5
 shot settings-look-daynight-night
 key BACK; sleep 3
+# When the evening look comes: by the sun, an hour after, or a fixed hour
+t_to_row look:turn 3
+t_ok_until "values look:turn"
+sleep 4
+shot settings-look-turn
+key BACK; sleep 3
 # Keep the day look tonight: the evening given back to the day look, then to the sun again
 t_to_row look:tonight 3
 n0=$(t_count OsDayNight "put on the day look")
