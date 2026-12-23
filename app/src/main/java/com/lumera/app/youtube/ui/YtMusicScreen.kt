@@ -748,6 +748,10 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean, sleeve: a
     }
 }
 
+/** "Pauses in 14 min", "Pauses after this song": the sleep timer, under Now Playing's bar. */
+private fun sleepLeft(s: com.lumera.app.youtube.YtPlayback.Sleep): String =
+    if (s.endOfSong) "Pauses after this song" else "Pauses in ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} min"
+
 @Composable
 private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequester, onSeekBy: (Long) -> Unit) {
     var focused by remember { mutableStateOf(false) }
@@ -790,6 +794,16 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
             val timeColor = if (NeonOs.active) Color.White.copy(alpha = 0.8f) else Yt.Muted
             Text(shownPos, style = Yt.body(13.sp, timeColor))
             Spacer(Modifier.weight(1f))
+            // (Neon Tokyo OS: the sleep timer, while it runs, between the times)
+            if (NeonOs.active) {
+                val sleep by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
+                val s = sleep
+                if (s != null) {
+                    val left by androidx.compose.runtime.produceState(sleepLeft(s), s) { while (true) { value = sleepLeft(s); delay(10_000) } }
+                    Text("\u263E  $left", style = Yt.body(13.sp, timeColor, FontWeight.Medium), maxLines = 1)
+                    Spacer(Modifier.weight(1f))
+                }
+            }
             Text(shownDur, style = Yt.body(13.sp, timeColor))
         }
     }

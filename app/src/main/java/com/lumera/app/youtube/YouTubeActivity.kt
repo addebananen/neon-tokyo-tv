@@ -458,7 +458,7 @@ class YouTubeActivity : ComponentActivity() {
                 })
             }
             // (the menu opens the playlists in its own place)
-            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share -> {}
+            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep -> {}
             // (a song card listened to starts with nothing queued, so YouTube's radio follows it)
             com.lumera.app.youtube.ui.CardAction.StartRadio -> {
                 if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Card) openCard(video, null, true)

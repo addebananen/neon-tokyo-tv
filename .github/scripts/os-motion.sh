@@ -1367,9 +1367,26 @@ yshot ytm-more
 # The song's Share (second from the foot, above "Clear your queue" while songs are queued by hand):
 # its link as a code for a phone, in the menu's own place (function critic round 13)
 # (found by its name in the menu's own list of rows: which rows show depends on the queue and the song)
-shn=$(adb logcat -d -s NeonYouTube:I | grep "card menu rows:" | tail -n 1 | sed 's/.*card menu rows: //' | tr -d '\r' | tr '|' '\n' | grep -n -x "Share" | head -n 1 | cut -d: -f1)
+rows=$(adb logcat -d -s NeonYouTube:I | grep "card menu rows:" | tail -n 1 | sed 's/.*card menu rows: //' | tr -d '\r' | tr '|' '\n')
+shn=$(printf '%s\n' "$rows" | grep -n -x "Share" | head -n 1 | cut -d: -f1)
+# (first the sleep timer just above it, function critic round 14: OK once is 15 min, shown under
+# the bar; five more go round to off again, so it never pauses a later step)
+sln=$(printf '%s\n' "$rows" | grep -n "^Sleep timer" | head -n 1 | cut -d: -f1)
+at=1
+if [ -n "$sln" ]; then
+  for _ in $(seq 2 "$sln"); do key DPAD_DOWN; done
+  at=$sln
+  key DPAD_CENTER; sleep 1.5
+  yshot ytm-sleep
+  adb logcat -d -s NeonYouTube:I | grep -q "sleep timer: 15 min" || echo "::warning::Now Playing's sleep timer did not start at 15 min"
+  for _ in 1 2 3 4 5; do key DPAD_CENTER; sleep 0.4; done
+  sleep 1
+  adb logcat -d -s NeonYouTube:I | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer did not go round to off"
+else
+  echo "::warning::Now Playing's More has no Sleep timer row"
+fi
 if [ -n "$shn" ]; then
-  for _ in $(seq 2 "$shn"); do key DPAD_DOWN; done
+  for _ in $(seq $((at + 1)) "$shn"); do key DPAD_DOWN; done
   key DPAD_CENTER; sleep 2
   yshot ytm-share
   adb logcat -d -s NeonYouTube:I | grep -q "card menu: share link for" || echo "::warning::The song's Share showed no link (Now Playing's More)"

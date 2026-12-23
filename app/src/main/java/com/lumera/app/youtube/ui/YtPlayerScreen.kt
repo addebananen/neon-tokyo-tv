@@ -101,6 +101,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1973,7 +1975,23 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
             item.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             style = Yt.body(16.sp, androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, f), if (on) FontWeight.Bold else FontWeight.Medium)
         )
-        item.note?.let {
+        // (Neon Tokyo OS: a row that is a switch, On or Off, shows a switch, not the word: looks
+        // critic round 14 read Share's "Start at" as a row of text, m-85)
+        val switchOn = if (com.lumera.app.os.NeonOs.active && item.toggle) when (item.note) { "On" -> true; "Off" -> false; else -> null } else null
+        if (switchOn != null) {
+            Spacer(Modifier.width(12.dp))
+            val knob by animateFloatAsState(if (switchOn) 1f else 0f, Yt.focusSpring, label = "switch")
+            Box(
+                Modifier.size(40.dp, 22.dp).drawBehind {
+                    val r = CornerRadius(size.height / 2f)
+                    val offTrack = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.2f), Color.Black.copy(alpha = 0.16f), f)
+                    drawRoundRect(androidx.compose.ui.graphics.lerp(offTrack, Yt.Red, knob), cornerRadius = r)
+                    val d = size.height - 6.dp.toPx()
+                    val x = 3.dp.toPx() + (size.width - 6.dp.toPx() - d) * knob
+                    drawCircle(androidx.compose.ui.graphics.lerp(Color(0xFFDADCE3), Color.White, knob), radius = d / 2f, center = androidx.compose.ui.geometry.Offset(x + d / 2f, size.height / 2f))
+                }.semantics { contentDescription = if (switchOn) "On" else "Off" }
+            )
+        } else item.note?.let {
             Spacer(Modifier.width(12.dp))
             Text(it, maxLines = 1, style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), f)))
         }

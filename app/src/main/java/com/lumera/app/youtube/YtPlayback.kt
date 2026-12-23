@@ -975,7 +975,63 @@ object YtPlayback {
      */
     private var outsideLevel = 1f
 
-    private fun applyVolume() { exo?.volume = (loudnessVolume * outsideLevel).coerceIn(0f, 1f) }
+    private fun applyVolume() { exo?.volume = (loudnessVolume * outsideLevel * sleepFade).coerceIn(0f, 1f) }
+
+    // ---- Neon Tokyo OS: the sleep timer ----
+
+    /**
+     * Neon Tokyo OS: the sleep timer YouTube Music has on a phone (function critic round 14 found
+     * none): what plays fades out over its last seconds and pauses, after [minutes] (at [at], the
+     * wall clock) or, [minutes] 0, at the end of the song that plays then.
+     */
+    data class Sleep(val minutes: Int, val at: Long) { val endOfSong get() = minutes == 0 }
+
+    private val _sleep = MutableStateFlow<Sleep?>(null)
+    val sleep: StateFlow<Sleep?> = _sleep.asStateFlow()
+    private var sleepJob: Job? = null
+    private var sleepFade = 1f
+    private val SLEEP_STEPS = listOf(15, 30, 45, 60, 0)
+    private const val SLEEP_FADE_MS = 10_000L
+
+    /** The next of Off, 15, 30, 45, 60 min, end of song, Off: OK on the menu's row steps through them. */
+    fun sleepNext() {
+        val i = _sleep.value?.let { SLEEP_STEPS.indexOf(it.minutes) + 1 } ?: 0
+        setSleep(SLEEP_STEPS.getOrNull(i))
+    }
+
+    /** Sets the timer ([minutes] 0: at the end of this song; null: off). */
+    fun setSleep(minutes: Int?) {
+        sleepJob?.cancel()
+        sleepFade = 1f
+        applyVolume()
+        val s = minutes?.let { Sleep(it, if (it == 0) 0L else System.currentTimeMillis() + it * 60_000L) }
+        _sleep.value = s
+        Log.i("NeonYouTube", "sleep timer: " + when { s == null -> "off"; s.endOfSong -> "end of this song"; else -> "${s.minutes} min" })
+        if (s == null) return
+        sleepJob = scope.launch {
+            while (true) {
+                val p = exo
+                val left = when {
+                    !s.endOfSong -> s.at - System.currentTimeMillis()
+                    // (the end of whatever song plays: one skipped to counts as "this song")
+                    p == null || p.duration == C.TIME_UNSET || _state.value.video?.isLive == true -> Long.MAX_VALUE
+                    else -> p.duration - p.currentPosition
+                }
+                if (left <= 400L) {
+                    p?.pause()
+                    sleepFade = 1f
+                    applyVolume()
+                    _sleep.value = null
+                    Log.i("NeonYouTube", "sleep timer: paused ${_state.value.video?.id}")
+                    break
+                }
+                // (faded only while it plays: a song paused by hand waits at its own level)
+                val fade = if (left < SLEEP_FADE_MS && p?.isPlaying == true) (left / SLEEP_FADE_MS.toFloat()).coerceIn(0f, 1f) else 1f
+                if (fade != sleepFade) { sleepFade = fade; applyVolume() }
+                delay(if (left < SLEEP_FADE_MS + 1_500L) 100L else 1_000L)
+            }
+        }
+    }
 
     /** Neon Tokyo OS: the music's level from another part of the box (0-1; 1 when it lets go). Main thread. */
     fun setMusicLevel(level: Float) {

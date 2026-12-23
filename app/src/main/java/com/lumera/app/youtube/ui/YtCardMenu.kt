@@ -112,7 +112,9 @@ enum class CardAction {
     /** Neon Tokyo OS: the songs queued by hand taken out at once (a party's guests' songs stay). */
     ClearQueue,
     /** Neon Tokyo OS: the song's link as a QR a phone's camera opens (the menu shows it in its own place). */
-    Share
+    Share,
+    /** Neon Tokyo OS: Now Playing's sleep timer; OK steps it on and the menu stays open. */
+    Sleep
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -178,6 +180,13 @@ internal fun artistOf(video: YtVideo): Pair<String, String>? {
 internal fun channelName(video: YtVideo): String =
     video.channel.split(Regex("\\s*[\u2022\u00B7]\\s*")).firstOrNull()?.trim().orEmpty()
 
+/** "Sleep timer", "Sleep timer: 30 min" (what is left, rounded up), "Sleep timer: end of song". */
+internal fun sleepLabel(s: com.lumera.app.youtube.YtPlayback.Sleep?): String = when {
+    s == null -> "Sleep timer"
+    s.endOfSong -> "Sleep timer: end of song"
+    else -> "Sleep timer: ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} min"
+}
+
 private fun actionsFor(
     video: YtVideo, playing: Boolean, signedIn: Boolean, place: YtCardMenu.Place,
     now: com.lumera.app.youtube.YtNowPlaying, party: Boolean
@@ -192,6 +201,8 @@ private fun actionsFor(
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        // (function critic round 14: no sleep timer, which YouTube Music has on a phone)
+        if (com.lumera.app.os.NeonOs.active) add(CardAction.Sleep to sleepLabel(com.lumera.app.youtube.YtPlayback.sleep.value))
         // (as the video player's More has it: function critic round 13 found no way to send the song to a phone)
         if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         // (function critic round 7: no way to empty a long queue but one song at a time)
@@ -210,6 +221,8 @@ private fun actionsFor(
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        // (as Now Playing's own More: function critic round 14 found no way to send a queued song to a phone)
+        if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         return@buildList
     }
     val page = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtMusicApi.pageOf(video) else null
@@ -351,7 +364,8 @@ fun CardMenuSheet(
             val v = last ?: return@AnimatedVisibility
             val party by com.lumera.app.youtube.YtParty.info.collectAsState()
             val place = YtCardMenu.place
-            val actions = remember(v.key, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null) {
+            val sleepNow by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
+            val actions = remember(v.key, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null, sleepNow) {
                 actionsFor(v, now.video != null, account != null, place, now, party != null)
             }
             // (Neon Tokyo OS: the rows as they stand, so the CI finds a row by its name, not its place)
@@ -449,6 +463,7 @@ fun CardMenuSheet(
                         when (action) {
                             CardAction.SaveToPlaylist -> playlists = true
                             CardAction.Share -> sharing = true
+                            CardAction.Sleep -> com.lumera.app.youtube.YtPlayback.sleepNext()
                             else -> onAction(v, action)
                         }
                     }
