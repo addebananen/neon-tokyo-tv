@@ -549,6 +549,19 @@ fun BasePlayerScaffold(
     val isPlaybackIntended = uiState.playWhenReady
     val showLoadingOverlay = uiState.errorMessage.isNullOrBlank() &&
         (uiState.isBuffering || !uiState.hasRenderedFirstFrame)
+    // Neon Tokyo OS: a source that has shown no picture after 8 s offers the others on OK ("OK  Try
+    // another source" under the ring; critic film round 18: a slow start was a dead end)
+    var osSlowStart by remember(playbackController) { mutableStateOf(false) }
+    val osWaitingFirst = com.lumera.app.os.NeonOs.active && showLoadingOverlay && !uiState.hasRenderedFirstFrame
+    // (a source chosen anew gets its own 8 s)
+    LaunchedEffect(osWaitingFirst, uiState.currentSourceId) {
+        osSlowStart = false
+        if (osWaitingFirst) {
+            delay(8_000)
+            osSlowStart = true
+        }
+    }
+    val osOfferOthers = osSlowStart && osWaitingFirst && sources.size > 1
     // The opening curtain lifts on the first picture of a source, or when something goes wrong
     var curtainLifted by remember(playbackController) { mutableStateOf(false) }
     LaunchedEffect(uiState.hasRenderedFirstFrame, uiState.errorMessage) {
@@ -814,6 +827,18 @@ fun BasePlayerScaffold(
                     return@onPreviewKeyEvent true
                 }
 
+                // (a slow start: OK, whatever has the focus, opens the other sources, as the line
+                // under the ring says)
+                if (osOfferOthers && !panelOpen && (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER)) {
+                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                        android.util.Log.i("NeonFilm", "slow start: the sources offered")
+                        activePanel = PlayerPanel.SOURCES
+                        showControls = true
+                        showSeekOverlay = false
+                    }
+                    return@onPreviewKeyEvent true
+                }
+
                 if (!isBackKey(keyEvent.nativeKeyEvent.keyCode) &&
                     (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN ||
                         keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP)
@@ -1073,7 +1098,7 @@ fun BasePlayerScaffold(
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(120))
         ) {
-            LoadingOverlay(torrentProgress = torrentProgress, title = if (isTrailer) null else headerInfo.primaryText)
+            LoadingOverlay(torrentProgress = torrentProgress, title = if (isTrailer) null else headerInfo.primaryText, offerOthers = osOfferOthers && !isTrailer)
         }
 
         AnimatedVisibility(
@@ -3101,7 +3126,7 @@ private fun PlayerErrorOverlay(
 }
 
 @Composable
-private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: String? = null) {
+private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: String? = null, offerOthers: Boolean = false) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -3172,6 +3197,12 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: Stri
                     color = Color.White.copy(alpha = 0.62f),
                     maxLines = 1
                 )
+                // (with other sources to go to, the way out: OK opens them)
+                val offer by animateFloatAsState(if (offerOthers) 1f else 0f, tween(320), label = "loadingOffer")
+                if (offer > 0f) {
+                    Spacer(Modifier.height(14.dp))
+                    com.lumera.app.os.OsKeyHint("OK", "Try another source", modifier = Modifier.graphicsLayer { alpha = offer })
+                }
             }
         } else {
             CircularProgressIndicator(
