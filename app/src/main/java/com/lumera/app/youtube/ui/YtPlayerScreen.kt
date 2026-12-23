@@ -1137,11 +1137,21 @@ private fun ControlDeck(
                 val bandName by remember(now.segments) {
                     derivedStateOf { now.segments.firstOrNull { it.endMs > clock().pos }?.let { askName(it.category).replaceFirstChar { c -> c.uppercase() } } }
                 }
+                // (laid out at no width of its own: Up next stays in the middle of the line, run 557
+                // had it pushed half the label's width to the right, m-86)
                 if (osDeck) bandName?.let { name ->
-                    Spacer(Modifier.width(14.dp))
-                    Box(Modifier.size(width = 12.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Yt.Sponsor))
-                    Spacer(Modifier.width(6.dp))
-                    Text(name, style = Yt.body(13.sp, Yt.Text.copy(alpha = 0.82f)).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)), maxLines = 1)
+                    Row(
+                        Modifier.layout { m, c ->
+                            val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+                            layout(0, p.height) { p.place(0, 0) }
+                        },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Spacer(Modifier.width(14.dp))
+                        Box(Modifier.size(width = 12.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Yt.Sponsor))
+                        Spacer(Modifier.width(6.dp))
+                        Text(name, style = Yt.body(13.sp, Yt.Text.copy(alpha = 0.82f)).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)), maxLines = 1)
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 // Neon Tokyo OS: Up next between the times, on their line, so the buttons and the line
