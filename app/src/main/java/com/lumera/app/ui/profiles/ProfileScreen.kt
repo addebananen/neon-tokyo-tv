@@ -1346,7 +1346,9 @@ private fun OsNeonWordmark() {
         letterSpacing = 9.sp,
         color = Color(0xFFF4FBFF)
     )
-    Box(Modifier.padding(vertical = 6.dp)) {
+    // (moved left by the half letter-space before the N and the N's own side bearing, so its stem
+    // stands on the column's line with "WELCOME TO" and the words under it, critic film round 21)
+    Box(Modifier.padding(vertical = 6.dp).offset(x = (-7).dp)) {
         // a wide soft halo, then the tube's own tight glow over it
         Text("NEON TOKYO", style = base.copy(color = Color(0xFF39C6FF).copy(alpha = 0.5f), shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF), blurRadius = 70f)), maxLines = 1, softWrap = false)
         Text("NEON TOKYO", style = base.copy(shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF).copy(alpha = 0.95f), blurRadius = 22f)), maxLines = 1, softWrap = false)
@@ -1355,6 +1357,8 @@ private fun OsNeonWordmark() {
     Text(
         "ネオン東京",
         style = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, letterSpacing = 6.sp, color = Color(0xFF39C6FF).copy(alpha = 0.8f)),
-        maxLines = 1
+        maxLines = 1,
+        // (its half letter-space before the first sign, as the wordmark's)
+        modifier = Modifier.offset(x = (-3).dp)
     )
 }
