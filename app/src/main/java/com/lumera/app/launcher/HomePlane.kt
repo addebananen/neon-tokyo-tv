@@ -46,7 +46,6 @@ import com.lumera.app.launcher.glass.DeepBlueTide
 import com.lumera.app.launcher.glass.NeonGlass
 import com.lumera.app.launcher.glass.NeonGlassRenderer
 import com.lumera.app.os.NeonOs
-import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -118,8 +117,11 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
     // after an update, when the glass's shaders compile again: the speed critic, round 10.)
     val made = remember { GlassMade() }
     DisposableEffect(made) {
-        glassMaker.execute {
-            val r = NeonGlassRenderer.create()
+        NeonGlassRenderer.lane.execute {
+            // (a glass that can't be made, however it fails, leaves the plain video surface)
+            val r = runCatching { NeonGlassRenderer.create() }
+                .onFailure { android.util.Log.w("PlaneSurface", "no glass", it) }
+                .getOrNull()
             mainLooper.post {
                 if (made.gone) r?.release() else made.made(r)
             }
@@ -147,8 +149,6 @@ private class GlassMade {
     }
 }
 
-// (create() waits on the glass's own GL thread, seconds at worst: a thread made for blocking waits)
-private val glassMaker by lazy { kotlinx.coroutines.Dispatchers.IO.asExecutor() }
 private val mainLooper by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
 @OptIn(UnstableApi::class)

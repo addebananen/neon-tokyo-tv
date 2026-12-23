@@ -406,6 +406,9 @@ object OsHealth {
     }
 
     private fun violation(where: String, v: Throwable) {
+        // (the test's own dumpsys gfxinfo / meminfo written to its pipe on the main thread: the
+        // harness, not the app, run 544's six DiskWrites, the speed critic, round 11)
+        if (v.stackTrace.any { it.className == "android.app.ActivityThread" && it.methodName.startsWith("handleDump") }) return
         strictTotal.incrementAndGet()
         // (a leaked file or closable is reported by its finalizer: where it was opened is the cause)
         val stack = (if (where == "vm") v.cause?.stackTrace?.takeIf { it.isNotEmpty() } else null) ?: v.stackTrace

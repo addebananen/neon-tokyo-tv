@@ -507,8 +507,15 @@ adb logcat -d -s OsSearch:I | grep "apps:" | tail -n 3 > "$OUT/search-apps.txt"
 for i in 1 2 3; do adb shell input keyevent DEL; sleep 0.3; done
 key BACK; sleep 1
 # The remote's search key on Home opens this same search (the OS's own, not Google's)
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
-sleep 5
+# (Home's first start in this part, in the film app's process: its first frame waited for (-W),
+# then its main thread answering a dumpsys, which it serves itself, before the key. Runs 502, 507
+# and 544 pressed it 5 s after a bare start, while Home's first composition and shaders still
+# held main on the software chip: Home's ANR, and a later key took the dialog's Close)
+adb shell am start -W -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > "$OUT/search-home-start.txt" 2>&1
+hs0=$(date +%s)
+timeout 60 adb shell dumpsys gfxinfo "$PKG" > /dev/null 2>&1 || true
+echo "Home's main answered $(( $(date +%s) - hs0 )) s after its first frame" >> "$OUT/search-home-start.txt"
+sleep 3
 sp0=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
 adb shell input keyevent SEARCH
 sleep 7

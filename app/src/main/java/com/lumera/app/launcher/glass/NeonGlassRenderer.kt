@@ -1399,6 +1399,22 @@ internal class NeonGlassRenderer private constructor() {
          * main thread waiting. Let go by itself if no Home takes it within [EARLY_KEPT_MS].
          */
         fun warm() {
+            // (on the glass's lane: making the renderer waits for its GL thread to have started,
+            // which held Home's main thread in onCreate, and inside earlyLock, on a loaded chip:
+            // the speed critic, round 11)
+            lane.execute { warmNow() }
+        }
+
+        /**
+         * The one lane the glass is made on, off the main thread: [warm] first, then [create] for
+         * the Home it was warmed for, in that order (each waits on the GL thread: its start, its
+         * setup). Its thread goes after 30 s idle.
+         */
+        internal val lane: java.util.concurrent.Executor = java.util.concurrent.ThreadPoolExecutor(
+            0, 1, 30L, TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()
+        ) { r -> Thread(r, "glass-made").apply { isDaemon = true } }
+
+        private fun warmNow() {
             val s = synchronized(earlyLock) {
                 if (early != null) return
                 Started(NeonGlassRenderer()).also { early = it }

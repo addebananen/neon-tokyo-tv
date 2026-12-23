@@ -177,7 +177,22 @@ object LocalName {
 
     private fun multicast() = InetSocketAddress(InetAddress.getByName(GROUP), PORT)
     private fun packet(bytes: ByteArray, to: InetSocketAddress) = DatagramPacket(bytes, bytes.size, to)
-    private fun ip(): ByteArray? = NetworkUtils.getLocalIpAddress()?.let { runCatching { InetAddress.getByName(it).address }.getOrNull() }?.takeIf { it.size == 4 }
+    // (kept 5 s: every mDNS packet on the home network comes here, tens a second with phones,
+    // speakers and Chromecasts about, and each read listed and sorted every network interface
+    // before the packet was even looked at: the speed critic, round 11)
+    @Volatile private var ipKept: ByteArray? = null
+    @Volatile private var ipAt = 0L
+
+    private fun ip(): ByteArray? {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (ipAt != 0L && now - ipAt < IP_KEPT_MS) return ipKept
+        val ip = NetworkUtils.getLocalIpAddress()?.let { runCatching { InetAddress.getByName(it).address }.getOrNull() }?.takeIf { it.size == 4 }
+        ipKept = ip
+        ipAt = now
+        return ip
+    }
+
+    private const val IP_KEPT_MS = 5_000L
 
     // ── The packets (pure, tested in LocalNameTest) ──
 
