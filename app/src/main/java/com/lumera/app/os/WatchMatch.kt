@@ -19,7 +19,9 @@ class WatchMatch {
         val poster: String = "",
         val background: String = "",
         /** On the watching profile's list already. */
-        val mine: Boolean = false
+        val mine: Boolean = false,
+        /** The streaming service whose row on the film app's Home it came from ("Netflix"), or "". */
+        val from: String = ""
     )
 
     /** A phone in the room, as the TV draws it. */
@@ -258,6 +260,17 @@ class WatchMatch {
 
         /** Whether [t] belongs in a pile of [mood] (any title for any mood). */
         fun fits(t: Title, mood: String?): Boolean = mood == null || t.genres.any { it.equals(mood, ignoreCase = true) }
+
+        /**
+         * The pile with the film app's Home rows woven in: every other card from [home] (a
+         * streaming service's row, marked with it), the most watched in between. A title in both
+         * comes once, with its mark.
+         */
+        fun fromHome(top: List<Title>, home: List<Title>): List<Title> {
+            if (home.isEmpty()) return top
+            val ids = home.mapTo(HashSet()) { it.id }
+            return weave(top.filter { it.id !in ids }, home.distinctBy { it.id })
+        }
 
         /** Films and series taken in turn, for "Both". */
         fun weave(a: List<Title>, b: List<Title>): List<Title> {

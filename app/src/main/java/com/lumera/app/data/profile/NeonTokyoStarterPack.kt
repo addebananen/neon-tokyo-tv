@@ -61,6 +61,10 @@ object NeonTokyoStarterPack {
     val MANIFEST_URLS: List<String> get() = listOf(CINEMETA_URL, STREAMING_URL, ANIME_URL).map { "$it/manifest.json" }
 
     private const val TOP10 = "netflix-top10-$COUNTRY"
+
+    /** The service a Streaming Catalogs catalog lists ("Netflix" for nfx and the Top 10), or null. */
+    fun serviceOf(catalogId: String): String? =
+        if (catalogId == TOP10) "Netflix" else SERVICES.firstOrNull { it.first == catalogId }?.second
     private const val COMBO = "combo:"
 
     /** Hub cards can point at a movie and a series catalog at once; the grid shows both. */

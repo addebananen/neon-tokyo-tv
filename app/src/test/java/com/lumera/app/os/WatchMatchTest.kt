@@ -223,4 +223,15 @@ class WatchMatchTest {
         assertEquals("b", r.match?.id)
         assertNull(r.undo("nobody", 4))
     }
+
+    @Test
+    fun `the film app's Home rows take every other card, a title in both once with its service`() {
+        fun t(id: String, from: String = "") = WatchMatch.Title(id, "movie", id, from = from)
+        val top = listOf(t("tt1"), t("tt2"), t("tt3"), t("tt4"))
+        val home = listOf(t("tt9", "Netflix"), t("tt3", "Disney+"), t("tt9", "Netflix"))
+        val pile = WatchMatch.fromHome(top, home)
+        assertEquals(listOf("tt1", "tt9", "tt2", "tt3", "tt4"), pile.map { it.id })
+        assertEquals("Disney+", pile.first { it.id == "tt3" }.from)
+        assertEquals(top, WatchMatch.fromHome(top, emptyList()))
+    }
 }
