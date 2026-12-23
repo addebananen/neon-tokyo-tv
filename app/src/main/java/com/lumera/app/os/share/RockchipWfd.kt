@@ -21,6 +21,22 @@ object RockchipWfd {
     fun available(context: Context): Boolean =
         runCatching { context.packageManager.getPackageInfo(PACKAGE, 0) }.isSuccess
 
+    /**
+     * The name Android phones list the box by while the receiver is open: Wi-Fi Direct's device
+     * name (Settings › Wi-Fi Direct, Global "wifi_p2p_device_name"), else the firmware's
+     * ro.wfd.devicename; null when neither is set (read only, nothing here writes them).
+     */
+    fun listedAs(context: Context): String? {
+        val p2p = runCatching {
+            android.provider.Settings.Global.getString(context.contentResolver, "wifi_p2p_device_name")
+        }.getOrNull()?.trim()
+        if (!p2p.isNullOrEmpty()) return p2p
+        return runCatching {
+            Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+                .invoke(null, "ro.wfd.devicename") as? String
+        }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     /** Opens the receiver for Android phones; false where the box has none. */
     fun open(context: Context): Boolean {
         if (!available(context)) return false

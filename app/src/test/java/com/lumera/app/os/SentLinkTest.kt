@@ -10,12 +10,33 @@ class SentLinkTest {
     fun youtubeLinksOfEveryShapeGiveTheVideo() {
         val v = SentLink.YouTube("dQw4w9WgXcQ")
         assertEquals(v, SentLink.of("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
-        assertEquals(v, SentLink.of("https://youtube.com/watch?feature=share&v=dQw4w9WgXcQ&t=42s"))
+        assertEquals(v.copy(startS = 42), SentLink.of("https://youtube.com/watch?feature=share&v=dQw4w9WgXcQ&t=42s"))
         assertEquals(v, SentLink.of("https://m.youtube.com/watch?v=dQw4w9WgXcQ"))
         assertEquals(v, SentLink.of("https://youtu.be/dQw4w9WgXcQ?si=abcDEF123"))
         assertEquals(v, SentLink.of("https://www.youtube.com/shorts/dQw4w9WgXcQ"))
         assertEquals(v, SentLink.of("https://www.youtube.com/live/dQw4w9WgXcQ?si=x"))
         assertEquals(v, SentLink.of("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"))
+    }
+
+    @Test
+    fun aLinksStartTimeIsKept() {
+        assertEquals(95, (SentLink.of("https://youtu.be/dQw4w9WgXcQ?t=95") as SentLink.YouTube).startS)
+        assertEquals(95, (SentLink.of("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m35s") as SentLink.YouTube).startS)
+        assertEquals(3723, (SentLink.of("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1h2m3s") as SentLink.YouTube).startS)
+        assertEquals(30, (SentLink.of("https://www.youtube.com/embed/dQw4w9WgXcQ?start=30") as SentLink.YouTube).startS)
+        assertEquals(12, (SentLink.of("https://www.youtube.com/watch?v=dQw4w9WgXcQ#t=12") as SentLink.YouTube).startS)
+        assertEquals(0, (SentLink.of("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=soon") as SentLink.YouTube).startS)
+        assertEquals(0, SentLink.seconds(null))
+        assertEquals(24 * 3600, SentLink.seconds("99h"))
+    }
+
+    @Test
+    fun aVideoInAPlaylistPlaysOnInIt() {
+        val v = SentLink.of("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG&index=3") as SentLink.YouTube
+        assertEquals("PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG", v.list)
+        assertEquals(2, v.index)
+        // (a list id that isn't one is dropped, the video still plays)
+        assertEquals(null, (SentLink.of("https://youtu.be/dQw4w9WgXcQ?list=x") as SentLink.YouTube).list)
     }
 
     @Test

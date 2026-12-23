@@ -232,8 +232,12 @@ object RemoteActions {
         }
         // (the OS's own keys on the TV: a profile's name, YouTube's search)
         if (PhoneRemote.neonInFront && PhoneTyping.type(text, submit)) return "neon"
-        val service = NeonOverlayService.current ?: return "service"
-        return if (service.typeInto(text, submit)) "field" else "none"
+        val service = NeonOverlayService.current
+        if (service != null && service.typeInto(text, submit)) return "field"
+        // Neon Tokyo OS: an app with no text field (Netflix's letter grid): its keys, pressed by
+        // the bridge as a keyboard on the box would
+        if (com.lumera.app.os.NeonOs.active && !PhoneRemote.neonInFront && com.lumera.app.os.BridgeTyping.type(text, submit)) return "keys"
+        return if (service == null) "service" else "none"
     }
 
     // ── Searching and apps ──
@@ -305,16 +309,19 @@ object RemoteActions {
             // The video's name and channel from YouTube's oEmbed (a second at most), so the player
             // names it from the first frame, even where the streams are refused
             val named = videoName(link.id)
+            // (where the link starts it, "?t=1m35s", and the playlist it plays on in, "&list=")
+            if (link.startS > 0) com.lumera.app.youtube.YtPlayback.startAt(link.id, link.startS * 1000L)
             onMain {
                 context.startActivity(
                     Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
                         .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, link.id)
                         .putExtra("fromPhone", true)
+                        .apply { link.list?.let { putExtra("list", it); putExtra("index", link.index) } }
                         .apply { named?.let { (title, channel) -> putExtra("title", title); putExtra("channel", channel) } }
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 )
             }
-            "Playing it on the TV"
+            if (link.startS > 0) "Playing it on the TV from ${link.startS / 60}:${"%02d".format(link.startS % 60)}" else "Playing it on the TV"
         }
         is com.lumera.app.os.SentLink.YouTubeMusic -> {
             onMain {
@@ -448,6 +455,9 @@ object RemoteActions {
 
     /** Neon Tokyo's Search tab with [query] in it. */
     private fun neon(context: Context, query: String) {
+        // (Neon Tokyo OS: the OS's own search page, as Home's search opens it, not the film app's
+        // Search tab with its side menu)
+        if (com.lumera.app.os.NeonOs.active && !(RemoteSearch.visible && PhoneRemote.neonInFront)) RemoteSearch.standAlone()
         RemoteSearch.want(query)
         if (!(RemoteSearch.visible && PhoneRemote.neonInFront)) {
             startOnMain(context, Intent(context, MainActivity::class.java))
@@ -488,9 +498,21 @@ object RemoteActions {
             }
         }
         if (android && com.lumera.app.os.share.RockchipWfd.open(context)) {
+            // (the phone lists the box under its Wi-Fi Direct name, which may not be the box's)
+            val listed = com.lumera.app.os.share.RockchipWfd.listedAs(context) ?: name
             return out.apply {
                 addProperty("result", "ok")
-                addProperty("how", "Open Smart View or Cast on your phone and pick $name")
+                addProperty("listed", listed)
+                addProperty("how", "Open Smart View or Screen cast on your phone and pick $listed")
+            }
+        }
+        if (android) {
+            // No receiver for an Android phone's screen on this box (the firmware's Miracast sink
+            // didn't open): say what does work instead of "pick the box" in a list it isn't in
+            Log.i(TAG, "share my screen: no receiver for an Android phone")
+            return out.apply {
+                addProperty("result", "none")
+                addProperty("how", "This TV can't show an Android phone's screen yet. In YouTube tap Cast and pick $name, or send a link here")
             }
         }
         val page = Intent(context, com.lumera.app.launcher.NeonHomeActivity::class.java)
@@ -500,11 +522,7 @@ object RemoteActions {
         Log.i(TAG, "share my screen: ${if (opened) "the TV's page is up" else "the TV's page did not open"}")
         return out.apply {
             addProperty("result", if (opened) "ok" else "none")
-            addProperty(
-                "how",
-                if (android) "Open Smart View or Cast on your phone and pick $name"
-                else "Open Control Center, tap Screen Mirroring and pick $name"
-            )
+            addProperty("how", "Open Control Center, tap Screen Mirroring and pick $name")
         }
     }
 

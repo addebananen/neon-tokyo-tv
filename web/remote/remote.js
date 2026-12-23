@@ -500,9 +500,14 @@
           this.target = f?.target || 'field';
           $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : 'Type on the TV';
           this.input.type = f?.password ? 'password' : 'text';
+          // (a sign-in on the TV: the phone's own password store offers the password)
+          this.input.autocomplete = f?.password && isOs() ? 'current-password' : 'off';
           this.input.placeholder = f?.hint || (f ? '' : 'Type here, it appears on the TV');
           this.input.value = f?.text || '';
-          $('#kb-note').textContent = f ? (this.target === 'neon' ? 'Results show on the TV as you type.' : 'Letters appear on the TV as you type.') : 'Pick a text field on the TV first, or use Search.';
+          // (Neon Tokyo OS with the bridge up: an app with no text field, Netflix's letter grid,
+          // takes the letters as from a keyboard on the box)
+          const keysToo = isOs() && state.dpad;
+          $('#kb-note').textContent = f ? (this.target === 'neon' ? 'Results show on the TV as you type.' : 'Letters appear on the TV as you type.') : keysToo ? 'Letters go to the app on the TV, as from a keyboard.' : 'Pick a text field on the TV first, or use Search.';
           this.el.classList.add('on'); scrim.classList.add('on');
           this.open = true;
           haptic();
@@ -546,6 +551,8 @@
         'youtube music': 'Opens YouTube Music on the TV with your search.',
         tv: 'Google TV’s own search, across every app.',
       };
+      // (Neon Tokyo OS has no Google TV search: its own Anything is the box-wide one)
+      if (isOs()) { $('#where .chip[data-where="tv"]')?.remove(); delete whereSay.tv; }
       const setWhere = (w) => {
         where = whereSay[w] ? w : 'smart';
         store.set(WHERE, where);
@@ -566,7 +573,19 @@
         const address = `${location.origin}/api/send?k=${encodeURIComponent(key)}&url=`;
         const share = document.createElement('div');
         share.className = 'share-steps';
-        share.innerHTML = `
+        // Android: a page on the box's http address can't be put in the share menu (that needs an
+        // installed web app on https), so the steps are copy and paste; an iPhone makes a Shortcut
+        const android = /android/i.test(navigator.userAgent);
+        if (android) share.innerHTML = `
+          <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from another app</span></button>
+          <div class="steps" id="share-steps" hidden>
+            <ol class="say">
+              <li>In YouTube, Spotify, IMDb or Chrome, tap <b>Share › Copy link</b>.</li>
+              <li>Come back here and paste it in <b>Search</b> above. It opens on the TV.</li>
+            </ol>
+            <p class="say">In YouTube you can also tap <b>Cast</b> and pick <b>${esc(state.name || 'the TV')}</b>: the phone then becomes the remote for that video.</p>
+          </div>`;
+        else share.innerHTML = `
           <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from the share menu</span></button>
           <div class="steps" id="share-steps" hidden>
             <p class="say">Once, on your iPhone, and then <b>Share › Send to TV</b> works from YouTube, Spotify, IMDb or Safari:</p>
@@ -641,7 +660,7 @@
           // (what to tap next under the row itself: a toast over the rows hid them, round 54)
           if (r?.how && r.result === 'ok') { turnOn = false; shareSays(r.how); }
           else if (r?.how && r.result === 'off') { turnOn = true; shareSays(r.how); }
-          else if (r?.how) toast(r.how, true, 6000);
+          else if (r?.how) shareSays(r.how);
           else toast('The TV couldn’t get ready for it', true);
         });
       }
@@ -734,9 +753,10 @@
           else go(text, 'smart');
         },
         fallback: () => {
-          // No speech in this browser: the keyboard's own dictation (the mic key) does it
-          switchTo('search');
-          q.focus();
+          // No speech in this browser: the keyboard's own dictation (the mic key) does it, in the
+          // TV's field when one is up (the phone's Search would send it to another app, round fc3)
+          if (isOs() && state.field) { kb.dismissed = null; kb.show(state.field, false); }
+          else { switchTo('search'); q.focus(); }
           toast('Tap the 🎤 on the keyboard and talk', false, 3200);
         },
       });

@@ -8,8 +8,11 @@ package com.lumera.app.os
  * Pure Kotlin, so it is tested without Android.
  */
 sealed class SentLink {
-    /** A YouTube video, short or live stream, by its 11-character id. */
-    data class YouTube(val id: String) : SentLink()
+    /**
+     * A YouTube video, short or live stream, by its 11-character id; [startS] where the link
+     * starts it (`t=1m35s`, `start=95`), [list] and [index] the playlist it was in (`list=PL…`).
+     */
+    data class YouTube(val id: String, val startS: Int = 0, val list: String? = null, val index: Int = -1) : SentLink()
 
     /** A song or video from music.youtube.com, played as music. */
     data class YouTubeMusic(val id: String) : SentLink()
@@ -34,6 +37,17 @@ sealed class SentLink {
 
     companion object {
         private val VideoId = Regex("[A-Za-z0-9_-]{11}")
+        private val ListId = Regex("[A-Za-z0-9_-]{10,64}")
+        private val HMS = Regex("""(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?""")
+
+        /** Seconds from YouTube's `t`/`start` forms: "95", "95s", "1m35s", "1h2m3s"; 0 when none. */
+        internal fun seconds(t: String?): Int {
+            val v = t?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return 0
+            val m = HMS.matchEntire(v) ?: return 0
+            val (h, mi, se) = m.destructured
+            val total = (h.toIntOrNull() ?: 0) * 3600 + (mi.toIntOrNull() ?: 0) * 60 + (se.toIntOrNull() ?: 0)
+            return total.coerceIn(0, 24 * 3600)
+        }
         private val ImdbId = Regex("tt\\d{7,9}")
         private val StremioDetail = Regex("""detail/(movie|series)/(tt\d{7,9})""")
         private val MediaEnds = setOf("mp4", "m4v", "mkv", "webm", "mov", "m3u8", "mpd")
@@ -58,13 +72,21 @@ sealed class SentLink {
             val rest = afterScheme.removePrefix(afterScheme.substringBefore('/').substringBefore('?').substringBefore('#'))
             val path = rest.substringBefore('?').substringBefore('#')
             val query = rest.substringAfter('?', "").substringBefore('#')
-            fun param(name: String): String? = query.split('&').firstNotNullOfOrNull { p ->
+            // (a start in the fragment too: youtube.com/watch?v=…#t=95)
+            val fragment = rest.substringAfter('#', "")
+            fun param(name: String): String? = (query.split('&') + fragment.split('&')).firstNotNullOfOrNull { p ->
                 val k = p.substringBefore('=')
                 if (k == name) p.substringAfter('=', "") else null
             }
             fun id(s: String?): String? = s?.take(11)?.takeIf { VideoId.matches(it) }
+            fun video(id: String) = YouTube(
+                id,
+                startS = seconds(param("t") ?: param("start")),
+                list = param("list")?.takeIf { ListId.matches(it) },
+                index = param("index")?.toIntOrNull()?.let { it - 1 }?.takeIf { it >= 0 } ?: -1
+            )
             return when {
-                host == "youtu.be" -> id(path.trim('/').substringBefore('/'))?.let { YouTube(it) }
+                host == "youtu.be" -> id(path.trim('/').substringBefore('/'))?.let { video(it) }
                 host == "music.youtube.com" -> id(param("v"))?.let { YouTubeMusic(it) }
                 host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") -> {
                     val seg = path.trim('/').split('/')
@@ -72,7 +94,7 @@ sealed class SentLink {
                         seg.firstOrNull() == "watch" -> id(param("v"))
                         seg.size >= 2 && seg[0] in setOf("shorts", "live", "embed", "v") -> id(seg[1])
                         else -> null
-                    }?.let { YouTube(it) }
+                    }?.let { video(it) }
                 }
                 host == "imdb.com" || host.endsWith(".imdb.com") -> {
                     val seg = path.trim('/').split('/')
