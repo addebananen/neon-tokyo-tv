@@ -1002,7 +1002,14 @@ yshot yt-mini
 quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
 sleep 2
 yshot yt-mini-browse
-key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
+# (a card under the corner: the window tucks small out of its way, in the same corner, and comes
+# out again as the focus leaves; whole-OS critic round 55 found it hopping between corners)
+quick DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 2
+yshot yt-mini-tucked
+adb logcat -d -s YtPlayer:I | grep -E "mini: (tucked|out again)" | tail -n 4 > "$OUT/yt-mini.txt" 2>&1 || true
+grep -q "tucked" "$OUT/yt-mini.txt" || echo "::warning::the corner video never tucked out of a focused card's way"
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP
 sleep 3
 yshot yt-grown
 # More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
