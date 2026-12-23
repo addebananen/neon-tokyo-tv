@@ -242,11 +242,12 @@ fun WelcomeView(onStart: () -> Unit, onTrakt: (() -> Unit)? = null) {
 @Composable
 private fun OsTraktLinkStep(state: com.lumera.app.data.trakt.DeviceAuthState, onRetry: () -> Unit, onDone: () -> Unit) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(120); runCatching { first.requestFocus() } }
     BackHandler { onDone() }
     val waiting = state as? com.lumera.app.data.trakt.DeviceAuthState.WaitingForUser
     val linked = state is com.lumera.app.data.trakt.DeviceAuthState.Success
     val failed = state is com.lumera.app.data.trakt.DeviceAuthState.Error || state is com.lumera.app.data.trakt.DeviceAuthState.Expired
+    // (the lead key takes the focus again when the keys change: "Try again" comes in front)
+    LaunchedEffect(failed, linked) { delay(120); runCatching { first.requestFocus() } }
     // linked: a moment to read it, then on to the profiles
     LaunchedEffect(linked) { if (linked) { android.util.Log.i("NeonProfiles", "trakt linked"); delay(1_800); onDone() } }
     val qr = remember(waiting?.verificationUrl) {
