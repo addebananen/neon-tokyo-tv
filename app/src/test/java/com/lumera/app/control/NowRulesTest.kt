@@ -2,7 +2,9 @@ package com.lumera.app.control
 
 import com.lumera.app.launcher.Glyph
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NowRulesTest {
@@ -38,6 +40,19 @@ class NowRulesTest {
         assertEquals(1, NowRules.move(keys, 3, Direction.Up))
         assertNull(NowRules.move(keys, 1, Direction.Up))
         assertNull(NowRules.move(keys, 3, Direction.Left))
+    }
+
+    @Test
+    fun `the time line takes the focus only where the track can be moved`() {
+        // a song or a video whose app lets it seek, rewind or fast-forward, or says nothing of what it lets
+        assertTrue(NowRules.scrubs(256L, 214_000L))
+        assertTrue(NowRules.scrubs(8L, 214_000L))
+        assertTrue(NowRules.scrubs(64L or 512L, 2L * 3_600_000L))
+        assertTrue(NowRules.scrubs(0L, 90_000L))
+        // only skips and play/pause: no line to move; no length known: no line at all
+        assertFalse(NowRules.scrubs(16L or 32L or 512L, 214_000L))
+        assertFalse(NowRules.scrubs(256L, 0L))
+        assertFalse(NowRules.scrubs(256L, -1L))
     }
 
     @Test

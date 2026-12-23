@@ -136,6 +136,9 @@ class CcModel {
     var track by mutableStateOf<com.lumera.app.launcher.Track?>(null)
     /** A transport button just pressed on the Now Playing page, for its little press. */
     var nowPressed by mutableStateOf<Pair<NowRules.Key, Long>?>(null)
+
+    /** Neon Tokyo OS: the Now Playing page's time line has the focus (Left/Right step through the track). */
+    var nowScrub by mutableStateOf(false)
     fun pressedKey(key: NowRules.Key): Long? = nowPressed?.takeIf { it.first == key }?.second
     /** The Now Playing page's controls for the track showing. */
     val nowKeys: List<NowRules.Key> get() = track?.let { NowRules.keys(it.actions, it.duration) } ?: emptyList()
@@ -787,6 +790,24 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun move(dir: Direction) {
         if (model.page == CcPage.Playing) {
+            // Neon Tokyo OS: the time line, over the buttons: Left and Right step 10 s through the
+            // track, Down goes back to play/pause
+            if (model.nowScrub) {
+                when (dir) {
+                    Direction.Left, Direction.Right -> nowSeek(if (dir == Direction.Left) -NowRules.STEP_MS else NowRules.STEP_MS)
+                    Direction.Down -> { model.nowScrub = false; model.row = NowRules.first(model.nowKeys); sounds?.move() }
+                    Direction.Up -> sounds?.edge()
+                }
+                return
+            }
+            val track = model.track
+            val transportEnd = model.nowKeys.indexOf(NowRules.Key.Open).let { if (it < 0) model.nowKeys.size else it }
+            if (dir == Direction.Up && com.lumera.app.os.NeonOs.active && model.row < transportEnd && track != null && NowRules.scrubs(track.actions, track.duration) && track.position >= 0) {
+                model.nowScrub = true
+                Log.i(TAG, "now playing: Scrub")
+                sounds?.move()
+                return
+            }
             val next = NowRules.move(model.nowKeys, model.row, dir)
             if (next == null) {
                 if (dir == Direction.Left) back() else sounds?.edge()
@@ -873,6 +894,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (page == CcPage.Playing) {
             if (model.track == null) return
             model.page = page
+            model.nowScrub = false
             model.row = NowRules.first(model.nowKeys)
             return
         }
@@ -1125,7 +1147,25 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     /** OK on the Now Playing page: the button in focus does what it says. */
+    /** Neon Tokyo OS: a step through what plays from its time line (the CI's stand-in moves too). */
+    private fun nowSeek(ms: Long) {
+        val demo = demoTrack
+        Log.i(TAG, "now playing: seek ${if (ms < 0) "back" else "ahead"}")
+        if (demo != null) {
+            val now = SystemClock.elapsedRealtime()
+            val to = (demo.positionNow(now) + ms).coerceIn(0L, demo.duration.coerceAtLeast(0L))
+            setTrack(demo.copy(position = to, positionAt = now).also { demoTrack = it })
+        } else nowPlaying?.seekBy(ms)
+        sounds?.move()
+    }
+
     private fun nowSelect() {
+        // (OK on the time line plays or pauses, as tvOS's does)
+        if (model.nowScrub) {
+            val play = model.nowKeys.indexOf(NowRules.Key.Play)
+            if (play >= 0) { model.row = play; model.nowScrub = false; nowSelect(); model.nowScrub = true }
+            return
+        }
         val key = model.nowKeys.getOrNull(model.row) ?: return
         model.nowPressed = key to SystemClock.uptimeMillis()
         Log.i(TAG, "now playing: $key")
@@ -1157,6 +1197,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.track = track
         CcLayout.playing = track != null
         if (track == null) {
+            model.nowScrub = false
             if (model.page == CcPage.Playing) {
                 model.page = CcPage.Main
                 model.focus = CcLayout.FIRST
@@ -1164,6 +1205,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             if (model.focus == CcItem.NowPlaying) model.focus = CcLayout.FIRST
         } else if (model.page == CcPage.Playing) {
             model.row = model.row.coerceIn(0, (model.nowKeys.size - 1).coerceAtLeast(0))
+            // (a new track whose line can't be moved: the focus goes back to its buttons)
+            if (model.nowScrub && !(NowRules.scrubs(track.actions, track.duration) && track.position >= 0)) model.nowScrub = false
         }
     }
 

@@ -122,6 +122,14 @@ object NowRules {
     /** Every control on the page, in the order the focus takes them. */
     fun keys(actions: Long, duration: Long): List<Key> = transport(actions, duration) + Key.Open + Key.Sound
 
+    /**
+     * Neon Tokyo OS: whether the time line takes the focus (Up from the buttons), where Left and
+     * Right step 10 s back and ahead, as tvOS's scrubber does: a track of known length whose app
+     * lets it be moved (or says nothing of what it lets).
+     */
+    fun scrubs(actions: Long, duration: Long): Boolean =
+        duration > 0 && (actions == 0L || actions and SEEKS != 0L)
+
     /** Where the focus lands as the page opens: on play/pause. */
     fun first(keys: List<Key>): Int = keys.indexOf(Key.Play).coerceAtLeast(0)
 
@@ -417,12 +425,33 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
         )
         if (track.duration > 0 && track.position >= 0) {
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(4.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { 0f }))
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(8.dp))
+            // (Neon Tokyo OS: Up from the buttons gives the line the focus: it grows, its place
+            // gets a knob, and Left and Right step 10 s through the track)
+            val scrub by animateFloatAsState(if (model.nowScrub) 1f else 0f, tween(160), label = "NowScrub")
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(4.dp + 3.dp * scrub)
+                        .timeLine({ pos.longValue.toFloat() / track.duration }, { 0f })
+                        .drawWithContent {
+                            drawContent()
+                            if (scrub > 0.01f) {
+                                val x = size.width * (pos.longValue.toFloat() / track.duration).coerceIn(0f, 1f)
+                                val r = 6.dp.toPx() * scrub
+                                drawCircle(Color.Black.copy(alpha = 0.3f * scrub), r + 1.5.dp.toPx(), Offset(x, size.height / 2f + 1.dp.toPx()))
+                                drawCircle(Color.White.copy(alpha = scrub), r, Offset(x, size.height / 2f))
+                            }
+                        }
+                )
+            }
+            Spacer(Modifier.height(1.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                 // (digits of one width, so the time never jitters as it counts)
-                val time = TextStyle(fontFamily = Body, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f), fontFeatureSettings = "tnum", shadow = shadeOf(0f))
+                // (the times light up while the line has the focus, as they are what moves then)
+                val time = TextStyle(fontFamily = Body, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f + 0.25f * scrub), fontFeatureSettings = "tnum", shadow = shadeOf(0f))
                 TimeText({ NowRules.clock(pos.longValue) }, time)
                 Spacer(Modifier.weight(1f))
                 // A film or a long video says when it ends, by the box's clock, as tvOS's player does
@@ -438,7 +467,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         // The transport: the middle button larger, as Apple's play button is
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
             keys.filter { it != NowRules.Key.Open && it != NowRules.Key.Sound }.forEach { key ->
-                RoundKey(key, track.playing, focus == key, model.pressedKey(key), pane)
+                RoundKey(key, track.playing, focus == key && !model.nowScrub, model.pressedKey(key), pane)
             }
         }
         // A song's playlist: what comes after it, under the buttons (Next goes there)
