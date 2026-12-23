@@ -51,7 +51,7 @@ const WORDS = {
     connecting: 'Connecting…', codeSix: 'The code has six characters, like KX7-42M', noCrypto: 'This browser can’t encrypt. Try Safari or Chrome.',
     tvAway: 'THE TV IS OFFLINE', tvBack: (n) => (n === 1 ? 'The TV is back, your song is sent' : `The TV is back, ${n} songs sent`),
     ended: 'The party is over. Thanks for the songs!', removed: 'The host removed you from the party.', scanOnly: 'Tonight the host lets in only phones that scan the QR code on the TV.', waitingTv: 'Waiting for the TV… is the code right?', noTv: 'No TV answered that code. Check the code on the TV and try again.', leave: 'Leave the party and join another room?',
-    here: (n, names) => `${n} here · ${names}`, nowPlaying: 'NOW PLAYING', paused: 'PAUSED', pickedBy: (n) => `PICKED BY ${n}`, nothing: 'Nothing playing right now',
+    here: (n, names) => `${n} here · ${names}`, nowPlaying: 'NOW PLAYING', paused: 'PAUSED', pickedBy: (n) => `PICKED BY ${n}`, nothing: 'Nothing playing yet',
     addFirst: 'Add the first song!', toTv: 'Connecting to the TV…', skipAsk: (t) => `Skip “${t}”?`,
     add: 'Add', songAway: 'The TV is offline. The song goes out when it’s back', songLater: 'No connection right now. The song goes out as soon as it’s back',
     plays: (t) => `Plays next: ${t}`, sent: (t) => `Sent: ${t}`, queuedAt: (p, t) => `In the queue at #${p}: ${t}`, playingNow: (t) => `Playing now: ${t}`,
@@ -463,7 +463,7 @@ function renderNow(changed = false) {
   $('npEyebrow').textContent = np.by ? T.pickedBy(np.by.toUpperCase()) : (np.pl ? T.nowPlaying : T.paused);
   $('npTitle').textContent = np.t;
   $('npArtist').textContent = np.c;
-  if ($('npCover').dataset.id !== np.id + (np.th || '')) { $('npCover').style.visibility = ''; $('npCover').src = cover(np); $('npCover').dataset.id = np.id + (np.th || ''); }
+  if ($('npCover').dataset.id !== np.id + (np.th || '')) { $('npCover').style.visibility = ''; $('npCover').dataset.alt = thumb(np.id); $('npCover').src = cover(np); $('npCover').dataset.id = np.id + (np.th || ''); }
   clearInterval(progressTimer);
   const tick = () => {
     const pos = np.p + (np.pl ? Date.now() - (np.t0 ?? np.at) : 0);
@@ -489,7 +489,7 @@ function songRow(s, i, opts = {}) {
   const there = !opts.add ? '' : state?.np?.id === s.id ? T.onNow : at >= 0 ? T.inQueue(at + 1) : '';
   li.style.setProperty('--i', Math.min(i, 12));
   const sub = [s.c && esc(s.c), s.d && fmt(s.d), s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).join(' · ');
-  li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
+  li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
     (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +
     (opts.remove ? `<button class="rm" aria-label="${esc(T.takeBack)}">×</button>` : '');
@@ -511,7 +511,7 @@ const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0'
 let sheetSong = null, sheetBtn = null;
 function openSheet(s, btn) {
   sheetSong = s; sheetBtn = btn;
-  $('shCover').style.visibility = ''; $('shCover').src = cover(s); $('shTitle').textContent = s.t; $('shArtist').textContent = s.c || '';
+  $('shCover').style.visibility = ''; $('shCover').dataset.alt = thumb(s.id); $('shCover').src = cover(s); $('shTitle').textContent = s.t; $('shArtist').textContent = s.c || '';
   $('sheet').hidden = false;
 }
 const closeSheet = () => { $('sheet').hidden = true; };
@@ -666,7 +666,7 @@ function renderLib(sub) {
     const b = document.createElement('button');
     b.className = 'tile' + (p.liked ? ' liked' : '');
     b.style.setProperty('--i', i);
-    b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
+    b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}" data-name="${esc(p.t)}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
     b.onclick = async () => {
       if (p.liked) { renderLib({ title: p.t, items: lib.liked }); return; }
       renderLib({ title: p.t });
@@ -704,8 +704,24 @@ function tab(name) {
 }
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab(b.dataset.pane); buzz(6); }));
 
-// Covers that do not load leave the panel colour, not a broken-image icon
-document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
+// A cover that does not load: the video's still in its place, else a square with the song's first
+// letter in a colour of its own (an empty hole read as a broken list; function critic round 7)
+const hue = (t) => { let h = 0; for (const c of String(t || '')) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG') return;
+  const alt = img.dataset.alt;
+  if (alt && img.getAttribute('src') !== alt) { img.src = alt; return; }
+  // (the playing song's and the sheet's covers keep their place: they change with the song)
+  if (img.id) { img.style.visibility = 'hidden'; return; }
+  const name = (img.dataset.name || '').trim();
+  const m = document.createElement('span');
+  m.className = 'mono';
+  m.setAttribute('aria-hidden', 'true');
+  m.textContent = name ? [...name][0].toUpperCase() : '♪';
+  m.style.setProperty('--h', hue(name));
+  img.replaceWith(m);
+}, true);
 
 // ---- Start ----
 // Shared from another app (Android, once saved to the home screen): ?text=…&url=…
