@@ -36,6 +36,11 @@ object DolphinPads {
     private val RIGHT_DOWN = k("Axis 14+")
     private val RIGHT_LEFT = k("Axis 11-")
     private val RIGHT_RIGHT = k("Axis 11+")
+    // (a pad whose right stick is RX/RY, its triggers on Z/RZ or none: PadTest's own rule, function critic 5)
+    private val RX_UP = k("Axis 13-")
+    private val RX_DOWN = k("Axis 13+")
+    private val RX_LEFT = k("Axis 12-")
+    private val RX_RIGHT = k("Axis 12+")
     private val L_ANALOG = "${k("Axis 17+")} | ${k("Axis 23+")}"
     private val R_ANALOG = "${k("Axis 18+")} | ${k("Axis 22+")}"
     private val DPAD = listOf(
@@ -46,7 +51,7 @@ object DolphinPads {
     )
 
     /** GCPadNew.ini's section for [port] (1-4): the pad [device] as a GameCube controller. */
-    fun gameCube(device: String, port: Int = 1): String = buildString {
+    fun gameCube(device: String, port: Int = 1, rxStick: Boolean = false): String = buildString {
         appendLine("[GCPad$port]")
         appendLine("Device = $device")
         appendLine("Buttons/A = ${k("Button A")}")
@@ -59,10 +64,10 @@ object DolphinPads {
         appendLine("Main Stick/Down = $STICK_DOWN")
         appendLine("Main Stick/Left = $STICK_LEFT")
         appendLine("Main Stick/Right = $STICK_RIGHT")
-        appendLine("C-Stick/Up = $RIGHT_UP")
-        appendLine("C-Stick/Down = $RIGHT_DOWN")
-        appendLine("C-Stick/Left = $RIGHT_LEFT")
-        appendLine("C-Stick/Right = $RIGHT_RIGHT")
+        appendLine("C-Stick/Up = ${if (rxStick) RX_UP else RIGHT_UP}")
+        appendLine("C-Stick/Down = ${if (rxStick) RX_DOWN else RIGHT_DOWN}")
+        appendLine("C-Stick/Left = ${if (rxStick) RX_LEFT else RIGHT_LEFT}")
+        appendLine("C-Stick/Right = ${if (rxStick) RX_RIGHT else RIGHT_RIGHT}")
         appendLine("Triggers/L = ${k("Button L2")}")
         appendLine("Triggers/R = ${k("Button R2")}")
         appendLine("Triggers/L-Analog = $L_ANALOG")
@@ -72,7 +77,7 @@ object DolphinPads {
     }
 
     /** WiimoteNew.ini's section for Wii Remote [port] (1-4): emulated, with a Nunchuk, on the pad [device]. */
-    fun wii(device: String, port: Int = 1): String = buildString {
+    fun wii(device: String, port: Int = 1, rxStick: Boolean = false): String = buildString {
         appendLine("[Wiimote$port]")
         appendLine("Device = $device")
         appendLine("Source = 1")
@@ -84,10 +89,10 @@ object DolphinPads {
         appendLine("Buttons/+ = ${k("Start")}")
         appendLine("Buttons/Home = ${k("Button L3")}")
         for ((d, e) in DPAD) appendLine("D-Pad/$d = $e")
-        appendLine("IR/Up = $RIGHT_UP")
-        appendLine("IR/Down = $RIGHT_DOWN")
-        appendLine("IR/Left = $RIGHT_LEFT")
-        appendLine("IR/Right = $RIGHT_RIGHT")
+        appendLine("IR/Up = ${if (rxStick) RX_UP else RIGHT_UP}")
+        appendLine("IR/Down = ${if (rxStick) RX_DOWN else RIGHT_DOWN}")
+        appendLine("IR/Left = ${if (rxStick) RX_LEFT else RIGHT_LEFT}")
+        appendLine("IR/Right = ${if (rxStick) RX_RIGHT else RIGHT_RIGHT}")
         appendLine("IR/Recenter = ${k("Button R3")}")
         appendLine("Shake/X = ${k("Button B")}")
         appendLine("Shake/Y = ${k("Button B")}")
@@ -113,10 +118,10 @@ object DolphinPads {
      * port 2 and so on, so a game for four plays with four (function critic 4: only player 1 was
      * set up).
      */
-    fun files(console: String, devices: List<String>): Map<String, String> {
+    fun files(console: String, devices: List<String>, rxSticks: Set<String> = emptySet()): Map<String, String> {
         val players = devices.take(4)
-        val pads = players.mapIndexed { i, d -> gameCube(d, i + 1) }.joinToString("\n")
-        return if (console == "Wii") mapOf("WiimoteNew.ini" to players.mapIndexed { i, d -> wii(d, i + 1) }.joinToString("\n"), "GCPadNew.ini" to pads)
+        val pads = players.mapIndexed { i, d -> gameCube(d, i + 1, d in rxSticks) }.joinToString("\n")
+        return if (console == "Wii") mapOf("WiimoteNew.ini" to players.mapIndexed { i, d -> wii(d, i + 1, d in rxSticks) }.joinToString("\n"), "GCPadNew.ini" to pads)
         else mapOf("GCPadNew.ini" to pads)
     }
 
@@ -136,6 +141,27 @@ object DolphinPads {
         append("chown \$(stat -c %u:%g \"\$(dirname \"\$i\")\") \"\$i\"; chmod 660 \"\$i\"; ")
         append("chcon \$(ls -Zd \"\$(dirname \"\$i\")\" | awk '{print \$1}') \"\$i\" 2>/dev/null; echo ports; ")
     }
+
+    /**
+     * Root's lines that answer Dolphin's first-start question about sending usage data, as "asked"
+     * with nothing sent (its default), so the question never stands over the first game; function
+     * critic 5. Only where Dolphin.ini has no [Analytics] section yet: an answer of its own stays.
+     */
+    fun askedScript(pkg: String): String = buildString {
+        val ini = quote(configDir(pkg) + "/Dolphin.ini")
+        append("i=$ini; if [ -d \"\$(dirname \"\$i\")\" ] && ! grep -q '^\\[Analytics\\]' \"\$i\" 2>/dev/null; then ")
+        append("printf '\\n[Analytics]\\nPermissionAsked = True\\n' >> \"\$i\"; ")
+        append("chown \$(stat -c %u:%g \"\$(dirname \"\$i\")\") \"\$i\"; chmod 660 \"\$i\"; ")
+        append("chcon \$(ls -Zd \"\$(dirname \"\$i\")\" | awk '{print \$1}') \"\$i\" 2>/dev/null; fi; ")
+    }
+
+    /**
+     * Whether a pad's right stick is on RX/RY rather than Z/RZ, by the axes it has: Z/RZ where the
+     * triggers have axes of their own (Android's layouts for DualSense, Xbox and 8BitDo pads) or
+     * where it has no RX/RY ([PadTest]'s rule).
+     */
+    fun rightOnRx(z: Boolean, rz: Boolean, rx: Boolean, ry: Boolean, ownTriggers: Boolean): Boolean =
+        !(z && rz && (ownTriggers || !(rx && ry))) && rx && ry
 
     /** The md5 of [text] as md5sum prints it, to know the box's own file again. */
     fun md5(text: String): String =

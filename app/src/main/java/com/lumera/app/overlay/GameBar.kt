@@ -845,11 +845,14 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 Spacer(Modifier.height(3.dp))
                 BasicText(facts(m), style = style(13f, 0.66f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.weight(1f))
-            m.volume?.let { VolumeChip(it, m.shown.playstation); Spacer(Modifier.width(22.dp)) }
-            m.pads.take(3).forEach { pad -> PadChip(pad, ::textOf); Spacer(Modifier.width(16.dp)) }
+            // (the volume and the pads share what the name and the clock leave: the clock is
+            // measured first and never cut, games critic round 3 read "18:5" as the volume came in)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                m.volume?.let { VolumeChip(it, m.shown.playstation); Spacer(Modifier.width(22.dp)) }
+                m.pads.take(3).forEach { pad -> PadChip(pad, ::textOf); Spacer(Modifier.width(16.dp)) }
+            }
             Spacer(Modifier.width(6.dp))
-            BasicText(java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(now)), style = style(26f, 0.95f, true), maxLines = 1)
+            BasicText(java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(now)), style = style(26f, 0.95f, true), maxLines = 1, softWrap = false)
         }
 
         // The save slots (asked for), the cards, the keys

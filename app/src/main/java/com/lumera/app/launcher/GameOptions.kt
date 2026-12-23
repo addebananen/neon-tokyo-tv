@@ -74,8 +74,8 @@ internal fun ShortcutOptions(e: com.lumera.app.os.OsShortcuts.Entry, onDone: () 
     val app = e.service?.name ?: "Moonlight"
     // (under a cover the game's status, as the game view's PC sheet: round 49)
     val line = if (cover != null) (if (e.host != null) "On ${e.host}  \u00B7  $app" else "Streamed by $app") else null
-    OptionsSheet(e.name, if (e.pinned) Glyph.Gamepad else Glyph.Pc, "open shortcut ${e.name}", onDone, cover, restLine = line) { _, _ ->
-        shortcutRows(context, e, onDone)
+    OptionsSheet(e.name, if (e.pinned) Glyph.Gamepad else Glyph.Pc, "open shortcut ${e.name}", onDone, cover, restLine = line) { _, changed ->
+        shortcutRows(context, e, onDone, changed)
     }
 }
 
@@ -336,7 +336,7 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
 }
 
 /** A kept game's or a PC's rows. */
-private fun shortcutRows(context: Context, e: com.lumera.app.os.OsShortcuts.Entry, done: () -> Unit): List<OsSetRow> {
+private fun shortcutRows(context: Context, e: com.lumera.app.os.OsShortcuts.Entry, done: () -> Unit, changed: () -> Unit = {}): List<OsSetRow> {
     val app = e.service?.name ?: "Moonlight"
     return buildList {
         add(OsSetRow("pc:play", if (e.pinned) "Play" else "Open", null, kind = RowKind.Act, glyph = Glyph.Play,
@@ -344,6 +344,11 @@ private fun shortcutRows(context: Context, e: com.lumera.app.os.OsShortcuts.Entr
             com.lumera.app.os.OsShortcuts.open(context, e)
             done()
         })
+        // (the same Favourite as the game's own in the game view, where the PC's list has it:
+        // games critic round 3 found every sheet but this one with it)
+        if (e.pinned) com.lumera.app.os.PcLibrary.now.games
+            .firstOrNull { it.title.equals(e.name, ignoreCase = true) && !it.isFrontEnd }
+            ?.let { add(favouriteRow(context, "pc:${it.key}", changed)) }
         if (e.host != null) add(OsSetRow("pc:where", "Plays on", e.host, kind = RowKind.Info, glyph = Glyph.Pc,
             note = "Streamed from ${e.host} by $app"))
         add(OsSetRow("pc:app", "Open $app", null, glyph = e.service?.glyph ?: Glyph.Moon, note = "Its PCs, its settings and every game on them") {

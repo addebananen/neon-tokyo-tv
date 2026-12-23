@@ -294,7 +294,9 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                         SheetHint("Back", "Close")
                     }
                 }
-                Spacer(Modifier.width(22.dp))
+                // (10 of the 22 dp inside the grid: the box in focus grows past its cell, and the
+                // grid's layer cut its left edge off; games critic round 3)
+                Spacer(Modifier.width(12.dp))
                 // The boxes
                 val first = remember { FocusRequester() }
                 var landed by remember { mutableStateOf(false) }
@@ -315,7 +317,7 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     // (the last column ends on the right keyline; a box in focus grows past it, as tvOS's do)
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 58.dp, start = 0.dp, end = 0.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 58.dp, start = 10.dp, end = 10.dp),
                     // (a row below the fold melts into the night above the foot instead of being
                     // cut straight through: round 44)
                     modifier = Modifier.weight(1f).fillMaxHeight()

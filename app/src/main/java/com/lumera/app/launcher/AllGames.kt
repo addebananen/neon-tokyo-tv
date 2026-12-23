@@ -407,7 +407,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             state = grid,
                             horizontalArrangement = Arrangement.spacedBy(CoverGap),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(start = Side, end = Side, top = 6.dp, bottom = 60.dp),
+                            contentPadding = PaddingValues(start = Side, end = Side, top = 6.dp, bottom = 92.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .coversFade(topOn = { grid.canScrollBackward })
@@ -536,11 +536,13 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             // through "OK Play")
             // (and the next row's tops with it, across the whole width: round 43 still saw them
             // as bright strips beside "Back Close"; clear just under the focused cover's rim)
-            val f = 46.dp.toPx()
+            // (games critic round 3: the next row was cut hard just over the hints: it melts out
+            // over 40 dp now, clear of the 46 dp band the hints stand in)
+            val f = 86.dp.toPx()
             drawRect(
                 // (round 44: the next row's tops still showed faintly at the band's top: gone
                 // within a few pixels of the focused cover's rim)
-                Brush.verticalGradient(0f to Color.Black, 0.07f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
+                Brush.verticalGradient(0f to Color.Black, 0.2f to Color.Black.copy(alpha = 0.55f), 0.465f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
                 topLeft = Offset(0f, size.height - f),
                 size = androidx.compose.ui.geometry.Size(size.width, f),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn

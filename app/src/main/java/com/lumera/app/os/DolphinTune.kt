@@ -33,10 +33,18 @@ object DolphinTune {
         // (every pad in hand, player 1 to 4: a game for four plays with four; function critic 4)
         val devices = pads.map { DolphinPads.device(it.controllerNumber, it.name) }
         val device = devices.joinToString(", ")
-        val files = DolphinPads.files(console, devices)
+        val rx = pads.filter { d ->
+            fun has(axis: Int) = d.getMotionRange(axis) != null
+            DolphinPads.rightOnRx(
+                has(android.view.MotionEvent.AXIS_Z), has(android.view.MotionEvent.AXIS_RZ),
+                has(android.view.MotionEvent.AXIS_RX), has(android.view.MotionEvent.AXIS_RY),
+                has(android.view.MotionEvent.AXIS_LTRIGGER) || has(android.view.MotionEvent.AXIS_BRAKE)
+            )
+        }.map { DolphinPads.device(it.controllerNumber, it.name) }.toSet()
+        val files = DolphinPads.files(console, devices, rx)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val written = files.keys.mapNotNull { n -> prefs.getString(n, null)?.let { n to it } }.toMap()
-        val ports = if (console == "Wii") "" else DolphinPads.portsScript(pkg, devices.size)
+        val ports = (if (console == "Wii") "" else DolphinPads.portsScript(pkg, devices.size)) + DolphinPads.askedScript(pkg)
         val out = RootShell.run(DolphinPads.script(pkg, files, written, ports), 8_000) ?: return true
         val edit = prefs.edit()
         for ((name, text) in files) if (out.contains("wrote $name")) edit.putString(name, DolphinPads.md5(text))

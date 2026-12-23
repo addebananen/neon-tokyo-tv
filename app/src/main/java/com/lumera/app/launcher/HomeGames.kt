@@ -610,7 +610,9 @@ private fun GameTile(
     // (and a console's own emulator, Dolphin, the GameCube or Wii game started last in it: the card
     // went into Dolphin's own menu, function critic round 2)
     val classicGame = if (wide) remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
-        if (retro) com.lumera.app.os.RetroLibrary.lastGame(context) else com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)
+        // (the CI's stand-in: the game its captures and menu are of, not RetroArch's own name; games critic 3)
+        if (retro) com.lumera.app.os.RetroLibrary.lastGame(context) ?: (if (OsGames.demo) com.lumera.app.os.RetroLibrary.demoPlaying() else null)
+        else com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)
     } else null
     val classicArt = classicGame?.let { rememberClassicArt(it) }
     NeonTile(
