@@ -484,7 +484,16 @@ object YtParty {
 
     /** The host's liked songs and playlists, for the phones' "Från TV:n" tab. */
     private suspend fun publishLibrary() {
-        if (YtEngine.account.value == null) return
+        // (Neon Tokyo OS: the songs this box has played lately, MusicListens, signed in or not: a
+        // TV with no account still gives the phones something of its own to pick from)
+        val again = if (NeonOs.active) MusicListens.all().take(40) else emptyList()
+        if (YtEngine.account.value == null) {
+            if (again.isEmpty()) return
+            send("lib", JSONObject().put("v", 1).put("again", JSONArray().apply { again.forEach { put(song(it)) } })
+                .put("liked", JSONArray()).put("lists", JSONArray()), retained = true)
+            Log.i(TAG, "library: ${again.size} songs played lately, no account")
+            return
+        }
         val playlists = runCatching { withTimeoutOrNull(15_000) { YtEngine.playlists() } }.getOrNull()
         // The liked songs are a playlist of the account's own (YouTube Music's "Liked music", else
         // "Liked videos"); the music feed's first row is only a fallback, it is not always them
@@ -492,6 +501,7 @@ object YtParty {
         val liked = likedCard?.let { c -> runCatching { withTimeoutOrNull(15_000) { YtEngine.open(c) } }.getOrNull() }
             ?: withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
         val o = JSONObject().put("v", 1)
+        if (again.isNotEmpty()) o.put("again", JSONArray().apply { again.forEach { put(song(it)) } })
         o.put("liked", JSONArray().apply { liked?.items?.filter { it.playable }?.take(80)?.forEach { put(song(it)) } })
         o.put("lists", JSONArray().apply {
             playlists?.items?.filterNot { it === likedCard }?.take(30)?.forEach { pl ->

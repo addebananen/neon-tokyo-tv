@@ -33,7 +33,7 @@ const WORDS = {
     add: 'Lägg till', songAway: 'TV:n är inte ansluten. Låten skickas när den är tillbaka', songLater: 'Ingen anslutning just nu. Låten skickas så fort den är tillbaka',
     plays: (t) => `Spelas härnäst: ${t}`, sent: (t) => `Skickad: ${t}`, queuedAt: (p, t) => `I kön som nr ${p}: ${t}`, playingNow: (t) => `Spelas nu: ${t}`,
     searching: 'Söker…', noAnswer: 'TV:n svarade inte. Är den på?', noHits: 'Inga träffar', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen väljer YouTube',
-    loading: 'Hämtar…', emptyList: 'Tom spellista', libHint: 'TV:ns gillade låtar och spellistor visas här när värden är inloggad.', liked: 'Gillade låtar', songs: (n) => `${n} låtar`,
+    loading: 'Hämtar…', emptyList: 'Tom spellista', libHint: 'TV:ns gillade låtar och spellistor visas här när värden är inloggad.', liked: 'Gillade låtar', again: 'Spelat på TV:n', songs: (n) => `${n} låtar`,
     noLink: 'Ingen länk hittades', onlyLinks: 'Bara Spotify- och YouTube-länkar', linkAway: 'TV:n är inte ansluten. Länken skickas när den är tillbaka',
     linkLater: 'Skickas så fort anslutningen är tillbaka', linkSent: 'Skickad till TV:n…', pasteHere: 'Klistra in länken i rutan', lockBanner: 'Värden har pausat nya låtar en stund',
     notes: { slow: 'Lugn, lugn! Vänta en stund innan du lägger till fler.', paused: 'Värden har pausat nya låtar en stund', looking: 'Letar upp låten…',
@@ -56,7 +56,7 @@ const WORDS = {
     add: 'Add', songAway: 'The TV is offline. The song goes out when it’s back', songLater: 'No connection right now. The song goes out as soon as it’s back',
     plays: (t) => `Plays next: ${t}`, sent: (t) => `Sent: ${t}`, queuedAt: (p, t) => `In the queue at #${p}: ${t}`, playingNow: (t) => `Playing now: ${t}`,
     searching: 'Searching…', noAnswer: 'The TV didn’t answer. Is it on?', noHits: 'No results', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube picks',
-    loading: 'Loading…', emptyList: 'Empty playlist', libHint: 'The TV’s liked songs and playlists show here when the host is signed in.', liked: 'Liked songs', songs: (n) => `${n} songs`,
+    loading: 'Loading…', emptyList: 'Empty playlist', libHint: 'The TV’s liked songs and playlists show here when the host is signed in.', liked: 'Liked songs', again: 'Played on the TV', songs: (n) => `${n} songs`,
     noLink: 'No link found', onlyLinks: 'Only Spotify and YouTube links', linkAway: 'The TV is offline. The link goes out when it’s back',
     linkLater: 'Goes out as soon as the connection is back', linkSent: 'Sent to the TV…', pasteHere: 'Paste the link in the box', lockBanner: 'The host paused adding songs for now',
     notes: { slow: 'Easy! Wait a little before adding more.', paused: 'The host paused adding songs for now', looking: 'Finding the song…',
@@ -684,6 +684,8 @@ function renderLib(sub) {
   $('libTitle').textContent = T.fromTv;
   if (!lib) { list.innerHTML = `<li class="emptyNote">${esc(T.libHint)}</li>`; return; }
   const tiles = [];
+  // (what the TV has played lately comes first: a TV with no account has only that)
+  if (lib.again?.length) tiles.push({ again: true, t: T.again, s: T.songs(lib.again.length), th: cover(lib.again[0]) });
   if (lib.liked?.length) tiles.push({ liked: true, t: T.liked, s: T.songs(lib.liked.length), th: cover(lib.liked[0]) });
   for (const p of lib.lists || []) tiles.push(p);
   tiles.forEach((p, i) => {
@@ -693,6 +695,7 @@ function renderLib(sub) {
     b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}" data-name="${esc(p.t)}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
     b.onclick = async () => {
       if (p.liked) { renderLib({ title: p.t, items: lib.liked }); return; }
+      if (p.again) { renderLib({ title: p.t, items: lib.again }); return; }
       renderLib({ title: p.t });
       const items = await ask('list', { id: p.id });
       if ($('libTitle').textContent === p.t) renderLib({ title: p.t, items: items || [] });
@@ -780,7 +783,7 @@ function demo() {
   [{ id: 'Q6ttKWKQx5o', t: 'Mayonaka no Door / Stay With Me', c: 'Miki Matsubara', d: 334 }, { id: 'eDdUMyG7tM0', t: 'Sparkle', c: 'Tatsuro Yamashita', d: 432 },
     { id: 'GHdj-vZQXl0', t: 'Fly-Day Chinatown', c: 'Yasuha', d: 240 }, { id: 'jIyyPn3j3Bw', t: 'Midnight Pretenders', c: 'Tomoko Aran', d: 316 }]
     .forEach((s, i) => $('results').append(songRow(s, i, { add: true })));
-  lib = { liked: state.q, lists: [{ id: 'a', t: LANG === 'sv' ? 'Fredagsmys' : 'Friday night', s: T.songs(48), th: thumb('eDdUMyG7tM0') }, { id: 'b', t: 'Synthwave', s: T.songs(112), th: thumb('GHdj-vZQXl0') }, { id: 'c', t: 'Gym', s: T.songs(35), th: thumb('JXu3Z4u0VPs') }] };
+  lib = { again: [state.np, ...state.q.slice(2)], liked: state.q, lists: [{ id: 'a', t: LANG === 'sv' ? 'Fredagsmys' : 'Friday night', s: T.songs(48), th: thumb('eDdUMyG7tM0') }, { id: 'b', t: 'Synthwave', s: T.songs(112), th: thumb('GHdj-vZQXl0') }, { id: 'c', t: 'Gym', s: T.songs(35), th: thumb('JXu3Z4u0VPs') }] };
   renderLib();
 }
 // The party page's own small worker (network first): guests always get the newest page, and it
