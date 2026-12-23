@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -130,14 +131,10 @@ fun StillWatchingOverlay(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(30.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                MomentButton("Keep watching", Modifier.focusRequester(continueRequester), onContinue)
-                MomentButton("I\u2019m done", Modifier, onStop)
-            }
             // (why it asks, and that nothing plays until it is answered: the question alone left
-            // open what would happen next, critic film round 19)
-            Spacer(Modifier.height(22.dp))
+            // open what would happen next, critic film round 19; read before the buttons, under
+            // what is next, as the answer's reason, round 21)
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = when (StillWatching.ASK_AFTER) { 2 -> "Two"; 3 -> "Three"; else -> "${StillWatching.ASK_AFTER}" } +
                     " episodes played on their own, so the next one waits for you",
@@ -146,6 +143,11 @@ fun StillWatchingOverlay(
                 textAlign = TextAlign.Center,
                 maxLines = 1
             )
+            Spacer(Modifier.height(30.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                MomentButton("Keep watching", Modifier.focusRequester(continueRequester), onContinue)
+                MomentButton("I\u2019m done", Modifier, onStop)
+            }
         }
     }
 }
@@ -162,6 +164,9 @@ private fun MomentButton(label: String, modifier: Modifier, onClick: () -> Unit)
             .height(48.dp)
             .clip(shape)
             .background(lerp(Color.White.copy(alpha = 0.14f), Color(0xFFF5F7FA), lit))
+            // (a hairline rim when not in focus, as the player's other pills have: a bare dark
+            // plate stood apart from them, critic film round 21)
+            .border(1.dp, Color.White.copy(alpha = 0.16f * (1f - lit)), shape)
             .clickable(interactionSource = interaction, indication = null) { onClick() }
             .focusable(interactionSource = interaction)
             .padding(horizontal = 26.dp),
