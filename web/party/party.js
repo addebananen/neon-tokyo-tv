@@ -21,7 +21,7 @@ const LANG = ((new URLSearchParams(location.search).get('lang') || navigator.lan
 const WORDS = {
   sv: {
     lede: 'Lägg till låtar på TV:n från mobilen. Koden står på TV:n.', lblCode: 'Rumskod', lblName: 'Ditt namn', namePh: 'Så ser andra vem som valde låten',
-    joinBtn: 'Gå med', changeRoom: 'Byt rum', skip: 'Hoppa över', qPh: 'Sök låt, artist eller video', search: 'Sök', queue: 'Kön', back: '‹ Tillbaka',
+    joinBtn: 'Gå med', changeRoom: 'Byt rum', skip: 'Hoppa över', pauseBtn: 'Pausa', playBtn: 'Spela', qPh: 'Sök låt, artist eller video', search: 'Sök', queue: 'Kön', back: '‹ Tillbaka',
     fromTv: 'Från TV:n', linkTitle: 'Från Spotify eller YouTube', linkLede: 'Dela eller kopiera en låt i Spotify, YouTube eller YouTube Music, och lägg in den här. TV:n hittar låten.',
     paste: 'Klistra in länk', addToQueue: 'Lägg i kön', how1: 'Spotify: <b>⋯</b> på låten → <b>Dela</b> → <b>Kopiera länk</b>', how2: 'YouTube: <b>Dela</b> → <b>Kopiera länk</b>',
     how3: 'Spara den här sidan på hemskärmen, så finns Neon Party i dela-menyn på Android.', tabSearch: 'Sök', tabLink: 'Länk', playNextBtn: 'Spela härnäst', cancel: 'Avbryt', turnsHint: 'Alla turas om: din låt spelas när det är din tur.',
@@ -37,14 +37,14 @@ const WORDS = {
     noLink: 'Ingen länk hittades', onlyLinks: 'Bara Spotify- och YouTube-länkar', linkAway: 'TV:n är inte ansluten. Länken skickas när den är tillbaka',
     linkLater: 'Skickas så fort anslutningen är tillbaka', linkSent: 'Skickad till TV:n…', pasteHere: 'Klistra in länken i rutan', lockBanner: 'Värden har pausat nya låtar en stund',
     notes: { slow: 'Lugn, lugn! Vänta en stund innan du lägger till fler.', paused: 'Värden har pausat nya låtar en stund', looking: 'Letar upp låten…',
-      album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar i kväll',
+      album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar i kväll', tvpause: 'Bara TV:n pausar musiken i kväll',
       skipped: 'Någon hoppade precis över', unqueued: 'Borttagen ur kön', notyours: 'Bara den som lade till låten kan ta bort den',
       nothingnext: 'Inget i kön att hoppa till', ended: 'Den låten hade redan tagit slut', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
     yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'Om en minut' : `Om ca ${n} min`),
   },
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
-    joinBtn: 'Join', changeRoom: 'Change room', skip: 'Skip', qPh: 'Search songs, artists or videos', search: 'Search', queue: 'Queue', back: '‹ Back',
+    joinBtn: 'Join', changeRoom: 'Change room', skip: 'Skip', pauseBtn: 'Pause', playBtn: 'Play', qPh: 'Search songs, artists or videos', search: 'Search', queue: 'Queue', back: '‹ Back',
     fromTv: 'From the TV', linkTitle: 'From Spotify or YouTube', linkLede: 'Share or copy a song in Spotify, YouTube or YouTube Music and drop it here. The TV finds the song.',
     paste: 'Paste link', addToQueue: 'Add to queue', how1: 'Spotify: <b>⋯</b> on the song → <b>Share</b> → <b>Copy link</b>', how2: 'YouTube: <b>Share</b> → <b>Copy link</b>',
     how3: 'Add this page to your home screen and Neon Party shows up in Android’s share menu.', tabSearch: 'Search', tabLink: 'Link', playNextBtn: 'Play next', cancel: 'Cancel', turnsHint: 'Everyone takes turns: your song plays when your turn comes.',
@@ -60,7 +60,7 @@ const WORDS = {
     noLink: 'No link found', onlyLinks: 'Only Spotify and YouTube links', linkAway: 'The TV is offline. The link goes out when it’s back',
     linkLater: 'Goes out as soon as the connection is back', linkSent: 'Sent to the TV…', pasteHere: 'Paste the link in the box', lockBanner: 'The host paused adding songs for now',
     notes: { slow: 'Easy! Wait a little before adding more.', paused: 'The host paused adding songs for now', looking: 'Finding the song…',
-      album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs tonight',
+      album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs tonight', tvpause: 'Only the TV pauses the music tonight',
       skipped: 'Someone just skipped', unqueued: 'Taken out of the queue', notyours: 'Only whoever added a song can take it out',
       nothingnext: 'Nothing in the queue to skip to', ended: 'That song had already ended', playing: 'That one is playing now', already: (m) => m.pos ? `It's already in the queue, at #${m.pos}` : 'It’s already in the queue' },
     yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p} in queue`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? '~1 min' : `~${n} min`),
@@ -494,6 +494,13 @@ $('skip').addEventListener('click', () => {
   room?.send('skip', { id: state.np.id }, 10000); buzz(20);
 });
 
+// Pause and play from the phone, when the host lets guests (function critic round 14); it says
+// which way it wants, so two phones pressing at once don't undo each other
+$('pp').addEventListener('click', () => {
+  if (!state?.np) return;
+  room?.send('pause', { play: !state.np.pl, id: state.np.id }, 5000); buzz(15);
+});
+
 // ---- Rows ----
 function markOf(s) {
   const at = (state?.q || []).filter((q) => q.m).findIndex((q) => q.id === s.id);
@@ -589,6 +596,9 @@ function onReply(m) {
 function renderRules() {
   // (nothing queued: nothing to skip to, the TV refuses it anyway)
   $('skip').hidden = state?.rule === 'tv' || !(state?.q || []).length;
+  const pp = $('pp');
+  pp.hidden = !state?.gp || !state?.np;
+  if (!pp.hidden) { const on = !!state.np.pl; pp.textContent = on ? '⏸' : '▶'; pp.setAttribute('aria-label', on ? T.pauseBtn : T.playBtn); }
   $('lock').hidden = !state?.lock;
   // While the guests take turns, "Play next" would only wait its turn: the sheet doesn't offer it
   $('shNext').hidden = !!state?.turns;
@@ -831,7 +841,7 @@ function demo() {
   $('join').hidden = true; $('party').hidden = false;
   $('roomCode').textContent = 'KX7-42M'; $('dot').classList.add('on'); $('offline').hidden = true;
   const now = Date.now();
-  state = { host: 'Adrian', g: ['Adrian', 'Sara', 'Erik', 'Moa'], rule: 'any', turns: true, unq: 1,
+  state = { host: 'Adrian', g: ['Adrian', 'Sara', 'Erik', 'Moa'], rule: 'any', turns: true, gp: true, unq: 1,
     np: { id: '9Gj47G2e1Jc', t: 'Plastic Love', c: 'Mariya Takeuchi', by: 'Sara', p: 92000, dur: 474000, pl: true, at: now },
     q: [{ id: 'Q6ttKWKQx5o', t: 'Mayonaka no Door', c: 'Miki Matsubara', by: 'Erik', m: 1, d: 334 }, { id: 'eDdUMyG7tM0', t: 'Sparkle', c: 'Tatsuro Yamashita', by: 'Moa', m: 1, d: 432 },
       { id: 'JXu3Z4u0VPs', t: 'Stay With Me', c: 'Miki Matsubara', d: 300 }, { id: 'GHdj-vZQXl0', t: 'Fly-Day Chinatown', c: 'Yasuha', d: 240 }] };

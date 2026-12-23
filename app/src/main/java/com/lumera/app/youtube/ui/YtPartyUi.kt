@@ -127,21 +127,26 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     PickRow(PickItem(0, "Skipping", when (skip) {
                         YtParty.SkipRule.Anyone -> "Any guest"
                         YtParty.SkipRule.TvOnly -> "Only this TV"
-                    }), on = false, more = false, modifier = Modifier.onFocusChanged { if (it.isFocused) ruleFocused = 0 else if (ruleFocused == 0) ruleFocused = -1 }) {
+                    }), on = false, more = false, dot = false, modifier = Modifier.height(44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 0 else if (ruleFocused == 0) ruleFocused = -1 }) {
                         YtParty.setSkipRule(if (skip == YtParty.SkipRule.Anyone) YtParty.SkipRule.TvOnly else YtParty.SkipRule.Anyone)
                     }
-                    PickRow(PickItem(1, "Guests\u2019 songs", if (p?.turns != false) "Take turns" else "As they come"), on = false, more = false,
-                        modifier = Modifier.onFocusChanged { if (it.isFocused) ruleFocused = 1 else if (ruleFocused == 1) ruleFocused = -1 }) {
+                    PickRow(PickItem(1, "Guests\u2019 songs", if (p?.turns != false) "Take turns" else "As they come"), on = false, more = false, dot = false,
+                        modifier = Modifier.height(44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 1 else if (ruleFocused == 1) ruleFocused = -1 }) {
                         YtParty.setTurns(p?.turns == false)
                     }
-                    PickRow(PickItem(2, "Adding songs", if (p?.paused == true) "Paused" else "Open"), on = false, more = false,
-                        modifier = Modifier.onFocusChanged { if (it.isFocused) ruleFocused = 2 else if (ruleFocused == 2) ruleFocused = -1 }) {
+                    PickRow(PickItem(2, "Adding songs", if (p?.paused == true) "Paused" else "Open"), on = false, more = false, dot = false,
+                        modifier = Modifier.height(44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 2 else if (ruleFocused == 2) ruleFocused = -1 }) {
                         YtParty.setPaused(p?.paused != true)
+                    }
+                    // (function critic round 14: guests could skip but never pause for a toast)
+                    PickRow(PickItem(4, "Pause and play", if (p?.guestPause == true) "Any guest" else "Only this TV"), on = false, more = false, dot = false,
+                        modifier = Modifier.height(44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 4 else if (ruleFocused == 4) ruleFocused = -1 }) {
+                        YtParty.setGuestPause(p?.guestPause != true)
                     }
                     // Who gets in: the typed code (it knocks, the TV lets it in) or the QR alone
                     var joinFocused by remember { mutableStateOf(false) }
-                    PickRow(PickItem(3, "Joining", if (p?.scanOnly == true) "QR only" else "Code or QR"), on = false, more = false,
-                        modifier = Modifier.onFocusChanged { joinFocused = it.isFocused }) {
+                    PickRow(PickItem(3, "Joining", if (p?.scanOnly == true) "QR only" else "Code or QR"), on = false, more = false, dot = false,
+                        modifier = Modifier.height(44.dp).onFocusChanged { joinFocused = it.isFocused }) {
                         YtParty.setScanOnly(p?.scanOnly != true)
                     }
                     // What the three rows mean tonight, in one line under them
@@ -152,6 +157,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             joinFocused -> "A typed code asks the TV, which lets the phone in."
                             ruleFocused == 1 && p?.turns != false -> "Guests take turns: one song each, round and round."
                             ruleFocused == 1 -> "Guests\u2019 songs play in the order they come."
+                            ruleFocused == 4 && p?.guestPause == true -> "Any guest pauses and plays the music from their phone."
+                            ruleFocused == 4 -> "Phones can\u2019t pause; the remote still can."
                             ruleFocused == 2 && p?.paused != true -> "Guests add songs from their phones."
                             p?.paused == true -> "Guests can\u2019t add songs until you open it again."
                             ruleFocused == 0 && skip == YtParty.SkipRule.Anyone -> "Any guest skips the song at once."
@@ -238,8 +245,8 @@ private fun GuestRow(person: YtParty.Person) {
         else -> "No songs queued"
     }
     PickRow(
-        PickItem(person.id.hashCode(), person.name, note), on = armed, more = false,
-        modifier = Modifier.onFocusChanged { if (!it.isFocused) armed = false }
+        PickItem(person.id.hashCode(), person.name, note), on = armed, more = false, dot = false,
+        modifier = Modifier.height(44.dp).onFocusChanged { if (!it.isFocused) armed = false }
     ) {
         if (armed) YtParty.removeGuest(person.id) else armed = true
     }

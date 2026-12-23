@@ -2658,6 +2658,9 @@ object YtPlayback {
         if (s.songMode && !s.music) watch()
     }
 
+    /** Whether something plays, or is about to (buffering on its way to play). */
+    fun isPlaying(): Boolean = exo?.let { it.isPlaying || (it.playWhenReady && it.playbackState == Player.STATE_BUFFERING) } == true
+
     /** Pauses or carries on what plays, from anywhere (the menu's music button, the mini player, the remote). */
     fun togglePause() {
         val player = exo ?: return

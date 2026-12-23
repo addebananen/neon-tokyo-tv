@@ -76,6 +76,8 @@ object YtParty {
         val skip: SkipRule = SkipRule.Anyone,
         val paused: Boolean = false,
         val turns: Boolean = true,
+        /** Neon Tokyo OS: guests may pause and play the music from their phones (off: only the TV). */
+        val guestPause: Boolean = false,
         val people: List<Person> = emptyList(),
         /** Neon Tokyo OS: only phones that scan the QR get in (the typed code is turned away). */
         val scanOnly: Boolean = false,
@@ -169,6 +171,7 @@ object YtParty {
             // (a "Vote" kept from before votes were taken out reads as Anyone)
             skip = runCatching { SkipRule.valueOf(rules.getString("skip", null) ?: "Anyone") }.getOrDefault(SkipRule.Anyone),
             turns = rules.getBoolean("turns", true),
+            guestPause = rules.getBoolean("gpause", false),
             scanOnly = sec != null && rules.getBoolean("scan", false)
         )
         _info.value = info
@@ -248,6 +251,14 @@ object YtParty {
     fun setPaused(paused: Boolean) {
         _info.value = _info.value?.copy(paused = paused)
         Log.i("NeonYouTube", "party adding ${if (paused) "paused" else "open"}")
+        publishState(force = true)
+    }
+
+    /** Guests may pause and play the music from their phones, or only the TV (function critic round 14). */
+    fun setGuestPause(on: Boolean) {
+        _info.value = _info.value?.copy(guestPause = on)
+        app?.getSharedPreferences("neon_party_rules", Context.MODE_PRIVATE)?.edit()?.putBoolean("gpause", on)?.apply()
+        Log.i("NeonYouTube", "party guests pause $on")
         publishState(force = true)
     }
 
@@ -494,6 +505,7 @@ object YtParty {
             if (i.paused) o.put("lock", true)
             // The page hides "Play next" while guests take turns, and offers to take back one's own songs
             if (i.turns) o.put("turns", true)
+            if (i.guestPause) o.put("gp", true)
             o.put("unq", 1)
         }
         val text = o.toString()
@@ -660,6 +672,20 @@ object YtParty {
                 event(osEn("$name tog bort ${v.title.take(40)}", "$name removed ${v.title.take(40)}"))
                 Log.i("NeonYouTube", "party unqueue by $name: $id")
                 updateGuests()
+                publishState(force = true)
+            }
+            "pause" -> {
+                // Neon Tokyo OS: a guest pauses or plays the music, when the host lets guests; the
+                // phone says which it wants, so two pressing at once don't undo each other
+                if (!NeonOs.active || YtPlayback.state.value.video == null) return
+                if (_info.value?.guestPause != true) { note(g, "tvpause", "Bara TV:n pausar musiken i kväll", "Only the TV pauses the music tonight"); return }
+                val forId = m.optString("id")
+                if (forId.isNotEmpty() && forId != YtPlayback.state.value.video?.id) { note(g, "ended", "Den låten hade redan tagit slut", "That song had already ended"); return }
+                val play = m.optBoolean("play")
+                if (play == YtPlayback.isPlaying()) { publishState(force = true); return }
+                YtPlayback.togglePause()
+                event(if (play) osEn("$name startade musiken igen", "$name played the music") else osEn("$name pausade musiken", "$name paused the music"))
+                Log.i("NeonYouTube", "party ${if (play) "play" else "pause"} by $name")
                 publishState(force = true)
             }
             "skip" -> {

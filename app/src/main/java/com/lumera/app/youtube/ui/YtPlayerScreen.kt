@@ -1948,7 +1948,7 @@ internal fun PickSheet(
 }
 
 @Composable
-internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifier, dot: Boolean = true, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "pick")
     Row(
@@ -1969,8 +1969,12 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
     ) {
         // (the chosen one's dot goes dark on the white focus plate, where its pale glow vanished:
         // looks critic round 9, m-75/m-77)
-        Box(Modifier.size(8.dp).background(if (on) androidx.compose.ui.graphics.lerp(Yt.Glow, Color(0xFF15171C), f) else Color.Transparent, CircleShape))
-        Spacer(Modifier.width(12.dp))
+        // (a list that never marks one, the party's rules, has no room kept for the mark: its names
+        // stand on the line of their heading; looks critic round 14, m-127)
+        if (dot) {
+            Box(Modifier.size(8.dp).background(if (on) androidx.compose.ui.graphics.lerp(Yt.Glow, Color(0xFF15171C), f) else Color.Transparent, CircleShape))
+            Spacer(Modifier.width(12.dp))
+        }
         Text(
             item.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             style = Yt.body(16.sp, androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, f), if (on) FontWeight.Bold else FontWeight.Medium)

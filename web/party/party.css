@@ -173,3 +173,5 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 /* (the strip under the tab bar: rows passing there fade into the night, not peeking out under it; looks critic round 10) */
 #party::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(34px + var(--safe-b)); background: linear-gradient(rgba(11,6,32,0), var(--night) 55%); pointer-events: none; z-index: 5; }
+.now .icon + .icon { margin-left: -6px; }
+#pp { font-size: 22px; line-height: 1; }
