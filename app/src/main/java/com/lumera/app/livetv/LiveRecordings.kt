@@ -51,11 +51,21 @@ object LiveRecordings {
         /** Why it failed, in words ("The channel can't be kept: its stream is locked"). */
         val problem: String? = null,
         /** How long past the programme's end it goes on (a match that runs over), in [stop] already. */
-        val over: Long = 0L
+        val over: Long = 0L,
+        /** The programme's story as the guide had it, to know a repeat of it again (null in old lists). */
+        val about: String? = null
     )
 
-    /** A programme kept every time it is on a channel (YouTube TV's "Record every episode"). */
-    data class Rule(val channelId: String, val channelName: String, val title: String)
+    /**
+     * A programme kept every time it is on a channel (YouTube TV's "Record every episode"): with
+     * [keep] above 0 only the newest that many are kept, the older ones deleted as a new one is
+     * kept; with [newOnly] an airing the guide tells the same story of as one already kept or set
+     * (a repeat) is left (Plex DVR's rules, critic film round 26). Both off in lists from before.
+     */
+    data class Rule(val channelId: String, val channelName: String, val title: String, val keep: Int = 0, val newOnly: Boolean = false)
+
+    /** How many of a followed programme are kept when the rule keeps only the newest. */
+    const val KEEP_LAST = 5
 
     /** The programmes kept every time they are on; read in composition, so the menu follows it. */
     var rules by mutableStateOf<List<Rule>>(emptyList())
@@ -112,6 +122,47 @@ object LiveRecordings {
 
     fun follows(channelId: String, title: String): Boolean = rules.any { it.channelId == channelId && it.title.equals(title, ignoreCase = true) }
 
+    fun ruleOf(channelId: String, title: String): Rule? = rules.firstOrNull { it.channelId == channelId && it.title.equals(title, ignoreCase = true) }
+
+    /** Keeps only the newest [KEEP_LAST] of a followed programme ([on]), or every one again. */
+    fun keepLast(channelId: String, title: String, on: Boolean) {
+        rules = rules.map { if (it.channelId == channelId && it.title.equals(title, ignoreCase = true)) it.copy(keep = if (on) KEEP_LAST else 0) else it }
+        saveRules()
+        Log.i(TAG, "${if (on) "keep the last $KEEP_LAST" else "keep every one"}: $title")
+        if (on) prune(channelId, title)
+    }
+
+    /** Leaves repeats of a followed programme ([on]): airings telling a story already kept or set. */
+    fun newOnly(context: Context, channel: IptvChannel, title: String, on: Boolean, guide: List<Programme>?) {
+        rules = rules.map { if (it.channelId == channel.id && it.title.equals(title, ignoreCase = true)) it.copy(newOnly = on) else it }
+        saveRules()
+        Log.i(TAG, "${if (on) "new ones only" else "repeats too"}: $title")
+        if (on) {
+            // (repeats already set go off, as the rule now says)
+            list.filter { r ->
+                r.channelId == channel.id && r.state == SCHEDULED && r.title.equals(title, ignoreCase = true) && isRepeat(channel.id, title, r.about, r.start)
+            }.forEach { cancel(it.id) }
+        } else guide?.let { keepEvery(context, channel, it) }
+    }
+
+    /** Whether a recording of the same story of [title] on the channel is kept or set at another time. */
+    private fun isRepeat(channelId: String, title: String, about: String?, start: Long): Boolean {
+        val story = about?.trim()?.takeIf { it.length >= 12 } ?: return false
+        return list.any {
+            it.channelId == channelId && it.start < start && it.title.equals(title, ignoreCase = true) &&
+                it.state != FAILED && it.about?.trim() == story
+        }
+    }
+
+    /** With a rule that keeps only the newest, the older kept ones of the programme are deleted. */
+    private fun prune(channelId: String, title: String) {
+        val keep = ruleOf(channelId, title)?.keep?.takeIf { it > 0 } ?: return
+        list.filter { it.channelId == channelId && it.state == DONE && it.title.equals(title, ignoreCase = true) }
+            .sortedByDescending { it.start }
+            .drop(keep)
+            .forEach { old -> Log.i(TAG, "older than the last $keep: ${old.title} ${old.start}"); delete(old.id) }
+    }
+
     /** Keeps [title] on [channel] every time the guide has it, from now on. */
     fun follow(context: Context, channel: IptvChannel, title: String, guide: List<Programme>?) {
         init(context)
@@ -145,7 +196,12 @@ object LiveRecordings {
         val now = System.currentTimeMillis()
         programmes
             .filter { p -> p.stop > now && follows(channel.id, p.title) && idOf(channel.id, p.start) !in skipped && list.none { it.id == idOf(channel.id, p.start) } }
-            .forEach { p -> record(context, channel, p) }
+            .sortedBy { it.start }
+            .forEach { p ->
+                if (ruleOf(channel.id, p.title)?.newOnly == true && isRepeat(channel.id, p.title, p.description, p.start)) {
+                    Log.i(TAG, "a repeat, left: ${p.title} ${p.start}")
+                } else record(context, channel, p)
+            }
     }
 
     private fun saveRules() {
@@ -205,7 +261,8 @@ object LiveRecordings {
             start = p.start,
             stop = p.stop,
             url = channel.url,
-            file = File(folder, "$name.ts").absolutePath
+            file = File(folder, "$name.ts").absolutePath,
+            about = p.description.takeIf { it.isNotBlank() }
         )
         list = (listOf(r) + list.filterNot { it.id == r.id }).sortedByDescending { it.start }
         save()
@@ -312,6 +369,7 @@ object LiveRecordings {
                 )
             }
             Log.i(TAG, "kept: ${r.title}, ${kept / 1_048_576} MB${problem?.let { " ($it)" } ?: ""}")
+            if (kept > 0) runCatching { prune(r.channelId, r.title) }
         }
     }
 

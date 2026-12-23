@@ -815,6 +815,20 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     key BACK; sleep 1
     adb logcat -d -s NeonRecord:* | tail -n 10 > "$OUT/live-record-every-log.txt"
     grep -q "every: " "$OUT/live-record-every-log.txt" || echo "::warning::Record every kept no rule"
+    # The rule's own choices under it: OK on "Keep only the last 5", then the menu again with the
+    # focus on that line, now "Keep every one, ..." (a bare cap and the log)
+    hold_keys 23 1.4; sleep 1.5
+    if tap_seek "Keep only the last"; then
+      sleep 1.5
+      hold_keys 23 1.4; sleep 1.5
+      focus_seek "Keep every one" DPAD_DOWN 16 || echo "::warning::the focus never reached the rule's keep line"
+      adb exec-out screencap -p > "$OUT/live-record-rule.png"
+      key BACK; sleep 1
+      adb logcat -d -s NeonRecord:* | grep -q "keep the last" || echo "::warning::the rule took no keep-the-last choice"
+    else
+      echo "::warning::no Keep only the last under the record-every rule"
+      key BACK; sleep 1
+    fi
   else
     echo "::warning::no Record every in the channel menu"
     key BACK; sleep 1
@@ -1049,6 +1063,19 @@ PY
   grep -q "rated movie .*: Love it" "$OUT/film-end-log.txt" || echo "::warning::the film's end never took a rating"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+  # The watchlist's "Watched lately": the test film just seen, saying when; OK held takes it off
+  # the list (a bare cap before and after, and the log)
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1
+  sleep 4
+  for i in 1 2 3; do key DPAD_DOWN; sleep 0.7; done
+  sleep 1.2
+  adb exec-out screencap -p > "$OUT/film-watched.png"
+  hold_keys 23 1.4; sleep 2
+  adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
+  adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
+  grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
+  key BACK; sleep 1
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null
 else

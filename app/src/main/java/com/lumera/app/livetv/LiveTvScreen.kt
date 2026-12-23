@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
@@ -1001,9 +1002,20 @@ fun LiveTvScreen(
                     }
                 }
                 fun everyLine(p: Programme) {
-                    if (LiveRecordings.follows(channel.id, p.title)) add("Stop recording every \u201C${p.title}\u201D" to {
-                        LiveRecordings.unfollow(channel.id, p.title)
-                    }) else add("Record every \u201C${p.title}\u201D" to {
+                    val rule = LiveRecordings.ruleOf(channel.id, p.title)
+                    if (rule != null) {
+                        add("Stop recording every \u201C${p.title}\u201D" to {
+                            LiveRecordings.unfollow(channel.id, p.title)
+                        })
+                        // (the rule's own choices under it, as Plex DVR and YouTube TV have them:
+                        // the newest five only, and no repeats, critic film round 26)
+                        add((if (rule.keep > 0) "Keep every one, not only the last ${rule.keep}" else "Keep only the last ${LiveRecordings.KEEP_LAST}") to {
+                            LiveRecordings.keepLast(channel.id, p.title, rule.keep == 0)
+                        })
+                        add((if (rule.newOnly) "Record repeats too" else "Skip repeats") to {
+                            LiveRecordings.newOnly(context, channel, p.title, !rule.newOnly, guide[channel.epgId])
+                        })
+                    } else add("Record every \u201C${p.title}\u201D" to {
                         LiveRecordings.follow(context, channel, p.title, guide[channel.epgId])
                     })
                 }
@@ -1793,6 +1805,8 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         mark == 'k' -> Icons.Rounded.PlayArrow
         mark == 'x' -> Icons.Rounded.Close
         mark != null -> null
+        label.startsWith("Keep every one") || label.startsWith("Keep only the last") -> Icons.Rounded.History
+        label == "Skip repeats" || label == "Record repeats too" -> Icons.Rounded.NewReleases
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
         label.startsWith("Watch ") && label.endsWith(" in multiview") -> Icons.Rounded.GridView
@@ -1847,7 +1861,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     ) {
         // (recording in the red of LIVE: white, the dot and the square read as radio buttons,
         // critic film round 23)
-        val red = if (mark != null) mark == 'r' || mark == 'e' else label.startsWith("Record") || label.startsWith("Stop recording")
+        val red = if (mark != null) mark == 'r' || mark == 'e' else (label.startsWith("Record") && label != "Record repeats too") || label.startsWith("Stop recording")
         if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))

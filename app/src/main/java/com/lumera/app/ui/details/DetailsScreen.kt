@@ -1458,12 +1458,21 @@ private fun DetailsScreenBody(
                             state.bestSource?.labels?.filterNot { osSourceChipOnly(it) }?.joinToString("  ·  ")?.takeIf { it.isNotBlank() }
                         }
                         val osSubWords = remember(state.addonSubtitles) { osSubtitleLanguages(state.addonSubtitles.map { it.lang }) }
+                        val osAudioWords = remember(enrichment.language, state.availableStreams) {
+                            val made = enrichment.language?.let { code ->
+                                runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
+                                    ?.takeIf { it.isNotBlank() && !it.equals(code, true) }?.replaceFirstChar { c -> c.uppercase() }
+                            }
+                            val names = state.availableStreams.map { st -> osReleaseName(st.description ?: st.title ?: st.name ?: "") }
+                            if (names.isEmpty()) null else osAudioLanguages(made, names)
+                        }
                         OsInformation(
                             enrichment,
                             series = type == "series",
                             modifier = Modifier.padding(top = 28.dp),
                             bestSource = osBestWords,
-                            subtitles = osSubWords
+                            subtitles = osSubWords,
+                            audio = osAudioWords
                         )
                     }
                 }

@@ -350,8 +350,10 @@ private fun OsPill(
             .height(50.dp)
             .widthIn(min = 180.dp)
             .clip(RoundedCornerShape(25.dp))
-            .background(if (focused) Color(0xFFF4FBFF) else Color(0x330B1A33))
-            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), RoundedCornerShape(25.dp))
+            // (a firmer glass at rest, so the second key reads as a key over the bright sea:
+            // its rim all but went, critic film round 26)
+            .background(if (focused) Color(0xFFF4FBFF) else Color(0x590B1A33))
+            .border(1.5.dp, Color.White.copy(alpha = if (focused) 0f else 0.42f), RoundedCornerShape(25.dp))
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 30.dp)

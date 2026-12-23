@@ -233,9 +233,11 @@ internal fun OsInformation(
     /** What Play starts, in words ("4K  ·  Dolby Vision  ·  Atmos 7.1  ·  Remux"). */
     bestSource: String? = null,
     /** The languages of the subtitles the title's addons offer, in words. */
-    subtitles: String? = null
+    subtitles: String? = null,
+    /** The sound's languages: as made, and what the sources add ([osAudioLanguages]). */
+    audio: String? = null
 ) {
-    val facts = remember(enrichment, series, bestSource, subtitles) {
+    val facts = remember(enrichment, series, bestSource, subtitles, audio) {
         buildList {
             enrichment.releaseInfo?.takeIf { it.isNotBlank() }?.let { add((if (series) "First aired" else "Released") to osLongDate(it)) }
             enrichment.runtimeMinutes?.takeIf { it > 0 }?.let { m ->
@@ -244,7 +246,8 @@ internal fun OsInformation(
             enrichment.ageRating?.takeIf { it.isNotBlank() }?.let { add("Rated" to it) }
             if (series) enrichment.status?.takeIf { it.isNotBlank() }?.let { add("Status" to it) }
             enrichment.genres.takeIf { it.isNotEmpty() }?.let { add("Genres" to it.take(3).joinToString(", ")) }
-            enrichment.language?.let { code ->
+            // (with the sound's languages beside it once the sources are in, critic film round 26)
+            if (audio != null) add("Audio" to audio) else enrichment.language?.let { code ->
                 val name = runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
                 name?.takeIf { it.isNotBlank() && !it.equals(code, true) }?.let { add("Original language" to it.replaceFirstChar { c -> c.uppercase() }) }
             }
@@ -379,4 +382,29 @@ internal fun osStudioShort(name: String): String {
     while (words.size > 1 && words.last().lowercase().trimEnd(',') in trade) words.removeAt(words.lastIndex)
     // (a comma left before "Inc." goes with it)
     return words.joinToString(" ").trimEnd(',', ' ').ifBlank { name.trim() }
+}
+
+/**
+ * The sound's languages for Information, as Apple's lists them: the language it was made in, then
+ * what the sources' names say they have beyond it, each with how many sources have it ("English
+ * as made  ·  Multi-audio in 2 of 9 sources  ·  Audio description in 1"); null with nothing to say
+ * (critic film round 26: Information gave subtitles, not the sound's languages).
+ */
+internal fun osAudioLanguages(original: String?, releases: List<String>): String? {
+    val made = original?.takeIf { it.isNotBlank() }?.let { "$it as made" }
+    val total = releases.size
+    val counts = linkedMapOf<String, Int>()
+    for (r in releases) {
+        val said = osSourceLanguages(r)?.split(", ").orEmpty()
+        // (subtitles are Information's own line: only what is heard counts here)
+        for (tag in said) if (tag != "Nordic subs" && tag != "SDH") counts[tag] = (counts[tag] ?: 0) + 1
+    }
+    val more = counts.entries.sortedByDescending { it.value }.map { (tag, n) ->
+        when {
+            n == total && total > 1 -> "$tag in every source"
+            n == 1 && total == 1 -> tag
+            else -> "$tag in $n of $total source${if (total == 1) "" else "s"}"
+        }
+    }
+    return (listOfNotNull(made) + more).takeIf { it.isNotEmpty() }?.joinToString("  \u00B7  ")
 }

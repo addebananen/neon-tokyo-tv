@@ -2791,7 +2791,10 @@ private fun OsSceneTile(number: Int, startMs: Long, frame: androidx.compose.ui.g
         Box(
             Modifier
                 .size(width = 212.dp, height = 119.dp)
-                .graphicsLayer { val sc = 1f + 0.05f * lift; scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+                // (grown to the right from the key line, as the page's rows grow: from its middle
+                // the scene in focus stood 7 px left of the "SCENES" label over it, critic film
+                // round 26)
+                .graphicsLayer { val sc = 1f + 0.05f * lift; scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }
                 .clip(shape)
                 .background(Color(0xFF16213A))
                 .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.12f), shape)

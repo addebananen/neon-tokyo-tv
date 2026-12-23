@@ -23,6 +23,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,6 +56,9 @@ fun WatchlistScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val savedMovies by viewModel.movieItems.collectAsState()
     val savedSeries by viewModel.seriesItems.collectAsState()
+    // Neon Tokyo OS: what was watched lately, under what is saved (Netflix's viewing history)
+    val watchedLately by viewModel.watchedLately.collectAsState()
+    val showWatched = com.lumera.app.os.NeonOs.active && watchedLately.isNotEmpty()
     var order by remember { mutableStateOf(WatchlistOrder.fromSaved(context)) }
     val movies = remember(savedMovies, order, watchedIds) { order.apply(savedMovies, watchedIds) }
     val series = remember(savedSeries, order, watchedIds) { order.apply(savedSeries, watchedIds) }
@@ -102,7 +112,7 @@ fun WatchlistScreen(
 
     androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides watchedIds) {
     Box(modifier = Modifier.fillMaxSize()) {
-        if (movies.isEmpty() && series.isEmpty()) {
+        if (movies.isEmpty() && series.isEmpty() && !showWatched) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed())
@@ -122,6 +132,8 @@ fun WatchlistScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // (OS: a third row, so the page goes down to it)
+                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)
                     .padding(top = topPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -199,6 +211,17 @@ fun WatchlistScreen(
                         externalListState = viewModel.seriesRowState
                     )
                 }
+
+                if (showWatched) {
+                    OsWatchedRow(
+                        list = watchedLately,
+                        startPadding = startPadding,
+                        drawerRequester = drawerRequester,
+                        entryRequester = if (movies.isEmpty() && series.isEmpty()) entryRequester else null,
+                        onOpen = onMovieClick,
+                        onForget = { viewModel.forget(it) }
+                    )
+                }
             }
         }
     }
@@ -236,5 +259,96 @@ internal enum class WatchlistOrder(val label: String) {
         fun fromSaved(context: android.content.Context): WatchlistOrder =
             com.lumera.app.ui.components.BrowsePrefs.choice(context, "watchlist_order")
                 ?.let { saved -> entries.firstOrNull { it.name == saved } } ?: RECENT
+    }
+}
+
+/**
+ * Neon Tokyo OS: "Watched lately", once per title, newest first, each poster saying when ("Today",
+ * "Monday", "2 Dec"); OK opens its page, OK held takes it out of the history and so out of the
+ * rows it feeds (Netflix's viewing history, critic film round 26).
+ */
+@Composable
+private fun OsWatchedRow(
+    list: List<OsWatched>,
+    startPadding: androidx.compose.ui.unit.Dp,
+    drawerRequester: FocusRequester,
+    entryRequester: FocusRequester?,
+    onOpen: (MetaItem) -> Unit,
+    onForget: (OsWatched) -> Unit
+) {
+    val now = remember { System.currentTimeMillis() }
+    var focusedAt by remember { mutableStateOf(-1) }
+    // (after a title is forgotten the focus goes to the one that takes its place)
+    var refocus by remember { mutableStateOf<Int?>(null) }
+    val requesters = remember(list.size) { List(list.size) { FocusRequester() } }
+    // (OK stays held after a title is taken off: the rest of that hold, on whichever card the
+    // focus has gone to, is swallowed until the key comes up, so one hold takes off one title)
+    var swallowUntilUp by remember { mutableStateOf(false) }
+    LaunchedEffect(list) {
+        val at = refocus ?: return@LaunchedEffect
+        refocus = null
+        if (requesters.isNotEmpty()) runCatching { requesters[at.coerceIn(0, requesters.lastIndex)].requestFocus() }
+    }
+    Column(Modifier.padding(top = 10.dp, bottom = 40.dp)) {
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = startPadding, bottom = 14.dp).height(28.dp)
+        ) {
+            Text(
+                "Watched lately",
+                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                fontSize = 18.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.9f)
+            )
+            if (focusedAt >= 0) {
+                Spacer(Modifier.width(18.dp))
+                com.lumera.app.os.OsKeyHint("OK", "Hold to take it off the list")
+            }
+        }
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = startPadding, end = 160.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            itemsIndexed(list, key = { _, w -> w.item.id }) { i, w ->
+                Column(Modifier.width(140.dp)) {
+                    com.lumera.app.ui.home.LumeraCard(
+                        title = w.item.name,
+                        posterUrl = w.item.poster,
+                        onClick = { if (!swallowUntilUp) onOpen(w.item) },
+                        isWatched = w.done,
+                        modifier = Modifier
+                            .focusRequester(requesters[i])
+                            .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
+                            .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
+                            .onFocusChanged { f -> if (f.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
+                            .onPreviewKeyEvent { e ->
+                                val n = e.nativeKeyEvent
+                                val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
+                                when {
+                                    !ok -> false
+                                    swallowUntilUp -> { if (n.action == android.view.KeyEvent.ACTION_UP) swallowUntilUp = false; true }
+                                    // (held some 0.8 s: the key's repeats have begun)
+                                    n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount >= 6 -> {
+                                        swallowUntilUp = true
+                                        refocus = i
+                                        onForget(w)
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        osWatchedWhen(w.at, now),
+                        fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = if (focusedAt == i) 0.8f else 0.5f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }

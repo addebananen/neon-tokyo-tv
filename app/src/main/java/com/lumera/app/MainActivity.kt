@@ -736,6 +736,9 @@ class MainActivity : ComponentActivity() {
         // A search to open the Search page on (the CI's OS pass), as the phone remote's search does
         intent?.getStringExtra("nt_search")?.takeIf { it.isNotBlank() }?.let { com.lumera.app.remote_input.phone.RemoteSearch.want(it) }
         intent?.removeExtra("nt_search")
+        // A tab to open (the CI's OS pass: "watchlist" for its Watched lately row)
+        intent?.getStringExtra("nt_tab")?.takeIf { it.isNotBlank() }?.let { NtTab.wanted.value = it }
+        intent?.removeExtra("nt_tab")
         // A playlist and guide to open Live TV on (the CI's OS pass serves made-up channels)
         intent?.getStringExtra("nt_iptv")?.takeIf { it.isNotBlank() }?.let { url ->
             val epg = intent.getStringExtra("nt_epg").orEmpty()
@@ -1190,6 +1193,14 @@ class MainActivity : ComponentActivity() {
                         val wantedChannel by com.lumera.app.livetv.LiveTv.wanted.collectAsState()
                         LaunchedEffect(wantedChannel) { if (wantedChannel != null) currentNav = NavDestination.LiveTv }
                         // A search typed or said on the phone remote: the Search tab takes it
+                        val ntTab by NtTab.wanted.collectAsState()
+                        LaunchedEffect(ntTab) {
+                            if (ntTab == "watchlist") {
+                                activeView = "menu"
+                                currentNav = NavDestination.Watchlist
+                                NtTab.wanted.value = null
+                            }
+                        }
                         val remoteSearch by com.lumera.app.remote_input.phone.RemoteSearch.wanted.collectAsState()
                         LaunchedEffect(remoteSearch) {
                             if (remoteSearch != null) {
@@ -2776,4 +2787,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_AUTOPLAY = "nt_open_autoplay"
         const val EXTRA_OPEN_FROM = "nt_open_from"
     }
+}
+
+/** A tab the CI's OS pass asked for by intent ("nt_tab"), taken by the app's navigation once. */
+internal object NtTab {
+    val wanted = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }

@@ -207,7 +207,8 @@ internal fun OsMultiview(
             com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", "Move the sound")
             com.lumera.app.os.OsKeyHint("OK", "Watch it alone")
             if (choices.isNotEmpty() && framed + columns >= channels.size) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
-            com.lumera.app.os.OsKeyHint("Back", "Leave")
+            // (the words Back has everywhere else, critic film round 26: "Leave" only here)
+            com.lumera.app.os.OsKeyHint("Back", "Close")
         }
         if (picking) MultiviewStrip(
             choices = choices,
@@ -359,7 +360,7 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
             Spacer(Modifier.size(8.dp))
             Text(
-                if (failed) "${channel.name}  \u00B7  No picture" else channel.name,
+                channel.name,
                 color = Color.White.copy(alpha = 0.88f),
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontSize = 20.sp,
@@ -368,6 +369,21 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 overflow = TextOverflow.Ellipsis
             )
         }
+        // (one way of saying a channel has no picture, the guide window's: its name as it waits,
+        // and a small "No picture" chip in the corner, critic film round 26: here it was part of
+        // the headline)
+        if (failed) Text(
+            "No picture",
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
+                .padding(horizontal = 7.dp, vertical = 2.dp)
+        )
         AndroidView(
             factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
             onRelease = { player.clearVideoTextureView(it) },

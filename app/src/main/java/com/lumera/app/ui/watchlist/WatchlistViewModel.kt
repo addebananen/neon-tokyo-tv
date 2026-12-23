@@ -37,6 +37,22 @@ class WatchlistViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /**
+     * Neon Tokyo OS: what this profile watched lately, once per title, newest first, with when
+     * (Netflix's viewing history, critic film round 26); hold OK on one forgets it.
+     */
+    val watchedLately: StateFlow<List<OsWatched>> = dao.getWatchHistory()
+        .map { rows -> osWatchedLately(rows) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Takes a title out of the history, every episode of a series with it: the rows it fed forget it too. */
+    fun forget(w: OsWatched) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { w.ids.forEach { dao.deleteHistoryItem(it) } }
+            android.util.Log.i("NeonWatched", "forgot ${w.item.name} (${w.ids.size})")
+        }
+    }
+
+    /**
      * Resolve poster from addons for items missing one (e.g., pulled from Trakt).
      * Updates the DB so the poster persists — the Flow will re-emit automatically.
      */
@@ -65,3 +81,35 @@ private fun WatchlistEntity.toMetaItem() = MetaItem(
     name = title,
     poster = poster
 )
+
+/** A title in the history: [item] as the rows show it, when it was last watched, and its rows' ids. */
+data class OsWatched(val item: MetaItem, val at: Long, val ids: List<String>, val done: Boolean)
+
+/** The history once per title (a series' episodes "tt123:1:3" under "tt123"), newest first, at most [max]. */
+internal fun osWatchedLately(rows: List<com.lumera.app.data.model.WatchHistoryEntity>, max: Int = 20): List<OsWatched> =
+    rows.groupBy { r -> r.id.split(":").let { parts -> if (parts.size >= 3) parts.first() else r.id } }
+        .map { (base, all) ->
+            val last = all.maxByOrNull { it.lastWatched }!!
+            OsWatched(
+                item = MetaItem(id = base, type = last.type, name = last.title, poster = all.firstNotNullOfOrNull { it.poster?.takeIf { p -> p.isNotBlank() } }),
+                at = last.lastWatched,
+                ids = all.map { it.id },
+                done = last.watched
+            )
+        }
+        .sortedByDescending { it.at }
+        .take(max)
+
+/** When a title was last watched, as a caption says it: "Today", "Yesterday", "Monday", "21 Dec", "21 Dec 2025". */
+internal fun osWatchedWhen(at: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+    val day = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+    val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val ago = java.time.temporal.ChronoUnit.DAYS.between(day, today)
+    return when {
+        ago <= 0L -> "Today"
+        ago == 1L -> "Yesterday"
+        ago < 7L -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        day.year == today.year -> "${day.dayOfMonth} ${day.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}"
+        else -> "${day.dayOfMonth} ${day.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)} ${day.year}"
+    }
+}
