@@ -117,6 +117,21 @@ class WatchMatch {
         return match.takeIf { it != null && it != before }
     }
 
+    /**
+     * This phone's last swipe taken back (a thumb that slipped): the title to put on top of its
+     * pile again. Not once the room has its match: a match stays made.
+     */
+    @Synchronized
+    fun undo(id: String, now: Long): Title? {
+        val seat = seats[id] ?: return null
+        if (match != null) return null
+        val last = seat.votes.keys.lastOrNull() ?: return null
+        seat.votes.remove(last)
+        seat.seen = now
+        check(now)
+        return deck.firstOrNull { it.id == last }
+    }
+
     /** What this phone has still to swipe, in the pile's order. */
     @Synchronized
     fun left(id: String): List<Title> {

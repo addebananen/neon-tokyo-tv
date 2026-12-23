@@ -1602,6 +1602,11 @@ else
     sleep 4
     shot watch-match-room
     m0=$(wlog | grep -c "match drawn")
+    # Mia's thumb slips (no), Undo gives the film back, then her yes makes the match
+    vote ciphonec3 "$w3" false
+    ub=$(curl -s -m 10 -X POST -H 'Content-Type: application/json' -d '{"id":"ciphonec3"}' "$W/undo" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("back") or {}).get("id",""))' 2>/dev/null)
+    echo "undo gave back: $ub" >> "$wm"
+    [ "$ub" = "$w3" ] || fail "what should we watch: Undo did not give the last film back (got '$ub', wanted $w3)"
     vote ciphonec3 "$w3" true
     for _ in $(seq 1 30); do [ "$(wlog | grep -c "match drawn")" -gt "$m0" ] && break; sleep 0.5; done
     curl -s -m 8 "$W/state?p=ciphonea1" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("match for the phones:", (d.get("match") or {}).get("name"))' >> "$wm" 2>/dev/null

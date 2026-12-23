@@ -123,6 +123,14 @@ class WatchMatchServer(
                 tell()
                 json(state(id, now))
             }
+            path == "/undo" && session.method == Method.POST -> {
+                val body = body(session) ?: return plain(Response.Status.BAD_REQUEST, "No body")
+                val id = body.optString("id")
+                val back = room.undo(id, now)
+                if (back != null) android.util.Log.i(TAG, "a swipe taken back")
+                tell()
+                json(state(id, now).apply { if (back != null) put("back", title(back)) })
+            }
             path == "/more" && session.method == Method.POST -> {
                 more()
                 json(JSONObject().put("ok", true))

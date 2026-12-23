@@ -6,6 +6,8 @@ undo=/data/adb/service.d/neon-os-undo.sh
 mkdir -p /data/adb/service.d
 afr=""
 [ -f /data/adb/neon-os/afr-off ] && afr="pm enable com.ugoos.afr > /dev/null 2>&1"
+airscreen=""
+[ -f /data/adb/neon-os/airscreen-off ] && airscreen="pm enable com.ionitech.airscreen > /dev/null 2>&1"
 cat > "$undo" <<UNDO
 #!/system/bin/sh
 # Neon Tokyo OS was removed: the box back as it was (runs once, then deletes itself)
@@ -21,6 +23,7 @@ if pm path "\$pkg" > /dev/null 2>&1; then
   cmd role remove-role-holder android.app.role.HOME "\$pkg" > /dev/null 2>&1
 fi
 $afr
+$airscreen
 rm -f /data/local/tmp/neon-siri-loop.sh
 rm -f "\$0"
 UNDO

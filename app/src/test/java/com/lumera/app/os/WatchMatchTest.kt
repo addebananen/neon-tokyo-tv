@@ -206,4 +206,21 @@ class WatchMatchTest {
         assertEquals(2, r.inRoom(WatchMatch.AWAY_MS + 1))
         assertEquals("a", r.match?.id)
     }
+
+    @Test
+    fun `undo puts the last swipe back on top and a match stays made`() {
+        val r = room("a", "b", "c")
+        r.join("p1", "Adrian", 0)
+        r.join("p2", "Sara", 0)
+        r.vote("p1", "a", true, 1)
+        r.vote("p1", "b", false, 1)
+        assertEquals("b", r.undo("p1", 2)?.id)
+        assertEquals(listOf("b", "c"), r.left("p1").map { it.id })
+        // (the slipped no is now a yes, and with Sara's it is the match)
+        r.vote("p1", "b", true, 3)
+        assertEquals("b", r.vote("p2", "b", true, 3)?.id)
+        assertNull(r.undo("p2", 4))
+        assertEquals("b", r.match?.id)
+        assertNull(r.undo("nobody", 4))
+    }
 }
