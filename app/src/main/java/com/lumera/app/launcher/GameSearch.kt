@@ -207,8 +207,9 @@ internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -
                                 )
                                 BasicText(
                                     g.title,
-                                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Color.White.copy(alpha = 0.92f)),
-                                    maxLines = 1,
+                                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 17.sp, color = Color.White.copy(alpha = 0.92f)),
+                                    // (two lines, so "Super Mario World" is read whole; games critic 4)
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(start = 2.dp, top = 8.dp)
                                 )

@@ -87,7 +87,10 @@ import com.lumera.app.os.RetroLibrary
 private fun rememberArt(game: RetroLibrary.Game): ImageBitmap? {
     val context = LocalContext.current
     val came = RetroLibrary.artCame
+    // (the state outlives a change of game, so the new game's own picture is set first: the
+    // Continue card kept the last game's box under another game's name; games critic 4)
     return produceState(RetroLibrary.cachedArt(game), game.path, came) {
+        value = RetroLibrary.cachedArt(game)
         if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.art(context, game) }
     }.value
 }
@@ -422,7 +425,9 @@ internal fun rememberClassicArt(game: RetroLibrary.Game): ImageBitmap? = remembe
 internal fun rememberClassicScene(game: RetroLibrary.Game): ImageBitmap? {
     val context = LocalContext.current
     val came = RetroLibrary.artCame
+    // (a new game's own scene first, never the last game's kept on; games critic 4)
     return produceState(RetroLibrary.cachedScene(game), game.path, came) {
+        value = RetroLibrary.cachedScene(game)
         if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.scene(context, game) }
     }.value
 }

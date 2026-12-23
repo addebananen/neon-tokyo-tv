@@ -778,7 +778,8 @@ internal class MenuState(
 
 private val Night = Color(0xFF050A1A)
 private val Ink = Color(0xFF0A1222)
-private val Good = Color(0xFF86FF6A)
+// (the OS's one done colour, cyan; games critic 4)
+private val Good = com.lumera.app.launcher.OsChosen
 private val Warm = Color(0xFFFFB86B)
 
 private fun style(size: Float, alpha: Float, bold: Boolean = false, colour: Color = Color.White) =
@@ -1036,7 +1037,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
     ) {
         NeonGlyph(act.glyph, markColour, Modifier.size(24.dp).align(Alignment.TopStart), plain = true)
         if (act == GameBar.Act.Save && m.retro?.said == "Saved") {
-            NeonGlyph(Glyph.Check, if (onPlate) Color(0xFF1F9E3A) else Good, Modifier.size(15.dp).align(Alignment.TopEnd), plain = true)
+            NeonGlyph(Glyph.Check, if (onPlate) Color(0xFF0A7FB8) else Good, Modifier.size(15.dp).align(Alignment.TopEnd), plain = true)
         }
         Column(Modifier.align(Alignment.BottomStart)) {
             // (nine cards, with a game's discs, are narrower: the words a step smaller there)

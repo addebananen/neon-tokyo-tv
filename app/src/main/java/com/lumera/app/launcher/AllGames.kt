@@ -562,6 +562,8 @@ internal fun rememberGameCover(g: AnyGame): ImageBitmap? {
     return when {
         g.pc != null -> rememberPcCover(g.pc)
         g.classic != null -> produceState(RetroLibrary.cachedArt(g.classic), g.key) {
+            // (the new game's own box first: the state outlives a change of game)
+            value = RetroLibrary.cachedArt(g.classic)
             if (value == null) value = withContext(Dispatchers.IO) { RetroLibrary.art(context, g.classic) }
         }.value
         g.app != null -> rememberAppArt(g.app.packageName)
@@ -995,7 +997,8 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
                 Spacer(Modifier.width(16.dp))
                 // The controllers it will play with, as they are now (by their short names, as
                 // the Games tab says them)
-                pads.take(if (g.pc != null) 1 else 2).forEachIndexed { i, p ->
+                // (one for every game, the classic one's scene comes in as far left; games critic 4)
+                pads.take(1).forEachIndexed { i, p ->
                     if (i > 0) Spacer(Modifier.width(16.dp))
                     BasicText(OsGames.shortName(p), style = words, maxLines = 1)
                     p.battery?.let { b ->

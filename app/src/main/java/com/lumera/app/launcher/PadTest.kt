@@ -315,7 +315,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 val done = TESTED.count { seen[it] == true }
                 BasicText(
                     if (done == TESTED.size) "Every button works" else "$done of ${TESTED.size} buttons tested",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == TESTED.size) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.8f))
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == TESTED.size) OsChosen else Color.White.copy(alpha = 0.8f))
                 )
                 // (room under it for the keys at the foot)
                 Spacer(Modifier.height(30.dp))
