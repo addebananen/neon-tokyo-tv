@@ -141,14 +141,26 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f * (1f - picture) }
-            ) else Text(
-                channel.name,
-                color = Color.White.copy(alpha = 0.6f * (1f - picture)),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            ) else androidx.compose.foundation.layout.Column(
+                // (set in type as an artless poster is, a short rule over the name in the display
+                // face: a bare grey name in the window was a third kind of empty art, critic film
+                // round 20)
+                Modifier.fillMaxSize().graphicsLayer { alpha = 1f - picture },
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+            ) {
+                Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    channel.name,
+                    color = Color.White.copy(alpha = 0.88f),
+                    fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                    fontSize = 17.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         // a TextureView, so the window's rounded corners clip the picture
         AndroidView(
