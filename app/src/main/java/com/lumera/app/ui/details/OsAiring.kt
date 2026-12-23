@@ -12,7 +12,7 @@ import java.util.Locale
  * for the facts line of its page and of Home's hero ("S2 E5 on Friday", "New episode"; critic
  * film round 21: nothing said when a running series goes on).
  */
-internal data class OsAiring(val season: Int, val episode: Int, val line: String, val justOut: Boolean)
+internal data class OsAiring(val season: Int, val episode: Int, val line: String, val justOut: Boolean, val date: LocalDate? = null)
 
 internal fun osNextAiring(videos: List<MetaVideo>?, today: LocalDate = LocalDate.now()): OsAiring? {
     val dated = videos.orEmpty().filter { it.season > 0 && it.episode > 0 }.mapNotNull { v ->
@@ -31,7 +31,7 @@ internal fun osNextAiring(videos: List<MetaVideo>?, today: LocalDate = LocalDate
             days < 7 -> "on " + date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
             else -> "on " + date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
         }
-        return OsAiring(v.season, v.episode, "S${v.season} E${v.episode} $words", justOut = false)
+        return OsAiring(v.season, v.episode, "S${v.season} E${v.episode} $words", justOut = false, date = date)
     }
     val recent = dated
         .filter { ChronoUnit.DAYS.between(it.second, today) in 0..6 }

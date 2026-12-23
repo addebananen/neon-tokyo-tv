@@ -15,6 +15,8 @@ class OsAiringTest {
     @Test fun nextThisWeekNamesTheDay() {
         val a = osNextAiring(listOf(ep(2, 4, "2026-12-18T05:00:00.000Z"), ep(2, 5, "2026-12-25T05:00:00.000Z"), ep(2, 6, "2027-01-01")), today)
         assertEquals("S2 E5 on Friday", a?.line)
+        // (the day the page's "Tell me when S2 E5 is out" waits for)
+        assertEquals(LocalDate.of(2026, 12, 25), a?.date)
     }
 
     @Test fun tomorrowAndLaterDates() {

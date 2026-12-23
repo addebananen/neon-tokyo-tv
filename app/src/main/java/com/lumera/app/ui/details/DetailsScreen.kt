@@ -992,6 +992,32 @@ private fun DetailsScreenBody(
                             )
                         }
 
+                        // Neon Tokyo OS: a running series with its next episode dated says when it
+                        // comes and offers to say so then, in the Control Center, as a film not out
+                        // yet does (critic film round 23: no way to follow a series)
+                        if (com.lumera.app.os.NeonOs.active) {
+                            val followCtx = LocalContext.current
+                            val nextOut = remember(currentMovie.videos) { osNextAiring(currentMovie.videos)?.takeIf { !it.justOut && it.date != null } }
+                            val outDay = nextOut?.date
+                            if (nextOut != null && outDay != null) {
+                                LaunchedEffect(currentMovie.id) { com.lumera.app.os.OsComingSoon.load(followCtx) }
+                                val episodeWord = "S${nextOut.season} E${nextOut.episode}"
+                                val told = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id && it.what == episodeWord }
+                                ExpandableIconButton(
+                                    label = if (told) "We\u2019ll tell you" else "Tell me when $episodeWord is out",
+                                    icon = if (told) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                    isActive = told,
+                                    onClick = {
+                                        // (a wait for an older episode gives way to this one)
+                                        if (com.lumera.app.os.OsComingSoon.has(currentMovie.id) && !told) {
+                                            com.lumera.app.os.OsComingSoon.toggle(followCtx, currentMovie.id, "series", currentMovie.name, outDay)
+                                        }
+                                        com.lumera.app.os.OsComingSoon.toggle(followCtx, currentMovie.id, "series", currentMovie.name, outDay, episodeWord)
+                                    }
+                                )
+                            }
+                        }
+
                         // Neon Tokyo OS: every episode out so far seen in one press, as a film's
                         // tick does (critic film round 6: a series had no way to it but episode by
                         // episode)
