@@ -641,7 +641,7 @@ fun YtPlayerScreen(
                     val dp = v.resources.displayMetrics.density
                     val tall = menu == Menu.Description || menu == Menu.Comments || menu == Menu.Share
                     val panelW = when {
-                        menu != null && menu != Menu.Stats && !tall -> 436f
+                        menu != null && menu != Menu.Stats && !tall -> if (os) 476f else 436f
                         // (only while the card shows: put away under the deck, it left the words
                         // standing left over an empty right; whole-OS critic round 54, m-93)
                         now.countdown != null && !browseShown && !(now.countdown?.early == true && (controls || upNext || menu != null)) ->
@@ -1904,7 +1904,9 @@ internal fun PickSheet(
         Modifier
             .onFocusChanged { inside = it.hasFocus }
             .padding(end = if (com.lumera.app.os.NeonOs.active) 55.dp else 36.dp, bottom = 36.dp)
-            .width(400.dp)
+            // (Neon Tokyo OS: as wide as the card menu, so the player's list panels are one width:
+            // looks critic round 13 found 400 beside 440)
+            .width(if (com.lumera.app.os.NeonOs.active) 440.dp else 400.dp)
             .heightIn(max = 470.dp)
             .clip(RoundedCornerShape(24.dp))
             .background((if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.94f) else Color(0xF0141416)))

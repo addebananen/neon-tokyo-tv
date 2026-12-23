@@ -252,7 +252,7 @@ private fun PartyLately(info: YtParty.Info) {
         Text("LATELY", style = YtType.eyebrow(11.sp))
         if (info.recent.isEmpty()) {
             Text(
-                if (info.turns) "Guests' songs go into Up next, taking turns." else "Guests' songs go into Up next as they come.",
+                if (info.turns) "Guests\u2019 songs go into Up next, taking turns." else "Guests\u2019 songs go into Up next as they come.",
                 style = Yt.body(14.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(top = 6.dp)
             )
         }
