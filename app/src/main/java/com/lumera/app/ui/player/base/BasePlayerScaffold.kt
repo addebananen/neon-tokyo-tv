@@ -1130,7 +1130,13 @@ fun BasePlayerScaffold(
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(120))
         ) {
-            LoadingOverlay(torrentProgress = torrentProgress, title = if (isTrailer) null else headerInfo.primaryText, offerOthers = osOfferOthers && !isTrailer, sourceLine = if (isTrailer) null else osLoadingSourceLine)
+            LoadingOverlay(
+                torrentProgress = torrentProgress,
+                title = if (isTrailer) null else headerInfo.primaryText,
+                offerOthers = osOfferOthers && !isTrailer,
+                sourceLine = if (isTrailer) null else osLoadingSourceLine,
+                midFilm = com.lumera.app.os.NeonOs.active && uiState.hasRenderedFirstFrame
+            )
         }
 
         AnimatedVisibility(
@@ -3399,7 +3405,18 @@ private fun PlayerErrorOverlay(
 }
 
 @Composable
-private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: String? = null, offerOthers: Boolean = false, sourceLine: String? = null) {
+private fun LoadingOverlay(
+    torrentProgress: TorrentProgress? = null,
+    title: String? = null,
+    offerOthers: Boolean = false,
+    sourceLine: String? = null,
+    /**
+     * The film has shown its picture and waits again (after a jump, a slow stretch): a small ring
+     * alone, the words only if it lasts. With the film's name and "Getting the picture ready" it
+     * read as the film starting over (critic film round 21).
+     */
+    midFilm: Boolean = false
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -3436,7 +3453,7 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: Stri
                 trackColor = Color.White.copy(alpha = 0.2f),
                 strokeWidth = 3.dp,
                 strokeCap = StrokeCap.Round,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(if (midFilm) 36.dp else 48.dp)
             )
             // ...and after a moment what it is starting under it, then that it is slow, laid out at
             // no size of its own so the ring never moves (critic film round 18: a bare ring)
@@ -3444,6 +3461,12 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: Stri
             // (the words come almost at once, so the ring is never bare: after 1.2 s the first
             // shots caught it with nothing under it, critic film round 20)
             LaunchedEffect(Unit) {
+                if (midFilm) {
+                    // (mid-film: a short wait says nothing at all, a long one says it is slow)
+                    delay(4_000)
+                    waited = 2
+                    return@LaunchedEffect
+                }
                 delay(250)
                 waited = 1
                 delay(7_750)
@@ -3459,7 +3482,7 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: Stri
                     }
                     .graphicsLayer { alpha = words }
             ) {
-                if (!title.isNullOrBlank()) Text(
+                if (!title.isNullOrBlank() && !midFilm) Text(
                     title,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
                     color = Color.White.copy(alpha = 0.92f),
@@ -3472,7 +3495,7 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: Stri
                     color = Color.White.copy(alpha = 0.62f),
                     maxLines = 1
                 )
-                if (!sourceLine.isNullOrBlank()) {
+                if (!sourceLine.isNullOrBlank() && !midFilm) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         sourceLine,
