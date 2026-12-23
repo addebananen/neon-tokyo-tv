@@ -1255,7 +1255,7 @@ object YtPlayback {
      * the log and Stats for nerds (looks critic round 12 read "ERROR_CODE_FAILED_RUNTIME_CHECK").
      */
     private fun stoppedText(error: PlaybackException): String =
-        if (com.lumera.app.os.NeonOs.active) "It stopped playing on this box"
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osTv("It stopped playing on this box")
         else osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")
 
     private fun shownReason(reason: String): String = when (reason.trim().uppercase()) {

@@ -42,6 +42,9 @@ object OsPlayerOnScreen {
 @Composable
 internal fun OsHeroMotion(youtubeKey: String?, active: Boolean, keys: androidx.compose.runtime.IntState, modifier: Modifier = Modifier) {
     if (youtubeKey.isNullOrBlank()) return
+    // (the box alone: on the TV a second picture under the whole interface costs the TV's GPU a full
+    // redraw every frame, and its app is the light edition; the backdrop stays as it was)
+    if (!com.lumera.app.os.NeonOs.box) return
     val pressed = keys.intValue
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
