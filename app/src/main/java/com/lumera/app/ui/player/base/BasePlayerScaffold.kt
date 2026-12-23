@@ -320,6 +320,10 @@ fun BasePlayerScaffold(
     // Neon Tokyo OS: a film's scenes, ten stills along it (Down on the line, where a series has
     // its episodes; critic film rounds 19-20 asked for chapters)
     var scenesOpen by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: Fast-forward held plays at 2× while it is held, and lets go back to the
+    // speed before (critic film round 24); a press alone still skips 10 s, on its release
+    var heldFastFrom by remember(playbackController) { mutableStateOf<Float?>(null) }
+    var fastHeldPress by remember(playbackController) { mutableStateOf(false) }
     val phoneSubs = remember { com.lumera.app.remote_input.PhoneSubtitles() }
     var phoneSubsQr by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var phoneSubsJoined by remember { mutableStateOf(false) }
@@ -945,6 +949,20 @@ fun BasePlayerScaffold(
                                 return@onKeyEvent true
                             }
                         }
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (fastHeldPress) {
+                            fastHeldPress = false
+                            val back = heldFastFrom
+                            if (back != null) {
+                                // let go: the speed it had before
+                                heldFastFrom = null
+                                playbackController.setPlaybackSpeed(back)
+                                android.util.Log.i("NeonMoments", "fast-forward let go: ${osSpeedLabel(back)}")
+                            } else {
+                                playbackController.seekBy(10_000L)
+                                if (showControls) scheduleHideControls() else showSeekOverlayTemporarily()
+                            }
+                            return@onKeyEvent true
+                        }
                     }
                     return@onKeyEvent false
                 }
@@ -1008,8 +1026,20 @@ fun BasePlayerScaffold(
                     }
 
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                        playbackController.seekBy(10_000L)
-                        if (showControls) scheduleHideControls() else showSeekOverlayTemporarily()
+                        val canHold = com.lumera.app.os.NeonOs.active && !isTrailer &&
+                            com.lumera.app.overlay.PlaybackSignal.current?.audioPassthrough != true
+                        if (!canHold) {
+                            playbackController.seekBy(10_000L)
+                            if (showControls) scheduleHideControls() else showSeekOverlayTemporarily()
+                        } else if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+                            // (the skip waits for the release: held, it plays at 2× instead)
+                            fastHeldPress = true
+                        } else if (heldFastFrom == null && fastHeldPress) {
+                            heldFastFrom = uiState.playbackSpeed
+                            playbackController.setPlaybackSpeed(2f)
+                            notify("2× while held")
+                            android.util.Log.i("NeonMoments", "fast-forward held: 2x")
+                        }
                         true
                     }
 
