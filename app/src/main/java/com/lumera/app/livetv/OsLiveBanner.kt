@@ -337,7 +337,7 @@ private fun LogoPlate(channel: IptvChannel, modifier: Modifier = Modifier) {
             AsyncImage(channel.logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.dp))
         } else {
             Text(
-                channel.name.filter { it.isLetterOrDigit() }.take(3).uppercase().ifBlank { "${channel.number}" },
+                osChannelLetters(channel.name).ifBlank { "${channel.number}" },
                 style = words(19.sp, Color.White.copy(alpha = 0.86f), FontWeight.Bold).copy(letterSpacing = 1.sp)
             )
         }
@@ -511,6 +511,23 @@ internal fun behindOf(ms: Long): String {
 }
 
 /** "1 h 4 min left", "42 min left", as the Top Shelf and the guide write it. */
+/**
+ * The letters a channel with no logo of its own wears: its name's first three ("HOC" for Hockey
+ * Live), or with a number in its name the first letter and the number ("N24" for News 24), and
+ * never letters that read as a label ("NEW" over News 24 read as a badge, whole-OS round 54).
+ */
+internal fun osChannelLetters(name: String): String {
+    val words = name.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return ""
+    val number = words.drop(1).firstOrNull { w -> w.all { it.isDigit() } }
+    if (number != null && !words.first().all { it.isDigit() }) return (words.first().take(1) + number).take(4).uppercase()
+    val three = words.joinToString("").take(3).uppercase()
+    if (three in LABEL_LETTERS && words.size > 1) return words.take(3).joinToString("") { it.take(1) }.uppercase()
+    return three
+}
+
+private val LABEL_LETTERS = setOf("NEW", "TOP", "HOT", "ADS", "OFF", "BET")
+
 internal fun leftOf(ms: Long): String {
     // (whole minutes up, so every place that says it, the banner, the digits box, the list and the
     // guide, agrees: one rounded down and one a clock tick behind said "1 h 2" and "1 h 3", round 12)
@@ -641,7 +658,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                 AsyncImage(channel.logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(5.dp))
             } else {
                 Text(
-                    channel.name.filter { it.isLetterOrDigit() }.take(3).uppercase(),
+                    osChannelLetters(channel.name),
                     style = words(12.sp, ink.copy(alpha = 0.8f), FontWeight.Bold).copy(shadow = null)
                 )
             }

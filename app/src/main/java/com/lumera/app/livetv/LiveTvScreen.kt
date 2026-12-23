@@ -1446,7 +1446,7 @@ internal fun ChoiceDialog(
                             if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
                             // (the channel's letters, as its tile in the guide: titled by a programme,
                             // "OVE" from "Overtime" read as a channel called OVE, critic film round 19)
-                            else Text((logoName ?: title).take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            else Text(logoName?.let { osChannelLetters(it) } ?: title.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.width(14.dp))
                     }

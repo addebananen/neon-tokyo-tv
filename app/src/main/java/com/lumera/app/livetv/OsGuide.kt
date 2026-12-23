@@ -392,7 +392,7 @@ internal fun OsGuideRow(
                         modifier = Modifier.fillMaxSize().padding(3.dp)
                     )
                 } else {
-                    Text(channel.name.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(osChannelLetters(channel.name), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
             Spacer(Modifier.width(9.dp))
