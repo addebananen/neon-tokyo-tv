@@ -1184,7 +1184,7 @@ private fun DetailsScreenBody(
                             // (a wide picture grows further up than a poster: at 10 dp the one in
                             // focus all but touched the heading, critic film round 10)
                             Spacer(modifier = Modifier.height(18.dp))
-                            OsExtrasRow(state.tmdbExtras, backdrop = state.meta?.background) { v -> onTrailerClick(v.key, v.name) }
+                            OsExtrasRow(state.tmdbExtras, backdrop = state.meta?.background?.takeIf { it.isNotBlank() } ?: state.meta?.poster) { v -> onTrailerClick(v.key, v.name) }
                         }
                     }
                 }
@@ -1916,8 +1916,9 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
                 onSuccess = { st ->
                     val bmp = if (!osGlass) null else (st.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     val share = bmp?.let { b -> runCatching { com.lumera.app.os.osLogoAlphas(b) }.getOrNull() }?.let { com.lumera.app.os.osInkShare(it) }
-                    if (share != null && !com.lumera.app.os.osLogoReads(share)) {
-                        android.util.Log.i("NeonStudio", "logo as words: ${studio.name} (ink ${"%.2f".format(java.util.Locale.ROOT, share)})")
+                    val area = if (bmp == null || share == null) Float.MAX_VALUE else com.lumera.app.os.osLogoInkArea(share, bmp.width, bmp.height)
+                    if (share != null && !com.lumera.app.os.osLogoReads(share, area)) {
+                        android.util.Log.i("NeonStudio", "logo as words: ${studio.name} (ink ${"%.2f".format(java.util.Locale.ROOT, share)}, ${area.toInt()} dp²)")
                         logoUnread = true
                     }
                 },

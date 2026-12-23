@@ -259,7 +259,10 @@ internal fun OsLiveBanner(
             // the digits' edge, critic film round 10)
             // (as tall as the clock and three keys, its keys hung from the top: the clock stood at
             // another height for every count of keys, 144 px apart, critic film round 16)
-            Column(Modifier.width(244.dp).heightIn(min = 136.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)) {
+            // (208 dp: the column as wide as its likeliest longest key, "What's on later", so its words end
+            // near the right line the digits and the player's buttons keep; at 244 they ended 60 dp
+            // short of it, critic film round 17)
+            Column(Modifier.width(208.dp).heightIn(min = 136.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)) {
                 // (the clock ends on the keys' right edge and "Channel 4 of 10" starts on their
                 // words' line, so the column has two straight edges; "4 of 10" alone read as a
                 // count of programmes, critic film round 14)
@@ -402,7 +405,7 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
                 if (inSlot && canWatch) Modifier.border(2.dp, Color(0xFFF4FBFF), shape)
                 else Modifier.border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
             )
-            .padding(horizontal = if (inSlot) 14.dp else 22.dp, vertical = if (inSlot) 12.dp else 16.dp),
+            .padding(horizontal = if (inSlot) 14.dp else 22.dp, vertical = if (inSlot) 9.dp else 16.dp),
         verticalArrangement = Arrangement.Center
     ) {
         val when_ = if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now) else "Starting now") else "On now"
@@ -420,7 +423,7 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
             Spacer(Modifier.height(2.dp))
             Text("${hhmm(reminder.start)}  ·  ${reminder.channelName}", style = words(14.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.height(if (inSlot) 8.dp else 12.dp))
+        Spacer(Modifier.height(if (inSlot) 6.dp else 12.dp))
         // (in the guide's window the keys fit its width whole: "Dismiss" was cut to "Dismi",
         // critic film round 9)
         Row(horizontalArrangement = Arrangement.spacedBy(if (inSlot) 14.dp else 18.dp)) {

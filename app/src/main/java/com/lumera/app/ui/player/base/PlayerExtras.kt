@@ -343,10 +343,17 @@ internal fun CinematicPauseOverlay(
                 Text(
                     // (OS: the controls' own words, "Ends at 02:06  −5:36": the pause screen said
                     // "4 min left · Ends at 02:06" in the same place, critic film round 16)
-                    text = if (com.lumera.app.os.NeonOs.active) "Ends at $endsAt  \u2212${formatTime(remaining)}"
-                        else "${durationWords(remaining)} left  ·  Ends at $endsAt",
+                    // (and in their two tones and gap, the end time quieter than the time left: all
+                    // white with one space it read as another style, critic film round 17)
+                    text = if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.72f)))
+                        append("Ends at $endsAt")
+                        pop()
+                        append("\u2003\u2002")
+                        append("\u2212${formatTime(remaining)}")
+                    } else androidx.compose.ui.text.AnnotatedString("${durationWords(remaining)} left  ·  Ends at $endsAt"),
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.86f else 0.85f),
                     // (OS: at the line's right end, where the controls say how long is left,
                     // critic film round 14: the two screens put the time on opposite sides)
                     textAlign = if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.text.style.TextAlign.End else null,
@@ -1095,20 +1102,22 @@ internal fun PlayerPillButton(
                     val p = progress().coerceIn(0f, 1f)
                     if (p > 0f) {
                         if (focused) {
+                            // (the OS cyan, deepened to read on the white pill: a mid-blue stood apart
+                            // from every other progress mark, critic film round 17)
                             // (a line clear of the pill's round ends, its own ends round, round 6:
                             // from the very corner it read as a blob)
                             val inset = 18.dp.toPx()
                             val y = size.height - 6.dp.toPx()
                             val run = (size.width - 2 * inset).coerceAtLeast(0f)
                             drawLine(
-                                Color(0xFF1F8FCB).copy(alpha = 0.22f),
+                                Color(0xFF0AB4CF).copy(alpha = 0.22f),
                                 androidx.compose.ui.geometry.Offset(inset, y),
                                 androidx.compose.ui.geometry.Offset(inset + run, y),
                                 strokeWidth = 3.dp.toPx(),
                                 cap = androidx.compose.ui.graphics.StrokeCap.Round
                             )
                             drawLine(
-                                Color(0xFF1F8FCB),
+                                Color(0xFF0AB4CF),
                                 androidx.compose.ui.geometry.Offset(inset, y),
                                 androidx.compose.ui.geometry.Offset(inset + run * p, y),
                                 strokeWidth = 3.dp.toPx(),

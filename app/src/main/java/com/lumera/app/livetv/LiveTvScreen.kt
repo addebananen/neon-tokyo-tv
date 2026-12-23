@@ -221,7 +221,8 @@ fun LiveTvScreen(
 
     val isTopNav = currentProfile?.navPosition == "top"
     val startPadding = if (isTopNav) 50.dp else 120.dp
-    val topPadding = if (isTopNav) 96.dp else 36.dp
+    // (OS: 28 dp, on the title-safe line, so the guide has its sixth row, critic film round 17)
+    val topPadding = if (isTopNav) 96.dp else if (osGuide) 28.dp else 36.dp
 
     Box(
         Modifier
@@ -583,7 +584,7 @@ fun LiveTvScreen(
                     SideEffect { guideHeroShown = heroNow }
                     if (osGuide && list.isNotEmpty()) {
                         val hero = guideFocus?.takeIf { c -> list.any { it.id == c.id } } ?: list.first()
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                         // what is on, and beside it the channel in focus live and silent once the
                         // focus rests on it (only while the rows have the focus and nothing plays)
                         Row(verticalAlignment = Alignment.Top) {
@@ -596,7 +597,7 @@ fun LiveTvScreen(
                                 due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.matchParentSize(), inSlot = true) }
                             }
                         }
-                        OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), shift = guideShift)
+                        OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
                     } else if (!saidBelow) Text(
                         when {
                             shown in index.groupSet -> "Hold OK on a channel to add it to a list · hold OK on a group to hide it"
@@ -658,7 +659,7 @@ fun LiveTvScreen(
                     // OS: the row in focus stays second from the top and the guide moves under it,
                     // as a TV guide does; rows go by whole, so none stands cut off under the time line
                     val density = androidx.compose.ui.platform.LocalDensity.current
-                    val bringSpec = if (osGuide) remember(density) { with(density) { GuidePivot(76.dp.toPx()) } }
+                    val bringSpec = if (osGuide) remember(density) { with(density) { GuidePivot((6.dp + GUIDE_ROW + GUIDE_ROW_GAP + 6.dp).toPx()) } }
                         else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
                     // Each row's own requester, for the page keys: they scroll the guide to the row a page
                     // on and put the focus there (moving the focus a row at a time six times over lost
@@ -763,8 +764,8 @@ fun LiveTvScreen(
                                     }
                                 }
                                 .focusGroup(),
-                            verticalArrangement = Arrangement.spacedBy(if (osGuide) 6.dp else 8.dp),
-                            contentPadding = PaddingValues(top = if (osGuide) 8.dp else 4.dp, bottom = 48.dp, start = 4.dp, end = 4.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (osGuide) GUIDE_ROW_GAP else 8.dp),
+                            contentPadding = PaddingValues(top = if (osGuide) 6.dp else 4.dp, bottom = 48.dp, start = 4.dp, end = 4.dp)
                         ) {
                             itemsIndexed(list, key = { _, it -> it.id }) { index, channel ->
                                 if (osGuide) OsGuideRow(

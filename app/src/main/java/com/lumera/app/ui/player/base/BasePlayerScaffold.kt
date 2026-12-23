@@ -2506,7 +2506,7 @@ private fun OsPopoverRow(
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!detail.isNullOrBlank()) {
-                Text(detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = ink.copy(alpha = 0.6f), maxLines = 1)
+                Text(detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.6f), Color(0xFF3A4452), plate), maxLines = 1)
             }
         }
         if (checked) Icon(Icons.Default.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
@@ -4555,7 +4555,8 @@ private fun PanelListItem(
                 Spacer(Modifier.width(16.dp))
                 Text(
                     text = item.subtitle.orEmpty(),
-                    color = ink.copy(alpha = 0.62f),
+                    // (on the white plate a solid slate: the dark ink at .62 read faint, critic film round 17)
+                    color = if (isFocused) Color(0xFF1E2733) else ink.copy(alpha = 0.62f),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

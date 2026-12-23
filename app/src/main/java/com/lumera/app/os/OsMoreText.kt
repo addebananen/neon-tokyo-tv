@@ -206,13 +206,17 @@ private fun OsMoreSheet(heading: String, subheading: String?, text: String, onCl
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
-                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = 0.7f }
+                    // (the keys whole, raised as the guide's and the banner's are; dimmed as one layer
+                    // their lip went and "Back" read as a filled button, critic film round 17; the
+                    // words alone are quiet)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
+                    val quiet = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f)
                     if (scroll.maxValue > 0) {
-                        OsKeyHint("▲ ▼", "Read on")
+                        OsKeyHint("▲ ▼", "Read on", wordColor = quiet)
                         Spacer(Modifier.width(24.dp))
                     }
-                    OsKeyHint("Back", "Close")
+                    OsKeyHint("Back", "Close", wordColor = quiet)
                 }
             }
         }

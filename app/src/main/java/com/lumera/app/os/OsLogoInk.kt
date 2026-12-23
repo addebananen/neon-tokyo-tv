@@ -13,8 +13,25 @@ fun osInkShare(alphas: IntArray, atLeast: Int = 96): Float {
     return ink.toFloat() / alphas.size
 }
 
-/** Whether a logo with [share] of ink reads on a studio tile (see [osInkShare]). */
-fun osLogoReads(share: Float): Boolean = share in 0.18f..0.85f
+/**
+ * Whether a logo with [share] of ink reads on a studio tile (see [osInkShare]), and with [area]
+ * square dp of ink as drawn (see [osLogoInkArea]): under 300 it is a smudge from the sofa, whatever
+ * its share ("Michael De Luca Productions", a thin mountain, drew about 175; FX about 750, critic
+ * film round 17).
+ */
+fun osLogoReads(share: Float, area: Float = Float.MAX_VALUE): Boolean = share in 0.18f..0.85f && area >= 300f
+
+/**
+ * The ink, in square dp, of a [w] x [h] picture with [share] of ink fitted (as ContentScale.Fit)
+ * in the studio tile's [boxW] x [boxH] dp logo box.
+ */
+fun osLogoInkArea(share: Float, w: Int, h: Int, boxW: Float = 84f, boxH: Float = 25f): Float {
+    if (w <= 0 || h <= 0) return 0f
+    val aspect = w.toFloat() / h
+    val drawnW = if (aspect > boxW / boxH) boxW else boxH * aspect
+    val drawnH = if (aspect > boxW / boxH) boxW / aspect else boxH
+    return share * drawnW * drawnH
+}
 
 /** The alpha of every pixel of [bitmap], scaled down to [width] across (main thread safe: small). */
 fun osLogoAlphas(bitmap: android.graphics.Bitmap, width: Int = 48): IntArray? {

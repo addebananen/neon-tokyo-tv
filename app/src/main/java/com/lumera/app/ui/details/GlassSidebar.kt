@@ -405,13 +405,23 @@ fun SourcesContent(
 ) {
     // (one addon for every source: named once at the head, not on each card, critic film round 14)
     val oneAddon = remember(streams) { streams?.takeIf { it.size > 1 }?.map { osAddonOf(it) }?.distinct()?.singleOrNull() }
-    androidx.compose.runtime.CompositionLocalProvider(LocalOsSourceTitle provides title, LocalOsOneAddon provides oneAddon) {
+    // (every source instant: said once at the head, not as a chip on each card, where it told
+    // nothing apart, critic film round 17)
+    val sheetContext = LocalContext.current
+    val allInstant = remember(streams) {
+        streams?.takeIf { it.size > 1 }?.all { s ->
+            runCatching { "Instant" in SourceRanker.labels(SourceRanker.features(s), DevicePlaybackCaps.get(sheetContext)) }.getOrDefault(false)
+        } == true
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalOsSourceTitle provides title, LocalOsOneAddon provides oneAddon, LocalOsAllInstant provides allInstant) {
         SourcesContentBody(title, streams, selectedStreamId, hiddenByFilters, focusRequester, onSourceClick, onBack)
     }
 }
 
 /** The addon every source of a sheet came from, when they all came from one (Neon Tokyo OS). */
 private val LocalOsOneAddon = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+/** Whether every source of the sheet plays at once (said at its head, not on each card). */
+private val LocalOsAllInstant = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** The addon a source came from, as its card names it. */
 private fun osAddonOf(stream: Stream): String? =
@@ -500,7 +510,7 @@ private fun SourcesContentBody(
             Text(
                 listOfNotNull(
                     title,
-                    streams?.size?.takeIf { it > 0 }?.let { (if (it == 1) "1 source" else "$it sources") + (LocalOsOneAddon.current?.let { a -> " from $a" } ?: "") }
+                    streams?.size?.takeIf { it > 0 }?.let { (if (it == 1) "1 source" else "$it sources") + (LocalOsOneAddon.current?.let { a -> " from $a" } ?: "") + (if (LocalOsAllInstant.current) ", all instant" else "") }
                 ).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
                 color = Color.White.copy(alpha = 0.6f),
@@ -1102,8 +1112,10 @@ private fun OsSourceItem(
     // (round 12: the scene name led the row, "HEVC TrueHD"; now what it is in a viewer's words
     // first, "4K · Dolby Vision · Atmos 7.1 · Remux", and the name small and grey under it)
     val headline = remember(release, labels) { osSourceHeadline(release, labels) }
-    val chips = remember(labels, release, headline) {
-        if (headline != null) labels.filter { osSourceChipOnly(it) && it.isNotBlank() } else osChipsBeside(labels, release)
+    val allInstant = LocalOsAllInstant.current
+    val chips = remember(labels, release, headline, allInstant) {
+        (if (headline != null) labels.filter { osSourceChipOnly(it) && it.isNotBlank() } else osChipsBeside(labels, release))
+            .filterNot { allInstant && it == "Instant" }
     }
     val oneAddon = LocalOsOneAddon.current
     val addon = remember(stream, oneAddon) { osAddonOf(stream)?.takeIf { oneAddon == null } }
@@ -1129,7 +1141,8 @@ private fun OsSourceItem(
             Text(
                 release,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
-                color = ink.copy(alpha = 0.5f),
+                // (a solid slate on the white plate: Ink at .5 was about 3:1, critic film round 17)
+                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.5f),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
@@ -1142,7 +1155,7 @@ private fun OsSourceItem(
             if (tail.isNotEmpty()) Text(
                 tail,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
-                color = ink.copy(alpha = 0.55f),
+                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.55f),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 4.dp)

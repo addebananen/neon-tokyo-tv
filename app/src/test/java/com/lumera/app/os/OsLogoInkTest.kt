@@ -18,4 +18,15 @@ class OsLogoInkTest {
         assertFalse(osLogoReads(0.97f))
         assertTrue(osLogoReads(0.4f))
     }
+
+    @Test
+    fun smallInkDoesNotRead() {
+        // a wide wordmark fills the box's width: 84 x 21 dp, half of it ink
+        assertEquals(882f, osLogoInkArea(0.5f, 400, 100), 0.5f)
+        // a tall one fills its height: 12.5 x 25 dp
+        assertEquals(156.25f, osLogoInkArea(0.5f, 50, 100), 0.01f)
+        assertEquals(0f, osLogoInkArea(0.5f, 0, 100), 0.001f)
+        assertTrue(osLogoReads(0.4f, 750f))
+        assertFalse(osLogoReads(0.4f, 175f))
+    }
 }

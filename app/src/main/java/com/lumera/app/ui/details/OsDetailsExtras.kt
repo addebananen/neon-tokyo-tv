@@ -99,8 +99,16 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
     var focused by remember { mutableStateOf(false) }
     // (a video whose still YouTube no longer has shows the title's own picture, dimmed, under its
     // play mark: an empty grey card read as one still loading, critic film round 16)
+    // (and the same under every still until it has come, the still fading in over it: the card
+    // never shows as an empty plate, critic film round 17, where the still was slow or YouTube's
+    // grey "no picture" stood in for one)
     var stillGone by remember(video.key) { mutableStateOf(false) }
-    val standIn = stillGone && !fallback.isNullOrBlank()
+    var stillIn by remember(video.key) { mutableStateOf(false) }
+    val standIn = !stillIn
+    val stillContext = androidx.compose.ui.platform.LocalContext.current
+    val stillRequest = remember(video.thumbnail) {
+        coil.request.ImageRequest.Builder(stillContext).data(video.thumbnail).crossfade(220).build()
+    }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
     val shape = RoundedCornerShape(Glass.CardCorner)
     Column(Modifier.width(264.dp)) {
@@ -121,12 +129,23 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
                 .focusable()
         ) {
-            AsyncImage(
-                model = if (standIn) fallback else video.thumbnail,
+            if (!fallback.isNullOrBlank()) AsyncImage(
+                model = fallback,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.5f }
+            )
+            if (!stillGone) AsyncImage(
+                model = stillRequest,
                 contentDescription = video.name,
                 contentScale = ContentScale.Crop,
-                onError = { if (!stillGone) stillGone = true },
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (standIn) 0.5f else 1f }
+                onSuccess = { st ->
+                    // YouTube's own grey "no picture" (120 x 90) is no still
+                    val w = st.result.drawable.intrinsicWidth
+                    if (w in 1..130) stillGone = true else stillIn = true
+                },
+                onError = { stillGone = true },
+                modifier = Modifier.fillMaxSize()
             )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
             // A play mark on the one in focus only: these play, they don't open a page (critic
@@ -197,9 +216,10 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             // (lit as glass, as every other focus on the page fills, not a ring alone, round 5)
-            .background(Color.White.copy(alpha = 0.12f * lit))
-            // (in focus it wears the white ring everything else on the page does, round 3)
-            .border(2.dp, Color.White.copy(alpha = 0.9f * lit), RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.1f * lit))
+            // (only a faint hairline in focus, not the white ring of what OK acts on: here OK
+            // does nothing, the focus only brings the facts up, critic film round 17)
+            .border(1.dp, Color.White.copy(alpha = 0.22f * lit), RoundedCornerShape(18.dp))
             .onFocusChanged { focused = it.isFocused }
             .focusable()
             .padding(horizontal = 18.dp, vertical = 16.dp)

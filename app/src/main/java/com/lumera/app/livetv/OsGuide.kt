@@ -69,6 +69,14 @@ internal val GUIDE_HALF_HOUR: Dp = 160.dp
 
 /** Narrower than this a programme's block has no room for its name (17 minutes of the line). */
 private val GUIDE_NAMED: Dp = 90.dp
+/** From this wide a programme that starts on the line gives its name and when, cut to fit. */
+private val GUIDE_TITLED: Dp = 48.dp
+/** Narrower than this the programme in focus stands over the next on a plate as wide as its words. */
+private val GUIDE_LIFT: Dp = 180.dp
+
+/** How tall a channel's row is, and the room between two. */
+internal val GUIDE_ROW: Dp = 52.dp
+internal val GUIDE_ROW_GAP: Dp = 4.dp
 /** How far past the start of the line programmes are looked at; more than ever fits on it. */
 private const val GUIDE_REACH = 4 * 60 * 60_000L
 private const val HALF_HOUR = 30 * 60_000L
@@ -138,7 +146,7 @@ private fun guideX(time: Long, start: Long): Dp = GUIDE_HALF_HOUR * ((time - sta
 @Composable
 internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
     val start = guideFrom(now, shift)
-    Row(modifier.fillMaxWidth().height(26.dp)) {
+    Row(modifier.fillMaxWidth().height(22.dp)) {
         Spacer(Modifier.width(GUIDE_CELL))
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val w = maxWidth
@@ -200,7 +208,9 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
     val next = nowNext?.next
     // (tall enough for the programme's story under its times: at 112 dp the story was laid out
     // 4 px high, critic round 2)
-    Column(modifier.fillMaxWidth().height(128.dp)) {
+    // (100 dp, tighter round its four lines: the guide's head left room for only four rows,
+    // critic film round 17)
+    Column(modifier.fillMaxWidth().height(100.dp)) {
         Text(
             channel?.let { "${it.number}  ·  ${it.name}".uppercase() } ?: " ",
             color = NeonPalette.Cyan.copy(alpha = 0.9f),
@@ -210,17 +220,17 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             on?.title ?: channel?.name ?: " ",
             color = Color.White,
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
+            fontSize = 26.sp,
+            lineHeight = 31.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (on != null && on.start > now) {
                 // later: when it starts, and how soon
@@ -250,7 +260,7 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             }
         }
         on?.description?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(it, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
         }
     }
@@ -312,8 +322,9 @@ internal fun OsGuideRow(
     Row(
         modifier
             .fillMaxWidth()
-            // (56 dp: five rows and more under the time line, round 2 asked for the guide's density)
-            .height(56.dp)
+            // (52 dp, 4 apart: six rows under the time line, as a TV guide shows them; at 56 and a
+            // taller head four showed, critic film round 17)
+            .height(GUIDE_ROW)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
@@ -429,7 +440,10 @@ internal fun OsGuideRow(
                         // a block too narrow for its name (the tail of one that began before the line)
                         // recedes, so it never reads as an empty box with its title missing (under
                         // 90 dp: one that starts in it says only when, critic film round 7)
-                        val nameless = x1 - x0 < GUIDE_NAMED.toPx()
+                        // (one that starts on the line has its name from 48 dp: title, then when,
+                        // as every block, critic film round 17)
+                        val back = p.start < start
+                        val nameless = x1 - x0 < GUIDE_TITLED.toPx() || (back && x1 - x0 < GUIDE_NAMED.toPx())
                         val base = (if (onNow) 0.13f else 0.06f) * (if (nameless && !onNow) 0.5f else 1f)
                         drawRoundRect(
                             lerp(Color.White.copy(alpha = base + 0.06f * lit), Ice, plate),
@@ -440,7 +454,6 @@ internal fun OsGuideRow(
                         // the tail of one that began before the line says so: a small chevron back
                         // to where it started, where its name would be (one running on past the
                         // guide's end is said by the row's own end cell)
-                        val back = p.start < start
                         if (nameless && back && plate < 0.5f) {
                             val cx = (x0 + x1) / 2f
                             val cy = h / 2f
@@ -505,21 +518,37 @@ internal fun OsGuideRow(
                     // too narrow for its name: one that starts in it says only when, so no block on
                     // the row is an empty box (critic film round 7); narrower still, the block alone
                     if (bw < GUIDE_NAMED) {
-                        // (from 34 dp, a size smaller under 46: a 39 dp block with nothing in it
-                        // read as missing data, critic film round 15)
-                        if (bw >= 34.dp && p.start >= start) Text(
-                            hhmm(p.start),
-                            color = Color.White.copy(alpha = 0.5f),
-                            fontSize = if (bw >= 46.dp) 12.sp else 10.sp,
-                            lineHeight = 15.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier
+                        // (from 48 dp the one template of every block, its name cut to fit over
+                        // when it starts; narrower, the block alone: a bare "05:33" read as a mark
+                        // of the ruler, and a lone centred "Hockey Hig…" beside two-line blocks
+                        // as a third layout, critic film round 17)
+                        if (bw >= GUIDE_TITLED && p.start >= start) Column(
+                            Modifier
                                 .offset(x = x0)
                                 .width(bw)
-                                .align(Alignment.CenterStart)
-                        )
+                                .fillMaxHeight()
+                                .padding(start = 9.dp, end = 6.dp, bottom = 9.dp),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                        ) {
+                            Text(
+                                p.title,
+                                color = Color.White.copy(alpha = if (p.isOn(now)) 0.96f else 0.74f),
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                hhmm(p.start),
+                                color = Color.White.copy(alpha = 0.5f),
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
                         continue
                     }
                     Column(
@@ -534,8 +563,10 @@ internal fun OsGuideRow(
                         val onNow = p.isOn(now)
                         val plate = if (p.isOn(at)) lit else 0f
                         // One line; at half an hour to 200 dp only a really long title needs the dots
+                        // (one that began before the line says so before its name, as the rows'
+                        // slivers do with their "‹", critic film round 17)
                         Text(
-                            p.title,
+                            (if (p.start < start) "‹  " else "") + p.title,
                             color = lerp(Color.White.copy(alpha = if (onNow) 0.96f else 0.74f), Ink, plate),
                             fontSize = 14.sp,
                             lineHeight = 18.sp,
@@ -544,14 +575,60 @@ internal fun OsGuideRow(
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
-                        // the one on now says how long it has left; the rest when they start
-                        if (bw >= 110.dp || (onNow && bw >= 84.dp)) Text(
+                        // the one on now says how long it has left; the rest when they start (on
+                        // every block, so they all read as one template, critic film round 17)
+                        Text(
                             if (onNow) leftOf(p.stop - now) else hhmm(p.start),
                             color = lerp(Color.White.copy(alpha = 0.5f), Ink.copy(alpha = 0.78f), plate),
                             fontSize = 12.sp,
                             lineHeight = 15.sp,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+                // The programme in focus, on a block too narrow for its whole name and when: it
+                // stands over the next on a plate as wide as its words, as YouTube TV's guide
+                // does, so the focus never reads "Hockey Hi…" (critic film round 17)
+                val lifted = if (lit > 0f && !held) shows.firstOrNull { it !== tail && it.isOn(at) } else null
+                if (lifted != null) {
+                    val lx0 = guideX(opens(lifted), start).coerceAtLeast(0.dp)
+                    val lx1 = if (runsOn(lifted, tail)) w else guideX(lifted.stop, start).coerceAtMost(w)
+                    val lw = lx1 - lx0
+                    if (lw in 14.dp..GUIDE_LIFT) {
+                        val room = (w - lx0 - 3.dp).coerceAtLeast(lw - 3.dp)
+                        val mins = ((lifted.stop - lifted.start) / 60_000L).toInt()
+                        val length = if (mins >= 60) "${mins / 60} h ${mins % 60} min".replace(" 0 min", "") else "$mins min"
+                        Column(
+                            Modifier
+                                .offset(x = lx0 + 1.5.dp)
+                                .widthIn(min = lw - 3.dp, max = minOf(room, 300.dp))
+                                .fillMaxHeight()
+                                .graphicsLayer { alpha = lit }
+                                .background(Ice, RoundedCornerShape(10.dp))
+                                .padding(start = 12.dp, end = 14.dp, bottom = 3.dp),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                        ) {
+                            Text(
+                                lifted.title,
+                                color = Ink,
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                if (lifted.isOn(now)) leftOf(lifted.stop - now) else "${hhmm(lifted.start)}  ·  $length",
+                                color = Ink.copy(alpha = 0.78f),
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
                 if (shows.isEmpty()) Text(
