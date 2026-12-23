@@ -55,6 +55,26 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 @HiltViewModel
+/** Neon Tokyo OS: this profile keeps the stills and stories of episodes ahead of it hidden (Plex's). */
+internal object OsSpoilers {
+    private const val PREFS = "neon_os_spoilers"
+    val hidden = androidx.compose.runtime.mutableStateOf(false)
+    private var loadedFor: Int? = -1
+
+    fun load(context: Context, profileId: Int?) {
+        if (loadedFor == profileId) return
+        loadedFor = profileId
+        hidden.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("p${profileId ?: 0}", false)
+    }
+
+    fun set(context: Context, profileId: Int?, on: Boolean) {
+        loadedFor = profileId
+        hidden.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("p${profileId ?: 0}", on).apply()
+        android.util.Log.i("NeonFilm", "spoilers ${if (on) "hidden" else "shown"}")
+    }
+}
+
 class DetailsViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val dao: AddonDao,
@@ -627,6 +647,15 @@ class DetailsViewModel @Inject constructor(
                 resumePlaybackId = null
             )
         }
+    }
+
+    /** Neon Tokyo OS: this profile's spoiler choice, read once the page opens. */
+    fun loadSpoilers() {
+        if (com.lumera.app.os.NeonOs.active) OsSpoilers.load(appContext, profileConfigurationManager.getLastActiveProfileId())
+    }
+
+    fun setSpoilersHidden(on: Boolean) {
+        OsSpoilers.set(appContext, profileConfigurationManager.getLastActiveProfileId(), on)
     }
 
     fun toggleEpisodeWatched(episode: MetaVideo) {

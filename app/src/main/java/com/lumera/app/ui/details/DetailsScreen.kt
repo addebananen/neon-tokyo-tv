@@ -599,6 +599,7 @@ private fun DetailsScreenBody(
                     runCatching { osRateRequester.requestFocus() }
                 }
             }
+            LaunchedEffect(Unit) { viewModel.loadSpoilers() }
             osEpisodeMenu?.let { ep ->
                 val seen = state.episodeProgressMap["S${ep.season}:E${ep.episode}"]?.watched == true
                 val behind = remember(ep, currentMovie.videos, state.episodeProgressMap) {
@@ -613,6 +614,10 @@ private fun DetailsScreenBody(
                         add("Choose a source" to { osPlayEpisode(ep, choose = true) })
                         add((if (seen) "Mark as unwatched" else "Mark as watched") to { viewModel.toggleEpisodeWatched(ep) })
                         if (behind) add("Mark watched up to here" to { viewModel.markWatchedUpTo(ep) })
+                        // (this profile's choice for every series: the stills and stories of what
+                        // lies ahead kept back, Plex's spoiler-free episodes, critic film round 22)
+                        val hiding = OsSpoilers.hidden.value
+                        add((if (hiding) "Show stories of episodes ahead" else "Hide stories of episodes ahead") to { viewModel.setSpoilersHidden(!hiding) })
                     },
                     onDismiss = { osEpisodeMenu = null }
                 )
@@ -1179,7 +1184,8 @@ private fun DetailsScreenBody(
                         upRequester = firstButtonFocusRequester,
                         onPlay = { osPlayEpisode(it, choose = false) },
                         onHold = { osEpisodeMenu = it },
-                        modifier = Modifier.padding(top = 12.dp)
+                        modifier = Modifier.padding(top = 12.dp),
+                        hideAhead = OsSpoilers.hidden.value
                     )
                 }
             }
