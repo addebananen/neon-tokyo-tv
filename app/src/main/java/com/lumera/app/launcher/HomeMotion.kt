@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -272,12 +274,12 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                             PanelButton("On", look, primary = access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = true) }
                         }
                         // Bold text and the text size, here as in Settings › Accessibility (round t1)
-                        MotionRow("BOLD TEXT", "Every word of the box\u2019s own screens heavier") {
+                        MotionRow("BOLD TEXT", osTv("Every word of the box\u2019s own screens heavier")) {
                             PanelButton("Off", look, primary = !access.bold, modifier = waitOut) { access.setBold(context, false) }
                             PanelButton("On", look, primary = access.bold, modifier = waitOut) { access.setBold(context, true) }
                         }
                         var sizeNow by remember { mutableStateOf(access.textScaleName(context)) }
-                        MotionRow("TEXT SIZE", "Larger words on every screen of the box, and in the apps") {
+                        MotionRow("TEXT SIZE", osTv("Larger words on every screen of the box, and in the apps")) {
                             access.textScales.forEach { (scale, name) ->
                                 PanelButton(name, look, primary = name == sizeNow, modifier = waitOut) {
                                     if (access.setTextScale(context, scale)) sizeNow = name
@@ -366,5 +368,5 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, sayP
 }
 
 // (the OS calls the device the box everywhere: round 43 read "TV switched on" beside "the box")
-private val WakeTitle get() = if (com.lumera.app.os.NeonOs.active) "BOX WAKES" else "TV SWITCHED ON"
-private val WakeNote get() = if (com.lumera.app.os.NeonOs.active) "Its intro as the box wakes, chosen in Look & feel › Wake" else "Its intro as the TV comes on, chosen in Themes › Wake"
+private val WakeTitle get() = if (com.lumera.app.os.NeonOs.box) "BOX WAKES" else "TV SWITCHED ON"
+private val WakeNote get() = if (com.lumera.app.os.NeonOs.active) osTv("Its intro as the box wakes, chosen in Look & feel › Wake") else "Its intro as the TV comes on, chosen in Themes › Wake"

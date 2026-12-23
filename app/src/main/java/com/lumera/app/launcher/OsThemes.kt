@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import com.lumera.app.os.noWidow
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -200,7 +202,7 @@ internal object OsDayNight {
     @Volatile var turnAt = "sunset"
         private set
     val turns = listOf(
-        SetChoice("sunset", "At sunset", "Just after the sun goes down where the box is"),
+        SetChoice("sunset", "At sunset", osTv("Just after the sun goes down where the box is")),
         SetChoice("sunset+1", "An hour after sunset", "Once the last of the light has gone"),
         SetChoice("20", "At 20:00", "Every evening at eight, whenever the sun sets"),
         SetChoice("21", "At 21:00", "Every evening at nine, whenever the sun sets"),
@@ -640,7 +642,7 @@ private fun lookPicks(): List<ThemePick> {
     val home = com.lumera.app.dream.NeonDreamStyle.HOME
     val all = listOf(
         look(
-            "neontokyo", "Neon Tokyo", "The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the box wakes.",
+            "neontokyo", "Neon Tokyo", osTv("The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the box wakes."),
             listOf("Deep Blue", "Liquid glass", "Neon sign"), "deepblue", HomeGlass.Liquid, IconPack.Original, IconTint.Own, GlassFocus.Depth, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Soft
         ),
         look(
@@ -656,11 +658,11 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Christmas", "Warm"), "deepblue:holiday", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Breathe, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Warm
         ),
         look(
-            "midnight", "Neon City", "The city drawn live: the neon skyline, line signs lit in each app's colour, a neon tube clock and the skyline when the box rests.",
+            "midnight", "Neon City", osTv("The city drawn live: the neon skyline, line signs lit in each app's colour, a neon tube clock and the skyline when the box rests."),
             listOf("Neon", "Line signs", "Skyline"), "neon", HomeGlass.Liquid, IconPack.Neon, IconTint.Own, GlassFocus.Rim, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "neon", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
-            "sunset", "Sunset drive", "Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the box rests.",
+            "sunset", "Sunset drive", osTv("Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the box rests."),
             listOf("Warm", "Painting", "Night drive"), "dusk", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Glow, "stacked", com.lumera.app.dream.NeonDreamStyle.DRIVE, "neon", com.lumera.app.os.OsSounds.Voice.Warm
         ),
         look(
@@ -672,7 +674,7 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Cool", "Frost", "Glass dial"), "icelake", HomeGlass.Frost, IconPack.Original, IconTint.Ice, null, "dial", home, "tide", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
-            "arcade", "Arcade", "The neon city on dark tiles lit at their edges, green phosphor icons as on an arcade screen, and the box comes on as an old set warming up.",
+            "arcade", "Arcade", osTv("The neon city on dark tiles lit at their edges, green phosphor icons as on an arcade screen, and the box comes on as an old set warming up."),
             listOf("Retro", "Lit edges", "Old TV"), "neon", HomeGlass.Off, IconPack.Original, IconTint.Arcade, null, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "crt", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
@@ -690,7 +692,7 @@ private fun lookPicks(): List<ThemePick> {
         "look:daynight", "Day & night", "Day & night",
         // (the pair is chosen in Settings › Look & feel once it is on)
         if (byDay.key == OsDayNight.DAY && byNight.key == OsDayNight.NIGHT)
-            "Neon Tokyo by day and Still Water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves. Choose the two in Settings \u203a Look & feel."
+            osTv("Neon Tokyo by day and Still Water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves. Choose the two in Settings \u203a Look & feel.")
         else "${byDay.label} by day and ${byNight.label} after sunset, by the sun where the box is, each put on whole by itself as the sun goes." +
             (OsDayNight.nextTurn()?.let { " $it." } ?: ""),
         listOf("By the sun", "Automatic"), group,
@@ -708,7 +710,7 @@ private fun myLookPicks(): List<ThemePick> = OsMyLooks.list.reversed().mapNotNul
         val glass = HomeGlass.valueOf(s.glass)
         val voice = com.lumera.app.os.OsSounds.Voice.valueOf(s.sound)
         val wake = when (s.wake) {
-            "neon" -> "the neon sign as the box wakes"
+            "neon" -> osTv("the neon sign as the box wakes")
             "tide" -> "the rising tide as it wakes"
             "crt" -> "the old TV as it wakes"
             "day" -> "a wake that follows the day"
@@ -736,7 +738,7 @@ internal fun wornThemeKey(profile: HomeProfile): String = inUseOf(profile).key
 
 /** How the TV wakes: the neon sign (the film start), the rising tide, or straight to Home. */
 private fun wakePicks(): List<ThemePick> {
-    val group = "As the box wakes"
+    val group = osTv("As the box wakes")
     return listOf(
         ThemePick(
             "wake:neon", "Neon sign", "Neon sign",
@@ -756,12 +758,12 @@ private fun wakePicks(): List<ThemePick> {
         // (the wake for the hour: round t1 asked for one that knows the evening)
         ThemePick(
             "wake:day", "Follows the day", "Follows the day",
-            "The neon sign while the sun is up, the rising tide after it has set: the box wakes bright by day and quietly in the evening, by itself.",
+            osTv("The neon sign while the sun is up, the rising tide after it has set: the box wakes bright by day and quietly in the evening, by itself."),
             listOf("By the sun", "Neon sign", "Rising tide"), group, wake = "day"
         ),
         ThemePick(
             "wake:off", "Straight to Home", "Straight to Home",
-            "No intro at all: Home is there the moment the box wakes.",
+            osTv("No intro at all: Home is there the moment the box wakes."),
             listOf("Instant", "No sound"), group, wake = "off"
         )
     )
@@ -774,7 +776,7 @@ private fun clockPicks(): List<ThemePick> = QuietClock.faces.map {
 
 /** What plays when the TV rests: Home's own wallpaper, the neon skyline, the night drive, or a video of yours. */
 private fun dreamPicks(context: android.content.Context, wallpaper: String): List<ThemePick> {
-    val group = "When the box rests"
+    val group = osTv("When the box rests")
     return listOfNotNull(
         ThemePick(
             "dream:home", "$wallpaper, resting", wallpaper,

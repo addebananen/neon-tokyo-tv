@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import com.lumera.app.os.noWidow
 import android.content.Context
 import android.content.Intent
@@ -682,7 +684,7 @@ private fun PhoneStep(onNext: () -> Unit) {
             BasicText(
                 // (two lines, round t3: the last two words stood alone on a third, and the list
                 // under it pushed Continue down onto its last card)
-                "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone. iPhones and YouTube find the box by themselves.".noWidow(),
+                (if (com.lumera.app.os.NeonOs.lite) "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone." else "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone. iPhones and YouTube find the box by themselves.").noWidow(),
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 540.dp)
             )
@@ -691,10 +693,10 @@ private fun PhoneStep(onNext: () -> Unit) {
                 PadLine(
                     Glyph.Phone, if (joined) Good else Cyan,
                     if (joined) "Your phone is the remote now" else "Remote, keyboard and voice",
-                    if (joined) "Its keyboard opens by itself when the box asks for words" else "Nothing to install: the camera opens it in the browser", null, tall = 54.dp
+                    if (joined) osTv("Its keyboard opens by itself when the box asks for words") else "Nothing to install: the camera opens it in the browser", null, tall = 54.dp
                 )
                 PadLine(Glyph.AirPlay, Color.White.copy(alpha = 0.8f), "Share a screen", "Screen Mirroring on an iPhone, Smart View on Android", null, tall = 54.dp)
-                PadLine(Glyph.YouTube, Color(0xFFFF4E45), "YouTube from the phone", "Cast in the YouTube app, then choose this box", null, tall = 54.dp)
+                PadLine(Glyph.YouTube, Color(0xFFFF4E45), "YouTube from the phone", osTv("Cast in the YouTube app, then choose this box"), null, tall = 54.dp)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -719,8 +721,8 @@ private fun PhoneStep(onNext: () -> Unit) {
                         modifier = Modifier.fillMaxSize(),
                         filterQuality = androidx.compose.ui.graphics.FilterQuality.None
                     )
-                    offline -> BasicText("Once the box is on a network, its code shows here", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
-                    else -> BasicText("Finding the box\u2019s address\u2026", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
+                    offline -> BasicText(osTv("Once the box is on a network, its code shows here"), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                    else -> BasicText(osTv("Finding the box\u2019s address\u2026"), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
                 }
             }
         }
@@ -748,7 +750,7 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             BasicText("What should we call you?", style = TitleStyle)
             Spacer(Modifier.height(8.dp))
             BasicText(
-                "Your name on Who\u2019s watching? and in the greeting as the box wakes. Everyone can have a Home of their own: add them in Settings \u203a Profiles.".noWidow(),
+                osTv("Your name on Who\u2019s watching? and in the greeting as the box wakes. Everyone can have a Home of their own: add them in Settings \u203a Profiles.").noWidow(),
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 470.dp)
             )

@@ -1,5 +1,7 @@
 package com.lumera.app.ui.settings
 
+import com.lumera.app.os.osTv
+
 import androidx.lifecycle.repeatOnLifecycle
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -73,7 +75,7 @@ fun SiriRemoteSettings(onGoBack: () -> Unit) {
         Column {
             val text = when {
                 !status.running && com.lumera.app.os.NeonOs.box ->
-                    "Run the whole box with an Apple TV Siri Remote: swipe to scroll like on an Apple TV, click to pick, Power turns the TV off and on. Neon Tokyo OS starts the remote by itself when the box boots; if it is not up, restart the box."
+                    osTv("Run the whole box with an Apple TV Siri Remote: swipe to scroll like on an Apple TV, click to pick, Power turns the TV off and on. Neon Tokyo OS starts the remote by itself when the box boots; if it is not up, restart the box.")
                 !status.running ->
                     "Run the whole TV with an Apple TV Siri Remote: swipe to scroll like on an Apple TV, click to pick, Power turns the TV off and on. Start it from your PC with the TV setup script's siri step, or with Shizuku below, with no PC."
                 status.connected ->

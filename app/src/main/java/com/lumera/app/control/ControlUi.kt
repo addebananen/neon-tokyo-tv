@@ -1,5 +1,7 @@
 package com.lumera.app.control
 
+import com.lumera.app.os.osTv
+
 import com.lumera.app.launcher.stillSource
 import com.lumera.app.launcher.rememberStillBackdrop
 import com.lumera.app.launcher.LocalBackdrop
@@ -586,7 +588,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
 @Composable
 private fun HeaderRow(row: CcRow) {
     BasicText(
-        row.title,
+        osTv(row.title),
         modifier = Modifier.padding(start = 12.dp, top = if (Os) 10.dp else 6.dp, bottom = if (Os) 2.dp else 1.dp),
         style = TextStyle(
             fontFamily = Body, fontSize = if (row.kind == CcRow.Kind.Note) 10.sp else if (Os) 10.sp else 9.sp,
@@ -707,11 +709,11 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                     BasicText(" \u00b7 " + (if (it == "Just now") "now" else it), maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = quiet))
                 }
             }
-            BasicText(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
+            BasicText(if (appRow) row.title else osTv(row.title), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
             if (row.battery != null && Os) {
                 // As the connect banner says it: what it is doing, then the battery ("Connected · 98%")
                 BasicText(
-                    listOfNotNull(row.detail, "${row.battery}%").joinToString(if (Os) " · " else "  ·  "),
+                    listOfNotNull(row.detail?.let(::osTv), "${row.battery}%").joinToString(if (Os) " · " else "  ·  "),
                     maxLines = 1,
                     style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = small)
                 )
@@ -720,10 +722,10 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                     BasicText(if (Os) "${row.battery}%" else "${row.battery} %", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small))
                     Spacer(Modifier.width(4.dp))
                     Battery(row.battery, small)
-                    row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + it, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
+                    row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + osTv(it), style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
                 }
             } else if (!(Os && row.key in OsValueRows)) {
-                row.detail?.let { BasicText(it, maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, lineHeight = if (Os) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
+                row.detail?.let { BasicText(if (appRow) it else osTv(it), maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, lineHeight = if (Os) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
             }
             // (an app's notice: its buttons on a line of their own under its words, so the words
             // keep the row's whole width and do not wrap anew as it takes the focus: critic h4)
@@ -736,7 +738,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             // tvOS writes a setting's value on the right, before the arrow (critic round 31: the
             // equaliser's "Off" sat under its name like a line about it)
             BasicText(
-                row.detail,
+                osTv(row.detail),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 8.dp).widthIn(max = 150.dp),
