@@ -373,6 +373,16 @@ object YtEngine {
         }.onFailure { Log.w(TAG, "Playlist $playlistId not changed", it) }.isSuccess
     }
 
+    /**
+     * Neon Tokyo OS: a new private playlist named [name] with [videoId] in it, as YouTube's own
+     * "New playlist" in Save (function critic round 14). True when YouTube made it.
+     */
+    suspend fun newPlaylist(name: String, videoId: String): Boolean = io {
+        runCatching { items.createPlaylistObserve(name, videoId).act().blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Playlist \"$name\" not made", it) }.isSuccess
+            .also { Log.i("NeonYouTube", "new playlist \"${name.take(40)}\" with $videoId: ${if (it) "made" else "refused"}") }
+    }
+
     /** Saves a whole playlist to the account's library. */
     suspend fun savePlaylist(item: YtVideo): Boolean {
         item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).act().blockingSubscribe() }.isSuccess } }

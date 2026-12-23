@@ -93,19 +93,35 @@ internal fun ChaptersSheet(now: YtNowPlaying, posMs: () -> Long, active: Boolean
 internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onChanged: (String, Boolean) -> Unit) {
     var slots by remember(videoId) { mutableStateOf<List<YtPlaylistSlot>?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(videoId) {
+    // (Neon Tokyo OS: "New playlist", named with the TV's keyboard: function critic round 14
+    // found a song could go only into a list that already existed)
+    var naming by remember(videoId) { mutableStateOf(false) }
+    var asked by remember(videoId) { mutableStateOf(0) }
+    LaunchedEffect(videoId, asked) {
         val got = YtEngine.playlistsFor(videoId)
         // Watch later first, as YouTube lists it
         slots = got.sortedBy { if (it.id == "WL") 0 else 1 }
         android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got.size}")
+    }
+    if (naming && com.lumera.app.os.NeonOs.active) {
+        NewPlaylistSheet(active, onDone = { name ->
+            naming = false
+            if (name != null) scope.launch {
+                slots = null
+                YtEngine.newPlaylist(name, videoId)
+                asked++
+            }
+        })
+        return
     }
     val list = slots
     val items = when {
         list == null -> listOf(PickItem(-1, "Finding your playlists…"))
         list.isEmpty() -> listOf(PickItem(-1, "No playlists on this account yet"))
         else -> list.mapIndexed { i, p -> PickItem(i, if (p.id == "WL") "Watch later" else p.title, if (p.has) "✓ Saved" else null) }
-    }
+    } + (if (com.lumera.app.os.NeonOs.active && list != null) listOf(PickItem(NEW_PLAYLIST, "New playlist")) else emptyList())
     PickSheet("SAVE TO", items, items.first().key, active, back = back, dots = false) { i ->
+        if (i == NEW_PLAYLIST) { naming = true; return@PickSheet }
         val p = list?.getOrNull(i) ?: return@PickSheet
         val on = !p.has
         slots = list.map { if (it.id == p.id) it.copy(has = on) else it }
@@ -113,6 +129,57 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
             val ok = YtEngine.keepIn(p.id, videoId, on)
             if (!ok) slots = slots?.map { if (it.id == p.id) it.copy(has = !on) else it }
             else onChanged(p.id, on)
+        }
+    }
+}
+
+private const val NEW_PLAYLIST = -2
+
+/**
+ * Neon Tokyo OS: a new playlist's name, typed with the TV's own keyboard (it opens as the field
+ * takes the focus); OK on Create, or the keyboard's Done, makes it. [onDone] null: left unmade.
+ */
+@Composable
+private fun NewPlaylistSheet(active: Boolean, onDone: (String?) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    val field = remember { FocusRequester() }
+    LaunchedEffect(active) { if (active) { delay(120); runCatching { field.requestFocus() } } }
+    val make = { if (name.isNotBlank()) onDone(name.trim().take(150)) }
+    Column(
+        Modifier
+            .padding(end = 55.dp, bottom = 36.dp)
+            .width(440.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Yt.Panel.copy(alpha = 0.94f))
+            .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+            .padding(horizontal = 22.dp, vertical = 16.dp)
+    ) {
+        Text("\u2039  NEW PLAYLIST", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 12.dp))
+        var typing by remember { mutableStateOf(false) }
+        androidx.compose.foundation.text.BasicTextField(
+            value = name, onValueChange = { name = it.take(150) }, singleLine = true,
+            textStyle = Yt.body(17.sp, Yt.Text, FontWeight.Medium),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(Yt.Red),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { make() }),
+            modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { typing = it.isFocused },
+            decorationBox = { inner ->
+                Box(
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = if (typing) 0.14f else 0.08f))
+                        .border(if (typing) 2.dp else 1.dp, Color.White.copy(alpha = if (typing) 0.7f else 0.16f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (name.isEmpty()) Text("Name it", style = Yt.body(17.sp, Yt.Muted))
+                    inner()
+                }
+            }
+        )
+        Text("Private, on your account. The song goes in first.", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextChip("Create", lit = name.isNotBlank()) { make() }
+            TextChip("Cancel") { onDone(null) }
         }
     }
 }
