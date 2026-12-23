@@ -58,6 +58,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -2240,6 +2241,28 @@ internal fun ThemePicture(theme: OsTheme) {
         if (value == null) value = withContext(Dispatchers.IO) { ThemeThumbs.load(context, theme.key, theme.style, look) }
     }
     picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    // Sakura's own petals on its card, sinking through the light as on Home (round t3: its still
+    // read as Golden Dusk's violet-pink)
+    if (look == "sakura") SakuraPetals()
+}
+
+/** A scatter of cherry petals over a card, fixed in place (a card at rest holds still). */
+@Composable
+private fun SakuraPetals() {
+    Canvas(Modifier.fillMaxSize()) {
+        val rnd = java.util.Random(23)
+        val u = size.minDimension / 100f
+        repeat(18) {
+            val x = rnd.nextFloat() * size.width
+            val y = rnd.nextFloat() * size.height
+            val r = (1.6f + rnd.nextFloat() * 2.2f) * u
+            val turn = rnd.nextFloat() * 180f
+            val pink = if (rnd.nextBoolean()) Color(0xFFFFC4DA) else Color(0xFFFFE3EE)
+            rotate(turn, Offset(x, y)) {
+                drawOval(pink.copy(alpha = 0.55f + rnd.nextFloat() * 0.35f), topLeft = Offset(x - r, y - r * 0.6f), size = Size(r * 2f, r * 1.2f))
+            }
+        }
+    }
 }
 
 /** The Neon style draws its skyline live; its card draws a small one in the same colours. */
