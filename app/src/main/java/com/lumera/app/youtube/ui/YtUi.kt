@@ -502,7 +502,8 @@ fun YtCard(
                     else sub.split(Regex("\\s*[•·]\\s*|\\s{2,}|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
                         // (a name once: round 34 read "Faouzia · Faouzia" under a music video)
                         .distinctBy { p -> p.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { p } }
-                        .mapIndexed { i, part -> if (i > 0 && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
+                        // (never a year, nor on music: an album's "1981" read "1981 views"; function critic round 8)
+                        .mapIndexed { i, part -> if (i > 0 && video.kind == YtVideo.Kind.Video && !Regex("(19|20)\\d\\d").matches(part) && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
                         // a music list says what it is first, as its cover no longer does
                         .let { p -> if (square && video.kind == YtVideo.Kind.Playlist && !saysItsKind(video)) listOf(playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP")) + p else p }
                 )

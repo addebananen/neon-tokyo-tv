@@ -595,7 +595,9 @@ object YtPlayback {
             val pref = settings.captionLang
             captionsWanted = if (pref.isEmpty()) -1 else captions.indices
                 .filter { captions[it].lang.substringBefore('-').equals(pref, true) }
-                .minByOrNull { if (captions[it].auto) 1 else 0 } ?: -1
+                // (Neon Tokyo OS: the video's own made track, then its automatic one, a machine
+                // translation last; function critic round 8 found a translation picked first)
+                .minByOrNull { if (captions[it].translated) 2 else if (captions[it].auto) 1 else 0 } ?: -1
             _state.update {
                 it.copy(
                     title = if (it.songMode) CoverRules.keepSong(it.title, formats.title) else formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,

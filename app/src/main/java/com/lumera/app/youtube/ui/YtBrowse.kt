@@ -903,7 +903,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                         if (f.hasFocus) scope.launch { delay(16); channelList.animateScrollToItem(0) }
                     }) {
                         Column {
-                            ChannelHeader(screen, state.rows, onPlayAll, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
+                            ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
                             // (the orders under the head, quiet chips, the chosen one lit)
                             if (sorts.size > 1 && state.rows.isNotEmpty()) Row(
                                 Modifier.padding(start = Yt.Gutter, top = 4.dp, bottom = 4.dp).focusGroup(),

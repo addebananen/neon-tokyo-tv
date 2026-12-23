@@ -154,8 +154,11 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                 // (the corner's own surface starts empty, and a paused video sends it no frame: the
                 // video's still stands in until the first frame is drawn there, never a black slab
                 // as it shrinks; looks critic round 8, shot m-88)
-                var framed by remember { androidx.compose.runtime.mutableStateOf(false) }
-                androidx.compose.runtime.DisposableEffect(player) {
+                // (each video its own: the next video in the corner showed black until its frame;
+                // function critic round 8; a video already running when it came is taken as drawn)
+                var framed by remember(v?.id) { androidx.compose.runtime.mutableStateOf(false) }
+                LaunchedEffect(v?.id) { kotlinx.coroutines.delay(1_500); if (player.isPlaying) framed = true }
+                androidx.compose.runtime.DisposableEffect(player, v?.id) {
                     val l = object : androidx.media3.common.Player.Listener {
                         override fun onRenderedFirstFrame() { framed = true }
                     }

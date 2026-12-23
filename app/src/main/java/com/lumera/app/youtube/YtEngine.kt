@@ -237,8 +237,18 @@ object YtEngine {
     }
 
     /** Saves a whole playlist to the account's library. */
-    suspend fun savePlaylist(item: YtVideo): Boolean = io {
-        runCatching { items.savePlaylistObserve(item.raw).blockingSubscribe() }.isSuccess
+    suspend fun savePlaylist(item: YtVideo): Boolean {
+        item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).blockingSubscribe() }.isSuccess } }
+        // Neon Tokyo OS: a YouTube Music card carries no engine item (function critic round 8: Save
+        // always failed on them): its list's own id is saved, an album's being the list its Play
+        // button plays (OLAK5uy_…), read from the album's page
+        if (!com.lumera.app.os.NeonOs.active) return false
+        var id = (item.playlistId ?: item.id).removePrefix("VL")
+        if (id.startsWith("MPREb_")) id = YtMusicApi.page(id)?.shuffleId?.removePrefix("VL") ?: return false
+        if (id.isBlank() || id.startsWith("UC")) return false
+        val ok = io { runCatching { items.savePlaylistObserve(id).blockingSubscribe() }.isSuccess }
+        Log.i("NeonYouTube", "save to library: $id ${if (ok) "saved" else "refused"}")
+        return ok
     }
 
     /** "Not interested": YouTube shows fewer like it. False when the card carries no way to say so. */

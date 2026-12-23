@@ -262,8 +262,11 @@ private fun RepliesPanel(parent: YtComment, key: String, active: Boolean) {
 
 @Composable
 private fun CommentsList(key: String, active: Boolean, back: Boolean) {
-    val comments = remember(key) { mutableStateListOf<YtComment>() }
-    var next by remember(key) { mutableStateOf<String?>(key) }
+    // (Neon Tokyo OS: the comments read so far, kept while a comment's replies show, so Back lands
+    // on that comment again rather than loading page one anew; function critic round 8)
+    val kept = remember(key) { keptComments.takeIf { it?.key == key } }
+    val comments = remember(key) { mutableStateListOf<YtComment>().apply { kept?.let { addAll(it.comments) } } }
+    var next by remember(key) { mutableStateOf<String?>(if (kept != null) kept.next else key) }
     var loading by remember(key) { mutableStateOf(false) }
     var failed by remember(key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -283,10 +286,17 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
             android.util.Log.i("NeonYouTube", "comments: ${comments.size} so far")
         }
     }
-    LaunchedEffect(key) { more() }
+    LaunchedEffect(key) { if (comments.isEmpty()) more() }
     val first = remember { FocusRequester() }
+    val returnTo = remember { FocusRequester() }
+    val backAt = kept?.at?.takeIf { it in comments.indices } ?: -1
     var inside by remember { mutableStateOf(false) }
-    LaunchedEffect(active, comments.isNotEmpty()) { while (active && comments.isNotEmpty()) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
+    LaunchedEffect(active, comments.isNotEmpty()) {
+        while (active && comments.isNotEmpty()) {
+            delay(if (inside) 400 else 80)
+            if (!inside) runCatching { if (backAt >= 0) returnTo.requestFocus() else first.requestFocus() }
+        }
+    }
     ReadPanel("COMMENTS", back) {
         when {
             comments.isEmpty() && (loading || next != null) && !failed -> Text("Finding the comments…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
@@ -299,13 +309,14 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
             }
             comments.isEmpty() -> Text("No comments to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             else -> {
-                val list = rememberLazyListState()
+                val list = rememberLazyListState(initialFirstVisibleItemIndex = (backAt - 1).coerceAtLeast(0))
                 LazyColumn(state = list, modifier = Modifier.onFocusChanged { inside = it.hasFocus }, contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     itemsIndexed(comments, key = { i, _ -> "c$i" }) { i, c ->
                         CommentRow(
-                            c, if (i == 0) Modifier.focusRequester(first) else Modifier,
+                            c, when (i) { backAt -> Modifier.focusRequester(returnTo); 0 -> Modifier.focusRequester(first); else -> Modifier },
                             onOpen = if (com.lumera.app.os.NeonOs.active && c.repliesKey != null) ({
                                 android.util.Log.i("NeonYouTube", "comment replies: opened (${c.replies})")
+                                keptComments = KeptComments(key, comments.toList(), next, i)
                                 commentThread.value = c
                             }) else null
                         ) { if (i >= comments.size - 3) more() }
@@ -315,6 +326,10 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
         }
     }
 }
+
+/** Neon Tokyo OS: a video's comments read so far and the one whose replies were opened. */
+private class KeptComments(val key: String, val comments: List<YtComment>, val next: String?, val at: Int)
+private var keptComments: KeptComments? = null
 
 @Composable
 private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? = null, onFocused: () -> Unit) {

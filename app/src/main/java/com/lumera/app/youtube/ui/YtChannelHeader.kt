@@ -60,7 +60,9 @@ internal fun ChannelHeader(
     onPlayAll: (List<YtVideo>, Boolean) -> Unit,
     onSignIn: (() -> Unit)? = null,
     /** Neon Tokyo OS: a search in this channel's videos alone, as YouTube's TV app has on a channel */
-    onSearch: (() -> Unit)? = null
+    onSearch: (() -> Unit)? = null,
+    /** Neon Tokyo OS: the sort picked for the videos (Popular, Oldest), so Play all and the count follow it */
+    sortName: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -139,7 +141,7 @@ internal fun ChannelHeader(
             Column(Modifier.weight(1f)) {
                 Text("CHANNEL", style = YtType.eyebrow(11.sp))
                 Text(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) "${videos.size} latest videos" else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
+                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) (if (sortName != null && !sortName.equals("Latest", true)) "${videos.size} videos, ${sortName.lowercase()}" else "${videos.size} latest videos") else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
                 Text(facts.ifEmpty { " " }, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.focusRequester(play)) {

@@ -408,7 +408,11 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast(if (ok) "Got it: fewer videos like this" else "YouTube didn't take it, try again")
             }
             com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {
-                model.toast(if (YtEngine.savePlaylist(video)) "Saved to your library" else "YouTube didn't save it, try again")
+                model.toast(when {
+                    YtEngine.savePlaylist(video) -> "Saved to your library"
+                    com.lumera.app.os.NeonOs.active && YtEngine.account.value == null -> "Sign in to save to your library"
+                    else -> "YouTube didn't save it, try again"
+                })
             }
             // (the menu opens the playlists in its own place)
             com.lumera.app.youtube.ui.CardAction.SaveToPlaylist -> {}
@@ -465,7 +469,12 @@ class YouTubeActivity : ComponentActivity() {
                 }
                 com.lumera.app.youtube.ui.CardAction.PagePlayNext -> {
                     val some = songs.take(50)
-                    some.asReversed().forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = true) }
+                    // (with nothing playing the first song would start as the last one put "next":
+                    // they go in in order, the first starting; function critic round 8)
+                    val s = YtPlayback.state.value
+                    val idle = s.video == null || (YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED && s.upNext.isEmpty())
+                    if (idle) some.forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = false) }
+                    else some.asReversed().forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = true) }
                     model.toast("${some.size} songs play next")
                 }
                 com.lumera.app.youtube.ui.CardAction.PageAddToQueue -> {
