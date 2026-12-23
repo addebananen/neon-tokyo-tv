@@ -831,7 +831,7 @@ private fun PartyCard(info: YtParty.Info) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Green while the TV reaches the internet relay, amber while it reconnects
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3DFFA8) else Yt.Sun))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
                     Spacer(Modifier.width(8.dp))
                     Text(if (info.online) osEn("PARTY · ÖPPET", "PARTY · OPEN") else osEn("PARTY · ANSLUTER", "PARTY · CONNECTING"), style = YtType.eyebrow(11.sp, Yt.Sun))
                 }

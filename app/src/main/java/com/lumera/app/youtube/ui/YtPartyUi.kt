@@ -278,8 +278,9 @@ private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Green while the TV reaches the internet relay, amber while it reconnects
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3DFFA8) else Yt.Sun))
+                    // Cyan while the TV reaches the internet relay, amber while it reconnects (the OS says
+                    // "connected" in cyan, never green: whole-OS critic round 54)
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when { !info.online -> "PARTY \u00B7 CONNECTING"; info.scanOnly -> "PARTY \u00B7 QR ONLY"; else -> "PARTY \u00B7 OPEN" },
