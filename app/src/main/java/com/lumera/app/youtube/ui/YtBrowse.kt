@@ -964,7 +964,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
             val channelList = rememberLazyListState()
             // (the focused row's cards lower down, so its name sits below the top fade, read whole:
             // at 48 dp "Videos · Oldest" stood half faded, looks critic round 13, m-103)
-            YtRowsPivot(at = 100.dp) { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            // (at 116 dp the head's chips go wholly under the fade, not as half arcs at the screen's
+            // top: looks critic round 14, m-104)
+            YtRowsPivot(at = 116.dp) { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
                 // (Neon Tokyo OS: what scrolls up fades out under the screen's top, never cut
                 // through: whole-OS critic round 55 found the sort chips sliced at y 0, m-100)
                 modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytTopFade { channelList.canScrollBackward } else Modifier) {
@@ -1124,7 +1126,9 @@ internal fun Modifier.ytTopFade(on: () -> Boolean): Modifier = this
         if (on()) drawRect(
             // (the top 22 dp clear, then over 52 dp more: at 44 dp the tops of the head's buttons stood as
             // ghost arcs at the screen's edge, looks critic round 12, m-102)
-            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 74.dp.toPx()),
+            // (and the top 44 dp wholly clear, then over 42 more: the chips' feet still stood as faint
+            // arcs in the ramp, looks critic round 14, m-104)
+            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.51f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 86.dp.toPx()),
             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
         )
     }
