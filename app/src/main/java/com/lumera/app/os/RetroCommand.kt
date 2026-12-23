@@ -199,10 +199,15 @@ object RetroCommand {
         // As little lag as the box allows: RetroArch waits as late in each frame as it safely can
         // before it reads the controller, and the light consoles run a frame ahead
         appendLine("video_frame_delay_auto = \"true\"")
+        // (a frame ahead by preemptive frames: RetroArch runs the frame again only when a button
+        // changes, with no second copy of the core, about half run-ahead's work on the box's small
+        // cores and the same frame sooner; run-ahead's second instance may fail on scoped storage;
+        // function critic 6. RetroArch 1.22 runs it where run-ahead is off, runloop.c)
         val ahead = runsAhead(console)
-        appendLine("run_ahead_enabled = \"$ahead\"")
+        appendLine("run_ahead_enabled = \"false\"")
+        appendLine("preemptive_frames_enable = \"$ahead\"")
         appendLine("run_ahead_frames = \"1\"")
-        appendLine("run_ahead_secondary_instance = \"$ahead\"")
+        appendLine("run_ahead_secondary_instance = \"false\"")
         // The game menu's Rewind on the light consoles: the last seconds kept, every second frame
         // (half the work of every frame, the same way back)
         val back = rewinds(console)

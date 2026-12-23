@@ -41,11 +41,11 @@ class RetroCommandTest {
     @Test
     fun theLightConsolesRunAFrameAheadAndTheHeavyOnesDont() {
         val snes = RetroCommand.settingsText(null, "SNES").lines()
-        assertTrue("run_ahead_enabled = \"true\"" in snes)
-        assertTrue("run_ahead_secondary_instance = \"true\"" in snes)
+        assertTrue("preemptive_frames_enable = \"true\"" in snes)
+        assertTrue("run_ahead_enabled = \"false\"" in snes)
         assertTrue("video_frame_delay_auto = \"true\"" in snes)
         val n64 = RetroCommand.settingsText(null, "N64").lines()
-        assertTrue("run_ahead_enabled = \"false\"" in n64)
+        assertTrue("preemptive_frames_enable = \"false\"" in n64)
         // (no console known: nothing run ahead)
         assertTrue("run_ahead_enabled = \"false\"" in RetroCommand.settingsText(null).lines())
     }
