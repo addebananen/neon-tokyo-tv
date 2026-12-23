@@ -114,7 +114,8 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     var clock by mutableFloatStateOf(1f)
         private set
     private var askedAt = 0L
-    private var phaseAt = 0L
+    var phaseAt = 0L
+        private set
     private var missedThis = false
     private var demoQueued = -1
     val game = level.game

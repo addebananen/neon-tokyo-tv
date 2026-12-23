@@ -568,7 +568,8 @@ private fun MainPage() {
     val accent = accentOf(guitar)
     Column(Modifier.width(W.dp).onSizeChanged { JamPanel.mainHeight = it.height }) {
         Header(accent)
-        Spacer(Modifier.height(12.dp))
+        // (the spacing a little tighter for the larger words: the sheet keeps its margin at the foot)
+        Spacer(Modifier.height(10.dp))
         Meter(accent)
         Spacer(Modifier.height(10.dp))
         ModeGrid(accent)
@@ -578,14 +579,14 @@ private fun MainPage() {
         // (the line says what has focus: a mode, or a pedal with what OK does to it)
         val focusPedal = if (JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Pedals) pedalsOf(Jam.guitar).getOrNull(JamPanel.col) else null
         val words = focusPedal?.let { p -> val on = Jam.on(p.on); "${p.name} · ${if (on) "on" else "off"} · ${p.what} · OK turns it ${if (on) "off" else "on"}" } ?: focusMode?.what ?: ""
-        Words(words, 11.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
-        Spacer(Modifier.height(10.dp))
+        Words(words, 12.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+        Spacer(Modifier.height(8.dp))
         Pedals()
         Spacer(Modifier.height(12.dp))
         LevelLine("Level", dbText(Jam.levelDb), ((Jam.levelDb + 40f) / 46f).coerceIn(0f, 1f), JamPanel.row == JamRow.Level, accent, mark = 40f / 46f)
         Spacer(Modifier.height(6.dp))
         LevelLine("YouTube music", pct(Jam.music), Jam.music, JamPanel.row == JamRow.Music, Color.White.copy(alpha = 0.85f))
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Bottom()
     }
 }
@@ -1248,6 +1249,21 @@ private fun LineUi(l: JLine, focused: Boolean) {
                         } else drawRoundRect(if (lit > 0.5f) Ink else accentOf(Jam.guitar), size = Size(size.width * f, size.height), cornerRadius = r)
                     }
                 )
+                // (the ceiling's ruler: where the slider's ends and middle are in dB, so "−6 dB"
+                // reads against a scale)
+                if (l.key == "ceiling") {
+                    Spacer(Modifier.height(3.dp))
+                    Box(Modifier.fillMaxWidth()) {
+                        for ((at, say) in listOf(l.min to dbText(l.min), -12f to dbText(-12f), -6f to dbText(-6f), l.max to dbText(l.max))) {
+                            val k = ((at - l.min) / (l.max - l.min)).coerceIn(0f, 1f)
+                            Words(
+                                say, 9.5.sp, soft.copy(alpha = 0.8f),
+                                Modifier.align(androidx.compose.ui.BiasAlignment(k * 2f - 1f, 0f)),
+                                numbers = true, shade = lit < 0.5f
+                            )
+                        }
+                    }
+                }
             }
             is JLine.Pick -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

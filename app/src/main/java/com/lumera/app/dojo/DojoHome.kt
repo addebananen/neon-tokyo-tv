@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -127,14 +128,29 @@ private fun BeltLine(go: Pair<Skill, Int>?, onGo: Boolean) {
             }
         }
         Spacer(Modifier.weight(1f))
+        // (no streak yet: one invitation, today's ring with the flame in it, not two zeros side by side)
+        if (DojoProgress.streak == 0 && DojoProgress.today == 0) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).drawBehind {
+                    ring(center, size.minDimension / 2f - 3.dp.toPx(), 4.dp.toPx(), 0f, Mint)
+                    // (the flame inside the ring, smaller: the box's middle, 9 dp in from each side)
+                    inset(10.dp.toPx()) { flame(Amber) }
+                })
+                Spacer(Modifier.width(9.dp))
+                Column {
+                    Say("Today · 0 of ${DojoProgress.DAILY_GOAL}", 13.sp, font = Heavy)
+                    Say("one lesson starts a streak", 12.sp, color = Amber, font = Heavy)
+                }
+            }
+            return@Row
+        }
         // the streak: a flame and the days
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(26.dp).drawBehind { flame(if (DojoProgress.streak > 0) Amber else Amber.copy(alpha = 0.45f)) })
             Spacer(Modifier.width(6.dp))
-            // (no days yet is an invitation, not a zero)
             if (DojoProgress.streak == 0) Column {
-                Say("Start a streak", 13.sp, font = Heavy, color = Amber)
-                Say("one lesson today", 12.sp, color = Soft)
+                Say("Keep it going", 13.sp, font = Heavy, color = Amber)
+                Say("a streak starts today", 12.sp, color = Soft)
             } else Column {
                 Say("${DojoProgress.streak}", 18.sp, font = Digits, color = Amber)
                 Say(if (DojoProgress.streak == 1) "day in a row" else "days in a row", 12.sp, color = Soft)
@@ -336,7 +352,86 @@ internal fun LevelsScreen(s: Skill) {
                 // (a long list scrolls by keeping the focused row in view: eight rows fit)
                 val first = (DojoNav.levelFocus - 6).coerceAtLeast(0)
                 s.levels.forEachIndexed { i, lv -> if (i >= first && i < first + 8) LevelRow(s, i, lv, DojoNav.levelFocus == i) }
+                // (a short list leaves the lower half free: the focused level's preview there, what
+                // it asks of the hands, drawn)
+                val lv = s.levels.getOrNull(DojoNav.levelFocus)
+                if (s.levels.size <= 5 && lv != null) {
+                    Spacer(Modifier.weight(1f))
+                    LevelPreview(s, DojoNav.levelFocus, lv)
+                }
             }
+        }
+    }
+}
+
+/**
+ * What a level asks, drawn: for the neck's games a small neck with its strings and frets lit, for
+ * the grooves the bar's hits on four beats, for the rest its notes or chords in words.
+ */
+@Composable
+private fun LevelPreview(s: Skill, i: Int, lv: Level) {
+    val g = lv.game
+    Column(
+        Modifier.fillMaxWidth()
+            .drawBehind { drawRoundRect(Color.White.copy(alpha = 0.05f), cornerRadius = CornerRadius(18.dp.toPx())) }
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    ) {
+        Say("LEVEL ${i + 1} · WHAT YOU PLAY", 11.sp, color = s.color, font = Heavy, spacing = 2.sp)
+        Spacer(Modifier.height(10.dp))
+        val (strings, frets) = when (g) {
+            is Game.Fret -> g.strings to g.frets
+            is Game.Neck -> g.strings.let { if (g.all) listOf(0, 1, 2, 3) else it } to 0..Theory.FRETS
+            else -> null to null
+        }
+        val hits = when (g) {
+            is Game.Groove -> Theory.RHYTHMS[g.pattern]
+            is Game.Roots -> g.hits
+            else -> null
+        }
+        when {
+            strings != null && frets != null -> Box(Modifier.fillMaxWidth().height(70.dp).drawBehind {
+                val left = 22.dp.toPx()
+                val fw = (size.width - left) / (Theory.FRETS + 1)
+                fun y(st: Int) = size.height - 8.dp.toPx() - st * (size.height - 16.dp.toPx()) / 3f
+                // the frets the level uses, a band in the skill's colour
+                drawRoundRect(s.color.copy(alpha = 0.16f), Offset(left + frets.first * fw, 0f), Size((frets.last - frets.first + 1) * fw, size.height), CornerRadius(8.dp.toPx()))
+                for (f in 0..Theory.FRETS + 1) drawLine(Color.White.copy(alpha = if (f == 1) 0.45f else 0.12f), Offset(left + f * fw, 4.dp.toPx()), Offset(left + f * fw, size.height - 4.dp.toPx()), (if (f == 1) 3f else 1f).dp.toPx())
+                for (st in 0 until 4) {
+                    val on = st in strings
+                    drawLine(if (on) s.color else Color.White.copy(alpha = 0.2f), Offset(left, y(st)), Offset(size.width, y(st)), (if (on) 3f else 1.5f).dp.toPx())
+                }
+            }) {
+                Column(Modifier.height(70.dp).padding(vertical = 2.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    for (st in 3 downTo 0) Say(Theory.STRING_NAMES[st], 11.sp, color = if (st in strings) Color.White else Faint, font = Heavy)
+                }
+            }
+            hits != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                // one bar: four beats, the hits on them (and between them) as the lane draws them
+                Box(Modifier.weight(1f).height(44.dp).drawBehind {
+                    val cy = size.height / 2f
+                    drawRoundRect(Color.White.copy(alpha = 0.06f), Offset(0f, cy - 18.dp.toPx()), Size(size.width, 36.dp.toPx()), CornerRadius(18.dp.toPx()))
+                    val pad = 22.dp.toPx()
+                    val bw = (size.width - 2 * pad) / 4f
+                    for (b in 0..4) drawLine(Color.White.copy(alpha = if (b % 4 == 0) 0.35f else 0.15f), Offset(pad + b * bw, cy - 14.dp.toPx()), Offset(pad + b * bw, cy + 14.dp.toPx()), 1.5.dp.toPx())
+                    for (h in hits) {
+                        val c = Offset(pad + h * bw, cy)
+                        drawCircle(s.color.copy(alpha = 0.3f), 11.dp.toPx(), c)
+                        drawCircle(s.color, 11.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                    }
+                })
+                Spacer(Modifier.width(16.dp))
+                val bpm = when (g) { is Game.Groove -> g.bpm; is Game.Roots -> g.bpm; else -> 0f }
+                Say("${bpm.toInt()} BPM", 16.sp, font = Digits)
+            }
+            else -> Say(
+                when (g) {
+                    is Game.Pattern -> (g.scales ?: g.chords ?: emptyList()).joinToString(" · ") { it.replaceFirstChar { c -> c.uppercase() } }
+                    is Game.EarBass -> "Roots ${g.degs.joinToString(" ")} · in ${g.keys.joinToString(", ")}"
+                    is Game.Echo -> "${g.len} notes · from ${g.pool.joinToString(" ")}"
+                    else -> lv.goal
+                },
+                15.sp, font = Heavy, lines = 2
+            )
         }
     }
 }

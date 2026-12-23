@@ -279,8 +279,21 @@ internal fun DrawScope.burst(c: Offset, r: Float, p: Float, color: Color) {
 @Composable
 private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
     val hideNames = l.skill.id == "echo" || l.skill.id == "ear"
+    // (the phrase as it plays: each circle pulses with its own note, so the ear knows which one
+    // it is hearing; the play list and the circles go one to one)
+    val listening = l.phase == NoteLesson.Phase.Listen && q.play.size == q.targets.size
+    var sounding by androidx.compose.runtime.remember(q) { androidx.compose.runtime.mutableIntStateOf(-1) }
+    if (listening) LaunchedEffect(q, l.phaseAt) {
+        val beat = 60_000f / l.bpm
+        while (true) {
+            withFrameMillis { }
+            val b = (SystemClock.uptimeMillis() - l.phaseAt - 60) / beat
+            sounding = q.play.indexOfFirst { b >= it.t && b < it.t + maxOf(it.dur, 0.5f) }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         q.targets.forEachIndexed { i, tg ->
+            val ringing = listening && i == sounding
             val done = i < l.t || (i == l.t && l.phase == NoteLesson.Phase.Between)
             val next = i == l.t && l.phase == NoteLesson.Phase.Play
             val lit by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "DojoNoteLit")
@@ -291,6 +304,9 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
                         if (done) {
                             drawCircle(accent.copy(alpha = 0.3f), r)
                             drawCircle(accent, r, style = Stroke(2.5f * density))
+                        } else if (ringing) {
+                            drawCircle(accent.copy(alpha = 0.32f), r)
+                            drawCircle(accent, r, style = Stroke(3f * density))
                         } else if (next) {
                             drawCircle(Color.White.copy(alpha = 0.1f), r)
                             drawCircle(Color.White, r, style = Stroke(2.5f * density))
