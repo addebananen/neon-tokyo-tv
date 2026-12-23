@@ -622,9 +622,11 @@ class YtModel(private val scope: CoroutineScope) {
                     // (named apart from a shelf of YouTube Music's own with the same name)
                     picks?.let { p -> add(if (musicHome.any { it.title.equals(p.title, true) }) p.copy(title = osEn("Valt åt dig", "Picked for you")) else p) }
                     // (Neon Tokyo OS: this box's own Listen again after YouTube Music's first shelf,
-                    // where YouTube Music has its own: see MusicListens)
+                    // where YouTube Music has its own: see MusicListens; with Quick picks of the
+                    // box's own on top, right under them, the two that are the listener's together)
                     val again = if (com.lumera.app.os.NeonOs.active && ytmCame) MusicListens.row() else null
-                    if (again != null && musicHome.isNotEmpty()) { add(musicHome.first()); add(again); addAll(musicHome.drop(1)) }
+                    if (again != null && picks != null) { add(again); addAll(musicHome) }
+                    else if (again != null && musicHome.isNotEmpty()) { add(musicHome.first()); add(again); addAll(musicHome.drop(1)) }
                     else { addAll(musicHome); again?.let { add(it) } }
                     // The feed's own liked row would only repeat ours
                     if (tvRows) addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
