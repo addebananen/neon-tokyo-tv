@@ -136,11 +136,17 @@ object GameUsb {
 
     /** The games on every stick, listed as root in one call. Null without root. */
     fun scanAsRoot(): List<Found>? {
-        val script = "for d in /mnt/media_rw/*; do [ -d \"\$d\" ] && find \"\$d\" -maxdepth ${DEEP + 1} -type f 2>/dev/null; done" +
-            " | while IFS= read -r f; do s=\$(stat -c %s \"\$f\" 2>/dev/null) && echo \"\$s|\$f\"; done; echo end"
+        val list = "for d in /mnt/media_rw/*; do [ -d \"\$d\" ] && find \"\$d\" -maxdepth ${DEEP + 1} -type f 2>/dev/null; done" +
+            " | while IFS= read -r f; do s=\$(stat -c %s \"\$f\" 2>/dev/null) && echo \"\$s|\$f\"; done"
+        // (in the box's own mount space, where the sticks are: root in the app's own may see an
+        // empty /mnt/media_rw, Magisk's default; function critic 7)
+        val script = "${IN_GLOBAL}l=${RootShell.quote(list)}; if [ -n \"\$g\" ]; then nsenter -t 1 -m -- sh -c \"\$l\"; else sh -c \"\$l\"; fi; echo end"
         val text = RootShell.run(script, timeoutMs = 20_000) ?: return null
         return parseRootList(text).also { Log.i(TAG, "scan as root: ${it.size} found") }
     }
+
+    /** Sets g when root can step into the box's own mount space (init's), else leaves it empty. */
+    private const val IN_GLOBAL = "g=; nsenter -t 1 -m -- true 2>/dev/null && g=1; "
 
     /** "size|/mnt/media_rw/<stick>/path" lines, as [scanAsRoot]'s script writes them. */
     internal fun parseRootList(text: String): List<Found> = text.lineSequence().mapNotNull { line ->
@@ -203,6 +209,8 @@ object GameUsb {
         Thread {
             runCatching {
                 p.outputStream.bufferedWriter().use { w ->
+                    // (the rest read in the box's own mount space, where the sticks are)
+                    w.write("command -v nsenter >/dev/null && nsenter -t 1 -m -- true 2>/dev/null && exec nsenter -t 1 -m -- sh\n")
                     files.forEach { f ->
                         val q = RootShell.quote(f.path!!)
                         w.write("s=\$(stat -c %s $q 2>/dev/null) || s=0; echo \"\$s\"; [ \"\$s\" -gt 0 ] && cat $q 2>/dev/null\n")
