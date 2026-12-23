@@ -2244,7 +2244,9 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             )
         } else {
             Text(
-                text = studio.name,
+                // (OS: without its trade words, so it stands on one line as a logo does, critic
+                // film round 24)
+                text = if (osGlass) remember(studio.name) { osStudioShort(studio.name) } else studio.name,
                 // (OS: a name with no logo as big as a logo stands, not a 12 sp label, round 7)
                 // (a long one on two smaller lines, whole: "Michael De Luca Productions")
                 // (one size for every name, up to two lines: 13 sp on two lines beside a 17 sp

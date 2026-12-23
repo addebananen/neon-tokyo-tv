@@ -355,3 +355,20 @@ internal fun osSubtitleLanguages(codes: List<String?>): String? {
     if (names.isEmpty()) return null
     return names.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(4).joinToString(", ") { it.key }
 }
+
+/**
+ * Neon Tokyo OS: a company's name for a "From" tile in words, its trade words off the end
+ * ("Michael De Luca Productions" is "Michael De Luca", "Warner Bros. Pictures" "Warner Bros."), so
+ * a name stands on one line as a logo does (critic film round 24: two-line names beside one-line
+ * logos read as two kinds of tile). A name that is only such words keeps them.
+ */
+internal fun osStudioShort(name: String): String {
+    val trade = setOf(
+        "productions", "production", "pictures", "picture", "entertainment", "studios", "studio",
+        "films", "film", "company", "inc", "inc.", "llc", "ltd", "ltd.", "media", "co.", "corporation"
+    )
+    val words = name.trim().split(Regex("\\s+")).toMutableList()
+    while (words.size > 1 && words.last().lowercase().trimEnd(',') in trade) words.removeAt(words.lastIndex)
+    // (a comma left before "Inc." goes with it)
+    return words.joinToString(" ").trimEnd(',', ' ').ifBlank { name.trim() }
+}
