@@ -250,6 +250,11 @@ key DPAD_LEFT
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt2" ] && break; sleep 0.5; done
 sleep 2
 key MEDIA_PLAY_PAUSE; sleep 10
+# (run 534's slow emulator let one play key go unanswered, the shelf still showing: once more)
+if ! adb logcat -d -s TopShelf:I | grep -q "TopShelf: play "; then
+  echo "play key: no answer in 10 s, pressed again" >> "$h_log"
+  key MEDIA_PLAY_PAUSE; sleep 10
+fi
 h_shot yt-shelf-play
 adb logcat -d -s TopShelf:I | grep "play " | tail -n 1 >> "$h_log"
 if [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ]; then

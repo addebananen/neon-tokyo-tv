@@ -692,8 +692,10 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 }
             } else if (Os) {
                 // A grey drop of glass, the mark turning dark with the row in focus
+                // (a box's own notice: by its first lines too, as an app's: h7 saw the AirPods
+                // notice's mark centred on the whole grown row)
                 Box(
-                    Modifier.size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)) },
+                    (if (appRow) Modifier.align(Alignment.Top).padding(top = 5.dp) else Modifier).size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)) },
                     contentAlignment = Alignment.Center
                 ) {
                     if (row.kind == CcRow.Kind.Wifi && row.bars != null) Bars(row.bars, ink)
