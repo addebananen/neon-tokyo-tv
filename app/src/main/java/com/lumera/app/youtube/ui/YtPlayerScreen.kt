@@ -637,7 +637,10 @@ fun YtPlayerScreen(
                     if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks
                     // critic round 5 found them flush on the bottom edge)
-                    val lift = if (controls && !browseShown) -0.40f * h else if (short) -0.06f * h else -0.05f * h
+                    // (and over the "Skip intro" pill at the foot while it shows: looks critic round 9
+                    // found the pill on the words' line, m-85)
+                    val pill = now.asking != null && !controls && menu == null && !browseShown
+                    val lift = if (controls && !browseShown) -0.40f * h else if (pill) -0.14f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -1753,7 +1756,9 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(8.dp).background(if (on) Yt.Glow else Color.Transparent, CircleShape))
+        // (the chosen one's dot goes dark on the white focus plate, where its pale glow vanished:
+        // looks critic round 9, m-75/m-77)
+        Box(Modifier.size(8.dp).background(if (on) androidx.compose.ui.graphics.lerp(Yt.Glow, Color(0xFF15171C), f) else Color.Transparent, CircleShape))
         Spacer(Modifier.width(12.dp))
         Text(
             item.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),

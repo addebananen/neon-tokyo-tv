@@ -864,17 +864,10 @@ private fun PartyCard(info: YtParty.Info) {
 private fun PaneTab(label: String, selected: Boolean, requester: FocusRequester? = null, pad: Dp = 16.dp, count: Int = 0, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "tab")
-    // (the number in YouTube's red after the tab's name, a step lighter)
-    val text = if (count <= 0) androidx.compose.ui.text.AnnotatedString(label) else androidx.compose.ui.text.buildAnnotatedString {
-        append(label)
-        append("  ")
-        pushStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Red, fontWeight = FontWeight.SemiBold))
-        append("$count")
-        pop()
-    }
-    Text(
-        text,
-        style = Yt.body(14.sp, androidx.compose.ui.graphics.lerp(if (selected) Yt.Text else Yt.Muted, Color.Black, f), if (selected) FontWeight.Bold else FontWeight.Medium),
+    // (the number a white digit in a small red disc after the tab's name: a red digit on the grey
+    // tab read too faint, and dimmed as a stray red mark; looks critic round 9, m-116/m-120)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .graphicsLayer { val s = 1f + 0.05f * f; scaleX = s; scaleY = s }
             .drawBehind {
@@ -888,7 +881,15 @@ private fun PaneTab(label: String, selected: Boolean, requester: FocusRequester?
             .onFocusChanged { focused = it.isFocused; if (NeonOs.active && it.isFocused && !selected) onClick() }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = pad, vertical = 8.dp)
-    )
+    ) {
+        Text(label, style = Yt.body(14.sp, androidx.compose.ui.graphics.lerp(if (selected) Yt.Text else Yt.Muted, Color.Black, f), if (selected) FontWeight.Bold else FontWeight.Medium))
+        if (count > 0) {
+            Spacer(Modifier.width(7.dp))
+            Box(Modifier.size(19.dp).background(Yt.Red, CircleShape), contentAlignment = Alignment.Center) {
+                Text(if (count > 99) "99" else "$count", style = Yt.body(11.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
+            }
+        }
+    }
 }
 
 /**
@@ -1078,6 +1079,14 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                         // the top line cut at half strength under the tabs)
                         if (list.canScrollBackward) drawRect(
                             Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 60.dp.toPx()),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                        // (and lines still to come fade out above the credit, not cut hard on it:
+                        // looks critic round 9, m-124)
+                        if (list.canScrollForward) drawRect(
+                            Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - 48.dp.toPx(), endY = size.height),
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 48.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size(size.width, 48.dp.toPx()),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     } else Modifier)
