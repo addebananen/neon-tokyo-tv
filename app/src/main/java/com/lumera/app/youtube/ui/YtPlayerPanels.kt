@@ -199,8 +199,9 @@ internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
     LaunchedEffect(active) { if (!active) commentThread.value = null }
     // (the list keeps its place under the replies: Back lands on the comment that opened them)
     val shownThread = thread
-    if (com.lumera.app.os.NeonOs.active && shownThread?.repliesKey != null) {
-        androidx.compose.runtime.key(shownThread.repliesKey) { RepliesPanel(shownThread, shownThread.repliesKey, active) }
+    val replyKey = shownThread?.repliesKey
+    if (com.lumera.app.os.NeonOs.active && shownThread != null && replyKey != null) {
+        androidx.compose.runtime.key(replyKey) { RepliesPanel(shownThread, replyKey, active) }
         return
     }
     CommentsList(key, active, back)
