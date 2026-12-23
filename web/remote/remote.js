@@ -773,9 +773,22 @@
     const light = pad.querySelector('.light'), chev = pad.querySelector('.chev');
     const STEP = 52;
     let id = null, sx = 0, sy = 0, ax = 0, ay = 0, t0 = 0, moved = false, axis = null, steps = 0, lastX = 0, lastY = 0, lastT = 0, vx = 0, vy = 0;
+    // (OS: a finger that swiped to the pad's edge and rests there keeps stepping, as holding the
+    // Siri Remote's edge does: long lists without swiping again and again, function critic)
+    let lastDir = null, firedAt = 0, repeating = false, holdTimer = 0;
     const rot = { up: '0deg', right: '90deg', down: '180deg', left: '270deg' };
+    const atEdge = (dir) => {
+      const w = pad.clientWidth, h = pad.clientHeight;
+      return dir === 'right' ? lastX > w * 0.8 : dir === 'left' ? lastX < w * 0.2 : dir === 'down' ? lastY > h * 0.78 : lastY < h * 0.22;
+    };
+    const hold = () => {
+      if (id === null || !moved || !lastDir) return;
+      if (!atEdge(lastDir)) { repeating = false; return; }
+      if (performance.now() - firedAt >= (repeating ? 130 : 420)) { repeating = true; fire(lastDir); }
+    };
     const fire = (dir) => {
       steps++;
+      lastDir = dir; firedAt = performance.now();
       press(dir);
       haptic();
       const edge = pad.querySelector(`.edge.${dir}`);
@@ -792,7 +805,9 @@
       pad.setPointerCapture(id);
       [sx, sy] = at(e);
       ax = sx; ay = sy; lastX = sx; lastY = sy; lastT = t0 = performance.now(); vx = vy = 0;
-      moved = false; axis = null; steps = 0;
+      moved = false; axis = null; steps = 0; lastDir = null; repeating = false;
+      clearInterval(holdTimer);
+      if (isOs()) holdTimer = setInterval(hold, 60);
       pad.classList.add('touching', 'used');
       light.style.transform = `translate(${sx}px, ${sy}px)`;
     });
@@ -816,6 +831,8 @@
     const end = (e) => {
       if (e.pointerId !== id) return;
       id = null;
+      const wasHolding = repeating;
+      clearInterval(holdTimer); repeating = false;
       pad.classList.remove('touching');
       const dt = performance.now() - t0;
       if (!moved && dt < 450) {
@@ -832,7 +849,7 @@
       // A flick glides on a little, like the Siri Remote: up to four more steps
       const v = axis === 'x' ? vx : vy;
       const speed = Math.abs(v);
-      if (e.type === 'pointerup' && speed > 0.9 && moved) {
+      if (e.type === 'pointerup' && speed > 0.9 && moved && !wasHolding) {
         const extra = Math.min(4, Math.floor((speed - 0.6) * 2.2));
         const dir = axis === 'x' ? (v > 0 ? 'right' : 'left') : (v > 0 ? 'down' : 'up');
         for (let i = 0; i < extra; i++) setTimeout(() => fire(dir), 70 * (i + 1) + i * i * 12);
