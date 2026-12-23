@@ -6,6 +6,9 @@ set -u
 APK="$1"
 OUT="$2"
 PKG=${NT_PKG:-com.neontokyo.os}
+# The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES, no relit tide, no decoder
+# report (SK3 only), so those checks are the box's alone
+LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c
 PART="${3:-all}"
@@ -272,11 +275,11 @@ sleep 1
 shot home-top
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-home.txt"
 adb logcat -d -s NeonGlass:* PlaneSurface:* > "$OUT/neonglass.txt" 2>&1
-grep -q "NeonGlass running" "$OUT/neonglass.txt" || fail "NeonGlass did not start in the OS app"
+[ -n "$LITE" ] || grep -q "NeonGlass running" "$OUT/neonglass.txt" || fail "NeonGlass did not start in the OS app"
 grep -q "showing" "$OUT/neonglass.txt" || fail "the Deep Blue film never showed"
 # Decoder manager: the report of what the box decodes, written at the OS app's start
 adb logcat -d -s NeonDecoders:* NeonMode:* > "$OUT/decoders-log.txt" 2>&1
-grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt" || fail "no decoder report"
+[ -n "$LITE" ] || { grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt"; } || fail "no decoder report"
 
 # Home's menus: the profile sheet behind the N button (the focus is on it after home-top)
 key DPAD_CENTER
@@ -444,7 +447,7 @@ grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's 
 grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
 grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
 grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
-[ "$PART" = a ] && tide_checks
+[ "$PART" = a ] && [ -z "$LITE" ] && tide_checks
 
 fi
 

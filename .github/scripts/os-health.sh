@@ -17,6 +17,8 @@ set -u
 APK="$1"
 OUT="$2"
 PKG=${NT_PKG:-com.neontokyo.os}
+# The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES and no tide depth (SK3 only)
+LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
 HOME_ACT="$PKG/com.lumera.app.launcher.NeonHomeActivity"
 FILMS_ACT="$PKG/com.lumera.app.MainActivity"
 YT_ACT="$PKG/com.lumera.app.youtube.YouTubeActivity"
@@ -292,7 +294,7 @@ for i in $(seq 1 "$CYCLES"); do
     dok=""
     for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")" -gt "$d0" ] && { dok=1; break; }; sleep 0.5; done
     # (run 454: the depth never came in the whole soak, so this row measured a glass without it)
-    [ -n "$dok" ] || fail "the rebuilt glass had no depth 20 s after the rebuild: the rebuilt row has none of it in"
+    [ -n "$dok" ] || [ -n "$LITE" ] || fail "the rebuilt glass had no depth 20 s after the rebuild: the rebuilt row has none of it in"
     sleep 2
     sample rebuilt
     leak_heap rebuilt
@@ -306,6 +308,16 @@ t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
 thread_ticks > "$OUT/idle-t1.txt"
 home_idle=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 home_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
+# On the Google TV app Home plays Deep Blue on the video plane (SurfaceView, the TV's own
+# decoder): the emulator's software decode answers through these threads, so in the TV app's
+# pass the budget is for the rest, the interface, and the film's share is reported beside it
+home_video=""
+if [ -n "$LITE" ]; then
+  home_video=$(awk 'NR == FNR { was[$1] = $2; next } { d = $2 - ($1 in was ? was[$1] : 0); if (d > 0 && $3 ~ /^(HwBinder|ExoPlayer|MediaCodec|CodecLooper|Playback)/) s += d } END { printf "%.1f", s / 60 }' "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
+  home_all=$home_idle
+  home_idle=$(awk -v a="$home_all" -v v="$home_video" 'BEGIN { d = a - v; if (d < 0) d = 0; printf "%.1f", d }')
+  echo "idle: Home settled ${home_all}% of a core, of it the Home film's decode ${home_video}%, the interface ${home_idle}%"
+fi
 # What the glass said while Home sat still (a size step or a restart would show here)
 adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | tr -d '\r' > "$OUT/health-glass.txt"
 home_glass=$(tail -n +"$(( ${glass0:-0} + 1 ))" "$OUT/health-glass.txt" | sed 's/.*NeonGlass[A-Za-z]*: //' | sort | uniq -c | sort -rn | head -n 3 \
@@ -494,6 +506,7 @@ md ""
 md "## Idle (CPU of one core, averaged over 60 s)"
 md ""
 md "- Home settled: ${home_idle}% · behind another app: ${behind}% (threads then: $threads_behind)"
+[ -n "$home_video" ] && md "- Google TV app: the interface ${home_idle}% of ${home_all}%; the rest, ${home_video}%, is the Home film on the video plane (the emulator decodes it in software, the TV in its own chip)"
 md "- Home settled, by thread: ${home_top:-none}"
 md "- Behind another app, by thread: ${behind_top:-none}"
 md "- The glass meanwhile: ${home_glass:-said nothing}"
