@@ -50,6 +50,7 @@ class SeekThumbnailer(
 
     @Volatile private var wantedBucket = -1L
     private var saidFirst = false
+    private var saidMiss = false
     @Volatile private var running = false
     @Volatile private var closed = false
     @Volatile var broken = false
@@ -119,6 +120,10 @@ class SeekThumbnailer(
                 } else {
                     // This spot would not decode: don't ask for it again
                     frames.put(bucket, EMPTY)
+                    if (!saidMiss) {
+                        saidMiss = true
+                        Log.i(TAG, "no picture at ${bucket * 10}s after ${SystemClock.elapsedRealtime() - started} ms")
+                    }
                 }
                 if (wantedBucket == bucket) break
             }
@@ -157,6 +162,7 @@ class SeekThumbnailer(
         if (track == null) {
             ex.release()
             broken = true
+            Log.i(TAG, "off: no picture track in this source")
             return false
         }
         ex.selectTrack(track)
@@ -174,6 +180,7 @@ class SeekThumbnailer(
         if (decoder == null) {
             ex.release()
             broken = true
+            Log.i(TAG, "off: no software decoder for $mime")
             return false
         }
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)

@@ -328,6 +328,7 @@ class ExoPlayerBackend(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            android.util.Log.w("ExoPlayerBackend", "Playback error ${error.errorCodeName}", error)
             // A quick-start address that went stale: the retries go to the original one
             _sourceOptions.value.firstOrNull { it.id == currentSourceId }?.let { PlaybackWarmup.forget(it.url) }
             if (retryFromStartAfter416(error)) return

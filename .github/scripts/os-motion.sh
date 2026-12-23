@@ -881,10 +881,12 @@ PY
   adb shell input keyevent DPAD_UP; sleep 2.5
   adb shell input keyevent DPAD_DOWN
   moment "scenes opened" 8 || echo "::warning::Down on a film's line never opened its scenes"
-  for i in $(seq 1 25); do adb logcat -d -s NeonMoments:I | grep -q "scenes: " && break; sleep 1; done
+  for i in $(seq 1 40); do adb logcat -d -s NeonMoments:I | grep -q "scenes: " && break; sleep 1; done
   sleep 1.5
   pshot player-scenes
-  adb logcat -d -s NeonMoments:I | grep "scene" | tail -n 3 > "$OUT/scenes-log.txt"
+  { adb logcat -d -s NeonMoments:I | grep "scene" | tail -n 3
+    # (why a still is missing: the side decoder's own words, its stack when it gave up)
+    adb logcat -d -s SeekThumbnailer:* | tail -n 30; } > "$OUT/scenes-log.txt"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
@@ -917,7 +919,9 @@ PY
   else
     echo "::warning::the subtitle menu never showed the phone's code"
   fi
-  adb logcat -d -s NeonSubs:* | tail -n 8 > "$OUT/phone-subs-log.txt"
+  { adb logcat -d -s NeonSubs:* | tail -n 8
+    # (the player's own error when the file stopped it, CI film run 523's "failed runtime check")
+    adb logcat -d | grep -E -A 12 "ExoPlayerImplInternal|Playback error|PlaybackException" | head -n 40; } > "$OUT/phone-subs-log.txt"
   grep -q "phone subtitle added: true" "$OUT/phone-subs-log.txt" || echo "::warning::a subtitle file from the phone never came on"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2

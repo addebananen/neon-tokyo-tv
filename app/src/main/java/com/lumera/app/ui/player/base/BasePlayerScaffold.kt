@@ -2580,9 +2580,13 @@ private fun BoxScope.OsScenesStrip(
             for (at in stills) {
                 if (t.tried(at)) continue
                 t.request(at)
-                kotlinx.coroutines.withTimeoutOrNull(6_000L) { t.version.first { t.tried(at) } }
+                // (a slow decoder takes up to 7 s on a spot; the first also opens the source)
+                kotlinx.coroutines.withTimeoutOrNull(9_000L) { t.version.first { t.tried(at) } }
             }
-            android.util.Log.i("NeonMoments", "scenes: ${stills.count { t.frameAt(it) != null }} of $count stills")
+            android.util.Log.i(
+                "NeonMoments",
+                "scenes: ${stills.count { t.frameAt(it) != null }} of $count stills" + if (t.broken) " (pictures off for this source)" else ""
+            )
         }
         val playing = remember { starts.indexOfLast { it <= atMs() }.coerceAtLeast(0) }
         val requesters = remember { List(count) { FocusRequester() } }
