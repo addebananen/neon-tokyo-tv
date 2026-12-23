@@ -5,7 +5,7 @@
 set -u
 APK="$1"
 OUT="$2"
-PKG=com.neontokyo.os
+PKG=${NT_PKG:-com.neontokyo.os}
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c
 PART="${3:-all}"
@@ -1611,11 +1611,11 @@ if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then).
 # The crash buffer as well as the main log: a long pass rolls an early crash out of the main one
 adb logcat -d -b crash 2>/dev/null | tr -d '\r' > "$OUT/crashes.txt" || true
-if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
-  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
+if adb logcat -d | grep -q "AndroidRuntime: Process: $PKG"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: $PKG" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
-elif grep -q "Process: com.neontokyo.os," "$OUT/crashes.txt"; then
-  grep -B1 -A20 "Process: com.neontokyo.os," "$OUT/crashes.txt" | head -40 > "$OUT/crash.txt"
+elif grep -q "Process: $PKG," "$OUT/crashes.txt"; then
+  grep -B1 -A20 "Process: $PKG," "$OUT/crashes.txt" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
 # An ANR of the OS app with its main thread in code of its own (not waiting on the emulator's

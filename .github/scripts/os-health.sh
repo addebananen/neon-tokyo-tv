@@ -16,7 +16,7 @@
 set -u
 APK="$1"
 OUT="$2"
-PKG=com.neontokyo.os
+PKG=${NT_PKG:-com.neontokyo.os}
 HOME_ACT="$PKG/com.lumera.app.launcher.NeonHomeActivity"
 FILMS_ACT="$PKG/com.lumera.app.MainActivity"
 YT_ACT="$PKG/com.lumera.app.youtube.YouTubeActivity"

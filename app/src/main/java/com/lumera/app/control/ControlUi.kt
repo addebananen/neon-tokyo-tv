@@ -424,7 +424,7 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Sleep -> Glyph.Timer
     // Neon Tokyo OS: a framed picture, since Do Not Disturb already wears the moon
     CcItem.Screensaver -> if (com.lumera.app.os.NeonOs.active) Glyph.Picture else Glyph.Dream
-    CcItem.Diagnostics -> if (com.lumera.app.os.NeonOs.active) Glyph.TvScreen else Glyph.Pulse
+    CcItem.Diagnostics -> if (com.lumera.app.os.NeonOs.box) Glyph.TvScreen else Glyph.Pulse
     CcItem.Gaming -> Glyph.Gamepad
     CcItem.Settings -> Glyph.Gear
     CcItem.AirPlay -> if (com.lumera.app.os.NeonOs.active) Glyph.Phone else Glyph.AirPlay

@@ -66,7 +66,9 @@ object YtCast {
 
     /** Starts both ways in once (Home's first resume); cheap to call again. OS only. */
     fun start(context: Context) {
-        if (!NeonOs.active || started || !isOn(context)) return
+        // (the SK3 alone: on Google TV the TV's own Chromecast already takes the phone's Cast, and
+        // a second receiver would list the TV twice under Cast)
+        if (!NeonOs.box || started || !isOn(context)) return
         started = true
         val ctx = context.applicationContext
         app = ctx

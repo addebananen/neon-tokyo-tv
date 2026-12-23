@@ -762,7 +762,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var focusBack by remember { mutableStateOf<String?>(null) }
     // The CI opens Home on the Games tab (Neon Tokyo OS)
     LaunchedEffect(HomeGamesHook.open) {
-        if (!HomeGamesHook.open || !com.lumera.app.os.NeonOs.active) return@LaunchedEffect
+        if (!HomeGamesHook.open || !com.lumera.app.os.NeonOs.box) return@LaunchedEffect
         delay(1_500L)
         tab = HomeTab.Games
         focusFirst++
@@ -968,7 +968,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         if (code in SelectKeys && event.nativeKeyEvent.repeatCount == 0 && lifted == null) sounds.select()
                         // Neon Tokyo OS: chosen with a controller, a faint tick in the hands
                         if ((code in SelectKeys || code == KeyEvent.KEYCODE_BUTTON_A) && event.nativeKeyEvent.repeatCount == 0 &&
-                            com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsGames.ticks(appContext)
+                            com.lumera.app.os.NeonOs.box && com.lumera.app.os.OsGames.ticks(appContext)
                         ) event.nativeKeyEvent.device?.takeIf { com.lumera.app.os.OsGames.isPad(it) }?.let { com.lumera.app.os.OsGames.tick(it) }
                     }
                     false
@@ -1231,7 +1231,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             spotOn = false
                         }, onClick = { focusFirst++ })
                         // Neon Tokyo OS: games on the box, its controllers and game mode
-                        if (com.lumera.app.os.NeonOs.active) TabPill("Games", tab == HomeTab.Games, gamesTab, placed(HomeTab.Games), onFocus = {
+                        if (com.lumera.app.os.NeonOs.box) TabPill("Games", tab == HomeTab.Games, gamesTab, placed(HomeTab.Games), onFocus = {
                             focusMoved()
                             tab = HomeTab.Games
                             spotOn = false
@@ -4143,6 +4143,8 @@ private fun TideStill(alpha: () -> Float) {
 /** How bright Deep Blue's light is now, 0 (night) .. 1 (golden hour), for the night under the rows. */
 @Composable
 private fun rememberTideBrightness(on: Boolean): () -> Float {
+    // The TCL edition plays Deep Blue as filmed (no relight): the day's own light, always
+    if (com.lumera.app.os.NeonOs.lite) return if (on) LiteDayBright else NoBright
     val chosen = com.lumera.app.launcher.glass.DeepBlueTide.changes.intValue
     val k by produceState(0f, on, chosen) {
         if (!on) { value = 0f; return@produceState }
@@ -4242,6 +4244,9 @@ private val TideBright = mapOf(
     "night" to 0f, "predawn" to 0.15f, "dawn" to 0.55f, "day" to 0.6f, "golden" to 1f,
     "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f, "holiday" to 0.1f, "newyear" to 0.1f, "aurora" to 0.1f
 )
+
+private val LiteDayBright: () -> Float = { TideBright.getValue("day") }
+private val NoBright: () -> Float = { 0f }
 
 private fun smoothTide(a: Double, b: Double, x: Double): Float {
     val t = ((x - a) / (b - a)).coerceIn(0.0, 1.0)

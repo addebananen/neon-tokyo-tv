@@ -53,8 +53,9 @@ object NeonGlass {
             "on" -> return true
             "off" -> return false
         }
-        // Only on Neon Tokyo OS: on Google TV the film stays on the video chip, as it always has
-        return com.lumera.app.os.NeonOs.active
+        // Only on the SK3 box: on Google TV (the OS look on the TCL too) the film stays on the
+        // video chip, as it always has
+        return com.lumera.app.os.NeonOs.box
     }
 
     // ---- panes ----

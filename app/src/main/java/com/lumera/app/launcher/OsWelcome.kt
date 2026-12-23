@@ -157,7 +157,12 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
     val context = LocalContext.current
     val last = WelcomeStep.entries.lastIndex
     var at by remember(start) { mutableIntStateOf(start.coerceIn(0, last)) }
-    fun go(to: Int) { at = to.coerceIn(0, last) }
+    fun go(to: Int) {
+        var t = to.coerceIn(0, last)
+        // (the TCL edition has no controllers to set up: the step is passed over either way)
+        if (com.lumera.app.os.NeonOs.lite && WelcomeStep.entries[t] == WelcomeStep.Controllers) t = (if (t >= at) t + 1 else t - 1).coerceIn(0, last)
+        at = t
+    }
     fun finish() {
         Log.i("OsWelcome", "done")
         OsWelcome.done(context)

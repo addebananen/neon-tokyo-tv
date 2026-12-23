@@ -5,7 +5,7 @@
 set -u
 APK="$1"
 OUT="$2"
-PKG=com.neontokyo.os
+PKG=${NT_PKG:-com.neontokyo.os}
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c
 PART="${3:-all}"
@@ -180,7 +180,7 @@ sleep 6
 # What the emulator has installed, so the switcher's stand-ins can be apps with icons of their own
 adb shell pm list packages > "$OUT/packages.txt" 2>&1
 record switcher 30
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,com.google.android.youtube.tv,com.neontokyo.os" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,com.google.android.youtube.tv,$PKG" > /dev/null 2>&1
 sleep 3
 quick DPAD_LEFT DPAD_LEFT DPAD_RIGHT
 sleep 1.5
@@ -1409,8 +1409,8 @@ fi
 
 
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
-if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
-  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
+if adb logcat -d | grep -q "AndroidRuntime: Process: $PKG"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: $PKG" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

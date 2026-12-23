@@ -172,6 +172,8 @@ internal fun OsSearch(
     // apps, on the line above), each played straight from here...
     var games by remember { mutableStateOf(emptyList<com.lumera.app.launcher.AnyGame>()) }
     LaunchedEffect(Unit) {
+        // (the SK3 box's games alone: the TCL edition has no Games)
+        if (!com.lumera.app.os.NeonOs.box) return@LaunchedEffect
         games = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val pc = com.lumera.app.os.PcLibrary.load(context, freshMs = 30 * 60_000L)

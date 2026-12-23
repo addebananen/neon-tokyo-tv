@@ -288,7 +288,8 @@ class NeonOverlayService : AccessibilityService() {
         runCatching { unregisterReceiver(fromAdb) }
         ContextCompat.registerReceiver(this, fromAdb, IntentFilter(ACTION_ADB), "android.permission.DUMP", handler, ContextCompat.RECEIVER_EXPORTED)
         listenBluetooth()
-        if (com.lumera.app.os.NeonOs.active) {
+        // (games and their controllers: the SK3 box only; the TCL's Google TV app has no Games)
+        if (com.lumera.app.os.NeonOs.box) {
             gameMode?.release()
             gameMode = GameMode(this) { showBanner(it) }
             com.lumera.app.os.OsGames.modeNow = com.lumera.app.os.OsGames.mode(this)
@@ -356,7 +357,7 @@ class NeonOverlayService : AccessibilityService() {
             barKeyUp = -1
             return true
         }
-        if (code == KeyEvent.KEYCODE_BUTTON_MODE && com.lumera.app.os.NeonOs.active) {
+        if (code == KeyEvent.KEYCODE_BUTTON_MODE && com.lumera.app.os.NeonOs.box) {
             val game = com.lumera.app.os.OsGames.inFront
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 guideFired = false
@@ -1160,6 +1161,12 @@ class NeonOverlayService : AccessibilityService() {
         private var instance: NeonOverlayService? = null
 
         val running: Boolean get() = instance != null
+
+        /** The picture diagnostics over whatever plays (Settings › Video & audio › Signal check). */
+        fun diagnosticsNow() {
+            val service = instance ?: return
+            service.handler.post { service.showDiagnostics() }
+        }
 
         /** For the phone remote: the service, while it runs. */
         val current: NeonOverlayService? get() = instance

@@ -164,6 +164,13 @@
             android:exported="true"
             android:permission="android.permission.WRITE_SECURE_SETTINGS" />
 
+        <!-- The Google TV app's OS look on or off from adb (the CI's classic smoke test); only the
+             shell and the system hold DUMP -->
+        <receiver
+            android:name="com.lumera.app.os.NeonOsLookReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <!-- The in-app update's install session reports here (confirm screen, or failure) -->
         <receiver
             android:name="com.lumera.app.data.update.UpdateInstallReceiver"

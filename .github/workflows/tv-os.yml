@@ -1,0 +1,429 @@
+name: Google TV app, Neon Tokyo OS look
+
+# The Google TV app (com.neontokyo.tv) wearing Neon Tokyo OS for the TCL TVs (NeonOs.lite): the
+# OS's passes (os-4k.sh stills, os-motion.sh clips, os-health.sh numbers) run on the Google TV app
+# at the TCL's own 1920x1080, density 320, with the app's own package. Build APK (build.yml) calls
+# it before a release; a push to the thread's branch runs it alone. Screens go to tv-os-screens.
+on:
+  workflow_dispatch:
+    inputs:
+      shots:
+        description: "Stills parts (a,b,c), or none"
+        default: a,b,c
+      motion:
+        description: "Motion parts (a,b,c), or none"
+        default: a,b,c
+      health:
+        description: "Health pass: yes or no"
+        default: "yes"
+  workflow_call:
+    inputs:
+      apk_artifact:
+        description: The release APK artifact of the calling run (neon-tokyo-apk)
+        type: string
+        default: ""
+      shots:
+        type: string
+        default: a,b,c
+      motion:
+        type: string
+        default: a,b,c
+      health:
+        type: string
+        default: "yes"
+    secrets:
+      TMDB_API_KEY:
+        required: false
+  push:
+    branches: ['claude/project-thread-v7hi0t']
+    paths:
+      - .github/workflows/tv-os.yml
+      - .github/scripts/os-4k.sh
+      - .github/scripts/os-motion.sh
+      - .github/scripts/os-health.sh
+      - app/**
+      - native/**
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tv-os-${{ github.ref }}-${{ inputs.apk_artifact || 'own' }}
+  cancel-in-progress: true
+
+env:
+  VERSION_NAME: 0.2.0-nt.${{ github.run_number }}
+  NT_PKG: com.neontokyo.tv
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shots: ${{ steps.p.outputs.shots }}
+      motion: ${{ steps.p.outputs.motion }}
+      health: ${{ steps.p.outputs.health }}
+    steps:
+      - id: p
+        env:
+          IN_SHOTS: ${{ inputs.shots }}
+          IN_MOTION: ${{ inputs.motion }}
+          IN_HEALTH: ${{ inputs.health }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          tojson() {
+            local out="" p
+            for p in $(echo "$1" | tr ',' ' '); do
+              case "$p" in none|"") ;; [a-c]) out="$out${out:+,}\"$p\"" ;; *) echo "not a part: $p" >&2 ;; esac
+            done
+            echo "[$out]"
+          }
+          s="${IN_SHOTS:-a,b,c}"; m="${IN_MOTION:-a,b,c}"; h="${IN_HEALTH:-yes}"
+          # (a push may pick: "[tv-ci shots:a motion:none health:no]")
+          tag=$(printf '%s' "$MSG" | grep -o '\[tv-ci [^]]*\]' | head -n 1 | tr -d '[]' || true)
+          for w in $tag; do
+            case "$w" in shots:*) s="${w#shots:}" ;; motion:*) m="${w#motion:}" ;; health:*) h="${w#health:}" ;; esac
+          done
+          echo "shots=$(tojson "$s")" >> "$GITHUB_OUTPUT"
+          echo "motion=$(tojson "$m")" >> "$GITHUB_OUTPUT"
+          case "$h" in yes|true) echo "health=true" >> "$GITHUB_OUTPUT" ;; *) echo "health=false" >> "$GITHUB_OUTPUT" ;; esac
+          echo "stills: $(tojson "$s") · motion: $(tojson "$m") · health: $h" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      OWN: ${{ inputs.apk_artifact == '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch assrender module
+        if: env.OWN == 'true'
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: env.OWN == 'true'
+      - name: Install NDK
+        run: |
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            echo "NDK download failed, retry $i"; rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+          test -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties"
+      - name: Rust engines (Siri Remote, Neon core) for the TV's ARM cores and the emulators
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked --version 3.5.4
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          for crate in siri-remote neon-jni; do
+            [ -d "native/$crate" ] || continue
+            ( cd "native/$crate"
+              cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 -o ../../app/src/main/jniLibs build --release
+              cargo ndk -t x86 -t x86_64 --platform 26 -o ../../emu-libs build --release )
+          done
+          ls -R app/src/main/jniLibs emu-libs
+      - name: Rust core's own tests
+        run: |
+          [ -d native/neon-jni ] && (cd native/neon-jni && cargo test --release --quiet 2>&1 | tail -n 20) || true
+      - name: Write local.properties
+        if: env.OWN == 'true'
+        run: echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
+      - name: Build the Google TV app
+        if: env.OWN == 'true'
+        run: ./gradlew :app:assembleRelease -PntVersionCode=${{ github.run_number }}1 -PntVersionName=$VERSION_NAME-tvos --stacktrace
+      - name: Its APK
+        if: env.OWN == 'true'
+        run: |
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          aapt="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          "$aapt" dump badging "$APK" | grep -E "^package:|^application-label:|^native-code"
+          "$aapt" dump badging "$APK" | grep -q "name='com.neontokyo.tv'" || { echo "not com.neontokyo.tv"; exit 1; }
+          unzip -l "$APK" | grep -E "assets/(fonts|sounds|tide)/" | head -n 40
+          unzip -l "$APK" | grep -q "assets/tide/depth" && { echo "the SK3's depth atlas is in the TV app"; exit 1; }
+          unzip -l "$APK" | grep -E "lib/armeabi-v7a/" || true
+          cp "$APK" "neon-tokyo-tvos-$VERSION_NAME.apk"
+      - uses: actions/download-artifact@v4
+        if: env.OWN != 'true'
+        with:
+          name: ${{ inputs.apk_artifact }}
+      - name: The caller's APK
+        if: env.OWN != 'true'
+        run: |
+          APK=$(ls neon-tokyo-*.apk | head -1)
+          [ "$APK" = "neon-tokyo-tvos-$VERSION_NAME.apk" ] || cp "$APK" "neon-tokyo-tvos-$VERSION_NAME.apk"
+      - name: Test APK (the emulators' own libraries, a test key)
+        run: |
+          APK="neon-tokyo-tvos-$VERSION_NAME.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          curl -sfL -o j2v8.aar https://repo1.maven.org/maven2/com/eclipsesource/j2v8/j2v8/6.2.1/j2v8-6.2.1.aar \
+            && unzip -q -o j2v8.aar 'jni/x86/libj2v8.so' 'jni/x86_64/libj2v8.so' -d j2v8 || echo "no V8"
+          for abi in x86 x86_64; do
+            mkdir -p "lib/$abi"
+            cp emu-libs/$abi/*.so "lib/$abi/" 2>/dev/null || true
+            cp "j2v8/jni/$abi/libj2v8.so" "lib/$abi/" 2>/dev/null || true
+          done
+          zip -q -0 -r stripped.apk lib/x86 lib/x86_64
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo TV OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-tvos-test.apk aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvos-test-apk
+          path: neon-tvos-test.apk
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: env.OWN == 'true'
+        with:
+          name: tvos-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  tests:
+    if: inputs.apk_artifact == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch assrender module
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Install NDK
+        run: |
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+      - name: Write local.properties
+        run: echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
+      - name: The Google TV app's unit tests
+        run: ./gradlew :app:testReleaseUnitTest --continue --stacktrace || echo "UNIT_FAILED=1" >> "$GITHUB_ENV"
+      - name: What passed and what failed
+        if: always()
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          total = failed = 0
+          bad = []
+          for f in glob.glob("app/build/test-results/testReleaseUnitTest/*.xml"):
+              r = ET.parse(f).getroot()
+              total += int(r.get("tests", 0))
+              for c in r.iter("testcase"):
+                  if c.find("failure") is not None or c.find("error") is not None:
+                      failed += 1; bad.append(f'{c.get("classname")}.{c.get("name")}')
+          print(f"UNIT TESTS: {total} run, {failed} failed")
+          for b in sorted(bad)[:80]: print(f"- FAILED {b}")
+          PY
+          [ -z "$UNIT_FAILED" ]
+
+  shots:
+    needs: [plan, apk]
+    if: needs.plan.outputs.shots != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 52
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.shots) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tvos-test-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # The TCL's own screen: 1920x1080 at density 320 (960x540 dp, as the SK3's 4K at 640)
+      - name: Stills at the TCL's 1080p
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: default
+          arch: x86_64
+          profile: tv_1080p
+          ram-size: 3072M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-4k.sh neon-tvos-test.apk tv-shots ${{ matrix.part }}
+      - name: Keep this part's files
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p tv-shots
+          for f in tv-shots/*.txt; do [ -e "$f" ] && mv "$f" "${f%.txt}-s${{ matrix.part }}.txt"; done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tvos-shots-${{ matrix.part }}
+          path: tv-shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  motion:
+    needs: [plan, apk]
+    if: needs.plan.outputs.motion != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.motion) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tvos-test-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test film for the player
+        if: matrix.part == 'b'
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p film
+          ffmpeg -hide_banner -loglevel error -f lavfi \
+            -i "gradients=s=960x540:c0=0x0b1d4d:c1=0xd6336c:c2=0xf6a35b:c3=0x1b6ca8:nb_colors=4:speed=0.012:rate=24:d=360" \
+            -f lavfi -i "sine=frequency=220:sample_rate=48000:d=360" -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p \
+            -c:a aac -b:a 64k -metadata:s:a:0 language=jpn -movflags +faststart "film/Tokyo Nights.mp4" \
+          || ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=960x540:r=24:d=360" -f lavfi -i "sine=d=360" \
+            -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -c:a aac "film/Tokyo Nights.mp4"
+      - name: YouTube stand-in for the player
+        if: matrix.part == 'c'
+        continue-on-error: true
+        run: bash .github/scripts/yt-standin.sh ytstandin
+      - name: Motion pass at the TCL's 1080p
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          ram-size: 3072M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-motion.sh neon-tvos-test.apk tv-shots ${{ matrix.part }}
+      - name: Keep this part's clips
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p tv-shots
+          for f in tv-shots/*.txt; do [ -e "$f" ] && mv "$f" "${f%.txt}-m${{ matrix.part }}.txt"; done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tvos-motion-${{ matrix.part }}
+          path: tv-shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  health:
+    needs: [plan, apk]
+    if: needs.plan.outputs.health == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tvos-test-apk
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: tvos-mapping
+          path: mapping
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # (3 GB as close to the TCL's 2.4 GB as the emulator boots with)
+      - name: Health pass at the TCL's 1080p
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: default
+          arch: x86_64
+          profile: tv_1080p
+          ram-size: 3072M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-health.sh neon-tvos-test.apk tv-shots
+      - name: Keep the health files
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p tv-shots
+          [ -e tv-shots/FAILURES.txt ] && mv tv-shots/FAILURES.txt tv-shots/FAILURES-p.txt
+          [ -e tv-shots/HEALTH-p.md ] && cat tv-shots/HEALTH-p.md >> "$GITHUB_STEP_SUMMARY"
+          rt=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/retrace 2>/dev/null | sort -V | tail -n 1)
+          if [ -s mapping/mapping.txt ] && [ -n "$rt" ]; then
+            for f in tv-shots/health-strict.txt tv-shots/health-stalls.txt tv-shots/health-journal.txt tv-shots/health-crashes.txt; do
+              [ -s "$f" ] && "$rt" mapping/mapping.txt "$f" > "${f%.txt}-retraced.txt" 2> /dev/null
+            done
+          fi
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tvos-health
+          path: tv-shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  screens:
+    needs: [shots, motion, health]
+    if: always() && (needs.shots.result != 'skipped' || needs.motion.result != 'skipped' || needs.health.result != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: tvos-*
+          path: all
+          merge-multiple: false
+      - name: Publish to the tv-os-screens branch
+        run: |
+          mkdir -p out
+          for d in all/tvos-shots-* all/tvos-motion-* all/tvos-health; do
+            [ -d "$d" ] || continue
+            n=$(basename "$d"); n=${n#tvos-}
+            mkdir -p "out/$n" && cp -r "$d"/. "out/$n/"
+          done
+          cd out
+          echo "run ${{ github.run_number }} · ${{ github.sha }} · ${{ github.ref_name }}" > RUN.txt
+          cat */FAILURES*.txt > FAILURES.txt 2>/dev/null || true
+          git init -q -b tv-os-screens
+          git config user.name "neon-tokyo-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Google TV app, OS look: screens, run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" tv-os-screens

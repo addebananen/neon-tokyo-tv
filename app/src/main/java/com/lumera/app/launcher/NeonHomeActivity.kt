@@ -99,9 +99,14 @@ class NeonHomeActivity : ComponentActivity() {
         if (com.lumera.app.os.NeonOs.active) {
             // (and the scene on the tile in focus plays again, if it had come to rest)
             HomeAmbient.stir()
-            com.lumera.app.os.HdmiModeOwner.home(this)
             // Day & night: the look for the time of day, put on as Home comes up
             OsDayNight.follow(this)
+        }
+        // The SK3 box alone: its HDMI mode, its picture settings, Instant replay, its own
+        // screen-sharing and Cast receivers (the TCL is the screen itself, and Google TV's own
+        // Chromecast takes the phone's Cast)
+        if (com.lumera.app.os.NeonOs.box) {
+            com.lumera.app.os.HdmiModeOwner.home(this)
             // A mode picked in the Control Center's Picture page shows at once behind it
             com.lumera.app.os.DisplayPrefs.onChange = { runOnUiThread { com.lumera.app.os.HdmiModeOwner.home(this) } }
             // Once per start: what the box's own picture settings hold, for box day (no root)
@@ -284,7 +289,7 @@ class NeonHomeActivity : ComponentActivity() {
         }
         if (com.lumera.app.os.NeonOs.active) HomeWeather.placeSun(this)
         if (com.lumera.app.os.NeonOs.active) warmHomeBackdrop(this)
-        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.DecoderManager.report(this)
+        if (com.lumera.app.os.NeonOs.box) com.lumera.app.os.DecoderManager.report(this)
         // Neon Tokyo OS: how the box rests (Home's quiet, the screensaver, sleep), and its own
         // screensaver as the system's
         if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsRest.load(this); com.lumera.app.os.OsRest.ensure(this) }

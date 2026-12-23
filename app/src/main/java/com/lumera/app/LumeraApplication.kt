@@ -26,6 +26,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        // Which edition this process is (the Google TV app with the OS look on or off), before
+        // anything, Hilt's graph and the content providers included, asks
+        com.lumera.app.os.NeonOs.load(base)
 
         initAcra {
             buildConfigClass = BuildConfig::class.java

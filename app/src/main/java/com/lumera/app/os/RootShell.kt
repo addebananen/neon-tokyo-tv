@@ -33,7 +33,7 @@ object RootShell {
     @Volatile var granted = false
         private set
 
-    val possible: Boolean get() = NeonOs.active && !refused
+    val possible: Boolean get() = NeonOs.box && !refused
 
     private val idle = ArrayDeque<RootPipe>()
     private val firstAsk = Any()
@@ -54,7 +54,7 @@ object RootShell {
      * the TV again. One caller at a time, as for the first ask.
      */
     fun askAgain() {
-        if (!NeonOs.active || !refused) return
+        if (!NeonOs.box || !refused) return
         synchronized(firstAsk) {
             if (!refused) return
             refused = false

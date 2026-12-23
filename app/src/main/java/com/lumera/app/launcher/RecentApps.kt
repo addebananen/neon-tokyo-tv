@@ -323,7 +323,7 @@ object RecentApps {
     private val SAFE_PKG = Regex("[A-Za-z0-9_.]+")
 
     // Neon Tokyo OS: room for six of its wider pictures
-    private val cache = object : LruCache<String, ImageBitmap>((if (NeonOs.active) 24 else 8) * 1024 * 1024) {
+    private val cache = object : LruCache<String, ImageBitmap>((if (NeonOs.box) 24 else if (NeonOs.active) 12 else 8) * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }.also { com.lumera.app.os.OsMemory.keep(it) }
 

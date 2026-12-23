@@ -121,8 +121,9 @@ class YouTubeActivity : ComponentActivity() {
             }
         })
 
-        // Neon Tokyo OS: the TV's mode follows the video's own frame rate (HdmiModeOwner), while YouTube is in front
-        if (NeonOs.active) lifecycleScope.launch {
+        // Neon Tokyo OS on the SK3: the TV's mode follows the video's own frame rate (HdmiModeOwner),
+        // while YouTube is in front (the TCL's own panel has the one mode)
+        if (NeonOs.box) lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 YtPlayback.picture.collect { matchPicture(it) }
             }

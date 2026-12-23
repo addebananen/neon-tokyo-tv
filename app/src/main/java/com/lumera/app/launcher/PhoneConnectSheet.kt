@@ -220,6 +220,11 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         }
                         Spacer(Modifier.height(6.dp))
                         BasicText("NO CODE NEEDED", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                        // The TCL edition: Google TV's own Chromecast takes the phone's Cast, so the
+                        // box's own receivers (screen sharing, YouTube's DIAL) are the SK3's alone
+                        if (com.lumera.app.os.NeonOs.lite) {
+                            Can(Glyph.YouTube, "Cast from your phone", "YouTube, Spotify and more: Cast in the app, then this TV")
+                        } else {
                         Can(
                             Glyph.AirPlay, "Share your screen",
                             when {
@@ -261,6 +266,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }

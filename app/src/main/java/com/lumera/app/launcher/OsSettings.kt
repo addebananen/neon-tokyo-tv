@@ -126,6 +126,9 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
 
     companion object {
         fun of(name: String?): OsSetPage? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+        /** Pages only the SK3 box has (its controllers and games); the TCL edition leaves them out. */
+        val boxOnly = setOf(Remotes, Games)
     }
 }
 
@@ -666,14 +669,15 @@ private fun rowsOf(
                 OsSetUndo.last = OsSetUndo.Last(u.row, u.was, u.now, u.at, undone = true, undo = {})
                 changed()
             }
-        }) + OsSetPage.entries.filter { it.parent == null }.map { p ->
+        }) + OsSetPage.entries.filter { it.parent == null && (com.lumera.app.os.NeonOs.box || it !in OsSetPage.boxOnly) }.map { p ->
             val value = when (p) {
                 OsSetPage.General -> Locale.getDefault().getDisplayLanguage(Locale.ENGLISH)
                 OsSetPage.Profiles -> when (profileList.size) { 1 -> profileList.first().name; else -> "${profileList.size} profiles" }
                 OsSetPage.Look -> lookName
                 OsSetPage.Video -> picture
                 OsSetPage.Network -> if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName
-                OsSetPage.Phone -> if (com.lumera.app.os.share.ScreenShare.isOn(context)) "Screen sharing on" else "Screen sharing off"
+                OsSetPage.Phone -> if (com.lumera.app.os.NeonOs.lite) (if (com.lumera.app.remote_input.phone.PhoneRemote.isOn(context)) "Phone remote on" else "Phone remote off")
+                    else if (com.lumera.app.os.share.ScreenShare.isOn(context)) "Screen sharing on" else "Screen sharing off"
                 OsSetPage.Remotes -> when (pads.size) { 0 -> "None connected"; 1 -> "1 controller"; else -> "${pads.size} controllers" }
                 OsSetPage.Games -> if (gameMode == OsGames.Mode.Auto) "Game mode on · low latency" else "Game mode off"
                 OsSetPage.Access -> when {
@@ -686,7 +690,7 @@ private fun rowsOf(
                     else -> "${textSize(context)} text"
                 }
                 OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
-                OsSetPage.System -> "Neon Tokyo OS ${BuildConfig.VERSION_NAME}"
+                OsSetPage.System -> "Neon Tokyo ${BuildConfig.VERSION_NAME}"
                 OsSetPage.Rest, OsSetPage.Profile -> null
             }
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
@@ -915,7 +919,18 @@ private fun rowsOf(
                 } else null
             )
         }
-        OsSetPage.Video -> listOf(
+        OsSetPage.Video -> if (com.lumera.app.os.NeonOs.lite) listOf(
+            OsSetRow("video:tvpicture", "Picture", null, glyph = Glyph.TvScreen, note = "The TV’s own picture settings: picture mode, brightness, motion") {
+                openAndroid("android.settings.DISPLAY_SETTINGS")
+            },
+            OsSetRow("video:diagnostics", "Signal check", null, glyph = Glyph.Pulse, note = "What plays now: resolution, HDR, frame rate and dropped frames") {
+                com.lumera.app.overlay.NeonOverlayService.diagnosticsNow()
+            },
+            OsSetRow("video:sound", "Sound output", soundOut(context), glyph = Glyph.Speaker, note = "The TV, a soundbar or headphones over Bluetooth") { control(CcPage.Audio) },
+            OsSetRow("video:eq", "Equaliser", com.lumera.app.control.NeonEq.presetIn(context).title, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
+            OsSetRow("video:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose, in another voice",
+                choices = soundChoices(), chosen = OsSounds.voice.key, choose = { chooseSound(context, it) })
+        ) else listOf(
             OsSetRow("video:picture", "Resolution", picture, glyph = Glyph.TvScreen, note = "What the box sends the TV for Home and the menus; films switch to their own") { control(CcPage.Picture) },
             OsSetRow("video:rate", "Match frame rate", if (DisplayPrefs.matchRate(context)) "On" else "Off", kind = RowKind.Toggle, on = DisplayPrefs.matchRate(context), glyph = Glyph.Play,
                 note = "Films play at the rate they were shot (24, 25 or 30 a second), no judder") {
@@ -987,7 +1002,9 @@ private fun rowsOf(
                         changed()
                     }
                 }
-            )
+            // (the TCL edition: Google TV's own Chromecast takes the phone's Cast and its screen;
+            // the box's own receivers are the SK3's alone)
+            ).filter { com.lumera.app.os.NeonOs.box || it.key !in PhoneBoxRows }
         }
         OsSetPage.Remotes -> pads.map { pad ->
             OsSetRow(
@@ -1093,7 +1110,11 @@ private fun rowsOf(
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
             OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Download, note = "This box’s settings as one file on your phone, and back again") { backup() },
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
-            run {
+            // The TCL edition: the way back to the classic Neon Tokyo (and on again from its Settings)
+            if (com.lumera.app.os.NeonOs.lite) OsSetRow("system:oslook", "Neon Tokyo OS look", "On", kind = RowKind.Toggle, on = true, glyph = Glyph.NeonTokyo,
+                note = "Off goes back to the classic Neon Tokyo on this TV. The app starts again") {
+                com.lumera.app.os.NeonOsSwitch.turn(context, on = false)
+            } else run {
                 // Restart asks twice: OK, then OK again within four seconds (a slip of the thumb never restarts the box)
                 var armed by remember { mutableStateOf(false) }
                 LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
@@ -1113,6 +1134,9 @@ private fun rowsOf(
         )
     }
 }
+
+/** The Phone page's rows only the SK3 box has (its own screen-sharing and YouTube Cast receivers). */
+private val PhoneBoxRows = setOf("phone:share", "phone:sharenow", "phone:youtube", "phone:tvcode")
 
 /** One row: bare at rest, a white plate with dark writing in focus (as Apple TV's lists). */
 @OptIn(ExperimentalTvMaterial3Api::class)

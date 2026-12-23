@@ -905,7 +905,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 CcItem.Sleep -> show(CcPage.Sleep)
                 CcItem.Screensaver -> { closeNow(); startScreensaver() }
                 // Neon Tokyo OS: the Picture page (modes, frame rate matching, the signal check)
-                CcItem.Diagnostics -> if (NeonOs.active) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
+                CcItem.Diagnostics -> if (NeonOs.box) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
                 CcItem.Gaming -> { closeNow(); actions.hud() }
                 // Neon Tokyo OS: its own Settings over Home (Android's own are its last row)
                 CcItem.Settings -> { closeNow(); if (com.lumera.app.os.NeonOs.active) openHomePanel("settings") else start(Intent(Settings.ACTION_SETTINGS)) }
@@ -1290,7 +1290,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.lookName = if (NeonOs.active) model.profile?.let { com.lumera.app.launcher.wornLookName(service, it) } else null
         model.quiet = Quiet.on(service)
         readEq()
-        if (NeonOs.active) readDisplay()
+        if (NeonOs.box) readDisplay()
         previewDevices?.let { list ->
             model.devices = list
             model.btReady = true
