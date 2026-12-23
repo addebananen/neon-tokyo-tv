@@ -57,6 +57,8 @@ data class YtNowPlaying(
     val music: Boolean = false,
     val loading: Boolean = false,
     val problem: String? = null,
+    /** Neon Tokyo OS: a live stream still to come: when it starts (epoch ms), 0 for anything else. */
+    val upcomingAt: Long = 0L,
     val title: String = "",
     val channel: String = "",
     val channelId: String? = null,
@@ -564,6 +566,23 @@ object YtPlayback {
                     // player's controls with a typical 4K video's qualities, to picture them
                     _state.update { it.copy(loading = false, qualities = listOf(2160, 1440, 1080, 720, 480, 360).map { h -> YtQuality(h, if (h >= 720) 60 else 30) }, playingQuality = YtQuality(2160, 60)) }
                     applyMetadata(meta.await())
+                    return@launch
+                }
+                // (Neon Tokyo OS: a live stream that hasn't begun waits on a card saying when, and
+                // plays by itself once it does: function critic round 9 found an upcoming stream a
+                // dead "can't play" page)
+                val startsAt = if (com.lumera.app.os.NeonOs.active) startOf(formats, video.isUpcoming) else 0L
+                if (startsAt > 0L) {
+                    Log.i("NeonYouTube", "upcoming ${video.id}: starts in ${(startsAt - System.currentTimeMillis()) / 60_000} min, waiting")
+                    _state.update {
+                        it.copy(
+                            loading = false, problem = osEn("Sändningen har inte börjat än", "The stream hasn\u2019t started yet"), upcomingAt = startsAt,
+                            title = it.title.ifBlank { formats?.title?.takeIf { t -> t.isNotBlank() } ?: it.title },
+                            channel = it.channel.ifBlank { formats?.author?.takeIf { a -> a.isNotBlank() } ?: it.channel }
+                        )
+                    }
+                    applyMetadata(meta.await())
+                    waitForStart(context, video, startsAt)
                     return@launch
                 }
                 // (the refusal still says what the video is: its name stays over the problem)
@@ -1140,6 +1159,46 @@ object YtPlayback {
      * What the screen says when a video cannot play. The engine gives either YouTube's own sentence or,
      * in newer versions, only the status name; a status name is put in words rather than shown raw.
      */
+    /** Neon Tokyo OS: when a live stream still to come begins (epoch ms), from YouTube's own word; 0 for anything else. */
+    private fun startOf(f: MediaItemFormatInfo?, cardSaysUpcoming: Boolean): Long {
+        val ts = f?.startTimestamp?.takeIf { it.isNotBlank() } ?: return 0L
+        val at = runCatching { java.time.OffsetDateTime.parse(ts).toInstant().toEpochMilli() }.getOrNull() ?: return 0L
+        val now = System.currentTimeMillis()
+        if (at > now + 60_000L) return at
+        // (a start just past is waited for only when YouTube says the stream is still to begin: a
+        // stream that began and can't play here for another reason is no upcoming one; a start long
+        // past is an ended stream's)
+        val reason = f.playabilityReason.orEmpty().lowercase()
+        val waiting = cardSaysUpcoming || "offline" in reason || "begin" in reason || "premiere" in reason || "scheduled" in reason || "starts" in reason
+        return if (waiting && at > now - 30 * 60_000L) at else 0L
+    }
+
+    private var startWait: Job? = null
+
+    /**
+     * Neon Tokyo OS: asks YouTube again as an upcoming stream's start nears (every 10 min until 5 min
+     * before, then every 30 s, for up to 3 hours past it) and plays it once it has begun.
+     */
+    private fun waitForStart(context: Context, video: YtVideo, at: Long) {
+        startWait?.cancel()
+        val app = context.applicationContext
+        startWait = scope.launch {
+            val until = maxOf(at, System.currentTimeMillis()) + 3 * 3_600_000L
+            while (System.currentTimeMillis() < until) {
+                val left = at - System.currentTimeMillis()
+                delay(if (left > 5 * 60_000L) minOf(left - 4 * 60_000L, 10 * 60_000L) else 30_000L)
+                if (_state.value.video?.id != video.id || _state.value.upcomingAt <= 0L) return@launch
+                val f = fetchFormats(video)
+                if (f != null && !f.isUnplayable && f.containsMedia()) {
+                    Log.i("NeonYouTube", "upcoming ${video.id}: it began, playing")
+                    retry(app)
+                    return@launch
+                }
+            }
+            Log.i("NeonYouTube", "upcoming ${video.id}: stopped waiting")
+        }
+    }
+
     private fun shownReason(reason: String): String = when (reason.trim().uppercase()) {
         "LOGIN_REQUIRED" -> osEn("YouTube vill att du loggar in för att se den här videon", "YouTube wants you to sign in to watch this video")
         "AGE_CHECK_REQUIRED", "CONTENT_CHECK_REQUIRED" -> osEn("Den här videon kräver att du bekräftar din ålder på YouTube", "This video needs you to confirm your age on YouTube")
@@ -1388,8 +1447,11 @@ object YtPlayback {
                 (kept + left.filterNot { it.id in keptIds }.shuffled()).take(60)
             } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id }.take(if (musicRadioNow != null) 60 else 40)
                 .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
-            val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radio.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
-            else radio
+            // (a video stepped back from stays first after what was queued by hand)
+            val left = steppedBack?.takeIf { os && !s.songMode && it.first == s.video?.id }?.second
+            val radioNow = if (left != null) listOf(left) + radio.filterNot { it.id == left.id } else radio
+            val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radioNow.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
+            else radioNow
             s.copy(
                 title = if (s.songMode) CoverRules.keepSong(s.title, meta.title) else meta.title?.takeIf { it.isNotBlank() } ?: s.title,
                 channel = if (s.songMode) CoverRules.keepSong(s.channel, meta.author) else meta.author?.takeIf { it.isNotBlank() } ?: s.channel,
@@ -1935,13 +1997,24 @@ object YtPlayback {
         // Neon Tokyo OS: a radio's song stepped back from goes back at the head of the radio, not
         // into "Your queue" (critic round 5: it became a song queued by hand, the count grew)
         val radioHead = com.lumera.app.os.NeonOs.active && s.songMode && s.queued == 0
-        val queue = if (radioHead) emptyList() else listOfNotNull(s.video) + s.upNext.take(s.queued)
+        // (Neon Tokyo OS: a video stepped back from waits first among what comes next, not as one
+        // queued by hand: function critic round 9 found it counted in "Your queue")
+        val videoBack = com.lumera.app.os.NeonOs.active && !s.songMode && s.video != null
+        val queue = if (radioHead || videoBack) s.upNext.take(if (radioHead) 0 else s.queued) else listOfNotNull(s.video) + s.upNext.take(s.queued)
         val radioRest = if (com.lumera.app.os.NeonOs.active && s.songMode) (if (radioHead) listOfNotNull(s.video) else emptyList()) + s.upNext.drop(s.queued).filterNot { it.id == back.id } else emptyList()
         carryRadio(back, radioRest)
         playInMode(context, back, queue)
         keepRadio(back, radioRest)
         _state.update { it.copy(history = s.history.drop(1)) }
+        val left = s.video
+        if (videoBack && left != null) {
+            steppedBack = back.id to left
+            _state.update { it.copy(upNext = it.upNext.take(it.queued) + left + it.upNext.drop(it.queued).filterNot { v -> v.id == left.id }) }
+        }
     }
+
+    /** Neon Tokyo OS: the video now playing (by id) and the one stepped back from it, kept first in its Up next. */
+    private var steppedBack: Pair<String, YtVideo>? = null
 
     /** Neon Tokyo OS: the video whose next one was turned down over its end (it then stays when it ends). */
     private var countdownRefusedFor: String? = null
@@ -2101,6 +2174,19 @@ object YtPlayback {
         askKinds = askKinds + category
         _state.update { it.copy(segments = it.segments + YtSegment((at - 500).coerceAtLeast(0), at + 45_000, category)) }
         Log.i("NeonYouTube", "test segment $category at ${at / 1000} s")
+    }
+
+    /**
+     * Neon Tokyo OS, for CI: the video playing shown as a live stream still to come, starting in
+     * [minutes] (a cloud emulator never gets an upcoming stream's answer from YouTube). Its wait
+     * asks YouTube again as a real one would; the stand-in "begins" when Try again is pressed.
+     */
+    fun upcomingForTest(minutes: Int) {
+        val v = _state.value.video ?: return
+        exo?.pause()
+        val at = System.currentTimeMillis() + minutes * 60_000L
+        _state.update { it.copy(loading = false, problem = "The stream hasn\u2019t started yet", upcomingAt = at) }
+        Log.i("NeonYouTube", "upcoming ${v.id}: test card, starts in $minutes min")
     }
 
     /** Neon Tokyo OS: the offered segment playing now is skipped (its chip pressed). */

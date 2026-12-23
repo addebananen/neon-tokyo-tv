@@ -175,7 +175,7 @@ private fun actionsFor(
     val album = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtMusicApi.albumOf(video.id) != null
     if (place == YtCardMenu.Place.Playing) {
         add(CardAction.StartRadio to "Start radio from this song")
-        add(CardAction.Party to if (party) "Party options" else "Start a party")
+        add(CardAction.Party to if (party) "Party options" else "Listen together") // (the name the music tab and the party card give it: looks critic round 10)
         add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
         if (album) add(CardAction.Album to "Go to album")

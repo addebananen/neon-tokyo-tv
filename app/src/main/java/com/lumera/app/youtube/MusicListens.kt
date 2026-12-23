@@ -18,8 +18,8 @@ internal object MusicListens {
     private const val PREFS = "yt_music_listens"
     private const val KEY = "songs"
     private const val MAX = 40
-    /** Songs needed before the row shows: three or fewer read as a stray row. */
-    const val ROW_AT = 4
+    /** Songs needed before the row shows (two: function critic round 9 waited four songs for it; one alone reads as a stray card). */
+    const val ROW_AT = 2
 
     @Volatile private var app: Context? = null
     @Volatile private var cache: List<YtVideo>? = null
