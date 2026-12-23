@@ -965,17 +965,15 @@ key BACK; sleep 1.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_artist "'queen'" > /dev/null 2>&1
 sleep 9
 shot ytm-artist
-key DPAD_DOWN; sleep 1.5
-shot ytm-artist-down
 # The artist's Shuffle plays all their songs (the songs shelf's "See all"), not the page's five
-# (the page opened afresh: focus on its first chip, Play; Shuffle is right of it)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_artist "'queen'" > /dev/null 2>&1
-sleep 7
+# (focus opens on the first chip, Play; Shuffle is right of it; Back from Now Playing returns here)
 key DPAD_RIGHT; sleep 1.2
 key DPAD_CENTER; sleep 6
 adb logcat -d -s NeonYouTube:I | grep -E "artist shuffle" | tail -n 1 > "$OUT/ytm-artist-shuffle.txt" 2>&1 || true
 grep -qE "artist shuffle .*: ([6-9]|[1-9][0-9]+) songs" "$OUT/ytm-artist-shuffle.txt" || echo "::warning::The artist's Shuffle played no more than the page's own songs"
 key BACK; sleep 1.5
+key DPAD_DOWN; sleep 1.5
+shot ytm-artist-down
 adb logcat -d -s NeonYtMusic:I | tail -n 24 > "$OUT/ytm-music.txt" 2>&1 || true
 # (a search gives its songs a shelf of their own, filled from YouTube Music's Songs filter)
 grep -qE "search 'queen':.*Songs ([6-9]|[1-9][0-9])" "$OUT/ytm-music.txt" || echo "::warning::YouTube Music's search for queen gave fewer than 6 songs"
@@ -1165,7 +1163,8 @@ adb shell settings put global animator_duration_scale 0
 # its process are kept, and said)
 adb logcat -d -s NeonStall:W | grep -v "^-" | head -n 120 > "$OUT/yt-stalls.txt" 2>&1 || true
 if grep -q "stalled" "$OUT/yt-stalls.txt"; then echo "::warning::The YouTube app's main thread stalled $(grep -c 'stalled' "$OUT/yt-stalls.txt") times (yt-stalls.txt): $(grep -m1 -A3 'stalled' "$OUT/yt-stalls.txt" | tr '\n' ' ' | cut -c1-240)"; fi
-adb logcat -d -b events 2>/dev/null | grep -E "am_anr|am_proc_died|am_kill|am_crash" | grep "neontokyo" | tail -n 20 > "$OUT/yt-process.txt" || true
+# (a stop the steps asked for themselves, am force-stop, reads "due to from pid": not counted)
+adb logcat -d -b events 2>/dev/null | grep -E "am_anr|am_proc_died|am_kill|am_crash" | grep "neontokyo" | grep -v "due to from pid" | tail -n 20 > "$OUT/yt-process.txt" || true
 if [ -s "$OUT/yt-process.txt" ]; then echo "::warning::The OS app's process was stopped during the YouTube steps: $(head -2 "$OUT/yt-process.txt" | tr '\n' ' ' | cut -c1-220)"; fi
 fi
 
