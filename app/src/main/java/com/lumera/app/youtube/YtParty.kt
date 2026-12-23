@@ -664,7 +664,9 @@ object YtParty {
                 val now = System.currentTimeMillis()
                 if (now - lastSkipAt < 8_000) { note(g, "skipped", "Någon hoppade precis över", "Someone just skipped"); return }
                 lastSkipAt = now
-                event(osEn("$name hoppade över", "$name skipped"))
+                // (Neon Tokyo OS: which song, so the room knows what went: looks critic round 11)
+                val gone = YtPlayback.state.value.let { st -> st.title.ifBlank { st.video?.title.orEmpty() } }.take(40)
+                event(if (NeonOs.active && gone.isNotBlank()) osEn("$name hoppade över $gone", "$name skipped $gone") else osEn("$name hoppade över", "$name skipped"))
                 Log.i("NeonYouTube", "party skip by $name")
                 YtPlayback.next(ctx)
             }
