@@ -202,10 +202,11 @@ for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" &&
 sleep 3
 j_shot dojo-note-result
 # Groove, the rock groove at 90: the count-in, the highway mid-bar, the result
-c0=$(d_count "groove count [234]"); b2=$(d_count "groove bar 2"); b4=$(d_count "groove bar 4")
+c0=$(d_count "groove count"); b2=$(d_count "groove bar 2"); b4=$(d_count "groove bar 4")
 dojo --es open lesson --es skill groove --ei level 2
-# (one frame a second here: the count's beats can skip one, so any from the second on)
-d_wait "groove count [234]" 25 "$c0"
+# (one frame a second here: the count's beats can skip one, so the first that comes; the screen
+# shows a frame or two late)
+d_wait "groove count" 25 "$c0" && sleep 1
 j_shot dojo-groove-count
 d_wait "groove bar 2" 20 "$b2" && sleep 1
 j_shot dojo-groove-play
@@ -242,7 +243,7 @@ dojo --es open tuner
 sleep 7
 j_shot dojo-tuner
 # (the demo tunes the four strings in about 18 s: then the next step, said under it)
-d_wait "all in tune" 35 "$t0" && sleep 2
+d_wait "all in tune" 35 "$t0" && sleep 4
 adb logcat -d -s BassDojo:I | grep "tuned " | tail -4 >> "$j_log"
 j_shot dojo-tuner-done
 # Play in sync: Home's last card, the clicks plucked (the demo bass about 90 ms late, as a TV

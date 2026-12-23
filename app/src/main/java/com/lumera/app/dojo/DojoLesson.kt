@@ -508,7 +508,8 @@ internal class Tuner(val demo: Boolean) {
         var m = n.midi
         var i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return
         if (abs(strings[i] - m) > 2.5f) {
-            val folded = floatArrayOf(m - 12f, m - 24f, m + 12f).firstOrNull { f -> strings.any { abs(it - f) <= 1f } }
+            // (and three octaves: a low E fading can read as its 8th harmonic)
+            val folded = floatArrayOf(m - 12f, m - 24f, m - 36f, m + 12f).firstOrNull { f -> strings.any { abs(it - f) <= 1f } }
             if (folded == null) { string = -1; slip(now); return }
             m = folded
             i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return

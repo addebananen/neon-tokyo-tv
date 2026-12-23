@@ -781,7 +781,9 @@ private fun SongLine(accent: Color, focused: Boolean) {
             if (chord != null) SongNow(chord, accent, plate) else TunerLine(accent, plate)
         }
         Spacer(Modifier.width(8.dp))
-        ChordSwitch({ sw }, plate, accent)
+        // (its position read here, in the composition: a draw-only change inside the glass pane
+        // did not reach the screen, runs 406 and 411 showed the switch on with the chords off)
+        ChordSwitch(sw, plate, accent)
     }
 }
 
@@ -804,14 +806,13 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
 
 /** The chords' switch: a small pill that slides on, in the instrument's colour. */
 @Composable
-private fun ChordSwitch(on: () -> Float, plate: Boolean, accent: Color) {
+private fun ChordSwitch(k: Float, plate: Boolean, accent: Color) {
     val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
         Words("Chords", 10.sp, ink.copy(alpha = if (plate) 0.8f else 0.5f), shade = !plate)
         Spacer(Modifier.width(6.dp))
         Box(
             Modifier.size(30.dp, 17.dp).drawBehind {
-                val k = on()
                 val r = CornerRadius(size.height / 2f)
                 // (on the white plate the off track is a darker grey, so the knob reads on it)
                 drawRoundRect(lerpColor(ink.copy(alpha = if (plate) 0.34f else 0.2f), accent, k), cornerRadius = r)
