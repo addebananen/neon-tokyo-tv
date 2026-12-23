@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -252,10 +253,12 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             } else if (on != null) {
                 Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
                 Spacer(Modifier.width(12.dp))
-                Progress(on.progress(now), Modifier.width(140.dp))
+                // (the bar gives way when the hero is narrow, beside a due reminder, never the words:
+                // "1 h 4 min left" lost its "left" and read as a length, critic film round 20)
+                Progress(on.progress(now), Modifier.weight(1f, fill = false).widthIn(max = 140.dp))
                 Spacer(Modifier.width(12.dp))
                 // As the Top Shelf writes it: "1 h 4 min left", "42 min left"
-                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, softWrap = false)
             }
             if (next != null) {
                 Text(
@@ -298,7 +301,9 @@ internal fun OsGuideRow(
     held: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) (if (held) 0.22f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
+    // (held while a reminder is due: at .6, so where Back returns to still shows, critic film
+    // round 19: at .22 the row in focus all but went)
+    val lit by animateFloatAsState(if (focused) (if (held) 0.6f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
     val start = guideFrom(now, shift)
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
@@ -566,7 +571,26 @@ internal fun OsGuideRow(
                     // long it has left (a bell before that when a reminder is set); narrower, the
                     // block alone (critic film rounds 17 and 18)
                     val narrow = bw < GUIDE_NAMED
-                    if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) continue
+                    if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) {
+                        // (too narrow for a name, it still says when it starts, so it never reads
+                        // as a hole in the guide, critic film round 20)
+                        if (!back && !under && bw >= 36.dp) Text(
+                            hhmm(p.start),
+                            color = lerp(Color.White.copy(alpha = 0.55f), Ink.copy(alpha = 0.78f), plate),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .offset(x = tx0)
+                                .width(bw)
+                                .fillMaxHeight()
+                                .padding(start = 6.dp, end = 3.dp, bottom = 9.dp)
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                        continue
+                    }
                     Column(
                         Modifier
                             .offset(x = tx0)

@@ -435,7 +435,10 @@ private fun FilmographyCard(
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                maxLines = 1,
+                // (on two lines, as search's captions, the year line on one baseline across the
+                // row: cut to one it read "Call Me by Your Na…", critic film round 19)
+                maxLines = 2,
+                minLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             // (year first, as search's "Known for" writes it, and a long part by its first name:

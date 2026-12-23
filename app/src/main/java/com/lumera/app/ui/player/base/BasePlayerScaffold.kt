@@ -1205,8 +1205,9 @@ fun BasePlayerScaffold(
         if (seekStackMs != 0L) stackLast = seekStackMs
         // (and where it lands, under the jump: "+10 s" alone gave no place in the film, critic film
         // round 19)
-        var stackAt by remember { mutableLongStateOf(-1L) }
-        pendingPreviewSeekPosition?.let { if (it != stackAt) stackAt = it }
+        // (the landing time only while the jump waits to be made: kept on after it, the film
+        // played on under it and the disc said 1:44 with the bar at 1:55, critic film round 20)
+        val stackAt = pendingPreviewSeekPosition ?: -1L
         AnimatedVisibility(
             visible = stackShown,
             enter = fadeIn(animationSpec = tween(120)) + scaleIn(initialScale = 0.86f, animationSpec = tween(160)),
@@ -1771,7 +1772,10 @@ fun BasePlayerScaffold(
                     requestFocusOnShow = !showControls,
                     modifier = Modifier.padding(end = PlayerEdge - 32.dp),
                     growFrom = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f),
-                    progress = { startOverLeft.value }
+                    // (OS: the time the offer has left, running down: filling up as the intro's
+                    // pill does, it read as the same progress with nothing to say what of, critic
+                    // film round 19)
+                    progress = { if (com.lumera.app.os.NeonOs.active) 1f - startOverLeft.value else startOverLeft.value }
                 )
             }
         }
@@ -2762,7 +2766,9 @@ private fun FocusableSeekBar(
                             val x = (barW * at - pillW / 2f).coerceIn(0f, (barW - pillW).toFloat().coerceAtLeast(0f))
                             IntOffset(x.roundToInt(), -(27.dp.toPx() + 6.dp.toPx() * (1f - shown)).roundToInt())
                         }
-                        .graphicsLayer { alpha = shown }
+                        // (only once the knob has moved: at the start it said what the time on the
+                        // left already did, "1:12" twice, critic film round 20)
+                        .graphicsLayer { alpha = if (kotlin.math.abs(moved) < 1_000L) 0f else shown }
                         .background(Color(0xE60A1020), RoundedCornerShape(10.dp))
                         .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp)
@@ -3180,10 +3186,12 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: Stri
             // ...and after a moment what it is starting under it, then that it is slow, laid out at
             // no size of its own so the ring never moves (critic film round 18: a bare ring)
             var waited by remember { mutableIntStateOf(0) }
+            // (the words come almost at once, so the ring is never bare: after 1.2 s the first
+            // shots caught it with nothing under it, critic film round 20)
             LaunchedEffect(Unit) {
-                delay(1_200)
+                delay(250)
                 waited = 1
-                delay(6_800)
+                delay(7_750)
                 waited = 2
             }
             val words by animateFloatAsState(if (waited > 0) 1f else 0f, tween(320), label = "loadingWords")

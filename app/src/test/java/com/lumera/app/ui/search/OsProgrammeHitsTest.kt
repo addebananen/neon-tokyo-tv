@@ -38,8 +38,10 @@ class OsProgrammeHitsTest {
 
     @Test
     fun `nothing over and nothing past twelve hours`() {
+        // (Hockey Live's name fits too, so what it has on now comes first; Hockey Tomorrow is past
+        // twelve hours and Morning Skate is over)
         val hits = osProgrammeHits(listOf(hockey, news), guide, "hockey", now)
-        assertEquals(listOf("Hockey Highlights"), hits.map { it.second.title })
+        assertEquals(listOf("SHL Studio", "Hockey Highlights"), hits.map { it.second.title })
         assertTrue(osProgrammeHits(listOf(hockey), guide, "morning", now).isEmpty())
     }
 

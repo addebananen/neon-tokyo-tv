@@ -196,6 +196,14 @@ fun WelcomeView(onStart: () -> Unit) {
 
             if (com.lumera.app.os.NeonOs.active) {
                 OsPill("Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester))
+                // (what the one way in leads to, so it reads as a short start and not a gate,
+                // critic film round 19: the welcome offered a single path and said nothing of it)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Three short steps: your name, a picture and a look",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = Color.White.copy(alpha = 0.5f)
+                )
             } else {
                 VoidButton(
                     text = "Create First Profile",
@@ -577,8 +585,17 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
             fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
             color = Color.White
         )
-        Spacer(Modifier.height(22.dp))
-        // The name as it is typed, on a quiet line with a cyan caret
+        // (what the name is for, in one quiet line: the step stood as a bare question over keys,
+        // critic film round 19)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "It names your profile, your rows and your corner of Home",
+            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp,
+            color = Color.White.copy(alpha = 0.6f)
+        )
+        Spacer(Modifier.height(20.dp))
+        // The name as it is typed, on a quiet line with a cyan caret, after the disc that will
+        // stand for the profile until a picture is chosen (its first letter, as it is typed)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -586,8 +603,27 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
                 .height(56.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color(0x990B1A33))
-                .padding(horizontal = 18.dp)
+                .padding(start = 10.dp, end = 18.dp)
         ) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(NeonPalette.Cyan.copy(alpha = if (name.isBlank()) 0.18f else 0.55f), Color(0xFF3D5BFF).copy(alpha = if (name.isBlank()) 0.18f else 0.6f))
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    name.trim().take(1).uppercase().ifEmpty { "?" },
+                    fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = if (name.isBlank()) 0.45f else 1f),
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Text(
                 name.ifEmpty { "Name" },
                 fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 24.sp, fontWeight = FontWeight.Medium,

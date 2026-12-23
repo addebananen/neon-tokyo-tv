@@ -135,6 +135,17 @@ fun StillWatchingOverlay(
                 MomentButton("Keep watching", Modifier.focusRequester(continueRequester), onContinue)
                 MomentButton("I\u2019m done", Modifier, onStop)
             }
+            // (why it asks, and that nothing plays until it is answered: the question alone left
+            // open what would happen next, critic film round 19)
+            Spacer(Modifier.height(22.dp))
+            Text(
+                text = when (StillWatching.ASK_AFTER) { 2 -> "Two"; 3 -> "Three"; else -> "${StillWatching.ASK_AFTER}" } +
+                    " episodes played on their own, so the next one waits for you",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp).themed(),
+                color = Color.White.copy(alpha = 0.5f),
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
         }
     }
 }

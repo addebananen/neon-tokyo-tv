@@ -907,7 +907,9 @@ fun LiveTvScreen(
                     })
                 }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
-                add((if (channel.id in favourites) "Remove from Favourites" else "Add to Favourites") to {
+                // (OS: in sentence case, as every other line of the menu, critic film round 19)
+                val favWord = if (com.lumera.app.os.NeonOs.active) "favourites" else "Favourites"
+                add((if (channel.id in favourites) "Remove from $favWord" else "Add to $favWord") to {
                     LiveTv.setFavourite(context, profileId, channel.id, channel.id !in favourites)
                     favourites = LiveTv.favourites(context, profileId)
                 })
@@ -923,7 +925,13 @@ fun LiveTvScreen(
             subtitle = if (osGuide) {
                 val t = System.currentTimeMillis()
                 // ("Later 00:28  ·  Overtime": the time with its word, as "On now  ·  title", round 11)
-                if (aboutLater) "${channel.name}  ·  Later ${hhmm(remindable!!.start)}"
+                // ("Hockey Live · 07:49 · in 1 h 34 min", in the words the guide's head, the banner
+                // and the reminder use: "Later 07:49" stood alone, critic film round 20)
+                if (aboutLater) {
+                    val at = remindable!!.start
+                    val wait = ((at - t) / 60_000L).coerceAtLeast(1)
+                    "${channel.name}  ·  ${hhmm(at)}  ·  " + (if (wait >= 60) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min")
+                }
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null,
@@ -1511,8 +1519,8 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
         label.startsWith("Remind me") -> Icons.Rounded.NotificationAdd
         label.startsWith("Cancel reminder") -> Icons.Rounded.NotificationsOff
-        label == "Add to Favourites" -> Icons.Rounded.StarBorder
-        label == "Remove from Favourites" -> Icons.Rounded.Star
+        label == "Add to Favourites" || label == "Add to favourites" -> Icons.Rounded.StarBorder
+        label == "Remove from Favourites" || label == "Remove from favourites" -> Icons.Rounded.Star
         label.startsWith("Add to ") -> Icons.AutoMirrored.Rounded.PlaylistAdd
         label.startsWith("Remove from ") -> Icons.Rounded.PlaylistRemove
         label.startsWith("New list") -> Icons.Rounded.Add

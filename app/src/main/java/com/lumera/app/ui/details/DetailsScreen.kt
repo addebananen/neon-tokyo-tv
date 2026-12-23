@@ -56,7 +56,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
@@ -472,8 +472,17 @@ private fun DetailsScreenBody(
         if (showMovieContent && !tmdbPending) {
             val currentMovie = requireNotNull(movie)
             val detailsContext = LocalContext.current
-            val backdrop = remember(currentMovie.background, currentMovie.poster) {
-                backdropRequest(detailsContext, currentMovie.background, currentMovie.poster)
+            // (OS: a series with no backdrop of its own stands on its first episode's still rather
+            // than a wash of its poster, or nothing at all, critic film round 19)
+            val osStill = remember(currentMovie.background, currentMovie.videos) {
+                if (!com.lumera.app.os.NeonOs.active || !currentMovie.background.isNullOrBlank()) null
+                else currentMovie.videos.orEmpty()
+                    .filter { it.season > 0 && !it.thumbnail.isNullOrBlank() }
+                    .minWithOrNull(compareBy({ it.season }, { it.episode }))
+                    ?.thumbnail
+            }
+            val backdrop = remember(currentMovie.background, currentMovie.poster, osStill) {
+                backdropRequest(detailsContext, if (osStill != null) osStill else currentMovie.background, currentMovie.poster)
             }
             Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }) {
             AsyncImage(
@@ -564,10 +573,12 @@ private fun DetailsScreenBody(
                         else -> "How was it?"
                     } + "  ·  Your rows follow what you say",
                     // (the one said is left out: picking it again would do nothing)
+                    // (in the order the title menu and the film end give them, Not for me first,
+                    // critic film round 20)
                     choices = buildList<Pair<String, () -> Unit>> {
-                        if (rated != 2) add("Love it" to { viewModel.rate(2) })
-                        if (rated != 1) add("Like it" to { viewModel.rate(1) })
                         if (rated != -1) add("Not for me" to { viewModel.rate(-1) })
+                        if (rated != 1) add("Like it" to { viewModel.rate(1) })
+                        if (rated != 2) add("Love it" to { viewModel.rate(2) })
                         if (rated != 0) add("Remove rating" to { viewModel.rate(0) })
                     },
                     onDismiss = { osRateMenu = false }
@@ -781,11 +792,14 @@ private fun DetailsScreenBody(
                 if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsMoreText(
                     text = remember(currentMovie.description) { com.lumera.app.ui.components.tidySynopsis(currentMovie.description ?: "") },
                     heading = currentMovie.name,
-                    // (in the hero's order and words, "Film · Science Fiction · 2024", round 13)
+                    // (in the hero's order and words, "Film · Science Fiction · 2024", round 13, and
+                    // with its length and IMDb as the hero has them: the sheet dropped both, round 19)
                     subheading = listOfNotNull(
                         if (type == "series") "Series" else "Film",
                         currentMovie.genres?.firstOrNull()?.takeIf { it.isNotBlank() },
-                        currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
+                        currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
+                        runtimeMin?.takeIf { type != "series" && it > 0 }?.let { m -> if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" },
+                        currentMovie.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" }
                     ).joinToString("  ·  "),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)
@@ -1414,7 +1428,9 @@ private fun OsRateButton(rating: Int, onClick: () -> Unit) {
             2 -> Icons.Rounded.Favorite
             1 -> Icons.Rounded.ThumbUp
             -1 -> Icons.Rounded.ThumbDown
-            else -> Icons.Outlined.ThumbUp
+            // (unrated, the open thumb the menus use: the outlined set's thumb read as filled,
+            // so as "Liked", critic film round 20)
+            else -> Icons.Rounded.ThumbUpOffAlt
         },
         isActive = rating != 0,
         // (the CI walks to it by this line)
@@ -1810,7 +1826,9 @@ private fun CastCard(
             // read as one, critic film round 15)
             .width(if (com.lumera.app.os.NeonOs.active) 116.dp else 96.dp)
             .height(if (com.lumera.app.os.NeonOs.active) (if (twoLines) 134.dp else 119.dp) else 110.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            // (OS: only the photo grows, from its foot, so the name and role in focus keep the
+            // row's line: grown whole from its middle the name dropped 4 px, critic film round 19)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
             .focusable(interactionSource = interactionSource),
         contentAlignment = Alignment.TopCenter
@@ -1822,6 +1840,13 @@ private fun CastCard(
             Box(
                 modifier = Modifier
                     .size(72.dp)
+                    .then(
+                        if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
+                            val grown = 1f + (scale - 1f) * 1.5f
+                            scaleX = grown; scaleY = grown
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        } else Modifier
+                    )
                     .clip(CircleShape)
                     .background(Color.White.copy(0.08f))
                     .border(
@@ -2056,7 +2081,9 @@ private fun RecommendationRow(
             // (OS: room round the posters for the grown one and its glow, which the row's clip
             // cut and which all but touched the heading; 22 dp apart, and a line under the one in
             // focus says what it is, critic film rounds 14 and 15)
-            horizontalArrangement = Arrangement.spacedBy(if (os) 22.dp else 10.dp),
+            // (30 dp in the OS, so the poster grown to the right still leaves its neighbour a clear
+            // gap: at 22 it came within 10 px of it, critic film round 20)
+            horizontalArrangement = Arrangement.spacedBy(if (os) 30.dp else 10.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding, top = if (os) 16.dp else 0.dp, bottom = if (os) 4.dp else 0.dp)
         ) {
             itemsIndexed(items, key = { _, it -> it.tmdbId }) { index, item ->

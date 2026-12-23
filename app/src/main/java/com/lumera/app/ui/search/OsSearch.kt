@@ -62,6 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
@@ -403,7 +404,11 @@ internal fun OsSearch(
                 // screen's foot, critic round 2)
                 val phones by com.lumera.app.remote_input.phone.PhoneRemote.phones.collectAsState()
                 if (words.isEmpty()) Spacer(Modifier.height(14.dp))
-                if (words.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                // (OS, with no phone joined yet: the code to scan stands right there, so the phone's
+                // keyboard is one look away, not a trip to Settings, critic film round 19)
+                val phoneQr = if (words.isEmpty() && phones == 0) rememberOsTypeQr() else null
+                if (phoneQr != null) OsPhoneTypeHint(phoneQr)
+                else if (words.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if (phones > 0) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.3f)))
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -902,7 +907,16 @@ internal fun osProgrammeHits(
         for (p in shows) if (p.stop > now && p.start < until && p.title.contains(first, ignoreCase = true)) pool.add(c to p)
     }
     pool.sortBy { it.second.start }
-    return com.lumera.app.os.OneSearch.best(pool, query, most) { it.second.title }.sortedBy { it.second.start }
+    val byTitle = com.lumera.app.os.OneSearch.best(pool, query, most) { it.second.title }
+    // (and a channel whose name fits, by what it has on now: "hockey" finds SHL Studio on Hockey
+    // Live as well as the programmes called hockey, critic film round 19)
+    val byChannel = channels
+        .filter { com.lumera.app.os.OneSearch.fit(it.name, query) != null }
+        .mapNotNull { c -> guide[c.epgId]?.firstOrNull { it.isOn(now) }?.let { c to it } }
+    return (byChannel + byTitle)
+        .distinctBy { it.second.title.lowercase() }
+        .take(most)
+        .sortedBy { it.second.start }
 }
 
 /** YouTube's videos for the search: "On YouTube" over one row of pictures, each opening in Neon YouTube. */
@@ -1581,5 +1595,56 @@ private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
         )
         Spacer(Modifier.width(10.dp))
         Text(text, color = ink, fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * The phone remote's own pairing link as a code to scan, or null while the remote is off (it is
+ * never switched on from here) or the box has no address on the network.
+ */
+@Composable
+private fun rememberOsTypeQr(): androidx.compose.ui.graphics.ImageBitmap? {
+    val context = LocalContext.current
+    var qr by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(Unit) {
+        val remote = com.lumera.app.remote_input.phone.PhoneRemote
+        if (!remote.isOn(context)) return@LaunchedEffect
+        remote.ensureRunning()
+        // (the page's server may still be finding its port)
+        repeat(20) {
+            val url = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { remote.pairUrl(context) }
+            if (url != null && remote.port > 0) {
+                qr = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    com.lumera.app.ui.profiles.qrCode(url, 240)?.asImageBitmap()
+                }
+                android.util.Log.i("NeonSearch", "phone code shown")
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    return qr
+}
+
+/** Under the keys: the code to scan and what it does, in two short lines beside it. */
+@Composable
+private fun OsPhoneTypeHint(qr: androidx.compose.ui.graphics.ImageBitmap) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.Image(
+            bitmap = qr,
+            contentDescription = "Code to type on your phone",
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+            modifier = Modifier
+                .size(76.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.White)
+                .padding(4.dp)
+        )
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text("Type on your phone", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.height(3.dp))
+            Text("Scan with its camera, and its keyboard types here", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 2)
+        }
     }
 }

@@ -581,10 +581,16 @@ private fun SourcesContentBody(
                     val ordered = (startAt until tiers.size - 1).all { tiers[it] <= tiers[it + 1] }
                     if (!ordered) emptyMap() else buildMap {
                         if (startAt == 1) put(0, "Recommended")
-                        var last = -1
-                        for (i in startAt until tiers.size) {
-                            val g = if (tiers[i] == 0) 0 else 1
-                            if (g != last) { put(i, if (g == 0) "English" else "Other languages"); last = g }
+                        // (language heads only where the sources' languages differ: "English" over
+                        // a list that is all English said nothing, critic film round 20)
+                        val mixed = (startAt until tiers.size).map { if (tiers[it] == 0) 0 else 1 }.distinct().size > 1
+                        if (!mixed) { if (startAt == 1 && tiers.size > 1) put(1, "Other sources") }
+                        else {
+                            var last = -1
+                            for (i in startAt until tiers.size) {
+                                val g = if (tiers[i] == 0) 0 else 1
+                                if (g != last) { put(i, if (g == 0) "English" else "Other languages"); last = g }
+                            }
                         }
                         if (size < 2) clear()
                     }

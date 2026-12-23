@@ -382,7 +382,7 @@ fun SidebarItem(
                 // always says where you are, focus or not
                 // (22 % white, a breath of the look's colour: on the light looks the look-tinted
                 // capsule vanished into the page, critic film round 5)
-                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.15f).copy(alpha = 0.28f) else Color.Transparent,
+                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.4f).copy(alpha = 0.3f) else Color.Transparent,
                 focusedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 pressedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 contentColor = contentColor,
