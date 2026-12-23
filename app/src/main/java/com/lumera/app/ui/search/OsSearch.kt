@@ -899,7 +899,16 @@ internal fun osProgrammeHits(
         for (p in shows) if (p.stop > now && p.start < until && p.title.contains(first, ignoreCase = true)) pool.add(c to p)
     }
     pool.sortBy { it.second.start }
-    return com.lumera.app.os.OneSearch.best(pool, query, most) { it.second.title }.sortedBy { it.second.start }
+    val byTitle = com.lumera.app.os.OneSearch.best(pool, query, most) { it.second.title }
+    // (and a channel whose name fits, by what it has on now: "hockey" finds SHL Studio on Hockey
+    // Live as well as the programmes called hockey, critic film round 19)
+    val byChannel = channels
+        .filter { com.lumera.app.os.OneSearch.fit(it.name, query) != null }
+        .mapNotNull { c -> guide[c.epgId]?.firstOrNull { it.isOn(now) }?.let { c to it } }
+    return (byChannel + byTitle)
+        .distinctBy { it.second.title.lowercase() }
+        .take(most)
+        .sortedBy { it.second.start }
 }
 
 /** YouTube's videos for the search: "On YouTube" over one row of pictures, each opening in Neon YouTube. */
