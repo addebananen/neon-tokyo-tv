@@ -203,7 +203,8 @@ internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -
                                     waiting = false,
                                     onFocus = { },
                                     onPlay = { Log.i(TAG, "play ${g.title}"); onPlay(g) },
-                                    onHold = { onHold(g) }
+                                    onHold = { onHold(g) },
+                                    named = false
                                 )
                                 BasicText(
                                     g.title,
