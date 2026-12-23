@@ -205,13 +205,17 @@ internal fun TopShelf(
         // The rows and the glass stay readable over any picture: clear sky on top, night below
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = shade }.drawBehind {
+                // (Neon Tokyo OS: night by the rows' top, so the tiles' and Today's glass read the
+                // night and not the picture's own colour: round 55 saw Breaking Bad's yellow turn
+                // the glass olive)
+                val os = com.lumera.app.os.NeonOs.active
                 drawRect(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.18f),
                         0.3f to Color.Black.copy(alpha = 0.12f),
-                        0.42f to Color.Black.copy(alpha = 0.35f),
-                        0.6f to Color.Black.copy(alpha = 0.55f),
-                        1f to Color.Black.copy(alpha = 0.70f)
+                        0.42f to Color.Black.copy(alpha = if (os) 0.42f else 0.35f),
+                        0.6f to Color.Black.copy(alpha = if (os) 0.68f else 0.55f),
+                        1f to Color.Black.copy(alpha = if (os) 0.78f else 0.70f)
                     )
                 )
                 // Neon Tokyo OS: a little more night on the left, where the tabs and row titles sit
@@ -233,10 +237,12 @@ internal fun TopShelf(
                     // right edge, where a picture's logo was cut off beside the buttons
                     // (critic h4: still about 3:1 over Big Buck Bunny's grey letters: deeper, and
                     // held flat over the clock and date before it feathers out)
+                    // (critic h6 / round 55: the date still stood on a thumbnail's lettering:
+                    // deeper again, and wider, the flat middle reaching past the date's end)
                     val c6 = Offset(size.width * 0.15f, size.height * 0.14f)
-                    val r6 = size.width * 0.24f
-                    withTransform({ scale(1.55f, 1f, pivot = c6) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.62f), 0.45f to Color.Black.copy(alpha = 0.5f), 0.75f to Color.Black.copy(alpha = 0.2f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
+                    val r6 = size.width * 0.27f
+                    withTransform({ scale(1.6f, 1f, pivot = c6) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.74f), 0.5f to Color.Black.copy(alpha = 0.62f), 0.78f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
                     }
                     drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
                     // and a long soft band along the tabs, so no face or lit figure stands right
@@ -665,6 +671,8 @@ private fun ShelfTitle(name: String, video: Boolean) {
             fontFamily = OutfitFamily, fontSize = if (video) 25.sp else 32.sp, lineHeight = if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
             fontWeight = FontWeight.Medium, color = Color.White,
             textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
+            // (two lines of near even length, as a heading is set: h6 read "Movie" alone on the second)
+            lineBreak = if (video) androidx.compose.ui.text.style.LineBreak.Heading else androidx.compose.ui.text.style.LineBreak.Unspecified,
             shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
         ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
         // (a video's title is a sentence: two lines, the second cut at a word)

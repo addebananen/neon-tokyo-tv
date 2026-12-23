@@ -1234,9 +1234,9 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
     val mine = games.firstOrNull()?.side(team)
     val liveTv = remember { LiveTv.source(context) != null }
     val current = HomeHockey.pick(games, team, now)
-    TodayDialog(onDismiss) {
+    TodayDialog(onDismiss, gap = if (com.lumera.app.os.NeonOs.active) 12.dp else 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (mine != null) TeamBadge(mine, Modifier.size(54.dp))
+            if (mine != null) TeamBadge(mine, Modifier.size(if (com.lumera.app.os.NeonOs.active) 48.dp else 54.dp))
             Spacer(Modifier.width(14.dp))
             Column {
                 PanelTitle(mine?.long ?: "Hockey", look)
@@ -1281,8 +1281,11 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
             }
         }
         // OS: the game named in NEXT above isn't listed again as the first of COMING
-        val coming = games.filter { (it.live(now) || (it.coming && it.start > now)) && !(os && it == upNext) }.take(5)
-        val played = games.filter { it.played }.takeLast(5).asReversed()
+        // (and four of each, so the panel stands clear of Home's date over it: round 55 / h6 saw
+        // its top cut through "Wednesday 23 December")
+        val rows = if (os) 4 else 5
+        val coming = games.filter { (it.live(now) || (it.coming && it.start > now)) && !(os && it == upNext) }.take(rows)
+        val played = games.filter { it.played }.takeLast(rows).asReversed()
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PanelNote("COMING", look)
@@ -1327,7 +1330,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                                 (if (game.shootout) (if (os) " · SO" else "  SO") else if (game.overtime) (if (os) " · OT" else "  OT") else ""),
                             12.sp, Modifier.weight(1f)
                         )
-                        Words(HomeHockey.dayText(game.start, now), 10.5.sp, alpha = 0.55f)
+                        Words(if (os) HomeHockey.listDay(game.start) else HomeHockey.dayText(game.start, now), 10.5.sp, alpha = 0.55f)
                     }
                 }
             }
@@ -1767,7 +1770,7 @@ private fun HuePairPanel(ip: String, onDone: () -> Unit) {
 // ---- Panels ----
 
 @Composable
-private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Composable () -> Unit) {
+private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.dp, content: @Composable () -> Unit) {
     val look = LocalHomeLook.current
     // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
     // panel over Home dimmed to near black read as a different, heavier way of opening something)
@@ -1800,8 +1803,10 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Com
                     // the panel's own words: round 30, "Home / All apps / Games" over the sky's arc)
                     .then(if (os) Modifier.background(Color(0xEB0B1A33), RoundedCornerShape(18.dp)) else Modifier)
                     .homePanel(look, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 30.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    // (Neon Tokyo OS: a little less air top and foot, so the tallest, the hockey
+                    // panel, stays clear of Home's date: round 55)
+                    .padding(horizontal = 30.dp, vertical = if (os) 20.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(gap)
             ) { content() }
         }
     }

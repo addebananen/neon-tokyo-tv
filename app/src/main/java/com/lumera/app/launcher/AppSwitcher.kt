@@ -549,8 +549,12 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val art = remember(app.packageName) { artOf(context, app.packageName) }
+    // (whether the load is over: an app whose icon will not load shows its initial, not an empty
+    // slot, as Play Store on the emulator does: critic h6)
+    var tried by remember(art) { mutableStateOf(art == null) }
     val icon by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, false) }, art) {
         if (value == null && art != null) value = AppArt.load(context, art, banner = false)
+        tried = true
     }
     // Neon Tokyo OS: the card in front has its own icon and its name over its left edge. The cards
     // beside it show none there: their own face carries the app's icon in the strip that is seen
@@ -573,7 +577,7 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                 val extra = HomeExtraApps.of(app.packageName)
                 // (an app the box has no icon of at all: its initial, as its card shows it, not an
                 // empty slot beside its name: critic h5)
-                val letter = art == null && !ownMark && extra == null
+                val letter = icon == null && tried && !ownMark && extra == null
                 val shownIcon by animateFloatAsState(if (icon != null || ownMark || extra != null || letter) 1f else 0f, tween(200), label = "switcherIcon")
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }.background(if (ownMark) Color(0xFF1C0D12) else Color.White.copy(alpha = 0.12f)))
                 icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }) }
