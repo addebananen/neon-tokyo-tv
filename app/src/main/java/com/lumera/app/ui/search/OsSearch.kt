@@ -1092,6 +1092,7 @@ private fun OsResults(
     onDropWish: (String) -> Unit = {}
 ) {
     val grid = rememberLazyGridState()
+    val bothKinds = remember(items) { items.map { it.type == "series" || it.type == "anime" }.distinct().size > 1 }
     // (a person who is the best match stands first, and every title is a poster under them:
     // first a row of what they are known for, then the titles with their name in them)
     val hit = if (topHit && person == null) fullHit?.takeIf { it.id == items.first().id } ?: items.first() else null
@@ -1179,7 +1180,7 @@ private fun OsResults(
         }
         itemsIndexed(firstRow, key = { i, m -> "${m.id}#$i" }) { i, m ->
             val index = lead + if (hit != null) i + 1 else i
-            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick)
+            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick, kindShown = bothKinds)
         }
         if (tube.isNotEmpty()) {
             item(key = "youtube", span = { GridItemSpan(maxLineSpan) }) {
@@ -1191,7 +1192,7 @@ private fun OsResults(
         }
         itemsIndexed(more, key = { i, m -> "${m.id}#${i + OS_COLUMNS}" }) { i, m ->
             val index = lead + (if (hit != null) i + 1 else i) + OS_COLUMNS
-            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick)
+            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick, kindShown = bothKinds)
         }
     }
 }
@@ -1220,7 +1221,9 @@ private fun OsPosterCell(
     /** In a person's "Known for" row: who they played in it, or their job on it. */
     part: String? = null,
     /** The name as the row writes it, when shorter than the title's own. */
-    shownName: String? = null
+    shownName: String? = null,
+    /** False when every title here is of one kind (a Films chip, a wish for series): the caption leaves the kind out. */
+    kindShown: Boolean = true
 ) {
     val name = shownName ?: m.name
     var focused by remember { mutableStateOf(false) }
@@ -1262,7 +1265,10 @@ private fun OsPosterCell(
             // (in a person's row, their part in it, "Rue · 2019", as their page captions it)
             // (the year first in a person's row, so a long part never cuts it, "2019 · Rue Bennett")
             // (a long part by its first name, "2019 · Rue", so it never ends in "Rue Be…", round 13)
-            (if (part != null) listOfNotNull(year, osShortPart(part, year)) else listOfNotNull(if (m.type == "series") "Series" else "Film", year)).joinToString(" · "),
+            // (the kind only where the titles are of both: "Film · 2021" under every poster of a
+            // Films search said nothing, critic film round 23)
+            (if (part != null) listOfNotNull(year, osShortPart(part, year))
+            else listOfNotNull((if (m.type == "series" || m.type == "anime") "Series" else "Film").takeIf { kindShown || year == null }, year)).joinToString(" · "),
             overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
             color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
