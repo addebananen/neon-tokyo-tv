@@ -544,6 +544,31 @@ internal fun AppSwitcher(
  * The app's icon over its card, and its name over the card in front. [near] is how near the card
  * is to the front, leaving out its growing to the whole screen as it opens.
  */
+/**
+ * One line of [text] cut by the letter into one "…" where it has to be, its box only as wide as its
+ * letters: Compose's own cut keeps the box as wide as the room, so what follows it stood a gap away.
+ */
+@Composable
+private fun FittedLine(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val max = constraints.maxWidth
+        val shown = remember(text, style, max) {
+            fun width(s: String) = measurer.measure(s, style = style, softWrap = false, maxLines = 1).size.width
+            if (max == androidx.compose.ui.unit.Constraints.Infinity || width(text) <= max) text else {
+                var lo = 0
+                var hi = text.length
+                while (lo < hi) {
+                    val mid = (lo + hi + 1) / 2
+                    if (width(text.take(mid).trimEnd() + "\u2026") <= max) lo = mid else hi = mid - 1
+                }
+                text.take(lo).trimEnd() + "\u2026"
+            }
+        }
+        BasicText(shown, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+    }
+}
+
 @Composable
 private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }, side: () -> Float = { 0f }) {
     val context = LocalContext.current
@@ -604,9 +629,15 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                     if (now.playing) PlayingBars(Color.White.copy(alpha = 0.8f)) else NeonGlyph(Glyph.Pause, Color.White.copy(alpha = 0.7f), Modifier.fillMaxSize(), plain = true)
                 }
                 Spacer(Modifier.width(9.dp))
-                BasicText(
+                val nowStyle = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.68f))
+                // (Neon Tokyo OS: cut to the width its letters take, so what it has left follows
+                // right after the "…": h6 measured a 15 px gap there)
+                if (com.lumera.app.os.NeonOs.active) FittedLine(
+                    SwitcherRules.nowLine(now.playing, now.title), nowStyle,
+                    Modifier.weight(1f, fill = false).graphicsLayer { alpha = front() }
+                ) else BasicText(
                     SwitcherRules.nowLine(now.playing, now.title),
-                    style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.68f)),
+                    style = nowStyle,
                     maxLines = 1,
                     // (cut by the letter into one "…", not at a word with a space before it: h5)
                     softWrap = false,
