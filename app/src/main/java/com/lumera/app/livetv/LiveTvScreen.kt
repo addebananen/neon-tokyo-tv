@@ -594,7 +594,9 @@ fun LiveTvScreen(
                             // of its picture meanwhile)
                             Box {
                                 OsGuidePreview(hero, active = folded && playing == null && guideFocus != null && due == null)
-                                due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.matchParentSize(), inSlot = true) }
+                                // (wider than the window, the hero beside it giving way: in the 178 dp window its
+                                // title and keys were cut, critic film round 18)
+                                due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true) }
                             }
                         }
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)

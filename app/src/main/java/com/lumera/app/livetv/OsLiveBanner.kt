@@ -564,7 +564,8 @@ internal fun OsChannelList(
                 // (a section's heading in the OS's quiet small caps, as SUBTITLES and PICTURE & SOUND are)
                 Text("CHANNELS", style = words(12.sp, Color.White.copy(alpha = 0.6f), FontWeight.Medium).copy(letterSpacing = 1.2.sp))
                 Spacer(Modifier.weight(1f))
-                Text("${at + 1} of ${channels.size}", style = words(13.sp, Color.White.copy(alpha = 0.5f)))
+                // (in the banner's words, "Channel 3 of 10", critic film round 18)
+                Text("Channel ${at + 1} of ${channels.size}", style = words(13.sp, Color.White.copy(alpha = 0.5f)))
             }
             Spacer(Modifier.height(14.dp))
             androidx.compose.foundation.lazy.LazyColumn(

@@ -1937,14 +1937,16 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
                 text = studio.name,
                 // (OS: a name with no logo as big as a logo stands, not a 12 sp label, round 7)
                 // (a long one on two smaller lines, whole: "Michael De Luca Productions")
+                // (one size for every name, up to two lines: 13 sp on two lines beside a 17 sp
+                // "Gate 34" read as two styles, critic film round 18)
                 style = if (osGlass) MaterialTheme.typography.labelMedium.copy(
-                    fontSize = if (studio.name.length > 14) 13.sp else 17.sp,
-                    lineHeight = if (studio.name.length > 14) 16.sp else 22.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ) else MaterialTheme.typography.labelMedium,
                 color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.85f) else if (isFocused) accentColor else Color.Black,
-                maxLines = if (osGlass && studio.name.length > 14) 2 else 1,
+                maxLines = if (osGlass) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
