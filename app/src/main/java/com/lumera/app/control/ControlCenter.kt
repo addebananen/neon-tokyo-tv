@@ -1110,11 +1110,6 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     /**
-     * Neon Tokyo OS: OK on one of a notice's buttons. Clear takes just that notice out of the list,
-     * the focus staying on the row that comes up into its place; the app's own button does what it
-     * says in the app (the notice goes, as a phone's does once acted on).
-     */
-    /**
      * An Undo row's life: it stays while the focus is on [key] and goes six seconds after the focus
      * moves on (while [still] holds); [end] takes it away, and the focus stays where it was.
      */
@@ -1139,6 +1134,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         main.postDelayed(expire, 6_000L)
     }
 
+    /**
+     * Neon Tokyo OS: OK on one of a notice's buttons. Clear takes just that notice out of the list,
+     * the focus staying on the row that comes up into its place; the app's own button does what it
+     * says in the app (the notice goes, as a phone's does once acted on).
+     */
     private fun noticeChip(row: CcRow, index: Int) {
         val n = noticeOf(row.key) ?: return
         val label = row.chips.getOrNull(index) ?: return
@@ -1195,7 +1195,6 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
     }
 
-    /** OK on the Now Playing page: the button in focus does what it says. */
     /** Neon Tokyo OS: a title picked from the queue plays, and the page of what plays comes back. */
     private fun nowQueue(id: Long) {
         val track = model.track ?: return
@@ -1225,6 +1224,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         sounds?.move()
     }
 
+    /** OK on the Now Playing page: the button in focus does what it says. */
     private fun nowSelect() {
         // (OK on the time line plays or pauses, as tvOS's does)
         if (model.nowScrub) {
