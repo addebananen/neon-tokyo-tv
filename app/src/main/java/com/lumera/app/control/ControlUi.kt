@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -540,6 +541,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Picture -> "Picture"
                     CcPage.Modes -> "Resolution"
                     CcPage.Notices -> "Notifications"
+                    CcPage.Queue -> "Up next"
                     CcPage.Main, CcPage.Playing -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
@@ -557,7 +559,10 @@ private fun ListPage(model: CcModel, page: CcPage) {
             state = list,
             // Neon Tokyo OS: room for a whole page of settings (Picture's last row ended on the
             // fade), the panel's foot still well clear of the screen's
-            modifier = Modifier.fillMaxWidth().heightIn(max = if (Os) 400.dp else 320.dp)
+            // (Neon Tokyo OS: 6 dp wider than the page on each side, so the rows at rest span the
+            // front page's tiles and the one in focus grows past them as a tile does, not clipped
+            // by the fade's layer: h5 measured rows 831-1183 against tiles 825-1187)
+            modifier = (if (Os) Modifier.requiredWidth((LIST_W + 12).dp) else Modifier.fillMaxWidth()).heightIn(max = if (Os) 400.dp else 320.dp)
                 // Rows that go on below the panel's foot fade out there instead of being cut
                 .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                 .drawWithContent {
@@ -587,7 +592,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
 private fun HeaderRow(row: CcRow) {
     BasicText(
         row.title,
-        modifier = Modifier.padding(start = 12.dp, top = if (Os) 10.dp else 6.dp, bottom = if (Os) 2.dp else 1.dp),
+        modifier = Modifier.padding(start = if (Os) 14.dp else 12.dp, top = if (Os) 10.dp else 6.dp, bottom = if (Os) 2.dp else 1.dp),
         style = TextStyle(
             fontFamily = Body, fontSize = if (row.kind == CcRow.Kind.Note) 10.sp else if (Os) 10.sp else 9.sp,
             fontWeight = if (Os && row.kind != CcRow.Kind.Note) FontWeight.SemiBold else null,
@@ -621,7 +626,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp)
+            .padding(horizontal = if (Os) 6.dp else 4.dp)
             // (the scale first: the growing row's clip inside it, so the clip grows with the row
             // and never cuts its round corners off: critic h4 saw them clipped square)
             .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
@@ -748,7 +753,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (Os && row.key == "notice-undo" && row.value != null) {
+        if (Os && (row.key == "notice-undo" || row.key == "notice-undo-all") && row.value != null) {
             // (Undo is a button, drawn as the notices' Clear is, not a word in the times' grey: h5)
             NoticeChips(listOf(row.value), -1, lit)
             Spacer(Modifier.width(4.dp))

@@ -120,7 +120,9 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
     // (another app's notice: the rounded card its row in the notices is, not the box's capsule:
     // critic h4 saw one notice in two shapes)
     val appCard = note.app?.takeIf { it.isNotBlank() && it != note.title } != null
-    val shape = RoundedCornerShape(if (appCard) 22.dp else 30.dp)
+    // (h5: the card's corner and icon as its row's in the notices: 24 dp corners, a smaller disc;
+    // its fill stays the dark glass, as it floats over any picture, bright or not)
+    val shape = RoundedCornerShape(if (appCard) 24.dp else 30.dp)
     // Says once per showing when it has really been drawn all the way in (the CI waits for it:
     // run 50379615568 shot three banners before the slow emulator had drawn them)
     val told = androidx.compose.runtime.remember(shown, note) { booleanArrayOf(false) }
@@ -173,10 +175,10 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 ) {
                     NeonGlyph(Glyph.Play, Color.White, Modifier.size(11.dp), plain = true)
                 }
-            } else Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+            } else Box(Modifier.size(if (appCard) 38.dp else 46.dp), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
-                        .size(38.dp)
+                        .size(if (appCard) 34.dp else 38.dp)
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.08f)))),
                     contentAlignment = Alignment.Center
@@ -189,7 +191,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                     ) else NeonGlyph(note.glyph, Color.White, Modifier.size(19.dp), plain = true)
                 }
             }
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(if (appCard) 12.dp else 13.dp))
             // (an app's words may run long: the banner stops growing at a width and its body takes
             // a second line, as tvOS's do)
             Column(Modifier.widthIn(max = 330.dp)) {
