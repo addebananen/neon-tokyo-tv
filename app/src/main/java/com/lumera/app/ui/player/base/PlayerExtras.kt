@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -673,10 +674,15 @@ internal fun NextUpCard(
             .padding(if (osCard) PaddingValues(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 20.dp) else PaddingValues(10.dp))
     ) {
         val os = com.lumera.app.os.NeonOs.active
+        // (OS: the picture as tall as the words beside it, so the card's padding is even round
+        // it: at 81 dp it stood 10 dp from the left and 23 dp from the top and foot, critic film
+        // round 19)
+        var wordsTall by remember { mutableStateOf(0.dp) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
         Box(
             Modifier
                 .width(if (os) 144.dp else 150.dp)
-                .height(if (os) 81.dp else 84.dp)
+                .height(if (os) maxOf(81.dp, wordsTall) else 84.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (os) Brush.linearGradient(listOf(Color(0xFF0B1A33), accent.copy(alpha = 0.55f).compositeOver(Color(0xFF14315C)))) else androidx.compose.ui.graphics.SolidColor(Color(0xFF1C1C22)))
         ) {
@@ -716,7 +722,12 @@ internal fun NextUpCard(
                 )
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .then(if (os) Modifier.onSizeChanged { with(density) { wordsTall = it.height.toDp() } } else Modifier),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
             if (os) Text(
                 // Neon Tokyo OS: one eyebrow line, as on the details page
                 text = "UP NEXT  ·  S${info.seasonNumber} E${info.episodeNumber}",
