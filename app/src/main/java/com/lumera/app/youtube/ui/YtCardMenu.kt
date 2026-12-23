@@ -354,6 +354,8 @@ fun CardMenuSheet(
             val actions = remember(v.key, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null) {
                 actionsFor(v, now.video != null, account != null, place, now, party != null)
             }
+            // (Neon Tokyo OS: the rows as they stand, so the CI finds a row by its name, not its place)
+            if (com.lumera.app.os.NeonOs.active) LaunchedEffect(v.key, place) { android.util.Log.i("NeonYouTube", "card menu rows: " + actions.joinToString("|") { it.second }) }
             // (Neon Tokyo OS: Now Playing's menus open inside its queue pane, the pane's width,
             // clear of the buttons below: whole-OS critic round 55 found them spilling over the
             // pane, cutting its names and covering the YouTube button, m-120/121)

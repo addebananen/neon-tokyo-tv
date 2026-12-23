@@ -1366,9 +1366,16 @@ key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 yshot ytm-more
 # The song's Share (second from the foot, above "Clear your queue" while songs are queued by hand):
 # its link as a code for a phone, in the menu's own place (function critic round 13)
-key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_CENTER; sleep 2
-yshot ytm-share
-adb logcat -d -s NeonYouTube:I | grep -q "card menu: share link for" || echo "::warning::The song's Share showed no link (Now Playing's More)"
+# (found by its name in the menu's own list of rows: which rows show depends on the queue and the song)
+shn=$(adb logcat -d -s NeonYouTube:I | grep "card menu rows:" | tail -n 1 | sed 's/.*card menu rows: //' | tr -d '\r' | tr '|' '\n' | grep -n -x "Share" | head -n 1 | cut -d: -f1)
+if [ -n "$shn" ]; then
+  for _ in $(seq 2 "$shn"); do key DPAD_DOWN; done
+  key DPAD_CENTER; sleep 2
+  yshot ytm-share
+  adb logcat -d -s NeonYouTube:I | grep -q "card menu: share link for" || echo "::warning::The song's Share showed no link (Now Playing's More)"
+else
+  echo "::warning::Now Playing's More has no Share row"
+fi
 # (counted from here: run 387's check was met by a YouTube card's menu much earlier, while this
 # Back was taken by the music tab's rows under Now Playing)
 cmb=$(adb logcat -d -s NeonYouTube:I | grep -c "card menu: closed by Back" || true)
