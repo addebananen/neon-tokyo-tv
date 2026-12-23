@@ -2,6 +2,7 @@ package com.lumera.app.os
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SentLinkTest {
@@ -60,7 +61,7 @@ class SentLinkTest {
     fun wordsAndOtherLinksAreNoLink() {
         assertNull(SentLink.of("city pop"))
         assertNull(SentLink.of("open YouTube"))
-        assertNull(SentLink.of("https://www.youtube.com/@channel"))
+        assertNull(SentLink.of("https://www.youtube.com/results?search_query=city+pop"))
         // (another site's ?v= is no YouTube video: a page of its own)
         assertEquals(SentLink.Web("https://example.com/watch?v=dQw4w9WgXcQ", "example.com"), SentLink.of("https://example.com/watch?v=dQw4w9WgXcQ"))
         assertNull(SentLink.of("https://www.imdb.com/name/nm0000151/"))
@@ -92,5 +93,19 @@ class SentLinkTest {
         // (a known site's link that the box can't place stays words to search for)
         assertNull(SentLink.of("https://open.spotify.com/user/someone"))
         assertNull(SentLink.of("https://localhost/x"))
+    }
+
+    @Test
+    fun `a playlist on its own and a channel by id or by handle`() {
+        assertEquals(SentLink.YouTubePlaylist("PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"), SentLink.of("https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf&si=abc"))
+        assertEquals(SentLink.YouTubeChannel("UCBR8-60-B28hp2BmDPdntcQ", null), SentLink.of("https://www.youtube.com/channel/UCBR8-60-B28hp2BmDPdntcQ"))
+        assertEquals(SentLink.YouTubeChannel(null, "@LinusTechTips"), SentLink.of("Check https://youtube.com/@LinusTechTips?si=x"))
+        assertEquals(SentLink.YouTubeChannel(null, "@mkbhd"), SentLink.of("https://m.youtube.com/@mkbhd/videos"))
+        assertEquals(SentLink.YouTubeChannel(null, "c/SomeName"), SentLink.of("https://www.youtube.com/c/SomeName"))
+        // (a watch link with a list is still the video, played on in its list)
+        assertTrue(SentLink.of("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf") is SentLink.YouTube)
+        assertNull(SentLink.of("https://www.youtube.com/playlist?list=x"))
+        assertNull(SentLink.of("https://www.youtube.com/channel/notanid"))
+        assertNull(SentLink.of("https://www.youtube.com/feed/subscriptions"))
     }
 }

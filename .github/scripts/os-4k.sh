@@ -1267,6 +1267,12 @@ else
   adb logcat -d -s OsBanner:I | tail -n 2 >> "$ps"
   sleep 10
   shot phone-sent-player
+  # A channel's link by its id opens the channel's page in the OS's YouTube (no lookup needed)
+  r=$(curl -s -m 15 "$R/api/send?k=$k&url=https://www.youtube.com/channel/UCBR8-60-B28hp2BmDPdntcQ")
+  echo "send a channel: $r" >> "$ps"
+  echo "$r" | grep -q '"did":"Opening the channel on YouTube"' || echo "::warning::send to the TV: a channel's link did not open its page ($r)"
+  sleep 6
+  shot phone-sent-channel
   # (a link it can't open is searched for instead, never an error)
   r=$(curl -s -m 15 -X POST -H "X-Neon-Key: $k" -H 'Content-Type: application/json' -d '{"url":"not a link at all"}' "$R/api/send")
   echo "send text: $r" >> "$ps"

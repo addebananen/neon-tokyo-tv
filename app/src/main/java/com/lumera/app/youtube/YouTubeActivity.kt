@@ -691,6 +691,11 @@ class YouTubeActivity : ComponentActivity() {
             // (once: the intent read again on a return offered it again; function critic round 5)
             intent.removeExtra("sb_ask")
         }
+        // Neon Tokyo OS: a channel's link sent from a phone opens its page ("UC…|name")
+        if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("open_channel") == true) intent.getStringExtra("open_channel")?.split('|', limit = 2)?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
+            model.push(YtScreen.Channel(id, name))
+            intent.removeExtra("open_channel")
+        }
         // Neon Tokyo OS, for CI: a channel's page ("id|name")
         if (intent?.hasExtra("yt_channel") == true && ciBox) intent.getStringExtra("yt_channel")?.split('|')?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
             model.push(YtScreen.Channel(id, name))

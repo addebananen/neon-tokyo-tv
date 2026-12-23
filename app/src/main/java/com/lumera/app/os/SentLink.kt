@@ -14,6 +14,15 @@ sealed class SentLink {
      */
     data class YouTube(val id: String, val startS: Int = 0, val list: String? = null, val index: Int = -1) : SentLink()
 
+    /** A YouTube playlist on its own (`youtube.com/playlist?list=PL…`): played from its first video. */
+    data class YouTubePlaylist(val list: String) : SentLink()
+
+    /**
+     * A YouTube channel: by its id where the link has it (`/channel/UC…`), else by its [handle]
+     * (`/@name`, or the older `/c/name` and `/user/name`), which the box looks up.
+     */
+    data class YouTubeChannel(val channelId: String?, val handle: String?) : SentLink()
+
     /** A song or video from music.youtube.com, played as music. */
     data class YouTubeMusic(val id: String) : SentLink()
 
@@ -38,6 +47,8 @@ sealed class SentLink {
     companion object {
         private val VideoId = Regex("[A-Za-z0-9_-]{11}")
         private val ListId = Regex("[A-Za-z0-9_-]{10,64}")
+        private val ChannelId = Regex("UC[A-Za-z0-9_-]{22}")
+        private val Handle = Regex("[A-Za-z0-9._-]{3,100}")
         private val HMS = Regex("""(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?""")
 
         /** Seconds from YouTube's `t`/`start` forms: "95", "95s", "1m35s", "1h2m3s"; 0 when none. */
@@ -90,11 +101,18 @@ sealed class SentLink {
                 host == "music.youtube.com" -> id(param("v"))?.let { YouTubeMusic(it) }
                 host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") -> {
                     val seg = path.trim('/').split('/')
+                    val first = seg.firstOrNull().orEmpty()
                     when {
-                        seg.firstOrNull() == "watch" -> id(param("v"))
-                        seg.size >= 2 && seg[0] in setOf("shorts", "live", "embed", "v") -> id(seg[1])
-                        else -> null
-                    }?.let { video(it) }
+                        first == "playlist" -> param("list")?.takeIf { ListId.matches(it) }?.let { YouTubePlaylist(it) }
+                        first == "channel" && seg.size >= 2 && ChannelId.matches(seg[1]) -> YouTubeChannel(seg[1], null)
+                        first.startsWith("@") && Handle.matches(first.drop(1)) -> YouTubeChannel(null, first)
+                        first in setOf("c", "user") && seg.size >= 2 && Handle.matches(seg[1]) -> YouTubeChannel(null, "$first/${seg[1]}")
+                        else -> when {
+                            first == "watch" -> id(param("v"))
+                            seg.size >= 2 && first in setOf("shorts", "live", "embed", "v") -> id(seg[1])
+                            else -> null
+                        }?.let { video(it) }
+                    }
                 }
                 host == "imdb.com" || host.endsWith(".imdb.com") -> {
                     val seg = path.trim('/').split('/')

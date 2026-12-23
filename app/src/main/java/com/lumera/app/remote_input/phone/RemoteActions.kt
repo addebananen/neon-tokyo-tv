@@ -323,6 +323,35 @@ object RemoteActions {
             }
             if (link.startS > 0) "Playing it on the TV from ${link.startS / 60}:${"%02d".format(link.startS % 60)}" else "Playing it on the TV"
         }
+        is com.lumera.app.os.SentLink.YouTubePlaylist -> {
+            // (played from its first video, on in the list as a phone's YouTube app plays it)
+            val page = youTubePage("https://www.youtube.com/playlist?list=${link.list}")
+            val first = page?.let { Regex(""""videoId":"([A-Za-z0-9_-]{11})"""").find(it)?.groupValues?.get(1) }
+            if (first == null) null
+            else {
+                val name = page.let(::ogTitle)
+                openLink(context, com.lumera.app.os.SentLink.YouTube(first, list = link.list, index = 0))
+                if (name != null) "Playing “$name” on the TV" else "Playing the playlist on the TV"
+            }
+        }
+        is com.lumera.app.os.SentLink.YouTubeChannel -> {
+            // By its id, or its handle looked up on its own page (the page's canonical link has the id)
+            val page = if (link.channelId == null) youTubePage("https://www.youtube.com/${link.handle}") else null
+            val id = link.channelId ?: page?.let { Regex("""youtube\.com/channel/(UC[A-Za-z0-9_-]{22})""").find(it)?.groupValues?.get(1) }
+            if (id == null) null
+            else {
+                val name = page?.let(::ogTitle) ?: link.handle?.removePrefix("@") ?: "the channel"
+                onMain {
+                    context.startActivity(
+                        Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                            .putExtra("open_channel", "$id|$name")
+                            .putExtra("fromPhone", true)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    )
+                }
+                "Opening $name on YouTube"
+            }
+        }
         is com.lumera.app.os.SentLink.YouTubeMusic -> {
             onMain {
                 context.startActivity(
@@ -435,6 +464,31 @@ object RemoteActions {
             json.optString("title").takeIf { it.isNotBlank() }?.let { it to json.optString("author_name") }
         } finally { c.disconnect() }
     }.getOrNull()
+
+    /**
+     * A youtube.com page's HTML (a channel's, a playlist's), in four seconds at most, or null.
+     * (Cookie SOCS=CAI is the consent page's "reject all": in the EU the page is otherwise that page.)
+     */
+    private fun youTubePage(url: String): String? = runCatching {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 2000; c.readTimeout = 2500
+        c.setRequestProperty("Cookie", "SOCS=CAI")
+        c.setRequestProperty("Accept-Language", "en")
+        try {
+            if (c.responseCode != 200) return@runCatching null
+            c.inputStream.bufferedReader().use { r ->
+                // (what's needed is near the top: 600 kB at most)
+                val buf = CharArray(600_000); var n = 0
+                while (n < buf.size) { val k = r.read(buf, n, buf.size - n); if (k < 0) break; n += k }
+                String(buf, 0, n)
+            }
+        } finally { c.disconnect() }
+    }.getOrNull()
+
+    private fun ogTitle(html: String): String? =
+        Regex("""<meta property="og:title" content="([^"]{1,200})"""").find(html)?.groupValues?.get(1)
+            ?.let { androidx.core.text.HtmlCompat.fromHtml(it, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim() }
+            ?.takeIf { it.length in 1..120 }
 
     private fun filmKind(id: String): String? {
         fun has(type: String): Boolean? = runCatching {
