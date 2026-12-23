@@ -966,7 +966,10 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
             // at 48 dp "Videos · Oldest" stood half faded, looks critic round 13, m-103)
             // (at 116 dp the head's chips go wholly under the fade, not as half arcs at the screen's
             // top: looks critic round 14, m-104)
-            YtRowsPivot(at = 116.dp) { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            // (the sort chips hold the head whole above them, the picture and name in view: the
+            // rows' pivot lifted them to its line and cut the head in half; looks critic round 15, m-103)
+            var chipsFocused by remember { mutableStateOf(false) }
+            YtRowsPivot(at = 116.dp, skip = { chipsFocused }) { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
                 // (Neon Tokyo OS: what scrolls up fades out under the screen's top, never cut
                 // through: whole-OS critic round 55 found the sort chips sliced at y 0, m-100)
                 modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytTopFade { channelList.canScrollBackward } else Modifier) {
@@ -978,7 +981,12 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                             ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, sortedRow = sorted, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
                             // (the orders under the head, quiet chips, the chosen one lit)
                             if (sorts.size > 1 && pageRows.isNotEmpty()) Row(
-                                Modifier.padding(start = LocalYtGutter.current, top = 4.dp, bottom = 4.dp).focusGroup(),
+                                Modifier.padding(start = LocalYtGutter.current, top = 4.dp, bottom = 4.dp)
+                                    .onFocusChanged { f ->
+                                        chipsFocused = f.hasFocus
+                                        if (f.hasFocus) scope.launch { delay(16); channelList.animateScrollToItem(0) }
+                                    }
+                                    .focusGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(osEn("SORTERA", "SORT BY"), style = YtType.eyebrow(11.sp), modifier = Modifier.padding(end = 6.dp))

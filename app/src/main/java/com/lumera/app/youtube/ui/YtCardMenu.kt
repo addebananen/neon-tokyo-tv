@@ -446,17 +446,17 @@ fun CardMenuSheet(
                     // looks critic round 14 found it broken at "/" beside the code, m-125)
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).focusRequester(first).focusable()) {
                         Text("SHARE", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(8.dp)) {
-                                if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the song's link", Modifier.fillMaxSize())
-                            }
-                            Spacer(Modifier.width(18.dp))
-                            Text(
-                                if (asSong) "Point a phone\u2019s camera at the code to open the song in YouTube Music." else "Point a phone\u2019s camera at the code to open the video there.",
-                                style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.weight(1f)
-                            )
+                        // (the code, its link under it, and what to do in two lines under that, one
+                        // column: the words in a narrow strip beside the code ran to five lines;
+                        // looks critic round 15, m-126)
+                        Box(Modifier.size(176.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(9.dp)) {
+                            if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the link", Modifier.fillMaxSize())
                         }
-                        Text(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
+                        Text(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
+                        Text(
+                            if (asSong) "Point a phone\u2019s camera at the code to open the song in YouTube Music." else "Point a phone\u2019s camera at the code to open the video on YouTube.",
+                            style = Yt.body(14.sp, Yt.Muted), maxLines = 3, modifier = Modifier.padding(top = 6.dp)
+                        )
                     }
                 } else Column(
                     // (Neon Tokyo OS: the rows scroll inside the menu, the focused one brought into

@@ -478,11 +478,16 @@ private var keptComments: KeptComments? = null
 private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? = null, onFocused: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "comment")
+    val os = com.lumera.app.os.NeonOs.active
+    val ink = if (os) androidx.compose.ui.graphics.lerp(Yt.Text, Color(0xFF15171C), f) else Yt.Text
+    val quiet = if (os) androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF5A5F6B), f) else Yt.Muted
     Row(
         modifier
             .fillMaxWidth()
             .drawBehind {
-                if (f > 0.01f) drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.10f * f)
+                // (Neon Tokyo OS: the white focus plate every other list has, dark words on it: a
+                // 10 % lift read as no focus at all; looks critic round 15, m-84)
+                if (f > 0.01f) drawRoundRect(if (os) Yt.GlowCore else Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = if (os) f else 0.10f * f)
             }
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
             .then(if (onOpen != null) Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { onOpen() } else Modifier.focusable())
@@ -493,10 +498,10 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.author, style = Yt.body(14.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (c.published.isNotBlank()) Text("  ·  ${c.published}", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                Text(c.author, style = Yt.body(14.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (c.published.isNotBlank()) Text("  ·  ${c.published}", style = Yt.body(13.sp, quiet), maxLines = 1)
             }
-            Text(c.text, style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 22.sp), maxLines = if (focused) 12 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            Text(c.text, style = Yt.body(15.sp, ink).copy(lineHeight = 22.sp), maxLines = if (focused) 12 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             val counts = listOfNotNull(
                 c.likes.takeIf { it.isNotBlank() && it != "0" }?.let { "${it.trim().replace(Regex("(?i)\\s*(likes|like)$"), "")} likes" },
                 c.replies.takeIf { it.isNotBlank() && it != "0" }?.let {
@@ -506,7 +511,7 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
                     (if (n == "1") "1 reply" else "$n replies") + if (onOpen != null && focused) "  \u203A" else "" /* (no "OK ›": looks critic round 12 found it cryptic, m-84) */
                 }
             ).joinToString("  ·  ")
-            if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
+            if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, quiet), modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

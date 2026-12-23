@@ -189,8 +189,10 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                 if (problem == null && v != null) Box(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth()
                         .graphicsLayer { alpha = ((p.value - 0.75f) / 0.25f).coerceIn(0f, 1f) * (1f - tuck) }
-                        .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f)))
-                        .padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 8.dp)
+                        // (deeper and taller, so the name reads over a bright cover too: looks critic
+                        // round 15 found it lost over a pink sleeve, m-90)
+                        .background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.88f)))
+                        .padding(start = 12.dp, end = 12.dp, top = 30.dp, bottom = 8.dp)
                 ) {
                     Column {
                         // (the end's countdown shows here too, as it does over the whole player:

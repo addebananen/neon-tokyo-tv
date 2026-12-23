@@ -3,6 +3,8 @@ package com.lumera.app.youtube.ui
 import com.lumera.app.os.wordPool
 import com.lumera.app.ui.motion.osTrailingFade
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import com.lumera.app.os.osEn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -666,7 +668,9 @@ fun YtPlayerScreen(
                     }
                     // (and never over a page that says the video can't play or is still to come:
                     // run 527's stand-in words ran through the upcoming card, m-88/m-95)
-                    val seen = if (tall || now.problem != null) 0f else 1f
+                    // (nor under the waiting picture, where they showed through it as a ghost:
+                    // looks critic round 15, m-110)
+                    val seen = if (tall || now.problem != null || now.loading || startBuffering) 0f else 1f
                     if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks
                     // critic round 5 found them flush on the bottom edge)
@@ -696,7 +700,11 @@ fun YtPlayerScreen(
                 // ~90 % dark under the controls' own scrims)
                 val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
                 now.video?.let { v ->
-                    AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (osWait) 0.78f else 0.35f })
+                    // (a Short waits as its upright self in the middle, not its wide still cropped
+                    // across the screen behind the dark sides: looks critic round 15, m-110)
+                    if (os && now.shorts) AsyncImage(v.thumb ?: v.wideThumb, null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxHeight().aspectRatio(9f / 16f).graphicsLayer { alpha = 0.78f })
+                    else AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (osWait) 0.78f else 0.35f })
                 }
                 Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, if (osWait) Color(0x73000000) else Color(0xCC000000)))))
                 // OS: with the controls up the ring goes round Play, never a second one in the middle
@@ -1189,7 +1197,8 @@ private fun ControlDeck(
                         Spacer(Modifier.width(14.dp))
                         Box(Modifier.size(width = 12.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Yt.Sponsor))
                         Spacer(Modifier.width(6.dp))
-                        Text(name, style = Yt.body(13.sp, Yt.Text.copy(alpha = 0.82f)).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)), maxLines = 1)
+                        // (white and semibold, the band's own name: looks critic round 15)
+                        Text(name, style = Yt.body(13.sp, Yt.Text, FontWeight.SemiBold).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)), maxLines = 1)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -1396,10 +1405,9 @@ private fun SeekBar(
                 // Neon Tokyo OS: a skipped part is a thin green band under the line, and a tint on
                 // the line only where it is still to play: the played part stays YouTube's red
                 // (looks critic round 8 found the green repainting the played bar)
+                // (the band alone: a tint on the line as well drew the part twice; looks critic round 15, m-87)
                 val band = 2.dp.toPx()
                 drawRoundRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y + h + 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f).coerceAtMost(size.width - x0), band), CornerRadius(band / 2))
-                val from = maxOf(x0, played)
-                if (x1 > from) drawRect(Yt.Sponsor.copy(alpha = 0.45f), Offset(from, y), Size(x1 - from, h))
             } else drawRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f).coerceAtMost(size.width - x0), h))
         }
         chapters.drop(1).forEach { c ->
@@ -1640,9 +1648,18 @@ private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, at: () -> Long, m
             Modifier
                 .height(44.dp)
                 .clip(shape)
-                .background(Color(0xCC16161C))
-                .drawBehind { if (played > 0f) drawRect(Color.White.copy(alpha = 0.13f), size = Size(size.width * played, size.height)) }
-                .border(1.dp, Color(0x24FFFFFF), shape)
+                // (a dark plate with a white rim, how far the part has played a fine line along its
+                // foot: a grey sweep through the pill read as a stuck fill; looks critic round 15)
+                .background(Color(0xE0101318))
+                .drawBehind {
+                    if (played > 0f) {
+                        val inset = size.height / 2f
+                        val y = size.height - 5.dp.toPx()
+                        drawLine(Color.White.copy(alpha = 0.18f), androidx.compose.ui.geometry.Offset(inset, y), androidx.compose.ui.geometry.Offset(size.width - inset, y), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(Color.White, androidx.compose.ui.geometry.Offset(inset, y), androidx.compose.ui.geometry.Offset(inset + (size.width - 2 * inset) * played, y), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                }
+                .border(1.5.dp, Color.White.copy(alpha = 0.55f), shape)
                 .padding(start = 16.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2018,11 +2035,13 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
             Box(
                 Modifier.size(40.dp, 22.dp).drawBehind {
                     val r = CornerRadius(size.height / 2f)
-                    val offTrack = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.2f), Color.Black.copy(alpha = 0.16f), f)
+                    // (off, on the white focus plate, a solid slate track and a white knob: at 16 %
+                    // black the switch all but vanished there; looks critic round 15)
+                    val offTrack = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.2f), Color(0xFF5A6170), f)
                     drawRoundRect(androidx.compose.ui.graphics.lerp(offTrack, Yt.Red, knob), cornerRadius = r)
                     val d = size.height - 6.dp.toPx()
                     val x = 3.dp.toPx() + (size.width - 6.dp.toPx() - d) * knob
-                    drawCircle(androidx.compose.ui.graphics.lerp(Color(0xFFDADCE3), Color.White, knob), radius = d / 2f, center = androidx.compose.ui.geometry.Offset(x + d / 2f, size.height / 2f))
+                    drawCircle(androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.lerp(Color(0xFFDADCE3), Color.White, f), Color.White, knob), radius = d / 2f, center = androidx.compose.ui.geometry.Offset(x + d / 2f, size.height / 2f))
                 }.semantics { contentDescription = if (switchOn) "On" else "Off" }
             )
         } else item.note?.let {
