@@ -722,6 +722,12 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             } else if (!(Os && row.key in OsValueRows)) {
                 row.detail?.let { BasicText(it, maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, lineHeight = if (Os) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
             }
+            // (an app's notice: its buttons on a line of their own under its words, so the words
+            // keep the row's whole width and do not wrap anew as it takes the focus: critic h4)
+            if (chips && appRow) {
+                Spacer(Modifier.height(7.dp))
+                NoticeChips(row.chips, model.chip, lit, start = 0.dp)
+            }
         }
         if (Os && row.key in OsValueRows && row.detail != null) {
             // tvOS writes a setting's value on the right, before the arrow (critic round 31: the
@@ -740,10 +746,13 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             Spacer(Modifier.width(8.dp))
         }
         if (chips) {
-            // A notice in focus shows its buttons where its time and arrow were: Right into them
-            // (no arrow beside them: it promised a way Right does not go, critic h2)
-            NoticeChips(row.chips, model.chip, lit)
-            Spacer(Modifier.width(4.dp))
+            // (an app's notice has them under its words, and no arrow while they show)
+            if (!appRow) {
+                // A notice in focus shows its buttons where its time and arrow were: Right into
+                // them (no arrow beside them: it promised a way Right does not go, critic h2)
+                NoticeChips(row.chips, model.chip, lit)
+                Spacer(Modifier.width(4.dp))
+            }
         } else if (row.value != null && Os && !appRow) {
             // (a choice that steps on with each press: its value as the switches' word is; a
             // notice's time, fixed at the right so a long body never pushes it out: critic h1)
@@ -765,8 +774,8 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
  * (on its white plate: a dark outline), white with dark words for the one the focus is on.
  */
 @Composable
-private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float) {
-    Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float, start: androidx.compose.ui.unit.Dp = 8.dp) {
+    Row(Modifier.padding(start = start), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         chips.forEachIndexed { i, label ->
             val on by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "CcChip")
             val grow by animateFloatAsState(if (i == at) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "CcChipGrow")

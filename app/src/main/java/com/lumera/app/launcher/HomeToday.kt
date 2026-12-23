@@ -786,7 +786,10 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
                 Words(HomeWeather.words(now.kind, now.day), 12.sp, Modifier.padding(bottom = 4.dp), alpha = 0.85f)
             }
             val today = forecast.today
-            Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString("  ·  "), 10.5.sp, alpha = 0.7f)
+            // (Neon Tokyo OS: the size and the tight dot the sky and hockey cards' lines have, so the
+            // three cards read as one row: critic h4 measured three sizes)
+            if (com.lumera.app.os.NeonOs.active) Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString(" · "), 11.5.sp, alpha = 0.74f)
+            else Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString("  ·  "), 10.5.sp, alpha = 0.7f)
             // The next few hours, small, along the foot
             // Two on Neon Tokyo OS, whose times are written out in full and need the room
             val coming = forecast.hours.filter { it.at > minute }.take(if (com.lumera.app.os.NeonOs.active) 2 else 3)
@@ -1183,7 +1186,10 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
         contentAlignment = Alignment.Center
     ) {
         if (!failed) {
-            if (com.lumera.app.os.NeonOs.active && !shown) TeamMark(team, Modifier.fillMaxSize(), alpha = 0.7f)
+            // (it fades as the crest dissolves in, so the two cross instead of the letters popping
+            // away: critic h4)
+            val markAlpha by animateFloatAsState(if (shown) 0f else 0.7f, tween(320), label = "crestMark")
+            if (com.lumera.app.os.NeonOs.active && markAlpha > 0.01f) TeamMark(team, Modifier.fillMaxSize(), alpha = markAlpha)
             val request = remember(team.icon) {
                 ImageRequest.Builder(context).data(team.icon).decoderFactory(SvgDecoder.Factory()).crossfade(true).build()
             }

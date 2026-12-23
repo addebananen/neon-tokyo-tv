@@ -620,14 +620,16 @@ private fun ShelfTitle(name: String, video: Boolean) {
     BasicText(
         name,
         style = if (com.lumera.app.os.NeonOs.active) TextStyle(
-            fontFamily = OutfitFamily, fontSize = if (video) 28.sp else 32.sp, lineHeight = if (video) 34.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+            // (a video's: smaller and in a narrower block, critic h4 found two 700 px lines of it)
+            fontFamily = OutfitFamily, fontSize = if (video) 25.sp else 32.sp, lineHeight = if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
             fontWeight = FontWeight.Medium, color = Color.White,
             textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
             shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
         ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
         // (a video's title is a sentence: two lines, the second cut at a word)
         maxLines = if (video) 2 else 1,
-        overflow = TextOverflow.Ellipsis
+        overflow = TextOverflow.Ellipsis,
+        modifier = if (video && com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 440.dp) else Modifier
     )
 }
 

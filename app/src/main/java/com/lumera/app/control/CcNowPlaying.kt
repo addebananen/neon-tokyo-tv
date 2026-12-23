@@ -358,7 +358,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         val coverShape = RoundedCornerShape(if (wide) 16.dp else 18.dp)
         // (critic h1: the page ran to 25 px off the screen's foot; the cover gives the room, so the
         // page ends where every other page of the panel does)
-        val coverW = (width - 8).coerceAtMost(240)
+        // (h4: a video's page still ended 15 px under a song's: its frame 220 wide, so both end alike)
+        val coverW = (width - 8).coerceAtMost(220)
         // (critic h2: a song's page still ran 46 px longer than the front page: a smaller square)
         val coverMod = if (wide) Modifier.width(coverW.dp).height((coverW * 9f / 16f).dp) else Modifier.size(128.dp)
         // The cover's own colour as a soft light round it, as the music shelf's widget glows: a
@@ -433,7 +434,14 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         } else Spacer(Modifier.height(14.dp))
         // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
         // as the front page's tile draws it; both lead somewhere, so both end in the arrow
-        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = true, mark = { AppMark(track, Modifier.size(30.dp), plate = false) })
+        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = true, mark = { l ->
+            // (in the same glass well the Sound output row's mark has, lit or not: critic h4 saw
+            // one row lose its well in focus and the other keep it)
+            Box(
+                Modifier.size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), l)) },
+                contentAlignment = Alignment.Center
+            ) { AppMark(track, Modifier.size(22.dp), plate = false) }
+        })
         Spacer(Modifier.height(6.dp))
         val out = model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV speakers"
         NowRow(soundGlyph(model), "Sound output", out, focus == NowRules.Key.Sound, pane, chevron = true)
@@ -530,7 +538,7 @@ private fun Skip(back: Boolean, ink: () -> Color, modifier: Modifier) {
 @Composable
 private fun NowRow(
     glyph: Glyph, title: String, value: String?, focused: Boolean, pane: Modifier.(lit: () -> Float) -> Modifier,
-    chevron: Boolean = false, mark: (@Composable () -> Unit)? = null
+    chevron: Boolean = false, mark: (@Composable (lit: Float) -> Unit)? = null
 ) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "NowRowLit")
     val scale by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowRowScale")
@@ -543,7 +551,7 @@ private fun NowRow(
             .padding(start = 8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (mark != null) mark() else Box(
+        if (mark != null) mark(lit) else Box(
             Modifier.size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)) },
             contentAlignment = Alignment.Center
         ) { NeonGlyph(glyph, { ink }, Modifier.size(15.dp), plain = true) }
