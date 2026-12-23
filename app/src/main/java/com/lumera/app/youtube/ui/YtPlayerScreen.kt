@@ -1218,7 +1218,10 @@ private fun ControlDeck(
                     modifier = Modifier.widthIn(max = 500.dp)
                         .graphicsLayer { alpha = hintIn }
                         .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))
-                        .padding(start = if (nextThumb != null) 4.dp else 16.dp, end = 16.dp, top = if (nextThumb != null) 2.dp else 4.dp, bottom = if (nextThumb != null) 2.dp else 4.dp)
+                        // (one height with or without the next video's picture, so the deck doesn't
+                        // jump as the count begins: looks critic round 15)
+                        .height(30.dp)
+                        .padding(start = if (nextThumb != null) 4.dp else 16.dp, end = 16.dp)
                         .focusProperties { canFocus = false }
                         .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now.upNext.isNotEmpty(), onClick = onUpNext)
                 ) {
@@ -1428,7 +1431,24 @@ private fun SeekBar(
 internal fun balancedLine(text: String, fits: Int): String {
     if (fits < 12 || '\n' in text) return text
     val flat = text.trim()
-    if (flat.length <= fits || flat.length > fits * 2) return text
+    if (flat.length <= fits || flat.length > fits * 3) return text
+    // (Neon Tokyo OS: past two lines' worth, three even lines, never two long ones over a short
+    // third: looks critic round 15 found the large captions so)
+    if (flat.length > fits * 2) {
+        val cuts = ArrayList<Int>()
+        var from = 0
+        for (k in 1..2) {
+            val aim = flat.length * k / 3
+            var best = -1
+            for (i in from until flat.length) if (flat[i] == ' ' && (best < 0 || kotlin.math.abs(i - aim) < kotlin.math.abs(best - aim))) best = i
+            if (best <= from) return text
+            cuts += best
+            from = best + 1
+        }
+        val lines = listOf(flat.substring(0, cuts[0]), flat.substring(cuts[0] + 1, cuts[1]), flat.substring(cuts[1] + 1))
+        if (lines.any { it.length > fits || it.isBlank() }) return text
+        return lines.joinToString("\n")
+    }
     val mid = flat.length / 2
     var best = -1
     for (i in flat.indices) if (flat[i] == ' ' && (best < 0 || kotlin.math.abs(i - mid) < kotlin.math.abs(best - mid))) best = i

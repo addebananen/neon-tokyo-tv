@@ -132,7 +132,7 @@ internal object MusicListens {
         val heard = heardAll.map { it.id }.toSet()
         // (kept while the same artists lead and six hours haven't passed, the songs heard since
         // left out; made again when either changes: function critic round 13 found it never remade)
-        picksRow?.let { r -> if (picksFor == key && fresh) { val left = r.items.filter { it.id !in heard }; if (left.size >= 6) return r.copy(items = left) } }
+        picksRow?.let { r -> if (picksFor == key && fresh) { val left = r.items.filter { it.id !in heard }; if (left.size >= 6) return withFamiliar(r.copy(items = left), heardAll, counts) } }
         val radios = kotlinx.coroutines.coroutineScope {
             seeds.map { s ->
                 async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.radio(s.id) } }.getOrNull().orEmpty() }
@@ -173,7 +173,7 @@ internal object MusicListens {
         }
         if (out.size < 6) {
             Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios and YouTube's picks, no row")
-            return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }
+            return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }?.let { withFamiliar(it, heardAll, counts) }
         }
         val row = YtRow(osEn("Snabbval", "Quick picks"), out.values.toList(), null, 0)
         picksFor = key
@@ -181,7 +181,25 @@ internal object MusicListens {
         picksAt = System.currentTimeMillis()
         savePicks()
         Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from $from of ${seeds.joinToString { it.channel.ifBlank { it.title }.take(24) }}")
-        return row
+        return withFamiliar(row, heardAll, counts)
+    }
+
+    /**
+     * A few songs already loved here among the new ones, as YouTube Music's own Quick picks mix the
+     * familiar in (function critic round 15 found only songs never heard): one each of the artists
+     * heard most, not one of the last five heard, at every fourth place from the second on.
+     */
+    private fun withFamiliar(row: YtRow, heardAll: List<YtVideo>, counts: Map<String, Int>): YtRow {
+        val recent = heardAll.take(5).map { it.id }.toSet()
+        val known = heardAll.filter { it.id !in recent && row.items.none { r -> r.id == it.id } }
+            .groupBy { it.channel.ifBlank { it.id } }.entries
+            .sortedByDescending { counts[it.key] ?: it.value.size }
+            .mapNotNull { e -> e.value.firstOrNull() }.take(4)
+        if (known.isEmpty()) return row
+        val items = row.items.toMutableList()
+        known.forEachIndexed { i, v -> items.add((1 + i * 4).coerceAtMost(items.size), v) }
+        Log.i("NeonYouTube", "quick picks: ${known.size} familiar songs among them")
+        return row.copy(items = items.take(20))
     }
 
     private const val PICKS = "picks"

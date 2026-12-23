@@ -1485,7 +1485,7 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   # own Quick picks, and run 527's two steps put it above the screen's top)
   key DPAD_DOWN; sleep 2.5
   yshot ytm-listen-again
-  adb logcat -d -s NeonYouTube:I | grep -E "music rows=|quick picks" | tail -n 3 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
+  adb logcat -d -s NeonYouTube:I | grep -E "music rows=|quick picks" | tail -n 6 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   # (the radios the picks come from: run 563's YouTube Music answered "next" with 403 Forbidden)
   adb logcat -d -s NeonYtMusic:I NeonYtMusic:W | grep -E "radio from|next: HTTP|next failed" | tail -n 4 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   grep -qE "quick picks: [0-9]+ songs from (the radios|YouTube.s picks)" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"

@@ -120,8 +120,8 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                     transformOrigin = TransformOrigin(1f, 1f)
                     // Pinned to the corner of the screen when whole, to the padded corner when small
                     // (and tucked lower, nearer the screen's edge, as a chip)
-                    translationX = padPx * (1f - v) + padPx * 0.4f * tuck * v
-                    translationY = padPx * (1f - v) + padPx * 0.4f * tuck * v
+                    translationX = padPx * (1f - v) + padPx * 0.5f * tuck * v
+                    translationY = padPx * (1f - v) + padPx * 0.5f * tuck * v
                     this.shape = RoundedCornerShape(CORNER * v)
                     clip = true
                     shadowElevation = 24.dp.toPx() * v
@@ -306,6 +306,7 @@ private fun countdownLeft(cd: com.lumera.app.youtube.YtCountdown): Long {
 
 private const val WIDTH = 0.28f
 /** How much smaller the window gets, tucked out of a focused card's way. */
-private const val TUCK = 0.58f
+// (0.66: at 0.58 the chip still stood over the next row's last title; looks critic round 15, m-92)
+private const val TUCK = 0.66f
 private val PAD = 36.dp
 private val CORNER = 18.dp
