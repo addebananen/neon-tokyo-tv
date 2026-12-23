@@ -113,6 +113,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -413,9 +415,13 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         Spacer(Modifier.width(inner))
                         DeckSlot(disc) {
                             // (the party lives here now: lit while one is on, its options a row of the menu)
+                            // (Neon Tokyo OS: where it stands, so its menu opens above it, not over it:
+                            // whole-OS critic round 54 found the menu covering its own button)
+                            Box(Modifier.onGloballyPositioned { YtCardMenu.playingButton = it.boundsInRoot() }) {
                             DeckButton(Icons.Rounded.MoreHoriz, if (party != null) "More · party on" else "More", lit = party != null && !NeonOs.active /* (OS: the party card in the pane says it; a dot under More did not: looks critic round 6) */, requester = moreRequester, compact = true, disc = disc) {
                                 returnTo = moreRequester
                                 now.video?.let { YtCardMenu.ask(it, YtCardMenu.Place.Playing) }
+                            }
                             }
                         }
                     }
