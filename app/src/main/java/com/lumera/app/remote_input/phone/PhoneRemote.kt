@@ -198,6 +198,13 @@ object PhoneRemote {
         return "http://$ip:$p"
     }
 
+    /** The page by name, for typing on a phone (OS, while the box answers to it), else null. */
+    fun nameAddress(): String? {
+        if (!com.lumera.app.os.NeonOs.active || !com.lumera.app.os.share.LocalName.answering) return null
+        val p = port.takeIf { it > 0 } ?: return null
+        return "${com.lumera.app.os.share.LocalName.NAME}:$p"
+    }
+
     /** What the QR code holds: the page, with the key after the # so it never leaves the phone. */
     fun pairUrl(context: Context): String? = address()?.let { "$it/#k=${token(context)}" }
 
@@ -215,6 +222,8 @@ object PhoneRemote {
                 server = s
                 port = p
                 Log.i(TAG, "Phone remote on port $p")
+                // (on the OS the page has a name too: http://neontokyo.local:8765)
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.share.LocalName.start(app)
                 return
             } catch (e: BindException) {
                 continue
@@ -225,6 +234,7 @@ object PhoneRemote {
     }
 
     private fun stopServer() {
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.share.LocalName.stop()
         server?.stop()
         server = null
         port = 0
