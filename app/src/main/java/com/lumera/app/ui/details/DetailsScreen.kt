@@ -516,8 +516,9 @@ private fun DetailsScreenBody(
                     .then(if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = osBackdropLight.value } else Modifier)
             )
             // Neon Tokyo OS on the box: after a rest on the buttons the trailer plays silent where
-            // the backdrop is (critic film rounds 19-20: a motion hero, as the Apple TV app's pages)
-            if (com.lumera.app.os.NeonOs.box) OsHeroMotion(
+            // the backdrop is (critic film rounds 19-20: a motion hero, as the Apple TV app's pages).
+            // Box only: BuildConfig.NEON_OS is the SK3 build, so the Google TV app never decodes it here
+            if (com.lumera.app.BuildConfig.NEON_OS) OsHeroMotion(
                 youtubeKey = state.tmdbTrailer?.key,
                 active = heroHasFocus && sidebarState == SidebarState.Closed,
                 keys = osHeroKeys,
