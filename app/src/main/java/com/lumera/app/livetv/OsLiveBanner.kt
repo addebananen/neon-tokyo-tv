@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -199,6 +200,19 @@ internal fun OsLiveBanner(
                                             .offset(x = 180.dp * at - 5.dp)
                                             .size(10.dp)
                                             .background(Color.White, androidx.compose.foundation.shape.CircleShape)
+                                    )
+                                    // (the picture's own time over its mark, "06:12": the bar
+                                    // told how far behind, never where the playhead stood,
+                                    // critic film round 20; laid out at no size, so the line
+                                    // keeps its height)
+                                    Text(
+                                        hhmm(now - behindMs),
+                                        style = words(11.sp, Color.White.copy(alpha = 0.82f), FontWeight.Medium),
+                                        maxLines = 1,
+                                        modifier = Modifier.layout { m, _ ->
+                                            val p = m.measure(androidx.compose.ui.unit.Constraints())
+                                            layout(0, 0) { p.place((180.dp * at).roundToPx() - p.width / 2, -p.height - 7.dp.roundToPx()) }
+                                        }
                                     )
                                 }
                             } else Progress(on.progress(now), Modifier.width(180.dp))
