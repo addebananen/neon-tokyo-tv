@@ -594,14 +594,15 @@ fun LiveTvScreen(
                         Row(verticalAlignment = Alignment.Top) {
                             OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
                             Spacer(Modifier.width(20.dp))
-                            // A reminder that is due takes the window's place (the window lets go
-                            // of its picture meanwhile)
-                            Box {
-                                OsGuidePreview(hero, active = folded && playing == null && guideFocus != null && due == null)
-                                // (wider than the window, the hero beside it giving way: in the 178 dp window its
-                                // title and keys were cut, critic film round 18)
-                                due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true) }
+                            // A reminder that is due stands beside the window, the hero giving way,
+                            // and the window keeps its picture: laid over it, the reminder hid the
+                            // very channel being looked at (critic film round 19); 252 dp wide, as in
+                            // the 178 dp window its title and keys were cut (round 18)
+                            due?.let {
+                                OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true)
+                                Spacer(Modifier.width(14.dp))
                             }
+                            OsGuidePreview(hero, active = folded && playing == null && guideFocus != null)
                         }
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
                     } else if (!saidBelow) Text(
