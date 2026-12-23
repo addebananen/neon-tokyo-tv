@@ -868,8 +868,13 @@ fun LiveTvScreen(
         val earlierShows = remember(channel, guide, guideShift) {
             if (!osGuide || guideShift > 0L) emptyList() else Catchup.earlier(channel, guide[channel.epgId], System.currentTimeMillis())
         }
+        // (with the guide moved later the menu is about the programme its first item reminds of:
+        // titled by it, the channel and its time under it, the channel's own items below the
+        // divider; the channel over "Remind me" read as a reminder for the channel, critic film
+        // round 17)
+        val aboutLater = osGuide && guideShift > 0L && remindable != null
         ChoiceDialog(
-            title = channel.name,
+            title = if (aboutLater) remindable!!.title else channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
                 replayable?.let { p ->
                     add("Watch from the start  ·  ${hhmm(p.start)} ${p.title}" to {
@@ -911,7 +916,7 @@ fun LiveTvScreen(
             subtitle = if (osGuide) {
                 val t = System.currentTimeMillis()
                 // ("Later 00:28  ·  Overtime": the time with its word, as "On now  ·  title", round 11)
-                if (guideShift > 0L && remindable != null) "Later ${hhmm(remindable.start)}  ·  ${remindable.title}"
+                if (aboutLater) "${channel.name}  ·  Later ${hhmm(remindable!!.start)}"
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null

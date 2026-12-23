@@ -2610,6 +2610,14 @@ private fun FocusableSeekBar(
     // Neon Tokyo OS: a skip just made, so the time over the playhead shows only while scrubbing
     var skippedAt by remember { mutableLongStateOf(0L) }
     var scrubbing by remember { mutableStateOf(false) }
+    // (and where the scrub set out from: a mark stays there on the line and the pill says how far
+    // it has gone, "1:12  ·  +0:43", so the start is never lost, critic film round 17)
+    var scrubFrom by remember { mutableLongStateOf(0L) }
+    fun scrubStep() {
+        val t = System.currentTimeMillis()
+        if (t - skippedAt > 2_500L) scrubFrom = currentPosition
+        skippedAt = t
+    }
     LaunchedEffect(skippedAt) {
         if (skippedAt == 0L) return@LaunchedEffect
         scrubbing = true
@@ -2642,13 +2650,13 @@ private fun FocusableSeekBar(
                 when (keyEvent.nativeKeyEvent.keyCode) {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
                         onFocused()
-                        skippedAt = System.currentTimeMillis()
+                        scrubStep()
                         onSeekBy(adaptiveSeekDeltaMs(keyEvent.nativeKeyEvent.repeatCount))
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
                         onFocused()
-                        skippedAt = System.currentTimeMillis()
+                        scrubStep()
                         onSeekBy(-adaptiveSeekDeltaMs(keyEvent.nativeKeyEvent.repeatCount))
                         true
                     }
@@ -2685,8 +2693,24 @@ private fun FocusableSeekBar(
             Box(Modifier.matchParentSize().onSizeChanged { barW = it.width })
             if (shown > 0.01f) {
                 val at = (currentPosition.toFloat() / duration).coerceIn(0f, 1f)
+                val from = (scrubFrom.toFloat() / duration).coerceIn(0f, 1f)
+                val moved = currentPosition - scrubFrom
+                // where it set out from: a small hollow mark across the line
+                Spacer(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = shown }
+                        .drawBehind {
+                            val x = size.width * from
+                            // (on the line, which the bar draws 9 dp down)
+                            val r = 5.dp.toPx()
+                            drawCircle(Color(0xE60A1020), radius = r, center = Offset(x, 9.dp.toPx()))
+                            drawCircle(Color.White.copy(alpha = 0.8f), radius = r, center = Offset(x, 9.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                        }
+                )
                 Text(
-                    formatTime(currentPosition),
+                    if (kotlin.math.abs(moved) < 1_000L) formatTime(currentPosition)
+                    else "${formatTime(currentPosition)}  \u00b7  ${if (moved > 0) "+" else "\u2212"}${formatTime(kotlin.math.abs(moved))}",
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
                     color = Color.White,
                     modifier = Modifier
