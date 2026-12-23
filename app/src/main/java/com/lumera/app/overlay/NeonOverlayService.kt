@@ -66,6 +66,10 @@ class NeonOverlayService : AccessibilityService() {
 
     @Volatile
     private var foreground: String? = null
+    /** The class of what is in front (Home among the app's own screens). */
+    private var foregroundClass: String? = null
+    /** Neon Tokyo OS: a USB stick with games noticed wherever the player is. */
+    private var usbGames: UsbGames? = null
     @Volatile
     private var keyLagMs: Int? = null
     @Volatile
@@ -293,6 +297,9 @@ class NeonOverlayService : AccessibilityService() {
             gameMode = GameMode(this) { showBanner(it) }
             com.lumera.app.os.OsGames.modeNow = com.lumera.app.os.OsGames.mode(this)
             listenControllers()
+            usbGames?.stop()
+            usbGames = UsbGames(this, { foreground == packageName && foregroundClass?.endsWith("NeonHomeActivity") == true }) { showBanner(it) }
+                .also { it.start() }
         }
         // The phone remote's page runs as long as this does, and steers the TV through it
         PhoneRemote.ensureRunning()
@@ -534,6 +541,7 @@ class NeonOverlayService : AccessibilityService() {
         // The overlays' own windows and toasts don't change what is in front
         if (pkg == packageName && (diagnostics != null || hud != null || className?.contains("Toast") == true)) return
         foreground = pkg
+        foregroundClass = className
         PhoneRemote.appChanged(pkg)
         // Game mode follows what is in front: a game takes it, Home or any other app lets it go
         // (our own screens count only as whole screens, not the overlay's panels over a game)
@@ -674,6 +682,8 @@ class NeonOverlayService : AccessibilityService() {
         banner?.close()
         btReceiver?.let { runCatching { unregisterReceiver(it) } }
         btReceiver = null
+        usbGames?.stop()
+        usbGames = null
         gameMode?.release()
         gameMode = null
         gameBar?.close()
