@@ -637,8 +637,14 @@ private fun SearchResults(
                 else Text(osEn("Prova andra ord, eller kolla stavningen", "Try other words, or check the spelling"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
             }
             else -> YtRowsPivot(at = 24.dp) {
+                // (Neon Tokyo OS: an answer of albums, playlists or songs alone, each with its square
+                // sleeve, stands as square sleeves four to a line, as YouTube Music lays them: looks
+                // critic round 11 found sleeves in wide cards on a wash)
+                val sleeves = com.lumera.app.os.NeonOs.active && hits.size >= 2 && hits.all { h ->
+                    h is Hit.Card && h.video.kind != YtVideo.Kind.Video && h.video.thumb?.contains("googleusercontent.com") == true
+                }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Fixed(if (sleeves) 4 else 3),
                     state = grid,
                     // room under the last row for the mini player
                     contentPadding = PaddingValues(top = 8.dp, bottom = 150.dp, start = 6.dp, end = 6.dp),
@@ -663,6 +669,7 @@ private fun SearchResults(
                                 onClick = { open(h.video, h.row, h.video.kind == YtVideo.Kind.Music) },
                                 onFocused = { onFocused(h.video) },
                                 modifier = m,
+                                square = sleeves,
                                 fill = true
                             )
                         }
