@@ -564,13 +564,13 @@ private fun MainPage() {
         Header(accent)
         Spacer(Modifier.height(12.dp))
         Meter(accent)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         ModeGrid(accent)
         val focusMode = if (JamPanel.row == JamRow.Modes) Jam.modes.getOrNull(JamPanel.col) else Jam.current
         // (a warning takes the song line's place at the same height: nothing under it moves)
         Spacer(Modifier.height(6.dp))
         Words(focusMode?.what ?: "", 11.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Pedals()
         Spacer(Modifier.height(12.dp))
         LevelLine("Level", dbText(Jam.levelDb), ((Jam.levelDb + 40f) / 46f).coerceIn(0f, 1f), JamPanel.row == JamRow.Level, accent, mark = 40f / 46f)
@@ -634,7 +634,7 @@ private fun Header(accent: Color) {
 @Composable
 private fun ProblemBox(p: JamProblem) {
     Row(
-        Modifier.fillMaxWidth().height(38.dp).drawBehind {
+        Modifier.fillMaxWidth().height(44.dp).drawBehind {
             drawRoundRect(WarnAmber.copy(alpha = 0.14f), cornerRadius = CornerRadius(14.dp.toPx()))
             drawRoundRect(WarnAmber.copy(alpha = 0.35f), cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.dp.toPx()))
         }.padding(horizontal = 10.dp),
@@ -687,7 +687,8 @@ private fun Meter(accent: Color) {
     val peak = if (Jam.live) place(m.outPeakDb) else 0f
     val hold = remember { floatArrayOf(0f, 0f) }
     val limiting = m.limitDb < -0.5f
-    val guarding = m.duckDb > 0.5f
+    // (the guard at work: by how much it holds the sound down, or, while its warning shows, on)
+    val guarding = m.duckDb > 0.5f || Jam.problem == JamProblem.Feedback
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Words("Out", 11.sp, Soft)
@@ -698,7 +699,7 @@ private fun Meter(accent: Color) {
                     drawRoundRect(Color.White.copy(alpha = 0.1f), cornerRadius = r)
                     // the last 3 dB under the ceiling, tinted amber: loud, the guard near
                     val hot = place(ceil - 3f)
-                    drawRoundRect(WarnAmber.copy(alpha = 0.22f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height), r)
+                    drawRoundRect(WarnAmber.copy(alpha = 0.38f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height), r)
                     val w = size.width * level
                     if (w > 0f) drawRoundRect(
                         Brush.horizontalGradient(0f to accent.copy(alpha = 0.75f), 0.82f to accent, 1f to Color.White, endX = size.width),
@@ -724,7 +725,7 @@ private fun Meter(accent: Color) {
             // (it says what holds the sound down while it does: the feedback guard, by how much, or
             // the limiter at the ceiling; at rest, the ceiling)
             val say = when {
-                guarding -> "Guard −${m.duckDb.roundToInt()} dB"
+                guarding -> if (m.duckDb > 0.5f) "Guard −${m.duckDb.roundToInt()} dB" else "Guard on"
                 limiting -> "Limiting"
                 else -> "Max ${dbText(ceil)}"
             }
@@ -760,13 +761,15 @@ private fun SongLine(accent: Color, focused: Boolean) {
     val chord = if (JamSong.enabled) JamSong.chord else null
     // (says once it is drawn in a new state: the CI shoots it then)
     val told = remember(focused, JamSong.enabled) { booleanArrayOf(false) }
+    val sw by animateFloatAsState(if (JamSong.enabled) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 600f), label = "JamChordSwitch")
     Row(
         Modifier
             .fillMaxWidth()
-            .height(38.dp)
+            .height(44.dp)
             .ccPane(RoundedCornerShape(14.dp), { lit })
             .drawBehind {
-                if (!told[0] && (lit - (if (focused) 1f else 0f)).let { it * it } < 0.01f) {
+                // (the plate and the switch both settled)
+                if (!told[0] && (lit - (if (focused) 1f else 0f)).let { it * it } < 0.01f && (sw - (if (JamSong.enabled) 1f else 0f)).let { it * it } < 0.0004f) {
                     told[0] = true
                     android.util.Log.i("JamPanel", "drawn song ${if (focused) "focused" else "rest"} chords ${if (JamSong.enabled) "on" else "off"}")
                 }
@@ -778,7 +781,7 @@ private fun SongLine(accent: Color, focused: Boolean) {
             if (chord != null) SongNow(chord, accent, plate) else TunerLine(accent, plate)
         }
         Spacer(Modifier.width(8.dp))
-        ChordSwitch(JamSong.enabled, plate, accent)
+        ChordSwitch({ sw }, plate, accent)
     }
 }
 
@@ -790,9 +793,9 @@ private fun SongLine(accent: Color, focused: Boolean) {
 private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
     val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(84.dp)) {
-            ChordName(chord, 17.sp, accent, ink = ink, glow = !plate)
-            Words(JamSong.key?.let { "Key ${it.name}" } ?: "", 9.sp, ink.copy(alpha = 0.65f), shade = !plate)
+        Column(Modifier.width(92.dp)) {
+            ChordName(chord, 21.sp, accent, ink = ink, glow = !plate)
+            Words(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.sp, ink.copy(alpha = 0.7f), shade = !plate)
         }
         ChordTones(chord, accent, ink)
         Spacer(Modifier.weight(1f))
@@ -801,14 +804,14 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
 
 /** The chords' switch: a small pill that slides on, in the instrument's colour. */
 @Composable
-private fun ChordSwitch(on: Boolean, plate: Boolean, accent: Color) {
-    val k by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 600f), label = "JamChordSwitch")
+private fun ChordSwitch(on: () -> Float, plate: Boolean, accent: Color) {
     val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
         Words("Chords", 10.sp, ink.copy(alpha = if (plate) 0.8f else 0.5f), shade = !plate)
         Spacer(Modifier.width(6.dp))
         Box(
             Modifier.size(30.dp, 17.dp).drawBehind {
+                val k = on()
                 val r = CornerRadius(size.height / 2f)
                 // (on the white plate the off track is a darker grey, so the knob reads on it)
                 drawRoundRect(lerpColor(ink.copy(alpha = if (plate) 0.34f else 0.2f), accent, k), cornerRadius = r)
@@ -1099,7 +1102,15 @@ private fun ListPage(p: JamPage) {
                     drawContent()
                     val f = 26.dp.toPx()
                     if (scroll.value > 0) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = f), size = Size(size.width, f), blendMode = BlendMode.DstIn)
-                    if (scroll.value < scroll.maxValue) drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - f, endY = size.height), topLeft = Offset(0f, size.height - f), size = Size(size.width, f), blendMode = BlendMode.DstIn)
+                    if (scroll.value < scroll.maxValue) {
+                        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - f, endY = size.height), topLeft = Offset(0f, size.height - f), size = Size(size.width, f), blendMode = BlendMode.DstIn)
+                        // (and a chevron: more lies below, Down reaches it)
+                        val u = 1.dp.toPx()
+                        val cx = size.width / 2f
+                        val cy = size.height - 7f * u
+                        val path = Path().apply { moveTo(cx - 7f * u, cy - 3.5f * u); lineTo(cx, cy + 3.5f * u); lineTo(cx + 7f * u, cy - 3.5f * u) }
+                        drawPath(path, Color.White.copy(alpha = 0.75f), style = Stroke(2.2f * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    }
                 }
                 .verticalScroll(scroll, enabled = false)
         ) {

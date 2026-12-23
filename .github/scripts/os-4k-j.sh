@@ -33,7 +33,7 @@ j_close() { jam --es jam close; sleep 3; }
 # a page or a line in focus inside the open panel; the software GPU takes a while to draw it
 j_show() { jam "$@"; sleep 7; }
 # the song line in a new state (focus, the switch): until the panel says it is drawn so
-j_song() { local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want"); jam "$@"; for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want")" -gt "$d0" ] && break; sleep 0.5; done; sleep 3; }
+j_song() { local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want"); jam "$@"; for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want")" -gt "$d0" ] && break; sleep 0.5; done; sleep 2; glass_caught_up 20 > /dev/null || true; }
 # another page: until the panel says that page is drawn, then the glass
 j_page() { local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn $want"); jam "$@"; for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -gt "$d0" ] && break; sleep 0.5; done; sleep 8; glass_caught_up 20 > /dev/null || true; }
 cc_drawn() { adb logcat -d -s ControlCenter:I | grep -c "drawn"; }
@@ -125,13 +125,14 @@ j_song "focused chords on" --es chords on
 f0=$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")
 jam --es mode bass:7 --es page main --ei focus 2
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -gt "$f0" ] && break; sleep 0.5; done
-sleep 3
+# (the white plate is glass: it lags the drawing a moment, so until the glass has caught up)
+sleep 2; glass_caught_up 20 > /dev/null || true
 j_shot jam-panel-bass-fuzz
 # (the first pedal in focus: until it has turned into the plate)
 p0=$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")
 jam --es page main --ei focus 3
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")" -gt "$p0" ] && break; sleep 0.5; done
-sleep 3
+sleep 2; glass_caught_up 20 > /dev/null || true
 j_shot jam-panel-pedals
 j_page Amp --es page amp --ei focus 1
 j_shot jam-panel-amp
@@ -223,10 +224,14 @@ dojo --es open lesson --es skill scales --ei level 0
 sleep 9
 j_shot dojo-scale-play
 # a number key picks another bass sound: the Dojo says it at the bottom (not the OS banner over its score)
+# (held 10 s for the picture; the 4K emulator's screen shows a frame or two late)
+jam --ei bannerhold 10000
 t0=$(adb logcat -d -s BassDojo:I | grep -c "tone said")
 adb shell input keyevent 10
-for _ in $(seq 1 20); do [ "$(adb logcat -d -s BassDojo:I | grep -c "tone said")" -gt "$t0" ] && break; sleep 0.3; done
+for _ in $(seq 1 30); do [ "$(adb logcat -d -s BassDojo:I | grep -c "tone said")" -gt "$t0" ] && break; sleep 0.3; done
+sleep 2
 j_shot dojo-tone
+jam --ei bannerhold 0
 # Echo the bass: listen, then play it back
 dojo --es open lesson --es skill echo --ei level 2
 sleep 10
@@ -234,7 +239,7 @@ j_shot dojo-echo-play
 # Tune up: the needle, then every string in tune
 t0=$(d_count "all in tune")
 dojo --es open tuner
-sleep 4
+sleep 7
 j_shot dojo-tuner
 # (the demo tunes the four strings in about 18 s: then the next step, said under it)
 d_wait "all in tune" 35 "$t0" && sleep 2

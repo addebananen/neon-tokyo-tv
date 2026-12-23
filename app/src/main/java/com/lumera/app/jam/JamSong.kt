@@ -56,8 +56,6 @@ internal object JamSong {
     /** The chords before this one, oldest first (at most three). */
     var recent by mutableStateOf<List<String>>(emptyList())
         private set
-    /** Since when the chord held now (or last) has been heard. */
-    private var heldSince = 0L
     /** When the chord last changed (the views animate from it). */
     var changedAt by mutableLongStateOf(0L)
         private set
@@ -126,14 +124,14 @@ internal object JamSong {
         JamSongHud.update()
     }
 
-    private val lookOut = FloatArray(8)
+    private val lookOut = FloatArray(14)
 
     private val look: Runnable = object : Runnable {
         override fun run() {
             if (!looking) return
             // (the ear looks by itself as the music comes in: this only reads its latest, cheap
             // enough for the main thread, and never late however busy the screen is)
-            val out = FloatArray(8)
+            val out = FloatArray(14)
             runCatching { JamNative.nativeSongLook(handle, out) }.onSuccess { took(out) }
             main.postDelayed(this, LOOK_MS)
         }
@@ -148,21 +146,12 @@ internal object JamSong {
         val alive = out[6] > 0.5f
         val c = if (r in 0..11 && alive) SongChord(r, out[1].toInt(), chordName(r, out[1].toInt(), k), noteName(r, k)) else null
         if (k != key) key = k
+        // the chords just before, oldest first ("F · C · Am" under the chord): the ear keeps them
+        // as it hears every look itself, so a busy screen that reads it seldom misses none
+        val n = out[7].toInt().coerceIn(0, 3)
+        val before = (0 until n).map { i -> chordName(out[8 + 2 * i].toInt(), out[9 + 2 * i].toInt(), k) }
+        if (before != recent) { recent = before; JamWidgets.publish() }
         if (c != chord) {
-            // (the chords just before, newest last: "F · C · Am" under the chord; one heard for a
-            // moment only, a passing note or the ear between two chords, is not kept there, nor the
-            // chord now)
-            val was = held
-            val now = android.os.SystemClock.uptimeMillis()
-            if (c != null && was != null && was.name != c.name) {
-                val long = now - heldSince >= 600L
-                when {
-                    long && recent.lastOrNull() != was.name -> recent = (recent + was.name).takeLast(3)
-                    // (back to the chord before a moment's flicker: it is the chord now again)
-                    !long && recent.lastOrNull() == c.name -> recent = recent.dropLast(1)
-                }
-                heldSince = now
-            } else if (c != null && was == null) heldSince = now
             chord = c
             if (c != null) held = c
             changedAt = android.os.SystemClock.uptimeMillis()

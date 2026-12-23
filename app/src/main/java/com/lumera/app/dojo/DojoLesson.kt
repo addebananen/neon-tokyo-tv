@@ -475,6 +475,9 @@ internal class Tuner(val demo: Boolean) {
     /** How far the string in tune is through its 0.6 s, 0 to 1. */
     var hold by mutableFloatStateOf(0f)
         private set
+    /** The string is ringing now (false a moment after it fades: the needle has nothing to say). */
+    var heard by mutableStateOf(false)
+        private set
     var allAt by mutableLongStateOf(0L)
         private set
     private var held = 0L
@@ -511,6 +514,7 @@ internal class Tuner(val demo: Boolean) {
             i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return
         }
         val raw = (m - strings[i]) * 100f
+        heard = true
         // another string: the reading starts afresh
         if (i != string) { string = i; cents = raw; held = 0L; hold = 0f; inTune = false }
         else cents += (raw - cents) * (1f - kotlin.math.exp(-dt / 40f))
@@ -530,6 +534,6 @@ internal class Tuner(val demo: Boolean) {
     /** Out of tune or no note: the count waits a quarter second before it starts again. */
     private fun slip(now: Long) {
         if (slipSince == 0L) slipSince = now
-        if (now - slipSince > 250L) { held = 0L; hold = 0f; inTune = false }
+        if (now - slipSince > 250L) { held = 0L; hold = 0f; inTune = false; heard = false }
     }
 }

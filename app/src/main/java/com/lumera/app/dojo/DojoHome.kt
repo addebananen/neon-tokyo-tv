@@ -85,7 +85,8 @@ private fun TopLine() {
         }
         val (dot, words) = when {
             Jam.live && !Jam.simulated -> Mint to "${Jam.route?.inName ?: "Sound card"} · live"
-            Jam.live -> Amber to "Demo bass · no cable needed"
+            // (the demo bass playing or not yet: the same words, its dot says which)
+            Jam.live -> Amber to "No sound card · lessons play as demos"
             Jam.cardIn -> Amber to "Sound card in · starting"
             else -> Faint to "No sound card · lessons play as demos"
         }

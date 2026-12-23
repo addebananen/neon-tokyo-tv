@@ -30,8 +30,9 @@ const BASS_ANY: f32 = 0.7;
 /// The analyser's smoothing between looks (Web Audio's smoothingTimeConstant).
 const SMOOTH: f32 = 0.6;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Quality {
+    #[default]
     Major = 0,
     Minor = 1,
     Aug = 2,
@@ -239,7 +240,17 @@ pub struct SongLook {
     pub energy: f32,
     /// Whether music came in the last 1.5 s.
     pub alive: bool,
+    /// The chords before this one, oldest first: (root, quality), the first `recent_n`.
+    pub recent: [(u8, Quality); 3],
+    pub recent_n: u8,
 }
+
+/// A chord kept in the chords before only once it held this many looks (0.66 s): the ear between
+/// two chords, a passing note, is not one of them.
+const HIST_LOOKS: u32 = 3;
+/// A new key only once it has won this many looks in a row (8 s): C major and A minor share
+/// their notes, and an A minor bar in a C major song must not turn the whole song's names.
+const KEY_LOOKS: u32 = 36;
 
 /// The ear on the music: fed the music's samples as it plays, looked at every 220 ms.
 pub struct SongEar {
@@ -266,6 +277,15 @@ pub struct SongEar {
     chord: Option<Chord>,
     cand: Option<Chord>,
     cand_n: u32,
+    /// The key that would come in, and for how many looks it has won.
+    key_cand: Option<Key>,
+    key_cand_n: u32,
+    /// The chords before ([SongLook::recent]); the chord heard last (kept through a quiet bar)
+    /// and for how many looks.
+    recent: [(u8, Quality); 3],
+    recent_n: u8,
+    hist_held: Option<(u8, Quality)>,
+    hist_looks: u32,
     /// Looks since a sample that wasn't silence came in.
     quiet_looks: u32,
     heard: bool,
@@ -308,6 +328,12 @@ impl SongEar {
             chord: None,
             cand: None,
             cand_n: 0,
+            key_cand: None,
+            key_cand_n: 0,
+            recent: [(0, Quality::Major); 3],
+            recent_n: 0,
+            hist_held: None,
+            hist_looks: 0,
             quiet_looks: 99,
             heard: false,
             auto: false,
@@ -350,6 +376,11 @@ impl SongEar {
         self.chord = None;
         self.cand = None;
         self.cand_n = 0;
+        self.key_cand = None;
+        self.key_cand_n = 0;
+        self.recent_n = 0;
+        self.hist_held = None;
+        self.hist_looks = 0;
         self.quiet_looks = 99;
         self.since = 0;
         self.last = SongLook::default();
@@ -443,12 +474,28 @@ impl SongEar {
             self.key_prof[p] = self.key_prof[p] * 0.993 + v[p] * 0.007 + bs[p] * 0.004;
         }
         if self.key_prof.iter().sum::<f32>() > 0.05 {
-            self.key = Some(detect_key(&self.key_prof));
+            let k = detect_key(&self.key_prof);
+            match self.key {
+                None => self.key = Some(k),
+                Some(now) if now == k => self.key_cand = None,
+                Some(_) => {
+                    if self.key_cand == Some(k) {
+                        self.key_cand_n += 1;
+                    } else {
+                        self.key_cand = Some(k);
+                        self.key_cand_n = 1;
+                    }
+                    if self.key_cand_n >= KEY_LOOKS {
+                        self.key = Some(k);
+                        self.key_cand = None;
+                    }
+                }
+            }
         }
         if !alive || e < 1e-3 {
             self.chord = None;
             self.cand = None;
-            return SongLook { chord: None, key: self.key, energy: self.energy, alive };
+            return self.said();
         }
         if let Some(ch) = live_chord(&self.tpl, &self.chroma, &self.bass, self.key) {
             // a new chord once it holds for two looks (no flicker)
@@ -472,7 +519,54 @@ impl SongEar {
                 }
             }
         }
-        SongLook { chord: self.chord, key: self.key, energy: self.energy, alive }
+        self.remember();
+        let mut l = self.said();
+        l.alive = alive;
+        l
+    }
+
+    /// The chords before: the chord heard last goes in once another takes its place, if it held
+    /// [HIST_LOOKS]; back to the chord before after a moment's other, that one comes out again.
+    /// Never the chord now as the last of them.
+    fn remember(&mut self) {
+        let Some(c) = self.chord.map(|c| (c.root, c.q)) else { return };
+        match self.hist_held {
+            Some(was) if was != c => {
+                let n = self.recent_n as usize;
+                let last = if n > 0 { Some(self.recent[n - 1]) } else { None };
+                if self.hist_looks >= HIST_LOOKS {
+                    if last != Some(was) {
+                        if n == 3 {
+                            self.recent.rotate_left(1);
+                            self.recent[2] = was;
+                        } else {
+                            self.recent[n] = was;
+                            self.recent_n += 1;
+                        }
+                    }
+                } else if last == Some(c) {
+                    self.recent_n -= 1;
+                }
+                self.hist_held = Some(c);
+                self.hist_looks = 1;
+            }
+            Some(_) => self.hist_looks += 1,
+            None => {
+                self.hist_held = Some(c);
+                self.hist_looks = 1;
+            }
+        }
+    }
+
+    fn said(&self) -> SongLook {
+        SongLook {
+            chord: self.chord,
+            key: self.key,
+            energy: self.energy,
+            alive: self.quiet_looks < 7,
+            recent: self.recent,
+            recent_n: self.recent_n,
+        }
     }
 }
 
@@ -541,6 +635,58 @@ mod tests {
             m[(i + 9) % 12] = *v;
         }
         assert_eq!(detect_key(&m), Key { root: 9, minor: true });
+    }
+
+    #[test]
+    fn the_demo_song_keeps_its_key_and_the_chords_before_it() {
+        // C, Am, F, G, two seconds each: the key stays C major through the A minor bars, and the
+        // chords before are always the three before the chord now, in the loop's order
+        let sr = 48_000.0;
+        let mut demo = SongDemo::new(sr);
+        let mut ear = SongEar::new();
+        let mut buf = vec![0f32; 480];
+        let order = [(0u8, Quality::Major), (9, Quality::Minor), (5, Quality::Major), (7, Quality::Major)];
+        let mut t = 0.0f32;
+        let mut next = 0.22f32;
+        let mut checked = 0;
+        while t < 40.0 {
+            demo.fill(&mut buf);
+            ear.feed_f32(sr, 1, &buf);
+            t += 0.01;
+            if t < next {
+                continue;
+            }
+            next += 0.22;
+            let l = ear.look();
+            if t > 4.0 {
+                assert_eq!(l.key, Some(Key { root: 0, minor: false }), "key at {t}");
+            }
+            let Some(c) = l.chord else { continue };
+            let i = order.iter().position(|o| *o == (c.root, c.q)).expect("a chord of the song");
+            if t > 10.0 {
+                assert_eq!(l.recent_n, 3, "at {t}");
+                for k in 0..3 {
+                    assert_eq!(l.recent[k], order[(i + 1 + k) % 4], "chords before at {t}");
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 100);
+    }
+
+    #[test]
+    fn a_moment_of_another_chord_leaves_no_trace() {
+        let mut ear = SongEar::new();
+        let c = |r: u8, q: Quality| Some(Chord { root: r, q, score: 1.0, margin: 1.0 });
+        for (ch, n) in [(c(0, Quality::Major), 9), (c(9, Quality::Minor), 9), (c(0, Quality::Major), 1), (c(9, Quality::Minor), 5), (c(5, Quality::Major), 4)] {
+            for _ in 0..n {
+                ear.chord = ch;
+                ear.remember();
+            }
+        }
+        // C, Am (a flash of C between) then F: C · Am before F
+        assert_eq!(ear.recent_n, 2);
+        assert_eq!(&ear.recent[..2], &[(0, Quality::Major), (9, Quality::Minor)]);
     }
 
     #[test]

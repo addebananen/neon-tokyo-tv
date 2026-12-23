@@ -36,7 +36,8 @@ internal fun TonePill() {
     val told = remember(t) { booleanArrayOf(false) }
     LaunchedEffect(t) {
         shown.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 500f))
-        delay(2_200)
+        // (longer only for the CI's pictures: the jam debug broadcast's bannerhold)
+        delay(maxOf(2_200L, com.lumera.app.jam.JamWidgets.ciHoldMs))
         shown.animateTo(0f, tween(280))
         if (DojoNav.tone === t) DojoNav.tone = null
     }

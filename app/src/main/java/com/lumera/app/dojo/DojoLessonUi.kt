@@ -471,7 +471,8 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
     Box(modifier) {
     // the judgement, right over the line the hits land on (where the eyes are)
     Box(Modifier.fillMaxWidth(0.44f).align(Alignment.TopStart)) {
-        JudgePop(l, Modifier.align(Alignment.TopCenter).padding(top = 2.dp).height(36.dp))
+        // (lifted clear of the playhead's top)
+        JudgePop(l, Modifier.align(Alignment.TopCenter).offset(y = (-18).dp).height(36.dp))
     }
     Canvas(Modifier.matchParentSize()) {
         now()
@@ -770,7 +771,9 @@ internal fun TunerScreen(t: Tuner) {
             Spacer(Modifier.height(30.dp))
             // the needle: the string's note, cents either way
             val n = com.lumera.app.jam.Jam.note
-            val s = t.string
+            // (the string last played, while it rings; once it has faded, nothing to read)
+            val s = if (t.heard) t.string else -1
+            val last = t.string
             val cents = if (s >= 0) t.cents else 0f
             val needle by animateFloatAsState((cents / 50f).coerceIn(-1f, 1f), spring(stiffness = 300f, dampingRatio = 0.8f), label = "DojoNeedle")
             val inTune = s >= 0 && t.inTune
@@ -784,10 +787,10 @@ internal fun TunerScreen(t: Tuner) {
                     val col = if (i == 0) Mint else Color.White.copy(alpha = if (big) 0.5f else 0.25f)
                     drawLine(col, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r0, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r, (if (big) 3f else 1.5f).dp.toPx(), StrokeCap.Round)
                 }
-                // the in-tune zone (±4 cents), a band of light across the top ticks
+                // the in-tune zone (±4 cents), a short arc of light just outside the ticks
                 drawArc(
-                    Mint.copy(alpha = if (inTune) 0.4f else 0.16f), -94f, 8f, false,
-                    Offset(c.x - r * 0.93f, c.y - r * 0.93f), Size(r * 1.86f, r * 1.86f), style = Stroke(16.dp.toPx())
+                    Mint.copy(alpha = if (inTune) 0.9f else 0.35f), -94f, 8f, false,
+                    Offset(c.x - r * 1.08f, c.y - r * 1.08f), Size(r * 2.16f, r * 2.16f), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
                 )
                 // the needle: only its outer part, over the ticks, so nothing crosses the note
                 // under it; its tip a bead of light
@@ -802,15 +805,22 @@ internal fun TunerScreen(t: Tuner) {
             }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = 40.dp)) {
                     // (a note that is no open string: said quietly, it is nothing to tune to)
-                    Say(if (s >= 0) Theory.STRING_NAMES[s] else (n?.name ?: "–"), 64.sp, font = Display, color = if (inTune) Mint else if (s < 0) Faint else Color.White, glow = if (inTune) Mint else null)
+                    // (a string tuned and since faded keeps its name, in mint, quietly)
+                    val restTuned = s < 0 && n == null && last >= 0 && t.tuned[last]
+                    Say(
+                        if (s >= 0) Theory.STRING_NAMES[s] else if (restTuned) Theory.STRING_NAMES[last] else (n?.name ?: "–"), 64.sp, font = Display,
+                        color = if (inTune) Mint else if (restTuned) Mint.copy(alpha = 0.55f) else if (s < 0) Faint else Color.White,
+                        glow = if (inTune) Mint else null
+                    )
                     Say(
                         when {
+                            restTuned -> if (t.tuned.all { it }) "In tune" else "In tune · now the next string"
                             s < 0 -> if (n == null) "Pluck a string" else "Not an open string"
-                            inTune -> if (t.tuned[s]) "In tune" else "In tune · let it ring"
+                            inTune || cents.roundToInt() == 0 -> if (t.tuned[s]) "In tune" else "In tune · let it ring"
                             cents > 0 -> "${cents.roundToInt()} cents sharp · tune down"
                             else -> "${(-cents).roundToInt()} cents flat · tune up"
                         },
-                        15.sp, color = if (inTune) Mint else Soft, font = Heavy
+                        15.sp, color = if (inTune || restTuned) Mint else Soft, font = Heavy
                     )
                 }
             }

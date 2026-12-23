@@ -121,7 +121,9 @@ internal fun SongNeck(
         val pop = if (t < 1f) 1f + 0.3f * kotlin.math.sin(t * Math.PI).toFloat() else 1f
         val tones = c.tones
         val gap = (bottom - top) / (n - 1)
-        val r = minOf((if (labels) (if (guitar) 6f else 8.5f) else 4.6f).dp.toPx(), gap * 0.46f)
+        val r = minOf((if (labels) (if (guitar) 7f else 9.5f) else 4.6f).dp.toPx(), gap * 0.46f)
+        // (a ring as large as the root's dot where it is labelled: "♭3" needs the room)
+        val ring = if (labels) 0.92f else 0.8f
         for (s in 0 until n) for (f in 0..frets) {
             val pc = (open[s] + f) % 12
             val i = tones.indexOf(pc)
@@ -135,9 +137,10 @@ internal fun SongNeck(
                 if (lit > 0f) drawCircle(Color.White.copy(alpha = 0.85f * lit * shown), r * (if (labels) 1f else 0.45f), at)
                 if (labels && r > 4.dp.toPx()) word(c.rootName, if (guitar) 8.5f else 10.5f, if (lit > 0.5f) Ink0 else Color.White, at, shown)
             } else {
-                if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit * shown), r * 0.8f, at)
-                drawCircle((if (lit > 0.5f) LiveGreenHit else ink).copy(alpha = (0.62f + 0.38f * lit) * shown), r * 0.8f, at, style = Stroke((if (labels) 1.6f else 1.3f).dp.toPx()))
-                if (labels && r > 4.dp.toPx()) word(intervalOf(c.q, i), if (guitar) 8f else 9.5f, ink, at, 0.9f * shown)
+                if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit * shown), r * ring, at)
+                drawCircle((if (lit > 0.5f) LiveGreenHit else ink).copy(alpha = (0.62f + 0.38f * lit) * shown), r * ring, at, style = Stroke((if (labels) 1.6f else 1.3f).dp.toPx()))
+                val iv = intervalOf(c.q, i)
+                if (labels && r > 4.dp.toPx()) word(iv, (if (guitar) 8f else 9.5f) - (if (iv.length > 1) 1f else 0f), ink, at, 0.9f * shown)
             }
         }
     }
@@ -185,7 +188,7 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
             val lit by animateFloatAsState(if (played == pc) 1f else 0f, if (played == pc) tween(90) else tween(480), label = "ChordTone")
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    Modifier.size(21.dp).drawBehind {
+                    Modifier.size(26.dp).drawBehind {
                         val r = size.minDimension / 2f
                         if (i == 0) drawCircle(accent, r)
                         else drawCircle(ink.copy(alpha = 0.7f), r - 0.8.dp.toPx(), style = Stroke(1.6.dp.toPx()))
@@ -195,12 +198,12 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                 ) {
                     BasicText(
                         JamSong.noteName(pc, key), maxLines = 1,
-                        style = TextStyle(color = if (i == 0 || lit > 0.5f) Ink0 else ink, fontSize = 10.sp, fontFamily = Body)
+                        style = TextStyle(color = if (i == 0 || lit > 0.5f) Ink0 else ink, fontSize = 12.sp, fontFamily = Body)
                     )
                 }
                 BasicText(
                     if (i == 0) "1" else intervalOf(chord.q, i), maxLines = 1,
-                    style = TextStyle(color = ink.copy(alpha = 0.6f), fontSize = 8.sp, fontFamily = Body)
+                    style = TextStyle(color = ink.copy(alpha = 0.65f), fontSize = 9.5.sp, fontFamily = Body)
                 )
             }
         }
@@ -317,7 +320,7 @@ private fun HudCard(shown: Boolean) {
                 HudWords(if (before.isEmpty()) " " else before.joinToString("  ·  "), 11.sp, Color.White.copy(alpha = 0.5f))
             }
             Spacer(Modifier.width(10.dp))
-            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(250.dp, if (guitar) 92.dp else 76.dp), played = playedPc(), labels = true)
+            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(250.dp, if (guitar) 104.dp else 90.dp), played = playedPc(), labels = true)
         }
     }
 }
