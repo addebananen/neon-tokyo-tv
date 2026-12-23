@@ -966,7 +966,10 @@ shot ytm-artist
 key DPAD_DOWN; sleep 1.5
 shot ytm-artist-down
 # The artist's Shuffle plays all their songs (the songs shelf's "See all"), not the page's five
-key DPAD_UP; sleep 1.2
+# (the page opened afresh: focus on its first chip, Play; Shuffle is right of it)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_artist "'queen'" > /dev/null 2>&1
+sleep 7
+key DPAD_RIGHT; sleep 1.2
 key DPAD_CENTER; sleep 6
 adb logcat -d -s NeonYouTube:I | grep -E "artist shuffle" | tail -n 1 > "$OUT/ytm-artist-shuffle.txt" 2>&1 || true
 grep -qE "artist shuffle .*: ([6-9]|[1-9][0-9]+) songs" "$OUT/ytm-artist-shuffle.txt" || echo "::warning::The artist's Shuffle played no more than the page's own songs"

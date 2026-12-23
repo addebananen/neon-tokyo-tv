@@ -159,6 +159,15 @@ private fun AlbumPage(
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TextChip("▶  Play", lit = true, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
                             TextChip("Shuffle") { onPlay(page.songs, true) }
+                            // (Neon Tokyo OS: the album's artist, as YouTube Music's header links them:
+                            // function critic round 6 found no way from an album to who made it)
+                            val artistId = page.artistId
+                            if (com.lumera.app.os.NeonOs.active && artistId != null && page.artist.isNotBlank()) {
+                                TextChip(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").take(32) + "  \u203A") {
+                                    android.util.Log.i("NeonYouTube", "album ${page.id}: to its artist $artistId")
+                                    model.push(com.lumera.app.youtube.YtScreen.MusicPage(artistId, page.artist))
+                                }
+                            }
                         }
                     }
                 }
@@ -222,7 +231,14 @@ private fun ArtistPage(
                         val scope = androidx.compose.runtime.rememberCoroutineScope()
                         var busy by remember { mutableStateOf(false) }
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextChip("Shuffle", lit = true, modifier = Modifier.focusRequester(first)) {
+                            // (Neon Tokyo OS: Play plays the artist's top songs in their order, and All
+                            // songs opens every one of them: function critic round 6 found Shuffle and
+                            // Radio the only ways to play an artist, and the five songs the end of it)
+                            if (com.lumera.app.os.NeonOs.active) TextChip("\u25B6  Play", lit = true, modifier = Modifier.focusRequester(first)) {
+                                android.util.Log.i("NeonYouTube", "artist play ${page.id}: ${page.songs.size} songs")
+                                onPlay(page.songs, false)
+                            }
+                            TextChip("Shuffle", lit = !com.lumera.app.os.NeonOs.active, modifier = if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.focusRequester(first)) {
                                 if (busy) return@TextChip
                                 busy = true
                                 scope.launch {
@@ -246,6 +262,11 @@ private fun ArtistPage(
                                     // (as a radio, not "Your queue": critic round 4)
                                     if (songs.size >= 3) onRadioList(songs) else onRadio(page.songs.first())
                                 }
+                            }
+                            val everyId = page.allSongsId
+                            if (com.lumera.app.os.NeonOs.active && everyId != null) TextChip("All songs") {
+                                android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $everyId")
+                                model.push(com.lumera.app.youtube.YtScreen.MusicPage(everyId, page.title))
                             }
                         }
                     }
