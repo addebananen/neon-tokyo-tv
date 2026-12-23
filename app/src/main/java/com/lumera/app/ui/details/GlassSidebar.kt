@@ -1304,7 +1304,11 @@ internal fun osSourceLanguages(release: String): String? {
         "Multi-audio".takeIf { has("\\bmulti\\b|\\bdual[ .-]?audio\\b") },
         "Swedish".takeIf { has("\\bswedish\\b|\\bswe\\b|\\bsvenska\\b") },
         "Nordic subs".takeIf { has("\\bnordic\\b") },
-        "Dubbed".takeIf { has("\\bdubbed\\b") }
+        "Dubbed".takeIf { has("\\bdubbed\\b") },
+        // (subtitles for the deaf and hard of hearing, and a described track, where the name says
+        // so, critic film round 24: what each source offers for access)
+        "SDH".takeIf { has("\\bsdh\\b") },
+        "Audio description".takeIf { has("\\baudio[ ._-]?description\\b|\\baudiodescription\\b") }
     ).takeIf { it.isNotEmpty() }?.joinToString(", ")
 }
 
