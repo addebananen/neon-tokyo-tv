@@ -696,6 +696,36 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonRecord:* | tail -n 6 > "$OUT/live-record-log.txt"
   adb shell ls -l "/sdcard/Android/data/$PKG/files/Movies/recordings/" >> "$OUT/live-record-log.txt" 2>&1
   grep -q "kept: " "$OUT/live-record-log.txt" || echo "::warning::Live TV never kept a recording"
+  # Multiview (the box): OK held on Hockey Live, "Add to multiview" (tapped by its words, as its
+  # place in the menu moves with the programme's lines); Up to the channel above, OK held,
+  # "Watch 2 in multiview": the two side by side, the sound from the framed one; Right moves the
+  # frame and the sound (bare caps, logged); Back leaves
+  tap_text() {
+    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    local b
+    b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+    [ -n "$b" ] || return 1
+    set -- $b
+    adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  }
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_text "Add to multiview"; then
+    sleep 1.2
+    key DPAD_UP; sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    tap_text "Watch 2 in multiview" || echo "::warning::the channel menu had no Watch 2 in multiview"
+    sleep 7
+    adb exec-out screencap -p > "$OUT/live-multiview.png"
+    key DPAD_RIGHT; sleep 2
+    adb exec-out screencap -p > "$OUT/live-multiview-right.png"
+    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 8 > "$OUT/live-multiview-log.txt"
+    grep -q "multiview: playing" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview showed no picture"
+    key BACK; sleep 2
+  else
+    echo "::warning::no Add to multiview in the channel menu"
+    key BACK; sleep 1
+  fi
 fi
 key BACK; sleep 1; key BACK; sleep 1
 # The one search finds the live channels too, with what is on them now, and the programmes on

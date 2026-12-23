@@ -166,6 +166,10 @@ fun LiveTvScreen(
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var channelMenu by remember { mutableStateOf<IptvChannel?>(null) }
+    // Neon Tokyo OS (the box): the channels picked for a multiview, and whether it is up
+    val multiviewable = com.lumera.app.BuildConfig.NEON_OS
+    var multiPicks by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
+    var multiOpen by remember { mutableStateOf(false) }
     // (OS: the list the menu's channel was held in, for "Watch from the start" to play it among,
     // and that ask, which the player answers once it is up)
     var menuList by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
@@ -619,7 +623,7 @@ fun LiveTvScreen(
                                 OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true)
                                 Spacer(Modifier.width(14.dp))
                             }
-                            OsGuidePreview(hero, active = folded && playing == null && guideFocus != null)
+                            OsGuidePreview(hero, active = folded && playing == null && !multiOpen && guideFocus != null)
                         }
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
                     } else if (!saidBelow) Text(
@@ -851,6 +855,18 @@ fun LiveTvScreen(
         )
     }
 
+    if (multiOpen && multiPicks.size >= 2 && playing == null) {
+        OsMultiview(
+            channels = multiPicks,
+            guide = guide,
+            onFull = { c ->
+                multiOpen = false
+                playing = multiPicks to multiPicks.indexOf(c).coerceAtLeast(0)
+            },
+            onClose = { multiOpen = false }
+        )
+    }
+
     if (searching) {
         TextDialog(
             title = "Search channels",
@@ -940,6 +956,19 @@ fun LiveTvScreen(
                     }
                 }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
+                // (OS on the box: up to four channels at once, as sport is watched, critic film
+                // round 21: "Add to multiview", then "Watch 2 in multiview")
+                if (multiviewable) {
+                    val inIt = multiPicks.any { it.id == channel.id }
+                    if (inIt) add("Remove from multiview" to { multiPicks = multiPicks.filterNot { it.id == channel.id } })
+                    else if (multiPicks.size < MULTIVIEW_MAX) add("Add to multiview" to {
+                        multiPicks = multiPicks + channel
+                        android.util.Log.i("NeonLive", "multiview: ${channel.name} added (${multiPicks.size})")
+                        Unit
+                    })
+                    val withIt = if (inIt) multiPicks else (multiPicks + channel).take(MULTIVIEW_MAX)
+                    if (withIt.size >= 2) add("Watch ${withIt.size} in multiview" to { multiPicks = withIt; multiOpen = true })
+                }
                 // (OS: in sentence case, as every other line of the menu, critic film round 19)
                 val favWord = if (com.lumera.app.os.NeonOs.active) "favourites" else "Favourites"
                 add((if (channel.id in favourites) "Remove from $favWord" else "Add to $favWord") to {
