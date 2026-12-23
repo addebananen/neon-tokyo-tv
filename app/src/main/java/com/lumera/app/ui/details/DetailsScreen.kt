@@ -848,10 +848,12 @@ private fun DetailsScreenBody(
                     heading = currentMovie.name,
                     // (in the hero's order and words, "Film · Science Fiction · 2024", round 13, and
                     // with its length and IMDb as the hero has them: the sheet dropped both, round 19)
+                    // (and its age mark, as the page's line has it, round 22: "PG-13" was dropped)
                     subheading = listOfNotNull(
                         if (type == "series") "Series" else "Film",
                         currentMovie.genres?.firstOrNull()?.takeIf { it.isNotBlank() },
                         currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
+                        ageRating?.takeIf { it.isNotBlank() },
                         runtimeMin?.takeIf { type != "series" && it > 0 }?.let { m -> if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" },
                         currentMovie.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" }
                     ).joinToString("  ·  "),

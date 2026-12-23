@@ -1765,9 +1765,11 @@ fun BasePlayerScaffold(
             visible = noticeText != null && !goodNight,
             enter = fadeIn(tween(200)),
             exit = fadeOut(tween(300)),
+            // (OS: its end on the player's keyline with the buttons and the clock, critic film
+            // round 22: it ended 31 px past them)
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 28.dp, end = 32.dp)
+                .padding(top = 28.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 32.dp)
         ) {
             noticeText?.let { PlayerNoticePill(it, accent) }
         }
@@ -2867,13 +2869,14 @@ private fun BoxScope.OsTrackPopover(
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                if (phoneJoined) "Phone connected" else "Scan with the phone's camera",
+                                // (in the search's words and order: what the phone is for, then how, critic film round 22)
+                                if (phoneJoined) "Phone connected" else "Send subtitles from your phone",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                                 color = if (phoneJoined) Color(0xFF0AB4CF) else Color.White.copy(alpha = 0.92f)
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                if (phoneJoined) "Pick an .srt file there, and it comes on here" else "On the TV's Wi-Fi, then pick an .srt file",
+                                if (phoneJoined) "Pick an .srt file there, and it comes on here" else "Scan with your phone\u2019s camera, then pick an .srt file",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
                                 color = Color.White.copy(alpha = 0.6f)
                             )

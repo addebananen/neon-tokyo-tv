@@ -210,18 +210,22 @@ fun WelcomeView(onStart: () -> Unit, onTrakt: (() -> Unit)? = null) {
                 // (and a second way in for who already keeps a history: Trakt, linked once the
                 // profile is made, so its rows are theirs from the first Home, critic film round 20:
                 // "Create profile" was the only way in)
+                var traktFocused by remember { mutableStateOf(false) }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     OsPill("Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester))
-                    if (onTrakt != null) OsPill("I use Trakt", onClick = onTrakt)
+                    if (onTrakt != null) OsPill("I use Trakt", onClick = onTrakt, modifier = Modifier.onFocusChanged { traktFocused = it.isFocused })
                 }
-                // (what the one way in leads to, so it reads as a short start and not a gate,
-                // critic film round 19: the welcome offered a single path and said nothing of it)
+                // (what the way in focus leads to, so it reads as a short start and not a gate,
+                // critic film round 19: the welcome offered a single path and said nothing of it;
+                // round 22: the line spoke of Create profile also with I use Trakt in focus)
                 Spacer(Modifier.height(16.dp))
-                Text(
-                    "Three short steps: your name, a picture and a look",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                    color = Color.White.copy(alpha = 0.5f)
-                )
+                androidx.compose.animation.Crossfade(targetState = traktFocused, animationSpec = tween(160), label = "welcomeLine") { trakt ->
+                    Text(
+                        if (trakt) "The same three steps, then your history from Trakt" else "Three short steps: your name, a picture and a look",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                        color = Color.White.copy(alpha = 0.5f)
+                    )
+                }
             } else {
                 VoidButton(
                     text = "Create First Profile",
