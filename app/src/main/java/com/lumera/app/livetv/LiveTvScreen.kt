@@ -153,6 +153,14 @@ fun LiveTvScreen(
     // Neon Tokyo OS on the box: recordings kept to its storage (and those set for later going again)
     val recordable = com.lumera.app.BuildConfig.NEON_OS && onPlayRecording != null
     LaunchedEffect(recordable) { if (recordable) LiveRecordings.init(context) }
+    // (a followed programme's coming airings set as each guide comes in)
+    val followGuide by LiveTv.guide.collectAsState()
+    val followState by LiveTv.state.collectAsState()
+    LaunchedEffect(recordable, followGuide, followState) {
+        if (!recordable || followGuide.isEmpty()) return@LaunchedEffect
+        val ready = followState as? LiveTv.State.Ready ?: return@LaunchedEffect
+        withContext(Dispatchers.Default) { LiveRecordings.keepFollowed(context, ready.index.channels, followGuide) }
+    }
     var recordingsOpen by remember { mutableStateOf(false) }
     var recordingMenu by remember { mutableStateOf<LiveRecordings.Recording?>(null) }
     val scope = rememberCoroutineScope()
@@ -954,6 +962,14 @@ fun LiveTvScreen(
                             Unit
                         })
                     }
+                    // Every time it is on, from now on (YouTube TV's series recording, critic film round 22)
+                    (onNow ?: remindable)?.let { p ->
+                        if (LiveRecordings.follows(channel.id, p.title)) add("Stop recording every \u201C${p.title}\u201D" to {
+                            LiveRecordings.unfollow(channel.id, p.title)
+                        }) else add("Record every \u201C${p.title}\u201D" to {
+                            LiveRecordings.follow(context, channel, p.title, guide[channel.epgId])
+                        })
+                    }
                 }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
                 // (OS on the box: up to four channels at once, as sport is watched, critic film
@@ -1006,11 +1022,15 @@ fun LiveTvScreen(
         val day = remember { java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH) }
         ChoiceDialog(
             title = "Recordings",
-            subtitle = listOfNotNull("${all.size} kept on this box", LiveRecordings.freeGb()?.let { "$it GB free" }).joinToString("  ·  "),
+            subtitle = listOfNotNull(
+                "${all.size} kept on this box",
+                LiveRecordings.rules.size.takeIf { it > 0 }?.let { if (it == 1) "1 programme every time" else "$it programmes every time" },
+                LiveRecordings.freeGb()?.let { "$it GB free" }
+            ).joinToString("  ·  "),
             choices = all.map { r ->
                 val state = when (r.state) {
                     LiveRecordings.RECORDING -> "recording now"
-                    LiveRecordings.SCHEDULED -> "set"
+                    LiveRecordings.SCHEDULED -> if (LiveRecordings.follows(r.channelId, r.title)) "set, every time" else "set"
                     LiveRecordings.FAILED -> "not kept"
                     else -> "${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min"
                 }
@@ -1038,9 +1058,12 @@ fun LiveTvScreen(
                 })
                 when (r.state) {
                     LiveRecordings.RECORDING -> add("Stop recording" to { LiveRecordings.cancel(r.id) })
-                    LiveRecordings.SCHEDULED -> add("Cancel recording" to { LiveRecordings.cancel(r.id) })
+                    LiveRecordings.SCHEDULED -> add((if (LiveRecordings.follows(r.channelId, r.title)) "Skip this one" else "Cancel recording") to { LiveRecordings.cancel(r.id) })
                     else -> add("Delete recording" to { LiveRecordings.delete(r.id) })
                 }
+                if (LiveRecordings.follows(r.channelId, r.title)) add("Stop recording every \u201C${r.title}\u201D" to {
+                    LiveRecordings.unfollow(r.channelId, r.title)
+                })
             },
             // (back to the list, which the choice closed; Play keeps it closed)
             onDismiss = { recordingMenu = null; recordingsOpen = LiveRecordings.list.isNotEmpty() },

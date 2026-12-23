@@ -800,7 +800,12 @@ private fun DetailsScreenBody(
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                             color = textColor.copy(alpha = 0.95f)
                         )
-                        if (currentMovie.type == "movie" && it in 20..400) {
+                        // (OS: not for a film that isn't out yet: "Out tomorrow · … · Ends at 17:28" said
+                        // when a film no one can play would end)
+                        val notOut = com.lumera.app.os.NeonOs.active && remember(currentMovie.id, currentMovie.released) {
+                            com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id]) != null
+                        }
+                        if (currentMovie.type == "movie" && it in 20..400 && !notOut) {
                             // A film already started ends when what is left of it has played
                             val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
                             // (Neon Tokyo OS: one separator through the whole line, as Home's hero)

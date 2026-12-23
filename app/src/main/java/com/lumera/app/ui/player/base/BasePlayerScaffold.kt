@@ -291,6 +291,9 @@ fun BasePlayerScaffold(
     var showAudioDelayBar by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(PlayerPrefs.statsOn(context)) }
     var sleepAfterThis by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: a sleep timer in minutes too (30, 60, 90), its end on the elapsed clock
+    var sleepMinutes by remember { mutableIntStateOf(0) }
+    var sleepAt by remember { mutableLongStateOf(0L) }
     var goodNight by remember { mutableStateOf(false) }
     var noticeText by remember { mutableStateOf<String?>(null) }
     var noticeSignal by remember { mutableIntStateOf(0) }
@@ -458,6 +461,25 @@ fun BasePlayerScaffold(
         playbackController.pause()
         delay(3_500L)
         onSleepNow?.invoke()
+    }
+
+    // The timer's minute: a word a minute before, then the same good night as after this one
+    // (critic film round 22: Netflix's and Plex's sleep timers)
+    LaunchedEffect(sleepAt) {
+        if (sleepAt == 0L) return@LaunchedEffect
+        val warnIn = sleepAt - 60_000L - android.os.SystemClock.elapsedRealtime()
+        if (warnIn > 0L) {
+            delay(warnIn)
+            notify("The TV sleeps in a minute")
+        }
+        delay((sleepAt - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+        if (goodNight) return@LaunchedEffect
+        android.util.Log.i("NeonFilm", "sleep timer: good night after $sleepMinutes min")
+        goodNight = true
+        delay(2_800L)
+        playbackController.pause()
+        delay(3_500L)
+        if (goodNight) onSleepNow?.invoke()
     }
 
     val shouldShowNextEpisode = autoplayEnabled &&
@@ -680,6 +702,8 @@ fun BasePlayerScaffold(
                 // Still awake: the film comes back
                 goodNight = false
                 sleepAfterThis = false
+                sleepAt = 0L
+                sleepMinutes = 0
                 playbackController.play()
             }
             showAudioDelayBar -> {
@@ -1612,7 +1636,11 @@ fun BasePlayerScaffold(
                 // Neon Tokyo OS: a little faster or slower, the voices kept at their own pitch (not
                 // while the sound goes to the soundbar as it is: nothing on the box can stretch it)
                 if (com.lumera.app.os.NeonOs.active && !isTrailer && !passthrough) add(PanelItem("speed", "Speed", osSpeedLabel(uiState.playbackSpeed)))
-                add(PanelItem("sleep", "Sleep", if (sleepAfterThis) "After this ${if (mediaType.equals("series", true)) "episode" else "film"}" else "Off"))
+                add(PanelItem("sleep", "Sleep", when {
+                    sleepAfterThis -> "After this ${if (mediaType.equals("series", true)) "episode" else "film"}"
+                    sleepAt > 0L -> "In ${((sleepAt - android.os.SystemClock.elapsedRealtime()) / 60_000L + 1).coerceAtLeast(1L)} min"
+                    else -> "Off"
+                }))
                 if (cinemaLightsAvailable) add(PanelItem("lights", "Cinema lights", if (cinemaLightsOn) "On · lights dim while it plays" else "Off"))
                 add(PanelItem("stats", "Technical info", if (showStats) "On" else "Off"))
             }
@@ -1653,8 +1681,29 @@ fun BasePlayerScaffold(
                         playbackController.setPlaybackSpeed(steps[(at + 1).mod(steps.size)])
                     }
                     "sleep" -> {
-                        sleepAfterThis = !sleepAfterThis
-                        if (sleepAfterThis) notify("The TV sleeps after this ${if (mediaType.equals("series", true)) "episode" else "film"}")
+                        val one = if (mediaType.equals("series", true)) "episode" else "film"
+                        if (!com.lumera.app.os.NeonOs.active) {
+                            sleepAfterThis = !sleepAfterThis
+                            if (sleepAfterThis) notify("The TV sleeps after this $one")
+                        } else {
+                            // OS: Off, after this one, then 30, 60 and 90 minutes, and Off again
+                            val next = when {
+                                sleepAfterThis -> 30
+                                sleepMinutes == 30 -> 60
+                                sleepMinutes == 60 -> 90
+                                sleepMinutes == 90 -> 0
+                                else -> -1
+                            }
+                            sleepAfterThis = next == -1
+                            sleepMinutes = next.coerceAtLeast(0)
+                            sleepAt = if (next > 0) android.os.SystemClock.elapsedRealtime() + next * 60_000L else 0L
+                            android.util.Log.i("NeonFilm", "sleep: ${if (next == -1) "after this" else if (next == 0) "off" else "$next min"}")
+                            notify(when (next) {
+                                -1 -> "The TV sleeps after this $one"
+                                0 -> "Sleep timer off"
+                                else -> "The TV sleeps in $next min"
+                            })
+                        }
                     }
                     "lights" -> onCinemaLightsChange?.invoke(!cinemaLightsOn)
                     "match" -> {

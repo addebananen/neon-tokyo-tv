@@ -152,7 +152,7 @@ internal fun OsMultiview(
         // The keys, quiet, at the foot
         Row(Modifier.align(Alignment.BottomCenter), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "\u25C0 \u25B6 \u25B2 \u25BC  Sound from   \u00B7   OK  Whole screen   \u00B7   Back  Leave",
+                "\u25C0 \u25B6 \u25B2 \u25BC  Move the sound   \u00B7   OK  Watch it alone   \u00B7   Back  Leave",
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 12.sp,
                 letterSpacing = 0.3.sp

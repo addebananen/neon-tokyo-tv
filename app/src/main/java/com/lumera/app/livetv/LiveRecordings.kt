@@ -52,6 +52,15 @@ object LiveRecordings {
         val problem: String? = null
     )
 
+    /** A programme kept every time it is on a channel (YouTube TV's "Record every episode"). */
+    data class Rule(val channelId: String, val channelName: String, val title: String)
+
+    /** The programmes kept every time they are on; read in composition, so the menu follows it. */
+    var rules by mutableStateOf<List<Rule>>(emptyList())
+        private set
+    /** Airings of a followed programme the viewer took off one by one. */
+    private val skipped = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     /** Every recording, newest first; read in composition, so the guide and the list follow it. */
     var list by mutableStateOf<List<Recording>>(emptyList())
         private set
@@ -88,8 +97,59 @@ object LiveRecordings {
                 else -> r
             }
         }.sortedByDescending { it.start }
+        rules = runCatching {
+            val json = prefs().getString("rules", null) ?: return@runCatching emptyList<Rule>()
+            gson.fromJson<List<Rule>>(json, object : TypeToken<List<Rule>>() {}.type).orEmpty()
+        }.getOrDefault(emptyList())
+        prefs().getStringSet("skipped", null)?.let { skipped.addAll(it) }
         save()
         list.filter { it.state == SCHEDULED || it.state == RECORDING }.forEach { arm(it) }
+    }
+
+    fun follows(channelId: String, title: String): Boolean = rules.any { it.channelId == channelId && it.title.equals(title, ignoreCase = true) }
+
+    /** Keeps [title] on [channel] every time the guide has it, from now on. */
+    fun follow(context: Context, channel: IptvChannel, title: String, guide: List<Programme>?) {
+        init(context)
+        if (follows(channel.id, title)) return
+        rules = rules + Rule(channel.id, channel.name, title)
+        saveRules()
+        Log.i(TAG, "every: $title on ${channel.name}")
+        guide?.let { keepEvery(context, channel, it) }
+    }
+
+    /** No more of [title] on the channel: the ones still to come are taken off, the kept ones stay. */
+    fun unfollow(channelId: String, title: String) {
+        rules = rules.filterNot { it.channelId == channelId && it.title.equals(title, ignoreCase = true) }
+        saveRules()
+        list.filter { it.channelId == channelId && it.state == SCHEDULED && it.title.equals(title, ignoreCase = true) }.forEach { cancel(it.id) }
+        Log.i(TAG, "no longer every: $title")
+    }
+
+    /** Sets every coming airing of a followed programme in [guide] (called as the guide comes in). */
+    fun keepFollowed(context: Context, channels: List<IptvChannel>, guide: Map<String, List<Programme>>) {
+        init(context)
+        if (rules.isEmpty()) return
+        val byId = channels.associateBy { it.id }
+        for (rule in rules) {
+            val channel = byId[rule.channelId] ?: continue
+            guide[channel.epgId]?.let { keepEvery(context, channel, it) }
+        }
+    }
+
+    private fun keepEvery(context: Context, channel: IptvChannel, programmes: List<Programme>) {
+        val now = System.currentTimeMillis()
+        programmes
+            .filter { p -> p.stop > now && follows(channel.id, p.title) && idOf(channel.id, p.start) !in skipped && list.none { it.id == idOf(channel.id, p.start) } }
+            .forEach { p -> record(context, channel, p) }
+    }
+
+    private fun saveRules() {
+        if (app == null) return
+        val now = System.currentTimeMillis()
+        // (skips of airings long over are dropped: an id is channel@start)
+        skipped.removeAll { (it.substringAfterLast('@').toLongOrNull() ?: 0L) < now - 86_400_000L }
+        prefs().edit().putString("rules", gson.toJson(rules)).putStringSet("skipped", skipped.toSet()).apply()
     }
 
     fun has(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && (it.state == SCHEDULED || it.state == RECORDING) }
@@ -129,6 +189,8 @@ object LiveRecordings {
     fun cancel(id: String) {
         jobs.remove(id)?.cancel()
         val r = list.firstOrNull { it.id == id } ?: return
+        // (one airing of a followed programme taken off stays off: the rule doesn't set it again)
+        if (r.state == SCHEDULED && follows(r.channelId, r.title)) { skipped += id; saveRules() }
         list = if (r.state == SCHEDULED) list.filterNot { it.id == id } else list.map {
             if (it.id != id) it else {
                 val kept = File(it.file).length()
@@ -193,8 +255,11 @@ object LiveRecordings {
                 while (coroutineContext.isActive && System.currentTimeMillis() < until) {
                     if ((out.parentFile?.usableSpace ?: Long.MAX_VALUE) < MIN_FREE / 3) { problem = "The box ran out of room"; break }
                     try {
-                        val locked = keep(r.url, os, until) { written -> update(r.id) { it.copy(bytes = it.bytes + written) } }
-                        if (locked) { problem = "The channel's stream is locked, so it can't be kept"; break }
+                        val got = keep(r.url, os, until) { written -> update(r.id) { it.copy(bytes = it.bytes + written) } }
+                        if (got == Kept.LOCKED) { problem = "The channel's stream is locked, so it can't be kept"; break }
+                        // (a stream of a set length is a file, not a channel going on: kept whole
+                        // once, not again and again: CI's looped test channel kept 697 MB in 28 s)
+                        if (got == Kept.WHOLE) { Log.i(TAG, "${r.title}: the whole file is kept"); break }
                         failures = 0
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -220,11 +285,14 @@ object LiveRecordings {
         }
     }
 
+    private enum class Kept { GOING, LOCKED, WHOLE }
+
     /**
-     * Writes the stream at [url] to [os] until [until] or the stream ends. Returns true when it is an
-     * encrypted HLS stream that can't be kept. [onWritten] hears how much each piece added.
+     * Writes the stream at [url] to [os] until [until] or the stream ends: [Kept.LOCKED] for an
+     * encrypted HLS stream that can't be kept, [Kept.WHOLE] for one of a set length read to its
+     * end. [onWritten] hears how much each piece added.
      */
-    private suspend fun keep(url: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Boolean {
+    private suspend fun keep(url: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Kept {
         val request = Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()
         streamHttp.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
@@ -233,22 +301,24 @@ object LiveRecordings {
             val hls = "mpegurl" in type || url.substringBefore('?').lowercase().endsWith(".m3u8")
             if (hls) {
                 val text = body.string()
-                return keepHls(response.request.url.toString(), text, os, until, onWritten)
+                return if (keepHls(response.request.url.toString(), text, os, until, onWritten)) Kept.LOCKED else Kept.GOING
             }
+            val sized = response.header("Content-Length")?.toLongOrNull()?.let { it > 0 } == true
             val input = body.byteStream()
             val buffer = ByteArray(64 * 1024)
             var pending = 0L
             var told = System.currentTimeMillis()
+            var ended = false
             while (coroutineContext.isActive && System.currentTimeMillis() < until) {
                 val n = input.read(buffer)
-                if (n < 0) break
+                if (n < 0) { ended = true; break }
                 os.write(buffer, 0, n)
                 pending += n
                 if (System.currentTimeMillis() - told > 5_000L) { onWritten(pending); pending = 0L; told = System.currentTimeMillis() }
             }
             if (pending > 0) onWritten(pending)
             os.flush()
-            return false
+            return if (ended && sized) Kept.WHOLE else Kept.GOING
         }
     }
 
