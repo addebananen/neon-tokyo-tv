@@ -33,6 +33,7 @@ internal object JamDebug {
 
     private fun handle(c: Context, intent: Intent) {
         Log.i("JamDebug", "asked: ${intent.extras?.keySet()?.joinToString { "$it=${intent.extras?.get(it)}" }}")
+        if (intent.hasExtra("bannerhold")) JamWidgets.ciHoldMs = intent.getIntExtra("bannerhold", 0).toLong().coerceIn(0L, 30_000L)
         intent.getStringExtra("mode")?.let { m ->
             val parts = m.split(':')
             Jam.pickInstrument(parts[0] == "guitar")

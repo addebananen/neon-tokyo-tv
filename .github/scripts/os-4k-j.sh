@@ -61,13 +61,14 @@ b_drawn() { adb logcat -d -s OsBanner:I | grep -c "drawn"; }
 b_wait() {
   local b0=$1
   for _ in $(seq 1 60); do [ "$(b_drawn)" -gt "$b0" ] && break; sleep 0.25; done
-  [ -n "${2:-}" ] && j_now "$2"
+  [ -n "${2:-}" ] && j_shot "$2"
   # (what the banner did, for the record: shown, drawn, waiting its turn, or a failure)
   { echo "=== $(date +%T)"; adb logcat -d -s OsBanner:* JamWidgets:* OverlayWindow:* | tail -n 12; } >> "$OUT/jam-banner.txt"
   [ "$(b_drawn)" -gt "$b0" ] || echo "::warning::a bass banner was never drawn"
 }
 b0=$(b_drawn)
-jam --es mode bass:2 --es jam sim
+# (the banners hold 12 s for these pictures: reading the log took longer than their 2-3 s)
+jam --ei bannerhold 12000 --es mode bass:2 --es jam sim
 b_wait "$b0" jam-banner-live
 sleep 10
 # (plain screencaps all through: a uiautomator dump would drop the overlay service)
@@ -95,6 +96,7 @@ sleep 8
 b0=$(b_drawn)
 jam --es banner card
 b_wait "$b0" jam-banner-card
+jam --ei bannerhold 0
 sleep 5
 adb logcat -d -s NeonJam:I | grep -q "simulated" || fail "bass mode: the demo never started"
 
@@ -199,9 +201,10 @@ for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" &&
 sleep 3
 j_shot dojo-note-result
 # Groove, the rock groove at 90: the count-in, the highway mid-bar, the result
-c0=$(d_count "groove count 2"); b2=$(d_count "groove bar 2"); b4=$(d_count "groove bar 4")
+c0=$(d_count "groove count [234]"); b2=$(d_count "groove bar 2"); b4=$(d_count "groove bar 4")
 dojo --es open lesson --es skill groove --ei level 2
-d_wait "groove count 2" 25 "$c0"
+# (one frame a second here: the count's beats can skip one, so any from the second on)
+d_wait "groove count [234]" 25 "$c0"
 j_shot dojo-groove-count
 d_wait "groove bar 2" 20 "$b2" && sleep 1
 j_shot dojo-groove-play

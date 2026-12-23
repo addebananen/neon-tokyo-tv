@@ -490,7 +490,7 @@ internal class Tuner(val demo: Boolean) {
             var at = Jam.frame() + (sr * 0.8f).toLong()
             for (m in strings) {
                 Jam.testNote(m + 0.22f, at); at += (sr * 1.4f).toLong()
-                Jam.testNote(m.toFloat(), at); at += (sr * 3.0f).toLong()
+                Jam.testNote(m.toFloat(), at); at += (sr * 4.0f).toLong()
             }
         }
         val now = SystemClock.uptimeMillis()

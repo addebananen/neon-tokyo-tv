@@ -91,9 +91,16 @@ internal object JamWidgets {
         else -> "Plug in a sound card"
     }
 
+    /**
+     * The CI's pictures only (the DUMP-protected debug broadcast, `--ei bannerhold`): the least a
+     * banner holds. The 4K emulator's log took longer to read than a banner held.
+     */
+    @Volatile var ciHoldMs = 0L
+
     /** A banner in the top right corner, as the OS's others (left in the Control Center's notices). */
     fun banner(title: String, detail: String, notice: Boolean = true, holdMs: Long = 3_400L) {
         if (!NeonOs.active) return
+        val holdMs = maxOf(holdMs, ciHoldMs)
         main.post {
             val service = NeonOverlayService.current ?: return@post
             val icon = icons.getOrPut(Jam.guitar) {
