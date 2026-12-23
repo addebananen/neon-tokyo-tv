@@ -137,7 +137,7 @@ object GameUsb {
     /** The games on every stick, listed as root in one call. Null without root. */
     fun scanAsRoot(): List<Found>? {
         val script = "for d in /mnt/media_rw/*; do [ -d \"\$d\" ] && find \"\$d\" -maxdepth ${DEEP + 1} -type f 2>/dev/null; done" +
-            " | while IFS= read -r f; do s=\$(stat -c %s \"\$f\" 2>/dev/null) && echo \"\$s|\$f\"; done"
+            " | while IFS= read -r f; do s=\$(stat -c %s \"\$f\" 2>/dev/null) && echo \"\$s|\$f\"; done; echo end"
         val text = RootShell.run(script, timeoutMs = 20_000) ?: return null
         return parseRootList(text).also { Log.i(TAG, "scan as root: ${it.size} found") }
     }

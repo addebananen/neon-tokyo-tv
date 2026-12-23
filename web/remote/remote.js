@@ -20,6 +20,7 @@
   // Neon Tokyo OS: the box's own night instead of the app's dusk, from the first frame once known
   const OS_LOOK = 'nt.remote.os';
   try { if (localStorage.getItem(OS_LOOK) === '1') document.documentElement.classList.add('os'); } catch { /* private mode */ }
+  const isOs = () => document.documentElement.classList.contains('os');
   const osLook = (on) => {
     document.documentElement.classList.toggle('os', on);
     try { localStorage.setItem(OS_LOOK, on ? '1' : '0'); } catch { /* private mode */ }
@@ -59,7 +60,11 @@
     tv: '<rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/><path d="M8 21h8"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
-    popcorn: '<path d="M6 9.5h12l-1.6 10.5H7.6z"/><path d="M10 10l.6 10M14 10l-.6 10"/><path d="M6.5 9.5a2.5 2.5 0 01.9-4.4 3 3 0 015.2-1.4 3 3 0 014.9 1.6 2.4 2.4 0 01.1 4.2"/>',
+    // (two film cards being swiped, a heart on the front one, the back one tucked behind it: at
+    // 18 px the old popcorn tub read as a bin, round 53)
+    popcorn: '<path d="M10.2 5H5.6a2 2 0 00-2 2v9.6a2 2 0 002 2h3.2" transform="rotate(-9 8.3 11.8)"/><rect x="10.4" y="5.4" width="10" height="14" rx="2.2" transform="rotate(7 15.4 12.4)"/><path d="M15.4 15.4l-2.5-2.4a1.6 1.6 0 012.5-1.9 1.6 1.6 0 012.5 1.9z" fill="currentColor" stroke="none" transform="rotate(7 15.4 12.4)"/>',
+    // (a screen with the waves of a phone casting to it: "Share my screen")
+    cast: '<path d="M3.5 8V6.5a2 2 0 012-2h13a2 2 0 012 2v11a2 2 0 01-2 2H13"/><path d="M3.5 12.5a7 7 0 017 7M3.5 16a3.5 3.5 0 013.5 3.5"/><circle cx="3.9" cy="19.2" r="1" fill="currentColor" stroke="none"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;
@@ -411,7 +416,8 @@
           vol.classList.toggle('muted', !!s.volume.muted);
           vol.querySelector('i').style.width = `${Math.round((s.volume.muted ? 0 : s.volume.level / s.volume.max) * 100)}%`;
         }
-        if (s.service === false && !warnedService && sessionStorage.getItem('nt.svc') !== '1') {
+        // (not where the box's bridge steers every app without the overlay service: an OS box)
+        if (s.service === false && !s.dpad && !warnedService && sessionStorage.getItem('nt.svc') !== '1') {
           sessionStorage.setItem('nt.svc', '1');
           serviceHint();
         }
@@ -419,7 +425,12 @@
         nowPlaying(s.playing);
         // A text field came up on the TV: the keyboard comes up here, like an Apple TV's
         const f = s.field;
-        if (f && !kb.open && Date.now() - kb.closedAt > 1500) kb.show(f, true);
+        // (on an OS box a sheet closed by hand stays closed for that field: every state the TV
+        // sends, a volume press or the next song, brought it back over the touch pad 1.5 s later,
+        // function critic; the next field, or the same one once it has gone, opens it again)
+        if (!f) kb.dismissed = null;
+        const closedHere = isOs() && f && kb.dismissed === kb.keyOf(f);
+        if (f && !kb.open && !closedHere && Date.now() - kb.closedAt > 1500) kb.show(f, true);
         else if (f && kb.open) kb.update(f, Date.now() - lastTyped > 1200);
         else if (!f && kb.open && kb.auto) kb.hide();
       }
@@ -480,10 +491,12 @@
       // ---------- Keyboard sheet ----------
       const scrim = $('#scrim');
       const kb = {
-        open: false, auto: false, closedAt: 0, target: 'field', timer: 0,
+        open: false, auto: false, closedAt: 0, target: 'field', timer: 0, dismissed: null,
         el: $('#kb'), input: $('#kb-in'),
+        keyOf: (f) => `${f.target || 'field'}|${f.app || ''}|${f.hint || ''}`,
         show(f, auto) {
           this.auto = !!auto;
+          this.warned = false;
           this.target = f?.target || 'field';
           $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : 'Type on the TV';
           this.input.type = f?.password ? 'password' : 'text';
@@ -503,6 +516,7 @@
         hide() {
           this.el.classList.remove('on'); scrim.classList.remove('on');
           this.open = false; this.closedAt = Date.now();
+          this.dismissed = state?.field ? this.keyOf(state.field) : null;
           this.input.blur();
         },
       };
@@ -510,7 +524,8 @@
         clearTimeout(kb.timer);
         lastTyped = Date.now();
         return send('text', { text: kb.input.value, submit }).then((r) => {
-          if (r?.result === 'none' && submit) toast('Nothing on the TV takes text right now', true);
+          // (on an OS box it says so at the first letter nothing took, not only after Go)
+          if (r?.result === 'none' && (submit || (isOs() && !kb.warned))) { kb.warned = true; toast('Nothing on the TV takes text right now', true); }
           return outcome(r);
         });
       };
@@ -600,8 +615,34 @@
           haptic(true);
           toast('Opening the room on the TV');
           const r = await send('watch', {});
-          if (r?.url) location.href = r.url;
+          // (the room's page offers the way back here once the film is on the TV)
+          if (r?.url) location.href = `${r.url}#back=${encodeURIComponent(location.href.split('#')[0])}`;
           else toast('The TV couldn’t open it', true);
+        });
+      }
+
+      // Neon Tokyo OS: "Share my screen": the TV gets ready for this phone (an Android phone's
+      // receiver opens on it, an iPhone's page comes up) and the phone says what to tap next
+      if (hello.share) {
+        const share = document.createElement('button');
+        share.className = 'row';
+        share.id = 'share';
+        share.innerHTML = `${svg('cast')}<span>Share my screen</span>${svg('send')}`;
+        $('#recent-h').before(share);
+        // Off on the TV: the row says so, and the next tap turns it on (turnOn)
+        let turnOn = false;
+        const shareSays = (sub) => {
+          share.innerHTML = `${svg('cast')}<span class="two">Share my screen<em class="sub">${esc(sub)}</em></span>${svg('send')}`;
+          share.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        };
+        share.addEventListener('click', async () => {
+          haptic(true);
+          const r = await send('share', { phone: /android/i.test(navigator.userAgent) ? 'android' : 'iphone', turnOn });
+          // (what to tap next under the row itself: a toast over the rows hid them, round 54)
+          if (r?.how && r.result === 'ok') { turnOn = false; shareSays(r.how); }
+          else if (r?.how && r.result === 'off') { turnOn = true; shareSays(r.how); }
+          else if (r?.how) toast(r.how, true, 6000);
+          else toast('The TV couldn’t get ready for it', true);
         });
       }
 
@@ -742,9 +783,25 @@
     const light = pad.querySelector('.light'), chev = pad.querySelector('.chev');
     const STEP = 52;
     let id = null, sx = 0, sy = 0, ax = 0, ay = 0, t0 = 0, moved = false, axis = null, steps = 0, lastX = 0, lastY = 0, lastT = 0, vx = 0, vy = 0;
+    // (OS: a finger that swiped to the pad's edge and rests there keeps stepping, as holding the
+    // Siri Remote's edge does: long lists without swiping again and again, function critic)
+    let lastDir = null, firedAt = 0, repeating = false, holdTimer = 0;
+    // (OS: a finger held still on the pad is OK held, for what opens on a held OK: a game's options,
+    // an episode's menu, the source picker; the phone had no way to hold OK, function critic)
+    let okTimer = 0, okHeld = false;
     const rot = { up: '0deg', right: '90deg', down: '180deg', left: '270deg' };
+    const atEdge = (dir) => {
+      const w = pad.clientWidth, h = pad.clientHeight;
+      return dir === 'right' ? lastX > w * 0.8 : dir === 'left' ? lastX < w * 0.2 : dir === 'down' ? lastY > h * 0.78 : lastY < h * 0.22;
+    };
+    const hold = () => {
+      if (id === null || !moved || !lastDir) return;
+      if (!atEdge(lastDir)) { repeating = false; return; }
+      if (performance.now() - firedAt >= (repeating ? 130 : 420)) { repeating = true; fire(lastDir); }
+    };
     const fire = (dir) => {
       steps++;
+      lastDir = dir; firedAt = performance.now();
       press(dir);
       haptic();
       const edge = pad.querySelector(`.edge.${dir}`);
@@ -761,7 +818,22 @@
       pad.setPointerCapture(id);
       [sx, sy] = at(e);
       ax = sx; ay = sy; lastX = sx; lastY = sy; lastT = t0 = performance.now(); vx = vy = 0;
-      moved = false; axis = null; steps = 0;
+      moved = false; axis = null; steps = 0; lastDir = null; repeating = false;
+      clearInterval(holdTimer); clearTimeout(okTimer); okHeld = false;
+      if (isOs()) {
+        holdTimer = setInterval(hold, 60);
+        okTimer = setTimeout(() => {
+          if (id === null || moved) return;
+          okHeld = true;
+          const ring = document.createElement('i');
+          ring.className = 'ring held';
+          ring.style.left = `${sx}px`; ring.style.top = `${sy}px`;
+          pad.append(ring);
+          setTimeout(() => ring.remove(), 900);
+          press('okhold');
+          haptic(true);
+        }, 550);
+      }
       pad.classList.add('touching', 'used');
       light.style.transform = `translate(${sx}px, ${sy}px)`;
     });
@@ -785,6 +857,9 @@
     const end = (e) => {
       if (e.pointerId !== id) return;
       id = null;
+      const wasHolding = repeating;
+      clearInterval(holdTimer); repeating = false; clearTimeout(okTimer);
+      if (okHeld) { okHeld = false; pad.classList.remove('touching'); return; }
       pad.classList.remove('touching');
       const dt = performance.now() - t0;
       if (!moved && dt < 450) {
@@ -801,7 +876,7 @@
       // A flick glides on a little, like the Siri Remote: up to four more steps
       const v = axis === 'x' ? vx : vy;
       const speed = Math.abs(v);
-      if (e.type === 'pointerup' && speed > 0.9 && moved) {
+      if (e.type === 'pointerup' && speed > 0.9 && moved && !wasHolding) {
         const extra = Math.min(4, Math.floor((speed - 0.6) * 2.2));
         const dir = axis === 'x' ? (v > 0 ? 'right' : 'left') : (v > 0 ? 'down' : 'up');
         for (let i = 0; i < extra; i++) setTimeout(() => fire(dir), 70 * (i + 1) + i * i * 12);

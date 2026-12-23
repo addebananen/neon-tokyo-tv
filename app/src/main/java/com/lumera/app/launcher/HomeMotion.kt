@@ -335,4 +335,4 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, sayP
 
 // (the OS calls the device the box everywhere: round 43 read "TV switched on" beside "the box")
 private val WakeTitle get() = if (com.lumera.app.os.NeonOs.active) "BOX WAKES" else "TV SWITCHED ON"
-private val WakeNote get() = if (com.lumera.app.os.NeonOs.active) "Its intro as the box wakes, chosen in Themes › Wake" else "Its intro as the TV comes on, chosen in Themes › Wake"
+private val WakeNote get() = if (com.lumera.app.os.NeonOs.active) "Its intro as the box wakes, chosen in Look & feel › Wake" else "Its intro as the TV comes on, chosen in Themes › Wake"

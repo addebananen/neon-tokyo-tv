@@ -25,6 +25,9 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     /** What is in front changed: a game takes game mode, anything else lets it go. */
     fun front(pkg: String) {
         if (pkg == context.packageName || pkg == "com.android.systemui" || pkg == "android") return
+        // (a classic game the game menu left paused carries on as its RetroArch comes back)
+        GameBar.cameBack(pkg)
+        if (com.lumera.app.os.PcLibrary.isMoonlight(pkg)) com.lumera.app.os.PcLibrary.stale()
         if (OsGames.isGame(context, pkg)) {
             OsGames.played(context, pkg)
             if (game == pkg) return
@@ -36,8 +39,10 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             OsGames.inFront = pkg
             if (first) OsGames.since = android.os.SystemClock.elapsedRealtime()
             apply(announce = first)
-            // Instant replay keeps the last half minute of it from now on
-            GameClips.gameChanged(context, pkg)
+            // Instant replay keeps the last half minute of it from now on; not of a PC's stream,
+            // whose 4K HDR picture mirrored again weighs on the box and records washed out (the
+            // PC keeps its own; function critic 4)
+            GameClips.gameChanged(context, pkg.takeUnless { com.lumera.app.os.PcLibrary.isMoonlight(it) })
         } else if (game != null) {
             release()
         }
@@ -92,6 +97,9 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     }
 
     fun release() {
+        GameBar.wentAway()
+        // (a classic game left: its saves copied out of RetroArch's own data, beside the games)
+        game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" }?.let { com.lumera.app.os.RetroLibrary.backupSaves(context, it) }
         game?.let { if (OsGames.since > 0L) OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
         if (game != null) GameClips.gameChanged(context, null)
         game = null

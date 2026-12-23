@@ -27,11 +27,23 @@ mkdir -p "$OUT"
 SUMMARY="$OUT/HEALTH-p.md"
 : > "$SUMMARY"
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
+# One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
+# crashed the first ("already registered", the speed critic, round 7)
+ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 20 adb shell uiautomator dump "$@"; }
 warn() { echo "::warning::$*"; echo "- WARN: $*" >> "$OUT/health-warnings.txt"; }
 md() { echo "$*" >> "$SUMMARY"; }
-key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.6; done; }
+# No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
+# within seconds, and a key sent meanwhile goes to the dialog (run 51230352976: a mood picked with
+# OK pressed its Close app instead, and the room's page died with the app)
+anr_up() { timeout 10 adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; }
+key() { for k in "$@"; do
+  if anr_up; then
+    for _ in $(seq 1 12); do sleep 2; anr_up || break; done
+    sleep 3
+  fi
+  adb shell input keyevent "$k"; sleep 0.6; done; }
 pid() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
-screen_has() { timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
+screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
 hlog() { adb logcat -d -s NeonHealth:I 2>/dev/null | tr -d '\r'; }
 resumed() { adb shell dumpsys activity activities 2>/dev/null | grep -m 1 -E 'mResumedActivity|ResumedActivity:' | tr -d '\r'; }
@@ -96,19 +108,71 @@ cpu_ticks() {
   adb shell cat "/proc/$p/stat" 2>/dev/null | tr -d '\r' | awk '{print $14 + $15}'
 }
 
+# CPU per thread so far: "tid ticks name" (the name sits in brackets and may hold spaces)
+thread_ticks() {
+  local p; p=$(pid)
+  [ -n "$p" ] || return 0
+  adb shell "for t in /proc/$p/task/*; do cat \$t/stat; echo; done" 2>/dev/null | tr -d '\r' | awk '
+    /\(/ { a = index($0, "("); b = 0; for (i = length($0); i > a; i--) if (substr($0, i, 1) == ")") { b = i; break }
+           if (!b) next; name = substr($0, a + 1, b - a - 1); gsub(/ /, "_", name)
+           n = split(substr($0, b + 2), f, " "); if (n < 13) next
+           print $1, f[12] + f[13], name }'
+}
+# Which threads spent a window's CPU: the top five as "name 3.1%" (60 s window, ticks of 10 ms)
+top_threads() {
+  awk 'NR == FNR { was[$1] = $2; next } { d = $2 - ($1 in was ? was[$1] : 0); if (d > 0) print d, $3 }' "$1" "$2" \
+    | awk '{ s[$2] += $1 } END { for (k in s) print s[k], k }' | sort -rn | head -n 5 \
+    | awk '{ printf "%s%s %.1f%%", (NR > 1 ? ", " : ""), $2, $1 / 60 }'
+}
+
 # The system's "isn't responding" dialog answered with Wait, as someone at the TV would; each one
 # noted with where the app's main thread stood (the image is a debug build: su reads /data/anr)
+anr_wait_spot() { # where the dialog's Wait is: from the spot found before, else a uiautomator dump
+  # (each dump unbinds the OS's own accessibility service, the overlay, while it runs: the spot is
+  # looked for once a run and kept while the dialog keeps its place)
+  if [ -n "${ANR_WAIT_AT:-}" ]; then echo "$ANR_WAIT_AT"; return; fi
+  ui_dump /sdcard/anr.xml > /dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
+  [ -n "$b" ] || return 0
+  set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
+  echo "$((($1 + $3) / 2)) $((($2 + $4) / 2))"
+}
+anr_kind() { # stdin: a /data/anr record; out: draw, idle or code, for its first "main" thread
+  awk '/^"main"/ && !d { m = 1; d = 1; next } m && /^$/ { exit } m && /^ *(at |native: )/ && n < 12 { print; n++ }' | awk '
+    /nSyncAndDrawFrame|dequeueBuffer|eglSwapBuffers|QemuPipe|goldfish|queueBuffer|nFence|DrawFrameTask|RenderProxy|renderthread::|HardwareRenderer\.n/ { k = "draw" }
+    /nativePollOnce/ && NR <= 6 && k == "" { k = "idle" }
+    # (work the app itself asked of the RenderThread on its main thread, a picture read back
+    # (the veil still) or copied: its own, whatever the RenderThread waits on: round 6)
+    /reateHardwareBitmap|PixelCopy|toImageBitmap|nCopyLayerInto|captureToBitmap/ { c = 1 }
+    END { print (c ? "code" : k == "" ? "code" : k) }'
+}
 anr_watch() {
+  local at
   while sleep 3; do
     adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || continue
-    timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
-    b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
-    [ -n "$b" ] || continue
-    set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
-    adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
-    echo "$(date +%T) answered Wait" >> "$OUT/health-anr.txt"
-    if [ "$(grep -c answered "$OUT/health-anr.txt")" -le 6 ]; then
-      f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | head -n 1'" 2>/dev/null | tr -d '\r')
+    at=$(anr_wait_spot)
+    [ -n "$at" ] || continue
+    # shellcheck disable=SC2086
+    adb shell input tap $at
+    sleep 2
+    # (a kept spot that no longer hits Wait: looked for again at the next turn)
+    if [ -n "${ANR_WAIT_AT:-}" ] && adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; then
+      ANR_WAIT_AT=""; continue
+    fi
+    ANR_WAIT_AT=$at
+    # (noted with the system's record of it and whose it is: one ANR keeps its dialog up through
+    # several answers, and system_server's own come up too; counted by record below)
+    f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | grep ^anr_ | head -n 1'" 2>/dev/null | tr -d '\r')
+    seen=0; [ -n "$f" ] && grep -q " $f " "$OUT/health-anr.txt" 2>/dev/null && seen=1
+    who=other
+    [ -n "$f" ] && adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | grep -m1 "^Subject" | grep -q "$PKG" && who=app
+    # where the OS app's main thread stood: waiting on the frame's draw (the emulator's software
+    # GL), idle (the system itself late), or in code of its own, the one kind that fails the run
+    kind=-
+    [ "$who" = app ] && kind=$(adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | anr_kind)
+    echo "$(date +%T) answered Wait ${f:--} $who $kind" >> "$OUT/health-anr.txt"
+    if [ "$seen" = 0 ] && [ "$(awk '$4 != "-" {print $4}' "$OUT/health-anr.txt" | sort -u | wc -l)" -le 6 ]; then
       [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk 'NR<=4 || /^Subject/ {print} /^"main"/ {p=1} p {print; n++} n>60 {exit}'; } >> "$OUT/health-anr-traces.txt"
     fi
   done
@@ -150,6 +214,10 @@ done
 adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
 r=$(start_home); warm=$(total "$r")
 md "- Home cold:$cold · Home from another app (running): ${warm:-?}"
+# (the emulator draws in software: these budgets catch a step back, not the box's own numbers)
+# (twice the budget fails the run: the speed critic, round 5; runs on 851faba6 measured 81-120 ms)
+if [ "${warm:-0}" -gt 800 ] 2>/dev/null; then fail "Home from another app took ${warm} ms (budget 400 ms on the emulator, fails past 800)"
+elif [ "${warm:-0}" -gt 400 ] 2>/dev/null; then warn "Home from another app took ${warm} ms (budget 400 ms on the emulator)"; fi
 echo "Home cold:$cold warm ${warm:-?}"
 
 # The film app: its first start, past the profile it asks for (as the 4K pass does it)
@@ -222,11 +290,22 @@ done
 
 # --- 3. Idle ----------------------------------------------------------------------------------------
 start_home > /dev/null; sleep 25
+thread_ticks > "$OUT/idle-t0.txt"; glass0=$(adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | wc -l)
 t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+thread_ticks > "$OUT/idle-t1.txt"
 home_idle=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
+home_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
+# What the glass said while Home sat still (a size step or a restart would show here)
+adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | tr -d '\r' > "$OUT/health-glass.txt"
+home_glass=$(tail -n +"$(( ${glass0:-0} + 1 ))" "$OUT/health-glass.txt" | sed 's/.*NeonGlass[A-Za-z]*: //' | sort | uniq -c | sort -rn | head -n 3 \
+  | awk '{ c = $1; $1 = ""; printf "%s%dx%s", (NR > 1 ? "; " : ""), c, $0 }')
 # Another app in front (the system's Settings): the OS app should then cost about nothing
 adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1; sleep 25
+thread_ticks > "$OUT/idle-t0.txt"
 t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+thread_ticks > "$OUT/idle-t1.txt"
+behind_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
+rm -f "$OUT/idle-t0.txt" "$OUT/idle-t1.txt"
 behind=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 threads_behind=$(adb shell ls "/proc/$(pid)/task" 2>/dev/null | wc -l)
 start_home > /dev/null; sleep 4
@@ -243,7 +322,38 @@ adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/healt
 adb shell dumpsys meminfo "$PKG" > "$OUT/health-meminfo.txt" 2>&1
 crashes=$(grep -c "Process: $PKG," "$OUT/health-crashes.txt" || true)
 anrs=$(grep -c answered "$OUT/health-anr.txt" 2>/dev/null || true)
+# (by the system's record: the OS app's own, and all; a dialog answered twice is one ANR)
+anrs_app=$(awk '$4 != "-" && $5 == "app" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u | wc -l)
+anrs_all=$(awk '$4 != "-" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u | wc -l)
+# (the OS app's own, by where its main thread stood: in code of its own fails the run; waiting on
+# the emulator's software draw, or idle while the system was late, is the emulator's)
+anrs_code=$(awk '$4 != "-" && $5 == "app" && $6 == "code" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u)
+anrs_draw=$(awk '$4 != "-" && $5 == "app" && ($6 == "draw" || $6 == "idle") {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u | wc -l)
 stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
+# (a freeze counts against the app when its main thread stood in the app's own code: one of the
+# first frames is com.lumera's and none is a wait on the draw, which on the emulator's software GL
+# is the emulator's; the speed critic, round 7: freezes in app code never failed)
+stalls_code=$(awk '
+  function out() { if (own && !draw) print head }
+  /NeonHealth: STALL/ { if (head != "") out(); head = $0; n = 0; draw = 0; own = 0; next }
+  /NeonHealth: beside it:/ { n = 9; next }
+  head != "" && n < 4 && /NeonHealth: +at / {
+    n++
+    if ($0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
+    if ($0 ~ /at com[.]lumera[.]/) own = 1
+  }
+  END { if (head != "") out() }' "$OUT/health-stalls.txt" 2>/dev/null | sed 's/.*NeonHealth: //')
+# Android's own dump of every thread at the first freezes, taken while the main thread was still
+# stuck (OsHealth asks for it with SIGQUIT): RenderThread and the glass's GL thread with native stacks
+dumped=$(adb logcat -d -s NeonHealth:W 2>/dev/null | grep -c "full thread dump asked" || true)
+if [ "${dumped:-0}" -gt 0 ]; then
+  for f in $(adb shell su 0 sh -c "'ls -t /data/anr/ | grep ^trace_ | head -n $dumped'" 2>/dev/null | tr -d '\r'); do
+    { echo "=== $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk '
+        NR <= 3 { print }
+        /^"/ { p = ($0 ~ /^"(main|RenderThread|NeonGlass|hwuiTask[0-9]*|GLThread[^"]*)"/); n = 0 }
+        p && n < 45 { print; n++ }'; } >> "$OUT/health-stall-dumps.txt"
+  done
+fi
 kinds=$(grep -c "^.*NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" || true)
 # (exceptions the OS's long-lived scopes caught instead of crashing: OsHealth.guard)
 caught=$(grep -c "NeonHealth: CAUGHT in " "$OUT/health-log.txt" || true)
@@ -326,8 +436,12 @@ if [ -n "$first" ] && [ -n "$last" ]; then
   md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB, threads ${dthreads}, open files ${dfds}."
   [ "$dthreads" -gt 12 ] && fail "threads grew by $dthreads over $((CYCLES - 2)) rounds (a thread leak: see health-threads.txt)"
   [ "$dfds" -gt 40 ] && fail "open files grew by $dfds over $((CYCLES - 2)) rounds (a file/socket leak)"
-  [ "$djava" -gt 24 ] && warn "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds"
-  [ "$dpss" -gt 80 ] && warn "PSS grew by $dpss MB over $((CYCLES - 2)) rounds"
+  # (the speed critic, round 7: 8dfe8830's 27 MB of kept depth bytes passed green; runs since
+  # round 2 of this pass measured Java -1..+1 MB and PSS -9..0 MB)
+  if [ "$djava" -gt 10 ]; then fail "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds (fails past 10 MB)"
+  elif [ "$djava" -gt 4 ]; then warn "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds"; fi
+  if [ "$dpss" -gt 40 ]; then fail "PSS grew by $dpss MB over $((CYCLES - 2)) rounds (fails past 40 MB)"
+  elif [ "$dpss" -gt 16 ]; then warn "PSS grew by $dpss MB over $((CYCLES - 2)) rounds"; fi
 else
   warn "no round 2 / round $CYCLES samples to compare"
 fi
@@ -358,8 +472,16 @@ md ""
 md "## Idle (CPU of one core, averaged over 60 s)"
 md ""
 md "- Home settled: ${home_idle}% · behind another app: ${behind}% (threads then: $threads_behind)"
+md "- Home settled, by thread: ${home_top:-none}"
+md "- Behind another app, by thread: ${behind_top:-none}"
+md "- The glass meanwhile: ${home_glass:-said nothing}"
 awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}% of a core behind another app (it should be about nothing)"
 awk -v b="$behind" 'BEGIN { exit !(b > 2 && b <= 8) }' && warn "the OS app used ${behind}% of a core behind another app"
+# Home left alone with a tile in focus: the scenes come to rest 20 s after the last key (FocusRest),
+# so a settled Home costs the glass and little else (run 51082319792 measured 7.2% before that)
+# (twice the budget fails the run; 851faba6 measured 1.8%)
+if awk -v b="$home_idle" 'BEGIN { exit !(b > 8) }'; then fail "Home settled used ${home_idle}% of a core with nothing moving (budget 4%, fails past 8%): ${home_top:-}"
+elif awk -v b="$home_idle" 'BEGIN { exit !(b > 4) }'; then warn "Home settled used ${home_idle}% of a core with nothing moving (budget 4%): ${home_top:-}"; fi
 md ""
 md "## The relit film drawn smaller (what a slow chip gets)"
 md ""
@@ -367,9 +489,11 @@ md "- Half size, stretched: $tide_note"
 md ""
 md "## Problems"
 md ""
-md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs answered: ${anrs:-0} · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
+md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (in its own code: $(echo "${anrs_code:-}" | grep -c .), waiting on the emulator's draw or idle: ${anrs_draw:-0}; all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
 [ "${caught:-0}" -gt 0 ] && fail "the OS caught $caught exception(s) that would have crashed it: $(grep -m 3 "NeonHealth: CAUGHT in " "$OUT/health-log.txt" | sed 's/.*NeonHealth: //' | tr '\n' ' ')"
 [ "${crashes:-0}" -gt 0 ] && fail "the OS app crashed $crashes time(s): $(grep -A3 "Process: $PKG," "$OUT/health-crashes.txt" | head -4 | tr '\n' ' ')"
+[ -n "${stalls_code:-}" ] && fail "the main thread froze in the OS app's own code: $(echo "$stalls_code" | head -n 3 | tr '\n' ' ')(where: health-stalls.txt)"
+[ -n "${anrs_code:-}" ] && fail "the OS app's own code held its main thread past Android's limit (ANR): $(echo $anrs_code) (where: health-anr-traces.txt)"
 md ""
 md "### StrictMode, most frequent (count, where: main = main thread, vm = leaks)"
 md ""
@@ -377,6 +501,7 @@ md '```'
 grep "NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" | sed 's/.*NeonHealth: strict //' | head -n 25 >> "$SUMMARY"
 md '```'
 md ""
-md "First stack of each kind: health-strict.txt. Freezes: health-stalls.txt. Threads by name per round: health-threads.txt. The app's own journal: health-journal.txt."
+md "First stack of each kind: health-strict.txt. Freezes: health-stalls.txt (Android's own dumps of the first ones, RenderThread included: health-stall-dumps.txt)."
+md "Threads by name per round: health-threads.txt. The app's own journal: health-journal.txt."
 cat "$SUMMARY"
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

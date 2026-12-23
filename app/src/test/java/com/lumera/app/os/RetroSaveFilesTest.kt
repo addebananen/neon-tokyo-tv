@@ -1,0 +1,52 @@
+package com.lumera.app.os
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RetroSaveFilesTest {
+
+    @Test
+    fun savesAreNamedAsRetroArchNamesThem() {
+        val base = RetroSaveFiles.base("/storage/emulated/0/Download/Neon Tokyo Games/SNES/Super Mario World (USA).sfc")
+        assertEquals("Super Mario World (USA)", base)
+        assertEquals("Super Mario World (USA).state", RetroSaveFiles.stateName(base, 0))
+        assertEquals("Super Mario World (USA).state2", RetroSaveFiles.stateName(base, 2))
+        assertEquals("Super Mario World (USA).state.auto", RetroSaveFiles.stateName(base, RetroSaveFiles.AUTO))
+        assertEquals("Where you left it", RetroSaveFiles.slotName(RetroSaveFiles.AUTO))
+        assertEquals("Quick save", RetroSaveFiles.slotName(0))
+    }
+
+    @Test
+    fun theScriptAsksForEverySlotAndItsPicture() {
+        val s = RetroSaveFiles.script("/storage/emulated/0/Download/Neon Tokyo Games/Saves", "Kirby's Adventure (USA)")
+        assertTrue(s.startsWith("d='/storage/emulated/0/Download/Neon Tokyo Games/Saves'; "))
+        // (a quote in a game's name stays inside its quotes)
+        assertTrue(s.contains("'Kirby'\\''s Adventure (USA).state.auto'"))
+        assertTrue(s.contains("'Kirby'\\''s Adventure (USA).state3'"))
+        assertTrue(s.contains("base64 -w 0"))
+        assertTrue(s.endsWith("echo done"))
+    }
+
+    @Test
+    fun theAnswerIsReadNewestFirst() {
+        val out = "slot|0|1700000000|iVBORw0KGgo=\nslot|-1|1700000600|\nslot|2|1690000000|abc\ngarbage\ndone\n"
+        val found = RetroSaveFiles.parse(out)
+        assertEquals(listOf(-1, 0, 2), found.map { it.slot })
+        assertEquals(1_700_000_600_000L, found[0].at)
+        assertNull(found[0].picture)
+        assertEquals("iVBORw0KGgo=", found[1].picture)
+    }
+
+    @Test
+    fun whenASaveWasMadeIsSaidPlainly() {
+        val now = 1_766_400_000_000L // a Monday, 10:40 UTC
+        assertEquals("Just now", RetroSaveFiles.whenSaid(now - 20_000L, now))
+        assertEquals("12 min ago", RetroSaveFiles.whenSaid(now - 12 * 60_000L, now))
+        assertTrue(RetroSaveFiles.whenSaid(now - 3 * 3_600_000L, now).startsWith("Today "))
+        assertTrue(RetroSaveFiles.whenSaid(now - 26 * 3_600_000L, now).startsWith("Yesterday "))
+        assertEquals(3, RetroSaveFiles.whenSaid(now - 3 * 86_400_000L, now).substringBefore(' ').length)
+        assertEquals("22 Nov", RetroSaveFiles.whenSaid(now - 30 * 86_400_000L, now))
+    }
+}

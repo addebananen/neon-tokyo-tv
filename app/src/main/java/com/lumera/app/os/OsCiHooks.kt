@@ -13,6 +13,7 @@ import android.util.Log
  * - `--es os_profiles two`: a second profile on the box ("Sara"), the first kept on Home.
  * - `--es os_ask_wake on|off`: Who's watching? as the box wakes.
  * - `--es os_daynight on|follow|off`: Day & night (with `--es tide night` for the evening).
+ * - `--es os_my_look save:<name>|forget`: what is worn now kept as a look of its own, or every one forgotten.
  */
 object OsCiHooks {
     private const val TAG = "OsCiHooks"
@@ -52,6 +53,16 @@ object OsCiHooks {
                 "off" -> dn.set(context, false)
                 else -> dn.follow(context)
             }
+            took = true
+        }
+        intent.getStringExtra("os_my_look")?.let {
+            val mine = com.lumera.app.launcher.OsMyLooks
+            mine.load(context)
+            if (it.startsWith("save:")) {
+                val profiles = com.lumera.app.launcher.HomeProfiles.get(context.applicationContext)
+                val p = profiles.active()
+                mine.save(context, it.removePrefix("save:"), p, com.lumera.app.launcher.wornThemeKey(p))
+            } else mine.list.forEach { s -> mine.forget(context, s.key) }
             took = true
         }
         return took

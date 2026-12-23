@@ -31,6 +31,9 @@ android {
     // app's APK stays exactly as it was
     if ((project.findProperty("ntEdition") as String?) == "os") {
         sourceSets["main"].assets.srcDir("src/os/assets")
+        // and its own startup profile on top of the shared one: the OS's services, root shell
+        // and remote bridge start with Home too (the speed critic, round 6)
+        sourceSets["main"].baselineProfiles.srcDir("src/os/baselineProfiles")
     }
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none
@@ -109,7 +112,9 @@ android {
             )
             // Neon Tokyo OS: names kept, so every crash, ANR, freeze and StrictMode stack from the
             // box or the CI reads as it is (the repository is public; R8 still shrinks and optimises)
-            if ((project.findProperty("ntEdition") as String?) == "os") proguardFile("proguard-os.pro")
+            // (the app's own code: kept whole for the Google TV app, names and fields kept but
+            // optimised for the OS; see proguard-tv.pro and proguard-os.pro)
+            if ((project.findProperty("ntEdition") as String?) == "os") proguardFile("proguard-os.pro") else proguardFile("proguard-tv.pro")
         }
     }
 

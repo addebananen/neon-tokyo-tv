@@ -225,6 +225,17 @@ internal fun TopShelf(
                     val c3 = Offset(size.width * 0.9f, size.height * 0.07f)
                     val r3 = size.width * 0.2f
                     drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.52f), 0.6f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent, center = c3, radius = r3), radius = r3, center = c3)
+                    // and right under the clock and the date, wider than tall (critic h3: a video
+                    // thumbnail's own lettering stood behind "13:37"), and a little night at the
+                    // right edge, where a picture's logo was cut off beside the buttons
+                    // (critic h4: still about 3:1 over Big Buck Bunny's grey letters: deeper, and
+                    // held flat over the clock and date before it feathers out)
+                    val c6 = Offset(size.width * 0.15f, size.height * 0.14f)
+                    val r6 = size.width * 0.24f
+                    withTransform({ scale(1.55f, 1f, pivot = c6) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.62f), 0.45f to Color.Black.copy(alpha = 0.5f), 0.75f to Color.Black.copy(alpha = 0.2f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
+                    }
+                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
                     // and a long soft band along the tabs, so no face or lit figure stands right
                     // behind "Home  All apps  Games" (round 43: the tabs sat over people): a circle
                     // of night drawn wide, deepest under the tabs, gone by the middle of the screen
@@ -609,14 +620,16 @@ private fun ShelfTitle(name: String, video: Boolean) {
     BasicText(
         name,
         style = if (com.lumera.app.os.NeonOs.active) TextStyle(
-            fontFamily = OutfitFamily, fontSize = if (video) 28.sp else 32.sp, lineHeight = if (video) 34.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+            // (a video's: smaller and in a narrower block, critic h4 found two 700 px lines of it)
+            fontFamily = OutfitFamily, fontSize = if (video) 25.sp else 32.sp, lineHeight = if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
             fontWeight = FontWeight.Medium, color = Color.White,
             textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
             shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
         ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
         // (a video's title is a sentence: two lines, the second cut at a word)
         maxLines = if (video) 2 else 1,
-        overflow = TextOverflow.Ellipsis
+        overflow = TextOverflow.Ellipsis,
+        modifier = if (video && com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 440.dp) else Modifier
     )
 }
 

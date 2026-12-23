@@ -31,7 +31,7 @@ box() {
 stubs() {
   local bin="$ROOT/bin" t
   mkdir -p "$bin"
-  for t in getprop pm cmd am wm dumpsys logcat su sleep chown; do
+  for t in getprop setprop pm cmd am wm dumpsys logcat su sleep chown; do
     cat > "$bin/$t" <<'STUB'
 #!/usr/bin/env bash
 t="$(basename "$0")"
@@ -45,8 +45,8 @@ case "$t $*" in
   "dumpsys package com.neontokyo.os") echo "    dataDir=$ROOT/data/user/0/com.neontokyo.os" ;;
   "logcat -b crash -d") cat "$ROOT/crashes" 2>/dev/null ;;
   "logcat -b events -d") cat "$ROOT/anrs" 2>/dev/null ;;
-  "wm size") echo "Physical size: 3840x2160" ;;
-  "wm density") echo "Physical density: 240" ;;
+  "wm size") echo "Physical size: 3840x2160"; cat "$ROOT/wm-size" 2>/dev/null ;;
+  "wm density") echo "Physical density: 240"; cat "$ROOT/wm-density" 2>/dev/null ;;
 esac
 exit 0
 STUB
@@ -95,7 +95,10 @@ expect "the boot counter is cleared once Home was on screen this boot" [ "$(cat 
 expect "Neon Home set as Home" has "$ROOT/calls" "cmd package set-home-activity com.neontokyo.os/com.neontokyo.os.NeonHome"
 expect "the HOME role given to the OS app" has "$ROOT/calls" "cmd role add-role-holder android.app.role.HOME com.neontokyo.os"
 expect "Home brought up over the firmware's screen" has "$ROOT/calls" "am start -a android.intent.action.MAIN -c android.intent.category.HOME"
-expect "the OS app compiled with speed" has "$ROOT/calls" "cmd package compile -m speed -f com.neontokyo.os"
+expect "the OS app compiled with speed" has "$ROOT/calls" "cmd package compile -m speed com.neontokyo.os"
+expect "on the little cores, two threads" has "$ROOT/calls" "setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3"
+expect "the compile lock let go" [ ! -d "$ROOT/data/adb/neon-os/compiling" ]
+expect "dex2oat's cores put back after it" bash -c "grep 'setprop dalvik.vm.dex2oat-cpu-set' '$ROOT/calls' | tail -n 1 | grep -vq '0,1,2,3'"
 expect "the compiled version remembered" has "$ROOT/data/adb/neon-os/compiled" "$ROOT/app.apk"
 expect "density 640 for a 2160p UI" has "$ROOT/calls" "wm density 640"
 expect "the Siri bridge started as the shell user" has "$ROOT/calls" "su 2000 -c"
@@ -108,6 +111,14 @@ run service.sh
 expect "not compiled again" bash -c "! grep -q 'cmd package compile' '$ROOT/calls'"
 expect "Home not started again over itself" bash -c "! grep -q 'am start' '$ROOT/calls'"
 
+echo "== 2b. an update in between, and a compile lock the last boot left behind"
+: > "$ROOT/calls"
+echo "apk 2" > "$ROOT/app.apk"; touch -d "@$(( $(date +%s) + 120 ))" "$ROOT/app.apk"
+mkdir -p "$ROOT/data/adb/neon-os/compiling"
+run service.sh
+expect "the new version compiled" has "$ROOT/calls" "cmd package compile -m speed com.neontokyo.os"
+expect "the stale lock gone" [ ! -d "$ROOT/data/adb/neon-os/compiling" ]
+
 echo "== 3. Home crashes over and over"
 fresh crashloop
 echo 1 > "$ROOT/data/adb/neon-os/boots"
@@ -118,6 +129,7 @@ expect "the boot is not counted as good" [ "$(cat "$ROOT/data/adb/neon-os/boots"
 expect "Neon Home switched off for this boot" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
 expect "the HOME role handed back" has "$ROOT/calls" "cmd role remove-role-holder android.app.role.HOME com.neontokyo.os"
 expect "the log says why" has "$ROOT/data/adb/neon-os/log" "crashed 3 times (java 3, native 0"
+expect "the crashing app stopped for this boot (no restart loop)" has "$ROOT/calls" "am force-stop com.neontokyo.os"
 run post-fs-data.sh
 expect "the third bad boot switches the module off" [ -f "$ROOT/data/adb/modules/neon-os/disable" ]
 expect "and the counter starts over" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
@@ -137,16 +149,27 @@ printf 'Process: com.neontokyo.os, PID: 1\nProcess: com.neontokyo.os, PID: 2\nPr
 run service.sh
 expect "an old mark is not this boot's" bash -c "grep -q 'crashed 3 times' '$ROOT/data/adb/neon-os/log'"
 
-echo "== 5b. Home came up, then crashes over and over (native crashes and a kill for not answering)"
+echo "== 5b. Home came up, then crashes over and over (native and Java crashes)"
 fresh lateloop
 echo 1 > "$ROOT/data/adb/neon-os/boots"
 cp "$ROOT/boot_id" "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
-printf '*** *** ***\npid: 1, tid: 1, name: RenderThread  >>> com.neontokyo.os <<<\n*** *** ***\npid: 2, tid: 2, name: neon  >>> com.neontokyo.os <<<\n' > "$ROOT/crashes"
+printf '*** *** ***\npid: 1, tid: 1, name: RenderThread  >>> com.neontokyo.os <<<\n*** *** ***\npid: 2, tid: 2, name: neon  >>> com.neontokyo.os <<<\nProcess: com.neontokyo.os, PID: 3\n' > "$ROOT/crashes"
 echo "12-22 10:00:00.000  1000  1000 I am_anr  : [0,3,com.neontokyo.os,952647236,Input dispatching timed out]" > "$ROOT/anrs"
 run service.sh
 expect "the boot itself counted as good" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
 expect "Home handed back for this boot after it came up" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
-expect "the log names the kinds" has "$ROOT/data/adb/neon-os/log" "came up but then crashed 3 times (java 0, native 2, not answering 1)"
+expect "the log names the kinds (an ANR once up does not count)" has "$ROOT/data/adb/neon-os/log" "came up but then crashed 3 times (java 1, native 2, not answering 0)"
+expect "stopped for this boot too" has "$ROOT/calls" "am force-stop com.neontokyo.os"
+
+echo "== 5e. Home came up, then did not answer three times (the first boot's compile): kept"
+fresh lateanr
+echo 1 > "$ROOT/data/adb/neon-os/boots"
+cp "$ROOT/boot_id" "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
+: > "$ROOT/crashes"
+printf '12-22 10:00:00.000  1000  1000 I am_anr  : [0,3,com.neontokyo.os,952647236,Input dispatching timed out]\n12-22 10:01:00.000  1000  1000 I am_anr  : [0,3,com.neontokyo.os,952647236,Input dispatching timed out]\n12-22 10:02:00.000  1000  1000 I am_anr  : [0,3,com.neontokyo.os,952647236,Input dispatching timed out]\n' > "$ROOT/anrs"
+run service.sh
+expect "Home kept: ANRs once up are no crash loop" bash -c "! grep -q 'pm disable' '$ROOT/calls'"
+expect "nothing stopped" bash -c "! grep -q 'am force-stop' '$ROOT/calls'"
 
 echo "== 5c. Home came up and stays up: watched 10 minutes, nothing done"
 fresh calm
@@ -157,6 +180,19 @@ run service.sh
 expect "one crash is not a loop" bash -c "! grep -q 'pm disable' '$ROOT/calls'"
 expect "came up, logged once" [ "$(grep -c 'came up' "$ROOT/data/adb/neon-os/log")" = "1" ]
 expect "no 'not seen' line after it came up" bash -c "! grep -q 'not seen in 10 min' '$ROOT/data/adb/neon-os/log'"
+expect "nothing stopped" bash -c "! grep -q 'am force-stop' '$ROOT/calls'"
+expect "once up, the logs are read every 15 s" bash -c "grep -q '^sleep 15' '$ROOT/calls'"
+
+echo "== 5d. a 4K UI asked for in config: set once, not again at every boot"
+fresh ui4k
+echo "ui4k=1" > "$ROOT/data/adb/neon-os/config"
+run service.sh
+expect "4K size and density set" bash -c "grep -q 'wm size 3840x2160' '$ROOT/calls' && grep -q 'wm density 640' '$ROOT/calls'"
+: > "$ROOT/calls"
+echo "Override size: 3840x2160" > "$ROOT/wm-size"
+echo "Override density: 640" > "$ROOT/wm-density"
+run service.sh
+expect "already so: neither set again (each change rebuilds every screen)" bash -c "! grep -qE 'wm (size 3840x2160|density 640)' '$ROOT/calls'"
 
 echo "== 6. OS app missing"
 fresh missing

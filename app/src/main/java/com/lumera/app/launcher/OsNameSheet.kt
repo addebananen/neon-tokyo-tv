@@ -70,16 +70,14 @@ internal fun OsNameSheet(
     initial: String,
     face: HomeProfile?,
     maxLength: Int = 20,
+    /** Keys after the letters (the box's name takes digits and an apostrophe too). */
+    extra: String = "",
     onDone: (String) -> Unit,
     onClose: () -> Unit
 ) {
     var name by remember { mutableStateOf(initial) }
-    fun type(c: Char) {
-        if (name.length >= maxLength) return
-        val capital = name.isEmpty() || name.last() == ' ' || name.last() == '-'
-        name += if (capital) c.uppercaseChar() else c
-    }
-    fun space() { if (name.isNotEmpty() && name.last() != ' ' && name.length < maxLength) name += ' ' }
+    fun type(c: Char) { name = typed(name, c, maxLength) }
+    fun space() { name = spaced(name, maxLength) }
     fun delete() { if (name.isNotEmpty()) name = name.dropLast(1) }
     fun done() {
         val clean = name.trim().replace(Regex(" +"), " ")
@@ -89,7 +87,8 @@ internal fun OsNameSheet(
     LaunchedEffect(Unit) { Log.i("OsName", "open $title") }
     // A phone's keyboard types the name too: it comes up by itself on a phone with the remote open
     com.lumera.app.remote_input.phone.PhoneTypes(name, hint = title, onSubmit = { done() }) { typed ->
-        name = typed.replace(Regex("[^\\p{L} '-]"), "").take(maxLength)
+        // (letters, spaces, ' and -, and the characters this sheet's keys add, such as a look's digits)
+        name = typed.filter { it.isLetter() || it == ' ' || it in "'-" || it in extra }.take(maxLength)
         Log.i("OsName", "typed from the phone")
     }
     OverASheet()
@@ -115,18 +114,7 @@ internal fun OsNameSheet(
                     if (!OsAccess.still) translationY = (1f - rise.value) * 14.dp.toPx()
                 }
                 // A keyboard's own keys type as well (a phone's or a USB keyboard)
-                .onPreviewKeyEvent { e ->
-                    val k = e.nativeKeyEvent
-                    if (k.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                    val c = k.unicodeChar.toChar()
-                    when {
-                        k.keyCode == KeyEvent.KEYCODE_DEL -> { delete(); true }
-                        k.keyCode == KeyEvent.KEYCODE_SPACE -> { space(); true }
-                        k.keyCode == KeyEvent.KEYCODE_ENTER && k.isFromKeyboard() -> { done(); true }
-                        c.isLetter() || c == '-' -> { type(c.lowercaseChar()); true }
-                        else -> false
-                    }
-                }
+                .typesNames(extra, onKey = { type(it) }, onSpace = { space() }, onDelete = { delete() }, onDone = { done() })
                 .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)
         ) {
             // The face the name makes, and the name as it is typed, where Settings shows the row in focus
@@ -144,9 +132,11 @@ internal fun OsNameSheet(
             Column(Modifier.weight(0.6f).fillMaxHeight()) {
                 OsSheetTitle(title, Modifier.padding(start = 18.dp))
                 Spacer(Modifier.height(18.dp))
-                NameLine(name, Modifier.padding(start = 18.dp, end = 24.dp))
+                // (as wide as the keys under it, round t2: the line ran on past the grid)
+                NameLine(name, Modifier.padding(start = 18.dp).width(KeysWide))
                 Spacer(Modifier.height(22.dp))
                 Keys(
+                    keys = Letters + extra.toList(),
                     first = first,
                     onLanded = { landed = true },
                     onKey = { type(it) },
@@ -160,11 +150,37 @@ internal fun OsNameSheet(
     }
 }
 
+/** [name] with [c] typed after it: each word starting in a capital, no longer than [max]. */
+internal fun typed(name: String, c: Char, max: Int): String {
+    if (name.length >= max) return name
+    val capital = name.isEmpty() || name.last() == ' ' || name.last() == '-'
+    return name + if (capital) c.uppercaseChar() else c
+}
+
+/** [name] with a space after it (one between words, none first). */
+internal fun spaced(name: String, max: Int): String = if (name.isNotEmpty() && name.last() != ' ' && name.length < max) "$name " else name
+
+/** A keyboard's own keys typing a name (a phone's or a USB keyboard), beside the remote's grid. */
+internal fun Modifier.typesNames(extra: String, onKey: (Char) -> Unit, onSpace: () -> Unit, onDelete: () -> Unit, onDone: () -> Unit): Modifier =
+    onPreviewKeyEvent { e ->
+        val k = e.nativeKeyEvent
+        if (k.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+        val c = k.unicodeChar.toChar()
+        when {
+            k.keyCode == KeyEvent.KEYCODE_DEL -> { onDelete(); true }
+            k.keyCode == KeyEvent.KEYCODE_SPACE -> { onSpace(); true }
+            k.keyCode == KeyEvent.KEYCODE_ENTER && k.isFromKeyboard() -> { onDone(); true }
+            c.isLetter() || c == '-' || (c in extra) -> { onKey(c.lowercaseChar()); true }
+            else -> false
+        }
+    }
+
 /** The name as it stands, large on one line over a fine rule, the caret blinking after it. */
 @Composable
-private fun NameLine(name: String, modifier: Modifier) {
+internal fun NameLine(name: String, modifier: Modifier) {
     val blink = rememberInfiniteTransition(label = "caret")
-    val on by blink.animateFloat(1f, 0f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "caretOn")
+    // (never quite gone between blinks: round t2's still caught it off and read no caret)
+    val on by blink.animateFloat(1f, 0.3f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "caretOn")
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(44.dp)) {
             BasicText(
@@ -186,10 +202,11 @@ private fun NameLine(name: String, modifier: Modifier) {
 }
 
 /** The letters six across (Swedish names' Å, Ä and Ö among them), then Space, Delete and Done. */
-private val Letters = "abcdefghijklmnopqrstuvwxyzåäö-".toList()
+internal val Letters = "abcdefghijklmnopqrstuvwxyzåäö-".toList()
 
 @Composable
-private fun Keys(
+internal fun Keys(
+    keys: List<Char>,
     first: FocusRequester,
     onLanded: () -> Unit,
     onKey: (Char) -> Unit,
@@ -199,13 +216,15 @@ private fun Keys(
     modifier: Modifier
 ) {
     val gap = 6.dp
+    // (shorter keys when there are more rows of them, so the grid still ends above the foot)
+    val tall = if (keys.size > 36) 34.dp else 40.dp
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-        Letters.chunked(6).forEachIndexed { r, row ->
+        keys.chunked(6).forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 row.forEachIndexed { i, c ->
                     Key(
                         c.uppercase(),
-                        Modifier.width(KeyW).then(if (r == 0 && i == 0) Modifier.focusRequester(first) else Modifier),
+                        Modifier.width(KeyW).height(tall).then(if (r == 0 && i == 0) Modifier.focusRequester(first) else Modifier),
                         onFocus = onLanded
                     ) { onKey(c) }
                 }
@@ -213,14 +232,17 @@ private fun Keys(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
             val wide = KeyW * 2 + gap
-            Key("Space", Modifier.width(wide), onFocus = onLanded, onClick = onSpace)
-            Key("Delete", Modifier.width(wide), onFocus = onLanded, onClick = onDelete)
-            Key("Done", Modifier.width(wide), onFocus = onLanded, strong = true, onClick = onDone)
+            Key("Space", Modifier.width(wide).height(tall), onFocus = onLanded, onClick = onSpace)
+            Key("Delete", Modifier.width(wide).height(tall), onFocus = onLanded, onClick = onDelete)
+            Key("Done", Modifier.width(wide).height(tall), onFocus = onLanded, strong = true, onClick = onDone)
         }
     }
 }
 
 private val KeyW = 54.dp
+
+/** The key grid's width: six keys and the five gaps between them. */
+internal val KeysWide = KeyW * 6 + 6.dp * 5
 
 /** A key: a breath of glass at rest, the OS's white plate with dark writing in focus. */
 @Composable
@@ -229,7 +251,6 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 120 else 200), label = "key")
     Box(
         modifier
-            .height(40.dp)
             .graphicsLayer {
                 val grow = if (OsAccess.still) 1f else 1f + 0.06f * lit
                 scaleX = grow; scaleY = grow
@@ -246,8 +267,10 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
             .focusable()
             .clip(RoundedCornerShape(10.dp))
             .drawBehind {
-                val rest = if (strong) 0.16f else if (OsAccess.contrast) 0.14f else 0.08f
-                drawRect(lerp(Color.White.copy(alpha = rest), Color.White.copy(alpha = 0.95f), lit))
+                // (Done stands out at rest as the way out, in the OS's light blue: round t2 found it
+                // the same as Space and Delete)
+                val rest = if (strong) Color(0xFF39C6FF).copy(alpha = 0.34f) else Color.White.copy(alpha = if (OsAccess.contrast) 0.14f else 0.08f)
+                drawRect(lerp(rest, Color.White.copy(alpha = 0.95f), lit))
             },
         contentAlignment = Alignment.Center
     ) {

@@ -760,6 +760,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         intent?.removeExtra("nt_iptv")
+        // A sources addon to install (the CI's OS pass serves a made-up one whose sources are its
+        // test film), so a title's page shows its best source and the held Play its list. Only
+        // one on this box itself: no other app can slip one in from afar
+        intent?.getStringExtra("nt_addon")?.takeIf { it.startsWith("http://localhost:") || it.startsWith("http://127.0.0.1:") }?.let { url ->
+            lifecycleScope.launch {
+                val done = runCatching { addonRepository.installAddon(url) }
+                android.util.Log.i("NeonTokyoCI", if (done.isSuccess) "addon installed" else "addon failed: ${done.exceptionOrNull()?.javaClass?.simpleName}")
+            }
+        }
+        intent?.removeExtra("nt_addon")
         // A look for the film app, box-wide (the CI's OS pass photographs each)
         intent?.getStringExtra("nt_filmlook")?.let { com.lumera.app.os.OsAppLooks.chooseFilm(this, it) }
         intent?.removeExtra("nt_filmlook")
@@ -794,27 +804,45 @@ class MainActivity : ComponentActivity() {
      * isn't in it, so a picture taken as Home is pressed (the overlay's, film and all) is never replaced.
      */
     private fun keepOwnPicture() {
-        if (!com.lumera.app.os.NeonOs.active || android.os.Build.VERSION.SDK_INT < 26) return
+        if (!com.lumera.app.os.NeonOs.active || android.os.Build.VERSION.SDK_INT < 26 || ownPictureKept) return
         val app = applicationContext
-        if (com.lumera.app.launcher.RecentApps.hasShot(app, packageName)) return
+        val pkg = packageName
         val decor = window?.decorView ?: return
         if (decor.width <= 0 || decor.height <= 0) return
         val w = 1280
         val h = (w * decor.height / decor.width).coerceAtLeast(1)
-        val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
-        runCatching {
-            android.view.PixelCopy.request(window, bitmap, { result ->
-                if (result != android.view.PixelCopy.SUCCESS) { bitmap.recycle(); return@request }
-                Thread {
-                    // (unless the overlay's picture, taken as Home was pressed, came in the meantime)
-                    if (!com.lumera.app.launcher.RecentApps.hasShot(app, packageName)) {
-                        runCatching { com.lumera.app.launcher.RecentApps.keepShot(app, packageName, bitmap) }
-                        android.util.Log.i("NeonFilms", "own picture kept for the switcher")
-                    }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        // (the look at the disk and the picture's 3.7 MB made off the main thread, which every
+        // pause held for both: 30 disk reads a CI run, the speed critic, round 7; once one is
+        // there, never looked for again in this process)
+        Thread {
+            if (com.lumera.app.launcher.RecentApps.hasShot(app, pkg)) {
+                ownPictureKept = true
+                return@Thread
+            }
+            val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return@Thread
+            main.post {
+                val win = window
+                if (win == null || isDestroyed) {
                     bitmap.recycle()
-                }.start()
-            }, android.os.Handler(android.os.Looper.getMainLooper()))
-        }.onFailure { bitmap.recycle() }
+                    return@post
+                }
+                runCatching {
+                    android.view.PixelCopy.request(win, bitmap, { result ->
+                        if (result != android.view.PixelCopy.SUCCESS) { bitmap.recycle(); return@request }
+                        Thread {
+                            // (unless the overlay's picture, taken as Home was pressed, came in the meantime)
+                            if (!com.lumera.app.launcher.RecentApps.hasShot(app, pkg)) {
+                                runCatching { com.lumera.app.launcher.RecentApps.keepShot(app, pkg, bitmap) }
+                                android.util.Log.i("NeonFilms", "own picture kept for the switcher")
+                            }
+                            ownPictureKept = true
+                            bitmap.recycle()
+                        }.start()
+                    }, main)
+                }.onFailure { bitmap.recycle() }
+            }
+        }.start()
     }
 
     override fun onStop() {
@@ -1036,6 +1064,10 @@ class MainActivity : ComponentActivity() {
                     return@LaunchedEffect
                 }
                 val wasOnDetails = activeView == "details"
+                // (the art the opener already knows stands in on the page while it loads, as when a
+                // poster in the app opens it: from "What should we watch?" the page came up as a dark
+                // blank, whole-OS critic round 53)
+                com.lumera.app.ui.components.DetailsHint.put("${open.type}:${open.id}", open.background.ifBlank { null }, open.poster.ifBlank { null })
                 selectedMovieId = open.id
                 selectedMovieType = open.type
                 selectedMovieTitle = open.name
@@ -1398,6 +1430,20 @@ class MainActivity : ComponentActivity() {
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
+                                                        // (Neon Tokyo OS: a person the search found opens their page, Back comes back here)
+                                                        onPersonClick = { personId, personName ->
+                                                            android.util.Log.i("OsSearch", "page of person $personName")
+                                                            selectedMovieId = "person:$personId"
+                                                            selectedMovieType = "person"
+                                                            selectedMovieTitle = personName
+                                                            selectedMoviePoster = ""
+                                                            selectedMovieBackground = ""
+                                                            selectedMovieLogo = ""
+                                                            selectedAddonBaseUrl = null
+                                                            detailsResumePlaybackHint = null
+                                                            previousView = "menu"
+                                                            activeView = "details"
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1565,6 +1611,20 @@ class MainActivity : ComponentActivity() {
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
+                                                        // (Neon Tokyo OS: a person the search found opens their page, Back comes back here)
+                                                        onPersonClick = { personId, personName ->
+                                                            android.util.Log.i("OsSearch", "page of person $personName")
+                                                            selectedMovieId = "person:$personId"
+                                                            selectedMovieType = "person"
+                                                            selectedMovieTitle = personName
+                                                            selectedMoviePoster = ""
+                                                            selectedMovieBackground = ""
+                                                            selectedMovieLogo = ""
+                                                            selectedAddonBaseUrl = null
+                                                            detailsResumePlaybackHint = null
+                                                            previousView = "menu"
+                                                            activeView = "details"
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1731,7 +1791,10 @@ class MainActivity : ComponentActivity() {
                             }
                         } else if (view == "details" || (view == "player" && selectedPlaybackId.startsWith("trailer_"))) {
                             val detailsNavController = rememberNavController()
-                            val startRoute = "detail/${java.net.URLEncoder.encode(selectedMovieType, "UTF-8")}/${java.net.URLEncoder.encode(selectedMovieId, "UTF-8")}?addon=${java.net.URLEncoder.encode(selectedAddonBaseUrl ?: "", "UTF-8")}&resume=${java.net.URLEncoder.encode(detailsResumePlaybackHint ?: "", "UTF-8")}"
+                            // (a person found by the OS search opens on their own page)
+                            val personStart = selectedMovieType == "person" && selectedMovieId.startsWith("person:")
+                            val startRoute = if (personStart) "cast_detail/${selectedMovieId.removePrefix("person:")}/${java.net.URLEncoder.encode(selectedMovieTitle, "UTF-8")}"
+                            else "detail/${java.net.URLEncoder.encode(selectedMovieType, "UTF-8")}/${java.net.URLEncoder.encode(selectedMovieId, "UTF-8")}?addon=${java.net.URLEncoder.encode(selectedAddonBaseUrl ?: "", "UTF-8")}&resume=${java.net.URLEncoder.encode(detailsResumePlaybackHint ?: "", "UTF-8")}"
 
                             // Navigate to initial details when first entering
                             LaunchedEffect(selectedMovieType, selectedMovieId) {
@@ -1914,7 +1977,8 @@ class MainActivity : ComponentActivity() {
                                     com.lumera.app.ui.cast.CastDetailScreen(
                                         personId = castPersonId,
                                         personName = castPersonName,
-                                        onBackPress = { detailsNavController.popBackStack() },
+                                        // (opened straight from the search, the page is the first one: Back goes back there)
+                                        onBackPress = { if (!detailsNavController.popBackStack()) activeView = previousView },
                                         onNavigateToDetails = { navType, navId ->
                                             val route = "detail/${java.net.URLEncoder.encode(navType, "UTF-8")}/${java.net.URLEncoder.encode(navId, "UTF-8")}"
                                             detailsNavController.navigate(route)
@@ -1951,9 +2015,13 @@ class MainActivity : ComponentActivity() {
                         }
                         }
                         // Who is watching stays in the top left corner, where the side menu has it
-                        if (view == "grid" || view == "details") {
+                        // (Neon Tokyo OS: also over a search asked from Home, which stands without the
+                        // menu that otherwise carries it, critic film rounds 14 and 15)
+                        val searchAlone = com.lumera.app.os.NeonOs.active && view == "menu" &&
+                            currentNav == NavDestination.Search && com.lumera.app.remote_input.phone.RemoteSearch.alone
+                        if (view == "grid" || view == "details" || searchAlone) {
                             // (Neon Tokyo OS: it steps aside while a title's page is scrolled up)
-                            val badgeAway = view == "details" && com.lumera.app.os.NeonOs.active && com.lumera.app.ui.details.OsPageTop.scrolled
+                            val badgeAway = view == "details" && com.lumera.app.os.NeonOs.active && (com.lumera.app.ui.details.OsPageTop.scrolled || com.lumera.app.ui.details.OsPageTop.person)
                             val badge by androidx.compose.animation.core.animateFloatAsState(if (badgeAway) 0f else 1f, androidx.compose.animation.core.tween(220), label = "profileBadge")
                             com.lumera.app.ui.navigation.ProfileBadge(currentProfile, Modifier.graphicsLayer { alpha = badge })
                         }
@@ -1995,7 +2063,8 @@ class MainActivity : ComponentActivity() {
                                         title = episodeDisplayTitle(ep),
                                         thumbnail = ep.thumbnail,
                                         seasonNumber = ep.season,
-                                        episodeNumber = ep.episode
+                                        episodeNumber = ep.episode,
+                                        overview = ep.overview
                                     )
                                 }
                             }
@@ -2519,6 +2588,20 @@ class MainActivity : ComponentActivity() {
                                 },
                                 torrentProgress = torrentProgress,
                                 profileId = currentProfile?.id,
+                                // Neon Tokyo OS: "More like this" as a film's credits roll opens
+                                // that title's page when the player has closed (onBack runs first,
+                                // so the film's own progress is saved under its own id)
+                                onOpenTitle = if (!com.lumera.app.os.NeonOs.active) null else { type, id, name, poster, backdrop ->
+                                    selectedMovieId = id
+                                    selectedMovieType = type
+                                    selectedMovieTitle = name
+                                    selectedMoviePoster = poster.orEmpty()
+                                    selectedMovieBackground = backdrop.orEmpty()
+                                    selectedMovieLogo = ""
+                                    selectedAddonBaseUrl = null
+                                    detailsResumePlaybackHint = null
+                                    android.util.Log.i("NeonMoments", "film end: page of $type $id")
+                                },
                                 onBack = { sessionResult ->
                                     torrentProgress = null
                                     // A next episode still being looked up must not start after the player is gone
@@ -2704,6 +2787,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Neon Tokyo OS: the switcher has the films' own picture (looked for once a process). */
+        @Volatile private var ownPictureKept = false
+
         private const val KEY_SPLASH_SHOWN = "splash_shown"
         private const val KEY_SPLASH_SHOWN_AT = "splash_shown_at"
         private const val KEY_SPLASH_ON = "splash_on"

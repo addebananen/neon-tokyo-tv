@@ -98,7 +98,8 @@ fun SearchScreen(
     lastFocusedId: String? = null,
     onFocusedIdChange: (String?) -> Unit = {},
     onDiscoverClick: (MetaItem) -> Unit = onMovieClick,
-    watchedIds: Set<String> = emptySet()
+    watchedIds: Set<String> = emptySet(),
+    onPersonClick: (personId: Int, name: String) -> Unit = { _, _ -> }
 ) {
     val state by viewModel.state.collectAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -146,17 +147,20 @@ fun SearchScreen(
         }
         LaunchedEffect(Unit) { com.lumera.app.remote_input.phone.RemoteSearch.live.collect { viewModel.onQueryChange(it) } }
         LaunchedEffect(state.query) { com.lumera.app.remote_input.phone.RemoteSearch.queryChanged(state.query) }
-        DisposableEffect(Unit) {
-            com.lumera.app.remote_input.phone.RemoteSearch.shown(true)
-            onDispose { com.lumera.app.remote_input.phone.RemoteSearch.shown(false) }
-        }
+        // (only while the search is in front: under Home it kept the phone's text, function critic)
+        com.lumera.app.remote_input.phone.WhileInFront(
+            Unit,
+            { com.lumera.app.remote_input.phone.RemoteSearch.shown(true) },
+            { com.lumera.app.remote_input.phone.RemoteSearch.shown(false) }
+        )
         Box(Modifier.fillMaxSize().onFocusChanged { osContentFocused = it.hasFocus }) {
             OsSearch(
                 state = state, viewModel = viewModel, entryRequester = entryRequester, drawerRequester = drawerRequester,
                 freshKeys = freshKeys,
                 isTopNav = isTopNavOs, resultsRequester = resultsRequester, discoverRequester = discoverRequester,
                 lastFocusedId = lastFocusedId, onFocusedIdChange = onFocusedIdChange,
-                onMovieClick = onMovieClick, onDiscoverClick = onDiscoverClick, watchedIds = watchedIds
+                onMovieClick = onMovieClick, onDiscoverClick = onDiscoverClick, watchedIds = watchedIds,
+                onPersonClick = onPersonClick
             )
         }
         return

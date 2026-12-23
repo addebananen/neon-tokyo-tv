@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -92,6 +93,7 @@ internal fun OsTitleMenuSheet(
     onDismiss: () -> Unit
 ) {
     var inList by remember(item.id) { mutableStateOf<Boolean?>(null) }
+    var rating by remember(item.id) { mutableStateOf(viewModel.ratingOf(item)) }
     LaunchedEffect(item.id) { inList = viewModel.inMyList(item) }
     val film = item.type == "movie"
     val actions = buildList {
@@ -106,8 +108,8 @@ internal fun OsTitleMenuSheet(
             onOpen(item)
         })
         if (inList != null) add(
-            if (inList == true) MenuAction("Remove from Watchlist", Icons.Rounded.Remove) { viewModel.setInMyList(item, false); onDismiss() }
-            else MenuAction("Add to Watchlist", Icons.Rounded.Add) { viewModel.setInMyList(item, true); onDismiss() }
+            if (inList == true) MenuAction("Remove from watchlist", Icons.Rounded.Remove) { viewModel.setInMyList(item, false); onDismiss() }
+            else MenuAction("Add to watchlist", Icons.Rounded.Add) { viewModel.setInMyList(item, true); onDismiss() }
         )
         if (film) add(MenuAction("Mark as watched", Icons.Outlined.CheckCircle) { viewModel.markFilmWatched(item); onDismiss() })
         if (film && continues) add(MenuAction("Remove from Continue watching", Icons.Rounded.Close) { viewModel.forgetFilmProgress(item); onDismiss() })
@@ -125,7 +127,10 @@ internal fun OsTitleMenuSheet(
         Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) }
-            .background(Color(0xB8050B1E))
+            // (the page under it dimmed further, the card opaque: the rows read through it,
+            // critic film round 5; round 7: at 88 % the page's logo still read above the card,
+            // and a blur is not drawn on every box's Android)
+            .background(Color(0xF2050B1E))
             .onPreviewKeyEvent { e ->
                 // Back closes the menu, nothing under it
                 if (e.key == Key.Back || e.key == Key.Escape) {
@@ -144,16 +149,19 @@ internal fun OsTitleMenuSheet(
                     scaleX = s; scaleY = s
                     translationY = (1f - t) * 18.dp.toPx()
                 }
-                .width(640.dp)
+                .width(680.dp)
+                // (the poster as tall as the menu beside it, down to the ratings, round 6)
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
                 .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xF0142640), Color(0xF00A1426))))
+                .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
                 .padding(22.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             Box(
                 Modifier
-                    .size(width = 150.dp, height = 225.dp)
+                    .width(204.dp)
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.White.copy(alpha = 0.06f))
             ) {
@@ -167,18 +175,47 @@ internal fun OsTitleMenuSheet(
                     color = Color.White, fontFamily = GlassFamily, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
+                // (in the hero's order: kind, genre, year, critic film round 4; and a film's length
+                // and its IMDb rating as the hero goes on, round 8)
                 val facts = listOfNotNull(
                     if (film) "Film" else "Series",
+                    item.genres?.firstOrNull(),
                     item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
-                    item.genres?.firstOrNull()
+                    if (film) com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null
                 ).joinToString("  ·  ")
+                // (IMDb as its badge and the number, as the hero and the pause screen write it:
+                // "IMDb 8.1" in words was a third way, critic film round 11)
+                val imdb = item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }
                 Spacer(Modifier.height(4.dp))
-                Text(facts, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(facts, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (imdb != null) {
+                        if (facts.isNotEmpty()) Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(com.lumera.app.R.drawable.imdb_logo),
+                            contentDescription = "IMDb",
+                            modifier = Modifier.height(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(imdb, color = Color.White.copy(alpha = 0.86f), fontFamily = GlassFamily, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 actions.forEachIndexed { i, a ->
                     MenuRow(a, if (i == 0) Modifier.focusRequester(first) else Modifier)
                     if (i < actions.lastIndex) Spacer(Modifier.height(6.dp))
                 }
+                // What the profile thought of it (it steers its own rows, and Trakt hears it)
+                Spacer(Modifier.height(16.dp))
+                com.lumera.app.ui.player.os.OsRateButtons(
+                    rating = rating,
+                    onRate = { key ->
+                        rating = key
+                        viewModel.rate(item, key)
+                    },
+                    wide = true,
+                    modifier = Modifier.padding(start = 2.dp)
+                )
             }
         }
     }

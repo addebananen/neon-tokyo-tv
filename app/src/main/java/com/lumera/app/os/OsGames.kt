@@ -35,7 +35,7 @@ object OsGames {
     )
 
     val services = listOf(
-        Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Play from your PC"),
+        Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Stream with Steam"),
         Service("Moonlight", listOf("com.limelight", "com.limelight.root", "com.limelight.debug"), Glyph.Moon, Color(0xFF8AB4FF), Kind.Stream, "Your PC, low lag"),
         Service("GeForce NOW", listOf("com.nvidia.geforcenow"), Glyph.Cloud, Color(0xFF86FF6A), Kind.Cloud, "Cloud gaming"),
         Service("RetroArch", listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"), Glyph.Arcade, Color(0xFFB58CFF), Kind.Retro, "Classic consoles"),
@@ -70,11 +70,39 @@ object OsGames {
 
     private const val PREFS = "neon_os_games"
 
+    // ── Favourites ──
+
+    /**
+     * The games marked as favourites in their own options, by the game view's keys ("pc:<key>",
+     * "classic:<path>", "app:<pkg>"); null until read. The view's Favourites group follows it.
+     */
+    var favouritesNow by mutableStateOf<Set<String>?>(null)
+        private set
+
+    /** The favourites as kept (no state written: safe to call while a view is drawn). */
+    fun readFavourites(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("favourites", null).orEmpty().toSet()
+
+    fun favourites(context: Context): Set<String> = favouritesNow ?: readFavourites(context)
+
+    fun isFavourite(context: Context, key: String): Boolean = key in favourites(context)
+
+    /** The CI's stand-ins, shown as marked (nothing written): the options say On for them too. */
+    fun showFavourites(keys: Set<String>) {
+        if (favouritesNow == null) favouritesNow = keys
+    }
+
+    fun setFavourite(context: Context, key: String, on: Boolean) {
+        val now = if (on) favourites(context) + key else favourites(context) - key
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet("favourites", now).apply()
+        favouritesNow = now
+    }
+
     fun mode(context: Context): Mode =
-        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "auto") == "off") Mode.Off else Mode.Auto
+        if (context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "auto") == "off") Mode.Off else Mode.Auto
 
     fun setMode(context: Context, mode: Mode) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", if (mode == Mode.Off) "off" else "auto").apply()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", if (mode == Mode.Off) "off" else "auto").apply()
         modeNow = mode
     }
 
@@ -84,12 +112,12 @@ object OsGames {
      */
     fun modeFor(context: Context, pkg: String?): Mode {
         if (pkg == null) return mode(context)
-        val own = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode:$pkg", null) ?: return mode(context)
+        val own = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode:$pkg", null) ?: return mode(context)
         return if (own == "off") Mode.Off else Mode.Auto
     }
 
     fun setModeFor(context: Context, pkg: String, mode: Mode) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode:$pkg", if (mode == Mode.Off) "off" else "auto").apply()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode:$pkg", if (mode == Mode.Off) "off" else "auto").apply()
     }
 
     /**
@@ -97,10 +125,10 @@ object OsGames {
      * streamed from elsewhere keeps it for its own guide unless chosen otherwise.
      */
     fun barFor(context: Context, pkg: String): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("bar:$pkg", !streams(pkg))
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("bar:$pkg", !streams(pkg))
 
     fun setBarFor(context: Context, pkg: String, on: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("bar:$pkg", on).apply()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("bar:$pkg", on).apply()
     }
 
     /** Neon Tokyo OS: a faint tick in the controller's hands as A (Cross) chooses on Home, as a console's does. */
@@ -111,7 +139,7 @@ object OsGames {
     fun ticks(context: Context): Boolean {
         if (!tickRead) {
             tickRead = true
-            tickNow = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("tick", true)
+            tickNow = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("tick", true)
         }
         return tickNow
     }
@@ -119,7 +147,7 @@ object OsGames {
     fun setTicks(context: Context, on: Boolean) {
         tickRead = true
         tickNow = on
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("tick", on).apply()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("tick", on).apply()
     }
 
     /** The tick itself: one short, light pulse (nothing on a controller without motors). */
@@ -149,14 +177,14 @@ object OsGames {
     fun streams(pkg: String): Boolean = services.any { (it.kind == Kind.Stream || it.kind == Kind.Cloud) && pkg in it.packages }
 
     /** The last game played, for the Games tab's first card. */
-    fun lastPlayed(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last", null)
+    fun lastPlayed(context: Context): String? = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last", null)
 
     /** When [pkg] was last played (started from Home, or seen in front), or 0. */
     fun playedAt(context: Context, pkg: String): Long =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("at:$pkg", 0L)
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("at:$pkg", 0L)
 
     fun played(context: Context, pkg: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last", pkg).putLong("lastAt", System.currentTimeMillis())
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last", pkg).putLong("lastAt", System.currentTimeMillis())
             .putLong("at:$pkg", System.currentTimeMillis()).apply()
     }
 
@@ -169,7 +197,7 @@ object OsGames {
     /** Adds [ms] of play to [pkg]'s time this week (a game leaving the front). */
     fun addPlay(context: Context, pkg: String, ms: Long) {
         if (ms < 30_000L || ms > 24 * 3_600_000L) return
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val week = weekOf(System.currentTimeMillis())
         val before = if (prefs.getLong("week:$pkg", 0L) == week) prefs.getLong("time:$pkg", 0L) else 0L
         prefs.edit().putLong("week:$pkg", week).putLong("time:$pkg", before + ms).putLong("at:$pkg", System.currentTimeMillis()).apply()
@@ -178,7 +206,7 @@ object OsGames {
     /** One line on [pkg]'s play: "Played 2 h 10 min this week", else when it was last played, or null. */
     fun playLine(context: Context, pkg: String, now: Long = System.currentTimeMillis()): String? {
         if (demo) return "Played 3 h 20 min this week"
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val week = weekOf(now)
         val ms = if (prefs.getLong("week:$pkg", 0L) == week) prefs.getLong("time:$pkg", 0L) else 0L
         val minutes = ms / 60_000L
@@ -196,6 +224,18 @@ object OsGames {
     // ── Controllers ──
 
     enum class PadKind { PlayStation, EightBitDo, Xbox, Switch, Other }
+
+    /**
+     * Whether a pad of [kind] called [name] is printed with Nintendo's letters (B at the bottom, A
+     * on the right) while Android reads its buttons by place as an Xbox pad's: a Switch pad, and
+     * 8BitDo's Nintendo-style ones (Pro 2, SN30, SF30, N30, Lite, Zero). The Ultimate 2C is
+     * printed as an Xbox pad is.
+     */
+    fun nintendoLetters(kind: PadKind?, name: String?): Boolean = when (kind) {
+        PadKind.Switch -> true
+        PadKind.EightBitDo -> name != null && Regex("""Pro ?2|SN30|SF30|N30|NES30|Lite|Zero""", RegexOption.IGNORE_CASE).containsMatchIn(name)
+        else -> false
+    }
 
     /** A controller that is connected: its name, kind and battery (0..100, null where it doesn't say). */
     data class Pad(val id: Int, val name: String, val kind: PadKind, val battery: Int?, val charging: Boolean = false)

@@ -67,7 +67,11 @@ data class TmdbMetaPreview(
     val backdrop: String?,
     val description: String?,
     val releaseInfo: String?,
-    val rating: Double?
+    val rating: Double?,
+    /** How many have rated it (a person's best-known work first on their page); 0 when unknown. */
+    val votes: Int = 0,
+    /** On a person's page: who they played in it, or their job on it ("Paul Atreides", "Director"). */
+    val role: String? = null
 )
 
 /**
@@ -84,6 +88,17 @@ data class TmdbPersonDetail(
     val knownFor: String?,
     val movieCredits: List<TmdbMetaPreview>,
     val tvCredits: List<TmdbMetaPreview>
+)
+
+/** A person a search found: their face, what they do and what they are best known for. */
+data class TmdbPersonHit(
+    val tmdbId: Int,
+    val name: String,
+    val photo: String?,
+    val department: String?,
+    val knownFor: String?,
+    /** Up to three of their best known titles, short ("Spider-Man", not its subtitle). */
+    val knownForTitles: List<String> = emptyList()
 )
 
 /**
@@ -114,5 +129,9 @@ data class TmdbVideoInfo(
     val name: String,
     val key: String,
     val type: String,
-    val thumbnail: String
+    val thumbnail: String,
+    /** When it came out, as TMDB has it ("2024-02-15T17:00:13.000Z"), for the card's second line. */
+    val publishedAt: String? = null,
+    /** Put out by the studio itself. */
+    val official: Boolean = false
 )

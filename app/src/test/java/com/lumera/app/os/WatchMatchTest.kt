@@ -180,4 +180,30 @@ class WatchMatchTest {
         assertNull(r.vote("p1", "c", true, 6))
         assertEquals("c", r.vote("p2", "c", true, 7)?.id)
     }
+
+    @Test
+    fun `a phone gone quiet stops holding the match back`() {
+        val r = room("a", "b")
+        r.join("p1", "A", 0)
+        r.join("p2", "B", 0)
+        r.join("p3", "C", 0)
+        r.vote("p1", "a", true, 1)
+        assertNull(r.vote("p2", "a", true, 1))
+        // C never swipes again: once it has been away two minutes, the next look at the room makes it
+        assertNull(r.match)
+        assertTrue(r.seen("p1", WatchMatch.AWAY_MS + 1))
+        assertEquals("a", r.match?.id)
+    }
+
+    @Test
+    fun `the TV's own look at the room makes the match too`() {
+        val r = room("a")
+        r.join("p1", "A", 0)
+        r.join("p2", "B", 0)
+        r.join("p3", "C", 0)
+        r.vote("p1", "a", true, 1)
+        r.vote("p2", "a", true, 1)
+        assertEquals(2, r.inRoom(WatchMatch.AWAY_MS + 1))
+        assertEquals("a", r.match?.id)
+    }
 }

@@ -68,28 +68,47 @@ import com.lumera.app.ui.theme.themed
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, onPlay: (TmdbVideoInfo) -> Unit) {
+internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, backdrop: String? = null, onPlay: (TmdbVideoInfo) -> Unit) {
     val density = LocalDensity.current
     val pivot = remember(density) {
+        // (the card in focus grows to the right from the keyline, so its grown edge stands on the
+        // line too; see OsEpisodes)
         FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
     }
+    val rowFocus = rememberOsRowFocus()
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
         LazyRow(
             // (one leading fade for every row of the page, critic round 3)
             modifier = Modifier.osLeadingFade(clearUntil = 34.dp, opaqueAt = 41.dp, tail = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(22.dp),
+            // (room for the card in focus to grow to the right without reaching the next one)
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
             contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
         ) {
             itemsIndexed(videos, key = { _, v -> v.key }) { i, v ->
-                ExtraCard(v, first = i == 0, last = i == videos.lastIndex) { onPlay(v) }
+                // (the ones after the card in focus part for it, round 8: 264 dp grown by .12)
+                Box(Modifier.osMakeRoom(rowFocus, i, 32.dp)) {
+                    ExtraCard(v, first = i == 0, last = i == videos.lastIndex, fallback = backdrop) { onPlay(v) }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onClick: () -> Unit) {
+private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallback: String? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    // (a video whose still YouTube no longer has shows the title's own picture, dimmed, under its
+    // play mark: an empty grey card read as one still loading, critic film round 16)
+    // (and the same under every still until it has come, the still fading in over it: the card
+    // never shows as an empty plate, critic film round 17, where the still was slow or YouTube's
+    // grey "no picture" stood in for one)
+    var stillGone by remember(video.key) { mutableStateOf(false) }
+    var stillIn by remember(video.key) { mutableStateOf(false) }
+    val standIn = !stillIn
+    val stillContext = androidx.compose.ui.platform.LocalContext.current
+    val stillRequest = remember(video.thumbnail) {
+        coil.request.ImageRequest.Builder(stillContext).data(video.thumbnail).crossfade(220).build()
+    }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
     val shape = RoundedCornerShape(Glass.CardCorner)
     Column(Modifier.width(264.dp)) {
@@ -102,16 +121,30 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
                     if (last) right = FocusRequester.Cancel
                 }
                 .onFocusChanged { focused = it.isFocused }
-                .glassLift(focused, shape)
+                // (grown to the right: from its middle the first one stood 16 dp past the page's
+                // 48 dp line, critic film round 6)
+                .glassLift(focused, shape, pinLeft = true)
                 .clip(shape)
                 .background(Color.White.copy(alpha = 0.07f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
                 .focusable()
         ) {
-            AsyncImage(
-                model = video.thumbnail,
+            if (!fallback.isNullOrBlank()) AsyncImage(
+                model = fallback,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.5f }
+            )
+            if (!stillGone) AsyncImage(
+                model = stillRequest,
                 contentDescription = video.name,
                 contentScale = ContentScale.Crop,
+                onSuccess = { st ->
+                    // YouTube's own grey "no picture" (120 x 90) is no still
+                    val w = st.result.drawable.intrinsicWidth
+                    if (w in 1..130) stillGone = true else stillIn = true
+                },
+                onError = { stillGone = true },
                 modifier = Modifier.fillMaxSize()
             )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
@@ -120,7 +153,7 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .graphicsLayer { val s = 0.8f + 0.2f * lit; scaleX = s; scaleY = s; alpha = lit }
+                    .graphicsLayer { val l = if (standIn) 1f else lit; val s = 0.8f + 0.2f * l; scaleX = s; scaleY = s; alpha = l }
                     .size(42.dp)
                     .background(Color.Black.copy(alpha = 0.35f + 0.15f * lit), CircleShape),
                 contentAlignment = Alignment.Center
@@ -129,21 +162,22 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
             }
         }
         Spacer(Modifier.height(10.dp))
-        // The kind ("TEASER", "CLIP") only when the name doesn't say it already
-        if (!video.name.contains(video.type, ignoreCase = true)) {
-            Text(
-                text = video.type.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp).themed(),
-                color = Color.White.copy(alpha = 0.5f + 0.15f * lit),
-                maxLines = 1
-            )
-            Spacer(Modifier.height(2.dp))
-        }
+        // Its name on one line, level along the row, and under it in grey what it is and when it came
+        // out ("Trailer  ·  Feb 2024"; critic film round 18: the names alone gave no kind or age and
+        // repeated the still's own title). (A kind's own line above, round 4, pushed one name down.)
         Text(
             text = video.name,
             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium).themed(),
             color = Color.White.copy(alpha = 0.82f + 0.18f * lit),
-            maxLines = 2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = osExtraLine(video.type, video.publishedAt),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp).themed(),
+            color = Color.White.copy(alpha = 0.5f + 0.2f * lit),
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -183,15 +217,19 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(200), label = "information")
     Column(
         modifier
-            .padding(horizontal = 36.dp)
+            // (the words on the page's 48 dp line in 18 dp of glass: 12 dp read cramped beside
+            // the other cards, critic film round 6)
+            .padding(horizontal = 30.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.06f * lit))
-            // (in focus it wears the white ring everything else on the page does, round 3)
-            .border(2.dp, Color.White.copy(alpha = 0.9f * lit), RoundedCornerShape(18.dp))
+            // (lit as glass, as every other focus on the page fills, not a ring alone, round 5)
+            .background(Color.White.copy(alpha = 0.1f * lit))
+            // (only a faint hairline in focus, not the white ring of what OK acts on: here OK
+            // does nothing, the focus only brings the facts up, critic film round 17)
+            .border(1.dp, Color.White.copy(alpha = 0.22f * lit), RoundedCornerShape(18.dp))
             .onFocusChanged { focused = it.isFocused }
             .focusable()
-            .padding(horizontal = 12.dp, vertical = 14.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
         Text(
             "Information",

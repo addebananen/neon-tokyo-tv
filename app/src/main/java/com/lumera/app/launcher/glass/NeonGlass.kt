@@ -79,6 +79,7 @@ object NeonGlass {
         renderer = r
         surfaceView = view
         active = r != null
+        r?.setCovered(covered)
         // Where the panes are is read just before the window draws them (after this frame's
         // layout and animation), and the glass is drawn for the same frame at once, so the blur
         // and the rims Compose draws over it move together rather than a frame apart
@@ -101,6 +102,15 @@ object NeonGlass {
     /** How much of the glass shows (1 all, 0 none): Home's quiet fades it with the rows. */
     fun fade(f: Float) {
         renderer?.setFade(f)
+    }
+
+    // (whether Home's own picture covers the glass whole: a full sheet over Home, OS)
+    private var covered = false
+
+    /** Home's own picture stands over the glass whole, or no longer: the glass rests meanwhile. */
+    fun cover(on: Boolean) {
+        covered = on
+        renderer?.setCovered(on)
     }
 
     /**
@@ -151,12 +161,28 @@ object NeonGlass {
                 polling = false
                 return
             }
-            r.setPanes(collect(v))
+            val p = collect(v)
+            r.setPanes(p)
             lean?.invoke()?.let { (o, sc) -> r.setLean(o.x, o.y, sc) } ?: r.setLean(0f, 0f, 1f)
             r.drawNow()
+            // Neon Tokyo OS: panes that have stood still for half a second stop the watch too: a
+            // pane only moves when Home's window draws, and its next draw ([preDraw]) starts the
+            // watch again (the speed critic, round 4: a settled Home ran this every vsync, 24
+            // getLocation and 48 localToWindow a frame on the main thread)
+            if (p === polledLast) stillFrames++ else stillFrames = 0
+            polledLast = p
+            if (com.lumera.app.os.NeonOs.active && stillFrames >= STILL_FRAMES) {
+                polling = false
+                stillFrames = 0
+                return
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
+    // (main thread) how many polls in a row found the panes where they were
+    private var stillFrames = 0
+    private var polledLast: FloatArray? = null
+    private const val STILL_FRAMES = 30
 
     private var last = FloatArray(0)
     private var loggedAt = 0L
@@ -171,6 +197,11 @@ object NeonGlass {
         if (scratch.size < need) scratch = FloatArray(need)
         val out = scratch
         var n = 0
+        // (the host's own offset into the screen once per host a frame: every pane of a window
+        // shares one, and each asked for it again, two location calls a pane a vsync: round 7)
+        var lastHost: View? = null
+        var dx = 0f
+        var dy = 0f
         for (node in nodes) {
             val c = node.coords ?: continue
             if (!c.isAttached || !node.live()) continue
@@ -181,10 +212,13 @@ object NeonGlass {
             // localToWindow is in window coordinates: the window's own place on screen is the host's
             // place on screen minus its place in the window (not zero when the window runs under
             // a status bar and the content sits below it)
-            host.getLocationOnScreen(viewAt)
-            host.getLocationInWindow(inWindow)
-            val dx = (viewAt[0] - inWindow[0] - at[0]).toFloat()
-            val dy = (viewAt[1] - inWindow[1] - at[1]).toFloat()
+            if (host !== lastHost || !com.lumera.app.os.NeonOs.active) {
+                host.getLocationOnScreen(viewAt)
+                host.getLocationInWindow(inWindow)
+                dx = (viewAt[0] - inWindow[0] - at[0]).toFloat()
+                dy = (viewAt[1] - inWindow[1] - at[1]).toFloat()
+                lastHost = host
+            }
             // Unclipped corners (with any scale a parent layer gives the pane), and the clipped box
             // A pane that the focus scales and leans in 3D is a trapezoid on the screen: its four
             // corners go to the renderer, which draws the glass in the pane's own (leaned) plane,
@@ -231,9 +265,11 @@ object NeonGlass {
             last = out.copyOf(n)
             dirty = true
         }
-        // For the 4K pass: where the panes are, once they have moved, at most once a second
+        // For the 4K pass: where the panes are, once they have moved, at most once a second (only
+        // where the log asks for them, log.tag.NeonGlassPanes D, as the CI sets it: on the box no
+        // string is built: round 7)
         val now = android.os.SystemClock.uptimeMillis()
-        if (dirty && now - loggedAt > 1000) {
+        if (dirty && now - loggedAt > 1000 && (!com.lumera.app.os.NeonOs.active || android.util.Log.isLoggable("NeonGlassPanes", android.util.Log.DEBUG))) {
             loggedAt = now
             dirty = false
             val sb = StringBuilder("panes ${last.size / NeonGlassRenderer.PANE_FLOATS}:")

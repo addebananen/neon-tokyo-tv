@@ -29,7 +29,7 @@ class WatchMatchServer(
     port: Int,
     private val context: Context,
     private val token: String,
-    private val listener: Listener
+    listener: Listener?
 ) : NanoHTTPD(port) {
 
     interface Listener {
@@ -38,6 +38,10 @@ class WatchMatchServer(
         /** A phone asked to open the match on the TV; on the main thread. */
         fun onOpen(title: WatchMatch.Title)
     }
+
+    /** The TV's sheet, once there is one (a room the phone asked for starts before it). */
+    @Volatile var listener: Listener? = listener
+        private set
 
     val room = WatchMatch()
     @Volatile var kind = "movie"
@@ -60,7 +64,7 @@ class WatchMatchServer(
     private val folder by lazy { File(context.cacheDir, "watch-match").apply { mkdirs() } }
     @Volatile private var moreAsked = false
     @Volatile private var directPosters: Boolean? = null
-    private val changed = Runnable { listener.onChanged() }
+    private val changed = Runnable { listener?.onChanged() }
 
     private val page: String by lazy {
         context.assets.open("watch_match.html").bufferedReader().use { it.readText() }
@@ -68,6 +72,7 @@ class WatchMatchServer(
     }
 
     override fun stop() {
+        if (ahead?.first === this) ahead = null
         address = null
         super.stop()
         work.shutdownNow()
@@ -136,8 +141,20 @@ class WatchMatchServer(
             }
             path == "/open" && session.method == Method.POST -> {
                 val match = room.match
-                if (match != null) main.post { listener.onOpen(match) }
+                if (match != null) main.post { listener?.onOpen(match) }
                 json(JSONObject().put("ok", match != null))
+            }
+            // A phone chooses the pile, as the TV's chips do: Films, Series or Both, and a mood (the
+            // room no longer needs the TV's remote for it, function critic)
+            path == "/pile" && session.method == Method.POST -> {
+                val body = body(session) ?: return plain(Response.Status.BAD_REQUEST, "No body")
+                val what = body.optString("kind").takeIf { it in setOf("movie", "series", "both") } ?: kind
+                val genre = if (body.isNull("mood")) null else body.optString("mood").takeIf { m -> WatchMatch.MOODS.any { it == m } }
+                if (what != kind || genre != mood) {
+                    choose(what, genre)
+                    android.util.Log.i(TAG, "pile from a phone: $what, ${WatchMatch.moodLabel(genre)}")
+                }
+                json(state(session.parameters["p"]?.firstOrNull().orEmpty(), now))
             }
             path == "/leave" && session.method == Method.POST -> {
                 room.leave(body(session)?.optString("id").orEmpty(), now)
@@ -386,13 +403,56 @@ class WatchMatchServer(
         @Volatile var address: String? = null
             private set
 
+        /**
+         * A room the phone remote asked for, started before the TV's sheet comes up to take it
+         * ([adopt]): the phone gets the room's address at once instead of waiting on the TV
+         * (the 4K test emulator took over 20 s to draw the sheet, and the phone was told no room).
+         */
+        @Volatile private var ahead: Pair<WatchMatchServer, String>? = null
+        private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+        private const val AHEAD_WAIT_MS = 120_000L
+        private val dropAhead = object : Runnable {
+            override fun run() {
+                val (s, _) = ahead ?: return
+                // (no sheet came for it: kept while phones are still in it, else let go)
+                if (s.room.inRoom(SystemClock.elapsedRealtime()) > 0) {
+                    mainHandler.postDelayed(this, AHEAD_WAIT_MS)
+                } else {
+                    android.util.Log.i(TAG, "room from the phone: no sheet took it, closed")
+                    s.stop()
+                }
+            }
+        }
+
+        /** Starts a room for the phone remote ahead of the TV's sheet; its address, or null. Not on the main thread. */
+        @Synchronized
+        fun startAhead(context: Context): String? {
+            address?.let { return it }
+            val started = start(context, null) ?: return null
+            ahead = started
+            mainHandler.removeCallbacks(dropAhead)
+            mainHandler.postDelayed(dropAhead, AHEAD_WAIT_MS)
+            android.util.Log.i(TAG, "room from the phone: open ${started.second}")
+            return started.second
+        }
+
+        /** The sheet takes the room the phone started, if one waits: it and its address. */
+        fun adopt(listener: Listener): Pair<WatchMatchServer, String>? {
+            val waiting = ahead ?: return null
+            ahead = null
+            mainHandler.removeCallbacks(dropAhead)
+            waiting.first.listener = listener
+            return waiting
+        }
+
         /** Starts the page on the first free port, the films loading; it and its address, or null without a network. Not on the main thread. */
-        fun start(context: Context, listener: Listener): Pair<WatchMatchServer, String>? {
+        fun start(context: Context, listener: Listener?): Pair<WatchMatchServer, String>? {
             val ip = com.lumera.app.remote_input.NetworkUtils.getLocalIpAddress() ?: return null
             val token = String(CharArray(5) { TOKEN_CHARS[random.nextInt(TOKEN_CHARS.length)] })
             for (port in PORT_START..PORT_END) {
+                var s: WatchMatchServer? = null
                 try {
-                    val s = WatchMatchServer(port, context.applicationContext, token, listener)
+                    s = WatchMatchServer(port, context.applicationContext, token, listener)
                     s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
                     s.choose("movie")
                     address = "http://$ip:$port/$token"
@@ -401,6 +461,8 @@ class WatchMatchServer(
                     continue
                 } catch (e: Exception) {
                     android.util.Log.w(TAG, "port $port: ${e.message}")
+                    // (one that started and then failed is not left listening)
+                    runCatching { s?.stop() }
                 }
             }
             return null

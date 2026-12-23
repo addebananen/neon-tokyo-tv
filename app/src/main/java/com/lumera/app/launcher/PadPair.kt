@@ -123,7 +123,8 @@ internal fun brandOf(kind: OsGames.PadKind): Color = when (kind) {
 private val Soft = Color.White.copy(alpha = 0.66f)
 private val Faint = Color.White.copy(alpha = 0.5f)
 private val Warm = Color(0xFFFFB86B)
-private val Good = Color(0xFF86FF6A)
+// (the OS's one cyan for yes and connected, not green: whole-OS round 53, games round 3)
+private val Good = OsChosen
 
 /**
  * Neon Tokyo OS: a sheet opened over another full sheet is up (pairing or the controller test
@@ -261,18 +262,14 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             how.steps.forEachIndexed { i, s ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        Modifier.size(22.dp).background(how.brand.copy(alpha = 0.22f), CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        BasicText("${i + 1}", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-                                    }
+                                    // (the one quiet glass disc of every sheet, not the brand's colour)
+                                    StepBadge(i + 1)
                                     Spacer(Modifier.width(12.dp))
                                     BasicText(s, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.9f)))
                                 }
                             }
                             how.note?.let {
-                                BasicText(it, Modifier.padding(start = 34.dp), style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint))
+                                BasicText(it, Modifier.padding(start = 36.dp), style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint))
                             }
                         }
                     }
@@ -314,7 +311,11 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 // (keys told in caps as on every other sheet, round 22)
                 // (at the foot on the left, where every other sheet says its keys)
-                SheetHint("Back", "Close")
+                // (OK's own word beside Back, as every sheet with a choice says it: games critic round 3)
+                Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    SheetHint("OK", "Choose")
+                    SheetHint("Back", "Close")
+                }
             }
         }
     }
@@ -636,10 +637,13 @@ internal class PadFinder(private val context: Context) {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                BluetoothDevice.ACTION_FOUND -> {
+                BluetoothDevice.ACTION_FOUND, BluetoothDevice.ACTION_NAME_CHANGED, BluetoothDevice.ACTION_CLASS_CHANGED -> {
                     val d = deviceOf(i) ?: return
-                    val name = runCatching { d.name }.getOrNull() ?: i.getStringExtra(BluetoothDevice.EXTRA_NAME) ?: return
                     val cls = classOf(i) ?: runCatching { d.bluetoothClass }.getOrNull()
+                    // (a pad whose name comes a moment later, in a name-changed broadcast of its own,
+                    // is listed by its class as a Controller meanwhile; function critic 5)
+                    val said = runCatching { d.name }.getOrNull() ?: i.getStringExtra(BluetoothDevice.EXTRA_NAME)
+                    val name = said ?: near.firstOrNull { it.address == d.address }?.name ?: if (isController(null, cls)) "Controller" else return
                     if (!isController(name, cls)) return
                     if (near.none { it.address == d.address }) android.util.Log.i("PadPair", "found $name")
                     val was = near.firstOrNull { it.address == d.address }
@@ -699,12 +703,18 @@ internal class PadFinder(private val context: Context) {
         power = adapter?.isEnabled == true
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothDevice.ACTION_NAME_CHANGED)
+            addAction(BluetoothDevice.ACTION_CLASS_CHANGED)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
         }
-        runCatching { ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
+        // (exported: below Android 13 ContextCompat's NOT_EXPORTED asks the sender for this app's
+        // own signature permission, and found pads come from the Bluetooth app's own uid, so the
+        // list stayed empty on the box)
+        val flag = if (com.lumera.app.os.NeonOs.active) ContextCompat.RECEIVER_EXPORTED else ContextCompat.RECEIVER_NOT_EXPORTED
+        runCatching { ContextCompat.registerReceiver(context, receiver, filter, flag) }
         context.getSystemService(InputManager::class.java)?.registerInputDeviceListener(inputs, main)
         scan()
     }

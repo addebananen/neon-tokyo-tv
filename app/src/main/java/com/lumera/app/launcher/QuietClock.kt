@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -75,7 +76,8 @@ internal object QuietClock {
         Face("neon", "Neon", "The time in a glowing neon tube that flickers awake on every new minute, ネオン東京 beside the date.", listOf("Glow", "Neon tube")),
         Face("stacked", "Stacked", "The hour over the minutes, big and bold at the right of the screen, the film free on the left.", listOf("Bold", "Big")),
         Face("centre", "Bedside", "A large clock in the middle of the screen, readable from across the room, the date under it.", listOf("Easy to read", "Centred")),
-        Face("dial", "Dial", "A glass dial with fine hands at the foot of the film, the date beside it; the minute hand glides on to each new minute.", listOf("Analog", "Glass"))
+        Face("dial", "Dial", "A glass dial with fine hands at the foot of the film, the date beside it; the minute hand glides on to each new minute.", listOf("Analog", "Glass")),
+        Face("flip", "Flip", "The time on split-flap tiles of smoked glass at the foot of the film, each figure folding over as the minute turns, as on an old station board.", listOf("Retro", "Folds each minute"))
     )
 
     private const val PREFS = "os_quiet_clock"
@@ -177,8 +179,12 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
     val minute = time.substringAfter(':').toIntOrNull() ?: 0
     val driftX by animateFloatAsState(sin(minute * 0.71f) * 7f, tween(1600), label = "driftX")
     val driftY by animateFloatAsState(cos(minute * 1.37f) * 4f, tween(1600), label = "driftY")
+    // ...and late at night it glows lower, so a dark room isn't lit by it (11 pm to 6 am)
+    val hour = time.substringBefore(':').toIntOrNull() ?: 12
+    val night by animateFloatAsState(if (hour >= 23 || hour < 6) 0.62f else 1f, tween(4000), label = "nightDim")
     val drifting: GraphicsLayerScope.() -> Unit = {
         layer()
+        alpha *= night
         translationX += driftX.dp.toPx()
         translationY += driftY.dp.toPx()
     }
@@ -189,12 +195,125 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
         "stacked" -> StackedFace(time, date, line, drifting)
         "centre" -> CentreFace(time, date, line, drifting, layer)
         "dial" -> DialFace(time, date, line, drifting)
+        "flip" -> FlipFace(time, date, line, drifting)
         else -> ClassicFace(time, date, line, drifting)
     }
 }
 
 // (small and low enough to stay clear of the whale's lit rim at the film's left)
 private val DIAL = 156.dp
+
+private val FLAP_W = 84.dp
+private val FLAP_H = 118.dp
+
+/**
+ * Flip: the time on four split-flap tiles of smoked glass at the foot of the film, the date and
+ * the day at a glance beside them. As a figure changes its tile's upper leaf folds down over the
+ * hinge and the new figure's lower leaf comes down after it (Reduce motion: the figure just changes).
+ */
+@Composable
+private fun BoxScope.FlipFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
+    val hour = time.substringBefore(':').trim().padStart(2, '0')
+    val minutes = time.substringAfter(':', "00").take(2).padStart(2, '0')
+    Row(
+        Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 34.dp).graphicsLayer(layer).then(calmsMotes()),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FlapTile(hour[0])
+        Spacer(Modifier.width(8.dp))
+        FlapTile(hour[1])
+        // the colon as two small lit points between the pairs
+        Canvas(Modifier.size(width = 26.dp, height = FLAP_H)) {
+            val r = 3.6.dp.toPx()
+            for (y in listOf(0.36f, 0.64f)) {
+                drawCircle(Color.White.copy(alpha = 0.18f), r * 2.2f, Offset(size.width / 2f, size.height * y))
+                drawCircle(Color.White.copy(alpha = 0.9f), r, Offset(size.width / 2f, size.height * y))
+            }
+        }
+        FlapTile(minutes[0])
+        Spacer(Modifier.width(8.dp))
+        FlapTile(minutes[1])
+        Spacer(Modifier.width(30.dp))
+        Column {
+            BasicText(
+                date.uppercase(),
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Night, blurRadius = 14f))
+            )
+            if (line != null) DayLine(line, Modifier.padding(top = 10.dp))
+        }
+    }
+}
+
+/** One split-flap tile: [figure] shown, the one before it folding away when it changes. */
+@Composable
+private fun FlapTile(figure: Char) {
+    var was by remember { mutableStateOf(figure) }
+    val fold = remember { Animatable(1f) }
+    LaunchedEffect(figure) {
+        if (figure == was) return@LaunchedEffect
+        if (com.lumera.app.os.OsAccess.still) { was = figure; return@LaunchedEffect }
+        fold.snapTo(0f)
+        fold.animateTo(1f, tween(620, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        was = figure
+    }
+    val p = fold.value
+    val old = if (p < 1f) was else figure
+    Box(Modifier.size(FLAP_W, FLAP_H)) {
+        // the new figure's upper half stands behind from the start; the old one's lower half until the fold passes
+        FlapHalf(figure, upper = true)
+        FlapHalf(if (p < 0.5f) old else figure, upper = false)
+        if (p < 0.5f) FlapHalf(old, upper = true, Modifier.graphicsLayer {
+            transformOrigin = TransformOrigin(0.5f, 1f)
+            rotationX = -180f * p
+            cameraDistance = 14f * density
+        }, shade = p * 1.2f)
+        else if (p < 1f) FlapHalf(figure, upper = false, Modifier.graphicsLayer {
+            transformOrigin = TransformOrigin(0.5f, 0f)
+            rotationX = 180f * (1f - p)
+            cameraDistance = 14f * density
+        }, shade = (1f - p) * 1.2f)
+        // the hinge: a fine dark line across the middle
+        Canvas(Modifier.size(FLAP_W, FLAP_H)) {
+            drawLine(Color(0xCC020814), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.6.dp.toPx())
+        }
+    }
+}
+
+/** The upper or lower half of a tile with its figure, the lower half laid one leaf down. */
+@Composable
+private fun FlapHalf(figure: Char, upper: Boolean, modifier: Modifier = Modifier, shade: Float = 0f) {
+    val shape = if (upper) androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    else androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
+    // (laid down first, so a folding leaf's layer starts at the hinge it turns on)
+    Box(
+        Modifier
+            .offset(y = if (upper) 0.dp else FLAP_H / 2)
+            .then(modifier)
+            .size(FLAP_W, FLAP_H / 2)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    if (upper) listOf(Color(0xB3202C44), Color(0xB3141E33)) else listOf(Color(0xB3101A2E), Color(0xB30A1222))
+                )
+            )
+    ) {
+        // the figure drawn at the tile's full height, this half of it showing
+        Box(
+            Modifier
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .requiredSize(FLAP_W, FLAP_H)
+                .offset(y = if (upper) 0.dp else -FLAP_H / 2),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText(
+                figure.toString(),
+                style = TextStyle(fontFamily = OutfitSemi, fontWeight = FontWeight.SemiBold, fontSize = 92.sp, color = Color.White, textAlign = TextAlign.Center)
+            )
+        }
+        // a leaf turned from the light darkens as it folds
+        if (shade > 0f) Box(Modifier.size(FLAP_W, FLAP_H / 2).background(Color.Black.copy(alpha = (0.45f * shade).coerceIn(0f, 0.45f))))
+    }
+}
 
 /**
  * Dial: the time on a small round of glass at the foot of the film, its hands fine and white with

@@ -54,6 +54,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -149,6 +150,12 @@ internal class OsSetRow(
     val choices: List<SetChoice>? = null,
     val chosen: String? = null,
     val choose: (String) -> Unit = {},
+    /** Values that are the theme picker's cards on this tab, for this profile: each shown as its card's picture. */
+    val cards: Pair<String, HomeProfile>? = null,
+    /** A value list of text sizes: each shown as a line of words at its size. */
+    val sizes: Boolean = false,
+    /** A value list of colour filters: each shown as colours seen through it. */
+    val tints: Boolean = false,
     val act: () -> Unit = {}
 )
 
@@ -158,7 +165,10 @@ private data class SetWhere(val page: OsSetPage?, val choosing: String?) {
 }
 
 /** What the left half shows for a row. */
-private data class Shown(val key: String, val glyph: Glyph, val line: String, val face: HomeProfile?)
+private data class Shown(
+    val key: String, val glyph: Glyph, val line: String, val face: HomeProfile?,
+    val card: Triple<String, String, HomeProfile>? = null, val size: Float? = null, val tint: String? = null
+)
 
 private val Night = Color(0xFF050A1A)
 private val Faint = Color.White.copy(alpha = 0.72f)
@@ -197,6 +207,9 @@ internal fun OsSettingsSheet(
     var profileId by remember { mutableStateOf(ProfileOpen.id) }
     LaunchedEffect(profileId) { ProfileOpen.id = profileId }
     var profileSheet by remember { mutableStateOf<String?>(null) }
+    // The box's own name being typed (General › Name)
+    var namingBox by remember { mutableStateOf(false) }
+    var namingLook by remember { mutableStateOf(false) }
     // (the list steps away while a sheet is laid over it)
     val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || SubSheet.on || profileSheet != null) 0f else 1f, tween(240), label = "OsSettingsUnder")
 
@@ -281,10 +294,21 @@ internal fun OsSettingsSheet(
                 // The picture of what is in focus
                 Box(Modifier.weight(0.4f).fillMaxHeight().padding(bottom = 24.dp), contentAlignment = Alignment.Center) {
                     val showing = shownRows.firstOrNull { it.key == focusedKey } ?: shownRows.getOrNull(shownFirst)
-                    Showcase(
-                        showing?.let { it.glyph to it.line } ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Neon Tokyo OS")),
-                        face = showing?.face
-                    )
+                    val card = showing?.card
+                    val size = showing?.size
+                    val tint = showing?.tint
+                    when {
+                        // (a value that is one of the picker's cards: its picture, round t2)
+                        card != null && showing != null -> CardShowcase(showing.line) { PickPicture(card.first, card.second, card.third) }
+                        // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
+                        size != null && showing != null -> SizeShowcase(size, showing.line)
+                        // (a colour filter: colours as it draws them apart)
+                        tint != null && showing != null -> TintShowcase(tint, showing.line)
+                        else -> Showcase(
+                            showing?.let { it.glyph to it.line } ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Neon Tokyo OS")),
+                            face = showing?.face
+                        )
+                    }
                     // The keys at the foot on the left, where every sheet of the OS says them
                     // (round 28: under the list here alone)
                     Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -355,11 +379,14 @@ internal fun OsSettingsSheet(
                             },
                             profileId = profileId,
                             profileSheet = { profileSheet = it },
-                            closeProfile = { cameFromRow = "profiles:add"; choosing = null; page = OsSetPage.Profiles }
+                            closeProfile = { cameFromRow = "profiles:add"; choosing = null; page = OsSetPage.Profiles },
+                            nameBox = { namingBox = true },
+                            saveLook = { namingLook = true }
                         ).map { r ->
                             // A row with values to choose from opens their list
                             if (r.choices == null) r else OsSetRow(
-                                r.key, r.title, r.value, RowKind.Go, r.on, r.glyph, r.note, r.face, r.choices, r.chosen, r.choose
+                                r.key, r.title, r.value, RowKind.Go, r.on, r.glyph, r.note, r.face, r.choices, r.chosen, r.choose,
+                                cards = r.cards, sizes = r.sizes, tints = r.tints
                             ) { cameFromRow = null; choosingTitle = r.title; choosing = r.key }
                         }
                         val rows = if (w.choosing == null) pageRows else {
@@ -387,7 +414,13 @@ internal fun OsSettingsSheet(
                         if (w == SetWhere(page, choosing)) {
                             val chooser = pageRows.firstOrNull { it.key == w.choosing }
                             val said = rows.map { r ->
-                                Shown(r.key, r.glyph ?: chooser?.glyph ?: p?.glyph ?: Glyph.Gear, r.note ?: p?.blurb ?: "", r.face)
+                                val value = r.key.substringAfter("choice:${chooser?.key}:", "")
+                                Shown(
+                                    r.key, r.glyph ?: chooser?.glyph ?: p?.glyph ?: Glyph.Gear, r.note ?: p?.blurb ?: "", r.face,
+                                    card = chooser?.cards?.takeIf { value.isNotEmpty() }?.let { (tab, who) -> Triple(tab, value, who) },
+                                    size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null,
+                                    tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() }
+                                )
                             }
                             SideEffect { shownRows = said; shownFirst = target }
                         }
@@ -423,6 +456,33 @@ internal fun OsSettingsSheet(
     if (pairing) PadPair(over = true, onClose = { pairing = false })
     if (testing) PadTest(over = true, onClose = { testing = false })
     if (backingUp) OsBackupSheet(onClose = { backingUp = false })
+    if (namingBox) OsNameSheet(
+        title = "Name",
+        initial = deviceName(context),
+        face = null,
+        maxLength = 32,
+        extra = "0123456789\u2019",
+        onDone = { n -> nameBoxAs(context, n); namingBox = false; tick++ },
+        onClose = { namingBox = false }
+    )
+    // A mix kept as a look of its own (Look & feel › Save as a look)
+    if (namingLook) OsNameSheet(
+        title = "Name this look",
+        initial = "My look",
+        face = null,
+        maxLength = 18,
+        extra = "0123456789",
+        onDone = { n ->
+            // (the sheet sits outside the page's scope: read the profiles where they are kept)
+            val hp = HomeProfiles.get(context)
+            val all = hp.profiles.value
+            val pr = all.firstOrNull { it.id == hp.activeId.value } ?: all.firstOrNull()
+            if (pr != null && n.isNotBlank()) OsMyLooks.save(context, n, pr, wornThemeKey(pr))
+            namingLook = false
+            tick++
+        },
+        onClose = { namingLook = false }
+    )
     profileSheet?.let { which ->
         val hp = remember { HomeProfiles.get(context) }
         val list by hp.profiles.collectAsState()
@@ -475,7 +535,9 @@ private fun rowsOf(
     editProfile: (String) -> Unit,
     profileId: String?,
     profileSheet: (String) -> Unit,
-    closeProfile: () -> Unit
+    closeProfile: () -> Unit,
+    nameBox: () -> Unit,
+    saveLook: () -> Unit
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
@@ -532,8 +594,9 @@ private fun rowsOf(
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
         OsSetPage.General -> listOf(
-            OsSetRow("general:name", "Name", deviceName(context), glyph = Glyph.Tag, note = "What phones and speakers call this box, changed in Android’s About page") {
-                openAndroid(Settings.ACTION_DEVICE_INFO_SETTINGS)
+            // (typed here with the remote, round t1; Android's About page where the box may not write it)
+            OsSetRow("general:name", "Name", deviceName(context), glyph = Glyph.Tag, note = "What phones, speakers and AirPlay call this box") {
+                if (canNameBox(context)) nameBox() else openAndroid(Settings.ACTION_DEVICE_INFO_SETTINGS)
             },
             OsSetRow("general:language", "Language", Locale.getDefault().getDisplayLanguage(Locale.ENGLISH), glyph = Glyph.Globe, note = "The box’s own words are English; this sets Android’s and the apps'") {
                 openAndroid(Settings.ACTION_LOCALE_SETTINGS)
@@ -541,7 +604,7 @@ private fun rowsOf(
             OsSetRow("general:time", "Date & time", TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' '), glyph = Glyph.Calendar, note = "The time zone the clock, the sky card and Deep Blue’s light follow") {
                 openAndroid(Settings.ACTION_DATE_SETTINGS)
             },
-            OsSetRow("general:weather", "Weather & Today", HomeWeather.place(context)?.name ?: "The time zone’s", glyph = Glyph.Sun,
+            OsSetRow("general:weather", "Weather & Today", HomeWeather.place(context)?.name ?: HomeWeather.zoneCity()?.takeUnless { TimeZone.getDefault().id.startsWith("Etc/") } ?: "The time zone’s", glyph = Glyph.Sun,
                 note = "The town the weather and Deep Blue’s sunlight follow, the hockey team, Today’s cards") { panel("today") },
             run {
                 @Suppress("UNUSED_VARIABLE") val r = restTick
@@ -590,7 +653,7 @@ private fun rowsOf(
         OsSetPage.Profiles -> profileList.map { pr ->
             OsSetRow(
                 "profile:${pr.id}", pr.name, if (pr.id == active?.id) "In use now" else (wornLookName(context, pr) ?: osThemeName(pr.style)), face = pr,
-                note = "${wornLookName(context, pr) ?: osThemeName(pr.style)}. Their name, photo and own Home"
+                note = "Their name, photo and own Home \u00b7 ${wornLookName(context, pr) ?: osThemeName(pr.style)}"
             ) { editProfile(pr.id) }
         } + listOf(
             OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
@@ -621,7 +684,7 @@ private fun rowsOf(
             var removing by remember(pr.id) { mutableStateOf(false) }
             LaunchedEffect(removing) { if (removing) { kotlinx.coroutines.delay(4000); removing = false } }
             listOfNotNull(
-                OsSetRow("profile:name", "Name", who, glyph = Glyph.Tag, note = "What Who’s watching? and the wake’s greeting call them") { profileSheet("name") },
+                OsSetRow("profile:name", "Name", who, glyph = Glyph.Tag, note = "The name on Who’s watching? and in the greeting as the box wakes") { profileSheet("name") },
                 OsSetRow("profile:photo", "Photo", if (pr.photo != null) "From a phone" else "First letter", glyph = Glyph.Person, face = pr,
                     note = "A photo sent from a phone with a code: their face on Who’s watching? and in the Control Center") { profileSheet("photo") },
                 OsSetRow("profile:look", "Look", wornLookName(context, pr) ?: "Their own mix", glyph = Glyph.Palette,
@@ -630,15 +693,15 @@ private fun rowsOf(
                     note = "Opens the theme picker’s wallpapers on $who’s Home") { dress("Wallpaper") },
                 values("Glass")?.let { v ->
                     OsSetRow("profile:glass", "Glass", v.chosenTitle, glyph = Glyph.Layers, note = "What $who’s tiles and menus are made of",
-                        choices = v.choices, chosen = v.chosen, choose = v.choose)
+                        choices = v.choices, chosen = v.chosen, choose = v.choose, cards = "Glass" to pr)
                 },
                 values("Icons")?.let { v ->
                     OsSetRow("profile:icons", "Icons", v.chosenTitle, glyph = Glyph.Grid, note = "Every app’s own icon, remixed into one set of colours, or Neon Tokyo’s line signs",
-                        choices = v.choices, chosen = v.chosen, choose = v.choose)
+                        choices = v.choices, chosen = v.chosen, choose = v.choose, cards = "Icons" to pr)
                 },
                 values("Motion")?.let { v ->
                     OsSetRow("profile:motion", "Motion", v.chosenTitle, glyph = Glyph.Pulse, note = "What a tile of liquid glass plays as the focus lands on it",
-                        choices = v.choices, chosen = v.chosen, choose = v.choose)
+                        choices = v.choices, chosen = v.chosen, choose = v.choose, cards = "Motion" to pr)
                 },
                 OsSetRow("profile:rows", "Watch & listen", if (pr.watchDown) "At the bottom" else "At the top", glyph = Glyph.Clapper,
                     note = "Where the row of films, music and videos sits on $who’s Home",
@@ -677,10 +740,42 @@ private fun rowsOf(
             // Each of the theme picker's tabs, by what is worn there now, opening the picker on it
             val pr = active
             fun worn(tab: String) = pr?.let { wornOn(context, it, tab) }
-            listOf(
+            // Day & night's two looks, chosen here while it is the look (round t1: always the same pair)
+            val dayNight = OsDayNight.on(context)
+            val wholeLooks = if (dayNight) OsDayNight.choices() else emptyList()
+            // (read again here: a look just kept or forgotten changes the name before Home hears of it)
+            val nowLook = pr?.let { wornLookName(context, it) }
+            val mine = OsMyLooks.list.firstOrNull { !dayNight && it.name == nowLook }
+            var forgetting by remember(mine?.key) { mutableStateOf(false) }
+            LaunchedEffect(forgetting) { if (forgetting) { kotlinx.coroutines.delay(4000); forgetting = false } }
+            listOfNotNull(
                 // (each row by its tab's own name in the picker, round t1: "Whole look" against "Looks")
-                OsSetRow("look:themes", "Look", lookName ?: "Your own mix", glyph = Glyph.Palette,
+                OsSetRow("look:themes", "Look", nowLook ?: "Your own mix", glyph = Glyph.Palette,
                     note = "A wallpaper with the glass, icons, clock, screensaver, wake and sounds that go with it, put on together") { themes("Looks") },
+                // A mix of the person's own kept under a name, first among the Looks
+                if (pr != null && nowLook == null) OsSetRow("look:save", "Save as a look", null, kind = RowKind.Act, glyph = Glyph.Star,
+                    note = "Keep this mix under a name of its own, first among the Looks, to come back to after trying others") { saveLook() } else null,
+                if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
+                    note = "It goes from the Looks; what the box wears now stays on") {
+                    if (!forgetting) forgetting = true
+                    else { forgetting = false; OsMyLooks.forget(context, mine.key); changed() }
+                } else null,
+                if (dayNight) OsSetRow("look:day", "By day", OsDayNight.nameOf(OsDayNight.day), glyph = Glyph.Sun,
+                    note = "The whole look Day & night puts on while the sun is up where the box is" + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
+                    choices = wholeLooks, chosen = OsDayNight.day,
+                    choose = { OsDayNight.choose(context, byDay = true, key = it); changed() }) else null,
+                if (dayNight) OsSetRow("look:night", "After sunset", OsDayNight.nameOf(OsDayNight.night), glyph = Glyph.Moon,
+                    note = "The whole look it turns to as the sun goes down, until it rises" + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
+                    choices = wholeLooks, chosen = OsDayNight.night,
+                    choose = { OsDayNight.choose(context, byDay = false, key = it); changed() }) else null,
+                // (for a late film or friends round: the day look stays this one evening, round t2's idea)
+                if (dayNight) run {
+                    val kept = OsDayNight.keptDay()
+                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.Bulb,
+                        note = "This evening stays in ${OsDayNight.nameOf(OsDayNight.day)}; tomorrow it turns with the sun again") {
+                        OsDayNight.keepDayTonight(context, !kept); changed()
+                    }
+                } else null,
                 OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
                     note = "Deep Blue’s living sea in its lights of the day, the films, the paintings, the neon city") { themes("Wallpaper") },
                 OsSetRow("look:glass", "Glass", worn("Glass"), glyph = Glyph.Layers, note = "What Home’s tiles and the menus are made of") { themes("Glass") },
@@ -751,7 +846,7 @@ private fun rowsOf(
                         context.startActivity(Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java).putExtra("linkphone", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     }
                 },
-                OsSetRow("phone:watch", "What should we watch?", null, glyph = Glyph.Popcorn, note = "Everyone swipes films on their own phone, and the first one you all like shows up on the TV") { panel("watch") },
+                OsSetRow("phone:watch", "What should we watch?", null, glyph = Glyph.Match, note = "Everyone swipes films on their own phone, and the first one you all like shows up on the TV") { panel("watch") },
                 OsSetRow("phone:remote", "Phone remote", if (remote) "On" else "Off", kind = RowKind.Toggle, on = remote, glyph = Glyph.Phone,
                     note = "A phone on the same network as the remote: the arrows, typing with its keyboard, links pasted or shared to the box") {
                     com.lumera.app.remote_input.phone.PhoneRemote.setOn(context, !remote); changed()
@@ -814,10 +909,24 @@ private fun rowsOf(
                     SetChoice(name, name, if (scale == 1f) "As the box is drawn" else "Every word ${((scale - 1f) * 100).toInt()}% larger")
                 },
                 chosen = textSize(context),
+                sizes = true,
                 choose = { name ->
                     val scale = OsAccess.textScales.firstOrNull { it.second == name }?.first ?: 1f
                     if (!OsAccess.setTextScale(context, scale)) openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS)
                 }),
+            // Android's own colour correction, here rather than three menus down in Android's settings
+            run {
+                val filter = OsAccess.colourFilter(context)
+                OsSetRow("access:colour", "Colour filters", OsAccess.colourFilters.firstOrNull { it.first == filter }?.second ?: "Off", glyph = Glyph.Palette,
+                    note = "Colours drawn further apart for colour blindness, or the whole picture in grey",
+                    choices = OsAccess.colourFilters.map { (key, name, line) -> SetChoice(key, name, line) },
+                    chosen = filter,
+                    tints = true,
+                    choose = { key ->
+                        if (!OsAccess.setColourFilter(context, key)) openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        changed()
+                    })
+            },
             // (round 29: two switches and a link read as a thin page; these two are the box's own)
             run {
                 val yt = remember { com.lumera.app.youtube.YtSettings.get(context) }
@@ -835,7 +944,7 @@ private fun rowsOf(
                 note = "The faint sounds as you move and choose, or none at all",
                 choices = soundChoices(), chosen = OsSounds.voice.key, choose = { chooseSound(context, it) }),
             OsSetRow("access:android", "Screen reader and more", null, glyph = Glyph.Access,
-                note = "Android’s own accessibility: TalkBack, magnification, colour correction") {
+                note = "Android’s own accessibility: TalkBack, magnification and the rest") {
                 openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             }
         )
@@ -928,7 +1037,8 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
         ) {
             if (row.face != null) {
                 // A profile: its own face, a touch larger than a mark, ringed in the row's ink
-                ProfileFace(row.face, Modifier.size(28.dp).border(1.dp, ink.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape), letterSize = 14.sp)
+                // (in the marks' own room, so its name starts where theirs do: round t2 read 5 px apart)
+                ProfileFace(row.face, Modifier.size(24.dp).border(1.dp, ink.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape), letterSize = 12.sp)
                 Spacer(Modifier.width(12.dp))
             } else if (row.glyph != null) {
                 // (all line icons in the list: a filled monitor or speaker among them read heavier, round 31)
@@ -1060,6 +1170,82 @@ internal fun Showcase(what: Pair<Glyph, String>, face: HomeProfile? = null) {
     }
 }
 
+/** A picker card's picture in [Showcase]'s place, at 16:9 on a soft shadow, the value's line under it. */
+@Composable
+internal fun CardShowcase(line: String, picture: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(width = 320.dp, height = 180.dp)
+                .graphicsLayer {
+                    shadowElevation = 24.dp.toPx()
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                    clip = true
+                }
+                .border(1.dp, Color.White.copy(alpha = 0.22f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+        ) { picture() }
+        Spacer(Modifier.height(24.dp))
+        ShowcaseLine(line)
+    }
+}
+
+/** A text size in [Showcase]'s place: the same words as the box writes them, at that size. */
+@Composable
+private fun SizeShowcase(scale: Float, line: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // (sized against the box's own scale, so each value shows as it will read)
+                val now = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                BasicText("Aa", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (64f * scale / now).sp, color = Color.White))
+                Spacer(Modifier.height(10.dp))
+                BasicText("Continue watching", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (17f * scale / now).sp, color = Color.White.copy(alpha = 0.9f)))
+                BasicText("Episode 4 \u00b7 32 min left", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (13f * scale / now).sp, color = Faint))
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        ShowcaseLine(line)
+    }
+}
+
+/**
+ * A colour filter in [Showcase]'s place: the colours of the spectrum, and the two it draws apart
+ * ([key] as in [OsAccess.colourFilters]; greyscale shows the spectrum in grey).
+ */
+@Composable
+private fun TintShowcase(key: String, line: String) {
+    val bars = remember {
+        listOf(0xFFE5484D, 0xFFF5A524, 0xFFF2D94E, 0xFF3FB950, 0xFF39C6FF, 0xFF4C6FFF, 0xFFB45CFF).map { Color(it) }
+    }
+    val grey = key == "0"
+    val red = Color(0xFFE5484D); val green = Color(0xFF3FB950)
+    val pair = when (key) {
+        "11", "12" -> red to green
+        "13" -> Color(0xFF4C6FFF) to Color(0xFFF2D94E)
+        else -> null
+    }
+    fun shade(c: Color) = if (!grey) c else (0.299f * c.red + 0.587f * c.green + 0.114f * c.blue).let { Color(it, it, it) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
+                    bars.forEach { c -> Box(Modifier.size(width = 26.dp, height = 78.dp).background(shade(c))) }
+                }
+                Spacer(Modifier.height(20.dp))
+                // (the two it draws apart, side by side; none for Off and greyscale)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.height(48.dp)) {
+                    if (pair != null) {
+                        Box(Modifier.size(48.dp).background(pair.first, androidx.compose.foundation.shape.CircleShape))
+                        Box(Modifier.size(48.dp).background(pair.second, androidx.compose.foundation.shape.CircleShape))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        ShowcaseLine(line)
+    }
+}
+
 /** A game's own cover in [Showcase]'s place (2:3, lifted on a soft shadow), what is in focus under it. */
 @Composable
 internal fun CoverShowcase(cover: androidx.compose.ui.graphics.ImageBitmap, line: String) {
@@ -1173,6 +1359,20 @@ private fun pictureName(context: Context): String = runCatching {
         else -> DisplayPrefs.name(mode)
     }
 }.getOrDefault("Automatic")
+
+/** Whether the box may write its own name (a system app, as on the box). */
+private fun canNameBox(context: Context): Boolean =
+    context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+/** The box's name for phones and speakers: Android's device name, and its Bluetooth name where allowed. */
+private fun nameBoxAs(context: Context, name: String) {
+    val ok = runCatching { Settings.Global.putString(context.contentResolver, Settings.Global.DEVICE_NAME, name) }.getOrDefault(false)
+    runCatching {
+        @Suppress("DEPRECATION", "MissingPermission")
+        android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.setName(name)
+    }
+    Log.i("OsSettings", "box named $name${if (ok) "" else " (not allowed)"}")
+}
 
 private fun deviceName(context: Context): String =
     runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL

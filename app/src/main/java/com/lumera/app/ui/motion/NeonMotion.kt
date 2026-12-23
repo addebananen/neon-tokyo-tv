@@ -119,7 +119,9 @@ fun Modifier.neonFocus(
     breathe: Boolean = true,
     glow: Color = Color.Unspecified,
     ring: Boolean = true,
-    shadow: androidx.compose.ui.unit.Dp = 26.dp
+    shadow: androidx.compose.ui.unit.Dp = 26.dp,
+    /** Grows to the right only, its left edge where it stood: a row's card on the page's keyline. */
+    pinLeft: Boolean = false
 ): Modifier = composed {
     val t = remember { Animatable(0f) }
     val tiltX = remember { Animatable(0f) }
@@ -161,6 +163,7 @@ fun Modifier.neonFocus(
         val s = 1f + (lift - 1f) * k
         scaleX = s
         scaleY = s
+        if (pinLeft) translationX = (s - 1f) * size.width / 2f
         // The sway fades in after 0.9 s at rest: a slow figure of eight, at most 1.6°
         var swayX = 0f
         var swayY = 0f

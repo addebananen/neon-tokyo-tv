@@ -118,7 +118,7 @@ class NeonOverlayService : AccessibilityService() {
     private val keyHandler: Handler by lazy { if (keysOwnThread) Handler(keyLooper()) else handler }
 
     /** Runs [block] on the main thread now and waits for it, for no longer than [timeoutMs]. */
-    private fun <T> onMainNow(timeoutMs: Long, fallback: T, block: () -> T): T {
+    private fun <T> onMainNow(timeoutMs: Long, fallback: T, takenMs: Long = TAKEN_WAIT_MS, block: () -> T): T {
         if (Looper.myLooper() == Looper.getMainLooper()) return block()
         val state = AtomicInteger(0) // 0 waiting, 1 taken by the main thread, 2 given up
         val done = CountDownLatch(1)
@@ -135,7 +135,17 @@ class NeonOverlayService : AccessibilityService() {
         if (!done.await(timeoutMs, TimeUnit.MILLISECONDS)) {
             // Too busy: the press goes on to the TV as if nothing here wanted it
             if (state.compareAndSet(0, 2)) return fallback
-            done.await()
+            // The main thread took it just now: its answer is waited for, but not for ever (Neon
+            // Tokyo OS: a main thread held up in the middle of it, as by hwui's RenderThread on
+            // the emulator, froze every key after it: the speed critic, round 5)
+            if (com.lumera.app.os.NeonOs.active) {
+                if (!done.await(takenMs, TimeUnit.MILLISECONDS)) {
+                    Log.w(TAG, "key filter: the main thread took a press and has not answered in ${timeoutMs + takenMs} ms; it goes on")
+                    return fallback
+                }
+            } else {
+                done.await()
+            }
         }
         @Suppress("UNCHECKED_CAST")
         return result[0] as T
@@ -223,11 +233,11 @@ class NeonOverlayService : AccessibilityService() {
                     openGameBar(intent.getStringExtra("pkg") ?: "com.retroarch", -1, idleMs = 25_000L)
                 }
                 // The game bar's Create, for the CI: the screen kept as a picture (of whatever shows)
-                "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
+                "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: DEMO_GAME, holdMs = 25_000L)
                 // Instant replay for the CI: Android's yes (the emulator's app-op says it without a
                 // dialog), recorded at once whatever is in front; then the last seconds kept as a clip
                 "replay:test" -> if (com.lumera.app.os.NeonOs.active) GameClips.turnOn(this@NeonOverlayService, quiet = true, test = true)
-                "clip" -> if (com.lumera.app.os.NeonOs.active) clipGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
+                "clip" -> if (com.lumera.app.os.NeonOs.active) clipGame(intent.getStringExtra("game") ?: DEMO_GAME, holdMs = 25_000L)
                 "replay:off" -> if (com.lumera.app.os.NeonOs.active) GameClips.setSeconds(this@NeonOverlayService, 0)
                 "gamebar:off" -> gameBar?.close()
                 // (the CI: other apps' banners held this long, `--es ms 25000`, for its slow emulator)
@@ -291,6 +301,7 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        val began = SystemClock.uptimeMillis()
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             keyLagMs = (SystemClock.uptimeMillis() - event.eventTime).toInt().takeIf { it in 0..2_000 }
         }
@@ -368,12 +379,47 @@ class NeonOverlayService : AccessibilityService() {
             }
             return false
         }
+        // Neon Tokyo OS (games): the remote's Back over a classic game in RetroArch brings the game
+        // menu down (paused, to save, load or quit), as Back does in any TV app, never RetroArch's
+        // own menu (function critic round 2). A controller's buttons stay the game's.
+        if (code == KeyEvent.KEYCODE_BACK && com.lumera.app.os.NeonOs.active && !fromPad(event)) {
+            val game = com.lumera.app.os.OsGames.inFront
+            if (game != null && com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" && (control?.engaged != true)) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    backToMenu = true
+                    return true
+                }
+                if (event.action == KeyEvent.ACTION_UP && backToMenu) {
+                    backToMenu = false
+                    val device = event.deviceId
+                    handler.post { openGameBar(game, device) }
+                    return true
+                }
+                if (backToMenu) return true
+            }
+        }
         // Only a press the Control Center or diagnostics may want waits for the main thread
         // A number key is weighed on every press, so its release always follows the press
         val digit = digitIsOurs(event)
         val theirs = code == KeyEvent.KEYCODE_HOME || code == KeyEvent.KEYCODE_SETTINGS ||
             control?.engaged == true || (code == KeyEvent.KEYCODE_BACK && backIsOurs) || digit
-        if (theirs) onMainNow<Boolean?>(MAIN_WAIT_MS, null) { panelKey(event) }?.let { return it }
+        // Neon Tokyo OS: one deadline for the whole press, inside the 500 ms Android gives this
+        // service before it sends the press on by itself; a digit's field ask (up to 250 ms)
+        // comes out of it (the speed critic, round 7: 250 + 300 + 150 ms let a digit open a
+        // panel and reach the app as well)
+        if (theirs) {
+            val wait: Long
+            val taken: Long
+            if (com.lumera.app.os.NeonOs.active) {
+                val left = KEY_BUDGET_MS - (SystemClock.uptimeMillis() - began)
+                wait = minOf(MAIN_WAIT_MS, left).coerceAtLeast(KEY_MIN_WAIT_MS)
+                taken = (left - wait).coerceIn(KEY_MIN_WAIT_MS, TAKEN_WAIT_MS)
+            } else {
+                wait = MAIN_WAIT_MS
+                taken = TAKEN_WAIT_MS
+            }
+            onMainNow<Boolean?>(wait, null, taken) { panelKey(event) }?.let { return it }
+        }
         if (!gestures) return false
         val consume = chords.onKey(code, event.action, event.repeatCount, event.eventTime)
         val armed = chords.armed
@@ -696,6 +742,16 @@ class NeonOverlayService : AccessibilityService() {
     /** A press the game bar took: its release is the bar's too. */
     @Volatile private var barKeyUp = -1
 
+    /** The remote's Back went down over a classic game: its release brings the game menu. */
+    @Volatile private var backToMenu = false
+
+    /** Whether [event] came from a controller (its B is the game's own, never a TV's Back). */
+    private fun fromPad(event: KeyEvent): Boolean {
+        val s = event.source
+        return (s and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+            (s and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
+    }
+
     /** Brings the game bar down over [pkg], in the marks of the controller [deviceId] pressed with. */
     private fun openGameBar(pkg: String, deviceId: Int, idleMs: Long = GameBar.IDLE_MS) {
         val bar = gameBar ?: GameBar(this, object : GameBar.Actions {
@@ -712,6 +768,9 @@ class NeonOverlayService : AccessibilityService() {
             override fun capture(game: String) { handler.postDelayed({ captureGame(game) }, 420L) }
             // (up to the moment the bar came down, so it is never in the clip)
             override fun clip(game: String) = clipGame(game, (gameBar?.openedAt ?: SystemClock.uptimeMillis()) * 1_000L)
+            override fun note(title: String, detail: String) {
+                showBanner(BannerNote(if (detail == "Couldn't save") com.lumera.app.launcher.Glyph.Cross else com.lumera.app.launcher.Glyph.Download, title, detail), holdMs = 3_000L)
+            }
         }).also { gameBar = it }
         // (a controller's own marks; not the virtual keyboard's, whose id is -1 like "none")
         val kind = android.view.InputDevice.getDevice(deviceId)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }
@@ -1048,8 +1107,21 @@ class NeonOverlayService : AccessibilityService() {
         @Volatile var keyFirst: ((KeyEvent) -> Boolean?)? = null
 
         private const val TAG = "NeonOverlay"
+        /**
+         * How long a press the main thread has taken may still take to answer (OS): with
+         * [MAIN_WAIT_MS] under the 500 ms Android gives an accessibility service before it sends
+         * the press on by itself (KeyEventDispatcher), past which an answer changes nothing and
+         * only holds the presses after it (the speed critic, round 6: 1.5 s was past it).
+         */
+        private const val TAKEN_WAIT_MS = 150L
+        /** All a press may wait here, from its arrival (OS): under Android's own 500 ms. */
+        private const val KEY_BUDGET_MS = 450L
+        /** The least a press the Control Center wants still waits for the main thread (OS). */
+        private const val KEY_MIN_WAIT_MS = 30L
         /** How long a digit waits to hear whether the app in front has a text field in focus. */
         private const val FIELD_ASK_MS = 250L
+        /** The CI's stand-in game, by the name the game menu gives it, for a capture or clip it asks for. */
+        private const val DEMO_GAME = "Super Mario World"
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"
         private const val CONSOLE_WAIT_MS = 8_000L
         private const val DIAGNOSTICS_MAX_MS = 5 * 60_000L

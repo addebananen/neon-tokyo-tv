@@ -69,21 +69,27 @@ object OsSounds {
         trying = was
     }
 
-    private var pool: SoundPool? = null
+    // (made on OsWarm's thread as the process starts, or by whoever asks first: [pool] is set last
+    // and volatile, so whoever sees it sees every id; the maps are not changed after)
+    @Volatile private var pool: SoundPool? = null
+    private val started = java.util.concurrent.atomic.AtomicBoolean(false)
     private val ids = HashMap<Kind, Int>()
     /** A voice's own sounds, by its assets folder (Wood). */
     private val setIds = HashMap<String, HashMap<Kind, Int>>()
     private val ready = HashSet<Int>()
-    private var app: Context? = null
+    @Volatile private var app: Context? = null
     private var lastMove = 0L
     private var lastEdge = 0L
     /** When something played its own sound for this press, so the general one stays quiet. */
     @Volatile private var claimedAt = 0L
 
-    /** Loads the sounds once per process; cheap to call from every activity and service. */
-    @Synchronized
+    /**
+     * Loads the sounds once per process; cheap to call from every activity and service, and never
+     * waits: a caller while another thread loads them goes on at once (the sounds play once they
+     * are in). OsWarm loads them off the main thread as the process starts.
+     */
     fun init(context: Context) {
-        if (!NeonOs.active || pool != null) return
+        if (!NeonOs.active || pool != null || !started.compareAndSet(false, true)) return
         val c = context.applicationContext
         app = c
         voice = Voice.of(c.getSharedPreferences("neon_os_sounds", Context.MODE_PRIVATE).getString("voice", null))

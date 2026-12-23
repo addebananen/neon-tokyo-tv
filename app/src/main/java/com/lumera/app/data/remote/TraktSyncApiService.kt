@@ -75,6 +75,18 @@ interface TraktSyncApiService {
         @Body body: TraktSyncRequest
     ): Response<TraktSyncResponse>
 
+    // ── Ratings (Neon Tokyo OS: not for me, liked, loved) ──
+
+    @POST("sync/ratings")
+    suspend fun addRatings(
+        @Body body: com.lumera.app.data.model.trakt.TraktRatingsRequest
+    ): Response<okhttp3.ResponseBody>
+
+    @POST("sync/ratings/remove")
+    suspend fun removeRatings(
+        @Body body: com.lumera.app.data.model.trakt.TraktRatingsRequest
+    ): Response<okhttp3.ResponseBody>
+
     // ── Scrobble ──
 
     @POST("scrobble/start")

@@ -293,7 +293,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val focusMotion = previewFocus ?: OsThemePreview.focus ?: if (own) profile.focusMotion else GlassFocus.DEFAULT
     // (Neon Tokyo OS, Increase contrast: the small writing brighter)
     val contrast = com.lumera.app.os.OsAccess.contrast
-    val look = remember(style, glass, focusMotion, contrast) {
+    // (and Bold text: the look's typeface is read as it is made, so it is made again when that
+    // changes; round t2 found Home's words no heavier with Bold text on)
+    val bold = com.lumera.app.os.OsAccess.bold
+    val look = remember(style, glass, focusMotion, contrast, bold) {
         style.look.inGlass(glass).copy(focusMotion = focusMotion).let { if (contrast) it.copy(dim = lerp(it.dim, it.text, 0.8f)) else it }
     }
     val inputs = remember { TvInputs(appContext) }
@@ -321,8 +324,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var showPhone by remember { mutableStateOf(false) }
     remember { HomeMotion.load(appContext) }
     // A quiet look for a newer version once the home screen is up; the pill at the top says so
+    // (Neon Tokyo OS: well after the boot's first busy half minute, which it joined at 4 s: the
+    // speed critic, round 6, saw it in the first frame's pile-up with the picker's pictures)
     LaunchedEffect(Unit) {
-        delay(4000)
+        delay(if (com.lumera.app.os.NeonOs.active) 30_000 else 4000)
         if (updates.state.value is UpdateState.Idle) updates.checkForUpdate()
     }
     // Only a move the remote made ticks: not the focus the screen sets itself as it opens
@@ -657,6 +662,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     )
     LaunchedEffect(fullSheet) {
         HomeSheets.veiled = fullSheet
+        // (the glass draws again the moment a sheet starts to go)
+        if (!fullSheet) com.lumera.app.launcher.glass.NeonGlass.cover(false)
         if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonHome", "sheet over Home: $fullSheet")
     }
     // (said for the CI as Home has stepped back in full under a sheet: rounds 34-35 shot the
@@ -664,6 +671,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
         snapshotFlow { if (fullHush >= 1f) 1 else if (fullHush <= 0f) 0 else -1 }.collect {
             if (it == 1) android.util.Log.i("NeonHome", "veiled")
+            // (Home's own picture now stands over the film whole, at full strength: the glass
+            // under it rests until the sheet goes; the film itself plays on)
+            if (it == 1 && HomeSheets.veiled) com.lumera.app.launcher.glass.NeonGlass.cover(true)
             // (and back in full once the sheet has gone: round 39 shot the Games tab as a blur
             // after Add games closed, Home's rows not yet come back)
             if (it == 0) android.util.Log.i("NeonHome", "unveiled")
@@ -688,10 +698,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.keepAbove = Float.NaN } }
     // The theme picker's pictures, read ahead a while after Home first shows
+    // (20 s on, at background priority: at 6 s they were decoded inside the first frame's
+    // pile-up after a boot, the speed critic, round 6)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
-        delay(6_000)
+        delay(20_000)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { warmThemeThumbs(appContext) }
+            val tid = android.os.Process.myTid()
+            val was = runCatching { android.os.Process.getThreadPriority(tid) }.getOrDefault(android.os.Process.THREAD_PRIORITY_DEFAULT)
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            try {
+                runCatching { warmThemeThumbs(appContext) }
+            } finally {
+                runCatching { android.os.Process.setThreadPriority(was) }
+            }
         }
     }
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker), and
@@ -1053,17 +1072,24 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // Deeper under Deep Blue's bright looks (golden hour, sakura, dawn), where the
                     // tiles' white glyphs lost their contrast against the lit water
                     val bright = rememberTideBrightness(style == HomeStyle.DeepBlue)
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawBehind {
+                    // (the gradients made once per brightness, not on every draw: round 6)
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawWithCache {
                         val k = bright()
                         // Increase contrast: the film steps back under all of Home, most under the
                         // clock, the tabs and the row names, so no word sits straight on a bright sea
                         // (round 27: on, it changed almost nothing on Home)
-                        if (com.lumera.app.os.OsAccess.contrast) {
-                            drawRect(Color(0x0A1430).copy(alpha = 0.36f))
-                            drawRect(Brush.verticalGradient(0f to Color(0x0A1430).copy(alpha = 0.32f), 0.55f to Color(0x0A1430).copy(alpha = 0.18f), 1f to Color.Transparent))
-                        }
+                        val contrast = if (com.lumera.app.os.OsAccess.contrast)
+                            Brush.verticalGradient(0f to Color(0x0A1430).copy(alpha = 0.32f), 0.55f to Color(0x0A1430).copy(alpha = 0.18f), 1f to Color.Transparent)
+                        else null
                         // and a breath of it from the tabs down, which a golden sky otherwise washes out
-                        drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k)))
+                        val breath = Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k))
+                        onDrawBehind {
+                            if (contrast != null) {
+                                drawRect(Color(0x0A1430).copy(alpha = 0.36f))
+                                drawRect(contrast)
+                            }
+                            drawRect(breath)
+                        }
                     })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
@@ -1714,7 +1740,10 @@ private fun WatchRow(
             // (five or six still fit margin to margin, a little narrower: an app inside Neon Tokyo
             // can join the four)
             val w = ((screenW - Side * 2 - GlassGap(false) * (slots.size - 1)) / slots.size).coerceIn(if (slots.size > 4) 128.dp else GlassWide.first, 206.dp)
-            w to GlassWide.second + (w - GlassWide.first) * 0.25f
+            // (as tall as four make them, so Today below stays put: critic h4 saw it jump 14 px
+            // when the Dojo joined the row)
+            val tall = if (slots.size > 4) ((screenW - Side * 2 - GlassGap(false) * 3) / 4).coerceIn(GlassWide.first, 206.dp) else w
+            w to GlassWide.second + (tall - GlassWide.first) * 0.25f
         }
         else -> GlassWide
     }
@@ -2346,7 +2375,7 @@ internal fun NeonTile(
     val depth = { if (focused) depthTilt(tip.value, from[0], floatSec.floatValue) else Offset.Zero }
     // Breathe: the light inside rises and falls slowly while the tile is in focus
     val breath = if (motion == GlassFocus.Breathe && focused) {
-        rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true)
+        rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true, rests = true)
     } else null
     // Neon Tokyo OS: under the Control Center the tile in focus goes dark with the rest, as on
     // Apple TV, and lights again as the panel goes (round 16: it shone through beside the panel)
@@ -3333,12 +3362,20 @@ internal fun rememberFocusClock(focused: Boolean): State<Float> {
     val seconds = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(focused) {
         if (!focused) return@LaunchedEffect
+        // (Neon Tokyo OS: slows to a rest when the remote is left alone, see FocusRest)
+        val rest = FocusRest()
         var last = withFrameNanos { it }
         while (true) {
             // On the beat the little lights keep, so the two never take turns redrawing the screen
             val now = awaitBeat()
-            seconds.floatValue += (now - last) / 1_000_000_000f
+            val dt = (now - last) / 1_000_000_000f
             last = now
+            val pace = rest.pace(dt)
+            if (pace == 0f) {
+                last = withFrameNanos { it }
+                continue
+            }
+            seconds.floatValue += dt * pace
         }
     }
     return seconds
@@ -3809,8 +3846,10 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
             ),
             // An unlit tube still shows a little. The alpha goes on each stroke rather than on an
             // offscreen copy of the text, which would cut the glow off at the edges of the text
+            // (and none of it while a wake still holds Home under it: the Old TV's green greeting
+            // stands where the clock is, round t2 read "13:34" through it)
             modifier = Modifier.graphicsLayer {
-                alpha = 0.14f + 0.86f * light()
+                alpha = (0.14f + 0.86f * light()) * (1f - TideVeil.amount.floatValue)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             },
             glow = light
@@ -4062,7 +4101,11 @@ private fun TideStill(alpha: () -> Float) {
         // (only while Home is in sight: the light moves over minutes, not behind an app)
         stillLife.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+                // (a new value, and so a new frame of Home, only when the light has moved enough
+                // to see: every 2 s it recomposed for a step too small to see, speed critic round 4)
+                val next = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+                val was = value
+                if (next.from != was.from || next.to != was.to || next.dayLook != was.dayLook || kotlin.math.abs(next.f - was.f) >= 0.004) value = next
                 delay(2_000)
             }
         }
@@ -4107,7 +4150,10 @@ private fun rememberTideBrightness(on: Boolean): () -> Float {
             val t = com.lumera.app.launcher.glass.DeepBlueTide.turn()
             val a = TideBright[t.from] ?: 0.5f
             val b = TideBright[t.to] ?: 0.5f
-            value = a + (b - a) * t.f.toFloat()
+            val next = a + (b - a) * t.f.toFloat()
+            // (a step too small to see is no new value: each one ran a 1.2 s animation of a
+            // full-screen draw and woke the glass's watch, every 5 s: the speed critic, round 5)
+            if (kotlin.math.abs(next - value) >= 0.01f || (next == 0f) != (value == 0f)) value = next
             delay(5_000)
         }
     }

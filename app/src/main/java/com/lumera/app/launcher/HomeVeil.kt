@@ -20,8 +20,16 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -29,7 +37,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 /**
  * Neon Tokyo OS: the sheets that fill the screen over Home and aren't Home's own state (a game's
@@ -89,11 +99,84 @@ internal fun VeilsHome() {
 /** Stills said in the log so far (the first few only). */
 private var stillsTold = 0
 
+/**
+ * Neon Tokyo OS: takes Home's quarter as a still without the main thread waiting for it to be
+ * drawn. The quarter is recorded into a surface of its own (an [android.media.ImageReader]'s) and
+ * handed over as soon as the RenderThread has the frame; the picture itself is drawn after, on
+ * the RenderThread, while main goes on, and comes back as a GPU picture ([Bitmap.wrapHardwareBuffer],
+ * nothing read back). [GraphicsLayer.toImageBitmap] instead drew it whole while main waited
+ * (HardwareRenderer.createHardwareBitmap): 955-1801 ms a still on the CI's 4K emulator, a hitch
+ * with keys queued each time a full sheet settled (the speed critic, round 7). Kept while sheets
+ * come and go, let go a while after the last one ([LetGoMs]): making and ending one each waits
+ * for the RenderThread too.
+ */
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+private class StillTaker(val width: Int, val height: Int) {
+    private val reader = android.media.ImageReader.newInstance(
+        width, height, android.graphics.PixelFormat.RGBA_8888, 2,
+        android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
+    )
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    // The picture behind the still last taken: kept by the reader (so it is not drawn over) until
+    // the next one is taken, when Home has been blurred live for a while and no still shows
+    private var shown: android.media.Image? = null
+    /** How long main was held by the last one: the sync of its frame, not its drawing. */
+    var heldMs = 0L
+        private set
+
+    suspend fun take(layer: GraphicsLayer, density: Density, dir: LayoutDirection): ImageBitmap? {
+        shown?.close()
+        shown = null
+        val image = withTimeoutOrNull(5_000L) {
+            suspendCancellableCoroutine<android.media.Image?> { cont ->
+                reader.setOnImageAvailableListener({ r ->
+                    val got = runCatching { r.acquireLatestImage() }.getOrNull()
+                    if (cont.isActive) cont.resume(got) else got?.close()
+                }, main)
+                val t0 = android.os.SystemClock.uptimeMillis()
+                val surface = reader.surface
+                val canvas = surface.lockHardwareCanvas()
+                try {
+                    canvas.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR)
+                    CanvasDrawScope().draw(density, dir, androidx.compose.ui.graphics.Canvas(canvas), Size(width.toFloat(), height.toFloat())) {
+                        drawLayer(layer)
+                    }
+                } finally {
+                    surface.unlockCanvasAndPost(canvas)
+                }
+                heldMs = android.os.SystemClock.uptimeMillis() - t0
+            }
+        } ?: return null
+        val buffer = image.hardwareBuffer
+        val bitmap = buffer?.let { android.graphics.Bitmap.wrapHardwareBuffer(it, android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)) }
+        buffer?.close()
+        if (bitmap == null) {
+            image.close()
+            return null
+        }
+        shown = image
+        return bitmap.asImageBitmap()
+    }
+
+    fun close() {
+        reader.setOnImageAvailableListener(null, null)
+        shown?.close()
+        shown = null
+        reader.close()
+    }
+}
+
+/** How long a still's surface is kept after the last sheet over Home has gone. */
+private const val LetGoMs = 30_000L
+
 /** How soon after a sheet has settled Home's light is kept as a still, and how often it is taken again. */
 private const val StillAfterMs = 320L
-// (Home under the blur changes little on its own: a still is not cheap to take, and a change told
-// through [HomeSheets.touch] shows at once anyway)
-private const val StillEveryMs = 4000L
+// (Home under the blur changes little on its own: a still is not cheap to take (a 4K blur drawn
+// live for two frames, then read back on the main thread), and a change told through
+// [HomeSheets.touch] shows at once anyway. In the OS a still is taken again only then (the speed
+// critic: every 4 s under an open Settings one took 5.9 s on the emulator, round 4, and once a
+// minute one still took 8.7 s, round 5); elsewhere once a minute)
+private const val StillEveryMs = 60_000L
 // (long enough for a look's picture to be read and Home to cross into it)
 private const val StillLiveMs = 1600L
 
@@ -102,8 +185,8 @@ private const val StillLiveMs = 1600L
  * panel, a game's options), drawn as soft light: blurred well past reading, its colours kept
  * deep, so it shines through the sheet and not a word of it competes with the sheet's own.
  * The blur is worked at a quarter of the screen's size and drawn back up. Once the sheet has
- * settled, Home is kept as a still at that size, taken again every [StillEveryMs] (a look picked
- * in the welcome still comes through): the blur then has one unchanging picture to work, which
+ * settled, Home is kept as a still at that size, taken again when Home says it changed (a look
+ * picked in the welcome comes through; outside the OS also every [StillEveryMs]): the blur then has one unchanging picture to work, which
  * the box draws once and keeps, rather than all of Home blurred again each frame under a sheet
  * whose own focus has to move smoothly. [amount] 0..1 crosses from Home as it is to the blurred
  * light (live while it crosses); at 0 Home is drawn untouched. Before Android 12 (no blur) Home
@@ -125,11 +208,26 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
     // The still [light] holds now (it is recorded again only when a new one comes)
     val held = remember { arrayOfNulls<ImageBitmap>(1) }
     val now by rememberUpdatedState(amount)
+    val density = LocalDensity.current
+    val dir = LocalLayoutDirection.current
+    // (the OS's still taker, Android 10 on: see [StillTaker])
+    val taker = remember { arrayOfNulls<Any>(1) }
     if (blurs) {
+        DisposableEffect(Unit) {
+            onDispose {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) (taker[0] as? StillTaker)?.close()
+                taker[0] = null
+            }
+        }
         LaunchedEffect(quarter) {
             snapshotFlow { now() >= 1f }.distinctUntilChanged().collectLatest { settled ->
                 if (!settled) {
                     still.value = null
+                    if (taker[0] != null) {
+                        delay(LetGoMs)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) (taker[0] as? StillTaker)?.close()
+                        taker[0] = null
+                    }
                     return@collectLatest
                 }
                 delay(StillAfterMs)
@@ -143,18 +241,31 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                         repeat(2) { androidx.compose.runtime.withFrameNanos { } }
                     }
                     val t0 = android.os.SystemClock.uptimeMillis()
-                    runCatching { quarter.toImageBitmap() }.getOrNull()?.let {
+                    var mainMs = -1L
+                    val q = quarter.size
+                    val took = if (com.lumera.app.os.NeonOs.active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && q.width > 0 && q.height > 0) {
+                        val t = (taker[0] as? StillTaker)?.takeIf { it.width == q.width && it.height == q.height }
+                            ?: runCatching { StillTaker(q.width, q.height) }.getOrNull()?.also {
+                                (taker[0] as? StillTaker)?.close()
+                                taker[0] = it
+                            }
+                        t?.let { taking -> runCatching { taking.take(quarter, density, dir) }.getOrNull()?.also { mainMs = taking.heldMs } }
+                    } else null
+                    (took ?: runCatching { quarter.toImageBitmap() }.getOrNull())?.let {
                         still.value = it
-                        // (the first few said, for the CI: are stills taken, and how long they take)
+                        // (the first few said, for the CI: are stills taken, how long they take,
+                        // and how long the main thread waited for one)
                         if (stillsTold < 12) {
                             stillsTold++
-                            android.util.Log.i("HomeVeil", "still ${it.width}x${it.height} in ${android.os.SystemClock.uptimeMillis() - t0} ms")
+                            val main = if (mainMs >= 0) "main held $mainMs ms" else "drawn on main"
+                            android.util.Log.i("HomeVeil", "still ${it.width}x${it.height} in ${android.os.SystemClock.uptimeMillis() - t0} ms ($main)")
                         }
                     }
                     // Again after a while, or soon after Home is told it changed (a look tried in
                     // the welcome, round 27: Home behind seemed not to follow for a second or more)
                     val seen = HomeSheets.changed
-                    val told = withTimeoutOrNull(StillEveryMs) { snapshotFlow { HomeSheets.changed }.first { it != seen } }
+                    val told = if (com.lumera.app.os.NeonOs.active) snapshotFlow { HomeSheets.changed }.first { it != seen }
+                    else withTimeoutOrNull(StillEveryMs) { snapshotFlow { HomeSheets.changed }.first { it != seen } }
                     if (told != null) {
                         // Home blurred live again for a moment while it changes, so the change
                         // shows as it happens (round 28: a still taken again still held the look

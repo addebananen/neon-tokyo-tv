@@ -569,7 +569,7 @@ jobs:
           [ -s mapping/mapping.txt ] || { echo "no mapping.txt"; exit 0; }
           rt=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/retrace 2>/dev/null | sort -V | tail -n 1)
           [ -n "$rt" ] || { echo "no retrace in the SDK"; exit 0; }
-          for f in os-shots/health-strict.txt os-shots/health-stalls.txt os-shots/health-journal.txt os-shots/health-crashes.txt; do
+          for f in os-shots/health-strict.txt os-shots/health-stalls.txt os-shots/health-stall-dumps.txt os-shots/health-journal.txt os-shots/health-crashes.txt; do
             [ -s "$f" ] || continue
             "$rt" mapping/mapping.txt "$f" > "${f%.txt}-retraced.txt" 2> /dev/null || rm -f "${f%.txt}-retraced.txt"
           done

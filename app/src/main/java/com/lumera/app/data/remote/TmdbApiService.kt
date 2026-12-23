@@ -160,6 +160,14 @@ interface TmdbApiService {
         @Query("language") language: String? = null
     ): Response<TmdbPersonCreditsResponse>
 
+    @GET("search/person")
+    suspend fun searchPerson(
+        @Query("api_key") apiKey: String,
+        @Query("query") query: String,
+        @Query("language") language: String? = null,
+        @Query("include_adult") includeAdult: Boolean = false
+    ): Response<TmdbPersonSearchResponse>
+
     // ── Company / Network ──
 
     @GET("company/{company_id}")

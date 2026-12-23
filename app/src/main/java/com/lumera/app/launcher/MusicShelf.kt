@@ -155,13 +155,14 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         BasicText(
                             song.title,
                             modifier = Modifier.riseIn(110, key),
-                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 28.sp, lineHeight = 32.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, fontWeight = FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
+                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 28.sp, lineHeight = 32.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, fontWeight = if (os) FontWeight.Medium else FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(4.dp))
                         BasicText(
-                            listOfNotNull(song.artist, song.album).joinToString("  ·  "),
+                            // (Neon Tokyo OS: the tight dot the Control Center writes the same song with: critic h4)
+                            listOfNotNull(song.artist, song.album).joinToString(if (com.lumera.app.os.NeonOs.active) " · " else "  ·  "),
                             modifier = Modifier.riseIn(190, key),
                             style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
                             maxLines = 1,

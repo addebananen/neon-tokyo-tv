@@ -93,6 +93,14 @@ object OsNotices {
         save(context)
     }
 
+    /** A notice just cleared comes back (Undo), in its place by its time; it stays seen. */
+    fun restore(context: Context, notice: Notice) {
+        load(context)
+        if (notice in list) return
+        list = (list + notice).sortedByDescending { it.at }
+        save(context)
+    }
+
     fun clear(context: Context) {
         list = emptyList()
         unread = 0

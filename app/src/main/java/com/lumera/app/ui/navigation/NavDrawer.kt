@@ -313,6 +313,9 @@ fun SidebarItem(
     val contentColor by animateColorAsState(
         targetValue = when {
             glass && isFocused -> Glass.OnFocused
+            // (Neon Tokyo OS: the page you are on in the look's own light, its disc alone was
+            // barely lighter than the rail on Ice, Ember and Sakura, critic film round 19)
+            glass && showIndicator && !isDrawerActive && com.lumera.app.os.NeonOs.active -> androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.45f)
             showIndicator -> Color.White
             else -> LocalTextMuted.current
         },
@@ -377,7 +380,9 @@ fun SidebarItem(
             colors = ClickableSurfaceDefaults.colors(
                 // Neon Tokyo OS: the page you are on keeps a faint capsule of its own, so the menu
                 // always says where you are, focus or not
-                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.5f).copy(alpha = 0.2f) else Color.Transparent,
+                // (22 % white, a breath of the look's colour: on the light looks the look-tinted
+                // capsule vanished into the page, critic film round 5)
+                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.15f).copy(alpha = 0.28f) else Color.Transparent,
                 focusedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 pressedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 contentColor = contentColor,

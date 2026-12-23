@@ -17,6 +17,8 @@ import androidx.compose.runtime.setValue
  *   the tiles' icons, and small writing brighter.
  * - Bold text: every word of the box's own screens in Outfit's semibold (headings in its bold).
  * - Text size: Android's font scale, set from the box's own Settings (Default, Large, Largest).
+ * - Colour filters: Android's own colour correction (red-green, blue-yellow) and greyscale, for the
+ *   whole picture, set from the box's own Settings rather than Android's.
  */
 object OsAccess {
     private const val PREFS = "neon_os_access"
@@ -56,6 +58,37 @@ object OsAccess {
         boldText = on
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("bold", on).apply()
         android.util.Log.i("OsAccess", "bold text ${if (on) "on" else "off"}")
+    }
+
+    /**
+     * The colour filters Settings offers: the key is Android's colour correction mode ("off": none),
+     * its name, and a line on whom it is for.
+     */
+    val colourFilters = listOf(
+        Triple("off", "Off", "Every colour as it is drawn"),
+        Triple("12", "Red-green", "For green seen weakly, the most common: reds and greens drawn further apart"),
+        Triple("11", "Red-green, red weak", "For red seen weakly: reds brought out from the greens"),
+        Triple("13", "Blue-yellow", "For blue seen weakly: blues and yellows drawn further apart"),
+        Triple("0", "Greyscale", "The whole picture in shades of grey, films and apps too")
+    )
+
+    private const val FILTER_ON = "accessibility_display_daltonizer_enabled"
+    private const val FILTER = "accessibility_display_daltonizer"
+
+    /** The colour filter the box has now, by its key in [colourFilters]. */
+    fun colourFilter(context: Context): String = runCatching {
+        val r = context.contentResolver
+        if (android.provider.Settings.Secure.getInt(r, FILTER_ON, 0) != 1) "off"
+        else android.provider.Settings.Secure.getInt(r, FILTER, 12).toString().takeIf { k -> colourFilters.any { it.first == k } } ?: "12"
+    }.getOrDefault("off")
+
+    /** Android's colour correction for the whole box (needs WRITE_SECURE_SETTINGS); false where it may not. */
+    fun setColourFilter(context: Context, key: String): Boolean = runCatching {
+        val r = context.contentResolver
+        if (key == "off") android.provider.Settings.Secure.putInt(r, FILTER_ON, 0)
+        else android.provider.Settings.Secure.putInt(r, FILTER, key.toInt()) && android.provider.Settings.Secure.putInt(r, FILTER_ON, 1)
+    }.onFailure { android.util.Log.w("OsAccess", "colour filter not written: ${it.message}") }.getOrDefault(false).also {
+        android.util.Log.i("OsAccess", "colour filter $key${if (it) "" else " (not allowed)"}")
     }
 
     /** The name of the text size the box has now ("Small" under the default). */

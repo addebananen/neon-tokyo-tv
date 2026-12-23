@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -47,7 +49,11 @@ internal object YtShelf {
     /** Reads YouTube again when the last reading is old (the tile just took the focus). */
     fun refresh(context: Context) {
         if (demo) {
-            if (_entries.value == null) _entries.value = demoEntries()
+            if (_entries.value != null || fetching) return
+            fetching = true
+            scope.launch {
+                try { _entries.value = demoEntries() } finally { fetching = false }
+            }
             return
         }
         val now = System.currentTimeMillis()
@@ -63,7 +69,11 @@ internal object YtShelf {
                     YtEngine.home().firstOrNull { rows -> rows.any { it.items.isNotEmpty() } }
                 }.orEmpty().flatMap { it.items }.filter { shelfable(it) }
                 val picks = (partway.take(3) + more).distinctBy { it.id }.take(MAX)
-                val list = picks.map { v -> entryOf(v, partway = v in partway) }
+                // (each at the largest picture YouTube has of it, read once here: critic h3 saw a
+                // 720p one blown up soft, and one whose picture failed dropped out while shown)
+                val list = kotlinx.coroutines.coroutineScope {
+                    picks.map { v -> async { entryOf(v, partway = v in partway, picture = bestPicture(v.id)) } }.awaitAll()
+                }
                 _entries.value = list
                 fetchedAt = System.currentTimeMillis()
                 Log.i(TAG, "read ${list.size} (${partway.size} part way, signed in $signedIn)")
@@ -79,26 +89,50 @@ internal object YtShelf {
     /** A video for the shelf: one that plays, wide (no Shorts), not waiting to premiere. */
     private fun shelfable(v: YtVideo) = v.playable && !v.isShorts && !v.isUpcoming && v.id.isNotBlank()
 
-    private fun entryOf(v: YtVideo, partway: Boolean): ContinueEntry {
+    /**
+     * The video's largest picture YouTube has: 1080p, else 720p, else 640x480, else the 480x360 one
+     * every video has (a quick HEAD asks each in turn). Off the main thread. (critic h4: an older
+     * video has neither of the first two, its picture failed and it dropped off the shelf, 4 dots
+     * turning 3)
+     */
+    private fun bestPicture(id: String): String {
+        fun there(url: String) = runCatching {
+            val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            try {
+                c.requestMethod = "HEAD"
+                c.connectTimeout = 3_000
+                c.readTimeout = 3_000
+                c.responseCode == 200
+            } finally {
+                c.disconnect()
+            }
+        }.getOrDefault(false)
+        return listOf("maxresdefault", "hq720", "sddefault")
+            .map { "https://i.ytimg.com/vi/$id/$it.jpg" }
+            .firstOrNull { there(it) } ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+    }
+
+    private fun entryOf(v: YtVideo, partway: Boolean, picture: String = "https://i.ytimg.com/vi/${v.id}/hq720.jpg"): ContinueEntry {
         val id = "yt:${v.id}"
         lines[id] = YtShelfRules.line(partway, v.channel, v.durationMs, v.isLive)
         return ContinueEntry(
             id = id, type = "youtube", name = v.title, poster = null,
-            background = "https://i.ytimg.com/vi/${v.id}/hq720.jpg", logo = null,
+            background = picture, logo = null,
             progress = if (partway) v.watchedPercent / 100f else 0f, hasNewEpisode = false,
             season = null, episode = null, lastActivity = 0L,
             leftMs = if (partway && v.durationMs > 0) v.durationMs * (100 - v.watchedPercent) / 100 else 0L
         )
     }
 
-    private fun demoEntries(): List<ContinueEntry> = listOf(
+    private suspend fun demoEntries(): List<ContinueEntry> = listOf(
         Triple("aqz-KE-bpKQ", "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film", 635_000L),
         Triple("eRsGyueVLvQ", "Sintel - Third Open Movie by Blender Foundation", 888_000L),
         Triple("R6MlUcmOul8", "Tears of Steel - Blender VFX Open Movie", 734_000L),
         Triple("WhWc3b3KhnY", "Spring - Blender Open Movie", 464_000L)
     ).mapIndexed { i, (id, title, ms) ->
-        val v = YtVideo(id, title, "", "Blender", null, null, ms, null, if (i == 0) 42 else 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
-        entryOf(v, partway = i == 0).copy(background = "https://i.ytimg.com/vi/$id/maxresdefault.jpg")
+        YtVideo(id, title, "", "Blender", null, null, ms, null, if (i == 0) 42 else 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+    }.let { videos ->
+        kotlinx.coroutines.coroutineScope { videos.mapIndexed { i, v -> async { entryOf(v, partway = i == 0, picture = bestPicture(v.id)) } }.awaitAll() }
     }
 }
 

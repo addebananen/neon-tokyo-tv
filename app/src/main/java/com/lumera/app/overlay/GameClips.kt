@@ -533,11 +533,22 @@ private class Replay(
 class ReplayConsentActivity : Activity() {
     private var test = false
 
+    private val giveUp = Runnable {
+        if (isFinishing) return@Runnable
+        Log.w("GameClips", "no answer about the screen in ${QUIET_WAIT_MS / 1000} s: let go")
+        runCatching { finishActivity(ASK_SCREEN) }
+        done()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         test = intent.getBooleanExtra(TEST, false)
         GameClips.asking = true
         val quiet = intent.getBooleanExtra(QUIET, false)
+        // Taken again quietly as Home comes up, Android answers at once with no dialog. If it never
+        // does (its own screen stalled, the process restarted under it), this see-through screen
+        // must not stay over Home: it held Home's task, and Home could no longer be brought up
+        // (CI run 51086516976). A dialog someone is reading has no such limit.
+        if (quiet) window.decorView.postDelayed(giveUp, QUIET_WAIT_MS)
         if (!quiet && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && !GameClips.audioAsked(this)) {
             GameClips.setAudioAsked(this)
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), ASK_SOUND)
@@ -575,8 +586,14 @@ class ReplayConsentActivity : Activity() {
         done()
     }
 
+    override fun onDestroy() {
+        window.decorView.removeCallbacks(giveUp)
+        super.onDestroy()
+    }
+
     private fun done() {
         GameClips.asking = false
+        window.decorView.removeCallbacks(giveUp)
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
@@ -585,6 +602,7 @@ class ReplayConsentActivity : Activity() {
     companion object {
         const val QUIET = "quiet"
         const val TEST = "test"
+        private const val QUIET_WAIT_MS = 20_000L
         private const val ASK_SOUND = 1
         private const val ASK_SCREEN = 2
     }
