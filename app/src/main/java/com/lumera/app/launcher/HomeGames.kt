@@ -615,6 +615,9 @@ private fun GameTile(
         else com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)
     } else null
     val classicArt = classicGame?.let { rememberClassicArt(it) }
+    // (the card's backdrop is the game's own moment, as the game view's top: its box, cropped
+    // there, read as a box's writing and spine dots; games critic round 3)
+    val classicScene = classicGame?.let { rememberClassicScene(it) }
     NeonTile(
         width = if (wide) BigTile.first * 2 + Gap else BigTile.first,
         height = BigTile.second,
@@ -662,10 +665,11 @@ private fun GameTile(
                 )
                 // (no large console mark on the right without art: round 40 read it as the badge's
                 // "MD" said twice; the console's colour alone carries that side)
-                if (classicArt != null) {
+                if (classicScene != null) {
                     androidx.compose.foundation.Image(
-                        classicArt, null,
+                        classicScene, null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(0.58f)

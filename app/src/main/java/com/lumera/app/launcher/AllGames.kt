@@ -985,15 +985,17 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
             }
         }
         Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(does, style = words, maxLines = 1)
+        // (kept off the hero's art at the right: a PC game's longer line names one controller,
+        // games critic round 3 found two running into Hades II's picture)
+        Row(Modifier.widthIn(max = 540.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(does, style = words, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (pads.isNotEmpty()) {
                 Spacer(Modifier.width(16.dp))
                 Box(Modifier.size(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.5f)))
                 Spacer(Modifier.width(16.dp))
                 // The controllers it will play with, as they are now (by their short names, as
                 // the Games tab says them)
-                pads.take(2).forEachIndexed { i, p ->
+                pads.take(if (g.pc != null) 1 else 2).forEachIndexed { i, p ->
                     if (i > 0) Spacer(Modifier.width(16.dp))
                     BasicText(OsGames.shortName(p), style = words, maxLines = 1)
                     p.battery?.let { b ->
@@ -1066,11 +1068,15 @@ internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boole
             pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
         )
     ) {
+        // (a PC's way in, its desktop or Big Picture, isn't a game: a light of its own and its
+        // own tag, so it never reads as a game with no art; games critic round 3)
+        val wayIn = g.pc?.isFrontEnd == true
         CoverFace(
-            color = g.color,
+            color = if (wayIn) Color(0xFF8E7CFF) else g.color,
             art = art,
             tag = when {
                 g.classic != null -> cartridgeTag(g.classic.console)
+                wayIn -> "ON YOUR PC"
                 g.pc != null -> "PC"
                 else -> "GAME"
             },
