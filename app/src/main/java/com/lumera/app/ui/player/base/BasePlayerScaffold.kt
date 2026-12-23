@@ -1576,6 +1576,9 @@ fun BasePlayerScaffold(
             }
         )
 
+        // Neon Tokyo OS on the box: the TV follows the film's own frame rate (24, 25 or 50 Hz), said
+        // and switched where the picture is set, as Infuse and tvOS do (critic film round 21)
+        var osMatchRate by remember { mutableStateOf(com.lumera.app.BuildConfig.NEON_OS && com.lumera.app.os.DisplayPrefs.matchRate(context)) }
         val toolsItems = run {
             val fitLabel = when (uiState.resizeMode) {
                 ResizeModes.FILL -> "Fill the screen"
@@ -1585,6 +1588,16 @@ fun BasePlayerScaffold(
             val passthrough = com.lumera.app.overlay.PlaybackSignal.current?.audioPassthrough == true
             buildList {
                 add(PanelItem("fit", "Picture", if (com.lumera.app.os.NeonOs.active) fitLabel else "$fitLabel · OK to change"))
+                if (com.lumera.app.BuildConfig.NEON_OS && !isTrailer) {
+                    val fps = com.lumera.app.overlay.PlaybackSignal.current?.frameRate ?: 0f
+                    val rate = when {
+                        fps <= 0f -> null
+                        kotlin.math.abs(fps - 23.976f) < 0.01f -> "23.976 Hz"
+                        kotlin.math.abs(fps - fps.roundToInt()) < 0.01f -> "${fps.roundToInt()} Hz"
+                        else -> "%.3f Hz".format(java.util.Locale.ROOT, fps)
+                    }
+                    add(PanelItem("match", "Match frame rate", if (osMatchRate) listOfNotNull("On", rate).joinToString("  ·  ") else "Off"))
+                }
                 add(PanelItem("night", "Night mode", when {
                     passthrough -> "Sound goes straight to the soundbar: use its night mode"
                     uiState.nightMode -> "On · quieter bangs, clearer voices"
@@ -1642,6 +1655,12 @@ fun BasePlayerScaffold(
                         if (sleepAfterThis) notify("The TV sleeps after this ${if (mediaType.equals("series", true)) "episode" else "film"}")
                     }
                     "lights" -> onCinemaLightsChange?.invoke(!cinemaLightsOn)
+                    "match" -> {
+                        osMatchRate = !osMatchRate
+                        com.lumera.app.os.DisplayPrefs.setMatchRate(context, osMatchRate)
+                        android.util.Log.i("NeonFilm", "match frame rate ${if (osMatchRate) "on" else "off"}")
+                        notify(if (osMatchRate) "The TV follows each film's frame rate from the next one" else "The TV keeps its own rate from the next film")
+                    }
                     "stats" -> {
                         showStats = !showStats
                         PlayerPrefs.setStatsOn(context, showStats)
