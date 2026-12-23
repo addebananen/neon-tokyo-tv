@@ -2222,7 +2222,7 @@ object YtPlayback {
         val v = s.video ?: return
         if (!s.music || s.shorts || v.isLive || v.id == listenKept) return
         val dur = player.duration.takeIf { it > 0 } ?: v.durationMs
-        if (player.currentPosition < if (dur in 1 until 60_000) dur / 2 else 30_000L) return
+        if (player.currentPosition < if (dur in 1L until 60_000L) dur / 2 else 30_000L) return
         listenKept = v.id
         // (the name YouTube Music gave it, not the video's channel: "ELO" vs Electric Light Orchestra)
         MusicListens.add(v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }))

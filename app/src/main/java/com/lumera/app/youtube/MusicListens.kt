@@ -42,14 +42,15 @@ internal object MusicListens {
         Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
     }
 
-    fun all(): List<YtVideo> = cache ?: run {
+    fun all(): List<YtVideo> {
+        cache?.let { return it }
         val ctx = app ?: return emptyList()
         val list = runCatching {
             val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { song(it) } }
         }.getOrDefault(emptyList())
         cache = list
-        list
+        return list
     }
 
     private fun song(o: JSONObject): YtVideo? {
