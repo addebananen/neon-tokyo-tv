@@ -236,7 +236,6 @@ private fun PauseFace(face: PauseCast) {
             lineHeight = 15.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
-            minLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
