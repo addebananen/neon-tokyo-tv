@@ -332,7 +332,22 @@ object YtPlayback {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) onEnded()
+                if (playbackState == Player.STATE_ENDED) {
+                    // (Neon Tokyo OS: a video that ends the moment it opens began at, or past, its
+                    // end, from a start point the stream turned out shorter than: it plays from the
+                    // start rather than ending at once)
+                    val p = exo
+                    if (com.lumera.app.os.NeonOs.active && p != null && _state.value.video?.isLive != true &&
+                        openedAt > 0L && android.os.SystemClock.uptimeMillis() - openedAt < 6_000 && p.duration != C.TIME_UNSET && p.duration > 20_000
+                    ) {
+                        Log.i("NeonYouTube", "start: ${_state.value.video?.id} ended as it opened, from the start")
+                        openedAt = 0L
+                        p.seekTo(0)
+                        p.playWhenReady = true
+                        return
+                    }
+                    onEnded()
+                }
                 if (playbackState == Player.STATE_READY) {
                     if (_state.value.loading) Log.i("NeonYouTube", "playing ${_state.value.video?.id} video=${exo?.videoFormat?.let { f -> "${f.sampleMimeType} ${f.height}p" }} audio=${exo?.audioFormat?.sampleMimeType}")
                     _state.update { it.copy(loading = false) }
@@ -581,6 +596,7 @@ object YtPlayback {
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
             if (source != null) player.setMediaSource(source, startMs)
+            openedAt = if (startMs > 0) android.os.SystemClock.uptimeMillis() else 0L
             // Music may start behind other apps (a party guest's song, the queue going on); a video waits for the screen
             if (continued) {
                 // (it plays already)
@@ -684,6 +700,13 @@ object YtPlayback {
         sentStart?.let { (id, ms) -> sentStart = null; if (id == video.id && !video.isLive) return ms }
         if (video.isLive) return C.TIME_UNSET
         val startSec = video.raw?.startTimeSeconds ?: 0
+        // (Neon Tokyo OS: a start point in a video's last seconds, as YouTube sends for one seen to
+        // the end, begins it again from the start, as YouTube does: run 452's next video opened on
+        // its last frame and stood there on Play)
+        if (startSec > 0 && com.lumera.app.os.NeonOs.active && lengthMs > 0 && startSec * 1000L >= lengthMs - 15_000) {
+            Log.i("NeonYouTube", "start: ${video.id} was seen to its end, from the start")
+            return 0
+        }
         if (startSec > 0) return startSec * 1000L
         val pct = video.watchedPercent
         if (pct in 3..94 && lengthMs > 0) return lengthMs * pct / 100
@@ -1951,6 +1974,9 @@ object YtPlayback {
     }
 
     private var countdownJob: Job? = null
+
+    /** Neon Tokyo OS: when the playing video's stream was set to begin past its start (0 from the start): one ending right after never really played. */
+    @Volatile private var openedAt = 0L
 
     /** Neon Tokyo OS: the counted-down video, now. */
     fun playCountdown() {

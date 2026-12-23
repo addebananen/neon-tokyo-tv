@@ -845,7 +845,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
   sleep 12
   yshot yt-countdown-next
-  adb logcat -d -s NeonYouTube:I | grep -E "card menu|up next|comments|playlists|skip undone" | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
+  adb logcat -d -s NeonYouTube:I | grep -E "card menu|up next|comments|playlists|skip undone|start: " | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
 fi
 record_end yt-motion
 
