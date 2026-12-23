@@ -227,8 +227,11 @@ if screen_has "Create First Profile\\|Create profile"; then
 fi
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app showed no rows at its first start"
 start_home > /dev/null; sleep 4
-r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
+# (its task cleared, so a new screen of it is made in the process that runs: a real warm start,
+# not a task brought to the front with no time of its own, the speed critic, round 8)
+r=$(adb shell am start -W --activity-clear-task -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
 echo "$r" > "$OUT/health-start-films-again.txt"
+echo "$r" | grep -q "LaunchState: UNKNOWN" && warn "the film app's second start was not a launch ($(echo "$r" | grep -m1 Warning))"
 # (a task only brought to the front reports no TotalTime: then its WaitTime, so marked)
 [ -n "$films_warm" ] || films_warm=$(echo "$r" | sed -n 's/^WaitTime: \(.*\)/\1 (brought to the front)/p' | head -n 1)
 sleep 6

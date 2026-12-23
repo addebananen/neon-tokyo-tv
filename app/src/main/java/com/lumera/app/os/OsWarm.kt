@@ -18,12 +18,13 @@ internal object OsWarm {
     /**
      * What Home and the Control Center read as they first come up (the glass's choice, Home's
      * own, the tide, sharing, games and clips, Today, the quiet clock, Quiet, rest, Cast, the
-     * looks, sound, the screensaver, notices, AirPlay's).
+     * looks, sound, the screensaver, notices, AirPlay's; the Control Center's picture and
+     * Bluetooth pages, read as it first opens over any app).
      */
     private val HOME_FIRST = listOf(
         "ui_look", "neon_home", "deep_blue_tide", "neon_screen_share", "neon_os_games", "neon_home_today",
         "os_quiet_clock", "neon_control", "neon_os_rest", "neon_yt_cast", "neon_os_app_looks", "neon_eq",
-        "neon_dream", "neon_os_notices", "settings",
+        "neon_dream", "neon_os_notices", "settings", "neon_os_picture", "neon_home_bluetooth",
     )
 
     fun start(app: Context) {

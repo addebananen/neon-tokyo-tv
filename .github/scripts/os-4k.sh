@@ -140,7 +140,21 @@ anr_watch() {
     # GL), idle (the system itself late), or in code of its own, the one kind that fails the run
     kind=-
     [ "$who" = app ] && kind=$(adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | anr_kind)
-    echo "$(date +%T) answered Wait ${f:--} $who $kind" >> "$OUT/anr.txt"
+    # (one snapshot can land in a long draw wait's last moment, or the first of the app's own
+    # work after it: an ANR sorted code is looked at twice more, 1.5 s apart, from the app's own
+    # thread dumps; the 7th column says how many of those saw code too, the speed critic, round 8)
+    conf=-
+    if [ "$kind" = code ] && [ "$seen" = 0 ]; then
+      conf=0
+      ap=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
+      for _ in 1 2; do
+        [ -n "$ap" ] || break
+        adb shell su 0 kill -3 "$ap" > /dev/null 2>&1; sleep 1.5
+        t=$(adb shell su 0 sh -c "'ls -t /data/anr/ | grep ^trace_ | head -n 1'" 2>/dev/null | tr -d '\r')
+        [ -n "$t" ] && [ "$(adb shell su 0 cat "/data/anr/$t" 2>/dev/null | tr -d '\r' | anr_kind)" = code ] && conf=$((conf + 1))
+      done
+    fi
+    echo "$(date +%T) answered Wait ${f:--} $who $kind $conf" >> "$OUT/anr.txt"
     # Where the app's main thread stood when it stopped answering, for the first few records
     if [ "$seen" = 0 ] && [ "$(awk '$4 != "-" {print $4}' "$OUT/anr.txt" | sort -u | wc -l)" -le 8 ]; then
       # (the main thread, and the threads it most often waits on: hwui's RenderThread, the
@@ -1252,6 +1266,12 @@ share_open video video
 shot share-video
 share_open off ready
 adb logcat -d -s ScreenShare:I | tail -n 12 >> "$ss"
+# (how long the receiver's stop held the main thread, where it stopped there; 16 ms on the box,
+# the speed critic, round 8: the stop was budgeted but never read)
+sleep 2
+st_ms=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*stop took \([0-9]*\) ms on the main thread.*/\1/p' | tail -n 1)
+echo "receiver stop on the main thread: ${st_ms:-none seen} ms" >> "$ss"
+if [ -n "$st_ms" ] && [ "$st_ms" -gt 16 ]; then echo "::warning::screen sharing: the receiver's stop held the main thread $st_ms ms (16 ms on the box)"; fi
 cat "$ss"
 key BACK; sleep 3
 
@@ -1503,7 +1523,7 @@ fi
 # An ANR of the OS app with its main thread in code of its own (not waiting on the emulator's
 # software draw, not idle): told here, the health pass fails on it (the speed critic, round 5)
 code_anrs=$(awk '$4 != "-" && $5 == "app" && $6 == "code" {print $4}' "$OUT/anr.txt" 2>/dev/null | sort -u)
-[ -n "$code_anrs" ] && echo "::warning::the OS app's own code held its main thread past Android's limit (ANR): $(echo $code_anrs) (where: anr-traces.txt)"
+[ -n "$code_anrs" ] && echo "::warning::the OS app's own code held its main thread past Android's limit (ANR): $(echo $code_anrs) (where: anr-traces.txt; later dumps that saw code too, of 2: $(awk '$4 != "-" && $5 == "app" && $6 == "code" && $7 != "-" {print $7}' "$OUT/anr.txt" | tr '\n' ' '))"
 # Why the OS app's process ended each time it did (killed for memory, for not answering, a native
 # crash), and its own journal (OsHealth: crashes, exits, freezes over 1.5 s)
 adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | tr -d '\r' | head -n 240 > "$OUT/exit-info.txt" || true
