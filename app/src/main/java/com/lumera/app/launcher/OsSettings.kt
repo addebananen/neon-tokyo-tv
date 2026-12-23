@@ -594,8 +594,9 @@ private fun rowsOf(
     val active = profileList.firstOrNull { it.id == activeProfile } ?: profileList.firstOrNull()
     return when (page) {
         null -> listOfNotNull(OsSetUndo.now()?.let { u ->
-            OsSetRow("undo", "Undo \u201c${u.row}\u201d", "Back to ${u.was}", kind = RowKind.Act, glyph = Glyph.Replay,
-                note = "Changed to ${u.now} in the last few minutes. OK puts it back as it was") {
+            // (its value is what OK puts back: "Back to After 5 minutes" read twice over)
+            OsSetRow("undo", "Undo \u201c${u.row}\u201d", u.was, kind = RowKind.Act, glyph = Glyph.Replay,
+                note = "Changed to ${u.now} in the last few minutes. OK puts back ${u.was}") {
                 u.undo()
                 android.util.Log.i("OsSettings", "undid ${u.row}")
                 OsSetUndo.last = null
