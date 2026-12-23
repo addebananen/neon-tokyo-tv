@@ -156,6 +156,7 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     /** Open (read from the keys' own thread, which hands the menu every press while it is). */
     @Volatile var isOpen = false
+        set(v) { field = v; anyOpen = v }
         private set
 
     /** When it last opened (the window changes its own coming sets off are not a screen change). */
@@ -258,7 +259,23 @@ internal class GameBar(private val context: Context, private val actions: Action
         isOpen = true
         openedAt = SystemClock.uptimeMillis()
         android.util.Log.i("GameBar", "open over $pkg" + if (game != null) " (${game.name})" else "")
+        // (Dolphin stands still under the menu, as RetroArch does by itself: its process held by
+        // root until the menu goes; function critic 7 found the GameCube game playing on under it)
+        if (pkg == RetroLibrary.DOLPHIN && !OsGames.demo && com.lumera.app.os.RootShell.possible) freeze(pkg, true)
     }
+
+    /** The app game [pkg] held still (SIGSTOP) or let go (SIGCONT), as root, in the order asked. */
+    private fun freeze(pkg: String, hold: Boolean) {
+        if (hold) frozen = pkg else if (frozen == pkg) frozen = null else return
+        val q = com.lumera.app.os.RootShell.quote(pkg)
+        freezeLane.execute {
+            val said = com.lumera.app.os.RootShell.run("for p in \$(pidof $q); do kill -${if (hold) "STOP" else "CONT"} \$p; done; echo ${if (hold) "held" else "let go"}")
+            android.util.Log.i("GameBar", "$pkg ${said?.trim() ?: "not ${if (hold) "held" else "let go"}"}")
+        }
+    }
+
+    /** The app game the menu holds still, if one. */
+    @Volatile private var frozen: String? = null
 
     /** Its window is off the screen (it leaves over 260 ms after [close], longer on a slow chip). */
     val gone: Boolean get() = window == null
@@ -271,6 +288,8 @@ internal class GameBar(private val context: Context, private val actions: Action
      */
     fun close(after: (() -> Unit)? = null, fast: Boolean = false) {
         if (isOpen) android.util.Log.i("GameBar", "closed")
+        // (Dolphin let go first, whatever comes next: back to it, Home, the switcher or Quit)
+        frozen?.let { freeze(it, false) }
         // (the classic game carries on as the menu goes, if it was the menu that paused it)
         val resume = pausedByBar
         pausedByBar = false
@@ -543,6 +562,18 @@ internal class GameBar(private val context: Context, private val actions: Action
         // (the picture is taken as the menu has gone; no pause sent after it: RetroArch carries on
         // by itself as it gets the focus back, and a toggle then froze the game with no menu,
         // function critic 5)
+        // (a classic game: the menu gone at once and RetroArch held still the moment it plays
+        // again, so the picture is of the moment the menu opened, not of play after it; let go
+        // once the picture is taken; function critic 7)
+        if (retro.value != null && !OsGames.demo) {
+            close(fast = true) {
+                val held = catchPlaying()
+                main.post { actions.capture(game) }
+                Thread.sleep(CAPTURE_HOLD_MS)
+                if (held) com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
+            }
+            return
+        }
         close()
         actions.capture(game)
     }
@@ -752,6 +783,11 @@ internal class GameBar(private val context: Context, private val actions: Action
         private val retroLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "retro-lane").apply { isDaemon = true } }
         /** Quitting an app game, on a lane of its own (never ahead of RetroArch's commands). */
         private val quitLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "quit-lane").apply { isDaemon = true } }
+        /** Whether a game menu is open now (its window up). */
+        @Volatile var anyOpen = false
+            private set
+        /** Holding Dolphin still under the menu and letting it go, one after the other. */
+        private val freezeLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "freeze-lane").apply { isDaemon = true } }
         /** The app games being quit, by package, to the quit's token; a start of the same app calls its quit off ([calledOff]). */
         private val quitting = java.util.concurrent.ConcurrentHashMap<String, Long>()
         /** [pkg] came to the front again: its quit, if one waits, is called off. */
@@ -771,6 +807,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         private const val SLOT_STEP_MS = 70L
         /** How long Rewind holds RetroArch's rewind: 5 s back at every second frame kept. */
         private const val REWIND_HOLD_MS = 2_500L
+        /** How long RetroArch is held still for the screenshot (the picture is taken 420 ms in). */
+        private const val CAPTURE_HOLD_MS = 1_400L
         /** How long a game app has, once Home is in front, to write what it keeps before it is ended. */
         private const val QUIT_APP_WAIT_MS = 5_000L
         /** Between the lid opening, the disc changing and the lid shutting (RetroArch takes each on its next frame). */
