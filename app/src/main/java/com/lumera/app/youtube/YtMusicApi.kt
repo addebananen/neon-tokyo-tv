@@ -93,8 +93,11 @@ object YtMusicApi {
         // shelves under them: function critic round 12 found them only on a home short of shelves)
         if (mood != null && mood.params.startsWith(PAGE_CHIP)) {
             val page = post("browse", "\"browseId\":${quote(mood.params.removePrefix(PAGE_CHIP))}") ?: return@withContext emptyList()
-            val rows = rowsOf(YtMusicParse.shelves(page).map { if (it.title.isBlank()) it.copy(title = mood.name) else it })
+            val all = rowsOf(YtMusicParse.shelves(page).map { if (it.title.isBlank()) it.copy(title = mood.name) else it })
                 .filterNot { it.title.contains("podcast", ignoreCase = true) }
+            // (a shelf of two or three, as the new releases page opens with its weekly list and mix,
+            // goes after the full ones, so the page doesn't open on a thin row: looks critic round 15)
+            val rows = all.filter { it.items.size >= 4 } + all.filter { it.items.size < 4 }
             Log.i(TAG, "home (${mood.name}): ${rows.size} shelves (${rows.joinToString { it.title }})")
             return@withContext rows
         }

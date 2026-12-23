@@ -1911,11 +1911,15 @@ private fun StatsForNerds() {
     if (lines.isEmpty()) return
     Column(
         Modifier
-            .padding(start = 48.dp, top = 40.dp)
+            // (Neon Tokyo OS: on the player's own panels' night glass and keyline, a fine light
+            // edge round it: a grey see-through slab stood apart from every other panel; looks
+            // critic round 15)
+            .padding(start = if (com.lumera.app.os.NeonOs.active) 56.dp else 48.dp, top = 40.dp)
             .widthIn(max = 760.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xB3000000))
-            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .clip(RoundedCornerShape(if (com.lumera.app.os.NeonOs.active) 20.dp else 16.dp))
+            .background(if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.9f) else Color(0xB3000000))
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp)) else Modifier)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
         lines.forEach { (name, value) ->
             Row(Modifier.padding(vertical = 1.dp)) {

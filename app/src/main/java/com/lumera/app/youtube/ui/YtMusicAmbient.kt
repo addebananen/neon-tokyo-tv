@@ -101,7 +101,20 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 Spacer(Modifier.width(56.dp))
                 Column(Modifier.weight(1f)) {
                     val by = now.video?.id?.let { now.addedBy[it] }
-                    Text(if (by != null) "PICKED BY ${by.uppercase()}" else "NOW PLAYING", style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)))
+                    // (Neon Tokyo OS: a sleep timer running says so at rest too, beside what plays:
+                    // function critic round 15 found it only under Now Playing's bar)
+                    val sleep by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
+                    val sleepWords by androidx.compose.runtime.produceState<String?>(null, sleep) {
+                        val s = sleep ?: run { value = null; return@produceState }
+                        while (true) {
+                            value = if (s.endOfSong) "PAUSES AFTER THIS SONG" else "PAUSES IN ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} MIN"
+                            kotlinx.coroutines.delay(10_000)
+                        }
+                    }
+                    Text(
+                        (if (by != null) "PICKED BY ${by.uppercase()}" else "NOW PLAYING") + (sleepWords?.let { "  \u00B7  \u263E $it" } ?: ""),
+                        style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)), maxLines = 1
+                    )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         playerTitle(now.title.ifBlank { video?.title.orEmpty() }), style = YtType.display(40.sp), maxLines = 2, overflow = TextOverflow.Ellipsis
