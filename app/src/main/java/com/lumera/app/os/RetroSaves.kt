@@ -63,10 +63,23 @@ object RetroSaves {
         }
     }.getOrDefault(emptyList())
 
+    /**
+     * A slot's picture, at most [SLOT_PICTURE_WIDE] pixels across: RetroArch takes it from the
+     * screen it drew (the whole 4K TV where it reads the GPU's picture back), and the menu's slot
+     * tiles are a few hundred pixels wide, so eight slots of 4K pictures would be some 260 MB
+     * kept for nothing (function critic 8). Halved by whole steps, so the pixels stay sharp.
+     */
     private fun decode(b64: String): ImageBitmap? = runCatching {
         val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= SLOT_PICTURE_WIDE) sample *= 2
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
     }.getOrNull()
+
+    /** The widest a slot's picture is kept (pixels): the menu's slot tiles are narrower. */
+    private const val SLOT_PICTURE_WIDE = 640
 
     /**
      * The CI's stand-ins (no RetroArch there): where the game was left and a quick save, both with

@@ -873,6 +873,8 @@ internal class GameBar(private val context: Context, private val actions: Action
 
         /** How long the menu stays untouched over a game that goes on under it. */
         const val IDLE_MS = 12_000L
+        /** The longest the menu holds Dolphin still untouched before it lets it go (and goes). */
+        const val HELD_MAX_MS = 10 * 60_000L
         /** How long Create is held for a clip rather than a screenshot. */
         const val CREATE_HOLD_MS = 600L
         /** After the menu's window has gone, for RetroArch to have the focus again. */
@@ -969,8 +971,11 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
         // (a classic game paused under the menu waits for the player: the menu stays; so does
         // one over Dolphin held still, which the menu going by itself let play on with nobody at
         // the pad; function critic 8)
-        if (m.retro != null || m.held) return@LaunchedEffect
-        delay(idleMs)
+        if (m.retro != null) return@LaunchedEffect
+        // (Dolphin held still at most ten minutes untouched: a process stopped that long can miss
+        // what Android asks of it and be ended, the game lost with it; let go with the menu then,
+        // as a console left paused for ages would carry on; function critic 8)
+        delay(if (m.held) GameBar.HELD_MAX_MS else idleMs)
         idle()
     }
     // The clock, on the minute itself, as Home's clock turns
