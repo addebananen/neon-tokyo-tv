@@ -1,5 +1,6 @@
 package com.lumera.app.livetv
 
+import com.lumera.app.ui.motion.osTrailingFade
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -249,7 +250,10 @@ private fun MultiviewStrip(
         androidx.compose.foundation.lazy.LazyRow(
             state = row,
             userScrollEnabled = false,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // (the channels past the edge melt out there, as other rows' do: the last card was cut
+            // hard at the picture's edge, critic film round 26)
+            modifier = Modifier.osTrailingFade(48.dp) { row.canScrollForward }
         ) {
             items(choices.size) { i ->
                 val c = choices[i]
@@ -284,7 +288,7 @@ private fun MultiviewStrip(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
             com.lumera.app.os.OsKeyHint("OK", "Swap it in")
-            com.lumera.app.os.OsKeyHint("\u25B2", "Keep the pictures")
+            com.lumera.app.os.OsKeyHint("\u25B2", "Cancel")
         }
     }
 }

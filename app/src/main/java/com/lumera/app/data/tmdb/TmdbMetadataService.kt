@@ -202,7 +202,14 @@ class TmdbMetadataService @Inject constructor(
                 language = originalLanguage,
                 collectionId = collectionId,
                 collectionName = collectionName,
-                seasons = details?.numberOfSeasons?.takeIf { tmdbType == "tv" && it > 0 }
+                seasons = details?.numberOfSeasons?.takeIf { tmdbType == "tv" && it > 0 },
+                // (a picture of its own for each trailer card still to come: the stand-ins all
+                // showed the one backdrop, critic film round 26)
+                stills = images?.backdrops.orEmpty()
+                    .sortedBy { if (it.iso6391 == null) 0 else 1 }
+                    .mapNotNull { buildImageUrl(it.filePath, "w780") }
+                    .filter { it != buildImageUrl(details?.backdropPath, "w780") }
+                    .distinct().take(8)
             )
             enrichmentCache[cacheKey] = enrichment
             enrichment
@@ -274,9 +281,13 @@ class TmdbMetadataService @Inject constructor(
             val languageCode = normalizedLanguage.substringBefore("-")
             // Neon Tokyo OS: like this one first, then what was popular with its viewers
             if (com.lumera.app.os.NeonOs.active) {
-                val ranked = osRankedLikeThis(numericId, tmdbType, normalizedLanguage, recommendations?.results.orEmpty())
+                val byMaker = HashMap<Int, String>()
+                val ranked = osRankedLikeThis(numericId, tmdbType, normalizedLanguage, recommendations?.results.orEmpty(), byMaker)
                 if (ranked.isNotEmpty()) {
-                    val items = ranked.take(maxItems).mapNotNull { rec -> rec.toPreview(tmdbType) }
+                    // (the maker's own titles say whose they are under the poster, "Arrival · 2016
+                    // · Denis Villeneuve": first in the row, they read as picked for no reason,
+                    // critic film round 26)
+                    val items = ranked.take(maxItems).mapNotNull { rec -> rec.toPreview(tmdbType)?.let { p -> byMaker[rec.id]?.let { who -> p.copy(role = who) } ?: p } }
                     recommendationsCache[cacheKey] = items
                     return@withContext items
                 }
@@ -360,7 +371,9 @@ class TmdbMetadataService @Inject constructor(
         id: Int,
         tmdbType: String,
         language: String,
-        recommended: List<TmdbRecommendationResult>
+        recommended: List<TmdbRecommendationResult>,
+        /** Filled with the maker's name for each of the maker's titles that lead the row. */
+        byMaker: MutableMap<Int, String> = HashMap()
     ): List<TmdbRecommendationResult> = coroutineScope {
         val tv = tmdbType == "tv"
         val similarD = async { runCatching { (if (tv) tmdbApi.getTvSimilar(id, apiKey, language) else tmdbApi.getMovieSimilar(id, apiKey, language)).body()?.results.orEmpty() }.getOrDefault(emptyList()) }
@@ -369,20 +382,23 @@ class TmdbMetadataService @Inject constructor(
             runCatching {
                 if (tv) emptyList()
                 else tmdbApi.getMovieCredits(id, apiKey, language).body()?.crew.orEmpty()
-                    .filter { it.job == "Director" }.mapNotNull { it.id }.distinct().take(2)
+                    .filter { it.job == "Director" && it.id != null }.map { it.id!! to it.name.orEmpty() }.distinctBy { it.first }.take(2)
             }.getOrDefault(emptyList())
         }
         val details = detailsD.await()
         val genres = details?.genres.orEmpty().map { it.id }.toSet()
-        val makers = (makersD.await() + details?.createdBy.orEmpty().mapNotNull { it.id }).distinct().take(2)
-        val made = makers.map { person ->
+        val makers = (makersD.await() + details?.createdBy.orEmpty().filter { it.id != null }.map { it.id!! to it.name.orEmpty() })
+            .distinctBy { it.first }.take(2)
+        val madeBy = makers.map { (person, who) ->
             async {
                 runCatching {
                     tmdbApi.getPersonCombinedCredits(person, apiKey, language).body()?.crew.orEmpty()
                         .filter { it.id != id && (if (tv) it.job == "Creator" && it.mediaType == "tv" else it.job == "Director" && it.mediaType == "movie") }
+                        .map { it to who }
                 }.getOrDefault(emptyList())
             }
         }.awaitAll().flatten()
+        val made = madeBy.map { it.first }
         val similar = similarD.await()
 
         val score = HashMap<Int, Double>()
@@ -412,6 +428,7 @@ class TmdbMetadataService @Inject constructor(
             // twice over, still came before Arrival, critic film round 24)
             .mapIndexed { i, c -> c.id to 10.0 - i * 0.1 }
             .toMap()
+        madeBy.forEach { (c, who) -> if (c.id in leading && who.isNotBlank() && c.id !in byMaker) byMaker[c.id] = who }
         made.distinctBy { it.id }.forEach { c ->
             add(
                 TmdbRecommendationResult(

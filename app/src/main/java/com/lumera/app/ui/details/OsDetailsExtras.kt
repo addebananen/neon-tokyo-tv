@@ -68,7 +68,7 @@ import com.lumera.app.ui.theme.themed
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, backdrop: String? = null, onPlay: (TmdbVideoInfo) -> Unit) {
+internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, backdrop: String? = null, stills: List<String> = emptyList(), onPlay: (TmdbVideoInfo) -> Unit) {
     val density = LocalDensity.current
     val pivot = remember(density) {
         // (the card in focus grows to the right from the keyline, so its grown edge stands on the
@@ -87,7 +87,10 @@ internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, backdrop: String? = null, 
             itemsIndexed(videos, key = { _, v -> v.key }) { i, v ->
                 // (the ones after the card in focus part for it, round 8: 264 dp grown by .12)
                 Box(Modifier.osMakeRoom(rowFocus, i, 32.dp)) {
-                    ExtraCard(v, first = i == 0, last = i == videos.lastIndex, fallback = backdrop) { onPlay(v) }
+                    // (each card its own picture of the title while its still is on its way, or
+                    // with none: every stand-in showed the one backdrop, critic film round 26)
+                    val own = if (stills.isEmpty()) backdrop else if (i == 0) backdrop ?: stills[0] else stills[(i - 1) % stills.size]
+                    ExtraCard(v, first = i == 0, last = i == videos.lastIndex, fallback = own) { onPlay(v) }
                 }
             }
         }
@@ -114,6 +117,7 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
         coil.request.ImageRequest.Builder(stillContext).data(url).crossfade(220).build()
     }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
+    val waiting by animateFloatAsState(if (standIn) 1f else 0f, tween(220), label = "extraWaiting")
     val shape = RoundedCornerShape(Glass.CardCorner)
     Column(Modifier.width(264.dp)) {
         Box(
@@ -137,12 +141,14 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 model = fallback,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.34f }
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.5f }
             )
             // Until its still has come (or with none), the card is set in type as an artless poster
             // is: a short rule over its own name in the display face, so two cards without stills no
             // longer show the same picture side by side (critic film round 21)
-            if (standIn) Column(
+            // (with a picture of its own under it, no word set over it: "TRAILER 2" painted on
+            // repeated the name under the card, critic film round 26; with none at all, the type)
+            if (standIn && fallback.isNullOrBlank()) Column(
                 Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.Bottom
             ) {
@@ -181,7 +187,9 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 Modifier
                     .align(Alignment.Center)
                     // (on every card alike, the stand-in too: in focus only, critic film round 21)
-                    .graphicsLayer { val s = 0.8f + 0.2f * lit; scaleX = s; scaleY = s; alpha = lit }
+                    // (but always on a card still waiting for its still, faint, so it never reads
+                    // as an empty plate, critic film round 26)
+                    .graphicsLayer { val s = 0.8f + 0.2f * lit; scaleX = s; scaleY = s; alpha = lit + (1f - lit) * 0.6f * waiting }
                     .size(42.dp)
                     .background(Color.Black.copy(alpha = 0.35f + 0.15f * lit), CircleShape),
                 contentAlignment = Alignment.Center

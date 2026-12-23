@@ -535,6 +535,7 @@ internal fun OsSearch(
                     if (fullHit?.id == first.id) return@LaunchedEffect
                     kotlinx.coroutines.delay(350)
                     fullHit = viewModel.fuller(first)
+                    viewModel.ageOf(first)
                     android.util.Log.i("OsSearch", "top result ${first.name}: ${fullHit?.genres?.firstOrNull()} · imdb ${fullHit?.imdbRating} · story ${!fullHit?.description.isNullOrBlank()}")
                 }
                 if (searching && otherPeople.isNotEmpty()) {
@@ -991,7 +992,16 @@ private fun OsTubeRow(videos: List<com.lumera.app.youtube.YtVideo>, onOpen: (com
         }
         // (on to the screen's edge, as a row of pictures runs on a TV: the next card's words were cut
         // at the page's margin, round 52)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = 4.dp, end = 24.dp + 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
+        // (from the posters' own left edge, and what runs past the page's margin melts out there as
+        // other rows peek: the tiles started 5 px right of the posters and ran hard to 1232,
+        // critic film round 26)
+        val tubeRow = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyRow(
+            state = tubeRow,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = 0.dp, end = 24.dp + 56.dp),
+            modifier = Modifier.bleedEnd(56.dp).osTrailingFade(80.dp) { tubeRow.canScrollForward }
+        ) {
             itemsIndexed(videos, key = { _, v -> v.id }) { i, v ->
                 var focused by remember { mutableStateOf(false) }
                 val grow by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, label = "tube")
@@ -1132,6 +1142,14 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
                 com.lumera.app.os.OsKeyHint("OK", if (shown.second) "Put it back" else "Leave it out")
             }
         }
+        // (what the posters under it are, in a sentence: "Comedy films from the 1990s, under 2 h,
+        // best known first", critic film round 26)
+        Spacer(Modifier.height(14.dp))
+        Text(
+            remember(words) { osWishLine(words) },
+            fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1426,15 +1444,28 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             val kind = when (item.type) { "movie" -> "Film"; "series" -> "Series"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
             // (in the title page's order and words, and the IMDb badge, the length and a line of
             // the story: "Dune / Film · 2021" alone left a wide card thin, critic film round 13)
-            val facts = listOfNotNull(
+            val head = listOfNotNull(
                 kind,
                 item.genres?.firstOrNull()?.takeIf { it.isNotBlank() },
-                item.releaseInfo?.take(4)?.takeIf { it.isNotBlank() },
-                if (item.type == "movie") com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null
+                item.releaseInfo?.take(4)?.takeIf { it.isNotBlank() }
             )
+            val length = if (item.type == "movie") com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null
+            // (its age rating boxed after the year, as Home, the title page, the menu and the pause
+            // screen have it: the top result alone had none, critic film round 26)
+            val age = com.lumera.app.ui.home.OsHomeSeasons.ages[item.id]?.takeIf { it.isNotBlank() }
             val imdb = item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(head.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (age != null) {
+                    Text("  ·  ", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                    Text(
+                        age, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier
+                            .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+                if (length != null) Text("  ·  $length", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1)
                 if (imdb != null) {
                     Text("  ·  ", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
                     androidx.compose.foundation.Image(

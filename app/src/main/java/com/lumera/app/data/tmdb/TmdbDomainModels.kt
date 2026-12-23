@@ -25,7 +25,9 @@ data class TmdbEnrichment(
     val collectionId: Int?,
     val collectionName: String?,
     /** A series' seasons as TMDB counts them; null for a film. */
-    val seasons: Int? = null
+    val seasons: Int? = null,
+    /** Neon Tokyo OS: more of the title's wide pictures, the ones with no words on them first. */
+    val stills: List<String> = emptyList()
 )
 
 /**

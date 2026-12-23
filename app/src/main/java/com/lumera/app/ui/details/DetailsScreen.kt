@@ -879,10 +879,13 @@ private fun DetailsScreenBody(
                     ),
                     color = textColor,
                     maxLines = 3,
+                    // (the pool comes in with its words, in the same step: drawn outside it, the
+                    // pool stood as a black slab with no story in it while the story still rose
+                    // in, critic film round 26)
                     modifier = Modifier
                         .widthIn(max = 500.dp)
-                        .wordPool(0.6f, padStart = 40.dp, padEnd = 96.dp, padY = 22.dp)
                         .entranceStep(2, heroPlayed)
+                        .wordPool(0.6f, padStart = 40.dp, padEnd = 96.dp, padY = 22.dp)
                 ) else Synopsis(
                     text = currentMovie.description ?: "",
                     // A soft shade under the letters keeps them clear over bright artwork
@@ -1401,7 +1404,7 @@ private fun DetailsScreenBody(
                             // (a wide picture grows further up than a poster: at 10 dp the one in
                             // focus all but touched the heading, critic film round 10)
                             Spacer(modifier = Modifier.height(18.dp))
-                            OsExtrasRow(state.tmdbExtras, backdrop = state.meta?.background?.takeIf { it.isNotBlank() } ?: state.meta?.poster) { v -> onTrailerClick(v.key, v.name) }
+                            OsExtrasRow(state.tmdbExtras, backdrop = state.meta?.background?.takeIf { it.isNotBlank() } ?: state.meta?.poster, stills = state.tmdbEnrichment?.stills.orEmpty()) { v -> onTrailerClick(v.key, v.name) }
                         }
                     }
                 }
@@ -2388,7 +2391,10 @@ private fun RecommendationRow(
                             Text(
                                 if (self && !cardFocused) "This film" else listOfNotNull(
                                     item.name,
-                                    item.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }
+                                    item.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value },
+                                    // (whose it is, for the maker's own titles that lead the row:
+                                    // "Arrival · 2016 · Denis Villeneuve", critic film round 26)
+                                    item.role?.takeIf { it.isNotBlank() }
                                 ).joinToString("  ·  "),
                                 color = if (self && !cardFocused) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
                                 fontSize = 13.sp,

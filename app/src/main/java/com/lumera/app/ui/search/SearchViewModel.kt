@@ -19,8 +19,28 @@ import javax.inject.Inject
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: AddonRepository,
-    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService
+    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService,
+    private val tmdbIds: com.lumera.app.data.tmdb.TmdbService
 ) : ViewModel() {
+
+    /**
+     * Neon Tokyo OS: the top result's age rating, kept where Home keeps them, so its facts carry
+     * the same boxed "PG-13" as Home, the title page and the menu (critic film round 26).
+     */
+    suspend fun ageOf(item: com.lumera.app.data.model.stremio.MetaItem) {
+        if (!com.lumera.app.os.NeonOs.active || (item.type != "movie" && item.type != "series")) return
+        if (com.lumera.app.ui.home.OsHomeSeasons.ages.containsKey(item.id)) return
+        val age = runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                val mediaType = tmdbIds.normalizeMediaType(item.type)
+                val id = tmdbIds.ensureTmdbId(item.id, mediaType) ?: return@withTimeoutOrNull null
+                tmdbMetadata.fetchEnrichment(id, mediaType)?.ageRating?.trim().orEmpty()
+            }
+        }.getOrNull() ?: return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            com.lumera.app.ui.home.OsHomeSeasons.ages[item.id] = age
+        }
+    }
 
     /**
      * The best match whole, as its title page reads it: a search catalog's item is often only a

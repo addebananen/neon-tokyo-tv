@@ -623,8 +623,9 @@ fun LiveTvScreen(
                         if (guideShift > 0L) {
                             com.lumera.app.os.OsKeyHint("◀ ▶", "Earlier, later", wordColor = words)
                         } else {
-                            com.lumera.app.os.OsKeyHint("◀", "Groups, favourites, search", wordColor = words)
-                            Spacer(Modifier.width(24.dp))
+                            // (short beside a due reminder at the line's end, critic film round 26)
+                            com.lumera.app.os.OsKeyHint("◀", if (dueLine != null) "Groups" else "Groups, favourites, search", wordColor = words)
+                            Spacer(Modifier.width(if (dueLine != null) 18.dp else 24.dp))
                             com.lumera.app.os.OsKeyHint("▶", "Later", wordColor = words)
                         }
                     }
@@ -1047,7 +1048,11 @@ fun LiveTvScreen(
                 // (OS on the box: what is on now, and the programme the reminder is about, kept to
                 // the box from its start to its end, critic film rounds 19-21)
                 if (recordable) {
-                    listOfNotNull(onNowP, remindable).distinctBy { it.start }.forEach { p -> recordLine(p, "  ·  ${hhmm(p.start)} ${p.title}") }
+                    // (as Remind me: with the guide moved later the head names the programme, so
+                    // "Record · 00:22 Overtime" said it twice, critic film round 26)
+                    listOfNotNull(onNowP, remindable).distinctBy { it.start }.forEach { p ->
+                        recordLine(p, if (osGuide && guideShift > 0L) "" else "  ·  ${hhmm(p.start)} ${p.title}")
+                    }
                     // Every time it is on, from now on (YouTube TV's series recording, critic film round 22)
                     (onNowP ?: remindable)?.let { everyLine(it) }
                 }
@@ -1104,21 +1109,37 @@ fun LiveTvScreen(
     if (recordingsOpen) {
         val all = LiveRecordings.list
         val day = remember { java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH) }
+        // (each under the head of its state, with its icon, and the line under the title counts
+        // as the heads do: "3 kept" stood over one recording now, one set and one kept, and the
+        // rows had no icons, critic film round 26)
+        val now = all.filter { it.state == LiveRecordings.RECORDING }
+        val set = all.filter { it.state == LiveRecordings.SCHEDULED }.sortedBy { it.start }
+        val kept = all.filter { it.state == LiveRecordings.DONE }
+        val lost = all.filter { it.state == LiveRecordings.FAILED }
+        fun count(n: Int, one: String) = n.takeIf { it > 0 }?.let { "$it $one" }
         ChoiceDialog(
             title = "Recordings",
             subtitle = listOfNotNull(
-                "${all.size} kept on this box",
-                LiveRecordings.rules.size.takeIf { it > 0 }?.let { if (it == 1) "1 programme every time" else "$it programmes every time" },
+                count(now.size, "recording"),
+                count(kept.size, "kept"),
+                count(set.size, "set"),
+                LiveRecordings.rules.size.takeIf { it > 0 }?.let { if (it == 1) "1 every time" else "$it every time" },
                 LiveRecordings.freeGb()?.let { "$it GB free" }
             ).joinToString("  ·  "),
-            choices = all.map { r ->
-                val state = when (r.state) {
-                    LiveRecordings.RECORDING -> "recording now"
-                    LiveRecordings.SCHEDULED -> if (LiveRecordings.follows(r.channelId, r.title)) "set, every time" else "set"
-                    LiveRecordings.FAILED -> "not kept"
-                    else -> "${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min"
+            choices = buildList<Pair<String, () -> Unit>> {
+                fun group(head: String, rows: List<LiveRecordings.Recording>, line: (LiveRecordings.Recording) -> Pair<Char, String>) {
+                    if (rows.isEmpty()) return
+                    add(CHOICE_HEAD + head to {})
+                    rows.forEach { r -> val (m, words) = line(r); add("$CHOICE_MARK$m$words" to { recordingMenu = r }) }
                 }
-                "${r.title}  ·  ${day.format(java.util.Date(r.start))} ${hhmm(r.start)}  ·  $state" to { recordingMenu = r }
+                fun at(r: LiveRecordings.Recording) = "${day.format(java.util.Date(r.start))} ${hhmm(r.start)}"
+                group("Recording now", now) { r -> 'r' to "${r.title}  \u00B7  until ${hhmm(r.stop)}" }
+                group("Set", set) { r ->
+                    val every = LiveRecordings.follows(r.channelId, r.title)
+                    (if (every) 'e' else 's') to "${r.title}  \u00B7  ${at(r)}${if (every) "  \u00B7  every time" else ""}"
+                }
+                group("Kept", kept) { r -> 'k' to "${r.title}  \u00B7  ${at(r)}  \u00B7  ${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min" }
+                group("Not kept", lost) { r -> 'x' to "${r.title}  \u00B7  ${at(r)}" }
             },
             onDismiss = { recordingsOpen = false }
         )
@@ -1762,7 +1783,16 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     val focused by interaction.collectIsFocusedAsState()
     val lit by animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(150), label = "choiceRow")
     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.88f), Color(0xFF0A1726), lit)
+    // (a line marked with its state, as the Recordings list's are: CHOICE_MARK, then a letter)
+    val mark = if (label.length > 2 && label.startsWith(CHOICE_MARK)) label[1] else null
+    val words = if (mark != null) label.substring(2) else label
     val icon = when {
+        mark == 'r' -> Icons.Rounded.FiberManualRecord
+        mark == 'e' -> Icons.Rounded.FiberSmartRecord
+        mark == 's' -> Icons.Rounded.Schedule
+        mark == 'k' -> Icons.Rounded.PlayArrow
+        mark == 'x' -> Icons.Rounded.Close
+        mark != null -> null
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
         label.startsWith("Watch ") && label.endsWith(" in multiview") -> Icons.Rounded.GridView
@@ -1817,11 +1847,11 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     ) {
         // (recording in the red of LIVE: white, the dot and the square read as radio buttons,
         // critic film round 23)
-        val red = label.startsWith("Record") || label.startsWith("Stop recording")
+        val red = if (mark != null) mark == 'r' || mark == 'e' else label.startsWith("Record") || label.startsWith("Stop recording")
         if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text(label, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1874,3 +1904,9 @@ internal const val CHOICE_DIVIDER = "\u2500"
 
 /** In [ChoiceDialog]'s choices: a label starting with this is a small head, not a line to choose. */
 internal const val CHOICE_HEAD = "\u2063"
+
+/**
+ * Before a choice's words, with a letter after it, the line's state as its icon: r recording now,
+ * e kept every time, s set, k kept, x not kept (the Recordings list).
+ */
+internal const val CHOICE_MARK = "\u2064"

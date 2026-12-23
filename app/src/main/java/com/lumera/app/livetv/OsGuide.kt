@@ -697,13 +697,11 @@ internal fun OsGuideRow(
                             fontWeight = if (onNow && !narrow) FontWeight.SemiBold else FontWeight.Normal
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            // (OS on the box: a red dot on a programme being kept or set to be)
+                            // (OS on the box: a red mark on a programme being kept or set to be:
+                            // a dot while it records, a ring when set, a dot in a ring for every
+                            // time, critic film round 26)
                             if (com.lumera.app.BuildConfig.NEON_OS && LiveRecordings.has(channel.id, p.start)) {
-                                androidx.compose.foundation.layout.Box(
-                                    Modifier
-                                        .size(8.dp)
-                                        .background(Color(0xFFFF3B4E), androidx.compose.foundation.shape.CircleShape)
-                                )
+                                OsRecMark(osRecKind(channel.id, p))
                                 Spacer(Modifier.width(5.dp))
                             }
                             if (reminded) {
@@ -770,6 +768,12 @@ internal fun OsGuideRow(
                             overflow = TextOverflow.Ellipsis
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            // (the plate in focus says it is being kept too: it hid the block's
+                            // mark, critic film round 26)
+                            if (com.lumera.app.BuildConfig.NEON_OS && LiveRecordings.has(channel.id, lifted.start)) {
+                                OsRecMark(osRecKind(channel.id, lifted))
+                                Spacer(Modifier.width(5.dp))
+                            }
                             if (LiveReminders.has(channel.id, lifted.start)) {
                                 androidx.compose.material3.Icon(
                                     Icons.Filled.Notifications,
@@ -840,6 +844,29 @@ internal fun OsGuideRow(
     }
 }
 
+
+/** How a programme is being kept: 'r' recording now, 'e' set by an every-time rule, 's' set. */
+internal fun osRecKind(channelId: String, p: Programme): Char = when {
+    LiveRecordings.isRecording(channelId, p.start) -> 'r'
+    LiveRecordings.follows(channelId, p.title) -> 'e'
+    else -> 's'
+}
+
+/** The guide's small red mark of a recording: a dot (now), a ring (set), a dot in a ring (every time). */
+@Composable
+internal fun OsRecMark(kind: Char, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier.size(if (kind == 'e') 10.dp else 8.dp)) {
+        val r = size.minDimension / 2f
+        when (kind) {
+            'r' -> drawCircle(OsRecRed, r)
+            's' -> drawCircle(OsRecRed, r - 0.75.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+            else -> {
+                drawCircle(OsRecRed, r - 0.6.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+                drawCircle(OsRecRed, r * 0.45f)
+            }
+        }
+    }
+}
 
 /** "● REC" (being kept now) or "● SET" (to be kept), in the red of LIVE. */
 @Composable

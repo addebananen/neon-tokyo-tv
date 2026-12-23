@@ -197,10 +197,12 @@ internal fun OsTitleMenuSheet(
                         Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
                         Text(
                             age,
-                            color = Color.White.copy(alpha = 0.7f), fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            color = Color.White.copy(alpha = 0.7f), fontFamily = GlassFamily, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                             modifier = Modifier
                                 .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 5.dp, vertical = 0.dp)
+                                // (one size with Home's hero and the title page, 14 sp in a 20 sp
+                                // line, critic film round 26: the menu's box stood a third taller)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
                         )
                     }
                     if (length != null) {

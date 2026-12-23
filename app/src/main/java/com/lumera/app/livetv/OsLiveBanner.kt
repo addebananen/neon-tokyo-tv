@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -519,32 +520,37 @@ internal fun OsLiveReminder(
 internal fun OsLiveReminderLine(reminder: LiveReminders.Reminder, now: Long, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(20.dp)
     val wait = ((reminder.start - now) / 60_000L).coerceAtLeast(0L)
-    val when_ = if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now) else "Starting now") else "On now"
+    // (short, so the group's name and the keys beside it keep their words: the long line took
+    // "All channels" and "Later" off the head, critic film round 26)
+    val when_ = if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now).replaceFirst("Starts in ", "In ") else "Starting now") else "On now"
     Row(
         modifier
+            .widthIn(max = 470.dp)
             .height(40.dp)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))))
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.08f))), shape)
-            .padding(start = 16.dp, end = 8.dp),
+            .padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Text(when_, style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold), maxLines = 1)
+        Spacer(Modifier.width(10.dp))
+        // (the programme, then its channel, the part that gives way when room is short)
         Text(
-            "$when_  \u00B7  ${reminder.channelName}",
-            style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold),
-            maxLines = 1
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            reminder.title,
-            style = words(16.sp, Color.White, FontWeight.SemiBold),
+            androidx.compose.ui.text.buildAnnotatedString {
+                append(reminder.title)
+                withStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Normal, fontSize = 13.sp)) {
+                    append("  \u00B7  ${reminder.channelName}")
+                }
+            },
+            style = words(15.sp, Color.White, FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 220.dp)
+            modifier = Modifier.weight(1f, fill = false)
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(14.dp))
         PlayPauseHint("Watch")
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         KeyHint("Back", "Close", column = false)
     }
 }

@@ -185,3 +185,30 @@ internal fun OsMood.without(dropped: Set<String>): OsMood {
     )
 }
 
+
+/**
+ * What the titles under a wish's chips are, said as a sentence: "Comedy films from the 1990s,
+ * under 2 h, best known first" (critic film round 26: the posters stood under the chips with no
+ * line saying what they were). Built from the chips' own words, so it follows what is left out.
+ */
+internal fun osWishLine(words: List<String>): String {
+    val kind = when {
+        "Films" in words -> "films"
+        "Series" in words -> "series"
+        else -> "films and series"
+    }
+    val genres = words.filter { w -> w != "Films" && w != "Series" && !w.startsWith("Under ") && !Regex("^\\d{4}s$").matches(w) }
+    val decade = words.firstOrNull { Regex("^\\d{4}s$").matches(it) }
+    val length = words.firstOrNull { it.startsWith("Under ") }
+    val head = when (genres.size) {
+        0 -> kind.replaceFirstChar { it.uppercase() }
+        1 -> "${genres[0]} $kind"
+        else -> genres.dropLast(1).joinToString(", ") + " and " + genres.last().lowercase() + " $kind"
+    }
+    return buildString {
+        append(head)
+        if (decade != null) append(" from the $decade")
+        if (length != null) append(", ").append(length.replaceFirstChar { it.lowercase() })
+        append(", best known first")
+    }
+}
