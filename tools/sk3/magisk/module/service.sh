@@ -96,10 +96,10 @@ esac
   [ "$(cat "$state/compiled" 2>/dev/null)" = "$id" ] && exit 0
   mkdir "$state/compiling" 2>/dev/null || { log "compile left to the app's own, already running"; exit 0; }
   th="$(getprop dalvik.vm.dex2oat-threads)"; cs="$(getprop dalvik.vm.dex2oat-cpu-set)"
+  # (put back however this ends)
+  trap 'setprop dalvik.vm.dex2oat-threads "$th"; setprop dalvik.vm.dex2oat-cpu-set "$cs"; rmdir "$state/compiling" 2>/dev/null' EXIT HUP INT TERM
   setprop dalvik.vm.dex2oat-threads 2; setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3
   out="$(cmd package compile -m speed "$pkg" 2>&1 | tail -n 1)"
-  setprop dalvik.vm.dex2oat-threads "$th"; setprop dalvik.vm.dex2oat-cpu-set "$cs"
-  rmdir "$state/compiling" 2>/dev/null
   log "compiled $pkg (speed, little cores): $out"
   case "$out" in *Success*) echo "$id" > "$state/compiled" ;; esac
 ) &

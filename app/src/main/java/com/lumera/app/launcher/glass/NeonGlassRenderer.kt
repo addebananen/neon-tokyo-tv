@@ -194,6 +194,8 @@ internal class NeonGlassRenderer private constructor() {
     // (GL thread) when something last asked for a draw (a film frame, a change, the panes): a
     // still's own redraw for its light doesn't count; and that redraw's wake, by the clock
     private var activeAt = 0L
+    // (GL thread) when the film's last frame was taken
+    private var filmAt = 0L
     private val stillWake = Runnable { wake() }
 
     /**
@@ -523,6 +525,7 @@ internal class NeonGlassRenderer private constructor() {
             newFrame = false
             // Always latch, screen or not, so the decoder never waits on us
             runCatching { texture.updateTexImage(); texture.getTransformMatrix(texMatrix) }
+            filmAt = now
             hasFrame = true
             filmFresh = true
             dirty = true
@@ -534,6 +537,13 @@ internal class NeonGlassRenderer private constructor() {
             // wake's sign drew 8 frames in 27 s)
             checkedAt = now
             if (!softChip || tideMoved()) { dirty = true; motesDue = true }
+        }
+        // The focus's ring in the water over a film that stands still (held, its painting): drawn
+        // every vsync while it spreads, not only at the still's 10 redraws a second, which made
+        // it step (the speed critic, round 7); over a playing film its frames carry it
+        if (com.lumera.app.os.NeonOs.active && !softChip && tideOn && rippleAt != 0L && now - rippleAt < (RIPPLE_SECONDS * 1000f).toLong() && now - filmAt > 40L) {
+            dirty = true
+            activeAt = now
         }
         val p = panes.get()
         if (p !== lastPanes) {

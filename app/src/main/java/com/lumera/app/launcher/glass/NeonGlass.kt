@@ -197,6 +197,11 @@ object NeonGlass {
         if (scratch.size < need) scratch = FloatArray(need)
         val out = scratch
         var n = 0
+        // (the host's own offset into the screen once per host a frame: every pane of a window
+        // shares one, and each asked for it again, two location calls a pane a vsync: round 7)
+        var lastHost: View? = null
+        var dx = 0f
+        var dy = 0f
         for (node in nodes) {
             val c = node.coords ?: continue
             if (!c.isAttached || !node.live()) continue
@@ -207,10 +212,13 @@ object NeonGlass {
             // localToWindow is in window coordinates: the window's own place on screen is the host's
             // place on screen minus its place in the window (not zero when the window runs under
             // a status bar and the content sits below it)
-            host.getLocationOnScreen(viewAt)
-            host.getLocationInWindow(inWindow)
-            val dx = (viewAt[0] - inWindow[0] - at[0]).toFloat()
-            val dy = (viewAt[1] - inWindow[1] - at[1]).toFloat()
+            if (host !== lastHost || !com.lumera.app.os.NeonOs.active) {
+                host.getLocationOnScreen(viewAt)
+                host.getLocationInWindow(inWindow)
+                dx = (viewAt[0] - inWindow[0] - at[0]).toFloat()
+                dy = (viewAt[1] - inWindow[1] - at[1]).toFloat()
+                lastHost = host
+            }
             // Unclipped corners (with any scale a parent layer gives the pane), and the clipped box
             // A pane that the focus scales and leans in 3D is a trapezoid on the screen: its four
             // corners go to the renderer, which draws the glass in the pane's own (leaned) plane,
@@ -257,9 +265,11 @@ object NeonGlass {
             last = out.copyOf(n)
             dirty = true
         }
-        // For the 4K pass: where the panes are, once they have moved, at most once a second
+        // For the 4K pass: where the panes are, once they have moved, at most once a second (only
+        // where the log asks for them, log.tag.NeonGlassPanes D, as the CI sets it: on the box no
+        // string is built: round 7)
         val now = android.os.SystemClock.uptimeMillis()
-        if (dirty && now - loggedAt > 1000) {
+        if (dirty && now - loggedAt > 1000 && (!com.lumera.app.os.NeonOs.active || android.util.Log.isLoggable("NeonGlassPanes", android.util.Log.DEBUG))) {
             loggedAt = now
             dirty = false
             val sb = StringBuilder("panes ${last.size / NeonGlassRenderer.PANE_FLOATS}:")

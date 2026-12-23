@@ -16,6 +16,9 @@ step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
 case "$PART" in b) step=50 ;; c) step=100 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
+# One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
+# crashed the first ("already registered", the speed critic, round 7)
+ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 20 adb shell uiautomator dump "$@"; }
 shot() {
   step=$((step + 1))
   local name w; name=$(printf "%02d-%s" "$step" "$1")
@@ -27,7 +30,7 @@ shot() {
     [ "$w" -gt 1 ] && sleep 3
   fi
   adb exec-out screencap -p > "$OUT/$name.png"
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
 }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
@@ -49,7 +52,7 @@ glass_caught_up() {
   return 1
 }
 quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
-screen_has() { timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
+screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
@@ -79,7 +82,7 @@ anr_wait_spot() { # where the dialog's Wait is: from the spot found before, else
   # (each dump unbinds the OS's own accessibility service, the overlay, while it runs: the spot is
   # looked for once a run and kept while the dialog keeps its place)
   if [ -n "${ANR_WAIT_AT:-}" ]; then echo "$ANR_WAIT_AT"; return; fi
-  timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
+  ui_dump /sdcard/anr.xml > /dev/null 2>&1
   local b
   b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
   [ -n "$b" ] || return 0
@@ -154,6 +157,8 @@ grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override s
 # The AirPlay receiver's own log at debug (a debug.* property: the product logs errors only), set
 # before Home first comes up and starts the receiver, so screen-share.txt shows a request through
 adb shell setprop debug.neon.airplay 2 > /dev/null 2>&1 || true
+# (the glass says where its panes are only where its log tag asks for it: on the box it builds no such line)
+adb shell setprop log.tag.NeonGlassPanes D > /dev/null 2>&1 || true
 
 # Home as Neon Tokyo OS opens it: Deep Blue, NeonGlass on
 adb logcat -c
@@ -231,7 +236,7 @@ back_home() {
 back_home
 # Up until the focus is in the top bar (a key lost while the panel closes left it on the tiles once)
 for _ in 1 2 3 4 5 6; do
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1
   top=$(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -o 'focused="true"[^>]*bounds="\[[0-9]*,[0-9]*\]' | head -1 | sed 's/.*,\([0-9]*\)\]$/\1/')
   echo "focus top: ${top:-none}" >> "$OUT/focus-walk.txt"
   [ -n "$top" ] && [ "$top" -lt 200 ] && break

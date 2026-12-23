@@ -118,7 +118,7 @@ class NeonOverlayService : AccessibilityService() {
     private val keyHandler: Handler by lazy { if (keysOwnThread) Handler(keyLooper()) else handler }
 
     /** Runs [block] on the main thread now and waits for it, for no longer than [timeoutMs]. */
-    private fun <T> onMainNow(timeoutMs: Long, fallback: T, block: () -> T): T {
+    private fun <T> onMainNow(timeoutMs: Long, fallback: T, takenMs: Long = TAKEN_WAIT_MS, block: () -> T): T {
         if (Looper.myLooper() == Looper.getMainLooper()) return block()
         val state = AtomicInteger(0) // 0 waiting, 1 taken by the main thread, 2 given up
         val done = CountDownLatch(1)
@@ -139,8 +139,8 @@ class NeonOverlayService : AccessibilityService() {
             // Tokyo OS: a main thread held up in the middle of it, as by hwui's RenderThread on
             // the emulator, froze every key after it: the speed critic, round 5)
             if (com.lumera.app.os.NeonOs.active) {
-                if (!done.await(TAKEN_WAIT_MS, TimeUnit.MILLISECONDS)) {
-                    Log.w(TAG, "key filter: the main thread took a press and has not answered in ${timeoutMs + TAKEN_WAIT_MS} ms; it goes on")
+                if (!done.await(takenMs, TimeUnit.MILLISECONDS)) {
+                    Log.w(TAG, "key filter: the main thread took a press and has not answered in ${timeoutMs + takenMs} ms; it goes on")
                     return fallback
                 }
             } else {
@@ -301,6 +301,7 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        val began = SystemClock.uptimeMillis()
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             keyLagMs = (SystemClock.uptimeMillis() - event.eventTime).toInt().takeIf { it in 0..2_000 }
         }
@@ -383,7 +384,23 @@ class NeonOverlayService : AccessibilityService() {
         val digit = digitIsOurs(event)
         val theirs = code == KeyEvent.KEYCODE_HOME || code == KeyEvent.KEYCODE_SETTINGS ||
             control?.engaged == true || (code == KeyEvent.KEYCODE_BACK && backIsOurs) || digit
-        if (theirs) onMainNow<Boolean?>(MAIN_WAIT_MS, null) { panelKey(event) }?.let { return it }
+        // Neon Tokyo OS: one deadline for the whole press, inside the 500 ms Android gives this
+        // service before it sends the press on by itself; a digit's field ask (up to 250 ms)
+        // comes out of it (the speed critic, round 7: 250 + 300 + 150 ms let a digit open a
+        // panel and reach the app as well)
+        if (theirs) {
+            val wait: Long
+            val taken: Long
+            if (com.lumera.app.os.NeonOs.active) {
+                val left = KEY_BUDGET_MS - (SystemClock.uptimeMillis() - began)
+                wait = minOf(MAIN_WAIT_MS, left).coerceAtLeast(KEY_MIN_WAIT_MS)
+                taken = (left - wait).coerceIn(KEY_MIN_WAIT_MS, TAKEN_WAIT_MS)
+            } else {
+                wait = MAIN_WAIT_MS
+                taken = TAKEN_WAIT_MS
+            }
+            onMainNow<Boolean?>(wait, null, taken) { panelKey(event) }?.let { return it }
+        }
         if (!gestures) return false
         val consume = chords.onKey(code, event.action, event.repeatCount, event.eventTime)
         val armed = chords.armed
@@ -1065,6 +1082,10 @@ class NeonOverlayService : AccessibilityService() {
          * only holds the presses after it (the speed critic, round 6: 1.5 s was past it).
          */
         private const val TAKEN_WAIT_MS = 150L
+        /** All a press may wait here, from its arrival (OS): under Android's own 500 ms. */
+        private const val KEY_BUDGET_MS = 450L
+        /** The least a press the Control Center wants still waits for the main thread (OS). */
+        private const val KEY_MIN_WAIT_MS = 30L
         /** How long a digit waits to hear whether the app in front has a text field in focus. */
         private const val FIELD_ASK_MS = 250L
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"

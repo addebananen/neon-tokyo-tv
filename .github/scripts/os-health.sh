@@ -27,11 +27,14 @@ mkdir -p "$OUT"
 SUMMARY="$OUT/HEALTH-p.md"
 : > "$SUMMARY"
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
+# One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
+# crashed the first ("already registered", the speed critic, round 7)
+ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 20 adb shell uiautomator dump "$@"; }
 warn() { echo "::warning::$*"; echo "- WARN: $*" >> "$OUT/health-warnings.txt"; }
 md() { echo "$*" >> "$SUMMARY"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.6; done; }
 pid() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
-screen_has() { timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
+screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
 hlog() { adb logcat -d -s NeonHealth:I 2>/dev/null | tr -d '\r'; }
 resumed() { adb shell dumpsys activity activities 2>/dev/null | grep -m 1 -E 'mResumedActivity|ResumedActivity:' | tr -d '\r'; }
@@ -108,7 +111,7 @@ anr_wait_spot() { # where the dialog's Wait is: from the spot found before, else
   # (each dump unbinds the OS's own accessibility service, the overlay, while it runs: the spot is
   # looked for once a run and kept while the dialog keeps its place)
   if [ -n "${ANR_WAIT_AT:-}" ]; then echo "$ANR_WAIT_AT"; return; fi
-  timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
+  ui_dump /sdcard/anr.xml > /dev/null 2>&1
   local b
   b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
   [ -n "$b" ] || return 0
@@ -400,8 +403,12 @@ if [ -n "$first" ] && [ -n "$last" ]; then
   md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB, threads ${dthreads}, open files ${dfds}."
   [ "$dthreads" -gt 12 ] && fail "threads grew by $dthreads over $((CYCLES - 2)) rounds (a thread leak: see health-threads.txt)"
   [ "$dfds" -gt 40 ] && fail "open files grew by $dfds over $((CYCLES - 2)) rounds (a file/socket leak)"
-  [ "$djava" -gt 24 ] && warn "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds"
-  [ "$dpss" -gt 80 ] && warn "PSS grew by $dpss MB over $((CYCLES - 2)) rounds"
+  # (the speed critic, round 7: 8dfe8830's 27 MB of kept depth bytes passed green; runs since
+  # round 2 of this pass measured Java -1..+1 MB and PSS -9..0 MB)
+  if [ "$djava" -gt 10 ]; then fail "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds (fails past 10 MB)"
+  elif [ "$djava" -gt 4 ]; then warn "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds"; fi
+  if [ "$dpss" -gt 40 ]; then fail "PSS grew by $dpss MB over $((CYCLES - 2)) rounds (fails past 40 MB)"
+  elif [ "$dpss" -gt 16 ]; then warn "PSS grew by $dpss MB over $((CYCLES - 2)) rounds"; fi
 else
   warn "no round 2 / round $CYCLES samples to compare"
 fi

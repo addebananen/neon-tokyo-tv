@@ -120,21 +120,29 @@ private const val BEAT_NANOS = 1_000_000_000L / 30
  * add up to every frame.
  */
 internal suspend fun awaitBeat(): Long {
-    val first = withFrameNanos { it }
-    val beat = first / BEAT_NANOS
-    // (no frame asked for in between: the wait to just short of the next beat is a plain one, so
-    // a 60 Hz screen's main thread wakes for the beat's frames alone, not for every frame between
-    // them: the speed critic, round 6)
-    val waitMs = ((beat + 1) * BEAT_NANOS - first) / 1_000_000L - BEAT_EARLY_MS
-    if (waitMs > 0 && com.lumera.app.os.NeonOs.active) kotlinx.coroutines.delay(waitMs)
+    if (com.lumera.app.os.NeonOs.active) {
+        // Neon Tokyo OS: no frame asked for until just short of the next beat, a plain wait from
+        // now (frame times are on this same clock), so a 60 Hz screen's main thread wakes for the
+        // beat's frames alone (the speed critic, rounds 6 and 7: asking for a frame first was
+        // itself the frame in between)
+        val now = System.nanoTime()
+        val beat = now / BEAT_NANOS
+        val waitMs = ((beat + 1) * BEAT_NANOS - now) / 1_000_000L - BEAT_EARLY_MS
+        if (waitMs > 0) delay(waitMs)
+        while (true) {
+            val t = withFrameNanos { it }
+            if (t / BEAT_NANOS != beat) return t
+        }
+    }
+    val beat = withFrameNanos { it } / BEAT_NANOS
     while (true) {
         val now = withFrameNanos { it }
         if (now / BEAT_NANOS != beat) return now
     }
 }
 
-// (how far ahead of the next beat the frames are asked for again: half a 60 Hz frame and a bit)
-private const val BEAT_EARLY_MS = 10L
+// (how far ahead of the next beat the frames are asked for again, OS)
+private const val BEAT_EARLY_MS = 2L
 
 /** A steady random number from 0 to 1 for particle [i] and property [k]. */
 private fun rnd(i: Int, k: Int): Float {

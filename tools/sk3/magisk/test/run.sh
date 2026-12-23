@@ -98,6 +98,7 @@ expect "Home brought up over the firmware's screen" has "$ROOT/calls" "am start 
 expect "the OS app compiled with speed" has "$ROOT/calls" "cmd package compile -m speed com.neontokyo.os"
 expect "on the little cores, two threads" has "$ROOT/calls" "setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3"
 expect "the compile lock let go" [ ! -d "$ROOT/data/adb/neon-os/compiling" ]
+expect "dex2oat's cores put back after it" bash -c "grep 'setprop dalvik.vm.dex2oat-cpu-set' '$ROOT/calls' | tail -n 1 | grep -vq '0,1,2,3'"
 expect "the compiled version remembered" has "$ROOT/data/adb/neon-os/compiled" "$ROOT/app.apk"
 expect "density 640 for a 2160p UI" has "$ROOT/calls" "wm density 640"
 expect "the Siri bridge started as the shell user" has "$ROOT/calls" "su 2000 -c"
