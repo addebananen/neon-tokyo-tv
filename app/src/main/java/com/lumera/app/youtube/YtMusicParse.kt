@@ -97,6 +97,19 @@ object YtMusicParse {
             artistId = artistOf(runs(header["straplineTextOne"])).second ?: artistOf(runs(header["subtitle"])).second
             shuffleId = header.obj("playButton")?.let { b -> findFirst(b) { key, _ -> key == "watchPlaylistEndpoint" }?.str("playlistId") }
             radioId = header.obj("startRadioButton")?.let { b -> findFirst(b) { key, _ -> key == "watchPlaylistEndpoint" }?.str("playlistId") }
+            // (an album's or playlist's header of the 2024 layout, musicResponsiveHeaderRenderer, has
+            // neither: its lists ride in its buttons, the play button's and the menu's; the radio is
+            // the one named RDAMPL…. Without them an album could not be saved and its Radio began
+            // from the first song: function critic round 9)
+            header.arr("buttons")?.let { buttons ->
+                val lists = mutableListOf<String>()
+                walk(buttons) { key, value ->
+                    if (key == "watchPlaylistEndpoint" && value.isJsonObject) value.asJsonObject.str("playlistId")?.let { lists += it }
+                    true
+                }
+                if (shuffleId == null) shuffleId = lists.firstOrNull { !it.startsWith("RD") }
+                if (radioId == null) radioId = lists.firstOrNull { it.startsWith("RDAMPL") }
+            }
             thumb = biggestThumb(header["thumbnail"] ?: header["foregroundThumbnail"] ?: header)
             description = text(header["description"]).ifBlank {
                 findFirst(header) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { text(it["description"]) }.orEmpty()

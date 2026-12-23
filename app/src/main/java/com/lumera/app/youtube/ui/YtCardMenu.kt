@@ -208,24 +208,28 @@ private fun actionsFor(
         add(CardAction.Open to "Open the $noun")
         add(CardAction.PagePlay to "Play")
         add(CardAction.PageShuffle to "Shuffle")
-        if (playing && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) {
+        // (Neon Tokyo OS: with nothing playing too, the first song then starting: function critic round 9)
+        if ((playing || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) {
             add(CardAction.PagePlayNext to "Play next")
             add(CardAction.PageAddToQueue to "Add to queue")
         }
         add(CardAction.PageRadio to "Start radio")
-        if (signedIn && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to "Save to your library")
+        // (signed out too in the OS: it then says to sign in, rather than the row missing)
+        if ((signedIn || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to "Save to your library")
         return@buildList
     }
     when (video.kind) {
         YtVideo.Kind.Channel -> add(CardAction.Open to "Open the channel")
         YtVideo.Kind.Playlist -> {
             add(CardAction.Open to "Open the playlist")
-            if (signedIn) add(CardAction.SaveToLibrary to "Save to your library")
+            if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToLibrary to "Save to your library")
         }
         else -> {
             add(CardAction.Play to "Play")
             add(CardAction.Listen to "Listen (sound only)")
-            if (playing && !video.isLive) {
+            // (Neon Tokyo OS: a song's with nothing playing too, then starting it; a video's waits
+            // for something playing, as an idle queue would play it as sound only)
+            if ((playing || (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Music)) && !video.isLive) {
                 add(CardAction.PlayNext to "Play next")
                 add(CardAction.AddToQueue to "Add to queue")
             }

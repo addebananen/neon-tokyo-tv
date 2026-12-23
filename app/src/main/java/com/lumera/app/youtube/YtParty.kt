@@ -596,6 +596,10 @@ object YtParty {
                 // as a search's add is; function critic round 8)
                 if (!NeonOs.active && !allow(guest)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
                 val url = m.optString("url").trim().take(500)
+                // (Neon Tokyo OS: the TV looks a link up only so often for one phone, before any
+                // network work: the add's own limit comes after the duplicate check; function critic
+                // round 9 found a phone could make the TV fetch links without end)
+                if (NeonOs.active && !lookupAllowed(g)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
                 reply(g, JSONObject().put("op", "note").put("k", "looking").put("text", osEn("Letar upp låten…", "Finding the song…")).put("busy", true))
                 when (val found = withContext(Dispatchers.IO) { runCatching { resolveLink(url) }.getOrElse { LinkResult.Missing } }) {
                     is LinkResult.Song -> {
@@ -722,6 +726,18 @@ object YtParty {
     private fun ownerKey(g: String, name: String): String = if (NeonOs.active) g else name
 
     /** At most 25 songs per guest per ten minutes, so nobody floods the queue. */
+    /** Neon Tokyo OS: links looked up for one phone: 30 in ten minutes, never two at once within 3 s. */
+    private val lookups = HashMap<String, ArrayDeque<Long>>()
+
+    private fun lookupAllowed(g: String): Boolean = synchronized(lookups) {
+        val now = System.currentTimeMillis()
+        val seen = lookups.getOrPut(g) { ArrayDeque() }
+        while (seen.isNotEmpty() && now - seen.first() > 600_000) seen.removeFirst()
+        if (seen.size >= 30 || (seen.isNotEmpty() && now - seen.last() < 3_000)) return@synchronized false
+        seen.addLast(now)
+        true
+    }
+
     private fun allow(g: Guest): Boolean {
         val now = System.currentTimeMillis()
         while (g.adds.isNotEmpty() && now - g.adds.first() > 600_000) g.adds.removeFirst()

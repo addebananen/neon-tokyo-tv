@@ -262,7 +262,11 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     // The album's own cover when it can be found; otherwise the middle of the video's picture
     val realCover by androidx.compose.runtime.produceState(video?.let { com.lumera.app.youtube.CoverArt.known(it) }, video?.id) {
         val v = video
-        value = if (v == null) null else com.lumera.app.youtube.CoverArt.known(v) ?: com.lumera.app.youtube.CoverArt.find(v)
+        // (the new song's own picture at once, its known cover or its video's still, while its
+        // cover is looked for: the last song's cover stood over the next one's name (run 493's
+        // m-127); function critic round 9)
+        value = v?.let { com.lumera.app.youtube.CoverArt.known(it) }
+        if (v != null && value == null) value = com.lumera.app.youtube.CoverArt.find(v)
     }
     val cover = realCover ?: video?.let { "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" }
     // Neon Tokyo OS: the cover's own colour, washed softly over the night behind everything
@@ -1060,11 +1064,16 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
     // (Neon Tokyo OS: a new song's words start from their top: after a gapless change run 395's
     // list stayed where the last song's had been)
     if (NeonOs.active) LaunchedEffect(lyrics) { list.scrollToItem(0) }
+    // (Neon Tokyo OS: before the first timed line, three dots breathe in the sung line's place, as
+    // the music's own lyrics show an intro: looks critic round 10 found an empty band over the first
+    // line, m-123/m-127; the dots are the list's first item, so the lines count from 1)
+    val intro = NeonOs.active && lyrics.synced
+    val off = if (intro) 1 else 0
     LaunchedEffect(current, handAt) {
         if (current < 0) return@LaunchedEffect
         val wait = handAt + 4_000 - System.currentTimeMillis()
         if (wait > 0) delay(wait)
-        list.animateScrollToItem(current)
+        list.animateScrollToItem(current + off)
     }
     val ring by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "ring")
     Column(Modifier.fillMaxSize()) {
@@ -1115,7 +1124,7 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                             if (!lyrics.synced) return@onPreviewKeyEvent false
                             // the first line fully in view: what the eye is on after scrolling by hand
                             val i = list.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= 0 }?.index ?: return@onPreviewKeyEvent false
-                            lines.getOrNull(i)?.let { onSeek(it.atMs); handAt = 0L }
+                            lines.getOrNull(i - off)?.let { onSeek(it.atMs); handAt = 0L }
                             true
                         }
                         else -> false
@@ -1124,6 +1133,7 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                 .focusable()
                 .padding(horizontal = 6.dp)
         ) {
+            if (intro) item(key = "intro") { LyricsIntro(waiting = current < 0) }
             itemsIndexed(lines) { i, line ->
                 // (Neon Tokyo OS: before the first timed line, every line waits dimmed, as lines to
                 // come do: run 395 lit them all at once)
@@ -1132,6 +1142,20 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
         }
         Text(osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, start = 6.dp))
     }
+}
+
+/** Neon Tokyo OS: the dots that breathe before a song's first sung line; gone once it is sung. */
+@Composable
+private fun LyricsIntro(waiting: Boolean) {
+    val pulse = remember { androidx.compose.animation.core.Animatable(0.4f) }
+    LaunchedEffect(waiting) {
+        if (!waiting) { pulse.animateTo(0f, tween(300)); return@LaunchedEffect }
+        while (true) {
+            pulse.animateTo(0.95f, tween(800))
+            pulse.animateTo(0.4f, tween(800))
+        }
+    }
+    Text("•  •  •", style = Yt.body(26.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = pulse.value })
 }
 
 @Composable

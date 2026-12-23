@@ -105,7 +105,9 @@ class YouTubeActivity : ComponentActivity() {
                     // Leaving a video stops it; leaving the music screen keeps the music going.
                     // Neon Tokyo OS: a video that plays shrinks into the corner and plays on.
                     if (!s.music) {
-                        if (NeonOs.active && s.video != null && s.problem == null) mini.value = true
+                        // (a Short is let go of, as YouTube's TV app does: in the corner it looped on
+                        // for ever, one Short over and over; function critic round 9, m-98)
+                        if (NeonOs.active && s.video != null && s.problem == null && !s.shorts) mini.value = true
                         else YtPlayback.leaveVideo()
                     }
                     model.refreshResume()
@@ -380,11 +382,12 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.Listen -> openCard(video, null, true)
             com.lumera.app.youtube.ui.CardAction.PlayNext -> {
                 YtPlayback.enqueue(this, video, next = true)
-                model.toast("Plays next")
+                // (Neon Tokyo OS: with nothing playing, it starts: said so)
+                model.toast(if (NeonOs.active && YtPlayback.state.value.video?.id == video.id) "Playing" else "Plays next")
             }
             com.lumera.app.youtube.ui.CardAction.AddToQueue -> {
                 YtPlayback.enqueue(this, video, next = false)
-                model.toast("Added to queue  ·  #${YtPlayback.state.value.queued}")
+                model.toast(if (NeonOs.active && YtPlayback.state.value.video?.id == video.id) "Playing" else "Added to queue  ·  #${YtPlayback.state.value.queued}")
             }
             com.lumera.app.youtube.ui.CardAction.WatchLater -> lifecycleScope.launch {
                 val ok = YtEngine.keepIn("WL", video.id, true)

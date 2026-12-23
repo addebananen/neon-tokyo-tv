@@ -40,7 +40,7 @@ const WORDS = {
       album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar i kväll',
       skipped: 'Någon hoppade precis över', unqueued: 'Borttagen ur kön', notyours: 'Bara den som lade till låten kan ta bort den',
       nothingnext: 'Inget i kön att hoppa till', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
-    takeBack: 'Ta bort ur kön', inQueue: (p) => `nr ${p}`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'Om en minut' : `Om ca ${n} min`),
+    yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `nr ${p}`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'Om en minut' : `Om ca ${n} min`),
   },
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
@@ -63,7 +63,7 @@ const WORDS = {
       album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs tonight',
       skipped: 'Someone just skipped', unqueued: 'Taken out of the queue', notyours: 'Only whoever added a song can take it out',
       nothingnext: 'Nothing in the queue to skip to', playing: 'That one is playing now', already: (m) => m.pos ? `It's already in the queue, at #${m.pos}` : 'It’s already in the queue' },
-    takeBack: 'Take out of the queue', inQueue: (p) => `#${p}`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? 'In a minute' : `In about ${n} min`),
+    yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p}`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? 'In a minute' : `In about ${n} min`),
   },
 };
 const T = WORDS[LANG];
@@ -404,6 +404,8 @@ async function join(code) {
       renderNow(before !== s.np?.id);
       renderQueue();
       refreshResults();
+      // (your own song starting says so, with a buzz, wherever on the page you are; function critic round 9)
+      if (before && s.np?.id && before !== s.np.id && mine.has(s.np.id)) { toast(T.yoursOn); buzz(30); }
     },
     lib: (l) => { lib = l; renderLib(); },
     reply: onReply,
@@ -623,11 +625,16 @@ async function search(q) {
 // (the results on screen keep saying what the TV is doing with them: a song queued from another
 // phone reads "nr 2", a song that has played is offered again; only the rows that changed are
 // redrawn, without their entrance, so the list holds still: function critic round 8)
-let shown = [];
+let shown = [], shownLib = [];
 function refreshResults() {
-  const rows = [...$('results').children];
-  if (!shown.length || rows.length !== shown.length) return;
-  shown.forEach((s, i) => {
+  refreshRows($('results'), shown);
+  // (and a list opened under From the TV: its rows' marks went stale the same way; function critic round 9)
+  refreshRows($('libList'), shownLib);
+}
+function refreshRows(list, items) {
+  const rows = [...list.children];
+  if (!items.length || rows.length !== items.length) return;
+  items.forEach((s, i) => {
     const li = rows[i];
     const now = markOf(s);
     if ((li.dataset.mark || '') === now) return;
@@ -697,12 +704,13 @@ function renderQueue() {
 // ---- The host's library ----
 function renderLib(sub) {
   const grid = $('lists'), list = $('libList');
-  grid.innerHTML = ''; list.innerHTML = '';
+  grid.innerHTML = ''; list.innerHTML = ''; shownLib = [];
   $('libBack').hidden = !sub;
   if (sub) {
     $('libTitle').textContent = sub.title;
     if (!sub.items) { list.innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`; return; }
     if (!sub.items.length) { list.innerHTML = `<li class="emptyNote">${esc(T.emptyList)}</li>`; return; }
+    shownLib = sub.items;
     sub.items.forEach((s, i) => list.append(songRow(s, i, { add: true })));
     return;
   }

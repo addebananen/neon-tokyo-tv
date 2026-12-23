@@ -62,20 +62,23 @@ internal fun ChannelHeader(
     /** Neon Tokyo OS: a search in this channel's videos alone, as YouTube's TV app has on a channel */
     onSearch: (() -> Unit)? = null,
     /** Neon Tokyo OS: the sort picked for the videos (Popular, Oldest), so Play all and the count follow it */
-    sortName: String? = null
+    sortName: String? = null,
+    /** Neon Tokyo OS: the sorted videos themselves, which Play all and Shuffle play (function critic round 9) */
+    sortedRow: YtRow? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val account by YtEngine.account.collectAsState()
     // The channel's own videos: the first row of plain videos (not Shorts, not live)
-    val videos = remember(rows) {
-        rows.firstOrNull { r -> r.items.count { it.playable && !it.isShorts && !it.isLive } >= 3 }
+    val videos = remember(rows, sortedRow) {
+        (sortedRow?.takeIf { r -> r.items.any { it.playable } } ?: rows.firstOrNull { r -> r.items.count { it.playable && !it.isShorts && !it.isLive } >= 3 })
             ?.items?.filter { it.playable && !it.isShorts && !it.isLive }.orEmpty()
     }
     var avatar by remember(screen.channelId) { mutableStateOf(screen.avatar?.takeIf { it.isNotBlank() }) }
     var subscribers by remember(screen.channelId) { mutableStateOf<String?>(null) }
     var subscribed by remember(screen.channelId) { mutableStateOf<Boolean?>(null) }
-    val probe = videos.firstOrNull() ?: rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.playable && it.channelId == screen.channelId } }
+    // (the channel's facts read from its own first video, not the sorted one: no new ask per sort)
+    val probe = rows.firstOrNull { r -> r.items.count { it.playable && !it.isShorts && !it.isLive } >= 3 }?.items?.firstOrNull { it.playable } ?: rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.playable && it.channelId == screen.channelId } }
     LaunchedEffect(probe?.id) {
         val v = probe ?: return@LaunchedEffect
         val meta = YtEngine.metadata(v) ?: return@LaunchedEffect
