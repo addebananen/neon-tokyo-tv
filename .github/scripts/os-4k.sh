@@ -691,6 +691,40 @@ PY
   grep -q '"console":"SNES"' "$OUT/game-drop.txt" || echo "::warning::the SNES game sent to Add games was not kept as SNES"
   grep -q '"console":"GBA"' "$OUT/game-drop.txt" || echo "::warning::the zipped GBA game was not told apart"
   grep -q '"console":"BIOS"' "$OUT/game-drop.txt" || echo "::warning::the PlayStation BIOS was not kept as BIOS"
+  # A send cut in two (the phone's Wi-Fi lost at 5 of 6 MB) goes on from where it stopped: the
+  # page asks /have where, and sends only the rest. The test cart's own name, so the library
+  # shows no extra game; the file on the box must be the file sent, byte for byte
+  cut_name="Neon Test Cart (World).sfc"
+  head -c 6291456 /dev/urandom > /tmp/drop/cut.sfc
+  python3 - "$drop_port" "/$drop_token/game" "$cut_name" /tmp/drop/cut.sfc <<'PY2' >> "$OUT/game-drop.txt" 2>&1 || true
+import socket, sys, time, urllib.parse
+port, path, name, f = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+data = open(f, 'rb').read()
+s = socket.create_connection(('127.0.0.1', port))
+s.sendall(('POST %s HTTP/1.1\r\nHost: tv\r\nx-name: %s\r\nContent-Length: %d\r\n\r\n' % (path, urllib.parse.quote(name), len(data))).encode())
+s.sendall(data[:5 * 1024 * 1024])
+time.sleep(1)
+s.close()
+print('cut the send at 5 MB')
+PY2
+  sleep 2
+  cut_q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$cut_name")
+  cut_have=$(curl -s "http://127.0.0.1:$drop_port/$drop_token/have?name=$cut_q&size=6291456")
+  echo "have after the cut: $cut_have" >> "$OUT/game-drop.txt"
+  cut_from=$(echo "$cut_have" | grep -o '"from":[0-9]*' | grep -o '[0-9]*$')
+  if [ -n "$cut_from" ] && [ "$cut_from" -gt 0 ]; then
+    tail -c +"$((cut_from + 1))" /tmp/drop/cut.sfc | curl -s -X POST -H "x-name: $cut_q" -H "x-from: $cut_from" -H "x-total: 6291456" \
+      --data-binary @- "http://127.0.0.1:$drop_port/$drop_token/game" >> "$OUT/game-drop.txt"
+    echo >> "$OUT/game-drop.txt"
+    sleep 1
+    cut_box=$(adb shell md5sum "'/sdcard/Download/Neon Tokyo Games/SNES/$cut_name'" 2>/dev/null | awk '{print $1}')
+    cut_here=$(md5sum /tmp/drop/cut.sfc | awk '{print $1}')
+    echo "md5 box $cut_box here $cut_here" >> "$OUT/game-drop.txt"
+    [ "$cut_box" = "$cut_here" ] || echo "::warning::a send cut at 5 MB went on from ${cut_from} but the file on the box is not the file sent"
+  else
+    echo "::warning::a send cut at 5 MB did not go on from where it stopped ($cut_have)"
+  fi
+  adb logcat -d -s GameDrop:I | grep -E "kept [0-9]+ KB of|going on with|no part of" | tail -n 4 >> "$OUT/game-drop.txt"
 else
   echo "::warning::Add games never said where its page is"
 fi

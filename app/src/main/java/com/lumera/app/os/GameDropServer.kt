@@ -40,7 +40,9 @@ class GameDropServer(
         val got: Long = 0L,
         val console: String? = null,
         val done: Boolean = false,
-        val problem: String? = null
+        val problem: String? = null,
+        /** Cut off with a part kept: waits for the page to send the rest. */
+        val paused: Boolean = false
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -128,7 +130,9 @@ class GameDropServer(
     private fun have(name: String, size: Long): String {
         val clean = GameDrop.safeName(name)
         val same = if (clean.isBlank() || size <= 0L) null else GameDrop.list(context).firstOrNull { it.name == clean && it.bytes == size }
-        return JSONObject().put("have", same != null).put("console", same?.kind?.folder ?: JSONObject.NULL).toString()
+        // (and a file cut off before: the page goes on from the byte the box has)
+        val from = if (same != null || clean.isBlank() || size <= 0L) 0L else GameDrop.partFrom(context, clean, size)
+        return JSONObject().put("have", same != null).put("console", same?.kind?.folder ?: JSONObject.NULL).put("from", from).toString()
     }
 
     /**
@@ -156,30 +160,49 @@ class GameDropServer(
         }
     }
 
-    /** One game: its name in "x-name" (encoded as a page's encodeURIComponent does), its bytes the body. */
+    /**
+     * One game: its name in "x-name" (encoded as a page's encodeURIComponent does), its bytes the
+     * body. A file cut off before goes on with "x-from" (the byte it goes on from, as "/have" said)
+     * and "x-total" (its whole size), its body the rest.
+     */
     @Synchronized
     private fun receive(session: IHTTPSession): Response = awake { receiveAwake(session) }
 
     private fun receiveAwake(session: IHTTPSession): Response {
         val name = runCatching { java.net.URLDecoder.decode(session.headers["x-name"].orEmpty(), "UTF-8") }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: return early(plain(Response.Status.BAD_REQUEST, "The file had no name"))
-        val total = session.headers["content-length"]?.toLongOrNull() ?: return early(plain(Response.Status.BAD_REQUEST, "The file's size wasn't said"))
-        val i = synchronized(arrivals) { arrivals += Arrival(GameDrop.safeName(name), total); arrivals.size - 1 }
+        val body = session.headers["content-length"]?.toLongOrNull() ?: return early(plain(Response.Status.BAD_REQUEST, "The file's size wasn't said"))
+        val from = session.headers["x-from"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        val total = if (from > 0L) session.headers["x-total"]?.toLongOrNull() ?: (from + body) else body
+        if (from > 0L && from + body != total) return early(plain(Response.Status.BAD_REQUEST, "The rest of the file doesn't add up"))
+        val clean = GameDrop.safeName(name)
+        val i = synchronized(arrivals) {
+            // (a file going on keeps its row, not one row per try)
+            val was = arrivals.indexOfFirst { it.name == clean && it.total == total && !it.done }
+            if (was >= 0) { arrivals[was] = arrivals[was].copy(got = from, problem = null, paused = false); was }
+            else { arrivals += Arrival(clean, total, got = from); arrivals.size - 1 }
+        }
         update(i) { it }
         var problem: String? = null
         val kept = GameDrop.keep(
             context, name, total, session.inputStream,
             progress = { got -> update(i) { it.copy(got = got) } },
-            why = { problem = it }
+            why = { problem = it },
+            resumable = true,
+            from = from
         )
         return if (kept != null) {
             update(i) { it.copy(got = total, console = kept.kind.folder, done = true) }
             main.post { RetroLibrary.dropped(context) }
             json(JSONObject().put("ok", true).put("console", kept.kind.folder).toString())
         } else {
-            update(i) { it.copy(problem = problem ?: "It didn't arrive") }
+            // (cut off with a part kept, or told to go on from a part gone: the page tries again,
+            // from where "/have" then says, and the row waits for it rather than saying it failed)
+            val again = problem == GameDrop.STOPPED || problem == GameDrop.PART_GONE
+            update(i) { if (again) it.copy(paused = true) else it.copy(problem = problem ?: "It didn't arrive") }
             // (what wasn't read of a refused file stays on the connection: closed with the answer)
-            early(newFixedLengthResponse(Response.Status.OK, "application/json", JSONObject().put("ok", false).put("problem", problem ?: "It didn't arrive").toString()))
+            early(newFixedLengthResponse(Response.Status.OK, "application/json",
+                JSONObject().put("ok", false).put("problem", problem ?: "It didn't arrive").put("again", again).toString()))
         }
     }
 
@@ -198,6 +221,7 @@ class GameDropServer(
     companion object {
         private const val PORT_START = 8094
         private const val PORT_END = 8104
+        private const val READ_WAIT_MS = 30_000
         private const val TOKEN_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"
         /** How many captures and clips each the page lists. */
         private const val MOST_SHOWN = 60
@@ -210,8 +234,11 @@ class GameDropServer(
             for (port in PORT_START..PORT_END) {
                 try {
                     val s = GameDropServer(port, context.applicationContext, token, listener)
-                    // (no read timeout: a big disc may take minutes, and the phone sends without a pause)
-                    s.start(0, true)
+                    // (a read waits at most 30 s: a big disc takes minutes, but the phone sends
+                    // without a pause, so a 30 s silence is a phone gone (its Wi-Fi lost, its
+                    // screen dark). Before, with no limit, that read waited for ever and held
+                    // every file after it; now the part that came is kept and the page goes on)
+                    s.start(READ_WAIT_MS, true)
                     return s to "http://$ip:$port/$token"
                 } catch (_: BindException) {
                     continue

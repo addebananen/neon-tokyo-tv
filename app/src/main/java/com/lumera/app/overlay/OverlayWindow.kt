@@ -115,7 +115,6 @@ internal class OverlayWindow(
             .isSuccess
     }
 
-    /** Animates out, then the window goes. [then] runs once it is gone. */
     /** Hides the window: after its leaving animation, or at once with [now] (the focus straight back to the app under it). */
     fun hide(now: Boolean = false, then: () -> Unit = {}) {
         val compose = view ?: return then()

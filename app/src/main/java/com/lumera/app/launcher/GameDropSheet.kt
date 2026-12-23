@@ -302,7 +302,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BasicText("ARRIVING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                             Spacer(Modifier.width(10.dp))
-                            if (address != null && usbBusy == null && arrivals.none { !it.done && it.problem == null }) LookingDot()
+                            if (address != null && usbBusy == null && arrivals.none { !it.done && it.problem == null && !it.paused }) LookingDot()
                             Spacer(Modifier.weight(1f))
                             // (games and a console's BIOS counted apart: round 42 read "2 games" over
                             // three rows, one of them a BIOS)
@@ -388,7 +388,9 @@ private fun ArrivalRow(a: GameDropServer.Arrival) {
             Spacer(Modifier.width(10.dp))
             BasicText(
                 // (a BIOS isn't a game: it is in place for its console, not "in Games")
-                a.problem ?: if (a.done) (if (a.console == GameDrop.BIOS_FOLDER) "Installed" else "In Games") else "${(part * 100).toInt()}%",
+                // (cut off on its way: the phone's page sends the rest when it finds the box again)
+                a.problem ?: if (a.done) (if (a.console == GameDrop.BIOS_FOLDER) "Installed" else "In Games")
+                else if (a.paused) "Paused at ${(part * 100).toInt()}%" else "${(part * 100).toInt()}%",
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (a.problem != null) Warm else if (a.done) Good else Faint)
             )
         }

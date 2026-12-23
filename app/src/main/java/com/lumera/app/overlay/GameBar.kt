@@ -156,8 +156,7 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     /** Open (read from the keys' own thread, which hands the menu every press while it is). */
     @Volatile var isOpen = false
-        set(v) { field = v; anyOpen = v }
-        private set
+        private set(v) { field = v; anyOpen = v }
 
     /** When it last opened (the window changes its own coming sets off are not a screen change). */
     @Volatile var openedAt = 0L
@@ -286,7 +285,7 @@ internal class GameBar(private val context: Context, private val actions: Action
      * focus, and an idle RetroArch drops the commands that act as its hotkeys (fast forward, the
      * disc's lid, a save into the slot in use), so those are sent only then (function critic 5).
      */
-    fun close(after: (() -> Unit)? = null, fast: Boolean = false) {
+    fun close(fast: Boolean = false, after: (() -> Unit)? = null) {
         if (isOpen) android.util.Log.i("GameBar", "closed")
         // (Dolphin let go first, whatever comes next: back to it, Home, the switcher or Quit)
         frozen?.let { freeze(it, false) }

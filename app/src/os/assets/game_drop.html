@@ -101,6 +101,9 @@ const BASE = "{{BASE}}";
 const ENDINGS = "{{ENDINGS}}".split(",");
 const BIOS = /^(scph\d+[a-z]?|psxonpsp660|ps1_rom|gba_bios|gb_bios|gbc_bios|sgb_bios|disksys|bios7|bios9|firmware|syscard\d|neogeo|bios_cd_[eju]|dc_boot|dc_flash)\.(bin|rom|zip)$/i;
 const queue = [];
+// (seconds between tries when the TV is lost half way through a file: Wi-Fi gone, the phone's
+// screen dark. The TV keeps what came, and the file goes on from there, not from its start)
+const TRIES = [2, 4, 8, 15, 30, 30, 60];
 let sending = false, sent = 0, refused = 0, already = 0;
 
 function size(n) {
@@ -112,7 +115,9 @@ function wanted(f) {
   const n = f.name.toLowerCase();
   if (n.startsWith(".")) return false;
   if (BIOS.test(f.name)) return true;
-  return ENDINGS.some(e => n.endsWith("." + e));
+  // (the TV says each ending with its dot, ".sfc": matched as said, so "x.sfc" is a game and
+  // "xsfc" isn't. Round 3 put a second dot before it, and the page then took no game at all)
+  return ENDINGS.some(e => e && n.endsWith(e.startsWith(".") ? e : "." + e));
 }
 function packed(f) { return /\.(7z|rar)$/i.test(f.name); }
 function add(files) {
@@ -149,7 +154,7 @@ function next() {
   const state = row.querySelector(".state"), bar = row.querySelector(".bar i");
   // (one of the same name and size already on the TV isn't sent again)
   state.textContent = "Checking";
-  fetch(BASE + "/have?name=" + encodeURIComponent(f.name) + "&size=" + f.size, { cache: "no-store" })
+  fetch(haveUrl(f), { cache: "no-store" })
     .then(r => r.json())
     .then(r => {
       if (r.have) {
@@ -165,19 +170,53 @@ function next() {
         already++;
         sending = false;
         next();
-      } else upload(f, row, state, bar);
+      } else upload(f, row, state, bar, r.from || 0, 0);
     })
-    .catch(() => upload(f, row, state, bar));
+    .catch(() => upload(f, row, state, bar, 0, 0));
 }
-function upload(f, row, state, bar) {
+function haveUrl(f) { return BASE + "/have?name=" + encodeURIComponent(f.name) + "&size=" + f.size; }
+function upload(f, row, state, bar, from, tries) {
   const xhr = new XMLHttpRequest();
   xhr.open("POST", BASE + "/game");
   xhr.setRequestHeader("x-name", encodeURIComponent(f.name));
+  if (from > 0) {
+    xhr.setRequestHeader("x-from", String(from));
+    xhr.setRequestHeader("x-total", String(f.size));
+  }
+  let reached = from, moved = false;
   xhr.upload.onprogress = e => {
     if (!e.lengthComputable) return;
-    const p = Math.round(100 * e.loaded / e.total);
+    reached = from + e.loaded;
+    if (e.loaded > 4 * 1024 * 1024) moved = true;
+    const p = Math.floor(100 * reached / f.size);
     bar.style.width = p + "%";
-    state.textContent = p + "% of " + size(e.total);
+    state.textContent = (from > 0 ? "Going on · " : "") + p + "% of " + size(f.size);
+  };
+  // (lost half way: after a wait, the TV is asked where the file stands, and it goes on from
+  // there; tries start again once a try has moved the file on)
+  const retry = why => {
+    const n = moved ? 0 : tries;
+    if (n >= TRIES.length) {
+      const p = Math.floor(100 * reached / f.size);
+      done(false, why + (p > 0 && p < 100 ? " · drop it again to go on from " + p + "%" : ""));
+      return;
+    }
+    state.className = "state";
+    let left = TRIES[n];
+    const tick = () => {
+      if (left > 0) {
+        state.textContent = "Lost the TV · trying again in " + left + " s";
+        left--;
+        setTimeout(tick, 1000);
+        return;
+      }
+      state.textContent = "Finding the TV";
+      fetch(haveUrl(f), { cache: "no-store" }).then(r => r.json()).then(r => {
+        if (r.have) done(true, "On the TV", r.console);
+        else upload(f, row, state, bar, r.from || 0, n + 1);
+      }).catch(() => { moved = false; tries = n + 1; retry(why); });
+    };
+    tick();
   };
   const done = (ok, text, consoleName) => {
     state.className = "state " + (ok ? "ok" : "no");
@@ -197,11 +236,12 @@ function upload(f, row, state, bar) {
     let r = {};
     try { r = JSON.parse(xhr.responseText); } catch (e) {}
     if (xhr.status === 200 && r.ok) done(true, "On the TV", r.console);
+    else if (xhr.status === 200 && r.again) retry(r.problem || "It stopped arriving");
     else done(false, r.problem || xhr.responseText || "Couldn't be added");
   };
-  xhr.onerror = () => done(false, "The TV couldn't be reached");
-  state.textContent = "Sending";
-  xhr.send(f);
+  xhr.onerror = () => retry("The TV couldn't be reached");
+  state.textContent = from > 0 ? "Going on from " + Math.floor(100 * from / f.size) + "%" : "Sending";
+  xhr.send(from > 0 ? f.slice(from) : f);
 }
 // The TV's captures and clips, each kept on this phone or computer with a tap
 function when(ms) {

@@ -31,6 +31,10 @@ object GameDrop {
     const val MOST_BYTES = 9L * 1024 * 1024 * 1024
     /** What [keep] says of a file it can't tell as any game (a USB stick's other files are left out on it). */
     const val NOT_A_GAME = "Not a game this box plays"
+    /** What [keep] says of a file cut off on its way (the phone's page then sends the rest). */
+    const val STOPPED = "The file stopped arriving"
+    /** What [keep] says when told to go on with a file it kept no part of (the page sends it whole). */
+    const val PART_GONE = "The part that came before is gone"
 
     /** A kind of game: the folder it is kept in, and RetroArch's name for its console (its playlists' and art's). */
     data class Kind(val folder: String, val db: String)
@@ -251,11 +255,14 @@ object GameDrop {
         total: Long,
         input: InputStream,
         progress: (Long) -> Unit,
-        why: (String) -> Unit
+        why: (String) -> Unit,
+        resumable: Boolean = false,
+        from: Long = 0L
     ): Kept? {
         val clean = safeName(name)
         if (total <= 0L) { why("Nothing arrived"); return null }
         if (total > MOST_BYTES) { why("Over 9 GB, too big for the games here"); return null }
+        if (from > 0L) return goOn(context, clean, total, from, input, progress, why)
         if (room() < total + 200L * 1024 * 1024) { why("Not enough room on the box"); return null }
         // The first bytes, to tell a disc or a zip by
         val head = ByteArray(minOf(total, 64L * 1024).toInt())
@@ -269,8 +276,9 @@ object GameDrop {
         val kind = kindOf(clean, head) ?: run { why(NOT_A_GAME); return null }
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/${kind.folder}/"
-        // (one of the same name sent again takes the place of the first)
+        // (one of the same name sent again takes the place of the first, and of a part of it kept)
         forget(context, kind.folder, clean)
+        forgetPart(context, clean)
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, clean)
             put(MediaStore.Downloads.RELATIVE_PATH, relative)
@@ -279,30 +287,110 @@ object GameDrop {
         }
         val uri = runCatching { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) }.getOrNull()
             ?: run { why("The box couldn't make room for it"); return null }
-        var written = 0L
+        // (its whole size noted as it starts, so a part cut off, even by the box itself stopping,
+        // is known again when the phone sends the file a second time)
+        if (resumable) parts(context).edit().putLong(partKey(kind.folder, clean), total).apply()
+        val copy = Copy(got.toLong())
         val ok = runCatching {
             resolver.openOutputStream(uri)?.use { out: OutputStream ->
                 out.write(head, 0, got)
-                written = got.toLong()
-                progress(written)
-                val buffer = ByteArray(256 * 1024)
-                var last = 0L
-                while (written < total) {
-                    val n = input.read(buffer, 0, minOf(buffer.size.toLong(), total - written).toInt())
-                    if (n < 0) break
-                    out.write(buffer, 0, n)
-                    written += n
-                    if (written - last >= 1_000_000L) { last = written; progress(written) }
-                }
+                progress(copy.written)
+                copy.rest(input, out, total, progress)
             } ?: error("no stream")
-            written == total
+            copy.written == total
         }.getOrElse { e -> Log.w(TAG, "keep $clean: ${e.message}"); false }
         if (!ok) {
-            runCatching { resolver.delete(uri, null, null) }
-            why("The file stopped arriving")
+            if (resumable && DropResume.worthKeeping(copy.written, total, copy.cutOff)) {
+                Log.i(TAG, "kept ${copy.written / 1024} KB of $clean to go on from")
+            } else {
+                runCatching { resolver.delete(uri, null, null) }
+                parts(context).edit().remove(partKey(kind.folder, clean)).apply()
+            }
+            why(STOPPED)
             return null
         }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+        return finish(context, uri, clean, kind, total, head, progress)
+    }
+
+    /** A file's bytes copied from the network: how many are in, and whether the network let them down (not the box). */
+    private class Copy(var written: Long) {
+        var cutOff = false
+
+        fun rest(input: InputStream, out: OutputStream, total: Long, progress: (Long) -> Unit) {
+            val buffer = ByteArray(256 * 1024)
+            var last = written
+            while (written < total) {
+                val n = try {
+                    input.read(buffer, 0, minOf(buffer.size.toLong(), total - written).toInt())
+                } catch (e: java.io.IOException) {
+                    cutOff = true
+                    throw e
+                }
+                if (n < 0) { cutOff = true; break }
+                out.write(buffer, 0, n)
+                written += n
+                if (written - last >= 1_000_000L) { last = written; progress(written) }
+            }
+        }
+    }
+
+    /**
+     * The rest of a file cut off before: [from] on, into the part kept of it. Its first bytes are
+     * read back from the part, for the disc's own title.
+     */
+    private fun goOn(
+        context: Context,
+        clean: String,
+        total: Long,
+        from: Long,
+        input: InputStream,
+        progress: (Long) -> Unit,
+        why: (String) -> Unit
+    ): Kept? {
+        val part = part(context, clean)
+        if (part == null || !DropResume.fits(from, total - from, part.total, part.bytes)) {
+            Log.i(TAG, "no part of $clean to go on from at ${from / 1024} KB (${part?.bytes?.div(1024)} KB of ${part?.total?.div(1024)} kept)")
+            why(PART_GONE)
+            return null
+        }
+        if (room() < total - from + 200L * 1024 * 1024) { why("Not enough room on the box"); return null }
+        val resolver = context.contentResolver
+        val head = runCatching {
+            resolver.openInputStream(part.uri)?.use { s ->
+                val h = ByteArray(minOf(from, 64L * 1024).toInt())
+                var n = 0
+                while (n < h.size) { val r = s.read(h, n, h.size - n); if (r < 0) break; n += r }
+                h.copyOf(n)
+            }
+        }.getOrNull() ?: ByteArray(0)
+        Log.i(TAG, "going on with ${part.folder}/$clean from ${from / 1024} KB of ${total / 1024} KB")
+        val copy = Copy(from)
+        val ok = runCatching {
+            val fd = resolver.openFileDescriptor(part.uri, "rw") ?: error("no file")
+            android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd).use { out ->
+                // (anything past the byte it goes on from, a write the network cut in two, is let go)
+                out.channel.truncate(from)
+                out.channel.position(from)
+                progress(copy.written)
+                copy.rest(input, out, total, progress)
+            }
+            copy.written == total
+        }.getOrElse { e -> Log.w(TAG, "go on with $clean: ${e.message}"); false }
+        if (!ok) {
+            if (!DropResume.worthKeeping(copy.written, total, copy.cutOff)) {
+                runCatching { resolver.delete(part.uri, null, null) }
+                parts(context).edit().remove(partKey(part.folder, clean)).apply()
+            }
+            why(STOPPED)
+            return null
+        }
+        return finish(context, part.uri, clean, part.kind, total, head, progress)
+    }
+
+    /** A file in whole: no longer pending, no longer a part, and a disc named by its code called by its title. */
+    private fun finish(context: Context, uri: android.net.Uri, clean: String, kind: Kind, total: Long, head: ByteArray, progress: (Long) -> Unit): Kept {
+        context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+        parts(context).edit().remove(partKey(kind.folder, clean)).apply()
         progress(total)
         val path = "$ROOT_PATH/${kind.folder}/$clean"
         Log.i(TAG, "kept $clean as ${kind.folder} (${total / 1024} KB)")
@@ -324,6 +412,60 @@ object GameDrop {
                 arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/", name)
             )
         }
+    }
+
+    /** A part kept of a file cut off: where it is, its console, the whole file's size and the bytes in. */
+    private data class Part(val uri: android.net.Uri, val kind: Kind, val folder: String, val total: Long, val bytes: Long)
+
+    private fun parts(context: Context) = context.getSharedPreferences("neon_os_drop", Context.MODE_PRIVATE)
+
+    private fun partKey(folder: String, name: String) = "part:$folder/$name"
+
+    /**
+     * The part kept of [clean], if any: a pending file of the OS app's own (Android shows those to
+     * no one else, and takes them away itself after a week). Android 11 on, where pending files can
+     * be asked for.
+     */
+    private fun part(context: Context, clean: String): Part? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        val args = android.os.Bundle().apply {
+            putString(
+                android.content.ContentResolver.QUERY_ARG_SQL_SELECTION,
+                "${MediaStore.Downloads.RELATIVE_PATH} LIKE ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.IS_PENDING} = 1"
+            )
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$ROOT/%", clean))
+            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+        }
+        return runCatching {
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.RELATIVE_PATH),
+                args, null
+            )?.use { c ->
+                var found: Part? = null
+                while (found == null && c.moveToNext()) {
+                    val uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0))
+                    val folder = c.getString(1)?.trimEnd('/')?.substringAfterLast('/') ?: continue
+                    val kind = (if (folder == BIOS_FOLDER) BIOS else kindOfFolder(folder)) ?: continue
+                    val bytes = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: continue
+                    found = Part(uri, kind, folder, parts(context).getLong(partKey(folder, clean), -1L), bytes)
+                }
+                found
+            }
+        }.getOrNull()
+    }
+
+    /** Where a file of this name and [size] goes on from, when sent again: the bytes kept of it, else 0. */
+    fun partFrom(context: Context, name: String, size: Long): Long {
+        val p = part(context, safeName(name)) ?: return 0L
+        return DropResume.from(size, p.total.takeIf { it > 0L }, p.bytes)
+    }
+
+    /** Takes away a part kept of this name (the file sent again from its start). */
+    private fun forgetPart(context: Context, clean: String) {
+        val p = part(context, clean) ?: return
+        runCatching { context.contentResolver.delete(p.uri, null, null) }
+        parts(context).edit().remove(partKey(p.folder, clean)).apply()
     }
 
     /** Every game sent to the box, newest first (the OS app's own files: no permission needed). */
