@@ -19,6 +19,7 @@ import android.util.Log
 object MoonlightTune {
     private const val TAG = "MoonlightTune"
     private const val PREFS = "neon_os_moonlight"
+    private const val SURROUND_KEPT = "surround_kept"
 
     private fun wanted(cable: Boolean?, surround: Int) = MoonlightSettings.wanted(cable, surround)
     private fun stamp(e: List<MoonlightSettings.Entry>) = MoonlightSettings.stamp(e)
@@ -34,8 +35,21 @@ object MoonlightTune {
             .maxOrNull() ?: 2
     }.getOrDefault(2)
 
+    /**
+     * The most channels the HDMI output has told, kept: a receiver asleep tells 2 for a while, and
+     * the settings then went from 5.1 to stereo and back, each change a write with Moonlight
+     * stopped (the speed critic, round 10). A count once seen stays until a bigger one comes.
+     */
+    private fun surroundKept(context: Context): Int {
+        val now = surround(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val kept = prefs.getInt(SURROUND_KEPT, 0)
+        if (now > kept) prefs.edit().putInt(SURROUND_KEPT, now).apply()
+        return maxOf(now, kept)
+    }
+
     /** What the box wants now (the network it is on, the sound it has). */
-    fun wantedNow(context: Context): List<MoonlightSettings.Entry> = wanted(PcFinder.boxOnCable(context), surround(context))
+    fun wantedNow(context: Context): List<MoonlightSettings.Entry> = wanted(PcFinder.boxOnCable(context), surroundKept(context))
 
     /**
      * The stamp kept for [pkg]: what the box wants, and when this Moonlight was installed (one put
@@ -59,7 +73,7 @@ object MoonlightTune {
         if (isTuned(app, pkg) || !RootShell.possible) { start(); return }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         kotlin.concurrent.thread(name = "moonlight-tune") {
-            runCatching { ensure(app, pkg) }
+            runCatching { ensure(app, pkg, beforeStart = true) }
             main.post { start() }
         }
     }
@@ -68,7 +82,7 @@ object MoonlightTune {
      * Sets Moonlight [pkg] up for the box when what the box wants has changed since it last did.
      * True when Moonlight has the box's settings (now or already). Never on the main thread.
      */
-    fun ensure(context: Context, pkg: String): Boolean {
+    fun ensure(context: Context, pkg: String, beforeStart: Boolean = false): Boolean {
         val want = wantedNow(context)
         val s = stampFor(context, pkg, want)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -79,6 +93,13 @@ object MoonlightTune {
             return true
         }
         if (!RootShell.possible) return false
+        // (never while Moonlight runs, unless it is about to be started anyway: a write stops it
+        // first, and the Games tab or the PC sheet opened over a game streaming behind Home ended
+        // that stream; the settings are written at the next start instead)
+        if (!beforeStart && RootShell.run("pidof ${RootShell.quote(pkg)}", 3_000)?.isNotBlank() == true) {
+            Log.i(TAG, "$pkg is running: its settings are written at its next start")
+            return false
+        }
         // (read as root: Moonlight's file is its own; nothing there yet is fine)
         val old = RootShell.run("cat ${RootShell.quote(MoonlightSettings.file(pkg))} 2>/dev/null; echo '<!--end-->'", 6_000) ?: return false
         val xml = old.substringBefore("<!--end-->").takeIf { it.isNotBlank() }
