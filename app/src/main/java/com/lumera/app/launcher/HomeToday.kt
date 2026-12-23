@@ -190,6 +190,9 @@ private val TodayHeight get() = if (com.lumera.app.os.NeonOs.active) 84.dp else 
 private val os get() = com.lumera.app.os.NeonOs.active
 // Room at the row's start for a focused card's growth and glow
 private val TodayRoom = 24.dp
+
+/** Neon Tokyo OS: the gap between Today's cards, the tiles' own over them (GlassGap). */
+private val TodayGap = 15.dp
 private val LiveRed = Color(0xFFFF3B4E)
 private val LuleaRed = Color(0xFFE5243B)
 
@@ -485,7 +488,12 @@ internal fun TodayRow(
     // the row grow from two cards to three)
     val holdSky = waiting && sky == null && os && TodayCard.Weather in cards && !showLights
     val screenWide = LocalConfiguration.current.screenWidthDp
-    val skyWidth = if (showLights) 236.dp else {
+    // Neon Tokyo OS: the weather, the game and the sky as three equal columns of the tiles' own
+    // 12-column grid, the tiles' gap between them, so the row's edges stand on the tiles' lines
+    // (critic h6: Today's columns sat on no line of the tiles above)
+    val grid = os && !showLights && !extra && (showWeather || holdWeather) && (showHockey || holdHockey) && (sky != null || holdSky)
+    val third = ((screenWide - 2 * Side.value - 2 * TodayGap.value) / 3f).dp
+    val skyWidth = if (grid) third else if (showLights) 236.dp else {
         val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0) +
             (if (extra) TodayExtra.width.value.toInt() + 15 else 0)
         // (to the tiles' edge however many cards stand before it: capped, it left the row's end
@@ -510,25 +518,25 @@ internal fun TodayRow(
                 }
                 .horizontalScroll(rememberScrollState())
                 .padding(start = TodayRoom, end = Side),
-            horizontalArrangement = Arrangement.spacedBy(if (os) 15.dp else Gap)
+            horizontalArrangement = Arrangement.spacedBy(if (os) TodayGap else Gap)
         ) {
             if (extraCard != null) key("extra") { extraCard(Modifier.width(TodayExtra.width).height(TodayHeight)) }
-            if (holdWeather) key("weather") { TodayHold((if (os) 236.dp else 222.dp) * fill, shape) }
+            if (holdWeather) key("weather") { TodayHold(if (grid) third else (if (os) 236.dp else 222.dp) * fill, shape) }
             if (showWeather && forecast != null) key("weather") {
                 val color = weatherColor(forecast.now.kind, forecast.now.day)
                 NeonTile(
-                    width = if (os) 236.dp * fill else 236.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (grid) third else if (os) 236.dp * fill else 236.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("weather", TodayPanel.Weather) },
                     focusRequester = requester("weather"),
                     onFocus = { onFocusColor(null, "Weather", color) },
                     onFocusRect = { onSpot(Spot(it, color)) }
                 ) { focused -> WeatherCard(forecast, color, focused, minute) }
             }
-            if (holdHockey) key("hockey") { TodayHold((if (os) 236.dp else 266.dp * fill), shape) }
+            if (holdHockey) key("hockey") { TodayHold(if (grid) third else (if (os) 236.dp else 266.dp * fill), shape) }
             if (showHockey && hockeyNow != null) key("hockey") {
                 val color = if (hockeyNow.team == HomeHockey.DEFAULT_TEAM) LuleaRed else look.accent
                 NeonTile(
-                    width = if (os) 236.dp else 284.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (grid) third else if (os) 236.dp else 284.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("hockey", TodayPanel.Hockey) },
                     focusRequester = requester("hockey"),
                     onFocus = { onFocusColor(null, hockeyNow.game.side(hockeyNow.team).long, color) },
@@ -544,7 +552,7 @@ internal fun TodayRow(
                     focusRequester = requester("sky"),
                     onFocus = { onFocusColor(null, OsSky.name(sky.look), color) },
                     onFocusRect = { onSpot(Spot(it, color)) }
-                ) { focused -> SkyCard(sky, color, focused, wide = skyWidth > 430.dp, roomy = skyWidth >= 320.dp) }
+                ) { focused -> SkyCard(sky, color, focused, wide = skyWidth > 430.dp, roomy = skyWidth >= 320.dp, narrow = skyWidth < 300.dp) }
             }
             if (showMusic) key("music") {
                 val color = appColor(track?.packageName, look.accent)
@@ -657,7 +665,7 @@ private fun Words(
 // ---- The sky (Neon Tokyo OS) ----
 
 @Composable
-private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: Boolean = false, roomy: Boolean = false) {
+private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: Boolean = false, roomy: Boolean = false, narrow: Boolean = false) {
     val next = sky.next
     val moon = "Moon ${(sky.moon * 100).toInt()}% lit"
     // The next light, and the sun times not already said by it (round 19: "Dawn at 07:40" over
@@ -675,8 +683,9 @@ private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: 
     val daylight = "${sky.daylightMinutes / 60} h ${sky.daylightMinutes % 60} min"
     if (!wide) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = if (roomy) 7.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SkyArc(sky, Modifier.width(92.dp).fillMaxHeight())
-            Spacer(Modifier.width(12.dp))
+            // (a third of the row: the arc a little narrower, so "Sunrise · Sunset" keeps its room)
+            SkyArc(sky, Modifier.width(if (narrow) 76.dp else 92.dp).fillMaxHeight())
+            Spacer(Modifier.width(if (narrow) 10.dp else 12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (roomy) 1.dp else 2.dp)) {
                 Words(OsSky.name(sky.look), 15.sp, bold = true, glow = color)
                 // (a size up and brighter: round 40 read the sublines as 9-10 px at 60 %)
