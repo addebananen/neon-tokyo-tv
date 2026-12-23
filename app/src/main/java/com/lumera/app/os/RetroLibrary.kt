@@ -617,7 +617,7 @@ object RetroLibrary {
         // where it can't read the Download folder, so the game menu's commands and the box's keys
         // hold for it too; function critic 5)
         val ownData = core != null && staged == null && RootShell.possible && !readsSharedStorage(context, game.pkg) &&
-            RootShell.run(RetroStage.settingsScript(game.pkg, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg))), 10_000)?.contains("set") == true
+            RootShell.run(RetroStage.settingsScript(game.pkg, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game)), picture(context, game)), 10_000)?.contains("set") == true
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(game.pkg, ACTIVITY)
             putExtra("ROM", staged ?: game.path)
@@ -682,7 +682,8 @@ object RetroLibrary {
         val key = "staged_${game.pkg}_${game.path.hashCode().toUInt()}"
         // (a big disc copied for the first time takes a few seconds: said on the screen)
         if (size > 48L * 1024 * 1024 && prefs.getLong(key, -1L) != size) gettingReady(context, game, "Getting ${game.name} ready", "Once · then it starts")
-        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg))
+        val look = picture(context, game)
+        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), look)
         // (the saves' copy beside the games: made by the box itself, so it is the box's to fill)
         RetroCommand.savesFolder(context)
         // (a disc sheet's own named files, whatever they are called: a .cue's "track01.bin")
@@ -690,7 +691,7 @@ object RetroLibrary {
             game.path.substringAfterLast('/'),
             runCatching { File(game.path).readText() }.getOrNull() ?: RootShell.run("head -c 65536 ${RootShell.quote(RetroStage.lower(game.path))}; echo", 4_000)
         )
-        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text, backup = SAVES_COPY, named = named)
+        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text, backup = SAVES_COPY, named = named, picture = look)
         val ok = RootShell.run(script, 180_000)?.contains("staged") == true
         Log.i(TAG, "staged ${game.name} for ${game.pkg}: $ok")
         if (!ok) return null
@@ -763,6 +764,16 @@ object RetroLibrary {
     /** [inPkg]: the app it plays in, where that is not RetroArch (a console's own emulator). */
     /** The classic game last started from Home itself (see [playing]). */
     @Volatile private var startedGame: Game? = null
+
+    /** The picture look chosen for [game] in its options ([RetroPicture]), Sharp until one is. */
+    fun picture(context: Context, game: Game): RetroPicture.Look =
+        RetroPicture.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("picture_${game.path.hashCode().toUInt()}", null))
+
+    /** Keeps [look] as [game]'s picture, from its next start. */
+    fun setPicture(context: Context, game: Game, look: RetroPicture.Look) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("picture_${game.path.hashCode().toUInt()}", look.key).apply()
+        Log.i(TAG, "picture for ${game.name}: ${look.key}")
+    }
 
     /** The classic game playing in [pkg] (started from Home, nothing else started there since), or null. */
     fun playing(pkg: String): Game? = startedGame?.takeIf { started?.first == pkg }

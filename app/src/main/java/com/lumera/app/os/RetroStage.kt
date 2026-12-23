@@ -97,18 +97,18 @@ object RetroStage {
      * where the Play Store's RetroArch can't read the Download folder; function critic 5.
      * Says "set" or "failed".
      */
-    fun settingsScript(pkg: String, settingsText: String): String {
+    fun settingsScript(pkg: String, settingsText: String, picture: RetroPicture.Look = RetroPicture.Look.Sharp): String {
         val data = quote("/data/data/$pkg")
         val n = quote(dir(pkg))
         val b64 = java.util.Base64.getEncoder().encodeToString(settingsText.toByteArray())
         val f = quote(settings(pkg))
         return "u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); mkdir -p $n/saves $n/system; " +
-            "echo '$b64' | base64 -d > $f.neon && mv $f.neon $f; " +
+            "echo '$b64' | base64 -d > $f.neon && mv $f.neon $f; " + RetroPicture.script(dir(pkg), picture) +
             "chown -R \$u:\$u $n; chmod -R u+rwX,go-rwx $n; chcon -R \"\$c\" $n 2>/dev/null || restorecon -R $n 2>/dev/null; " +
             "if [ -f $f ]; then echo set; else echo failed; fi"
     }
 
-    fun script(pkg: String, console: String, game: String, bios: String, settingsText: String, backup: String? = null, named: Set<String> = emptySet()): String {
+    fun script(pkg: String, console: String, game: String, bios: String, settingsText: String, backup: String? = null, named: Set<String> = emptySet(), picture: RetroPicture.Look = RetroPicture.Look.Sharp): String {
         val data = quote("/data/data/$pkg")
         val n = quote(dir(pkg))
         val into = quote("${dir(pkg)}/games/${folderOf(console)}")
@@ -143,6 +143,8 @@ object RetroStage {
             for ((key, value) in CORE_OPTIONS) append("grep -q ${quote("^$key ")} $o || echo ${quote("$key = \"$value\"")} >> $o; ")
             // (saves put back from the copy beside the games where RetroArch's folder lacks them, and copied there)
             if (backup != null) append(savesSync(pkg, backup, restore = true))
+            // (the game's picture look, or none, [RetroPicture])
+            append(RetroPicture.script(dir(pkg), picture))
             append("chown -R \$u:\$u $n; chmod -R u+rwX,go-rwx $n; ")
             append("chcon -R \"\$c\" $n 2>/dev/null || restorecon -R $n 2>/dev/null; ")
             // (a copy not played for 30 days goes; the saves stay)

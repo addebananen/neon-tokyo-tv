@@ -165,7 +165,8 @@ object RetroCommand {
         console: String? = null,
         saves: String = "${GameDrop.ROOT_PATH}/$SAVES_FOLDER",
         system: String = "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}",
-        coreOptions: String? = null
+        coreOptions: String? = null,
+        picture: RetroPicture.Look = RetroPicture.Look.Sharp
     ): String = buildString {
         appendLine("# Neon Tokyo OS: RetroArch as a console. Written before each game from Games;")
         appendLine("# these few first, then RetroArch's own settings for everything else.")
@@ -241,6 +242,10 @@ object RetroCommand {
         appendLine("audio_latency = \"64\"")
         // Sharp pixels, never smeared; a handheld's small screen by whole steps
         appendLine("video_smooth = \"false\"")
+        // (the game's own picture, or the look chosen for it, [RetroPicture]: its preset beside
+        // this file, found by RetroArch as its "global" one)
+        appendLine("video_shader_enable = \"${picture != RetroPicture.Look.Sharp}\"")
+        appendLine("auto_shaders_enable = \"true\"")
         appendLine("video_scale_integer = \"${wholeSteps(console)}\"")
         // (RetroArch's "smart" whole steps: one step more where only the overscan is cut, so a
         // 240-line console fills a 1080 picture; builds before it read none and take fewer steps)
