@@ -252,10 +252,12 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             } else if (on != null) {
                 Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
                 Spacer(Modifier.width(12.dp))
-                Progress(on.progress(now), Modifier.width(140.dp))
+                // (the bar gives way when the hero is narrow, beside a due reminder, never the words:
+                // "1 h 4 min left" lost its "left" and read as a length, critic film round 20)
+                Progress(on.progress(now), Modifier.weight(1f, fill = false).widthIn(max = 140.dp))
                 Spacer(Modifier.width(12.dp))
                 // As the Top Shelf writes it: "1 h 4 min left", "42 min left"
-                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, softWrap = false)
             }
             if (next != null) {
                 Text(

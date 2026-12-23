@@ -2081,7 +2081,9 @@ private fun RecommendationRow(
             // (OS: room round the posters for the grown one and its glow, which the row's clip
             // cut and which all but touched the heading; 22 dp apart, and a line under the one in
             // focus says what it is, critic film rounds 14 and 15)
-            horizontalArrangement = Arrangement.spacedBy(if (os) 22.dp else 10.dp),
+            // (30 dp in the OS, so the poster grown to the right still leaves its neighbour a clear
+            // gap: at 22 it came within 10 px of it, critic film round 20)
+            horizontalArrangement = Arrangement.spacedBy(if (os) 30.dp else 10.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding, top = if (os) 16.dp else 0.dp, bottom = if (os) 4.dp else 0.dp)
         ) {
             itemsIndexed(items, key = { _, it -> it.tmdbId }) { index, item ->

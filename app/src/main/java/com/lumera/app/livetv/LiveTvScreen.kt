@@ -925,7 +925,13 @@ fun LiveTvScreen(
             subtitle = if (osGuide) {
                 val t = System.currentTimeMillis()
                 // ("Later 00:28  ·  Overtime": the time with its word, as "On now  ·  title", round 11)
-                if (aboutLater) "${channel.name}  ·  Later ${hhmm(remindable!!.start)}"
+                // ("Hockey Live · 07:49 · in 1 h 34 min", in the words the guide's head, the banner
+                // and the reminder use: "Later 07:49" stood alone, critic film round 20)
+                if (aboutLater) {
+                    val at = remindable!!.start
+                    val wait = ((at - t) / 60_000L).coerceAtLeast(1)
+                    "${channel.name}  ·  ${hhmm(at)}  ·  " + (if (wait >= 60) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min")
+                }
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null,
