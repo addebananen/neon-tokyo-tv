@@ -226,6 +226,9 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             channel?.let { "${it.number}  ·  ${it.name}".uppercase() } ?: " ",
             color = NeonPalette.Cyan.copy(alpha = 0.9f),
             fontSize = 13.sp,
+            // (every line at a set height, so the story's line always fits the 100 dp head: with
+            // the fonts' own line heights it was cut through, critic film round 20)
+            lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.4.sp,
             maxLines = 1,
@@ -236,13 +239,13 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             on?.title ?: channel?.name ?: " ",
             color = Color.White,
             fontSize = 26.sp,
-            lineHeight = 31.sp,
+            lineHeight = 29.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on != null && on.start > now) {
                 // later: when it starts, and how soon
                 Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
@@ -274,8 +277,8 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             }
         }
         on?.description?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(4.dp))
-            Text(it, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
+            Spacer(Modifier.height(5.dp))
+            Text(it, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
         }
     }
 }
