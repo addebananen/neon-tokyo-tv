@@ -1048,14 +1048,19 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # YouTube's end card does (OK plays it now; else it starts as the video ends)
   # (the card takes no keys and steps aside while the deck shows: no key here, the deck fades after
   # 5 s and the card shows; the video then runs out and the next one plays by itself)
-  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
   # (run 381's shot came a second before the card, which shows at ten seconds left; run 517's
-  # hook landed late and the shot caught the deck at 11 s left: the shot waits for the card itself)
-  cd_base=$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")
-  sleep 6
-  for i in $(seq 1 20); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")" -gt "$cd_base" ] && break; sleep 1; done
-  sleep 2.5
+  # hook landed late and the shot caught the deck at 11 s left: the shot waits for the card itself.
+  # Run 557 waited by dumping the whole 16 MB log each second, so slowly that the next video was
+  # already playing when the shot came: the card is now waited for in a live log of new lines only)
+  cd_log="$OUT/.countdown-live.log"
+  adb logcat -T 1 -s NeonYouTube:I > "$cd_log" 2> /dev/null &
+  cd_pid=$!
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
+  for i in $(seq 1 60); do grep -q "over the video's end" "$cd_log" 2> /dev/null && break; sleep 0.5; done
+  sleep 1.5
   yshot yt-countdown
+  kill "$cd_pid" 2> /dev/null || true
+  rm -f "$cd_log"
   adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
   sleep 12
   yshot yt-countdown-next
@@ -1172,7 +1177,8 @@ adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab 
 sleep 16
 yshot yt-explore
 adb logcat -d -s NeonYouTube:I | grep -E "explore: " | tail -n 5 > "$OUT/yt-explore.txt" 2>&1 || true
-grep -qE "explore: Trending [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore found no Trending rows"
+# (YouTube took its Trending page away in 2025 and run 557's came back empty: any of the four counts)
+grep -qE "explore: [A-Za-z]+ [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore found no rows on any of its pages"
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
