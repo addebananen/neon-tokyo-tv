@@ -62,6 +62,8 @@
     bell: '<path d="M6.2 16.5V11a5.8 5.8 0 0111.6 0v5.5l1.7 2H4.5z"/><path d="M10 21.2h4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
+    eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeoff: '<path d="M4 4l16 16M9.9 5.7A10 10 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.9M6.3 7.6A17 17 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.7 9.7 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     // (two film cards being swiped, a heart on the front one, the back one tucked behind it: at
     // 18 px the old popcorn tub read as a bin, round 53)
     popcorn: '<path d="M10.2 5H5.6a2 2 0 00-2 2v9.6a2 2 0 002 2h3.2" transform="rotate(-9 8.3 11.8)"/><rect x="10.4" y="5.4" width="10" height="14" rx="2.2" transform="rotate(7 15.4 12.4)"/><path d="M15.4 15.4l-2.5-2.4a1.6 1.6 0 012.5-1.9 1.6 1.6 0 012.5 1.9z" fill="currentColor" stroke="none" transform="rotate(7 15.4 12.4)"/>',
@@ -434,8 +436,8 @@
         <div class="scrim" id="scrim"></div>
         <div class="sheet" id="kb" role="dialog" aria-label="Type on the TV">
           <i class="grab"></i>
-          <div class="head"><h2 id="kb-title">Type on the TV</h2><button class="round" id="kb-close" aria-label="Close">${svg('close')}</button></div>
-          <div class="field"><input id="kb-in" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="go" id="kb-go">${svg('send')}</button></div>
+          <div class="head"><h2 id="kb-title">Type on the TV</h2><span class="step" id="kb-step" hidden></span><button class="round" id="kb-close" aria-label="Close">${svg('close')}</button></div>
+          <div class="field"><input id="kb-in" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="eye" id="kb-eye" hidden aria-label="Show the password">${svg('eye')}</button><button class="go" id="kb-go" aria-label="Send">${svg('send')}</button></div>
           <div class="note" id="kb-note"></div>
         </div>
         <div class="sheet voice" id="voice" role="dialog" aria-label="Listening">
@@ -659,12 +661,27 @@
           const user = !f?.password && /mail|user|login|account|e-post|användar/i.test(f?.hint || '');
           this.input.type = f?.password ? 'password' : user && /mail|e-post/i.test(f?.hint || '') ? 'email' : 'text';
           this.input.autocomplete = !isOs() ? 'off' : f?.password ? 'current-password' : user ? 'username' : 'off';
+          // (a sign-in on an OS box says where it is, names its button and lets the password be
+          // seen on the phone: the TV itself only ever shows dots, round 56)
+          const signIn = isOs() && (user || f?.password);
+          if (user) this.userAt = { app: f?.app || '', at: Date.now() };
+          const second = f?.password && this.userAt && this.userAt.app === (f?.app || '') && Date.now() - this.userAt.at < 10 * 60_000;
+          const step = $('#kb-step');
+          step.hidden = !signIn || !(user || second);
+          step.textContent = user ? '1 of 2' : '2 of 2';
+          const eye = $('#kb-eye');
+          eye.hidden = !(isOs() && f?.password);
+          eye.classList.remove('on'); eye.innerHTML = svg('eye'); eye.setAttribute('aria-label', 'Show the password');
+          const go = $('#kb-go');
+          go.classList.toggle('words', !!signIn);
+          go.innerHTML = signIn ? (f?.password ? 'Sign in' : 'Next') : svg('send');
+          go.setAttribute('aria-label', signIn ? go.textContent : 'Send');
           this.input.placeholder = f?.hint || (f ? '' : 'Type here, it appears on the TV');
           this.input.value = f?.text || '';
           // (Neon Tokyo OS with the bridge up: an app with no text field, Netflix's letter grid,
           // takes the letters as from a keyboard on the box)
           const keysToo = isOs() && state.dpad;
-          $('#kb-note').textContent = f ? (this.target === 'neon' ? 'Results show on the TV as you type.' : 'Letters appear on the TV as you type.') : keysToo ? 'Letters go to the app on the TV, as from a keyboard.' : 'Pick a text field on the TV first, or use Search.';
+          $('#kb-note').textContent = f ? (this.target === 'neon' ? 'Results show on the TV as you type.' : f.password && isOs() ? 'The TV shows dots as you type. Your phone can fill it in.' : 'Letters appear on the TV as you type.') : keysToo ? 'Letters go to the app on the TV, as from a keyboard.' : 'Pick a text field on the TV first, or use Search.';
           this.el.classList.add('on'); scrim.classList.add('on');
           this.open = true;
           if (!again) haptic();
@@ -705,6 +722,13 @@
       kb.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); typeNow(true); haptic(true); if (kb.target !== 'neon') kb.hide(); else kb.input.blur(); } });
       $('#kb-go').addEventListener('click', () => { typeNow(true); haptic(true); kb.hide(); });
       $('#kb-close').addEventListener('click', () => kb.hide());
+      $('#kb-eye').addEventListener('click', (e) => {
+        const eye = e.currentTarget, shown = kb.input.type === 'password';
+        kb.input.type = shown ? 'text' : 'password';
+        eye.classList.toggle('on', shown); eye.innerHTML = svg(shown ? 'eyeoff' : 'eye');
+        eye.setAttribute('aria-label', shown ? 'Hide the password' : 'Show the password');
+        kb.input.focus();
+      });
       scrim.addEventListener('click', () => { kb.hide(); voice.stop(); });
       $('#kbd').addEventListener('click', () => { haptic(); kb.show(state.field || null, false); });
 

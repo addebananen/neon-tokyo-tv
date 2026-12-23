@@ -502,3 +502,23 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .page.with-room.with-np .pad { min-height: 80px; }
 .page.with-room { gap: 12px; }
 @keyframes room-in { from { opacity: 0; transform: translateY(-6px); } }
+
+/* A sign-in on the TV (OS): its step, a named button, an eye to see the password on the phone */
+.sheet .head .step { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
+.sheet .head .step[hidden] { display: none; }
+.field .eye { width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 12px; }
+.field .eye[hidden] { display: none; }
+.field .eye svg { width: 22px; height: 22px; }
+.field .eye.on { color: var(--cyan); }
+.go.words { font-size: 15px; padding: 0 16px; white-space: nowrap; }
+/* (the keys' names under an open sheet sank into a deeper dark, not cut in half on the light, round 56) */
+html.os .scrim { background: rgba(3, 8, 18, .74); }
+
+/* A room open and something playing (OS): what plays folds to one line, the pad keeps its room */
+html.os .page.with-room.with-np .np { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; min-height: 60px; }
+html.os .page.with-room.with-np .np-words { flex: 1; }
+html.os .page.with-room.with-np .np-line { display: none; }
+html.os .page.with-room.with-np .np-keys { gap: 2px; padding: 0; }
+html.os .page.with-room.with-np .np-keys .nk:not(.big):not([data-key="next"]) { display: none; }
+html.os .page.with-room.with-np .pad { min-height: 110px; }
+
