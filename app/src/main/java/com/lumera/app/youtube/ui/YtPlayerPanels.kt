@@ -50,6 +50,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -185,10 +186,87 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
  * The video's comments, as YouTube's TV app lists them: who, when, the words, likes and replies.
  * Down walks through them; the next page comes as the last one is reached.
  */
+/**
+ * Neon Tokyo OS: the comment whose replies show in the comments' panel (OK on a comment with
+ * replies, as YouTube's TV app opens them; Back goes back to the comments). Function critic round 7.
+ */
+internal val commentThread = mutableStateOf<YtComment?>(null)
+
 @Composable
 internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
-    val comments = remember(key) { mutableStateListOf<YtComment>() }
+    val thread by commentThread
+    androidx.compose.runtime.DisposableEffect(key) { onDispose { commentThread.value = null } }
+    LaunchedEffect(active) { if (!active) commentThread.value = null }
+    // (the list keeps its place under the replies: Back lands on the comment that opened them)
+    val shownThread = thread
+    val replyKey = shownThread?.repliesKey
+    if (com.lumera.app.os.NeonOs.active && shownThread != null && replyKey != null) {
+        androidx.compose.runtime.key(replyKey) { RepliesPanel(shownThread, replyKey, active) }
+        return
+    }
+    CommentsList(key, active, back)
+}
+
+/** Neon Tokyo OS: one comment's replies, under the comment itself. */
+@Composable
+private fun RepliesPanel(parent: YtComment, key: String, active: Boolean) {
+    val replies = remember(key) { mutableStateListOf<YtComment>() }
     var next by remember(key) { mutableStateOf<String?>(key) }
+    var loading by remember(key) { mutableStateOf(false) }
+    var failed by remember(key) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun more() {
+        val k = next ?: return
+        if (loading) return
+        loading = true
+        scope.launch {
+            val page = YtEngine.comments(k)
+            if (page == null) failed = true
+            else { failed = false; replies += page.comments.map { it.copy(repliesKey = null) }; next = page.next?.takeIf { page.comments.isNotEmpty() } }
+            loading = false
+            android.util.Log.i("NeonYouTube", "comment replies: ${replies.size} so far")
+        }
+    }
+    LaunchedEffect(key) { more() }
+    val first = remember { FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(active, replies.isNotEmpty()) { while (active && replies.isNotEmpty()) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
+    ReadPanel("REPLIES", true) {
+        // (the comment they answer, quieter, above them)
+        Row(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp).alpha(0.72f)) {
+            Text(parent.author, style = Yt.body(13.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1)
+            Spacer(Modifier.width(10.dp))
+            Text(parent.text, style = Yt.body(13.sp, Yt.Muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        when {
+            replies.isEmpty() && failed -> Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                val again = remember { FocusRequester() }
+                Text("The replies didn't load.", style = Yt.body(16.sp, Yt.Muted))
+                Spacer(Modifier.height(16.dp))
+                TextChip(if (loading) "Trying again…" else "Try again", lit = true, modifier = Modifier.focusRequester(again)) { failed = false; more() }
+                LaunchedEffect(active) { if (active) { delay(120); runCatching { again.requestFocus() } } }
+            }
+            replies.isEmpty() && (loading || next != null) -> Text("Finding the replies…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            replies.isEmpty() -> Text("No replies to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            else -> LazyColumn(
+                modifier = Modifier.onFocusChanged { inside = it.hasFocus }.padding(start = 28.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                itemsIndexed(replies, key = { i, _ -> "r$i" }) { i, c ->
+                    CommentRow(c, if (i == 0) Modifier.focusRequester(first) else Modifier, onOpen = null) { if (i >= replies.size - 3) more() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentsList(key: String, active: Boolean, back: Boolean) {
+    // (Neon Tokyo OS: the comments read so far, kept while a comment's replies show, so Back lands
+    // on that comment again rather than loading page one anew; function critic round 8)
+    val kept = remember(key) { keptComments.takeIf { it?.key == key } }
+    val comments = remember(key) { mutableStateListOf<YtComment>().apply { kept?.let { addAll(it.comments) } } }
+    var next by remember(key) { mutableStateOf<String?>(if (kept != null) kept.next else key) }
     var loading by remember(key) { mutableStateOf(false) }
     var failed by remember(key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -208,10 +286,17 @@ internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
             android.util.Log.i("NeonYouTube", "comments: ${comments.size} so far")
         }
     }
-    LaunchedEffect(key) { more() }
+    LaunchedEffect(key) { if (comments.isEmpty()) more() }
     val first = remember { FocusRequester() }
+    val returnTo = remember { FocusRequester() }
+    val backAt = kept?.at?.takeIf { it in comments.indices } ?: -1
     var inside by remember { mutableStateOf(false) }
-    LaunchedEffect(active, comments.isNotEmpty()) { while (active && comments.isNotEmpty()) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
+    LaunchedEffect(active, comments.isNotEmpty()) {
+        while (active && comments.isNotEmpty()) {
+            delay(if (inside) 400 else 80)
+            if (!inside) runCatching { if (backAt >= 0) returnTo.requestFocus() else first.requestFocus() }
+        }
+    }
     ReadPanel("COMMENTS", back) {
         when {
             comments.isEmpty() && (loading || next != null) && !failed -> Text("Finding the comments…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
@@ -224,10 +309,17 @@ internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
             }
             comments.isEmpty() -> Text("No comments to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             else -> {
-                val list = rememberLazyListState()
+                val list = rememberLazyListState(initialFirstVisibleItemIndex = (backAt - 1).coerceAtLeast(0))
                 LazyColumn(state = list, modifier = Modifier.onFocusChanged { inside = it.hasFocus }, contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     itemsIndexed(comments, key = { i, _ -> "c$i" }) { i, c ->
-                        CommentRow(c, if (i == 0) Modifier.focusRequester(first) else Modifier) { if (i >= comments.size - 3) more() }
+                        CommentRow(
+                            c, when (i) { backAt -> Modifier.focusRequester(returnTo); 0 -> Modifier.focusRequester(first); else -> Modifier },
+                            onOpen = if (com.lumera.app.os.NeonOs.active && c.repliesKey != null) ({
+                                android.util.Log.i("NeonYouTube", "comment replies: opened (${c.replies})")
+                                keptComments = KeptComments(key, comments.toList(), next, i)
+                                commentThread.value = c
+                            }) else null
+                        ) { if (i >= comments.size - 3) more() }
                     }
                 }
             }
@@ -235,8 +327,12 @@ internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
     }
 }
 
+/** Neon Tokyo OS: a video's comments read so far and the one whose replies were opened. */
+private class KeptComments(val key: String, val comments: List<YtComment>, val next: String?, val at: Int)
+private var keptComments: KeptComments? = null
+
 @Composable
-private fun CommentRow(c: YtComment, modifier: Modifier, onFocused: () -> Unit) {
+private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? = null, onFocused: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "comment")
     Row(
@@ -246,7 +342,7 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onFocused: () -> Unit) 
                 if (f > 0.01f) drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.10f * f)
             }
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
-            .focusable()
+            .then(if (onOpen != null) Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { onOpen() } else Modifier.focusable())
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         if (c.photo != null) AsyncImage(c.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp).clip(CircleShape))
@@ -263,7 +359,8 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onFocused: () -> Unit) 
                 c.replies.takeIf { it.isNotBlank() && it != "0" }?.let {
                     // (YouTube may send the count with its word already: "791 replies"; critic round 4 read "791 replies replies")
                     val n = it.trim().replace(Regex("(?i)\\s*(replies|reply)$"), "")
-                    if (n == "1") "1 reply" else "$n replies"
+                    // (Neon Tokyo OS: replies that open say so, with the key's mark)
+                    (if (n == "1") "1 reply" else "$n replies") + if (onOpen != null && focused) "   OK ›" else ""
                 }
             ).joinToString("  ·  ")
             if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))

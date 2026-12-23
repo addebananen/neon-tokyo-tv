@@ -113,6 +113,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -413,9 +415,13 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         Spacer(Modifier.width(inner))
                         DeckSlot(disc) {
                             // (the party lives here now: lit while one is on, its options a row of the menu)
+                            // (Neon Tokyo OS: where it stands, so its menu opens above it, not over it:
+                            // whole-OS critic round 54 found the menu covering its own button)
+                            Box(Modifier.onGloballyPositioned { YtCardMenu.playingButton = it.boundsInRoot() }) {
                             DeckButton(Icons.Rounded.MoreHoriz, if (party != null) "More · party on" else "More", lit = party != null && !NeonOs.active /* (OS: the party card in the pane says it; a dot under More did not: looks critic round 6) */, requester = moreRequester, compact = true, disc = disc) {
                                 returnTo = moreRequester
                                 now.video?.let { YtCardMenu.ask(it, YtCardMenu.Place.Playing) }
+                            }
                             }
                         }
                     }
@@ -486,15 +492,12 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     val queueOn = !lyricsOn && !relatedOn
                     // (three tabs in the OS: a little closer, so they and the count still fit the pane)
                     val tabPad = if (NeonOs.active) 12.dp else 16.dp
-                    PaneTab(if (now.queued > 0) osEn("Din kö", "Your queue") else osEn("Härnäst", "Up next"), queueOn, if (queueOn) tabRequester else null, tabPad) { showLyrics(false) }
+                    // (Neon Tokyo OS: how many you queued, in the tab that lists them: a count chip
+                    // apart at the pane's end read as a fourth, unnamed tab; looks critic round 8)
+                    PaneTab(if (now.queued > 0) osEn("Din kö", "Your queue") else osEn("Härnäst", "Up next"), queueOn, if (queueOn) tabRequester else null, tabPad,
+                        count = if (NeonOs.active) now.queued else 0) { showLyrics(false) }
                     PaneTab(osEn("Låttext", "Lyrics"), lyricsOn && !relatedOn, if (lyricsOn && !relatedOn) tabRequester else null, tabPad) { showLyrics(true) }
                     if (NeonOs.active) PaneTab("Related", relatedOn, if (relatedOn) tabRequester else null, tabPad) { relatedOn = true }
-                    // Neon Tokyo OS: the count of songs you queued rides at the end of the tabs, as
-                    // the list under them no longer has a heading repeating the tab's name
-                    if (NeonOs.active) {
-                        Spacer(Modifier.weight(1f))
-                        QueueBadge(now.queued, Modifier.align(Alignment.CenterVertically))
-                    }
                 }
                 // (Neon Tokyo OS: what scrolls under the tabs fades into them rather than being cut
                 // through a row: looks critic round 5 saw a sliced "a-ha" and a sliced lyric line)
@@ -834,7 +837,7 @@ private fun PartyCard(info: YtParty.Info) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Green while the TV reaches the internet relay, amber while it reconnects
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3DFFA8) else Yt.Sun))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
                     Spacer(Modifier.width(8.dp))
                     Text(if (info.online) osEn("PARTY · ÖPPET", "PARTY · OPEN") else osEn("PARTY · ANSLUTER", "PARTY · CONNECTING"), style = YtType.eyebrow(11.sp, Yt.Sun))
                 }
@@ -864,12 +867,13 @@ private fun PartyCard(info: YtParty.Info) {
 
 /** One of the right pane's two tabs: the queue or the words. Lit when chosen, white-hot in focus. */
 @Composable
-private fun PaneTab(label: String, selected: Boolean, requester: FocusRequester? = null, pad: Dp = 16.dp, onClick: () -> Unit) {
+private fun PaneTab(label: String, selected: Boolean, requester: FocusRequester? = null, pad: Dp = 16.dp, count: Int = 0, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "tab")
-    Text(
-        label,
-        style = Yt.body(14.sp, androidx.compose.ui.graphics.lerp(if (selected) Yt.Text else Yt.Muted, Color.Black, f), if (selected) FontWeight.Bold else FontWeight.Medium),
+    // (the number a white digit in a small red disc after the tab's name: a red digit on the grey
+    // tab read too faint, and dimmed as a stray red mark; looks critic round 9, m-116/m-120)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .graphicsLayer { val s = 1f + 0.05f * f; scaleX = s; scaleY = s }
             .drawBehind {
@@ -883,7 +887,15 @@ private fun PaneTab(label: String, selected: Boolean, requester: FocusRequester?
             .onFocusChanged { focused = it.isFocused; if (NeonOs.active && it.isFocused && !selected) onClick() }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = pad, vertical = 8.dp)
-    )
+    ) {
+        Text(label, style = Yt.body(14.sp, androidx.compose.ui.graphics.lerp(if (selected) Yt.Text else Yt.Muted, Color.Black, f), if (selected) FontWeight.Bold else FontWeight.Medium))
+        if (count > 0) {
+            Spacer(Modifier.width(7.dp))
+            Box(Modifier.size(19.dp).background(Yt.Red, CircleShape), contentAlignment = Alignment.Center) {
+                Text(if (count > 99) "99" else "$count", style = Yt.body(11.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
+            }
+        }
+    }
 }
 
 /**
@@ -1073,6 +1085,14 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                         // the top line cut at half strength under the tabs)
                         if (list.canScrollBackward) drawRect(
                             Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 60.dp.toPx()),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                        // (and lines still to come fade out above the credit, not cut hard on it:
+                        // looks critic round 9, m-124)
+                        if (list.canScrollForward) drawRect(
+                            Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - 48.dp.toPx(), endY = size.height),
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 48.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size(size.width, 48.dp.toPx()),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     } else Modifier)

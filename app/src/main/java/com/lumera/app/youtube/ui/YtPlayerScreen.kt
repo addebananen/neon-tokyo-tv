@@ -144,6 +144,8 @@ private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats, More
 private const val MORE_DISLIKE = 100
 private const val MORE_WATCH_LATER = 101
 private const val MORE_CHAT = 102
+/** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
+private const val SET_AUTOPLAY = 103
 
 /** Neon Tokyo OS: YouTube's "stats for nerds" over the video (the gear's settings turn it on). */
 internal val statsForNerds = androidx.compose.runtime.mutableStateOf(false)
@@ -167,7 +169,11 @@ fun YtPlayerScreen(
     onBack: () -> Unit,
     onListen: () -> Unit,
     onChannel: (String, String) -> Unit,
-    homeRows: () -> List<com.lumera.app.youtube.YtRow> = { emptyList() }
+    homeRows: () -> List<com.lumera.app.youtube.YtRow> = { emptyList() },
+    /** Neon Tokyo OS: the screen in front (false while it fades out under the next one) */
+    active: Boolean = true,
+    /** Neon Tokyo OS: a sheet of the app's own over the player holds the remote (a card's menu, the party) */
+    covered: () -> Boolean = { false }
 ) {
     com.lumera.app.ui.motion.FreeKeys()
     val context = LocalContext.current
@@ -214,6 +220,7 @@ fun YtPlayerScreen(
     val moreButton = remember { FocusRequester() }
     // The settings row the last sub-panel came from, so Back lands on it again
     var settingsRow by remember { mutableStateOf(Menu.Quality) }
+    var autoplayOn by remember { mutableStateOf(YtSettings.get(context).autoplay) }
     // Every key press: read only by the auto-hide below, never by the screen, so pressing keys
     // does not recompose the whole player
     val poke = remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -305,6 +312,23 @@ fun YtPlayerScreen(
     // player's, any key shows the deck as always, Back alone puts the count away)
     LaunchedEffect(now.countdown != null) { if (os && now.countdown != null && now.countdown?.early != true && !browse) { controls = false; upNext = false } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
+    // Neon Tokyo OS: the player keeps the remote while it is the screen in front. Runs 422 and 435
+    // lost it for two minutes: the video played on, every arrow and OK went to the hidden feed
+    // under it (which swallows them) and only Back still worked. Whatever took the focus, it
+    // comes back here within half a second (never from a sheet of the app's own over it)
+    val holdsFocus = remember { booleanArrayOf(false) }
+    if (os) LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        delay(800)
+        while (true) {
+            delay(500)
+            if (!holdsFocus[0] && !covered()) {
+                val took = runCatching { root.requestFocus() }.isSuccess
+                android.util.Log.w("YtPlayer", "focus: the player had lost the remote, taken back (${if (took) "done" else "refused"})")
+                delay(1_500)
+            }
+        }
+    }
     LaunchedEffect(browse) {
         if (!browse) browseDeep = false
         // (the screen holds the keys while the deck's buttons go and the rows' cards come, and
@@ -379,6 +403,7 @@ fun YtPlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(root)
+            .onFocusChanged { holdsFocus[0] = it.hasFocus }
             .onPreviewKeyEvent { e ->
                 poke.longValue = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -448,7 +473,11 @@ fun YtPlayerScreen(
                     // nothing over the video does Back leave it. A held Back never runs through them.
                     Key.Back, Key.Escape -> when {
                         menu != null -> {
-                            if (repeat == 0) { if (viaSettings && menu != parentMenu) menu = parentMenu else closeMenu() }
+                            // (Neon Tokyo OS: from a comment's replies, back to the comments first)
+                            if (repeat == 0) {
+                                if (os && menu == Menu.Comments && commentThread.value != null) { commentThread.value = null; android.util.Log.i("YtPlayer", "comment replies: back to the comments") }
+                                else if (viaSettings && menu != parentMenu) menu = parentMenu else closeMenu()
+                            }
                             true
                         }
                         upNext -> { if (repeat == 0) { upNext = false; controls = true }; true }
@@ -518,12 +547,39 @@ fun YtPlayerScreen(
     ) {
         // (Neon Tokyo OS: the video's own colours round its frame while browsing)
         if (os && browseShown) WatchMoreBackdrop(now.video) { browseIn.value }
+        // Neon Tokyo OS: a subtitle too long for one line breaks near its middle, two even lines,
+        // never a long line over one lone word (looks critic round 8). The player's own view hands
+        // the words over first; this listener, added after it, hands them over again re-broken.
+        // (only words that come as one line: two lines as sent stay as they are, as auto-captions
+        // roll a line up at a time)
+        val subRef = remember { arrayOfNulls<androidx.media3.ui.SubtitleView>(1) }
+        if (os) androidx.compose.runtime.DisposableEffect(player) {
+            val l = object : androidx.media3.common.Player.Listener {
+                override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                    val sv = subRef[0] ?: return
+                    val room = sv.width - sv.paddingLeft - sv.paddingRight
+                    val px = androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * (capApplied[0].takeIf { it > 0f } ?: 1f) * sv.height
+                    if (room <= 0 || px <= 0f || cueGroup.cues.isEmpty()) return
+                    val fits = (room / (0.48f * px)).toInt()
+                    var changed = false
+                    val cues = cueGroup.cues.map { c ->
+                        val t = c.text?.toString() ?: return@map c
+                        val b = balancedLine(t, fits)
+                        if (b == t) c else { changed = true; c.buildUpon().setText(b).build() }
+                    }
+                    if (changed) sv.setCues(cues)
+                }
+            }
+            player.addListener(l)
+            onDispose { player.removeListener(l) }
+        }
         AndroidView(
             factory = { ctx ->
                 // From a layout with only the picture and the subtitles: building media3's own
                 // controls (never shown here) cost a good part of every video's opening
                 (android.view.LayoutInflater.from(ctx).inflate(com.lumera.app.R.layout.yt_player_view, null) as PlayerView).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    subRef[0] = subtitleView
                     // Subtitles as on YouTube's TV app: white on a soft dark box, in the mode's own type
                     subtitleView?.apply {
                         setStyle(androidx.media3.ui.CaptionStyleCompat(
@@ -568,7 +624,10 @@ fun YtPlayerScreen(
                     val tall = menu == Menu.Description || menu == Menu.Comments
                     val panelW = when {
                         menu != null && menu != Menu.Stats && !tall -> 436f
-                        now.countdown != null -> if (now.countdown?.early == true) 386f else 476f
+                        // (only while the card shows: put away under the deck, it left the words
+                        // standing left over an empty right; whole-OS critic round 54, m-93)
+                        now.countdown != null && !browseShown && !(now.countdown?.early == true && (controls || upNext || menu != null)) ->
+                            if (now.countdown?.early == true) 386f else 476f
                         // (a live video's chat at the right is a panel too: looks critic round 8
                         // found the words running under its last messages)
                         now.chatKey != null && liveChatOn.value && !browseShown -> 320f + 40f
@@ -584,7 +643,10 @@ fun YtPlayerScreen(
                     if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks
                     // critic round 5 found them flush on the bottom edge)
-                    val lift = if (controls && !browseShown) -0.40f * h else if (short) -0.06f * h else -0.05f * h
+                    // (and over the "Skip intro" pill at the foot while it shows: looks critic round 9
+                    // found the pill on the words' line, m-85)
+                    val pill = now.asking != null && !controls && menu == null && !browseShown
+                    val lift = if (controls && !browseShown) -0.40f * h else if (pill) -0.14f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -681,7 +743,18 @@ fun YtPlayerScreen(
 
         // The side panels slide in from the right; a sub-panel replaces the settings in place
         SidePanel(menu == Menu.Settings) {
-            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow) { m ->
+            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow, autoplay = autoplayOn) { key ->
+                // (Neon Tokyo OS: Autoplay is a switch that stays open, as YouTube's TV app has it in
+                // the player: function critic round 8 found it only in the app's own settings; off,
+                // a next video already counting down is called off with it)
+                if (key == SET_AUTOPLAY) {
+                    autoplayOn = !autoplayOn
+                    YtSettings.get(context).autoplay = autoplayOn
+                    android.util.Log.i("YtPlayer", "settings: autoplay ${if (autoplayOn) "on" else "off"}")
+                    if (!autoplayOn) YtPlayback.cancelCountdown()
+                    return@SettingsSheet
+                }
+                val m = Menu.values()[key]
                 // (the stats are a switch, not a list: on or off, and back to the video)
                 if (m == Menu.Stats) { statsForNerds.value = !statsForNerds.value; settingsRow = Menu.Stats; closeMenu() }
                 else openMenu(m, fromSettings = true)
@@ -1212,6 +1285,22 @@ private fun SeekBar(
     }
 }
 
+/**
+ * Neon Tokyo OS: one subtitle line too long for [fits] characters, broken at the space nearest its
+ * middle (two even lines), or as it was: lines as sent, ones that fit, and ones longer than two.
+ */
+internal fun balancedLine(text: String, fits: Int): String {
+    if (fits < 12 || '\n' in text) return text
+    val flat = text.trim()
+    if (flat.length <= fits || flat.length > fits * 2) return text
+    val mid = flat.length / 2
+    var best = -1
+    for (i in flat.indices) if (flat[i] == ' ' && (best < 0 || kotlin.math.abs(i - mid) < kotlin.math.abs(best - mid))) best = i
+    // (a break that leaves a line still too long is no better than the view's own)
+    if (best <= 0 || best > fits || flat.length - best - 1 > fits) return text
+    return flat.substring(0, best) + "\n" + flat.substring(best + 1)
+}
+
 /** Neon Tokyo OS: where a scrub will land while its picture shows (-1: none), for the time under the bar. */
 private val scrubTarget = androidx.compose.runtime.mutableLongStateOf(-1L)
 
@@ -1344,7 +1433,9 @@ fun DeckButton(
         if (os && named) Text(
             // (looks critic round 8: a Short's five round buttons stood unnamed, Subscribe read as
             // Subscriptions; named small, always, at one size so the names never run together)
-            label, style = Yt.body(10.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
+            // (a step larger, with the row's discs a little further apart: looks critic round 9
+            // read the names at about 11 px, m-108)
+            label, style = Yt.body(11.5.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
             modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).padding(top = 10.dp)
         ) else Text(
             label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), maxLines = 1, softWrap = !os,
@@ -1506,17 +1597,19 @@ private fun speedLabel(speed: Float): String =
  * each opening its own list. Back from a list comes back here, on the row it came from.
  */
 @Composable
-private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onOpen: (Menu) -> Unit) {
+private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, autoplay: Boolean, onOpen: (Int) -> Unit) {
     val rows = buildList {
         if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, osEn("Kvalitet", "Quality"), qualityChip(now)))
         add(PickItem(Menu.Speed.ordinal, osEn("Hastighet", "Speed"), speedLabel(now.speed)))
         if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, osEn("Undertexter", "Captions"), now.captions.getOrNull(now.caption)?.label ?: osEn("Av", "Off")))
         // Neon Tokyo OS: YouTube's dubs (the original plays first), and the stats for nerds
         if (now.audioTracks.size > 1) add(PickItem(Menu.Audio.ordinal, "Audio track", now.audioTracks.firstOrNull { it.tag == now.audioTrack }?.label ?: "Auto"))
+        // (videos only: songs go on by themselves, as YouTube Music's do)
+        if (com.lumera.app.os.NeonOs.active && !now.music) add(PickItem(SET_AUTOPLAY, "Autoplay", if (autoplay) "On" else "Off", toggle = true))
         if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off"))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
-    PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(Menu.values()[it]) }
+    PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(it) }
 }
 
 /**
@@ -1592,9 +1685,18 @@ private fun SpeedSheet(speed: Float, active: Boolean, back: Boolean, onPick: (Fl
 private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolean, back: Boolean, scale: Float = 1f, onPick: (Int) -> Unit) {
     // made tracks before automatic ones, each group by name; the keys stay the player's indexes
     val items = remember(captions, scale) {
-        listOf(PickItem(-1, osEn("Av", "Off"))) + captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) } +
-            // Neon Tokyo OS: the words' size, as YouTube's TV app has under its captions' options
-            (if (com.lumera.app.os.NeonOs.active) listOf(PickItem(CAPTION_SIZE_KEY, "Text size", captionScaleLabel(scale), toggle = true)) else emptyList())
+        if (!com.lumera.app.os.NeonOs.active) return@remember listOf(PickItem(-1, osEn("Av", "Off"))) +
+            captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) }
+        // Neon Tokyo OS: the video's own tracks, then the words' size (as YouTube's TV app has under
+        // its captions' options), then YouTube's translations, the box's languages first: the size
+        // stood after a hundred translated languages (function critic round 7)
+        val own = captions.indices.filter { !captions[it].translated }.sortedWith(compareBy({ captions[it].auto }, { captions[it].label }))
+        val near = setOf(java.util.Locale.getDefault().language, "sv", "en")
+        val translations = captions.indices.filter { captions[it].translated }
+            .sortedWith(compareBy({ if (captions[it].lang.substringBefore('-') in near) 0 else 1 }, { captions[it].label }))
+        listOf(PickItem(-1, "Off")) + own.map { PickItem(it, captions[it].label) } +
+            PickItem(CAPTION_SIZE_KEY, "Text size", captionScaleLabel(scale), toggle = true) +
+            translations.map { PickItem(it, captions[it].label, "Auto-translated") }
     }
     PickSheet(osEn("UNDERTEXTER", "CAPTIONS"), items, if (current in captions.indices) current else -1, active, back = back, onPick = onPick)
 }
@@ -1675,7 +1777,9 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(8.dp).background(if (on) Yt.Glow else Color.Transparent, CircleShape))
+        // (the chosen one's dot goes dark on the white focus plate, where its pale glow vanished:
+        // looks critic round 9, m-75/m-77)
+        Box(Modifier.size(8.dp).background(if (on) androidx.compose.ui.graphics.lerp(Yt.Glow, Color(0xFF15171C), f) else Color.Transparent, CircleShape))
         Spacer(Modifier.width(12.dp))
         Text(
             item.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),

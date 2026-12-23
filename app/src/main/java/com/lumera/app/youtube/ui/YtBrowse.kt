@@ -858,6 +858,37 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     }
     val state by feed.collectAsState()
     val first = remember { FocusRequester() }
+    // Neon Tokyo OS: the channel's videos sorted as YouTube's own page offers (Latest, Popular,
+    // Oldest): the chosen order takes the Videos row's place (function critic rounds 6 and 7)
+    var sorts by remember(screen) { mutableStateOf<List<Pair<String, com.liskovsoft.mediaserviceinterfaces.data.MediaGroup>>>(emptyList()) }
+    var sortPick by remember(screen) { mutableStateOf(0) }
+    var sorted by remember(screen) { mutableStateOf<YtRow?>(null) }
+    var sorting by remember(screen) { mutableStateOf(false) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen, attempt) {
+        if (sorts.isNotEmpty()) return@LaunchedEffect
+        sorts = com.lumera.app.youtube.YtEngine.channelSorts(screen.channelId)
+        android.util.Log.i("NeonYouTube", "channel ${screen.channelId}: sorts ${sorts.joinToString { it.first }.ifEmpty { "none" }}")
+    }
+    fun pickSort(i: Int) {
+        val g = sorts.getOrNull(i)?.second ?: return
+        if (sorting) return
+        sortPick = i
+        if (i == 0) { sorted = null; return }
+        sorting = true
+        scope.launch {
+            val row = com.lumera.app.youtube.YtEngine.channelSorted(g)
+            sorting = false
+            if (sortPick != i) return@launch
+            sorted = row?.copy(title = osEn("Videor", "Videos") + "  \u00B7  " + sorts[i].first)
+            android.util.Log.i("NeonYouTube", "channel ${screen.channelId}: sorted by ${sorts[i].first}: ${row?.items?.size ?: 0} videos")
+            if (row == null) model.toast(osEn("Det gick inte att sortera just nu", "Couldn't sort the videos just now"))
+        }
+    }
+    // (the sorted row in place of the channel's first Videos row, or first of all when it has none)
+    val shownRows = sorted?.let { s ->
+        val at = state.rows.indexOfFirst { it.title.contains("video", ignoreCase = true) && !com.lumera.app.youtube.HomeRows.isShorts(it) }
+        if (at >= 0) state.rows.toMutableList().also { it[at] = s } else listOf(s) + state.rows
+    } ?: state.rows
     // Neon Tokyo OS: the channel's own header (picture, name, subscribers, Play all, Shuffle,
     // Subscribe) heads the page and scrolls away with it; focus starts on Play all
     if (com.lumera.app.os.NeonOs.active) {
@@ -870,18 +901,33 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                 item(key = "header") {
                     Box(Modifier.onFocusChanged { f ->
                         if (f.hasFocus) scope.launch { delay(16); channelList.animateScrollToItem(0) }
-                    }) { ChannelHeader(screen, state.rows, onPlayAll, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) }) }
+                    }) {
+                        Column {
+                            ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
+                            // (the orders under the head, quiet chips, the chosen one lit)
+                            if (sorts.size > 1 && state.rows.isNotEmpty()) Row(
+                                Modifier.padding(start = Yt.Gutter, top = 4.dp, bottom = 4.dp).focusGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(osEn("SORTERA", "SORT BY"), style = YtType.eyebrow(11.sp), modifier = Modifier.padding(end = 6.dp))
+                                sorts.forEachIndexed { i, (name, _) ->
+                                    TextChip(if (sorting && sortPick == i) "$name\u2026" else name, lit = sortPick == i) { pickSort(i) }
+                                }
+                            }
+                        }
+                    }
                 }
                 when {
                     state.rows.isEmpty() && state.loading -> item(key = "loading") { YtSkeletonRows() }
                     state.rows.isEmpty() && state.error != null -> item(key = "empty") { RetryNote(state.error!!) { attempt++ } }
                     state.rows.isEmpty() -> item(key = "empty") { EmptyNote("This channel is empty") }
-                    else -> itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { _, row ->
+                    else -> itemsIndexed(shownRows, key = { i, r -> "${r.title}#$i" }) { _, row ->
                         YtRowView(
                             row,
                             onOpen = { v, r -> open(v, r, false) },
                             onFocused = { model.focused.value = it },
-                            onNeedMore = { r -> scope.launch { model.more(feed, r) } },
+                            // (the sorted row grows on its own: it is not in the channel's feed)
+                            onNeedMore = { r -> if (r === sorted) scope.launch { sorted = r.grownBy(com.lumera.app.youtube.YtEngine.more(r)) } else scope.launch { model.more(feed, r) } },
                             // (the channel's Shorts upright, as on Home: critic round 4 found them cropped wide)
                             vertical = com.lumera.app.youtube.HomeRows.isShorts(row)
                         )
