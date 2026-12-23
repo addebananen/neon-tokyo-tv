@@ -495,10 +495,12 @@ internal fun OsGuideRow(
                     // too narrow for its name: one that starts in it says only when, so no block on
                     // the row is an empty box (critic film round 7); narrower still, the block alone
                     if (bw < GUIDE_NAMED) {
-                        if (bw >= 46.dp && p.start >= start) Text(
+                        // (from 34 dp, a size smaller under 46: a 39 dp block with nothing in it
+                        // read as missing data, critic film round 15)
+                        if (bw >= 34.dp && p.start >= start) Text(
                             hhmm(p.start),
                             color = Color.White.copy(alpha = 0.5f),
-                            fontSize = 12.sp,
+                            fontSize = if (bw >= 46.dp) 12.sp else 10.sp,
                             lineHeight = 15.sp,
                             maxLines = 1,
                             softWrap = false,

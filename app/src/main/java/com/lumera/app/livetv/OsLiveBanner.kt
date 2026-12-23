@@ -389,7 +389,12 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
             // (the navy glass of the OS's menus, its rim lit from above: near-black here read as a
             // hole over the preview, critic film round 11)
             .background(if (inSlot) Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))) else Brush.verticalGradient(listOf(Night.copy(alpha = 0.86f), Night.copy(alpha = 0.86f))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
+            // (in the guide, while it holds OK, it wears the focus's white rim, so it is plain what OK
+            // will do while the grid's cell steps back: it read as half focus, critic film round 15)
+            .then(
+                if (inSlot && canWatch) Modifier.border(2.dp, Color(0xFFF4FBFF), shape)
+                else Modifier.border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
+            )
             .padding(horizontal = if (inSlot) 14.dp else 22.dp, vertical = if (inSlot) 12.dp else 16.dp),
         verticalArrangement = Arrangement.Center
     ) {

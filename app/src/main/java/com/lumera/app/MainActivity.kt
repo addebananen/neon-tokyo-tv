@@ -1980,7 +1980,11 @@ class MainActivity : ComponentActivity() {
                         }
                         }
                         // Who is watching stays in the top left corner, where the side menu has it
-                        if (view == "grid" || view == "details") {
+                        // (Neon Tokyo OS: also over a search asked from Home, which stands without the
+                        // menu that otherwise carries it, critic film rounds 14 and 15)
+                        val searchAlone = com.lumera.app.os.NeonOs.active && view == "menu" &&
+                            currentNav == NavDestination.Search && com.lumera.app.remote_input.phone.RemoteSearch.alone
+                        if (view == "grid" || view == "details" || searchAlone) {
                             // (Neon Tokyo OS: it steps aside while a title's page is scrolled up)
                             val badgeAway = view == "details" && com.lumera.app.os.NeonOs.active && (com.lumera.app.ui.details.OsPageTop.scrolled || com.lumera.app.ui.details.OsPageTop.person)
                             val badge by androidx.compose.animation.core.animateFloatAsState(if (badgeAway) 0f else 1f, androidx.compose.animation.core.tween(220), label = "profileBadge")

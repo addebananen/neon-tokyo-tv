@@ -269,6 +269,7 @@ fun BasePlayerScaffold(
     // Neon Tokyo OS: the subtitle and audio buttons get the focus back when their popover closes,
     // and the subtitle popover's "Style" row opens the full subtitle panel
     val subtitleButtonFocusRequester = remember { FocusRequester() }
+    val toolsButtonFocusRequester = remember { FocusRequester() }
     val audioButtonFocusRequester = remember { FocusRequester() }
     var returnFocusTo by remember { mutableStateOf<FocusRequester?>(null) }
     var subtitleStyleOpen by remember { mutableStateOf(false) }
@@ -541,6 +542,9 @@ fun BasePlayerScaffold(
     val panelOpen = activePanel != PlayerPanel.NONE
     val osPopover = com.lumera.app.os.NeonOs.active && !subtitleStyleOpen &&
         (activePanel == PlayerPanel.AUDIO || activePanel == PlayerPanel.SUBTITLES)
+    // Neon Tokyo OS: Picture & sound stands over its button with the controls up, as the
+    // subtitle popover does (it floated mid-screen over hidden controls, critic film round 15)
+    val osToolsCard = com.lumera.app.os.NeonOs.active && activePanel == PlayerPanel.TOOLS
     fun displayPositionMs(): Long = pendingPreviewSeekPosition ?: liveUiState.value.positionMs
     val isPlaybackIntended = uiState.playWhenReady
     val showLoadingOverlay = uiState.errorMessage.isNullOrBlank() &&
@@ -1089,13 +1093,14 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = showControls && (!com.lumera.app.os.NeonOs.active || osCurtainDone || isTrailer) && (!panelOpen || osPopover) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
+            visible = showControls && (!com.lumera.app.os.NeonOs.active || osCurtainDone || isTrailer) && (!panelOpen || osPopover || osToolsCard) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
             enter = slideInVertically(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)) { it / 2 } + fadeIn(animationSpec = tween(180)),
             exit = slideOutVertically(animationSpec = tween(200)) { it / 2 } + fadeOut(animationSpec = tween(160))
         ) {
             PlayerControlsOverlay(
                 accent = accent,
-                osOpen = if (osPopover) activePanel else PlayerPanel.NONE,
+                osOpen = if (osPopover || osToolsCard) activePanel else PlayerPanel.NONE,
+                toolsButtonFocusRequester = toolsButtonFocusRequester,
                 title = if (isTrailer) "" else headerInfo.primaryText,
                 subtitle = if (isTrailer) null else headerInfo.secondaryText,
                 thumbnailer = thumbnailer,
@@ -1103,6 +1108,7 @@ fun BasePlayerScaffold(
                 showToolsControl = !isTrailer,
                 onShowToolsPanel = {
                     markInteraction()
+                    if (com.lumera.app.os.NeonOs.active) returnFocusTo = toolsButtonFocusRequester
                     activePanel = PlayerPanel.TOOLS
                     showControls = true
                     showSeekOverlay = false
@@ -1928,7 +1934,8 @@ private fun PlayerControlsOverlay(
     onShowEpisodesPanel: () -> Unit,
     onResetHideTimer: () -> Unit,
     subtitleButtonFocusRequester: FocusRequester? = null,
-    audioButtonFocusRequester: FocusRequester? = null
+    audioButtonFocusRequester: FocusRequester? = null,
+    toolsButtonFocusRequester: FocusRequester? = null
 ) {
     if (com.lumera.app.os.NeonOs.active) {
         OsPlayerControls(
@@ -1936,7 +1943,8 @@ private fun PlayerControlsOverlay(
             currentPositionMs, durationMs, isPlaying, showSourceControl, showAudioControl, showSubtitleControl,
             playPauseFocusRequester, seekBarFocusRequester, onPlayPause, onSeekBy, onShowSourcesPanel,
             onShowAudioPanel, onShowSubtitlePanel, showEpisodesControl, onShowEpisodesPanel, onResetHideTimer,
-            subtitleButtonFocusRequester, audioButtonFocusRequester, osOpen
+            subtitleButtonFocusRequester, audioButtonFocusRequester, osOpen,
+            toolsButtonFocusRequester = toolsButtonFocusRequester
         )
         return
     }
@@ -2116,7 +2124,8 @@ private fun OsPlayerControls(
     onResetHideTimer: () -> Unit,
     subtitleButtonFocusRequester: FocusRequester?,
     audioButtonFocusRequester: FocusRequester?,
-    open: PlayerPanel = PlayerPanel.NONE
+    open: PlayerPanel = PlayerPanel.NONE,
+    toolsButtonFocusRequester: FocusRequester? = null
 ) {
     // The controls come up in a short cascade: the shade, the title, each button a beat after the
     // one before, the line last. A layer move only (nothing lays out again), so it costs the SK3's
@@ -2229,7 +2238,7 @@ private fun OsPlayerControls(
                     if (showSubtitleControl) Box(Modifier.osRise(enter, 0.09f)) { ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.SUBTITLES) }
                     if (showAudioControl) Box(Modifier.osRise(enter, 0.12f)) { ControlButton(Icons.Default.RecordVoiceOver, "Audio and language", onShowAudioPanel, focusRequester = audioButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.AUDIO) }
                     if (showEpisodesControl) Box(Modifier.osRise(enter, 0.15f)) { ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
-                    if (showToolsControl) Box(Modifier.osRise(enter, 0.18f)) { ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
+                    if (showToolsControl) Box(Modifier.osRise(enter, 0.18f)) { ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, focusRequester = toolsButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.TOOLS) }
                     if (showSourceControl) Box(Modifier.osRise(enter, 0.21f)) { ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                 }
             }
@@ -2438,7 +2447,9 @@ private fun BoxScope.OsTrackPopover(
             if (!audio) {
                 // Only Off to choose: say so, so it never reads as a list still filling (round 0)
                 if (rows.size == 1) Text(
-                    text = "No subtitles found for this film",
+                    // (says where it looked: the OS asks OpenSubtitles for every film, and "found
+                    // for this film" hid that a search had run, critic film round 15)
+                    text = "None in the film or on OpenSubtitles",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)
@@ -4405,10 +4416,12 @@ private fun BoxScope.SelectionSidePanel(
         // Neon Tokyo OS: a narrower column over a film barely dimmed, so a change made in it
         // (Picture, Night mode, Speed) can be seen on the film while it is made (critic round 1)
         panelWidth = if (com.lumera.app.os.NeonOs.active) 400.dp else 500.dp,
-        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.16f else 0.45f,
+        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.06f else 0.45f,
         // ...on a card of the popovers' glass, its heading in their small capitals (round 3: an
         // opaque black slab beside rounded glass popovers)
         card = com.lumera.app.os.NeonOs.active,
+        // (over its button, 12 dp clear of the row, as the subtitle popover stands)
+        cardBottom = if (com.lumera.app.os.NeonOs.active) 178.dp else null,
         panelPadding = if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp)
             else androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 0.dp),
         enter = slideInHorizontally(
@@ -4447,7 +4460,13 @@ private fun BoxScope.SelectionSidePanel(
                 modifier = if (osCard) Modifier else Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
-                    Column {
+                    // (OS: the focus stays in the card, now that the controls stand under it)
+                    Column(if (osCard) Modifier.focusProperties {
+                        left = FocusRequester.Cancel
+                        right = FocusRequester.Cancel
+                        if (index == items.lastIndex) down = FocusRequester.Cancel
+                        if (index == 0) up = FocusRequester.Cancel
+                    } else Modifier) {
                         // (OS: a hairline sets the technical info apart from the settings, round 11)
                         if (osCard && item.id == "stats" && index > 0) Box(
                             Modifier

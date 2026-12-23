@@ -354,6 +354,16 @@ private fun FilmographySection(
                 .background(Color.White.copy(0.1f))
                 .padding(horizontal = 6.dp, vertical = 2.dp)
         )
+        // (OS: says how the row runs: years read 2014, 2021, 2017 with no order given, critic
+        // film round 15)
+        if (com.lumera.app.os.NeonOs.active) {
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(
+                text = "Best known first, then newest",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                color = textColor.copy(alpha = 0.5f)
+            )
+        }
     }
 
     Spacer(modifier = Modifier.height(12.dp))

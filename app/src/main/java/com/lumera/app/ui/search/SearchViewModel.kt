@@ -19,6 +19,26 @@ class SearchViewModel @Inject constructor(
     private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService
 ) : ViewModel() {
 
+    /**
+     * The best match whole, as its title page reads it: a search catalog's item is often only a
+     * name, a poster and a year, and the wide top result then had nothing to say beside "Film ·
+     * 2021" (critic film round 14). What the catalog did give is kept where the page has nothing.
+     */
+    suspend fun fuller(item: com.lumera.app.data.model.stremio.MetaItem): com.lumera.app.data.model.stremio.MetaItem {
+        val meta = runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(6_000L) { repository.resolveMetaDetails(item.type, item.id) }
+        }.getOrNull() ?: return item
+        if (meta.id != item.id && meta.name.isBlank()) return item
+        return item.copy(
+            description = item.description?.takeIf { it.isNotBlank() } ?: meta.description,
+            genres = item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
+            imdbRating = item.imdbRating?.takeIf { it.isNotBlank() } ?: meta.imdbRating,
+            runtime = item.runtime?.takeIf { it.isNotBlank() } ?: meta.runtime,
+            logo = item.logo?.takeIf { it.isNotBlank() } ?: meta.logo,
+            background = item.background?.takeIf { it.isNotBlank() } ?: meta.background
+        )
+    }
+
     /** The people whose name fits [query] (the OS search's People line). */
     suspend fun people(query: String): List<com.lumera.app.data.tmdb.TmdbPersonHit> = tmdbMetadata.searchPeople(query)
 

@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1037,8 +1038,13 @@ private fun DetailsScreenBody(
                 val writerMembers = enrichment?.writerMembers.orEmpty()
                 val companies = enrichment?.productionCompanies.orEmpty()
                 val networks = enrichment?.networks.orEmpty()
-                val tmdbRecommendations = state.tmdbRecommendations
                 val tmdbCollection = state.tmdbCollection
+                // (in the OS, a film of the title's own collection is left out of "More like this":
+                // its row comes next and showed the same posters twice, critic film round 14)
+                val tmdbRecommendations = if (com.lumera.app.os.NeonOs.active && tmdbCollection.isNotEmpty()) {
+                    val inCollection = tmdbCollection.mapTo(HashSet()) { it.tmdbId }
+                    state.tmdbRecommendations.filter { it.tmdbId !in inCollection }
+                } else state.tmdbRecommendations
 
                 val leadingCrew = directorMembers + writerMembers
                 // Modifier applied to the first TMDB section so Up always returns to the Play button
@@ -1178,7 +1184,7 @@ private fun DetailsScreenBody(
                     item(key = "tmdb_recs") {
                         Column(modifier = Modifier.padding(top = 28.dp)) {
                             SectionHeader("More like this", textColor, Modifier.padding(start = 48.dp))
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 4.dp else 10.dp))
                             RecommendationRow(
                                         tmdbRecommendations, accentColor,
                                         rowKey = "tmdb_recs",
@@ -1199,10 +1205,11 @@ private fun DetailsScreenBody(
                     item(key = "tmdb_collection") {
                         Column(modifier = Modifier.padding(top = 28.dp)) {
                             SectionHeader(collectionName, textColor, Modifier.padding(start = 48.dp))
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 4.dp else 10.dp))
                             RecommendationRow(
                                             tmdbCollection, accentColor,
                                             rowKey = "tmdb_collection",
+                                            selfId = state.tmdbSelfId,
                                             onItemClick = { navType, navId, rowKey, index ->
                                                 restoreRowKey = rowKey
                                                 restoreIndex = index
@@ -1619,9 +1626,9 @@ private fun CastRow(
     val rowState = rememberLazyListState()
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
     val density = LocalDensity.current
-    // (Neon Tokyo OS: the first photo, 18 dp into its 108 dp cell, stands on the 48 dp keyline
-    // with the heading over it: at 48 the cells put it at 66, critic round 3)
-    val startPad = if (com.lumera.app.os.NeonOs.active) 30.dp else 48.dp
+    // (Neon Tokyo OS: the first photo, 22 dp into its 116 dp cell, stands on the 48 dp keyline
+    // with the heading over it: at 48 the cells put it at 70, critic round 3)
+    val startPad = if (com.lumera.app.os.NeonOs.active) 26.dp else 48.dp
     val paddingPx = remember(density, startPad) { with(density) { startPad.toPx() } }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val endPadding = (screenWidth - startPad - 96.dp).coerceAtLeast(120.dp)
@@ -1730,7 +1737,9 @@ private fun CastCard(
         modifier = modifier
             // (Neon Tokyo OS: room for a name on two lines: "Timothée Chal…" cut at twelve
             // letters, critic round 2)
-            .width(if (com.lumera.app.os.NeonOs.active) 108.dp else 96.dp)
+            // (OS: 16 dp between one name and the next: at 4 "Denis Villeneuve Timothée Chalamet"
+            // read as one, critic film round 15)
+            .width(if (com.lumera.app.os.NeonOs.active) 116.dp else 96.dp)
             .height(if (com.lumera.app.os.NeonOs.active) (if (twoLines) 134.dp else 119.dp) else 110.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
@@ -1739,7 +1748,7 @@ private fun CastCard(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.width(if (com.lumera.app.os.NeonOs.active) 104.dp else 80.dp)
+            modifier = Modifier.width(if (com.lumera.app.os.NeonOs.active) 100.dp else 80.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1886,9 +1895,23 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             .focusable(interactionSource = interactionSource),
         contentAlignment = Alignment.Center
     ) {
-        if (studio.logo != null) {
+        // (OS: a logo that would not read in white on the tile, too thin or with no clear ground,
+        // gives way to the company's name in words, critic film rounds 14 and 15)
+        var logoUnread by remember(studio.logo) { mutableStateOf(false) }
+        val logoContext = LocalContext.current
+        if (studio.logo != null && !(osGlass && logoUnread)) {
             AsyncImage(
-                model = studio.logo,
+                model = if (osGlass) remember(studio.logo) {
+                    coil.request.ImageRequest.Builder(logoContext).data(studio.logo).allowHardware(false).build()
+                } else studio.logo,
+                onSuccess = { st ->
+                    val bmp = if (!osGlass) null else (st.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    val share = bmp?.let { b -> runCatching { com.lumera.app.os.osLogoAlphas(b) }.getOrNull() }?.let { com.lumera.app.os.osInkShare(it) }
+                    if (share != null && !com.lumera.app.os.osLogoReads(share)) {
+                        android.util.Log.i("NeonStudio", "logo as words: ${studio.name} (ink ${"%.2f".format(java.util.Locale.ROOT, share)})")
+                        logoUnread = true
+                    }
+                },
                 contentDescription = studio.name,
                 // (OS: every logo fitted in one box, 60 % of the tile wide and 45 % high, so a
                 // wordmark like FX no longer fills its tile while a tall one stays tiny beside it,
@@ -1903,10 +1926,15 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             Text(
                 text = studio.name,
                 // (OS: a name with no logo as big as a logo stands, not a 12 sp label, round 7)
-                style = if (osGlass) MaterialTheme.typography.labelMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
-                    else MaterialTheme.typography.labelMedium,
+                // (a long one on two smaller lines, whole: "Michael De Luca Productions")
+                style = if (osGlass) MaterialTheme.typography.labelMedium.copy(
+                    fontSize = if (studio.name.length > 14) 13.sp else 17.sp,
+                    lineHeight = if (studio.name.length > 14) 16.sp else 22.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                ) else MaterialTheme.typography.labelMedium,
                 color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.85f) else if (isFocused) accentColor else Color.Black,
-                maxLines = 1,
+                maxLines = if (osGlass && studio.name.length > 14) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -1922,11 +1950,16 @@ private fun RecommendationRow(
     rowKey: String = "",
     onItemClick: (type: String, id: String, rowKey: String, index: Int) -> Unit = { _, _, _, _ -> },
     restoreIndex: Int = -1,
-    restoreFocusRequester: FocusRequester? = null
+    restoreFocusRequester: FocusRequester? = null,
+    selfId: Int? = null
 ) {
     val rowState = rememberLazyListState()
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
     val density = LocalDensity.current
+    val os = com.lumera.app.os.NeonOs.active
+    // (which poster has the focus: the one line under it says what it is, and "This film" under
+    // the title's own poster steps back while another's line is up, so the two never run together)
+    var focusedAt by remember { mutableStateOf(-1) }
     val startPad = 48.dp
     val paddingPx = remember(density) { with(density) { startPad.toPx() } }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
@@ -1943,15 +1976,48 @@ private fun RecommendationRow(
         LazyRow(
             state = rowState,
             modifier = Modifier.osLeadingFade(clearUntil = 38.dp, opaqueAt = 44.dp, tail = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(start = startPad, end = endPadding)
+            // (OS: room round the posters for the grown one and its glow, which the row's clip
+            // cut and which all but touched the heading; 22 dp apart, and a line under the one in
+            // focus says what it is, critic film rounds 14 and 15)
+            horizontalArrangement = Arrangement.spacedBy(if (os) 22.dp else 10.dp),
+            contentPadding = PaddingValues(start = startPad, end = endPadding, top = if (os) 16.dp else 0.dp, bottom = if (os) 4.dp else 0.dp)
         ) {
             itemsIndexed(items, key = { _, it -> it.tmdbId }) { index, item ->
                 Box(modifier = Modifier.onPreviewKeyEvent {
                     if (repeatGate.shouldConsume(it)) return@onPreviewKeyEvent true
                     if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft && index == 0) true else false
                 }) {
-                    RecommendationCard(
+                    if (os) {
+                        val cardFocused = focusedAt == index
+                        Column(Modifier.width(120.dp)) {
+                            RecommendationCard(
+                                item, accentColor,
+                                modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier)
+                                    .onFocusChanged { f -> if (f.isFocused) focusedAt = index else if (focusedAt == index) focusedAt = -1 },
+                                onClick = {
+                                    val stremioType = if (item.type == "tv") "series" else item.type
+                                    onItemClick(stremioType, "tmdb:${item.tmdbId}", rowKey, index)
+                                }
+                            )
+                            val self = selfId != null && item.tmdbId == selfId
+                            val shown by animateFloatAsState(if (cardFocused || (self && focusedAt < 0)) 1f else 0f, label = "recCaption")
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                if (self && !cardFocused) "This film" else listOfNotNull(
+                                    item.name,
+                                    item.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }
+                                ).joinToString("  ·  "),
+                                color = if (self && !cardFocused) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .wrapContentWidth(Alignment.Start, unbounded = true)
+                                    .graphicsLayer { alpha = shown }
+                            )
+                        }
+                    } else RecommendationCard(
                         item, accentColor,
                         modifier = if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier,
                         onClick = {

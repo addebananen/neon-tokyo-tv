@@ -1,5 +1,6 @@
 package com.lumera.app.ui.details
 
+import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.motion.animatedWidth
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
@@ -87,6 +88,12 @@ fun GlassSidebarScaffold(
      * the same stuff as the player's popovers (critic film round 3)
      */
     card: Boolean = false,
+    /**
+     * Where a [card] stands: so far above the screen's foot, at its right edge, over the button that
+     * opened it, as the player's popovers do (null: centred down the side). Neon Tokyo OS's
+     * Picture & sound, which floated mid-screen over hidden controls, critic film rounds 14, 15.
+     */
+    cardBottom: Dp? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     // The veil over the film fades with the panel instead of switching on and off
@@ -110,12 +117,12 @@ fun GlassSidebarScaffold(
         exit = exit,
         modifier = modifier.fillMaxSize()
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.fillMaxSize(), contentAlignment = if (card && cardBottom != null) Alignment.BottomEnd else Alignment.CenterEnd) {
             // (its right edge on the player's own edge, where the popovers end, and as tall as
             // its lines, centred, with as much air below them as above: critic film round 4)
             if (card) Column(
                 Modifier
-                    .padding(top = 36.dp, end = com.lumera.app.ui.player.base.PlayerEdge, bottom = 36.dp)
+                    .padding(top = 36.dp, end = com.lumera.app.ui.player.base.PlayerEdge, bottom = cardBottom ?: 36.dp)
                     .width(panelWidth)
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
                     // (Neon Tokyo OS: the controls' deep night, so the film's colours never tint
@@ -558,7 +565,11 @@ private fun SourcesContentBody(
                 verticalArrangement = Arrangement.spacedBy(if (os) 10.dp else 8.dp),
                 // (OS: the last source clear of the screen's foot)
                 contentPadding = PaddingValues(bottom = if (os) 36.dp else 0.dp),
-                modifier = Modifier.dpadNavigation(onBack, repeatGate = repeatGate)
+                // (OS: the card cut by the screen's foot fades out there, not a hard edge, while
+                // more come below, critic film round 15)
+                modifier = Modifier
+                    .then(if (os) Modifier.osBottomFade(48.dp) { listState.canScrollForward } else Modifier)
+                    .dpadNavigation(onBack, repeatGate = repeatGate)
             ) {
                 if (filtered.isEmpty()) item {
                     Column(

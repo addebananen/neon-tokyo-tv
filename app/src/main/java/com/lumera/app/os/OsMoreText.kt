@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -87,7 +88,7 @@ fun OsMoreText(
     val more = cut >= 0
     val shown = if (!more) buildAnnotatedString { append(text) } else buildAnnotatedString {
         append(text.substring(0, cut).trimEnd().trimEnd(',', ';', ':', '.'))
-        append("…  ")
+        append("…   ")
         // (in focus, dark on a white pill, as every key in focus: a cyan word on a faint plate
         // didn't read as focused from the sofa, critic film round 13)
         withStyle(SpanStyle(color = if (focused) Color(0xFF0A1530) else com.lumera.app.ui.components.NeonPalette.Cyan, fontWeight = FontWeight.SemiBold)) { append("More") }
@@ -116,20 +117,25 @@ fun OsMoreText(
         modifier = modifier
             .drawBehind {
                 if (focused) {
-                    val px = 12.dp.toPx(); val py = 8.dp.toPx()
+                    // (12 dp of plate under the last line, and the pill no taller than the words
+                    // with a space more before it: it touched the "…" and all but reached the
+                    // plate's foot, critic film round 15)
+                    val px = 12.dp.toPx(); val py = 8.dp.toPx(); val pyEnd = 12.dp.toPx()
                     drawRoundRect(
                         Color.White.copy(alpha = 0.18f),
                         topLeft = Offset(-px, -py),
-                        size = Size(size.width + 2 * px, size.height + 2 * py),
+                        size = Size(size.width + 2 * px, size.height + py + pyEnd),
                         cornerRadius = CornerRadius(12.dp.toPx())
                     )
                     moreBox?.let { m ->
-                        val hx = 8.dp.toPx(); val hy = 1.dp.toPx()
+                        val hx = 7.dp.toPx()
+                        val fs = if (style.fontSize.isSpecified) style.fontSize.toPx() else m.height / 1.4f
+                        val h = minOf(m.height, fs * 1.45f)
                         drawRoundRect(
                             Color(0xFFF4FBFF),
-                            topLeft = Offset(m.left - hx, m.top - hy),
-                            size = Size(m.width + 2 * hx, m.height + 2 * hy),
-                            cornerRadius = CornerRadius((m.height + 2 * hy) / 2f)
+                            topLeft = Offset(m.left - hx, m.center.y - h / 2f),
+                            size = Size(m.width + 2 * hx, h),
+                            cornerRadius = CornerRadius(h / 2f)
                         )
                     }
                 }

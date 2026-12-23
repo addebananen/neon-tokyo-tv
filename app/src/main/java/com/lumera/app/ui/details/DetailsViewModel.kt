@@ -114,6 +114,8 @@ class DetailsViewModel @Inject constructor(
         val tmdbExtras: List<TmdbVideoInfo> = emptyList(),
         val tmdbCollection: List<TmdbMetaPreview> = emptyList(),
         val tmdbCollectionName: String? = null,
+        /** This title's own TMDB id, to mark it in its collection's row ("This film"). */
+        val tmdbSelfId: Int? = null,
         val bestSource: BestSource? = null,
         val findingBestSource: Boolean = false
     )
@@ -231,6 +233,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbExtras = emptyList(),
                     tmdbCollection = emptyList(),
                     tmdbCollectionName = null,
+                    tmdbSelfId = null,
                     bestSource = null,
                     findingBestSource = true,
                     tmdbEnabled = isTmdbEnabled,
@@ -557,6 +560,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbExtras = extras,
                     tmdbCollection = collection,
                     tmdbCollectionName = enrichment?.collectionName,
+                    tmdbSelfId = tmdbId,
                     episodeEnrichmentMap = episodeEnrichmentMap
                 )
             } catch (e: CancellationException) {

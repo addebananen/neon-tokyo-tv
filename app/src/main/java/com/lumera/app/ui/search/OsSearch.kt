@@ -62,6 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.key.Key
@@ -457,6 +458,17 @@ internal fun OsSearch(
                     known = runCatching { viewModel.knownFor(who.tmdbId) }.getOrDefault(emptyList())
                     android.util.Log.i("OsSearch", "known for ${who.name}: ${known.joinToString { it.first.name }}")
                 }
+                // The best match whole, so the wide card can say what it is (its story, genre,
+                // length and IMDb rating), filled in when the title's page data comes
+                val firstHit = if (searching && topPerson == null) state.results.firstOrNull() else null
+                var fullHit by remember { mutableStateOf<MetaItem?>(null) }
+                LaunchedEffect(firstHit?.id) {
+                    val first = firstHit ?: return@LaunchedEffect
+                    if (fullHit?.id == first.id) return@LaunchedEffect
+                    kotlinx.coroutines.delay(350)
+                    fullHit = viewModel.fuller(first)
+                    android.util.Log.i("OsSearch", "top result ${first.name}: ${fullHit?.genres?.firstOrNull()} · imdb ${fullHit?.imdbRating} · story ${!fullHit?.description.isNullOrBlank()}")
+                }
                 if (searching && otherPeople.isNotEmpty()) {
                     OsPeopleHits(otherPeople) { p ->
                         android.util.Log.i("OsSearch", "open person ${p.name}")
@@ -508,6 +520,7 @@ internal fun OsSearch(
                         items = items,
                         topHit = searching,
                         person = topPerson,
+                        fullHit = fullHit,
                         known = if (topPerson != null) known else emptyList(),
                         onPerson = { p ->
                             android.util.Log.i("OsSearch", "open person ${p.name}")
@@ -962,13 +975,14 @@ private fun OsResults(
     onNearEnd: () -> Unit,
     watchedIds: Set<String>,
     person: com.lumera.app.data.tmdb.TmdbPersonHit? = null,
+    fullHit: MetaItem? = null,
     known: List<Pair<MetaItem, String?>> = emptyList(),
     onPerson: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit = {}
 ) {
     val grid = rememberLazyGridState()
     // (a person who is the best match stands first, and every title is a poster under them:
     // first a row of what they are known for, then the titles with their name in them)
-    val hit = if (topHit && person == null) items.first() else null
+    val hit = if (topHit && person == null) fullHit?.takeIf { it.id == items.first().id } ?: items.first() else null
     val knownRow = if (topHit && person != null) known.take(OS_COLUMNS) else emptyList()
     val knownNames = knownRow.mapTo(HashSet()) { it.first.name.lowercase() }
     val rest = (if (hit != null) items.drop(1) else items).filter { it.name.lowercase() !in knownNames }
@@ -1258,11 +1272,15 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 model = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                // (soft and quieter behind the words: "Actor · Spider-Man, Euphoria, Dune" sat on the
+                // brightest part of a Spider-Man still and read as a film's card, critic film round 15)
                 modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.62f)
+                    .blur(14.dp)
+                    .graphicsLayer { alpha = 0.7f }
             )
             Box(
                 Modifier.fillMaxSize().background(
-                    Brush.horizontalGradient(0.38f to Color(0xFF0B1834), 0.7f to Color(0xB30B1834), 1f to Color(0x4D0B1834))
+                    Brush.horizontalGradient(0.5f to Color(0xFF0B1834), 0.78f to Color(0xC70B1834), 1f to Color(0x660B1834))
                 )
             )
         }
