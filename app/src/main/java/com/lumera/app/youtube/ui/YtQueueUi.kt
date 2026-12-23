@@ -112,7 +112,9 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                 // Focus stays inside the card until a choice is made or Back closes it
                 val stay = Modifier.focusProperties { up = FocusRequester.Cancel; down = FocusRequester.Cancel }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChoiceButton(Icons.Rounded.PlayArrow, osEn("Spela nu", "Play now"), osEn("byter låt", "switches song"),
+                    ChoiceButton(Icons.Rounded.PlayArrow, osEn("Spela nu", "Play now"),
+                        // (a video's card says what it is: run 352's m-80 said "switches song" over a video)
+                        if (v.kind == YtVideo.Kind.Music) osEn("byter låt", "switches song") else osEn("byter video", "switches video"),
                         Modifier.weight(1f).focusRequester(first).then(stay).focusProperties { left = FocusRequester.Cancel }) { onChoice(QueueChoice.Now) }
                     ChoiceButton(Icons.AutoMirrored.Rounded.QueueMusic, osEn("Spela härnäst", "Play next"), osEn("direkt efter", "right after"), Modifier.weight(1f).then(stay)) { onChoice(QueueChoice.Next) }
                     ChoiceButton(Icons.AutoMirrored.Rounded.PlaylistAdd, osEn("Lägg i kön", "Add to queue"), if (queued > 0) osEn("som nr ${queued + 1}", "as #${queued + 1}") else osEn("sist", "last"),
@@ -193,13 +195,19 @@ fun QueueBadge(count: Int, modifier: Modifier = Modifier) {
             Modifier
                 .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                 .clip(RoundedCornerShape(12.dp))
-                .background(Yt.Red)
+                // (Neon Tokyo OS: a quiet glass chip with YouTube's red only in its mark: a solid red
+                // pill read as an alert, looks critic round 6)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier
+                    .background(Color.White.copy(alpha = 0.09f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                    else Modifier.background(Yt.Red))
                 .padding(horizontal = 9.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Color.White, modifier = Modifier.size(14.dp))
+            val os = com.lumera.app.os.NeonOs.active
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = if (os) Yt.Red else Color.White, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
-            Text("$count", style = Yt.body(12.sp, Color.White, FontWeight.Bold))
+            Text("$count", style = Yt.body(12.sp, if (os) Yt.Text else Color.White, if (os) FontWeight.SemiBold else FontWeight.Bold))
         }
     }
 }

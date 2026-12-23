@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -53,6 +54,7 @@ import com.lumera.app.youtube.YtMusicParse
 import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
 /**
@@ -68,10 +70,17 @@ fun YtMusicPageScreen(
     screen: YtScreen.MusicPage,
     open: OpenCard,
     onPlay: (songs: List<YtVideo>, shuffle: Boolean) -> Unit,
-    onRadio: (YtVideo) -> Unit
+    onRadio: (YtVideo) -> Unit,
+    onRadioList: (List<YtVideo>) -> Unit = { it.firstOrNull()?.let(onRadio) }
 ) {
-    val state by produceState<Pair<Boolean, YtMusicApi.MusicPage?>>(true to null, screen.id) {
+    // (Neon Tokyo OS: Try again, or the network coming back, asks for a page that failed again)
+    var attempt by remember(screen.id) { mutableStateOf(0) }
+    val state by produceState<Pair<Boolean, YtMusicApi.MusicPage?>>(true to null, screen.id, attempt) {
+        value = true to null
         value = false to runCatching { YtMusicApi.page(screen.id) }.getOrNull()
+    }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen.id) {
+        model.networkBack.collect { if (!state.first && state.second == null) attempt++ }
     }
     val (loading, page) = state
     val first = remember { FocusRequester() }
@@ -86,9 +95,10 @@ fun YtMusicPageScreen(
             }
             page == null -> Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
                 SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
-                EmptyNote("YouTube Music didn't open this page. Try again in a moment")
+                if (com.lumera.app.os.NeonOs.active) RetryNote("YouTube Music didn't open this page") { attempt++ }
+                else EmptyNote("YouTube Music didn't open this page. Try again in a moment")
             }
-            artist -> ArtistPage(model, page, first, open, onPlay, onRadio)
+            artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList)
             else -> AlbumPage(model, page, first, open, onPlay)
         }
     }
@@ -119,10 +129,15 @@ private fun AlbumPage(
     onPlay: (List<YtVideo>, Boolean) -> Unit
 ) {
     val songsRow = remember(page) { YtRow(page.title, page.songs, null, 0) }
+    // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
+    // and name in sight (critic round 4: the pivot scrolled them off when Play or Shuffle took the focus)
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val pinScope = androidx.compose.runtime.rememberCoroutineScope()
+    val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
     YtRowsPivot {
-        LazyColumn(contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(208.dp)
@@ -145,6 +160,15 @@ private fun AlbumPage(
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TextChip("▶  Play", lit = true, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
                             TextChip("Shuffle") { onPlay(page.songs, true) }
+                            // (Neon Tokyo OS: the album's artist, as YouTube Music's header links them:
+                            // function critic round 6 found no way from an album to who made it)
+                            val artistId = page.artistId
+                            if (com.lumera.app.os.NeonOs.active && artistId != null && page.artist.isNotBlank()) {
+                                TextChip(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").take(32) + "  \u203A") {
+                                    android.util.Log.i("NeonYouTube", "album ${page.id}: to its artist $artistId")
+                                    model.push(com.lumera.app.youtube.YtScreen.MusicPage(artistId, page.artist))
+                                }
+                            }
                         }
                     }
                 }
@@ -177,12 +201,18 @@ private fun ArtistPage(
     first: FocusRequester,
     open: OpenCard,
     onPlay: (List<YtVideo>, Boolean) -> Unit,
-    onRadio: (YtVideo) -> Unit
+    onRadio: (YtVideo) -> Unit,
+    onRadioList: (List<YtVideo>) -> Unit
 ) {
+    // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
+    // and name in sight (critic round 4: the pivot scrolled them off when Play or Shuffle took the focus)
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val pinScope = androidx.compose.runtime.rememberCoroutineScope()
+    val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
     YtRowsPivot {
-        LazyColumn(contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
@@ -196,9 +226,71 @@ private fun ArtistPage(
                             modifier = Modifier.padding(top = 6.dp).widthIn(max = 600.dp)
                         )
                         Spacer(Modifier.height(14.dp))
+                        // (Neon Tokyo OS: Shuffle plays all the artist's songs, not only the five on
+                        // the page, and Radio is the artist's own; the page's songs when YouTube
+                        // Music gives neither)
+                        val scope = androidx.compose.runtime.rememberCoroutineScope()
+                        var busy by remember { mutableStateOf(false) }
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextChip("Shuffle", lit = true, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, true) }
-                            TextChip("Radio") { onRadio(page.songs.first()) }
+                            // (Neon Tokyo OS: Play plays the artist's top songs in their order, and All
+                            // songs opens every one of them: function critic round 6 found Shuffle and
+                            // Radio the only ways to play an artist, and the five songs the end of it)
+                            if (com.lumera.app.os.NeonOs.active) TextChip("\u25B6  Play", lit = true, modifier = Modifier.focusRequester(first)) {
+                                android.util.Log.i("NeonYouTube", "artist play ${page.id}: ${page.songs.size} songs")
+                                onPlay(page.songs, false)
+                            }
+                            TextChip("Shuffle", lit = !com.lumera.app.os.NeonOs.active, modifier = if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.focusRequester(first)) {
+                                if (busy) return@TextChip
+                                busy = true
+                                scope.launch {
+                                    val all = page.allSongsId?.let { id -> runCatching { YtMusicApi.page(id) }.getOrNull()?.songs }?.takeIf { it.size > page.songs.size }
+                                        ?: page.shuffleId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }?.takeIf { it.size > page.songs.size }
+                                        ?: page.songs
+                                    busy = false
+                                    android.util.Log.i("NeonYouTube", "artist shuffle ${page.id}: ${all.size} songs")
+                                    onPlay(all, true)
+                                }
+                            }
+                            TextChip("Radio") {
+                                val radio = page.radioId
+                                if (radio == null) { onRadio(page.songs.first()); return@TextChip }
+                                if (busy) return@TextChip
+                                busy = true
+                                scope.launch {
+                                    val songs = runCatching { YtMusicApi.watchList(radio) }.getOrNull().orEmpty()
+                                    busy = false
+                                    android.util.Log.i("NeonYouTube", "artist radio ${page.id}: ${songs.size} songs")
+                                    // (as a radio, not "Your queue": critic round 4)
+                                    if (songs.size >= 3) onRadioList(songs) else onRadio(page.songs.first())
+                                }
+                            }
+                            val everyId = page.allSongsId
+                            if (com.lumera.app.os.NeonOs.active && everyId != null) TextChip("All songs") {
+                                android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $everyId")
+                                model.push(com.lumera.app.youtube.YtScreen.MusicPage(everyId, page.title))
+                            }
+                            // (Neon Tokyo OS: the artist followed from their page, as YouTube Music's
+                            // own Subscribe: function critic round 7 found no way to; signed out it
+                            // says to sign in. Whether you follow them already, from your channels)
+                            if (com.lumera.app.os.NeonOs.active && page.id.startsWith("UC")) {
+                                val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
+                                var subscribed by remember(page.id) { mutableStateOf(false) }
+                                LaunchedEffect(page.id, account != null) {
+                                    if (account == null) return@LaunchedEffect
+                                    val mine = runCatching { com.lumera.app.youtube.YtEngine.subscribedChannels() }.getOrNull()
+                                    subscribed = mine?.items?.any { it.id == page.id || it.channelId == page.id } == true
+                                }
+                                TextChip(if (subscribed) "Subscribed" else "Subscribe") {
+                                    if (account == null) { com.lumera.app.youtube.YtPlayback.say("Sign in to subscribe"); return@TextChip }
+                                    val was = subscribed
+                                    subscribed = !was
+                                    scope.launch {
+                                        val ok = com.lumera.app.youtube.YtEngine.subscribe(page.id, !was)
+                                        android.util.Log.i("NeonYouTube", "artist ${page.id}: ${if (!was) "subscribe" else "unsubscribe"} ${if (ok) "taken" else "not taken"}")
+                                        if (!ok) { subscribed = was; com.lumera.app.youtube.YtPlayback.say("YouTube didn\u2019t take it, try again") }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

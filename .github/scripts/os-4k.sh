@@ -1120,6 +1120,8 @@ key BACK; sleep 6
 
 
 # YouTube
+# (the looks below are asked through a test hook, which answers only on a box marked for tests)
+adb shell setprop debug.neon.ci 1 > /dev/null 2>&1 || true
 yt0=$(adb logcat -d -s NeonYouTube:I | grep -c "feed rows")
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
 sleep 8

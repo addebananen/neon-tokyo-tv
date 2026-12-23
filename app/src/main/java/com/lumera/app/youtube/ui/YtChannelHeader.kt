@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.lumera.app.youtube.YtEngine
+import com.lumera.app.youtube.YtPlayback
 import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtVideo
@@ -53,7 +54,14 @@ import kotlinx.coroutines.launch
  * behind it. Subscribers and whether you subscribe come with the first of its videos' details.
  */
 @Composable
-internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAll: (List<YtVideo>, Boolean) -> Unit) {
+internal fun ChannelHeader(
+    screen: YtScreen.Channel,
+    rows: List<YtRow>,
+    onPlayAll: (List<YtVideo>, Boolean) -> Unit,
+    onSignIn: (() -> Unit)? = null,
+    /** Neon Tokyo OS: a search in this channel's videos alone, as YouTube's TV app has on a channel */
+    onSearch: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val account by YtEngine.account.collectAsState()
@@ -72,6 +80,7 @@ internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAl
         // Only when the video is the channel's own (a "featured" row can lead with someone else's)
         if (meta.channelId != null && meta.channelId != screen.channelId) return@LaunchedEffect
         if (avatar == null) avatar = meta.authorImageUrl?.takeIf { it.isNotBlank() }
+        avatar?.let { ChannelPictures.keep(screen.channelId, it) }
         subscribers = meta.subscriberCount?.takeIf { it.isNotBlank() }
         subscribed = meta.isSubscribed
         Log.i("NeonYouTube", "channel ${screen.title}: ${subscribers ?: "no count"}, subscribed=${meta.isSubscribed}")
@@ -104,10 +113,19 @@ internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAl
             }
         )
         Row(Modifier.padding(start = 56.dp, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (the channel's initial on its colour lies under the picture, so a channel whose
+            // picture never comes shows a monogram, not a hole: looks critic round 7)
+            val who = screen.title.trim()
             Box(
-                Modifier.size(104.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                Modifier.size(104.dp).clip(CircleShape)
+                    .background(
+                        if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
+                        else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+                contentAlignment = Alignment.Center
             ) {
+                if (who.isNotEmpty()) Text(who.take(1).uppercase(), style = Yt.body(42.sp, Color.White, FontWeight.SemiBold))
                 avatar?.let { a ->
                     AsyncImage(
                         model = ImageRequest.Builder(context).data(a).size(240, 240).crossfade(200).build(),
@@ -120,7 +138,7 @@ internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAl
             Column(Modifier.weight(1f)) {
                 Text("CHANNEL", style = YtType.eyebrow(11.sp))
                 Text(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) "${videos.size} videos here" else null).joinToString("  \u00B7  ")
+                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) "${videos.size} latest videos" else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
                 Text(facts.ifEmpty { " " }, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.focusRequester(play)) {
@@ -128,13 +146,30 @@ internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAl
                     }
                     if (videos.size > 1) TextChip("Shuffle") { onPlayAll(videos, true) }
                     val on = subscribed
+                    // Neon Tokyo OS: Subscribe stands here signed out too, and says what it needs
+                    // (critic round 4 found no Subscribe on the channel's own page)
+                    // (and opens the sign-in from here: critic round 4 found a toast alone a dead end)
+                    if (account == null && com.lumera.app.os.NeonOs.active) TextChip("Subscribe") {
+                        if (onSignIn != null) { YtPlayback.say("Sign in to subscribe"); onSignIn() } else YtPlayback.say("Sign in to subscribe")
+                    }
                     if (account != null && on != null) TextChip(if (on) "Subscribed" else "Subscribe", lit = false) {
                         subscribed = !on
                         Log.i("NeonYouTube", "channel ${if (on) "unsubscribe" else "subscribe"} ${screen.channelId}")
-                        scope.launch { YtEngine.subscribe(screen.channelId, !on) }
+                        scope.launch {
+                            // What YouTube didn't take goes back on screen, with a word why
+                            if (!YtEngine.subscribe(screen.channelId, !on)) { subscribed = on; YtPlayback.say("YouTube didn\u2019t take it, try again") }
+                        }
                     }
+                    if (com.lumera.app.os.NeonOs.active && onSearch != null) TextChip("Search") { onSearch() }
                 }
             }
         }
     }
+}
+
+/** Neon Tokyo OS: the channels' pictures seen this session, for the channel's own search to show. */
+internal object ChannelPictures {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun keep(id: String, url: String) { if (known.size < 200) known[id] = url }
+    fun of(id: String): String? = known[id]
 }

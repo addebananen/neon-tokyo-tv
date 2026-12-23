@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -66,18 +67,26 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
     AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
         val done = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { delay(80); done.requestFocus() } }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
+        // (a deeper scrim: the cover and its letters peeked at the edges; looks critic round 5)
+        // (round 7: the cover's grey edge still showed at the sheet's corner: deeper in the OS)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.93f else 0.84f)), contentAlignment = Alignment.Center) {
             val pop = remember { Animatable(0.94f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
-            Row(
-                Modifier
+            // (Neon Tokyo OS: the two sides end level, the left's buttons at the foot beside the last
+            // guest, and the guests get three rows: looks critic round 6 saw guests cut off beside
+            // an empty stretch under the left side's buttons)
+            val os = com.lumera.app.os.NeonOs.active
+            androidx.compose.ui.layout.Layout(
+                modifier = Modifier
                     .width(824.dp)
                     .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xF2141416))
+                    // (solid: critic round 4 read the queue's QR and words through the 95 % sheet)
+                    // (the night of the OS's other sheets and menus, not a grey of its own: looks critic round 5)
+                    .background(Yt.Panel.copy(alpha = 1f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
-                    .padding(28.dp)
-            ) {
+                    .padding(28.dp),
+                content = {
                 Column(Modifier.width(340.dp)) {
                     Text("Listen together", style = YtType.headline(26.sp))
                     Text(
@@ -85,17 +94,30 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                         else "Anyone with the code adds songs from their phone, Spotify links too.",
                         style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
                     )
-                    party?.let { CodeCard(it) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
+                    party?.let { CodeCard(it, events = !os) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
+                    // Neon Tokyo OS: what the party has been up to, in the room under the code (looks
+                    // critic round 7: an empty gap stood over the buttons)
+                    if (os) party?.let { PartyLately(it) }
+                    if (os) Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 18.dp)) {
                         Box(Modifier.focusRequester(done)) { TextChip("Done", lit = true, onClick = onClose) }
                         if (party != null) {
-                            TextChip("New code") { YtParty.newCode(context) }
-                            TextChip("End party") { YtParty.stop(); onClose() }
+                            // (both drop every phone: the first OK only asks, a second one does it,
+                            // as removing a guest does; critic round 4)
+                            var armed by remember { mutableStateOf<String?>(null) }
+                            LaunchedEffect(armed) { if (armed != null) { kotlinx.coroutines.delay(4_000); armed = null } }
+                            TextChip(if (armed == "code") "OK again: new code" else "New code", lit = armed == "code",
+                                modifier = Modifier.onFocusChanged { if (!it.isFocused && armed == "code") armed = null }) {
+                                if (armed == "code") { armed = null; YtParty.newCode(context) } else armed = "code"
+                            }
+                            TextChip(if (armed == "end") "OK again: end party" else "End party", lit = armed == "end",
+                                modifier = Modifier.onFocusChanged { if (!it.isFocused && armed == "end") armed = null }) {
+                                if (armed == "end") { armed = null; YtParty.stop(); onClose() } else armed = "end"
+                            }
                         }
                     }
                 }
-                Spacer(Modifier.width(32.dp))
-                Column(Modifier.weight(1f)) {
+                Column {
                     val p = party
                     Eyebrow("TONIGHT\u2019S RULES")
                     val skip = p?.skip ?: YtParty.SkipRule.Anyone
@@ -134,10 +156,49 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     if (people.isEmpty()) {
                         Text("Nobody has joined yet. Scan the code with a phone camera.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 6.dp))
                     } else {
-                        LazyColumn(Modifier.heightIn(max = 120.dp)) {
+                        // (more guests than fit: the last row fades out under the sheet's edge, so the
+                        // list reads as one to scroll, not as cut off; run 369's third guest stood
+                        // half under the edge)
+                        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                        LazyColumn(
+                            Modifier
+                                .heightIn(max = if (os) 144.dp else 120.dp)
+                                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    if (list.canScrollForward) {
+                                        val fade = 40.dp.toPx()
+                                        drawRect(
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                0f to Color.Black, 1f to Color.Transparent,
+                                                startY = size.height - fade, endY = size.height
+                                            ),
+                                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                        )
+                                    }
+                                },
+                            state = list
+                        ) {
                             items(people, key = { it.id }) { person -> GuestRow(person) }
                         }
                     }
+                }
+                }
+            ) { parts, c ->
+                val gap = 32.dp.roundToPx()
+                val leftW = 340.dp.roundToPx().coerceAtMost(c.maxWidth)
+                val rightW = (c.maxWidth - leftW - gap).coerceAtLeast(0)
+                val right = parts[1].measure(androidx.compose.ui.unit.Constraints(minWidth = rightW, maxWidth = rightW, maxHeight = c.maxHeight))
+                val left = if (os) {
+                    // as tall as the right side, or as its own words need where they need more
+                    val need = runCatching { parts[0].minIntrinsicHeight(leftW) }.getOrDefault(0)
+                    val h = maxOf(need, right.height).coerceAtMost(c.maxHeight)
+                    parts[0].measure(androidx.compose.ui.unit.Constraints(leftW, leftW, h, h))
+                } else parts[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = leftW, maxHeight = c.maxHeight))
+                val h = maxOf(left.height, right.height)
+                layout(c.maxWidth, h) {
+                    left.place(0, 0)
+                    right.place(leftW + gap, 0)
                 }
             }
         }
@@ -167,9 +228,30 @@ private fun GuestRow(person: YtParty.Person) {
     }
 }
 
+/** Neon Tokyo OS: the party's last few happenings, the newest lit, under the code. */
+@Composable
+private fun PartyLately(info: YtParty.Info) {
+    Column(Modifier.padding(top = 18.dp, start = 4.dp)) {
+        Text("LATELY", style = YtType.eyebrow(11.sp))
+        if (info.recent.isEmpty()) {
+            Text(
+                if (info.turns) "Guests' songs go into Up next, taking turns." else "Guests' songs go into Up next as they come.",
+                style = Yt.body(14.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+        info.recent.take(3).forEachIndexed { i, e ->
+            Text(
+                "\u266A $e",
+                style = Yt.body(14.sp, if (i == 0) Yt.Sun else Yt.Muted, FontWeight.Medium),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (i == 0) 6.dp else 3.dp)
+            )
+        }
+    }
+}
+
 /** The code, the address and the QR, with how the room is doing. */
 @Composable
-private fun CodeCard(info: YtParty.Info) {
+private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
     val qr = remember(info.url) { com.lumera.app.ui.profiles.qrCode(info.url, 300) }
     Column(
         Modifier
@@ -192,11 +274,13 @@ private fun CodeCard(info: YtParty.Info) {
                 Spacer(Modifier.height(6.dp))
                 // (QR only: the code still names the room, dimmed: typing it isn't enough tonight)
                 Text(info.pretty, style = YtType.display(40.sp, if (info.scanOnly) Yt.Muted else Yt.Text), maxLines = 1)
-                Text(info.shortUrl, style = Yt.body(13.sp, Yt.Text, FontWeight.Medium), maxLines = 1)
+                // (the whole address, on two lines where it needs them: run 395's showed only its
+                // first part, the rest cut off)
+                Text(info.shortUrl, style = Yt.body(13.sp, Yt.Text, FontWeight.Medium), maxLines = 2)
             }
             if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(104.dp).clip(RoundedCornerShape(10.dp)))
         }
-        AnimatedContent(info.lastEvent, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
+        AnimatedContent(info.lastEvent?.takeIf { events }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
             Text(
                 if (e != null) "\u266A $e" else "Works on any network, 4G too.",
                 style = Yt.body(13.sp, if (e != null) Yt.Sun else Yt.Muted, FontWeight.Medium),

@@ -73,11 +73,91 @@ class YtMusicParseTest {
     }
 
     @Test
+    fun looseSearchResultsGatheredByKind() {
+        // YouTube Music's real answer for "queen" (CI, December 2026, trimmed): the top result's card,
+        // then every result in a section of its own, kinds mixed
+        val shelves = YtMusicParse.shelves(load("search-2026.json"))
+        assertEquals(listOf("Top result", "Songs", "Videos", "Albums", "Artists", "Playlists"), shelves.map { it.title })
+        assertEquals(4, shelves[0].items.size)
+        assertEquals("UCEPMVbUzImPl4p8k4LkGevA", shelves[0].items[0].browseId)
+        assertEquals("BSTsnWoslP4", shelves[0].items[1].videoId)
+        val songs = shelves[1].items
+        assertEquals("b72gdhV_rXM", songs[0].videoId)
+        assertTrue(songs.all { it.type == YtMusicParse.Type.Song && it.videoId != null })
+        assertTrue(shelves[2].items.any { it.videoId == "fJ9rUzIMcZQ" })
+        assertEquals("MPREb", shelves[3].items[0].browseId!!.take(5))
+        assertEquals("Queen", shelves[3].items[0].artist)
+        // (podcast episodes and people's profiles are not music)
+        val all = shelves.flatMap { it.items }
+        assertTrue(all.none { it.videoId == "ue7VsUtsm9M" || it.title.startsWith("Queen the gbola") })
+    }
+
+    @Test
     fun timesAndPictures() {
         assertEquals(355_000L, YtMusicParse.msOf("5:55"))
         assertEquals(3_723_000L, YtMusicParse.msOf("1:02:03"))
         assertEquals("https://lh3.googleusercontent.com/x=w544-h544-l90", YtMusicParse.sharper("//lh3.googleusercontent.com/x=w60-h60-l90"))
         assertEquals("https://i.ytimg.com/vi/a/hqdefault.jpg", YtMusicParse.sharper("https://i.ytimg.com/vi/a/hqdefault.jpg"))
         assertTrue(YtMusicParse.text(null).isEmpty())
+    }
+
+    @Test
+    fun radioSongsInOrderWithoutTheirVideos() {
+        val root = load("radio.json")
+        val songs = YtMusicParse.queue(root)
+        // the seed, then a song in a wrapper (its music video, the counterpart, left out), then a video
+        assertEquals(listOf("fJ9rUzIMcZQ", "a01QQZyl-_I", "djV11Xbc914"), songs.map { it.videoId })
+        val under = songs[1]
+        assertEquals("Under Pressure", under.title)
+        assertEquals("Queen", under.artist)
+        assertEquals("UCiMhD4jzUqG-IgPzUmmytRQ", under.artistId)
+        assertEquals(YtMusicParse.Type.Song, under.type)
+        assertEquals(248_000L, under.durationMs)
+        assertEquals("Queen • Hot Space • 1981", under.subtitle)
+        assertEquals("https://lh3.googleusercontent.com/x=w544-h544-l90-rj", under.thumb)
+        val video = songs[2]
+        assertEquals(YtMusicParse.Type.Video, video.type)
+        assertEquals("a-ha", video.artist)
+        assertEquals("RADIO2", YtMusicParse.radioContinuation(root))
+    }
+
+    @Test
+    fun pageContinuationIsTheListsOwn() {
+        // a chip's reload key comes first in the answer; the list's own key is the one that goes on
+        val root = YtMusicParse.parse("""{"header":{"chipCloudRenderer":{"chips":[{"reloadContinuationData":{"continuation":"CHIP"}}]}},
+            "contents":{"sectionListRenderer":{"contents":[],"continuations":[{"nextContinuationData":{"continuation":"LIST2"}}]}}}""")!!
+        assertEquals("LIST2", YtMusicParse.continuation(root))
+    }
+
+    @Test
+    fun relatedTabOfASong() {
+        // (the tabs of a real "next" answer, 2026-12-22: Up next, Lyrics MPLYt…, Related MPTRt…)
+        assertEquals("MPTRt_wUbiMNbaE6O", YtMusicParse.relatedId(load("radio-tabs-2026.json")))
+        assertEquals(null, YtMusicParse.relatedId(load("radio.json")))
+    }
+
+    @Test
+    fun relatedPageShelves() {
+        // (a real Related page of 2026-12-22, three items a shelf: songs you might also like,
+        // playlists, other performances, similar artists, the artist's own; the "About" text is no shelf)
+        val shelves = YtMusicParse.shelves(load("related-2026.json"))
+        val titles = shelves.map { it.title }
+        assertTrue(titles.toString(), titles.containsAll(listOf("You might also like", "Recommended playlists", "Similar artists")))
+        val like = shelves.first { it.title == "You might also like" }
+        assertTrue(like.items.isNotEmpty() && like.items.all { it.videoId != null && it.title.isNotBlank() })
+        val artists = shelves.first { it.title == "Similar artists" }
+        assertTrue(artists.items.all { it.type == YtMusicParse.Type.Artist && it.browseId?.startsWith("UC") == true })
+        val lists = shelves.first { it.title == "Recommended playlists" }
+        assertTrue(lists.items.all { it.browseId != null })
+    }
+
+    @Test
+    fun homeMoodChipsWithoutPodcasts() {
+        // (YouTube Music's signed-out home of 2026-12-22: Podcasts, Relax, Workout, Energize...)
+        val moods = YtMusicParse.moods(load("home-moods-2026.json"))
+        assertTrue(moods.size >= 8)
+        assertEquals("Relax", moods.first().name)
+        assertTrue(moods.none { it.name.equals("Podcasts", ignoreCase = true) })
+        assertTrue(moods.all { it.params.isNotBlank() })
     }
 }

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,13 +73,31 @@ object YtCardMenu {
         android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
     }
 
-    fun close() { shown.value = null }
+    /** Neon Tokyo OS: where a menu that just closed was asked from (Now Playing puts its focus back by it). */
+    val closedFrom = kotlinx.coroutines.flow.MutableSharedFlow<Place>(extraBufferCapacity = 1)
+
+    fun close() {
+        val was = shown.value
+        shown.value = null
+        if (was != null) closedFrom.tryEmit(place)
+    }
 }
 
 /** What the card menu does; the screen that shows it carries each one out. */
 enum class CardAction {
     Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary,
-    StartRadio, MoveUp, MoveDown, Remove, Dislike, Party
+    StartRadio, MoveUp, MoveDown, Remove, Dislike, Party,
+    /** Neon Tokyo OS: the album a YouTube Music song is on. */
+    Album,
+    /** Neon Tokyo OS: a search for the card's channel by its name, when its page isn't known. */
+    MoreFrom,
+    /**
+     * Neon Tokyo OS: a YouTube Music album's, playlist's or artist's songs from its card, without
+     * opening its page (function critic round 7 found Open its menu's one choice).
+     */
+    PagePlay, PageShuffle, PagePlayNext, PageAddToQueue, PageRadio,
+    /** Neon Tokyo OS: the songs queued by hand taken out at once (a party's guests' songs stay). */
+    ClearQueue
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -121,17 +141,44 @@ internal fun Modifier.holdForMenu(onHold: () -> Unit): Modifier {
  * Playing's More (radio, party, dislike, playlist, artist); a song in Up next (play it now, its
  * place in your queue, out of it, a radio from it).
  */
+/**
+ * Who a card's song or video is by, and their page: the card's own, else (Neon Tokyo OS) what
+ * the player read for it while it plays (critic round 5: a song from YouTube Music's radio often
+ * carries no channel of its own, and its menu had no way to its artist).
+ */
+internal fun artistOf(video: YtVideo): Pair<String, String>? {
+    video.channelId?.takeIf { video.channel.isNotBlank() }?.let { return it to video.channel }
+    if (!com.lumera.app.os.NeonOs.active) return null
+    val now = com.lumera.app.youtube.YtPlayback.state.value
+    if (now.video?.id != video.id) return null
+    val id = now.channelId ?: return null
+    val name = video.channel.ifBlank { now.channel }.takeIf { it.isNotBlank() } ?: return null
+    return id to name
+}
+
+/**
+ * Neon Tokyo OS: the channel's name alone: a browse card's channel line can carry its views and
+ * age after it ("IGN Movie Trailers • 113K views • 1 day", run 422's "More from" read so).
+ */
+internal fun channelName(video: YtVideo): String =
+    video.channel.split(Regex("\\s*[\u2022\u00B7]\\s*")).firstOrNull()?.trim().orEmpty()
+
 private fun actionsFor(
     video: YtVideo, playing: Boolean, signedIn: Boolean, place: YtCardMenu.Place,
     now: com.lumera.app.youtube.YtNowPlaying, party: Boolean
 ): List<Pair<CardAction, String>> = buildList {
-    val artist = video.channelId != null && video.channel.isNotBlank()
+    val singer = artistOf(video)
+    val artist = singer != null
+    val album = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtMusicApi.albumOf(video.id) != null
     if (place == YtCardMenu.Place.Playing) {
         add(CardAction.StartRadio to "Start radio from this song")
         add(CardAction.Party to if (party) "Party options" else "Start a party")
         add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
-        if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+        if (album) add(CardAction.Album to "Go to album")
+        if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        // (function critic round 7: no way to empty a long queue but one song at a time)
+        if (com.lumera.app.os.NeonOs.active && now.queued > 0 && now.upNext.take(now.queued).any { !now.addedBy.containsKey(it.id) || !party }) add(CardAction.ClearQueue to "Clear your queue")
         return@buildList
     }
     if (place == YtCardMenu.Place.Queue) {
@@ -144,7 +191,26 @@ private fun actionsFor(
         if (at >= 0) add(CardAction.Remove to "Remove from queue")
         add(CardAction.StartRadio to "Start radio from this song")
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
-        if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+        if (album) add(CardAction.Album to "Go to album")
+        if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        return@buildList
+    }
+    val page = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtMusicApi.pageOf(video) else null
+    if (page != null) {
+        val noun = when (page) {
+            com.lumera.app.youtube.YtMusicParse.Type.Album -> "album"
+            com.lumera.app.youtube.YtMusicParse.Type.Artist -> "artist"
+            else -> "playlist"
+        }
+        add(CardAction.Open to "Open the $noun")
+        add(CardAction.PagePlay to "Play")
+        add(CardAction.PageShuffle to "Shuffle")
+        if (playing && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) {
+            add(CardAction.PagePlayNext to "Play next")
+            add(CardAction.PageAddToQueue to "Add to queue")
+        }
+        add(CardAction.PageRadio to "Start radio")
+        if (signedIn && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to "Save to your library")
         return@buildList
     }
     when (video.kind) {
@@ -165,7 +231,11 @@ private fun actionsFor(
                 add(CardAction.SaveToPlaylist to "Save to playlist")
             }
             if (video.kind == YtVideo.Kind.Music) add(CardAction.StartRadio to "Start radio")
-            if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+            if (album) add(CardAction.Album to "Go to album")
+            if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+            // (Neon Tokyo OS: a card that names its channel but not its page still leads to more of
+            // it: looks critic round 7 found a signed-out card's menu with Play and Listen alone)
+            else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "More from ${channelName(video).take(40)}")
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
         }
     }
@@ -176,7 +246,12 @@ private fun actionsFor(
  * actions under it. Back closes it. (No dim over what is behind: the page, or the video, stays.)
  */
 @Composable
-fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
+fun CardMenuSheet(
+    video: YtVideo?,
+    /** Neon Tokyo OS: a shade from the panel's side over the screen behind (never over a playing video) */
+    scrim: Boolean = false,
+    onAction: (YtVideo, CardAction) -> Unit
+) {
     val now by YtPlayback.state.collectAsState()
     val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
     // (kept on screen while the panel slides away)
@@ -184,11 +259,52 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
     if (video != null) last = video
     var playlists by remember(video?.key) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        AnimatedVisibility(
+        // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
+        // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
+        val anchor = remember(video?.key) {
+            if (com.lumera.app.os.NeonOs.active && video != null && YtCardMenu.place == YtCardMenu.Place.Card) YtFocusSpot.rect else null
+        }
+        // (beside its card: the page dims round the card, which stays lit with a ring, so the menu
+        // reads as that card's: looks critic round 8 found the cards behind as bright as the menu
+        // and the card itself unmarked. Over the video player only the ring: it is never dimmed)
+        if (anchor != null) AnimatedVisibility(
+            video != null && !playlists,
+            enter = fadeIn(tween(220)), exit = fadeOut(tween(200)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(Modifier.fillMaxSize()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawBehind {
+                    val pad = 6.dp.toPx()
+                    val r = androidx.compose.ui.geometry.CornerRadius(Yt.CardCorner.toPx() + pad)
+                    val at = androidx.compose.ui.geometry.Offset(anchor.left - pad, anchor.top - pad)
+                    val box = androidx.compose.ui.geometry.Size(anchor.width + 2 * pad, anchor.height + 2 * pad)
+                    if (scrim) {
+                        drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f))
+                        drawRoundRect(androidx.compose.ui.graphics.Color.Black, at, box, r, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                    }
+                    drawRoundRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), at, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
+                })
+        }
+        // (Neon Tokyo OS: the menu stood bare over Now Playing's buttons and the cards, which read as
+        // still in play: looks critic round 5. A shade from its side sets it apart, as tvOS does;
+        // never over the video player, which is never dimmed)
+        if (com.lumera.app.os.NeonOs.active && scrim && anchor == null) AnimatedVisibility(
+            video != null && !playlists,
+            enter = fadeIn(tween(220)), exit = fadeOut(tween(200)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.10f),
+                0.45f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f),
+                1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.66f)
+            )))
+        }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.ui.layout.Layout(content = { AnimatedVisibility(
             video != null && !playlists,
             enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
-            exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 },
-            modifier = Modifier.align(Alignment.BottomEnd)
+            exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 }
         ) {
             val v = last ?: return@AnimatedVisibility
             val party by com.lumera.app.youtube.YtParty.info.collectAsState()
@@ -200,7 +316,10 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
             var inside by remember { mutableStateOf(false) }
             // (OK was still held when the panel came: its repeats and its lift must not press a row)
             var armed by remember(v.key) { mutableStateOf(false) }
-            LaunchedEffect(v.key) { while (true) { delay(if (inside) 400 else 60); if (!inside) runCatching { first.requestFocus() } } }
+            // (only while it is meant to show: closing, it slid away still taking the focus back
+            // from More, and the screen then put it on Play, so Right went to Next; run 375)
+            val open by androidx.compose.runtime.rememberUpdatedState(video != null && !playlists)
+            LaunchedEffect(v.key) { while (true) { delay(if (inside) 400 else 60); if (!inside && open) runCatching { first.requestFocus() } } }
             Column(
                 Modifier
                     .onFocusChanged { inside = it.hasFocus }
@@ -216,7 +335,8 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
                     .padding(end = 36.dp, bottom = 36.dp)
                     .width(440.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Yt.Panel.copy(alpha = 0.95f))
+                    // (Neon Tokyo OS: solid, the cards' titles no longer read through it: critic round 4)
+                    .background(Yt.Panel.copy(alpha = if (com.lumera.app.os.NeonOs.active) 1f else 0.95f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
                     .padding(vertical = 14.dp)
             ) {
@@ -227,12 +347,16 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
                     // A Night at the Opera)
                     val cover = if (com.lumera.app.os.NeonOs.active && v.playable) com.lumera.app.youtube.CoverArt.known(v) else null
                     val shape = if (round) CircleShape else RoundedCornerShape(if (cover != null) 10.dp else 12.dp)
-                    AsyncImage(
-                        cover ?: if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.width(if (round) 64.dp else if (cover != null) 64.dp else 112.dp)
-                            .aspectRatio(if (round || cover != null) 1f else 16f / 9f).clip(shape).background(Color08)
-                    )
-                    Spacer(Modifier.width(14.dp))
+                    // (beside its card, the card itself is the picture: the header names it alone;
+                    // looks critic round 8 found the same still twice side by side)
+                    if (anchor == null) {
+                        AsyncImage(
+                            cover ?: if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.width(if (round) 64.dp else if (cover != null) 64.dp else 112.dp)
+                                .aspectRatio(if (round || cover != null) 1f else 16f / 9f).clip(shape).background(Color08)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (v.channel.isNotBlank() && !round) Text(v.channel, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -246,6 +370,25 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
                     ) {
                         if (action == CardAction.SaveToPlaylist) playlists = true else onAction(v, action)
                     }
+                }
+            }
+        } }, modifier = Modifier.fillMaxSize()) { ms, c ->
+            // (a hidden AnimatedVisibility lays out nothing at all)
+            val panel = ms.firstOrNull()?.measure(c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
+            layout(c.maxWidth, c.maxHeight) {
+                val a = anchor
+                val gap = with(density) { 18.dp.toPx() }
+                val edge = with(density) { 36.dp.toPx() }
+                // (the panel carries 36 dp of air at its right and foot of its own)
+                val w = panel.width
+                val h = panel.height
+                val right = a?.let { it.right + gap }?.takeIf { it + w <= c.maxWidth }
+                val left = a?.let { it.left - gap - w + edge }?.takeIf { it >= edge }
+                val x = (right ?: left)
+                if (a == null || x == null) panel.place(c.maxWidth - w, c.maxHeight - h)
+                else {
+                    val y = (a.top - with(density) { 6.dp.toPx() }).coerceIn(edge, (c.maxHeight - h).toFloat().coerceAtLeast(edge))
+                    panel.place(x.toInt(), y.toInt())
                 }
             }
         }

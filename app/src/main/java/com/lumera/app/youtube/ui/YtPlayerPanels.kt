@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.osBottomFade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -118,7 +119,9 @@ private fun ReadPanel(title: String, back: Boolean, content: @Composable () -> U
         Modifier
             .padding(end = 36.dp, bottom = 36.dp)
             .width(660.dp)
-            .heightIn(max = 600.dp)
+            // (Neon Tokyo OS: held off the screen's top as from its foot: looks critic round 7 found
+            // the panel against the top edge, its title outside the safe area)
+            .heightIn(max = if (com.lumera.app.os.NeonOs.active) 468.dp else 600.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Yt.Panel.copy(alpha = 0.94f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
@@ -155,6 +158,9 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
                     }
                 }
                 .focusable()
+                // (Neon Tokyo OS: more words below melt away at the foot, so it reads as more to
+                // scroll, not as the end: looks critic round 7)
+                .osBottomFade(56.dp) { scroll.canScrollForward }
                 .verticalScroll(scroll)
                 .padding(horizontal = 24.dp)
         ) {
@@ -192,9 +198,12 @@ internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
         loading = true
         scope.launch {
             val page = YtEngine.comments(k)
-            if (page == null) failed = comments.isEmpty()
-            else { comments += page.comments; next = page.next }
-            if (page?.comments.isNullOrEmpty()) next = null
+            // (Neon Tokyo OS: no answer keeps the page to ask for again, Try again or the next
+            // reach of the end: it read as "No comments" and stayed so; function critic round 7)
+            if (page == null) failed = true
+            else { failed = false; comments += page.comments; next = page.next }
+            if (page != null && page.comments.isEmpty()) next = null
+            if (page == null && !com.lumera.app.os.NeonOs.active) next = null
             loading = false
             android.util.Log.i("NeonYouTube", "comments: ${comments.size} so far")
         }
@@ -206,6 +215,13 @@ internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
     ReadPanel("COMMENTS", back) {
         when {
             comments.isEmpty() && (loading || next != null) && !failed -> Text("Finding the comments…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            comments.isEmpty() && failed && next != null -> Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                val again = remember { FocusRequester() }
+                Text("The comments didn't load.", style = Yt.body(16.sp, Yt.Muted))
+                Spacer(Modifier.height(16.dp))
+                TextChip(if (loading) "Trying again…" else "Try again", lit = true, modifier = Modifier.focusRequester(again)) { failed = false; more() }
+                LaunchedEffect(active) { if (active) { delay(120); runCatching { again.requestFocus() } } }
+            }
             comments.isEmpty() -> Text("No comments to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             else -> {
                 val list = rememberLazyListState()
@@ -243,8 +259,12 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onFocused: () -> Unit) 
             }
             Text(c.text, style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 22.sp), maxLines = if (focused) 12 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             val counts = listOfNotNull(
-                c.likes.takeIf { it.isNotBlank() && it != "0" }?.let { "$it likes" },
-                c.replies.takeIf { it.isNotBlank() && it != "0" }?.let { if (it == "1") "1 reply" else "$it replies" }
+                c.likes.takeIf { it.isNotBlank() && it != "0" }?.let { "${it.trim().replace(Regex("(?i)\\s*(likes|like)$"), "")} likes" },
+                c.replies.takeIf { it.isNotBlank() && it != "0" }?.let {
+                    // (YouTube may send the count with its word already: "791 replies"; critic round 4 read "791 replies replies")
+                    val n = it.trim().replace(Regex("(?i)\\s*(replies|reply)$"), "")
+                    if (n == "1") "1 reply" else "$n replies"
+                }
             ).joinToString("  ·  ")
             if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
         }
@@ -258,7 +278,9 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onFocused: () -> Unit) 
 @Composable
 internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     val play = remember { FocusRequester() }
-    LaunchedEffect(countdown) { repeat(10) { delay(60); runCatching { play.requestFocus() } } }
+    // (Neon Tokyo OS: over a video still playing, the card takes no focus: it only says what comes)
+    val passive = com.lumera.app.os.NeonOs.active && countdown.early
+    LaunchedEffect(countdown) { if (!passive) repeat(10) { delay(60); runCatching { play.requestFocus() } } }
     var left by remember(countdown) { mutableStateOf(1f) }
     LaunchedEffect(countdown) {
         while (true) {
@@ -269,23 +291,36 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         }
     }
     val v = countdown.next
+    // Neon Tokyo OS: over a video still playing its last seconds the card is smaller, as YouTube's
+    // own end card keeps out of the picture
+    val small = com.lumera.app.os.NeonOs.active && countdown.early
+    val pictureH = if (small) 170.dp else 216.dp
     Column(
         modifier
             .padding(end = 56.dp, bottom = 48.dp)
-            .width(420.dp)
+            .width(if (small) 330.dp else 420.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Yt.Panel.copy(alpha = 0.94f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
             .padding(18.dp)
     ) {
         val seconds = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt()
-        Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
+        // (Neon Tokyo OS: says it as the hint under the deck does, "Up next in 7 s": looks critic
+        // round 6 read "UP NEXT IN 7" beside "Up next in 9 s" as two voices)
+        Text(if (com.lumera.app.os.NeonOs.active) "Up next in $seconds s" else "UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
         Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth().height(216.dp).clip(RoundedCornerShape(16.dp))) {
-            // (hq720 is missing for many videos, run 326's among them: the plain still then)
+        // (Neon Tokyo OS: a soft night, not black, while the picture comes: looks critic round 6
+        // found a black hole where it hadn't yet)
+        Box(Modifier.fillMaxWidth().height(pictureH).clip(RoundedCornerShape(16.dp)).background(if (com.lumera.app.os.NeonOs.active) Yt.Raised else Color.Black)) {
+            // (hq720 is missing for many videos, run 326's among them: then the card's own still, then
+            // the plain hqdefault every video has; run 352's card stayed empty on a painter that never loaded)
+            val stills = remember(v.id) {
+                listOfNotNull(v.wideThumb, v.thumb, "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg").filter { it.isNotBlank() }.distinct()
+            }
+            var tried by remember(v.id) { mutableStateOf(0) }
             AsyncImage(
-                v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(216.dp),
-                error = coil.compose.rememberAsyncImagePainter(v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg")
+                stills.getOrNull(tried), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(pictureH),
+                onError = { if (tried < stills.size - 1) tried++ }
             )
             // the time left, as a red line running out along the picture's foot
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.4f)))
@@ -295,7 +330,8 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         Text(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (v.channel.isNotBlank()) Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (passive) Text("Back to keep watching", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play)) { onPlay() }
             TextChip("Cancel") { onCancel() }
         }
