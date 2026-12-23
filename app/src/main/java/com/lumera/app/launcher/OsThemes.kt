@@ -2137,6 +2137,35 @@ private fun MotionSample(motion: GlassFocus, playing: Boolean) {
                 close()
             }
         }
+        // At rest, a faint trace of the motion round its moment, as a sketch's motion lines (round
+        // t3: the row read alike until a card played)
+        if (!playing) {
+            val thin = Stroke(1.dp.toPx())
+            fun pane(w: Float, h: Float, dx: Float = 0f, dy: Float = 0f, a: Float = 0.22f, dashed: Boolean = false) = drawRoundRect(
+                Color.White.copy(alpha = a), Offset(cx - w / 2f + dx, cy - h / 2f + dy), Size(w, h), CornerRadius(r),
+                style = if (dashed) Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))) else thin
+            )
+            when (motion) {
+                // how far it grows
+                GlassFocus.Glow -> pane(w0 * 1.1f, h0 * 1.1f, dashed = true)
+                // the light swelling out and back
+                GlassFocus.Breathe -> { pane(tw + 10.dp.toPx(), th + 10.dp.toPx(), a = 0.2f); pane(tw + 20.dp.toPx(), th + 20.dp.toPx(), a = 0.09f) }
+                // where it straightens to
+                GlassFocus.Tilt -> pane(w0 * 1.1f, h0 * 1.1f, dashed = true)
+                // its squash and its stretch
+                GlassFocus.Liquid -> { pane(w0 * 1.24f, h0 * 0.84f, a = 0.2f); pane(w0 * 0.88f, h0 * 1.2f, a = 0.13f) }
+                // the drop's rings running on past the tile
+                GlassFocus.Drop -> listOf(0.55f to 0.18f, 0.82f to 0.1f).forEach { (k, a) ->
+                    drawCircle(Color.White.copy(alpha = a), radius = tw * 0.62f * k + tw * 0.2f, center = Offset(cx, cy), style = thin)
+                }
+                // the far end of its sway
+                GlassFocus.Depth -> pane(tw * 0.97f, th * 0.97f, dx = -9.dp.toPx(), dy = -2.dp.toPx(), a = 0.16f)
+                // the panes it lifts out of
+                GlassFocus.Layers -> { pane(tw * 0.94f, th * 0.94f, dx = 7.dp.toPx(), dy = 7.dp.toPx(), a = 0.2f); pane(tw * 0.88f, th * 0.88f, dx = 14.dp.toPx(), dy = 14.dp.toPx(), a = 0.1f) }
+                // the light's trail round the rim (drawn below, after the tile)
+                GlassFocus.Rim -> Unit
+            }
+        }
         if (shadow > 0f) {
             drawRoundRect(Color.Black.copy(alpha = shadow * 0.6f), Offset(left + 3.dp.toPx(), top + 6.dp.toPx()), Size(tw, th), CornerRadius(r))
         }
@@ -2160,12 +2189,19 @@ private fun MotionSample(motion: GlassFocus, playing: Boolean) {
         if (rimAt in 0f..1f) {
             // A light running once round the rim, clockwise from the top left
             val perim = 2f * (tw + th)
-            val d = perim * rimAt
-            val pt = when {
+            fun along(d: Float) = when {
                 d < tw -> Offset(left + d, top)
                 d < tw + th -> Offset(left + tw, top + (d - tw))
                 d < 2f * tw + th -> Offset(left + tw - (d - tw - th), top + th)
                 else -> Offset(left, top + th - (d - 2f * tw - th))
+            }
+            val d = perim * rimAt
+            val pt = along(d)
+            // at rest, the way it came: a tail fading behind the light
+            if (!playing) for (i in 0 until 16) {
+                val a0 = (d - perim * 0.32f * (i + 1) / 16f).coerceAtLeast(0f)
+                val a1 = (d - perim * 0.32f * i / 16f).coerceAtLeast(0f)
+                if (a1 > a0) drawLine(Color.White.copy(alpha = 0.6f * (1f - i / 16f)), along(a0), along(a1), strokeWidth = 2.dp.toPx())
             }
             drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), center = pt, radius = 9.dp.toPx()), radius = 9.dp.toPx(), center = pt, alpha = 1f - rimAt * 0.3f)
         }

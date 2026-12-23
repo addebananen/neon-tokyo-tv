@@ -744,6 +744,7 @@ private fun rowsOf(
         OsSetPage.Look -> {
             // Each of the theme picker's tabs, by what is worn there now, opening the picker on it
             val pr = active
+            HomeMotion.load(context)
             fun worn(tab: String) = pr?.let { wornOn(context, it, tab) }
             // Day & night's two looks, chosen here while it is the look (round t1: always the same pair)
             val dayNight = OsDayNight.on(context)
@@ -803,6 +804,11 @@ private fun rowsOf(
                 OsSetRow("look:clock", "Clock", worn("Clock"), glyph = Glyph.Clock, note = "The clock’s face when Home goes quiet") { themes("Clock") },
                 OsSetRow("look:saver", "Screensaver", worn("Screensaver"), glyph = Glyph.Dream, note = "What plays when the box rests") { themes("Screensaver") },
                 OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Power, note = "How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home") { themes("Wake") },
+                // (a quiet late night: the calm tide, or no wake at all, from 10 at night to 6)
+                if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.Bell,
+                    note = "How the box comes on from 10 at night to 6 in the morning",
+                    choices = HomeMotion.lateWakes, chosen = HomeMotion.wakeLate,
+                    choose = { HomeMotion.setWakeLate(context, it); changed() }) else null,
                 OsSetRow("look:sounds", "Sound", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose, in another voice") { themes("Sound") },
                 OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = "YouTube’s night and its light in focus, for the whole box") { themes("YouTube") },
                 OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },

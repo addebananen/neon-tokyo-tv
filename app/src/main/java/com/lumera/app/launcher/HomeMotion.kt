@@ -99,7 +99,38 @@ internal object HomeMotion {
         icons = Icons.values().firstOrNull { it.key == prefs.getString("motion.icons", null) } ?: Icons.Full
         wakeIntro = prefs.getBoolean("motion.wakeIntro", true)
         wakeStyle = prefs.getString("motion.wakeStyle", null) ?: "neon"
+        wakeLate = prefs.getString("motion.wakeLate", null) ?: "same"
     }
+
+    /**
+     * How the box comes on late at night, from 10 in the evening to 6 in the morning: "same" (the
+     * wake as by day), "tide" (the calmest one) or "off" (straight to Home). Settings › Look &
+     * feel › Late at night.
+     */
+    var wakeLate by mutableStateOf("same")
+        private set
+
+    internal val lateWakes = listOf(
+        SetChoice("same", "As by day", "The wake chosen above, whatever the hour"),
+        SetChoice("tide", "The rising tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
+        SetChoice("off", "Straight to Home", "No wake at all from 10 at night to 6 in the morning")
+    )
+
+    fun setWakeLate(context: Context, key: String) {
+        load(context)
+        wakeLate = key
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("motion.wakeLate", key).apply()
+        android.util.Log.i("HomeMotion", "late wake $key")
+    }
+
+    /** From 10 at night to 6 in the morning. */
+    fun lateNow(): Boolean {
+        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return h >= 22 || h < 6
+    }
+
+    /** A wake plays as the box comes on now (late at night it may go straight to Home). */
+    fun wakesNow(): Boolean = wakeIntro && !(wakeLate == "off" && lateNow())
 
     /** The theme picker's Wake tab: "neon", "tide" or "off" (straight to Home). */
     fun setWake(context: Context, style: String) {

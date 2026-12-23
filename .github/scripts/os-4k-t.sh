@@ -403,6 +403,12 @@ t_wait OsThemes "shown" "$n0" 30 || echo "::warning::Look & feel's Wake row neve
 sleep 5
 shot settings-look-wake-picker
 key BACK; sleep 4
+# Late at night: the calm tide, or straight to Home, from 10 at night to 6
+t_to_row look:wakelate 18
+t_ok_until "values look:wakelate"
+sleep 4
+shot settings-look-wakelate
+key BACK; sleep 3
 # An own look: what is worn kept under a name (the hook stands in for the name sheet), named by
 # Look & feel's Look row and first among the picker's looks, then forgotten again
 t_home --es os_my_look save:Evenings; sleep 3

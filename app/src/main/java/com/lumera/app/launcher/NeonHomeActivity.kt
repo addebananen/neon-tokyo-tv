@@ -162,6 +162,8 @@ class NeonHomeActivity : ComponentActivity() {
         val cover = sleepCover ?: return
         sleepCover = null
         if (com.lumera.app.os.NeonOs.active) {
+            // (late at night it may come straight to Home: Settings › Look & feel › Late at night)
+            if (!HomeMotion.wakesNow()) { (cover.parent as? ViewGroup)?.removeView(cover); return }
             playOsIntro(shown = { (cover.parent as? ViewGroup)?.removeView(cover) })
             return
         }
@@ -189,7 +191,8 @@ class NeonHomeActivity : ComponentActivity() {
         if (osIntro != null) { shown(); return }
         HomeMotion.load(this)
         // ("Follows the day": the neon sign by day, the rising tide after sunset)
-        val wakeStyle = wakeForNow(style ?: HomeMotion.wakeStyle)
+        // (late at night, the calm tide where Settings asks for it; the CI's own asks stand as asked)
+        val wakeStyle = if (style == null && HomeMotion.wakeLate == "tide" && HomeMotion.lateNow()) "tide" else wakeForNow(style ?: HomeMotion.wakeStyle)
         val tide = wakeStyle == "tide"
         // (the old set warming up: the theme picker's "Old TV")
         val crt = wakeStyle == "crt"
@@ -352,7 +355,7 @@ class NeonHomeActivity : ComponentActivity() {
         }}
         // Neon Tokyo OS: the box has just booted to Home, which opens the way the TV wakes
         if (com.lumera.app.os.NeonOs.active && !preview && savedInstanceState == null &&
-            SystemClock.elapsedRealtime() < BOOT_INTRO_MS && HomeMotion.let { it.load(this); it.wakeIntro } &&
+            SystemClock.elapsedRealtime() < BOOT_INTRO_MS && HomeMotion.let { it.load(this); it.wakesNow() } &&
             NeonIntroView.animationsOn(this)
         ) playOsIntro()
         // Neon Tokyo OS: the first time the box comes up to Home, the welcome (after the intro, if one plays)
