@@ -702,9 +702,16 @@ internal class GameBar(private val context: Context, private val actions: Action
             "Volume ${now * 100 / max}%"
         }
         android.util.Log.i("GameBar", "volume ${if (up) "up" else "down"}: ${volume.value}")
+        // The level goes again 3 s after the last step, so the header is the game's again (games
+        // critic 4: it stayed through every card after; the CI's stand-in keeps it to be shot)
+        main.removeCallbacks(volumeGone)
+        if (!OsGames.demo) main.postDelayed(volumeGone, VOLUME_HOLD_MS)
     }
 
+    private val volumeGone = Runnable { volume.value = null }
+
     companion object {
+        private const val VOLUME_HOLD_MS = 3_000L
         /** RetroArch's commands one after another on one thread, in the order they were asked (pause, then save, never the other way round). */
         private val retroLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "retro-lane").apply { isDaemon = true } }
 
@@ -830,8 +837,9 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 // and the hints: night whole from the cards' head down, and under the name)
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Night.copy(alpha = (0.97f * a).coerceAtMost(1f)),
-                        0.21f to Night.copy(alpha = (0.93f * a).coerceAtMost(1f)),
+                        // (games critic 4: Home's clock still read under the name at .97/.93)
+                        0f to Night.copy(alpha = (0.99f * a).coerceAtMost(1f)),
+                        0.21f to Night.copy(alpha = (0.97f * a).coerceAtMost(1f)),
                         0.29f to Night.copy(alpha = 0.5f * a),
                         0.5f to Night.copy(alpha = 0.44f * a),
                         0.62f to Night.copy(alpha = (0.9f * a).coerceAtMost(1f)),
@@ -844,8 +852,10 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 if (slotsShown > 0.01f) drawRect(
                     Brush.verticalGradient(
                         0.22f to Color.Transparent,
-                        0.32f to Night.copy(alpha = 0.72f * slotsShown * a),
-                        0.62f to Night.copy(alpha = 0.72f * slotsShown * a),
+                        // (about .96 with the night under it: games critic 4 still read Home's
+                        // tiles through the slots at .84)
+                        0.32f to Night.copy(alpha = 0.93f * slotsShown * a),
+                        0.62f to Night.copy(alpha = 0.93f * slotsShown * a),
                         0.68f to Color.Transparent,
                         startY = 0f, endY = size.height
                     )
