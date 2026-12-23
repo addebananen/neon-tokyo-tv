@@ -95,8 +95,15 @@ object YtMusicParse {
             subtitle = text(header["subtitle"]).ifBlank { text(header["secondSubtitle"]) }
             artist = text(header["straplineTextOne"])
             artistId = artistOf(runs(header["straplineTextOne"])).second ?: artistOf(runs(header["subtitle"])).second
-            shuffleId = header.obj("playButton")?.let { b -> findFirst(b) { key, _ -> key == "watchPlaylistEndpoint" }?.str("playlistId") }
-            radioId = header.obj("startRadioButton")?.let { b -> findFirst(b) { key, _ -> key == "watchPlaylistEndpoint" }?.str("playlistId") }
+            // (an artist's 2026 header, musicImmersiveHeaderRenderer, sends a watchEndpoint with the
+            // list in it, RDAO… to shuffle and RDEM… the mix, not a watchPlaylistEndpoint: without it
+            // the artist's Radio began from their first song; function critic round 10)
+            fun listIn(button: String) = header.obj(button)?.let { b ->
+                findFirst(b) { key, _ -> key == "watchPlaylistEndpoint" }?.str("playlistId")
+                    ?: findFirst(b) { key, _ -> key == "watchEndpoint" }?.str("playlistId")
+            }
+            shuffleId = listIn("playButton")
+            radioId = listIn("startRadioButton")
             // (an album's or playlist's header of the 2024 layout, musicResponsiveHeaderRenderer, has
             // neither: its lists ride in its buttons, the play button's and the menu's; the radio is
             // the one named RDAMPL…. Without them an album could not be saved and its Radio began

@@ -38,6 +38,8 @@ import java.util.UUID
  * tells the phone what plays and where, so the phone's own controls follow the TV.
  */
 object YtCast {
+    /** Neon Tokyo OS: the id of the video playing when a phone stopped casting. */
+    val stopped = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
     private const val TAG = "YtCast"
     private const val PREFS = "neon_yt_cast"
 
@@ -172,6 +174,9 @@ object YtCast {
             Command.TYPE_STOP -> {
                 YtPlayback.playerOrNull?.pause()
                 post(null)
+                // (Neon Tokyo OS: the phone's stop closes the video it cast, as a Chromecast or a
+                // Google TV does; YouTubeActivity closes it only if the phone opened it)
+                if (com.lumera.app.os.NeonOs.active) YtPlayback.state.value.video?.id?.let { stopped.tryEmit(it) }
             }
             Command.TYPE_GET_STATE -> postNow()
             Command.TYPE_VOLUME -> volume(context, command)

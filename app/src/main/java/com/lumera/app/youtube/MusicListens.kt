@@ -26,6 +26,8 @@ internal object MusicListens {
     /** Goes up with each song kept, so a party can send its phones the list again. */
     @Volatile var version = 0
         private set
+    /** [version] to watch: the music tab's Listen again follows each song as it is kept. */
+    val changes = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
@@ -37,6 +39,7 @@ internal object MusicListens {
         val now = (listOf(kept) + all()).distinctBy { it.id }.take(MAX)
         cache = now
         version++
+        changes.value = version
         val arr = JSONArray()
         now.forEach { s ->
             arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())

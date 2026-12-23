@@ -426,16 +426,32 @@ fun YtCard(
             // (and in an upright Shorts tile: a wide video's 4:3 still stood there with its black
             // bar across the top; looks critic round 8)
             val bars = if ((square || (vertical && com.lumera.app.os.NeonOs.active)) && !channel) barsZoom(request.data as? String) else 1f
+            // (Neon Tokyo OS: YouTube's own grey "no picture" still (120 x 90) is no picture: the
+            // video's other still is tried, then a night plate lit in the channel's colour with a
+            // white mark; whole-OS critic round 55 found the pale grey plate glaring, m-92)
+            var plate by remember(video.id) { mutableStateOf(false) }
             AsyncImage(
                 model = request,
                 contentDescription = null,
-                onError = { if (!broken && fallback != null && request.data != fallback) broken = true },
-                onSuccess = { if (squareArt) artCame = true },
+                onError = { if (!broken && fallback != null && request.data != fallback) broken = true else if (com.lumera.app.os.NeonOs.active && !channel) plate = true },
+                onSuccess = { st ->
+                    if (squareArt) artCame = true
+                    val d = st.result.drawable
+                    if (com.lumera.app.os.NeonOs.active && !channel && d.intrinsicWidth == 120 && d.intrinsicHeight == 90 && (request.data as? String)?.contains("ytimg.com") == true) {
+                        if (!broken && fallback != null && request.data != fallback) broken = true else plate = true
+                    }
+                },
                 contentScale = if (squareArt) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z }
+                    .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z; alpha = if (plate) 0f else 1f }
             )
+            if (plate) {
+                val lit = remember(video.channel, video.title) {
+                    androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Color(0xFF0A1222), 0.5f)
+                }
+                Box(Modifier.fillMaxSize().background(lit).drawBehind { ytWaiting(false, Color.White.copy(alpha = 0.92f), lit) })
+            }
             // OS ambient look: the card in focus lends the night behind its colour (after a short
             // rest, so a quick run along a row doesn't relight the screen at every card)
             if (com.lumera.app.os.NeonOs.active && YtLooks.current.ambient) {
@@ -725,10 +741,9 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
 }
 
 /** Neon Tokyo OS: what a YouTube card shows while its picture is on the way. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean, mark: Color = Color.White.copy(alpha = 0.1f), cut: Color = Yt.Raised) {
     drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), 0f, size.height * 0.7f))
     val c = center
-    val mark = Color.White.copy(alpha = 0.1f)
     if (channel) {
         val r = size.minDimension
         drawCircle(mark, radius = r * 0.13f, center = androidx.compose.ui.geometry.Offset(c.x, c.y - r * 0.08f))
@@ -754,7 +769,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: 
         lineTo(c.x - t * 0.8f, c.y + t)
         close()
     }
-    drawPath(play, Yt.Raised)
+    drawPath(play, cut)
 }
 
 /**

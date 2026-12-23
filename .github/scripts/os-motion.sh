@@ -1027,9 +1027,16 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # key shows the deck with "Skip intro" in focus, OK skips it (the stand-in gets an intro by hook)
   # (the hook grows the video in the corner back first; the deck that comes with it goes by
   # itself after 5 s, then the pill shows)
+  sk_base=$(adb logcat -d -s NeonYouTube:I | grep -c "offering to skip" || true)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es sb_ask intro > /dev/null 2>&1
-  sleep 9
+  sleep 6
+  # (the shot waits for the offer itself: run 527's came 13 s after the hook, past the shots)
+  for i in $(seq 1 15); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "offering to skip" || true)" -gt "$sk_base" ] && break; sleep 1; done
+  sleep 6
   yshot yt-skip-intro
+  # (the deck held up between the two presses: with a key taking up to 9 s here, the deck had gone
+  # by itself before the second OK, which then only showed it again; runs 493 and 517)
+  hold_controls 40
   key DPAD_CENTER; sleep 1.5
   yshot yt-skip-intro-deck
   key DPAD_CENTER
@@ -1038,6 +1045,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
   for i in $(seq 1 14); do adb logcat -d -s NeonYouTube:I | grep -q "when asked" && break; sleep 1; done
   sleep 1.2
   yshot yt-skip-intro-done
+  hold_controls 0
   adb logcat -d -s NeonYouTube:I | grep -E "segment|offering|when asked" | tail -n 6 > "$OUT/yt-skip-intro.txt" 2>&1 || true
   # (the deck goes by itself, as it was before)
   sleep 6
@@ -1059,7 +1067,14 @@ yshot yt-mini
 quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
 sleep 2
 yshot yt-mini-browse
-key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
+# (a card under the corner: the window tucks small out of its way, in the same corner, and comes
+# out again as the focus leaves; whole-OS critic round 55 found it hopping between corners)
+quick DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 2
+yshot yt-mini-tucked
+adb logcat -d -s YtPlayer:I | grep -E "mini: (tucked|out again)" | tail -n 4 > "$OUT/yt-mini.txt" 2>&1 || true
+grep -q "tucked" "$OUT/yt-mini.txt" || echo "::warning::the corner video never tucked out of a focused card's way"
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP
 sleep 3
 yshot yt-grown
 # More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
@@ -1084,8 +1099,12 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # (the card takes no keys and steps aside while the deck shows: no key here, the deck fades after
   # 5 s and the card shows; the video then runs out and the next one plays by itself)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
-  # (run 381's shot came a second before the card, which shows at ten seconds left)
-  sleep 14
+  # (run 381's shot came a second before the card, which shows at ten seconds left; run 517's
+  # hook landed late and the shot caught the deck at 11 s left: the shot waits for the card itself)
+  cd_base=$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")
+  sleep 6
+  for i in $(seq 1 20); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")" -gt "$cd_base" ] && break; sleep 1; done
+  sleep 2.5
   yshot yt-countdown
   adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
   sleep 12
@@ -1126,8 +1145,9 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat fa
 key BACK; sleep 1.5
 # A channel's page: its head (picture, name, subscribers, Play all, Shuffle, Subscribe), then its rows
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_channel "'UCuAXFkgsw1L7xaCfnd5JJOw|Rick Astley'" > /dev/null 2>&1
-# (its rows, up to 40 s: run 395's came after the shots, and its search had nothing to search)
-for i in $(seq 1 20); do
+# (its rows, up to 60 s: run 395's came after the shots, and its search had nothing to search;
+# the page asks again once after 15 s and then waits 30 s)
+for i in $(seq 1 30); do
   adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "channel Rick Astley: " && break
   sleep 2
 done
@@ -1458,7 +1478,8 @@ adb logcat -d -s NeonYouTube:I | grep -E "listen again" | tail -n 4 > "$OUT/ytm-
 if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
   sleep 12
-  key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 2
+  # (one step down: the row is the second, and run 527's two steps put it above the screen's top)
+  key DPAD_DOWN; sleep 2.5
   yshot ytm-listen-again
   adb logcat -d -s NeonYouTube:I | grep -E "music rows=" | tail -n 1 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   key BACK; sleep 1; key BACK; sleep 1

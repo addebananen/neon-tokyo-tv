@@ -198,4 +198,12 @@ class YtMusicParseTest {
         assertTrue(playlist.shuffleId!!.startsWith("PL"))
         assertEquals("RDAMPL" + playlist.shuffleId, playlist.radioId)
     }
+
+    @Test
+    fun artistListsFromTheWatchEndpointsOfTheNewHeader() {
+        // (the 2026 artist header's buttons carry watchEndpoint with the list: CI's raw answer, run 517)
+        val artist = YtMusicParse.page(load("artist-header-2026.json"))
+        assertTrue(artist.shuffleId!!.startsWith("RDAO"))
+        assertTrue(artist.radioId!!.startsWith("RDEM"))
+    }
 }
