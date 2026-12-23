@@ -458,9 +458,11 @@ fun CardMenuSheet(
             // (a hidden AnimatedVisibility lays out nothing at all)
             // (Neon Tokyo OS: inside Now Playing's queue pane the menu is the pane's own height, top
             // to foot, so no dimmed row peeks out under it: looks critic round 14, m-124/m-125)
-            val paneFill = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && anchor == null && (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing) }
-                ?.height?.toInt()?.takeIf { it in 1..c.maxHeight }
-            val panel = ms.firstOrNull()?.measure(if (paneFill != null) c.copy(minWidth = 0, minHeight = paneFill, maxHeight = paneFill) else c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
+            // (a list longer than the pane, which has no scroll, still runs on below it whole)
+            val paneRect = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && anchor == null && (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing) }
+            val paneFill = paneRect?.height?.toInt()?.takeIf { it in 1..c.maxHeight }
+            val paneRoom = paneRect?.let { (c.maxHeight - it.top.toInt()).coerceAtLeast(paneFill ?: 0) }
+            val panel = ms.firstOrNull()?.measure(if (paneFill != null && paneRoom != null) c.copy(minWidth = 0, minHeight = paneFill, maxHeight = paneRoom) else c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
             layout(c.maxWidth, c.maxHeight) {
                 val a = anchor
                 val gap = with(density) { 18.dp.toPx() }
