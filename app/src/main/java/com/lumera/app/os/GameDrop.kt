@@ -57,11 +57,14 @@ object GameDrop {
     private val A2600 = Kind("Atari 2600", "Atari - 2600")
     private val A7800 = Kind("Atari 7800", "Atari - 7800")
     private val LYNX = Kind("Lynx", "Atari - Lynx")
+    // (its player is fetched by the box, so its games can be sent too; function critic 3)
+    private val WS = Kind("WonderSwan", "Bandai - WonderSwan")
+    private val WSC = Kind("WonderSwan Color", "Bandai - WonderSwan Color")
     private val ARCADE = Kind("Arcade", "FBNeo - Arcade Games")
     val BIOS = Kind(BIOS_FOLDER, "")
 
     /** Every kind, by folder: what the library reads the folders back as. */
-    val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, WII, MD, SMS, GG, S32X, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, ARCADE)
+    val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, WII, MD, SMS, GG, S32X, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, WS, WSC, ARCADE)
 
     fun kindOfFolder(folder: String): Kind? = KINDS.firstOrNull { it.folder.equals(folder, ignoreCase = true) }
 
@@ -75,7 +78,8 @@ object GameDrop {
         "pbp" to PS1, "ccd" to PS1,
         "cso" to PSP,
         "pce" to PCE, "ngp" to NGP, "ngc" to NGP,
-        "a26" to A2600, "a78" to A7800, "lnx" to LYNX
+        "a26" to A2600, "a78" to A7800, "lnx" to LYNX,
+        "ws" to WS, "wsc" to WSC
     )
 
     /** Endings that say a disc, a dump or an archive, read further by their first bytes. */
@@ -158,6 +162,34 @@ object GameDrop {
             "cue", "chd", "img", "m3u" -> PS1
             else -> null
         }
+    }
+
+    /** Whether [name] is a disc's code rather than a title ("GALE01.rvz", "RMCP01.wbfs"). */
+    fun idName(name: String): Boolean = Regex("^[A-Z0-9]{4,6}$").matches(name.substringBeforeLast('.').trim())
+
+    /**
+     * A GameCube or Wii disc's code and its title, from the disc's own header in its first bytes
+     * [h] (where it sits for each of Dolphin's file kinds: at the start of a plain image, after a
+     * WBFS's or a CISO's own head, in RVZ's and WIA's copy of it); null where the header isn't
+     * there or its title isn't plain letters (a Japanese one is in its own lettering).
+     */
+    fun discTitle(name: String, h: ByteArray): Pair<String, String>? {
+        val at = when (name.substringAfterLast('.', "").lowercase()) {
+            "iso", "gcm" -> 0
+            "rvz", "wia" -> 0x58
+            "wbfs" -> 0x200
+            "ciso" -> 0x8000
+            else -> return null
+        }
+        if (u32be(h, at + 0x1C) != GC_DISC && u32be(h, at + 0x18) != WII_DISC) return null
+        val id = ascii(h, at, 6)?.takeIf { it.all { c -> c.isLetterOrDigit() } } ?: return null
+        val from = at + 0x20
+        if (h.size <= from) return null
+        val end = (from until minOf(h.size, from + 0x60)).firstOrNull { h[it] == 0.toByte() } ?: minOf(h.size, from + 0x60)
+        val bytes = h.copyOfRange(from, end)
+        if (bytes.any { it < 0x20 || it > 0x7E }) return null
+        val title = String(bytes, Charsets.US_ASCII).trim()
+        return if (title.isBlank()) null else id to title
     }
 
     /** The word every GameCube disc carries at 0x1C, and every Wii disc at 0x18. */
@@ -268,6 +300,12 @@ object GameDrop {
         progress(total)
         val path = "$ROOT_PATH/${kind.folder}/$clean"
         Log.i(TAG, "kept $clean as ${kind.folder} (${total / 1024} KB)")
+        // (a GameCube or Wii disc named by its code, "GALE01.rvz", is called by the title its
+        // disc carries, so it shows by name and finds its box; function critic 4)
+        if ((kind == GC || kind == WII) && idName(clean)) discTitle(clean, head)?.let { (id, title) ->
+            Log.i(TAG, "$clean is $id, $title")
+            RetroLibrary.nameSent(context, path, title)
+        }
         return Kept(clean, kind, path, total, System.currentTimeMillis())
     }
 
@@ -303,6 +341,183 @@ object GameDrop {
         }.onFailure { Log.w(TAG, "list: ${it.message}") }
         return out
     }
+
+    /**
+     * Every game in the games' folder: the box's own (as [list]) and, where root works, every other
+     * file put there another way (copied from a computer over USB, a file manager, or kept before
+     * the OS app was put on again, when Android no longer counts them as the app's own). One root
+     * call; a file in a console's folder is that console's, one loose in the folder is told by
+     * its ending (function critic 3: the library saw only the files the OS app had added).
+     */
+    fun listAll(context: Context): List<Kept> {
+        val own = list(context)
+        if (!RootShell.possible || OsGames.demo) return own
+        val dir = RetroStage.lower(ROOT_PATH)
+        // (three folders deep, as a collection copied from a computer is often laid out:
+        // "Nintendo/SNES/…"; function critic 4: one level only)
+        val out = RootShell.run(
+            // (in a subshell: root's shell is kept between calls, and its folder with it)
+            "( cd ${RootShell.quote(dir)} 2>/dev/null && find . -maxdepth 4 -type f 2>/dev/null | head -n 4000 | while IFS= read -r f; do echo \"\$(stat -c '%s %Y' \"\$f\")|\${f#./}\"; done ); echo end",
+            12_000
+        ) ?: return own
+        val seen = own.map { it.path }.toSet()
+        class Found(val rel: String, val name: String, val size: Long, val at: Long, val kind: Kind?)
+        val found = out.lineSequence().mapNotNull { line ->
+            val bar = line.indexOf('|').takeIf { it > 0 } ?: return@mapNotNull null
+            val (size, at) = line.substring(0, bar).split(' ').let { it.getOrNull(0)?.toLongOrNull() to it.getOrNull(1)?.toLongOrNull() }
+            val rel = line.substring(bar + 1)
+            val name = rel.substringAfterLast('/')
+            if (name.startsWith(".") || name.endsWith(".neon") || size == null) return@mapNotNull null
+            val folders = rel.split('/').dropLast(1)
+            if (folders.firstOrNull()?.let { it == RetroCommand.SAVES_FOLDER || it == "Settings" } == true) return@mapNotNull null
+            // (only what can be a game or a start-up file: a manual or a picture beside the games
+            // is left where it is)
+            val ending = name.substringAfterLast('.', "").lowercase()
+            if (ending !in BY_ENDING && ending !in LOOKED_AT && !BIOS_NAMES.matches(name)) return@mapNotNull null
+            if ("$ROOT_PATH/$rel" in seen) return@mapNotNull null
+            // (the nearest folder that names a console, by the OS's names or the ones other front
+            // ends use, "snes", "gbc", "nds", "gc"; else the file's own ending)
+            val byFolder = folders.asReversed().firstNotNullOfOrNull { folderKind(it) }
+            Found(rel, name, size, (at ?: 0L) * 1000L, if (BIOS_NAMES.matches(name)) BIOS else byFolder ?: BY_ENDING[ending])
+        }.toList()
+        // A loose disc or zip is told by its first bytes, as one sent is (one root call, at most 24
+        // of them: a .zip read as an arcade board, an .iso as a PlayStation disc, otherwise)
+        val looked = found.filter { it.kind == null && it.name.substringAfterLast('.', "").lowercase() in LOOKED_AT }.take(24)
+        val heads = HashMap<String, ByteArray>()
+        if (looked.isNotEmpty()) {
+            val script = "( cd ${RootShell.quote(dir)} && " + looked.joinToString(" ") { f ->
+                "echo ${RootShell.quote("@@" + f.rel)}; head -c $HEAD_BYTES ${RootShell.quote(f.rel)} | base64 -w 0; echo;"
+            } + " ); echo end"
+            RootShell.run(script, 15_000)?.lines()?.let { lines ->
+                var i = 0
+                while (i < lines.size - 1) {
+                    val l = lines[i]
+                    if (l.startsWith("@@")) runCatching { heads[l.removePrefix("@@")] = java.util.Base64.getDecoder().decode(lines[i + 1].trim()) }
+                    i++
+                }
+            }
+        }
+        val more = found.mapNotNull { f ->
+            val kind = f.kind ?: kindOf(f.name, heads[f.rel]) ?: return@mapNotNull null
+            Kept(f.name, kind, "$ROOT_PATH/${f.rel}", f.size, f.at)
+        }
+        if (more.isNotEmpty()) Log.i(TAG, "${more.size} more in the games' folder, put there another way")
+        return own + more
+    }
+
+    /** How much of a file's head tells its kind (a CISO's disc word sits at 0x8018). */
+    private const val HEAD_BYTES = 0x8100
+
+    /** The console a folder names: the OS's own folder names, or the short ones other front ends and collections use. */
+    fun folderKind(folder: String): Kind? {
+        kindOfFolder(folder)?.let { return it }
+        if (folder.equals(BIOS_FOLDER, ignoreCase = true) || folder.equals("system", ignoreCase = true)) return BIOS
+        return FOLDER_NAMES[folder.lowercase().filter { it.isLetterOrDigit() }]
+    }
+
+    private val FOLDER_NAMES: Map<String, Kind> = mapOf(
+        "nes" to NES, "fc" to NES, "famicom" to NES, "fds" to FDS, "famicomdisk" to FDS,
+        "snes" to SNES, "sfc" to SNES, "superfamicom" to SNES, "supernintendo" to SNES, "supernes" to SNES,
+        "n64" to N64, "nintendo64" to N64, "gb" to GB, "gameboy" to GB, "gbc" to GBC, "gameboycolor" to GBC,
+        "gba" to GBA, "gameboyadvance" to GBA, "nds" to NDS, "ds" to NDS, "nintendods" to NDS,
+        "vb" to VB, "virtualboy" to VB, "gc" to GC, "ngc" to GC, "gcn" to GC, "gamecube" to GC, "wii" to WII,
+        "md" to MD, "megadrive" to MD, "genesis" to MD, "sms" to SMS, "mastersystem" to SMS,
+        "gg" to GG, "gamegear" to GG, "32x" to S32X, "sega32x" to S32X,
+        "psx" to PS1, "ps1" to PS1, "playstation" to PS1, "psp" to PSP,
+        "pce" to PCE, "pcengine" to PCE, "tg16" to PCE, "turbografx16" to PCE, "turbografx" to PCE,
+        "ngp" to NGP, "ngpc" to NGP, "neogeopocket" to NGP, "neogeopocketcolor" to NGP,
+        "atari2600" to A2600, "2600" to A2600, "atari7800" to A7800, "7800" to A7800, "lynx" to LYNX, "atarilynx" to LYNX,
+        "ws" to WS, "wonderswan" to WS, "wsc" to WSC, "wonderswancolor" to WSC,
+        "arcade" to ARCADE, "mame" to ARCADE, "fbneo" to ARCADE, "fba" to ARCADE, "neogeo" to ARCADE
+    )
+
+    /**
+     * A game sent to the box taken off it: its file (a disc's sheet with every file whose name
+     * starts as the sheet's, as [RetroStage] brings them along) and RetroArch's copies of it; its
+     * saves stay. The box's own files go through Android's list of them, the rest as root.
+     * True when the game's file is gone (games critic round 2: a classic game had no Remove).
+     */
+    fun remove(context: Context, path: String): Boolean {
+        if (!path.startsWith("$ROOT_PATH/")) return false
+        val folder = path.removePrefix("$ROOT_PATH/").substringBeforeLast('/', "")
+        val name = path.substringAfterLast('/')
+        val sheet = RetroStage.isSheet(path)
+        // (a sheet's own files only: the ones it names, and its tracks or discs by name; never
+        // "X (USA) (Rev 1)" beside "X (USA)")
+        val named = if (!sheet) emptySet() else sheetNames(name, runCatching { java.io.File(path).readText() }.getOrNull()
+            ?: if (RootShell.possible && !OsGames.demo) RootShell.run("head -c 65536 ${RootShell.quote(RetroStage.lower(path))}; echo", 4_000) else null)
+        fun goes(n: String) = if (sheet) partOfSheet(name, n, named) else n == name
+        runCatching {
+            val where = if (folder.isEmpty()) "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/" else "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/"
+            val ids = ArrayList<Long>()
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
+                "${MediaStore.Downloads.RELATIVE_PATH} = ?", arrayOf(where), null
+            )?.use { c -> while (c.moveToNext()) if (goes(c.getString(1) ?: "")) ids += c.getLong(0) }
+            for (id in ids) context.contentResolver.delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id), null, null)
+        }.onFailure { Log.w(TAG, "remove: ${it.message}") }
+        if (RootShell.possible && !OsGames.demo) {
+            val dir = RetroStage.lower(path.substringBeforeLast('/'))
+            val stores = listOf(RootShell.quote(dir)) + OsGames.services.firstOrNull { it.name == "RetroArch" }?.packages.orEmpty()
+                .map { pkg -> RootShell.quote("${RetroStage.dir(pkg)}/games") + "/*" }
+            // (each file looked at by name in its folder and in RetroArch's own copies)
+            val script = "for d in ${stores.joinToString(" ")}; do [ -d \"\$d\" ] || continue; " +
+                "for f in \"\$d\"/*; do [ -f \"\$f\" ] || continue; case \"\$(basename \"\$f\")\" in " +
+                (if (sheet) (listOf("${RootShell.quote(name.substringBeforeLast('.'))}*") + named.map { RootShell.quote(it) }).joinToString("|")
+                else RootShell.quote(name)) +
+                ") echo \"\$f\";; esac; done; done; echo end"
+            val doomed = RootShell.run(script, 8_000)?.lines().orEmpty()
+                .filter { it.startsWith("/") && goes(it.substringAfterLast('/')) }
+            if (doomed.isNotEmpty()) RootShell.run("rm -f ${doomed.joinToString(" ") { RootShell.quote(it) }} 2>/dev/null; echo done", 8_000)
+        }
+        val gone = !java.io.File(path).exists()
+        Log.i(TAG, "removed $name: $gone")
+        return gone
+    }
+
+    /**
+     * The files a disc's sheet [sheet] names in its [text] ("FILE "x.bin" BINARY" in a cue, the
+     * fifth field of a gdi line, an m3u's lines; a ccd's img/sub and an mds's mdf share its name).
+     */
+    internal fun sheetNames(sheet: String, text: String?): Set<String> {
+        val base = sheet.substringBeforeLast('.')
+        val out = HashSet<String>()
+        when (sheet.substringAfterLast('.').lowercase()) {
+            "ccd" -> out += listOf("$base.img", "$base.sub")
+            "mds" -> out += "$base.mdf"
+        }
+        for (raw in text.orEmpty().lineSequence().take(400)) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val named = when (sheet.substringAfterLast('.').lowercase()) {
+                "cue" -> CUE_FILE.find(line)?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+                "gdi" -> GDI_LINE.find(line)?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+                "m3u" -> line
+                else -> null
+            } ?: continue
+            out += named.replace('\\', '/').substringAfterLast('/')
+        }
+        return out
+    }
+
+    /**
+     * Whether file [n] goes with disc sheet [sheet]: the sheet itself, a file it names ([named]),
+     * or one of its by name: "X (USA).bin", "X (USA) (Track 2).bin", and for a disc list
+     * "X (USA) (Disc 1).cue" with its tracks; never "X (USA) (Rev 1).cue", another game.
+     */
+    internal fun partOfSheet(sheet: String, n: String, named: Set<String>): Boolean {
+        if (n == sheet || n in named) return true
+        val base = sheet.substringBeforeLast('.')
+        if (!n.startsWith(base)) return false
+        val rest = n.substring(base.length)
+        if (rest.startsWith(".") && rest.count { it == '.' } == 1) return true
+        val list = sheet.substringAfterLast('.').equals("m3u", ignoreCase = true)
+        return rest.startsWith(" (Track", ignoreCase = true) || (list && DISC.find(rest)?.range?.first == 0)
+    }
+
+    private val CUE_FILE = Regex("""^FILE\s+(?:"([^"]+)"|(\S+))""", RegexOption.IGNORE_CASE)
+    private val GDI_LINE = Regex("""^\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))""")
 
     /**
      * The box's own address for a game kept here at [path] (a content URI another app can be let
@@ -394,9 +609,59 @@ object GameDrop {
         val games = kept.filter { it.kind != BIOS }
         val sheets = games.filter { it.name.endsWith(".cue", true) || it.name.endsWith(".m3u", true) }
         val covered = sheets.map { it.name.substringBeforeLast('.').lowercase() }.toSet()
+        // (a game on several discs is one game, its list of discs: function critic 4 found each
+        // disc a game of its own)
+        val lists = games.filter { it.name.endsWith(".m3u", true) }.map { it.name.substringBeforeLast('.').lowercase() }.toSet()
         return games.filter { g ->
             val ending = g.name.substringAfterLast('.', "").lowercase()
-            !(ending == "bin" && g.kind == PS1 && covered.any { c -> g.name.lowercase().startsWith(c) })
+            !(ending == "bin" && g.kind == PS1 && covered.any { c -> g.name.lowercase().startsWith(c) }) &&
+                !(ending != "m3u" && discOf(g.name) != null && discBase(g.name).lowercase() in lists)
         }
+    }
+
+    /** "(Disc 2)", "(Disc 2 of 3)", "(CD2)" in a name. */
+    private val DISC = Regex("""\s*\((?:Disc|Disk|CD)\s*(\d+)(?:\s*of\s*\d+)?\)""", RegexOption.IGNORE_CASE)
+
+    /** Which disc of its game [name] is, or null for a game on one. */
+    fun discOf(name: String): Int? = DISC.find(name)?.groupValues?.get(1)?.toIntOrNull()
+
+    /** [name] without its disc and its ending: "Final Fantasy VII (USA) (Disc 2).cue" is "Final Fantasy VII (USA)". */
+    fun discBase(name: String): String = name.substringBeforeLast('.').replace(DISC, "").trim()
+
+    /**
+     * The disc lists a folder of [names] wants: for each game on two discs or more (by their
+     * sheets or single-file discs), its list's name and the discs in order. A game that has its
+     * list already is left out.
+     */
+    fun discLists(names: List<String>): Map<String, List<String>> {
+        val have = names.filter { it.endsWith(".m3u", true) }.map { it.substringBeforeLast('.').lowercase() }.toSet()
+        val discs = names.filter { n -> discOf(n) != null && n.substringAfterLast('.', "").lowercase() in DISC_FILES }
+        return discs.groupBy { discBase(it) }
+            .filter { (base, list) -> list.mapNotNull { discOf(it) }.distinct().size >= 2 && base.lowercase() !in have }
+            .mapKeys { "${it.key}.m3u" }
+            .mapValues { (_, list) -> list.sortedBy { discOf(it) }.distinctBy { discOf(it) } }
+    }
+
+    /** What a disc is opened by: its sheet, or a disc in one file. */
+    private val DISC_FILES = setOf("cue", "chd", "pbp", "iso", "ccd")
+
+    /**
+     * Writes the disc list each game on several discs among the box's own PlayStation games
+     * lacks, beside its discs, so it is one game that changes disc in play. The names written.
+     */
+    fun makeDiscLists(context: Context): List<String> {
+        val ps1 = list(context).filter { it.kind == PS1 }
+        val wanted = discLists(ps1.map { it.name })
+        for ((name, discs) in wanted) runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/${PS1.folder}/")
+                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+            }
+            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no room")
+            context.contentResolver.openOutputStream(uri)?.use { it.write((discs.joinToString("\n") + "\n").toByteArray()) }
+            Log.i(TAG, "disc list $name: ${discs.size} discs")
+        }.onFailure { Log.w(TAG, "disc list $name: ${it.message}") }
+        return wanted.keys.toList()
     }
 }

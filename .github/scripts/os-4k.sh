@@ -610,7 +610,9 @@ g0=$(gv_count); key DPAD_RIGHT; gv_wait "$g0"
 shot games-all-next
 # and the Classic shelf: the consoles' games by console; down a group, the grid brings the row in
 # focus up under the shelves
-key DPAD_UP; sleep 2
+# (Up until the shelves: the PC shelf has its Favourites row first now, so the covers stand a row
+# deeper; run 51128455804 stayed in them and shot the PC shelf as the Classic one)
+key DPAD_UP; sleep 1; key DPAD_UP; sleep 1; key DPAD_UP; sleep 2
 key DPAD_RIGHT; sleep 3
 key DPAD_DOWN; sleep 3
 g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"
@@ -635,13 +637,30 @@ grep -q "AllGames.*play " "$OUT/all-games.txt" || echo "::warning::OK in the gam
 grep -q "SteamArt.* -> " "$OUT/all-games.txt" || echo "::warning::no Steam art came for the PC games"
 grep -q "AllGames.*showing " "$OUT/all-games.txt" || echo "::warning::the game view never said a game's frame was shown"
 adb logcat -d -s RetroLibrary:I | grep -q "art for [1-9]" || echo "::warning::no box came for the classic games (libretro's by name)"
+# The game view's Search, "Mar" typed: the keys on the left, the games it finds on the right (a
+# name that starts so first, then one whose words do)
+s0=$(adb logcat -d -s GameSearch:I | grep -c "drawn")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es allgames search:Mar > /dev/null 2>&1
+for _ in $(seq 1 60); do [ "$(adb logcat -d -s GameSearch:I | grep -c "drawn")" -gt "$s0" ] && break; sleep 0.5; done
+adb logcat -d -s GameSearch:I | grep -q " found" || echo "::warning::the game view's search found nothing for its typed name"
+sleep 5
+shot games-search
+key BACK; sleep 3; key BACK; sleep 3
+# A console's player fetched by the box from libretro's own server and unpacked (the CI's one real
+# fetch, for the emulator's x86_64; the box puts it in RetroArch's data as root, which the CI has not)
+adb logcat -d -s RetroCores:V > "$OUT/retro-cores.txt" 2>&1 || true
+grep -q "fetched snes9x" "$OUT/retro-cores.txt" || echo "::warning::the box fetched no player for a console (RetroCores)"
 # Add games: the sheet's page on the box's network, then three files sent to it as a phone's page
 # would (a SNES cartridge, a zip holding a GBA game, a PlayStation BIOS), each told apart by what
 # it is; the row then has the new game first
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
+st0=$(adb logcat -d -s HomeVeil:I | grep -c " still ")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es gamedrop 1 > /dev/null 2>&1
 for _ in $(seq 1 40); do adb logcat -d -s GameDrop:I | grep -q "open " && break; sleep 0.5; done
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+# (round 53: shot before Home's blurred still was in, Home stood sharp under the sheet's words:
+# until a new still is said, at most 20 s more)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c " still ")" -gt "$st0" ] && break; sleep 0.5; done
 sleep 3
 shot games-add
 drop_url=$(adb logcat -d -s GameDrop:I | grep -o "open http://[^ ]*" | tail -n 1 | sed 's/^open //')
@@ -992,8 +1011,20 @@ overlay gamebar
 for _ in $(seq 1 60); do adb logcat -d -s GameBar:I | grep -q "drawn" && break; sleep 0.5; done
 adb logcat -d -s GameBar:I | grep -q "drawn" || echo "::warning::the game bar never said it was drawn"
 sleep 5
+# (the bar down again where it went meanwhile: run 51075177162's closed 8 s after it was drawn, the
+# ANR watcher's UI dump having taken Accessibility over, and every step after it found no bar)
+bar_up() {
+  adb logcat -d -s GameBar:I | grep -E "open over|closed" | tail -n 1 | grep -q "open over" && return 0
+  echo "::warning::the game bar had closed ($1); opening it again"
+  local d0; d0=$(adb logcat -d -s GameBar:I | grep -c "drawn")
+  overlay gamebar
+  for _ in $(seq 1 60); do [ "$(adb logcat -d -s GameBar:I | grep -c "drawn")" -gt "$d0" ] && break; sleep 0.5; done
+  sleep 4
+}
+bar_up "before its shot"
 cc_shot game-bar
 # R1 in the bar: the volume a step up, said where "Hold PS: Home" was
+bar_up "before R1"
 v0=$(adb logcat -d -s GameBar:I | grep -c "volume up")
 overlay gamebar:vol
 # (the shot once the bar has taken the step: run 50456553880 shot the bar before it, no level shown)
@@ -1001,12 +1032,41 @@ for _ in $(seq 1 20); do [ "$(adb logcat -d -s GameBar:I | grep -c "volume up")"
 sleep 4
 cc_shot game-bar-volume
 # R2 over a classic game: saved where it is (RetroArch takes the bar's commands; the stand-in says so)
+bar_up "before R2"
 overlay gamebar:save
 for _ in $(seq 1 20); do adb logcat -d -s GameBar:I | grep -q "classic: SAVE_STATE" && break; sleep 0.5; done
 adb logcat -d -s GameBar:I | grep -q "classic: SAVE_STATE" || echo "::warning::R2 in the game bar never saved the classic game"
 sleep 4
 cc_shot game-bar-saved
 adb logcat -d -s GameBar:I | tail -n 6 >> "$OUT/cc-panes.txt"
+# ── The game menu worked with the controller's keys (its window takes the focus, so the CI's keys
+# reach it): Save opens the four slots with their pictures, Load the saves to go back to, and
+# Restart asks once before it starts the game over
+menu_key() { adb shell input keyevent "$1" > /dev/null 2>&1; sleep "${2:-2}"; }
+menu_slots() {
+  local n0; n0=$(adb logcat -d -s GameBar:I | grep -c "slots shown")
+  menu_key DPAD_CENTER 1
+  for _ in $(seq 1 30); do [ "$(adb logcat -d -s GameBar:I | grep -c "slots shown")" -gt "$n0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s GameBar:I | grep -c "slots shown")" -gt "$n0" ] || echo "::warning::the game menu's $1 slots never showed"
+  sleep 5
+}
+bar_up "before the menu's keys"
+menu_key DPAD_RIGHT
+menu_slots save
+cc_shot game-menu-save-slots
+menu_key BACK
+menu_key DPAD_RIGHT
+menu_slots load
+cc_shot game-menu-load-slots
+menu_key BACK
+menu_key DPAD_RIGHT
+menu_key DPAD_CENTER 5
+cc_shot game-menu-restart-ask
+# Right on to Speed (fast forward), at the game's own speed
+menu_key DPAD_RIGHT 4
+cc_shot game-menu-speed
+adb logcat -d -s GameBar:I RetroSaves:I | tail -n 12 > "$OUT/game-menu.txt"
+grep -q "slots: save" "$OUT/game-menu.txt" || echo "::warning::the game menu never took the CI's keys (its window may not have the focus)"
 overlay gamebar:off
 # The game bar's Create: the screen kept as a picture (Home, here), the banner that says so, then
 # the Games tab's Captures row with it and the picture opened over the whole screen
@@ -1015,7 +1075,7 @@ shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
 overlay capture
 for _ in $(seq 1 30); do adb logcat -d -s GameCapture:I | grep -q "kept" && break; sleep 0.5; done
 adb logcat -d -s GameCapture:I | tail -n 2 >> "$OUT/cc-panes.txt"
-adb logcat -d -s GameCapture:I | grep -q "kept RetroArch" || echo "::warning::the game bar's capture kept nothing"
+adb logcat -d -s GameCapture:I | grep -q "kept Super Mario World" || echo "::warning::the game bar's capture kept nothing"
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 4
 cc_shot capture-banner
@@ -1033,7 +1093,7 @@ overlay control:main "AirPods Pro,Erika AirPods,JBL Flip 6"; sleep 7; overlay of
 shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
 overlay clip
 for _ in $(seq 1 60); do adb logcat -d -s GameClips:I | grep -qE "kept|no clip" && break; sleep 0.5; done
-adb logcat -d -s GameClips:I | grep -q " kept RetroArch" || echo "::warning::Instant replay kept no clip"
+adb logcat -d -s GameClips:I | grep -q " kept Super Mario World" || echo "::warning::Instant replay kept no clip"
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 4
 cc_shot clip-banner
@@ -1077,7 +1137,13 @@ done
 sleep 3
 cc_shot games-clip-paused
 key DPAD_RIGHT
-for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2$" && break; sleep 0.5; done
+for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2( \(small\))?$" && break; sleep 0.5; done
+# (round 52: the press was lost and the still's shots showed the clip: once more, at most)
+if ! adb logcat -d -s HomeCaptures:I | grep -qE "shown 2( \(small\))?$"; then
+  echo "::warning::Right never browsed to the still; pressing it again"
+  key DPAD_RIGHT
+  for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2( \(small\))?$" && break; sleep 0.5; done
+fi
 sleep 4
 cc_shot games-capture-view
 adb logcat -d | grep -E "HomeCaptures|MediaProvider" | tail -12 || true
@@ -1086,7 +1152,16 @@ key DPAD_CENTER; sleep 3
 cc_shot games-capture-full
 key BACK; sleep 3
 # Down asks before the capture goes; Back keeps it and leaves the viewer open
-key DPAD_DOWN; sleep 3
+# (round 53: the ask never showed in the shot: wait for the viewer's word, once more at most)
+asks0=$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")
+key DPAD_DOWN
+for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -gt "$asks0" ] && break; sleep 0.5; done
+if [ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -le "$asks0" ]; then
+  echo "::warning::Down never asked to delete the capture; pressing it again"
+  key DPAD_DOWN
+  for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -gt "$asks0" ] && break; sleep 0.5; done
+fi
+sleep 4
 cc_shot games-capture-delete-ask
 key BACK; sleep 3
 key BACK; sleep 3

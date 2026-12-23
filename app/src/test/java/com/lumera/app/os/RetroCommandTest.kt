@@ -25,14 +25,55 @@ class RetroCommandTest {
     }
 
     @Test
-    fun theSettingsReadRetroArchsOwnFirstAndTurnTheCommandsOn() {
+    fun theOsKeysComeBeforeRetroArchsOwnFileSoTheyWin() {
         val text = RetroCommand.settingsText("/data/data/com.retroarch.aarch64/retroarch.cfg")
         val lines = text.lines()
         val include = lines.indexOfFirst { it.startsWith("#include") }
         assertTrue(include >= 0)
-        assertTrue(lines.indexOfFirst { it.startsWith("network_cmd_enable") } > include)
+        // (the first key read wins in RetroArch's settings files: RetroArch's own file goes last)
+        assertTrue(lines.indexOfFirst { it.startsWith("network_cmd_enable") } in 0 until include)
+        assertTrue(lines.drop(include + 1).none { it.contains('=') })
         assertTrue("config_save_on_exit = \"false\"" in lines)
         assertTrue("input_autodetect_enable = \"true\"" in lines)
         assertTrue(lines.any { it.startsWith("system_directory") && it.contains("Neon Tokyo Games/BIOS") })
+    }
+
+    @Test
+    fun theLightConsolesRunAFrameAheadAndTheHeavyOnesDont() {
+        val snes = RetroCommand.settingsText(null, "SNES").lines()
+        assertTrue("run_ahead_enabled = \"true\"" in snes)
+        assertTrue("run_ahead_secondary_instance = \"true\"" in snes)
+        assertTrue("video_frame_delay_auto = \"true\"" in snes)
+        val n64 = RetroCommand.settingsText(null, "N64").lines()
+        assertTrue("run_ahead_enabled = \"false\"" in n64)
+        // (no console known: nothing run ahead)
+        assertTrue("run_ahead_enabled = \"false\"" in RetroCommand.settingsText(null).lines())
+    }
+
+    @Test
+    fun handheldsScaleByWholeStepsAndSavesSitBesideTheGames() {
+        assertTrue("video_scale_integer = \"true\"" in RetroCommand.settingsText(null, "GBA").lines())
+        assertTrue("audio_latency = \"64\"" in RetroCommand.settingsText(null, "GBA").lines())
+        assertTrue("video_max_swapchain_images = \"2\"" in RetroCommand.settingsText(null, "SNES").lines())
+        assertTrue("video_max_swapchain_images = \"3\"" in RetroCommand.settingsText(null, "N64").lines())
+        assertTrue("video_font_enable = \"false\"" in RetroCommand.settingsText(null).lines())
+        // (2D TV consoles by whole steps too, RetroArch's smart pick; 3D ones fill the screen)
+        assertTrue("video_scale_integer = \"true\"" in RetroCommand.settingsText(null, "SNES").lines())
+        assertTrue("video_scale_integer_scaling = \"2\"" in RetroCommand.settingsText(null, "SNES").lines())
+        assertTrue("video_scale_integer = \"false\"" in RetroCommand.settingsText(null, "N64").lines())
+        // the DS's two screens side by side fill the width (whole steps left a band); the light
+        // consoles wait for each frame on GL too
+        assertTrue("video_scale_integer = \"false\"" in RetroCommand.settingsText(null, "DS").lines())
+        assertTrue("video_hard_sync = \"true\"" in RetroCommand.settingsText(null, "SNES").lines())
+        assertTrue("video_hard_sync = \"false\"" in RetroCommand.settingsText(null, "N64").lines())
+        // (the GBA isn't run twice over: too heavy for the box's cores)
+        assertTrue("run_ahead_enabled = \"false\"" in RetroCommand.settingsText(null, "GBA").lines())
+        // (an older RetroArch's quit asks no second press either, and the game's own saves are written every 10 s)
+        assertTrue("quit_press_twice = \"false\"" in RetroCommand.settingsText(null, "SNES").lines())
+        assertTrue("autosave_interval = \"10\"" in RetroCommand.settingsText(null, "SNES").lines())
+        val lines = RetroCommand.settingsText(null, "NES").lines()
+        assertTrue(lines.any { it.startsWith("savestate_directory") && it.contains("Neon Tokyo Games/Saves") })
+        assertTrue("sort_savestates_enable = \"false\"" in lines)
+        assertTrue("video_smooth = \"false\"" in lines)
     }
 }

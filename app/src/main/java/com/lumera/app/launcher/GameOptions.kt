@@ -92,7 +92,7 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
     OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line) { _, changed ->
-        classicRows(context, game, onPlay, changed)
+        classicRows(context, game, onPlay, changed, onDone)
     }
 }
 
@@ -106,10 +106,13 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
     val face: @Composable (Modifier) -> Unit = { m ->
         CoverFace(PcBlue, null, "PC", if (game.isFrontEnd) Glyph.TvScreen else Glyph.Gamepad, game.title, lit = 0f, modifier = m)
     }
-    OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover, face, restLine = "On ${game.pcName}  \u00B7  ${if (game.hdr) "HDR" else "SDR"}") { _, _ ->
-        listOf(
+    val context = LocalContext.current
+    OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover, face, restLine = "On ${game.pcName}  \u00B7  ${if (game.hdr) "HDR" else "SDR"}") { _, changed ->
+        listOfNotNull(
             OsSetRow("pcgame:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
                 note = "Starts it on ${game.pcName} and plays it here; a sleeping PC is woken first") { onPlay() },
+            // (the PC's desktop and Big Picture are ways in, not games to keep)
+            favouriteRow(context, "pc:${game.key}", changed).takeUnless { game.isFrontEnd },
             OsSetRow("pcgame:where", "Plays on", game.pcName, kind = RowKind.Info, glyph = Glyph.Pc,
                 note = "Streamed from ${game.pcName} by Moonlight"),
             OsSetRow("pcgame:picture", "Picture", if (game.hdr) "HDR" else "SDR", kind = RowKind.Info, glyph = Glyph.Sparkle,
@@ -119,23 +122,67 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
 }
 
 /** A classic game's rows. */
-private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit): List<OsSetRow> {
+private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit, done: () -> Unit): List<OsSetRow> {
     val engine = com.lumera.app.os.RetroLibrary.engineName(game)
     val dolphin = engine == "Dolphin"
-    return listOf(
+    // (a game sent to the box can be taken off it, asked once as the game menu asks; games critic
+    // round 2: the PC's games had Remove, the classic ones nothing)
+    val sent = game.path.startsWith("${com.lumera.app.os.GameDrop.ROOT_PATH}/")
+    val asking = removeAsked?.let { (p, at) -> p == game.path && System.currentTimeMillis() - at < REMOVE_ASK_MS } == true
+    val remove = if (!sent) null else OsSetRow(
+        "classic:remove", if (asking) "Remove it? Press again" else "Remove from Games", null, kind = RowKind.Act, glyph = Glyph.Bin,
+        note = "Takes the game off the box; its saves stay, and it can be sent again"
+    ) {
+        if (!asking) {
+            removeAsked = game.path to System.currentTimeMillis()
+            changed()
+        } else {
+            removeAsked = null
+            val app = context.applicationContext
+            Thread {
+                com.lumera.app.os.GameDrop.remove(app, game.path)
+                com.lumera.app.os.RetroLibrary.dropped(app)
+            }.start()
+            done()
+        }
+    }
+    return listOfNotNull(
         OsSetRow("classic:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
             note = "Starts it in ${if (dolphin) "Dolphin" else "RetroArch"}, set for your controller") { onPlay() },
+        favouriteRow(context, "classic:${game.path}", changed),
         OsSetRow("classic:engine", "Plays in", engine, kind = RowKind.Info, glyph = Glyph.Arcade,
             note = if (dolphin) "Dolphin plays GameCube and Wii games best on this box" else "RetroArch's ${game.console.name} engine, chosen by itself"),
-        OsSetRow("classic:resume", "Picks up where you left it", if (dolphin) "In Dolphin" else "On", kind = RowKind.Info, glyph = Glyph.Replay,
-            note = if (dolphin) "Dolphin keeps its own saves" else "Saved as you quit and loaded as it starts"),
+        // (Dolphin keeps no moment of its own as a game is left: only the game's own saves, on its
+        // memory card or the Wii's memory; function critic 3)
+        OsSetRow("classic:resume", if (dolphin) "Saves" else "Picks up where you left it", if (dolphin) "The game's own" else "On", kind = RowKind.Info, glyph = Glyph.Replay,
+            note = if (dolphin) "Save in the game as you would on the console; Dolphin keeps them" else "Saved as you quit and loaded as it starts"),
         OsSetRow("classic:cover", "Find its cover again", null, kind = RowKind.Act, glyph = Glyph.Picture,
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
             Thread { com.lumera.app.os.RetroLibrary.findArtAgain(context.applicationContext, game) }.start()
             changed()
-        }
+        },
+        remove
     )
 }
+
+/**
+ * A game's Favourite switch: on, it joins the Favourites group at the top of the game view
+ * (function critic 4: a library of hundreds had no way to keep the few played most at hand).
+ */
+private fun favouriteRow(context: Context, key: String, changed: () -> Unit): OsSetRow {
+    val on = OsGames.isFavourite(context, key)
+    return OsSetRow(
+        "fav:$key", "Favourite", if (on) "On" else "Off", kind = RowKind.Toggle, on = on, glyph = Glyph.Star,
+        note = if (on) "First in All your games, under Favourites" else "Puts it first in All your games"
+    ) {
+        OsGames.setFavourite(context, key, !on)
+        changed()
+    }
+}
+
+/** The classic game asked about removing and when (a second OK within [REMOVE_ASK_MS] removes it). */
+@Volatile private var removeAsked: Pair<String, Long>? = null
+private const val REMOVE_ASK_MS = 6_000L
 
 /** The options sheet: the thing's mark large on the left, its rows on the right, Home blurred behind. */
 @Composable
@@ -257,6 +304,7 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
             .onFailure { Log.w("GameOptions", "no page for ${intent.action}") }
     }
     return listOf(
+        favouriteRow(context, "app:$pkg", changed),
         OsSetRow(
             "game:mode", "Game mode", if (mode == OsGames.Mode.Auto) "On" else "Off",
             kind = RowKind.Toggle, on = mode == OsGames.Mode.Auto, glyph = Glyph.Pulse,

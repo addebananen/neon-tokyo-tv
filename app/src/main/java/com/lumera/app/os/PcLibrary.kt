@@ -64,6 +64,15 @@ object PcLibrary {
     @Volatile private var lastRead = 0L
 
     /**
+     * Read again at the next look: Moonlight came to the front, where a PC may have just been
+     * paired or its games changed (a PC paired a minute ago stayed missing for ten, round 2).
+     */
+    fun stale() { lastRead = 0L }
+
+    /** Whether [pkg] is a Moonlight this library reads. */
+    fun isMoonlight(pkg: String): Boolean = OsGames.services.firstOrNull { it.name == "Moonlight" }?.packages?.contains(pkg) == true
+
+    /**
      * Reads the PCs' games again where the last read is older than [freshMs]. Never on the main
      * thread. With no Moonlight there is nothing to read.
      */
@@ -205,9 +214,12 @@ object PcLibrary {
             if (game.hdr) putExtra("HDR", true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val ok = runCatching { context.startActivity(intent) }.isSuccess
-        Log.i(TAG, "play ${game.title} on ${game.pcName} started=$ok")
-        return ok
+        // (Moonlight set up for the box first: 4K 60, HDR, the pads' motion, the first time only)
+        MoonlightTune.thenStart(context, game.pkg) {
+            val ok = runCatching { context.startActivity(intent) }.isSuccess
+            Log.i(TAG, "play ${game.title} on ${game.pcName} started=$ok")
+        }
+        return true
     }
 
     @Volatile private var started: Pair<String, String>? = null

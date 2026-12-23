@@ -35,7 +35,7 @@ object OsGames {
     )
 
     val services = listOf(
-        Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Play from your PC"),
+        Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Stream with Steam"),
         Service("Moonlight", listOf("com.limelight", "com.limelight.root", "com.limelight.debug"), Glyph.Moon, Color(0xFF8AB4FF), Kind.Stream, "Your PC, low lag"),
         Service("GeForce NOW", listOf("com.nvidia.geforcenow"), Glyph.Cloud, Color(0xFF86FF6A), Kind.Cloud, "Cloud gaming"),
         Service("RetroArch", listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"), Glyph.Arcade, Color(0xFFB58CFF), Kind.Retro, "Classic consoles"),
@@ -69,6 +69,29 @@ object OsGames {
     enum class Mode { Auto, Off }
 
     private const val PREFS = "neon_os_games"
+
+    // ── Favourites ──
+
+    /**
+     * The games marked as favourites in their own options, by the game view's keys ("pc:<key>",
+     * "classic:<path>", "app:<pkg>"); null until read. The view's Favourites group follows it.
+     */
+    var favouritesNow by mutableStateOf<Set<String>?>(null)
+        private set
+
+    /** The favourites as kept (no state written: safe to call while a view is drawn). */
+    fun readFavourites(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("favourites", null).orEmpty().toSet()
+
+    fun favourites(context: Context): Set<String> = favouritesNow ?: readFavourites(context)
+
+    fun isFavourite(context: Context, key: String): Boolean = key in favourites(context)
+
+    fun setFavourite(context: Context, key: String, on: Boolean) {
+        val now = if (on) favourites(context) + key else favourites(context) - key
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet("favourites", now).apply()
+        favouritesNow = now
+    }
 
     fun mode(context: Context): Mode =
         if (context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "auto") == "off") Mode.Off else Mode.Auto
@@ -196,6 +219,18 @@ object OsGames {
     // ── Controllers ──
 
     enum class PadKind { PlayStation, EightBitDo, Xbox, Switch, Other }
+
+    /**
+     * Whether a pad of [kind] called [name] is printed with Nintendo's letters (B at the bottom, A
+     * on the right) while Android reads its buttons by place as an Xbox pad's: a Switch pad, and
+     * 8BitDo's Nintendo-style ones (Pro 2, SN30, SF30, N30, Lite, Zero). The Ultimate 2C is
+     * printed as an Xbox pad is.
+     */
+    fun nintendoLetters(kind: PadKind?, name: String?): Boolean = when (kind) {
+        PadKind.Switch -> true
+        PadKind.EightBitDo -> name != null && Regex("""Pro ?2|SN30|SF30|N30|NES30|Lite|Zero""", RegexOption.IGNORE_CASE).containsMatchIn(name)
+        else -> false
+    }
 
     /** A controller that is connected: its name, kind and battery (0..100, null where it doesn't say). */
     data class Pad(val id: Int, val name: String, val kind: PadKind, val battery: Int?, val charging: Boolean = false)
