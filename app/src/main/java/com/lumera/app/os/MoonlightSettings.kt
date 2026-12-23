@@ -9,7 +9,7 @@ object MoonlightSettings {
     data class Entry(val key: String, val value: Any)
 
     /** What the box sets: [cable] true/null = 4K 60 at 80 Mbps, false = 1080p 60 at 30 Mbps on Wi-Fi; [surround] = the HDMI output's channels. */
-    fun wanted(cable: Boolean?, surround: Int, fastWifi: Boolean = false): List<Entry> {
+    fun wanted(cable: Boolean?, surround: Int, fastWifi: Boolean = false, hdr: Boolean = true): List<Entry> {
         val wifi = cable == false
         // (Wi-Fi 5/6 on 5 GHz with a fast link carries 1440p 60 at 50 Mbps; slower Wi-Fi stays at
         // 1080p 30 Mbps; function critic 6)
@@ -20,7 +20,8 @@ object MoonlightSettings {
             Entry("seekbar_bitrate_kbps", if (fast) 50_000 else if (wifi) 30_000 else 80_000),
             // (Moonlight picks AV1, then HEVC, by what the box decodes and the PC sends)
             Entry("video_format", "auto"),
-            Entry("checkbox_enable_hdr", true),
+            // (only where the TV shows HDR: function critic 6)
+            Entry("checkbox_enable_hdr", hdr),
             // (on a cable frames come evenly: Moonlight's lowest latency, a frame less than "balanced";
             // on Wi-Fi "balanced" evens out what the air delays; function critic 5)
             Entry("frame_pacing", if (wifi) "balanced" else "latency"),
