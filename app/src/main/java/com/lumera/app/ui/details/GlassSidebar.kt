@@ -631,7 +631,9 @@ private fun SourcesContentBody(
                                 h.uppercase(),
                                 style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold),
                                 color = Color.White.copy(alpha = 0.55f),
-                                modifier = Modifier.padding(start = 4.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 2.dp)
+                                // (OS: on the sheet's own line with its title: 4 dp in, they stood between
+                                // the title and the cards' words, critic film round 21)
+                                modifier = Modifier.padding(start = if (os) 0.dp else 4.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 2.dp)
                             )
                         }
                         RawSourceItem(
