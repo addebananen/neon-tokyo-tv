@@ -39,3 +39,16 @@ internal fun osNextAiring(videos: List<MetaVideo>?, today: LocalDate = LocalDate
         ?: return null
     return OsAiring(recent.first.season, recent.first.episode, "New episode", justOut = true)
 }
+
+/**
+ * The episodes a random pick is made from (Neon Tokyo OS, a series page's "Play a random
+ * episode"): those out by [today] not yet seen, or, every one seen, all of them out. An episode
+ * with no date counts as out; specials (season 0) never count.
+ */
+internal fun osShufflePool(videos: List<MetaVideo>?, today: LocalDate = LocalDate.now(), seen: (Int, Int) -> Boolean): List<MetaVideo> {
+    val out = videos.orEmpty().filter { v ->
+        v.season > 0 && v.episode > 0 && (v.released?.trim()?.take(10)?.takeIf { it.length == 10 }
+            ?.let { d -> runCatching { !LocalDate.parse(d).isAfter(today) }.getOrDefault(true) } ?: true)
+    }
+    return out.filterNot { seen(it.season, it.episode) }.ifEmpty { out }
+}

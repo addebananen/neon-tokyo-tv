@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.filled.Close
@@ -1000,6 +1001,29 @@ private fun DetailsScreenBody(
                                 // (OS: an outline as the check and bookmark beside it, critic film round 21)
                                 icon = if (com.lumera.app.os.NeonOs.active) Icons.Outlined.Videocam else Icons.Default.Videocam,
                                 onClick = { onTrailerClick(seriesTrailer.key, seriesTrailer.name) }
+                            )
+                        }
+
+                        // Neon Tokyo OS: a sitcom put on for its own sake, any episode will do: one
+                        // picked at random from those not seen yet (all of them once all are seen),
+                        // critic film round 25 (Netflix and Plex shuffle a series)
+                        if (com.lumera.app.os.NeonOs.active && osShelf) {
+                            val shuffleFrom = remember(currentMovie.videos, state.episodeProgressMap) {
+                                osShufflePool(currentMovie.videos) { s, e -> state.episodeProgressMap["S$s:E$e"]?.watched == true }
+                            }
+                            if (shuffleFrom.size >= 3) ExpandableIconButton(
+                                label = "Random episode",
+                                icon = Icons.Rounded.Shuffle,
+                                onClick = {
+                                    val ep = shuffleFrom.random()
+                                    val epTitle = episodeDisplayTitle(ep)
+                                    val trackId = episodePlaybackId(streamId, ep)
+                                    android.util.Log.i("NeonMoments", "random episode: S${ep.season} E${ep.episode} of ${shuffleFrom.size}")
+                                    pendingPlaybackId = trackId
+                                    pendingPlaybackType = type
+                                    pendingPlaybackTitle = epTitle
+                                    viewModel.loadStreams(type, episodeStreamId(streamId, ep), epTitle, sourceSelectionId = trackId, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
+                                }
                             )
                         }
 
