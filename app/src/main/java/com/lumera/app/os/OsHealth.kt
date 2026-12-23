@@ -345,7 +345,10 @@ object OsHealth {
     private fun leaked(): List<String> {
         val now = SystemClock.uptimeMillis()
         return synchronized(activities) {
-            activities.entries.filter { it.value > 0L && now - it.value > 5_000L }.map { it.key.javaClass.simpleName }
+            // (with how long ago it was destroyed: a screen held for a while only, by a timer or a
+            // late callback, reads differently from one held for good)
+            activities.entries.filter { it.value > 0L && now - it.value > 5_000L }
+                .map { "${it.key.javaClass.simpleName} (destroyed ${(now - it.value) / 1000} s ago)" }
         }
     }
 

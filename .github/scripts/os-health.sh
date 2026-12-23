@@ -78,6 +78,17 @@ heap_leaks() {
   rm -f "$OUT/neon.hprof"
 }
 
+# Once a pass, at the first sample with a kept screen, whichever round: the heap is read at once,
+# while the screen is still held (a screen held for a while only, as YouTubeActivity in the OS
+# branch's run 51255076569, rounds 1-6 but not after the rebuild, was never looked at)
+heaped=""
+leak_heap() {
+  [ -z "$heaped" ] || return 0
+  [ "$(field leaked "$(tail -n 1 "$OUT/health-samples.txt")")" -gt 0 ] 2>/dev/null || return 0
+  heaped="$1"
+  heap_leaks
+}
+
 # CPU the app's process has used so far (clock ticks, 100 a second)
 cpu_ticks() {
   local p; p=$(pid)
@@ -196,6 +207,7 @@ cycle() {
 for i in $(seq 1 "$CYCLES"); do
   cycle
   sample "round$i"
+  leak_heap "round$i"
   # Halfway: every screen rebuilt (a font-size change), so a screen something still holds stays
   if [ "$i" -eq 2 ]; then
     adb shell am start -n "$FILMS_ACT" > /dev/null 2>&1; sleep 6
@@ -204,8 +216,7 @@ for i in $(seq 1 "$CYCLES"); do
     adb shell settings put system font_scale 1.15; sleep 6
     adb shell settings put system font_scale 1.0; sleep 8
     sample rebuilt
-    # (once: who keeps a destroyed screen, read from the heap)
-    if [ "$(field leaked "$(tail -n 1 "$OUT/health-samples.txt")")" -gt 0 ] 2>/dev/null; then heap_leaks; fi
+    leak_heap rebuilt
   fi
 done
 
@@ -322,9 +333,19 @@ else
 fi
 leaks=$(grep -h "leaked " "$OUT/health-log.txt" | grep -v "leaked=0" | sed 's/.*NeonHealth: //' | sort -u)
 if [ -n "$leaks" ]; then
-  fail "screens kept alive after they were destroyed: $(echo "$leaks" | tr '\n' ' ')"
+  # (the GC root and the references Shark marks as the likely cause, in the failure itself)
+  held=""
   if [ -s "$OUT/health-leaks.txt" ]; then
-    md "### Who keeps the destroyed screens (Shark, from a heap dump after the rebuild)"
+    root=$(grep -m1 "GC Root:" "$OUT/health-leaks.txt" | sed 's/.*GC Root: *//')
+    causes=$(awk 'prev ~ /↓/ && /~~~/ { r = prev; sub(/.*↓ */, "", r); print r } { prev = $0 }' "$OUT/health-leaks.txt" \
+      | sort -u | head -n 5 | tr '\n' ';' | sed 's/;$//; s/;/; /g')
+    [ -n "$root" ] && held=" - held from GC root ${root}${causes:+, likely through: $causes} (heap read at the $heaped sample, health-leaks.txt)"
+  elif [ -n "$heaped" ]; then
+    held=" - the heap dump taken at the $heaped sample was not read (see the warnings)"
+  fi
+  fail "screens kept alive after they were destroyed: $(echo "$leaks" | tr '\n' ' ')$held"
+  if [ -s "$OUT/health-leaks.txt" ]; then
+    md "### Who keeps the destroyed screens (Shark, from a heap dump at the $heaped sample)"
     md ""
     md '```'
     { sed -n '/APPLICATION LEAKS/,/UNREACHABLE OBJECTS/p' "$OUT/health-leaks.txt"
