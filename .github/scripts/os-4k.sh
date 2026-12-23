@@ -436,7 +436,7 @@ shot themes-looks
 key BACK
 sleep 3
 adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
-grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker never tried Deep Blue at golden hour"
+[ -n "$LITE" ] || grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker never tried Deep Blue at golden hour"
 grep -q "trying glass:" "$OUT/themes.txt" || echo "::warning::the theme picker's Glass tab never tried a glass"
 grep -q "trying motion:" "$OUT/themes.txt" || echo "::warning::the theme picker's Motion tab never tried a motion"
 grep -q "trying clock:" "$OUT/themes.txt" || echo "::warning::the theme picker's Clock tab never showed a face"

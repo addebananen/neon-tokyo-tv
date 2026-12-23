@@ -17,7 +17,8 @@ object NeonFast {
 
     val ready: Boolean by lazy {
         runCatching { System.loadLibrary("neon_fast") }
-            .onFailure { Log.w(TAG, "no native library, the Kotlin readers stay: ${it.message}") }
+            // (runCatching round the log too: on the JVM of the unit tests android.util.Log throws)
+            .onFailure { e -> runCatching { Log.w(TAG, "no native library, the Kotlin readers stay: ${e.message}") } }
             .isSuccess
     }
 
