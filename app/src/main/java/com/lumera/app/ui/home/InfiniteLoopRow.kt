@@ -96,7 +96,9 @@ private val ITEM_WIDTH: androidx.compose.ui.unit.Dp get() = if (com.lumera.app.o
 private val ITEM_SPACING: androidx.compose.ui.unit.Dp get() = if (com.lumera.app.os.NeonOs.active) 26.dp else 20.dp
 
 /** Neon Tokyo OS: the room left of a top list's poster where its place stands, large. */
-private val RANK_GUTTER = 50.dp
+// (62 dp: at 50 the poster, grown in focus, covered the stem of a "1", which read as "I",
+// critic film round 21)
+private val RANK_GUTTER = 62.dp
 
 /** A top list's place in the OS ("#3" gives "3"), or null. */
 private fun osRankOf(badge: String?): String? =
@@ -130,7 +132,9 @@ private fun OsRankNumeral(rank: String, modifier: Modifier) {
     val size = if (two) 92f else 124f
     // (a firmer, brighter edge: at 2 dp and 62 % the numerals read as dark ghosts on the wash,
     // critic film round 4)
-    val stroke = with(LocalDensity.current) { 2.75.dp.toPx() }
+    // (and firmer again over a light fill: a dark fill with a 2.75 dp edge sank into the backdrop,
+    // critic film round 21)
+    val stroke = with(LocalDensity.current) { 3.5.dp.toPx() }
     val style = androidx.compose.ui.text.TextStyle(
         fontSize = size.sp,
         fontWeight = FontWeight.Black,
@@ -140,8 +144,8 @@ private fun OsRankNumeral(rank: String, modifier: Modifier) {
     // (the line box ends some 0.22 em under the figures' foot: moved down by that, they stand on
     // the poster's foot line)
     Box(modifier.offset(y = (size * 0.22f).dp)) {
-        Text(rank, style = style.copy(color = Color(0xE6050B1E)), maxLines = 1, softWrap = false)
-        Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.82f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
+        Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.14f)), maxLines = 1, softWrap = false)
+        Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.88f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
     }
 }
 
