@@ -52,6 +52,9 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Mic(rect(38, 12, 24, 40, 12) + "M28 40 A22 22 0 0 0 72 40 M50 62 V80 M36 84 H64 M44 24 H56 M44 32 H56"),
     Arcade(rect(14, 62, 72, 24, 6) + "M44 62 L36 32" + circle(34, 24, 8) + circle(62, 74, 4) + circle(75, 74, 4)),
     Popcorn("M28 46 L36 88 H64 L72 46 Z M44 46 L46 88 M56 46 L54 88 M28 46 A10 10 0 0 1 38 30 A12 12 0 0 1 62 30 A10 10 0 0 1 72 46"),
+    // What should we watch?: two film cards being swiped, a heart on the front one (the phone's own
+    // mark; the popcorn tub read as a bin at row size, round 54)
+    Match(rect(44, 26, 36, 56, 8) + "M40 20 H28 A8 8 0 0 0 20 28 V68 A8 8 0 0 0 28 76 H38", solidData = "M62 65 L52 55 A6.5 6.5 0 0 1 62 46.5 A6.5 6.5 0 0 1 72 55 Z"),
     Gamepad("M27 34 H73 A16 16 0 0 1 88 52 L85 70 A10 10 0 0 1 67 74 L61 64 H39 L33 74 A10 10 0 0 1 15 70 L12 52 A16 16 0 0 1 27 34 Z M30 46 V58 M24 52 H36" + circle(66, 48, 3) + circle(74, 56, 3)),
     Ball(circle(58, 52, 24) + "M48 58 Q58 66 68 58" + circle(50, 46, 2) + circle(64, 46, 2) + "M10 40 H24 M8 52 H22 M12 64 H26"),
     Download("M50 14 V60 M32 44 L50 62 L68 44 M18 66 V84 H82 V66"),

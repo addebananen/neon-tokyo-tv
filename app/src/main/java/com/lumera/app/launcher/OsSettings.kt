@@ -846,7 +846,7 @@ private fun rowsOf(
                         context.startActivity(Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java).putExtra("linkphone", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     }
                 },
-                OsSetRow("phone:watch", "What should we watch?", null, glyph = Glyph.Popcorn, note = "Everyone swipes films on their own phone, and the first one you all like shows up on the TV") { panel("watch") },
+                OsSetRow("phone:watch", "What should we watch?", null, glyph = Glyph.Match, note = "Everyone swipes films on their own phone, and the first one you all like shows up on the TV") { panel("watch") },
                 OsSetRow("phone:remote", "Phone remote", if (remote) "On" else "Off", kind = RowKind.Toggle, on = remote, glyph = Glyph.Phone,
                     note = "A phone on the same network as the remote: the arrows, typing with its keyboard, links pasted or shared to the box") {
                     com.lumera.app.remote_input.phone.PhoneRemote.setOn(context, !remote); changed()

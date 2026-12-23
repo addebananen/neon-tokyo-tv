@@ -420,7 +420,7 @@ private fun CloseRow(t: WatchMatch.Title, yes: Int, of: Int, height: androidx.co
         Spacer(Modifier.width(14.dp))
         BasicText(t.name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        BasicText("$yes of $of", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Pink.copy(alpha = 0.9f)), maxLines = 1)
+        BasicText("$yes of $of", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Cyan.copy(alpha = 0.9f)), maxLines = 1)
     }
 }
 
@@ -469,14 +469,15 @@ private fun MatchReveal(t: WatchMatch.Title, names: List<String>, onOpen: () -> 
                 modifier = Modifier
                     .height(360.dp)
                     .aspectRatio(2f / 3f)
-                    .shadow(40.dp, RoundedCornerShape(18.dp), ambientColor = Pink, spotColor = Pink)
+                    // (the match in the OS cyan, as every yes is on the phones and the TV, round 54)
+                    .shadow(40.dp, RoundedCornerShape(18.dp), ambientColor = Cyan, spotColor = Cyan)
                     .clip(RoundedCornerShape(18.dp))
-                    .border(1.5.dp, Pink.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                    .border(1.5.dp, Cyan.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
                     .background(Color.White.copy(alpha = 0.08f))
             )
             Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f)) {
-                BasicText("IT'S A MATCH", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, letterSpacing = 4.sp, color = Pink))
+                BasicText("IT'S A MATCH", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, letterSpacing = 4.sp, color = Cyan))
                 Spacer(Modifier.height(10.dp))
                 BasicText(t.name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 44.sp, lineHeight = 48.sp, color = Color.White), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))

@@ -214,7 +214,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         BasicText("WITH THE CODE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                         Can(Glyph.Phone, "Remote, keyboard and voice", "The keyboard opens by itself when the TV asks for text")
                         Can(Glyph.Search, "Search and links", "Or share or paste any link: it opens here")
-                        Can(Glyph.Popcorn, "What should we watch?", "Swipe films together until you all match", act = "Start", focus = first, onFocus = { inFocus = it }) {
+                        Can(Glyph.Match, "What should we watch?", "Swipe films together until you all match", act = "Start", focus = first, onFocus = { inFocus = it }) {
                             android.util.Log.i("PhoneConnect", "what should we watch")
                             onWatch()
                         }

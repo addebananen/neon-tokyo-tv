@@ -246,8 +246,10 @@ private fun WaitingView(state: State, name: String, androidOnOk: Boolean = false
         // TV's 540 dp and the YouTube line and the key hints were cut off, round 52)
         // (no eyebrow over the title and the sheets' 40 dp top keyline, as Connect your phone and the
         // room: sheets carry OsSheetTitle alone, the themes thread's call after round 53)
-        Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 30.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
+        // (the title on the keyline and the box's name card level with it, the hints on the sheets'
+        // foot line: the bottom-aligned row pushed the title 19 px down, round 54)
+        Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     OsSheetTitle("Share your phone\u2019s screen")
                     Spacer(Modifier.height(6.dp))

@@ -243,6 +243,9 @@ html.os .np-line i { background: linear-gradient(90deg, var(--cyan), var(--pink,
 .list { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); text-align: left; width: 100%; }
 .row svg { color: var(--muted); width: 18px; height: 18px; }
+/* (a row's own line under its name: what to do next, as "Share my screen" says once the TV is ready) */
+.row .sub { display: block; margin-top: 3px; font-size: 13px; font-style: normal; color: var(--muted); line-height: 1.35; white-space: normal; }
+.row span.two { white-space: normal; overflow: visible; }
 .row span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row:active { background: var(--glass-hi); }
 .say { font-size: 14px; color: var(--muted); line-height: 1.5; }

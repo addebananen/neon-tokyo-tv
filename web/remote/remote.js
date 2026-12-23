@@ -632,7 +632,9 @@
         share.addEventListener('click', async () => {
           haptic(true);
           const r = await send('share', { phone: /android/i.test(navigator.userAgent) ? 'android' : 'iphone' });
-          if (r?.how) toast(r.how, r.result !== 'ok', 6000);
+          // (what to tap next under the row itself: a toast over the rows hid them, round 54)
+          if (r?.how && r.result === 'ok') { share.innerHTML = `${svg('cast')}<span class="two">Share my screen<em class="sub">${esc(r.how)}</em></span>${svg('send')}`; share.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+          else if (r?.how) toast(r.how, true, 6000);
           else toast('The TV couldn’t get ready for it', true);
         });
       }
