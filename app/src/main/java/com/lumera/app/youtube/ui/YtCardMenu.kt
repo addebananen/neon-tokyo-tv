@@ -95,7 +95,9 @@ enum class CardAction {
      * Neon Tokyo OS: a YouTube Music album's, playlist's or artist's songs from its card, without
      * opening its page (function critic round 7 found Open its menu's one choice).
      */
-    PagePlay, PageShuffle, PagePlayNext, PageAddToQueue, PageRadio
+    PagePlay, PageShuffle, PagePlayNext, PageAddToQueue, PageRadio,
+    /** Neon Tokyo OS: the songs queued by hand taken out at once (a party's guests' songs stay). */
+    ClearQueue
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -175,6 +177,8 @@ private fun actionsFor(
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        // (function critic round 7: no way to empty a long queue but one song at a time)
+        if (com.lumera.app.os.NeonOs.active && now.queued > 0 && now.upNext.take(now.queued).any { !now.addedBy.containsKey(it.id) || !party }) add(CardAction.ClearQueue to "Clear your queue")
         return@buildList
     }
     if (place == YtCardMenu.Place.Queue) {

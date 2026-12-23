@@ -971,6 +971,9 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
             }
             .clip(RoundedCornerShape(12.dp))
             .onFocusChanged { focused = it.isFocused }
+            // (Neon Tokyo OS: OK held opens the song's menu, as on every card: Play next, Add to
+            // queue, Start radio, Go to the artist; function critic round 7 found Related with none)
+            .then(if (NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(v) }.ytFocusSpot(focused) else Modifier)
             .clickable(remember { MutableInteractionSource() }, indication = null) { onOpen(v) }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically

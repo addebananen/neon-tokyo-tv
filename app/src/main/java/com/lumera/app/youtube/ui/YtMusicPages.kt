@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -267,6 +268,28 @@ private fun ArtistPage(
                             if (com.lumera.app.os.NeonOs.active && everyId != null) TextChip("All songs") {
                                 android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $everyId")
                                 model.push(com.lumera.app.youtube.YtScreen.MusicPage(everyId, page.title))
+                            }
+                            // (Neon Tokyo OS: the artist followed from their page, as YouTube Music's
+                            // own Subscribe: function critic round 7 found no way to; signed out it
+                            // says to sign in. Whether you follow them already, from your channels)
+                            if (com.lumera.app.os.NeonOs.active && page.id.startsWith("UC")) {
+                                val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
+                                var subscribed by remember(page.id) { mutableStateOf(false) }
+                                LaunchedEffect(page.id, account != null) {
+                                    if (account == null) return@LaunchedEffect
+                                    val mine = runCatching { com.lumera.app.youtube.YtEngine.subscribedChannels() }.getOrNull()
+                                    subscribed = mine?.items?.any { it.id == page.id || it.channelId == page.id } == true
+                                }
+                                TextChip(if (subscribed) "Subscribed" else "Subscribe") {
+                                    if (account == null) { com.lumera.app.youtube.YtPlayback.say("Sign in to subscribe"); return@TextChip }
+                                    val was = subscribed
+                                    subscribed = !was
+                                    scope.launch {
+                                        val ok = com.lumera.app.youtube.YtEngine.subscribe(page.id, !was)
+                                        android.util.Log.i("NeonYouTube", "artist ${page.id}: ${if (!was) "subscribe" else "unsubscribe"} ${if (ok) "taken" else "not taken"}")
+                                        if (!ok) { subscribed = was; com.lumera.app.youtube.YtPlayback.say("YouTube didn\u2019t take it, try again") }
+                                    }
+                                }
                             }
                         }
                     }

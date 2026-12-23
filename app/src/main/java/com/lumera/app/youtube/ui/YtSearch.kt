@@ -205,7 +205,9 @@ fun YtSearch(
     Row(
         Modifier
             .fillMaxSize()
-            .padding(start = 28.dp, top = 36.dp, end = 24.dp)
+            // (Neon Tokyo OS: the results end on the OS's right keyline, as the player's deck does:
+            // looks critic round 8 found the grid running on to 30 dp from the edge)
+            .padding(start = 28.dp, top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) 50.dp else 24.dp)
             // A real keyboard types straight into the search
             .onPreviewKeyEvent { e ->
                 if (editing || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

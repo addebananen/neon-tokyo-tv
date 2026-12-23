@@ -288,14 +288,25 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         // nine lines climbed over the title and the clock)
         lines.takeLast(if (compact) 4 else 7).forEach { line ->
             Row(
-                Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 6.dp),
+                // (a firmer pool and lighter names: looks critic round 8 read grey names on
+                // see-through bubbles)
+                Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xB8000000)).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                AsyncImage(line.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(22.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)))
+                // (the writer's initial on their colour under the picture, as channels have it: an
+                // empty grey disc where no picture came; looks critic round 8)
+                Box(
+                    Modifier.size(22.dp).clip(CircleShape)
+                        .background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(line.author.ifBlank { "?" }), Color.Black, 0.3f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(line.author.trimStart('@').take(1).uppercase(), style = Yt.body(11.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
+                    AsyncImage(line.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     androidx.compose.ui.text.buildAnnotatedString {
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Muted, fontWeight = FontWeight.Medium))
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.66f), fontWeight = FontWeight.SemiBold))
                         append(line.author); append("  "); pop()
                         append(line.text)
                     },

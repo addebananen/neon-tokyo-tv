@@ -412,6 +412,10 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.PagePlay, com.lumera.app.youtube.ui.CardAction.PageShuffle,
             com.lumera.app.youtube.ui.CardAction.PagePlayNext, com.lumera.app.youtube.ui.CardAction.PageAddToQueue,
             com.lumera.app.youtube.ui.CardAction.PageRadio -> playPageFromCard(video, action)
+            com.lumera.app.youtube.ui.CardAction.ClearQueue -> {
+                val gone = YtPlayback.clearQueue()
+                model.toast(if (gone == 1) "1 song taken out of the queue" else "$gone songs taken out of the queue")
+            }
         }
     }
 

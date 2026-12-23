@@ -1752,6 +1752,25 @@ object YtPlayback {
         else s.copy(upNext = s.upNext.toMutableList().apply { add(to, removeAt(idx)) })
     }
 
+    /**
+     * Neon Tokyo OS: the songs queued by hand taken out at once; at a party the guests' songs stay
+     * (theirs to take back). What follows them, a radio or YouTube's picks, plays on. The count taken out.
+     */
+    fun clearQueue(): Int {
+        var gone = 0
+        val party = YtParty.info.value != null
+        _state.update { s ->
+            val own = s.upNext.take(s.queued)
+            val keep = own.filter { party && s.addedBy.containsKey(it.id) }
+            gone = own.size - keep.size
+            s.copy(upNext = keep + s.upNext.drop(s.queued), queued = keep.size, addedBy = s.addedBy.filterKeys { id -> id == s.video?.id || keep.any { it.id == id } })
+        }
+        val kept = _state.value.upNext.take(_state.value.queued).map { it.id }.toSet()
+        synchronized(byHand) { byHand.retainAll(kept) }
+        Log.i("NeonYouTube", "queue cleared: $gone songs taken out")
+        return gone
+    }
+
     fun removeFromQueue(videoId: String) = _state.update { s ->
         val idx = s.upNext.indexOfFirst { it.id == videoId }
         if (idx < 0) s else s.copy(upNext = s.upNext.filterIndexed { i, _ -> i != idx }, queued = if (idx < s.queued) s.queued - 1 else s.queued)
