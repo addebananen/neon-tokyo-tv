@@ -172,7 +172,7 @@ sealed interface YtScreen {
     data class MusicPage(val id: String, val title: String) : YtScreen
 }
 
-enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn("Hem", "Home")), Shorts("Shorts"), Subscriptions(osEn("Prenumerationer", "Subscriptions")), Music(osEn("Musik", "Music")), Library(osEn("Bibliotek", "Library")), Account(osEn("Konto", "Account")) }
+enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn("Hem", "Home")), Shorts("Shorts"), Subscriptions(osEn("Prenumerationer", "Subscriptions")), Music(osEn("Musik", "Music")), Library(osEn("Bibliotek", "Library")), Explore(osEn("Utforska", "Explore")), Account(osEn("Konto", "Account")) }
 
 /**
  * What the YouTube screens show, kept for the whole visit so going back and forth between tabs is
@@ -184,6 +184,8 @@ class YtModel(private val scope: CoroutineScope) {
     // The feeds outlive one visit: opening YouTube again shows the rows at once (and refreshes
     // them when they are old) instead of starting over from empty skeletons every time
     val home = Kept.home
+    /** Neon Tokyo OS: Trending, Gaming, News, Sports and Live, as YouTube's own browse pages give them. */
+    val explore = Kept.explore
     val music = Kept.music
     val library = Kept.library
     val subscriptions = Kept.subscriptions
@@ -195,6 +197,7 @@ class YtModel(private val scope: CoroutineScope) {
         val music = MutableStateFlow(Feed())
         val library = MutableStateFlow(Feed())
         val subscriptions = MutableStateFlow(Feed())
+        val explore = MutableStateFlow(Feed())
         val searchResults = MutableStateFlow(Feed())
         val homeExtras = MutableStateFlow(HomeExtras())
         /** Whose feeds these are; null until a visit has read the account. */
@@ -211,7 +214,7 @@ class YtModel(private val scope: CoroutineScope) {
 
     init {
         // A fetch cut off when the last visit ended would otherwise read as loading for good
-        listOf(home, music, library, subscriptions, searchResults).forEach { f ->
+        listOf(home, music, library, subscriptions, explore, searchResults).forEach { f ->
             f.update { if (it.loading) it.copy(loading = false, loadedAt = 0L) else it }
         }
         // (Neon Tokyo OS: Listen again takes each song as it is heard, not at the tab's next
@@ -305,6 +308,7 @@ class YtModel(private val scope: CoroutineScope) {
             YtTab.Music -> if (music.value.stale) loadMusic()
             YtTab.Library -> if (library.value.stale) loadLibrary()
             YtTab.Subscriptions -> if (subscriptions.value.stale) loadSubscriptions()
+            YtTab.Explore -> if (explore.value.stale) load(explore, maxRows = 24) { exploreRows() }
             else -> Unit
         }
     }
@@ -322,7 +326,7 @@ class YtModel(private val scope: CoroutineScope) {
     /** Neon Tokyo OS: a tab whose page failed and shows nothing loads again (true: it does). */
     fun refreshIfFailed(t: YtTab): Boolean {
         val f = when (t) {
-            YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions
+            YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions; YtTab.Explore -> explore
             else -> return false
         }
         if (f.value.rows.isNotEmpty() || f.value.error == null || f.value.loading) return false
@@ -332,7 +336,7 @@ class YtModel(private val scope: CoroutineScope) {
 
     fun refresh(t: YtTab) {
         val flow = when (t) {
-            YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions
+            YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions; YtTab.Explore -> explore
             else -> return
         }
         flow.value = Feed()
@@ -442,6 +446,29 @@ class YtModel(private val scope: CoroutineScope) {
      * trailers, gaming) instead of one search for "popular today", which brought clips of seconds
      * and tag soup (critic 2026-12-17). Shorts stay in their own row, never among the videos.
      */
+    /**
+     * Neon Tokyo OS: the Explore tab, YouTube's own browse pages one after another, each one's
+     * first rows under its own name (the TV answer often leaves a page's first shelf unnamed or
+     * calls it after the page's id), and what streams live now at the end. A page YouTube doesn't
+     * answer is left out, not an error.
+     */
+    private fun exploreRows(): Flow<List<YtRow>> = flow {
+        val seen = HashSet<String>()
+        for ((name, page) in listOf<Pair<String, () -> Flow<List<YtRow>>>>(
+            "Trending" to { YtEngine.trending() }, "Gaming" to { YtEngine.gaming() },
+            "News" to { YtEngine.news() }, "Sports" to { YtEngine.sports() }
+        )) {
+            val rows = runCatching { kotlinx.coroutines.withTimeoutOrNull(20_000) { page().catch { }.firstOrNull() } }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
+            val kept = rows.map { r -> r.copy(items = r.items.filter { v -> v.playable && v.id !in seen }) }
+                .filter { it.items.size >= 4 }.take(3)
+            Log.i("NeonYouTube", "explore: $name ${kept.size} rows of ${rows.size}")
+            kept.flatMap { it.items }.forEach { seen += it.id }
+            emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank()) name else "$name  \u00B7  ${r.title}") })
+        }
+        YtEngine.liveNow()?.let { emit(listOf(it)) }
+    }
+
     private fun osHomeFallback(): Flow<List<YtRow>> = flow {
         emitAll(YtEngine.trending().catch { })
         for ((query, name) in listOf("official music video" to "Music videos", "official trailer" to "Trailers", "gaming highlights" to "Gaming", "live concert" to "Live performances")) {

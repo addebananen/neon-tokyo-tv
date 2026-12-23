@@ -1154,6 +1154,14 @@ adb logcat -d -s YtPlayer:I | grep -q "shorts: own buttons shown" || echo "::war
 key BACK; sleep 1
 key BACK; sleep 1.5
 
+# Explore: YouTube's Trending, Gaming, News and Sports pages in one tab of the menu, each under
+# its own name, what streams live now at its end
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab explore > /dev/null 2>&1
+sleep 16
+yshot yt-explore
+adb logcat -d -s NeonYouTube:I | grep -E "explore: " | tail -n 5 > "$OUT/yt-explore.txt" 2>&1 || true
+grep -qE "explore: Trending [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore found no Trending rows"
+
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
 # (started afresh: the video player above stays open over a plain new intent; a fresh start forgets

@@ -130,6 +130,7 @@ object YtEngine {
     fun trending(): Flow<List<YtRow>> = rows(content.trendingObserve)
     fun gaming(): Flow<List<YtRow>> = rows(content.gamingObserve)
     fun news(): Flow<List<YtRow>> = rows(content.newsObserve)
+    fun sports(): Flow<List<YtRow>> = rows(content.sportsObserve)
     fun live(): Flow<List<YtRow>> = rows(content.liveObserve)
     fun playlistRows(): Flow<List<YtRow>> = rows(content.playlistRowsObserve)
     fun channel(channelId: String): Flow<List<YtRow>> = rows(content.getChannelObserve(channelId))

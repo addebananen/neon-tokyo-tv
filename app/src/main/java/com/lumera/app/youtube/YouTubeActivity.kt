@@ -789,6 +789,7 @@ class YouTubeActivity : ComponentActivity() {
         when (intent?.getStringExtra(EXTRA_TAB)) {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search
+            "explore" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Explore
         }
         // Neon Tokyo OS test hook: a search with a filter (`--es yt_search "city pop|Live"`)
         if (intent?.hasExtra("yt_search") == true && ciBox) intent.getStringExtra("yt_search")?.split('|')?.let { parts ->

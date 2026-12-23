@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Celebration
@@ -155,6 +156,7 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                         YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = osEn("Ingen musik just nu", "No music right now"))
                         YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
+                        YtTab.Explore -> FeedScreen(model, model.explore, open, hero = true, music = false, empty = osEn("Inget att utforska just nu", "Nothing to explore right now"))
                         YtTab.Search -> YtSearch(model, open)
                         YtTab.Account -> YtAccountScreen(model, account)
                         // (Shorts is never a page: its rail button opens the Shorts player)
@@ -244,6 +246,9 @@ private val railItems = listOf(
     RailItem(YtTab.Subscriptions, Icons.Rounded.Subscriptions),
     RailItem(YtTab.Music, Icons.Rounded.LibraryMusic),
     RailItem(YtTab.Library, Icons.Rounded.VideoLibrary),
+    // (Neon Tokyo OS: YouTube's Trending, Gaming, News and Sports pages in one tab: function critics
+    // asked where trending was, with Home the account's own feed)
+    RailItem(YtTab.Explore, Icons.Rounded.Explore),
     RailItem(YtTab.Account, Icons.Rounded.AccountCircle)
 )
 
@@ -303,7 +308,7 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
             )
         }
         Spacer(Modifier.height(18.dp))
-        railItems.filter { it.tab != YtTab.Account && (it.tab != YtTab.Shorts || com.lumera.app.os.NeonOs.active) }.forEach { item ->
+        railItems.filter { it.tab != YtTab.Account && ((it.tab != YtTab.Shorts && it.tab != YtTab.Explore) || com.lumera.app.os.NeonOs.active) }.forEach { item ->
             RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick)
         }
         Spacer(Modifier.weight(1f))
