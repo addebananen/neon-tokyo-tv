@@ -29,7 +29,17 @@ h_drawn() { adb logcat -d -s ControlCenter:I | grep -c "drawn"; }
 # Until the panel says it was drawn after <count> (at most 20 s), then <s> more for the software GPU
 h_wait() { local _; for _ in $(seq 1 40); do [ "$(h_drawn)" -gt "$1" ] && break; sleep 0.5; done; sleep "${2:-8}"; glass_caught_up 20 > /dev/null || true; }
 # Plain screencaps (a uiautomator dump takes Accessibility over and drops the overlay service)
-h_shot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+# (never the system's "isn't responding" dialog: run 51263086107 caught it over the YouTube shelf;
+# the watcher answers it with Wait, so the shot waits for it to go, and takes itself again if it
+# came up meanwhile)
+h_calm() { local w; for w in $(seq 1 15); do anr_up || return 0; sleep 2; done; }
+h_shot() {
+  step=$((step + 1))
+  local f; f="$OUT/$(printf "%02d-%s" "$step" "$1").png"
+  anr_up && { h_calm; sleep 3; }
+  adb exec-out screencap -p > "$f"
+  if anr_up; then h_calm; sleep 3; adb exec-out screencap -p > "$f"; echo "step $1 (again, after the system's dialog)"; else echo "step $1"; fi
+}
 h_open() { local d0; d0=$(h_drawn); hcc "$@"; h_wait "$d0" 10; }
 
 # One opening that is not shot (the first one in part c said it was drawn yet showed Home alone)
@@ -204,15 +214,15 @@ sleep 16
 key DPAD_RIGHT; sleep 2; key DPAD_LEFT DPAD_LEFT
 for _ in $(seq 1 60); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] && break; sleep 0.5; done
 sleep 2
-shot yt-shelf
+h_shot yt-shelf
 # (the next title comes 7 s on, in a slow dissolve)
 yt1=$(adb logcat -d -s TopShelf:I | grep -c "showing")
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt1" ] && break; sleep 0.5; done
 sleep 2
-shot yt-shelf-next
+h_shot yt-shelf-next
 # Back onto YT Music: the home picture comes back
 key DPAD_RIGHT; sleep 4
-shot yt-shelf-gone
+h_shot yt-shelf-gone
 adb logcat -d -s TopShelf:I | grep "showing" | tail -n 4 >> "$h_log"
 [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] || echo "::warning::the YouTube tile's Top Shelf never showed a video"
 

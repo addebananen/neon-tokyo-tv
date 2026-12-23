@@ -388,7 +388,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         // (h4: a video's page still ended 15 px under a song's: its frame 220 wide, so both end alike)
         val coverW = (width - 8).coerceAtMost(220)
         // (critic h2: a song's page still ran 46 px longer than the front page: a smaller square)
-        val coverMod = if (wide) Modifier.width(coverW.dp).height((coverW * 9f / 16f).dp) else Modifier.size(128.dp)
+        // (h5: "Up next" cramped between the buttons and Open: the square gives it 6 dp)
+        val coverMod = if (wide) Modifier.width(coverW.dp).height((coverW * 9f / 16f).dp) else Modifier.size(122.dp)
         // The cover's own colour as a soft light round it, as the music shelf's widget glows: a
         // round pool that fades out before the page's title and the panel's sides (no edge to it)
         val glow = remember(track.art) { track.art?.let { vividOf(it) } ?: Color(0xFF39C4FF) }
@@ -473,12 +474,12 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         // A song's playlist: what comes after it, under the buttons (Next goes there)
         val upNext = track.upNext
         if (!wide && upNext != null) {
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(10.dp))
             BasicText(
                 "Up next \u00b7 $upNext", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                 style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.62f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(9.dp))
         } else Spacer(Modifier.height(14.dp))
         // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
         // as the front page's tile draws it; both lead somewhere, so both end in the arrow
@@ -592,7 +593,8 @@ private fun NowRow(
     val scale by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowRowScale")
     val ink = lerp(Color.White, Ink, lit)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(42.dp)
+        // (Neon Tokyo OS: as wide as the front page's tiles at rest, as the list pages' rows are)
+        Modifier.fillMaxWidth().padding(horizontal = if (com.lumera.app.os.NeonOs.active) 0.dp else 4.dp).height(42.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(50))
             .pane { lit }
@@ -643,6 +645,12 @@ private fun AppMark(track: Track, modifier: Modifier, plate: Boolean = true) {
         val shown = icon
         when {
             shown != null -> Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // The OS's own YouTube: YouTube's own mark, the red play button filled, as its tile and
+            // its app show it (critic h5 read the outlined mark on a grey drop in a well as a double ring)
+            youtube -> Box(
+                Modifier.fillMaxSize().then(if (plate) Modifier.drawBehind { drawCircle(Color(0xFF151B33)) } else Modifier),
+                contentAlignment = Alignment.Center
+            ) { YouTubeButton(Modifier.fillMaxSize(if (plate) 0.66f else 0.86f)) }
             else -> {
                 // (no icon to read: the app's mark from the box's own set, in its colour)
                 val (glyph, tint) = when {
@@ -651,13 +659,37 @@ private fun AppMark(track: Track, modifier: Modifier, plate: Boolean = true) {
                     track.packageName.contains("spotify") -> Glyph.Spotify to Color(0xFF1ED760)
                     else -> Glyph.Note to Color.White
                 }
-                // (on its row the same grey drop of glass as the Sound output row's: critic h2)
-                Box(Modifier.fillMaxSize().drawBehind { drawCircle(if (plate) Color(0xFF151B33) else Color.White.copy(alpha = 0.14f)) }, contentAlignment = Alignment.Center) {
+                // (on its row the well round it is the drop of glass the Sound output row's mark
+                // has: no second drop inside it, h5's double ring)
+                Box(Modifier.fillMaxSize().then(if (plate) Modifier.drawBehind { drawCircle(Color(0xFF151B33)) } else Modifier), contentAlignment = Alignment.Center) {
                     NeonGlyph(glyph, { tint }, Modifier.fillMaxSize(0.62f), plain = true)
                 }
             }
         }
     }
+}
+
+/** YouTube's play button: the red rounded plate, the white play mark in it. */
+@Composable
+private fun YouTubeButton(modifier: Modifier) {
+    Spacer(
+        modifier.drawBehind {
+            val w = size.width
+            val h = w * 0.7f
+            val top = (size.height - h) / 2f
+            drawRoundRect(Color(0xFFFF0033), Offset(0f, top), Size(w, h), CornerRadius(h * 0.3f))
+            val cx = w * 0.52f
+            val cy = top + h / 2f
+            val t = h * 0.42f
+            val play = androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx - t * 0.42f, cy - t / 2f)
+                lineTo(cx + t * 0.5f, cy)
+                lineTo(cx - t * 0.42f, cy + t / 2f)
+                close()
+            }
+            drawPath(play, Color.White)
+        }
+    )
 }
 
 private enum class Mark { Play, Pause, Previous, Next }

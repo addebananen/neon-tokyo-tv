@@ -609,6 +609,19 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).graphicsLayer { alpha = front() }
                 )
+                // (how long it has left, never cut with the title: a film's or a long video's)
+                val left by produceState(SwitcherRules.left(now.duration, now.positionNow()), now) {
+                    while (true) { delay(15_000L); value = SwitcherRules.left(now.duration, now.positionNow()) }
+                }
+                if (com.lumera.app.os.NeonOs.active) left?.let {
+                    BasicText(
+                        " \u00b7 $it",
+                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.68f)),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.graphicsLayer { alpha = front() }
+                    )
+                }
             }
         }
         return
