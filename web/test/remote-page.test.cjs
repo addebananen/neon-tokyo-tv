@@ -14,8 +14,8 @@ const failures = [];
 const fail = (what) => { failures.push(what); console.log('FAIL ' + what); };
 const ok = (what) => console.log('ok   ' + what);
 
-async function serve(port, kind) {
-  const p = spawn('python3', [MOCK, String(port), kind], { stdio: 'ignore' });
+async function serve(port, kind, env = {}) {
+  const p = spawn('python3', [MOCK, String(port), kind], { stdio: 'ignore', env: { ...process.env, ...env } });
   for (let i = 0; i < 50; i++) {
     try { const r = await fetch(`http://127.0.0.1:${port}/api/hello`); if (r.ok) return p; } catch {}
     await new Promise((r) => setTimeout(r, 100));
@@ -102,6 +102,13 @@ async function visit(browser, port, kind, phone) {
         if (!set || !/reminds you at/.test(said)) fail(`${name}: Remind me on a programme to come gave ${set ? `"${said}"` : 'no reminder'}`);
         else ok(`${name}: On TV lists a programme on now and one to come, and Remind me sets it ("${said}")`);
       }
+      // a search only a programme fits shows it, with no "Nothing for" under it
+      await page.fill('#q', 'hockey');
+      const hockey = await page.waitForSelector('#f-shows .f-show', { timeout: 3000 }).then(() => true, () => false);
+      const none = await page.$eval('#f-none', (n) => !n.hidden).catch(() => true);
+      if (!hockey || none) fail(`${name}: "hockey", only a programme, ${hockey ? 'also says Nothing for it' : 'shows no On TV row'}`);
+      else ok(`${name}: "hockey" shows its programme alone`);
+      await page.fill('#q', '');
     } else if (shareTab) fail(`${name}: a Share tab on the Google TV app's page`);
     else ok(`${name}: no Share tab (not an OS box)`);
     await page.click('.tab[data-page="apps"]');
@@ -146,8 +153,10 @@ async function typing(browser, port, kind, phone) {
       await page.click('#mic');
       const kb = await page.waitForSelector('#kb.on', { timeout: 3000 }).then(() => true, () => false);
       const search = await page.$eval('.tab[data-page="search"]', (t) => t.classList.contains('on'));
+      const title = kb && await page.$eval('#kb-title', (t) => t.textContent);
       if (!kb || search) fail(`${name}: Talk over Netflix's letters went to ${search ? "the phone's Search" : 'nothing'}`);
-      else ok(`${name}: Talk over Netflix's letters opens the keyboard`);
+      else if (title !== 'Type in Netflix') fail(`${name}: the sheet over Netflix's letters says "${title}"`);
+      else ok(`${name}: Talk over Netflix's letters opens the keyboard, "Type in Netflix"`);
       // its "Tap the mic on the keyboard" toast sits above the sheet, off the sheet's title
       await page.waitForTimeout(800);
       const gap = await page.evaluate(() => {
@@ -192,6 +201,31 @@ async function typing(browser, port, kind, phone) {
       await context.close();
     } finally {
       box.kill();
+      await named.close();
+    }
+  }
+  // An open remote (saved to the Home Screen, so it never moved) whose box goes to a new address:
+  // once the stream is lost 6 s it finds the box by its name
+  {
+    const named = await chromium.launch({ args: ['--host-resolver-rules=MAP neontokyo.local 127.0.0.1'] });
+    const newPort = ++port, oldPort = ++port;
+    const fresh = await serve(newPort, 'os');
+    const old = await serve(oldPort, 'os', { NAME_PORT: String(newPort) });
+    try {
+      const context = await named.newContext({ ...devices['iPhone 13'] });
+      await context.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { get: () => true }); });
+      const page = await context.newPage();
+      await page.goto(`http://127.0.0.1:${oldPort}/#k=test`);
+      await page.waitForSelector('#pad', { timeout: 6000 });
+      await page.waitForTimeout(600);
+      old.kill();
+      const t0 = Date.now();
+      const moved = await page.waitForURL((u) => u.host === `neontokyo.local:${newPort}`, { timeout: 16000 }).then(() => true, () => false);
+      if (!moved) fail(`os box, iPhone 13: an open remote at an address the box left didn't find it by its name (${page.url()})`);
+      else ok(`os box, iPhone 13: an open remote whose box moved finds it by its name in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      await context.close();
+    } finally {
+      old.kill(); fresh.kill();
       await named.close();
     }
   }

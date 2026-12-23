@@ -232,14 +232,39 @@
       if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || navigator.standalone || matchMedia('(display-mode: standalone)').matches) return;
       if (sessionStorage.getItem('nt.toname') === name) return;
       sessionStorage.setItem('nt.toname', name);
-      const probe = new Image();
-      const gone = setTimeout(() => { probe.src = ''; }, 2500);
-      probe.onload = () => {
-        clearTimeout(gone);
-        if (window.ntTouched) return;
-        location.replace(`http://${name}${location.pathname}#k=${encodeURIComponent(key)}`);
-      };
-      probe.src = `http://${name}/icons/favicon-32.png?probe=${Date.now()}`;
+      // (asked again 10 s on when the name didn't answer at first: a phone can take a moment to
+      // learn a .local name, fc5; never once a key is pressed)
+      probeName(name, 2500, () => !window.ntTouched).then((ok) => { if (!ok) setTimeout(() => probeName(name, 2500, () => !window.ntTouched), 7500); });
+    }
+
+    /** Whether the box answers at [name] within [ms]: then the page goes there (when [still] says so). */
+    function probeName(name, ms, still = () => true) {
+      return new Promise((done) => {
+        const probe = new Image();
+        const gone = setTimeout(() => { probe.src = ''; done(false); }, ms);
+        probe.onload = () => {
+          clearTimeout(gone);
+          if (!still()) { done(false); return; }
+          done(true);
+          location.replace(`http://${name}${location.pathname}#k=${encodeURIComponent(key)}`);
+        };
+        probe.onerror = () => { clearTimeout(gone); done(false); };
+        probe.src = `http://${name}/icons/favicon-32.png?probe=${Date.now()}`;
+      });
+    }
+
+    /**
+     * Neon Tokyo OS: a page at an address the box no longer has (a new one from the router) finds
+     * the box by its name instead, saved from the box's hello. Asked at most every 10 s.
+     */
+    let soughtAt = 0;
+    function seekName() {
+      let name = null;
+      try { name = localStorage.getItem('nt.local'); } catch { /* private mode */ }
+      if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || name.split(':')[0] === location.hostname) return;
+      if (Date.now() - soughtAt < 10_000) return;
+      soughtAt = Date.now();
+      probeName(name, 4000);
     }
 
     function offline() {
@@ -256,15 +281,7 @@
           if (r.ok) { clearInterval(tick); location.reload(); }
         } catch { /* still away */ }
       }, 4000);
-      // (Neon Tokyo OS: a page at an address the box no longer has, after a new one from the
-      // router, finds the box by its name instead)
-      let name = null;
-      try { name = localStorage.getItem('nt.local'); } catch { /* private mode */ }
-      if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || name.split(':')[0] === location.hostname) return;
-      const probe = new Image();
-      setTimeout(() => { probe.src = ''; }, 4000);
-      probe.onload = () => { clearInterval(tick); location.replace(`http://${name}${location.pathname}#k=${encodeURIComponent(key)}`); };
-      probe.src = `http://${name}/icons/favicon-32.png?probe=${Date.now()}`;
+      seekName();
     }
 
     // ---------- Pairing with the code ----------
@@ -444,15 +461,25 @@
         es.onopen = () => { lostAt = 0; clearTimeout(lostTimer); $('#dot').className = 'dot on'; };
         es.onerror = () => {
           $('#dot').className = 'dot';
-          if (!lostAt) lostAt = Date.now();
           $('#now').textContent = 'Reconnecting…';
-          clearTimeout(lostTimer);
-          lostTimer = setTimeout(() => { if (lostAt) { $('#dot').className = 'dot off'; $('#now').textContent = 'Can’t reach the TV · same Wi-Fi?'; } }, 6000);
+          // (the 6 s count runs from the first loss: each retry of the stream restarted it, so
+          // "Can't reach" never showed, fc5)
+          if (lostAt) return;
+          lostAt = Date.now();
+          lostTimer = setTimeout(() => {
+            if (!lostAt) return;
+            $('#dot').className = 'dot off';
+            $('#now').textContent = 'Can’t reach the TV · same Wi-Fi?';
+            // (the box may be on a new address: by its name, where the phone knows it)
+            seekName();
+          }, 6000);
         };
       };
       connect();
       // Back from the lock screen or another app: a fresh line at once
-      document.addEventListener('visibilitychange', () => { if (!document.hidden && (!es || es.readyState === 2 || lostAt)) connect(); });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && (!es || es.readyState === 2 || lostAt)) { connect(); if (lostAt && Date.now() - lostAt > 6000) seekName(); }
+      });
 
       let lastTyped = 0;
       // ---------- What plays (Neon Tokyo OS): its name, where it is, ±10 s ----------
@@ -605,7 +632,9 @@
           // (the first line from this opening starts a new one in an app's letter grid)
           this.fresh = true;
           const focused = document.activeElement === this.input;
-          $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : 'Type on the TV';
+          // (over another app's letter grid, no field: that app's name too, fc5)
+          const over = !f && isOs() && state.own === false && state.appLabel ? state.appLabel : '';
+          $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : over ? `Type in ${over}` : 'Type on the TV';
           // (a sign-in on the TV: the phone's own password store offers the name and the password)
           const user = !f?.password && /mail|user|login|account|e-post|användar/i.test(f?.hint || '');
           this.input.type = f?.password ? 'password' : user && /mail|e-post/i.test(f?.hint || '') ? 'email' : 'text';
@@ -884,7 +913,7 @@
           if (!keep) $('#f-videos-h').hidden = !videos.length;
           if (!keep) $('#f-videos').innerHTML = videos.map((v) => `<button class="f-video" data-link="${esc(v.link)}" data-label="${esc(v.title)}"><span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(v.thumb || '')}">${v.length ? `<i>${esc(v.length)}</i>` : ''}</span><span class="words"><span class="name">${esc(v.title)}</span><span class="meta">${esc(v.channel)}</span></span></button>`).join('');
           found.querySelectorAll('img').forEach((img) => { const done = () => img.classList.add('in'); if (img.complete && img.naturalWidth) done(); else img.addEventListener('load', done, { once: true }); });
-          const any = apps.length || titles.length || videos.length || games.length || live.length;
+          const any = apps.length || titles.length || videos.length || games.length || live.length || shows.length;
           if (keep && !any) return;
           $('#f-none').hidden = !!any;
           $('#f-none').textContent = any ? '' : `Nothing for “${r.q}” yet. Search sends it to the TV.`;

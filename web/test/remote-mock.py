@@ -30,7 +30,7 @@ class H(http.server.BaseHTTPRequestHandler):
         p=self.path.split("?")[0]
         if p=="/api/hello" and DOWN[0] and self.headers.get("X-Neon-Key"):
             DOWN[0]-=1; return self.send(503,"text/plain",b"away")
-        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,invite=True,**(dict(local=f"neontokyo.local:{PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,invite=True,**(dict(local=f"neontokyo.local:{os.environ.get('NAME_PORT') or PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
         if p=="/api/invite":
             # (a real code, made by QrSvg for a made-up address, so a test can read it back)
             qr=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"invite-qr.svg")).read()
@@ -57,6 +57,10 @@ class H(http.server.BaseHTTPRequestHandler):
             NOW=int(time.time()*1000)
             SH=[dict(id="c4",channel="Kanal 5",title="Dune",start=NOW-1800000,stop=NOW+3600000,on=True,reminded=False),dict(id="c5",channel="SVT2",title="Dune: the making of",start=NOW+7200000,stop=NOW+10800000,on=False,reminded=False)]
             G=[dict(key="pc:spice",title="Dune: Spice Wars",where="Gaming PC",pc=True),dict(key="retro:md:dune2",title="Dune II: Battle for Arrakis",where="Mega Drive",pc=False)]
+            # ("hockey": only a programme fits, nothing else)
+            if "q=hockey" in self.path:
+                HK=[dict(id="c6",channel="C More Hockey",title="Hockey: Luleå – Skellefteå",start=NOW+3600000,stop=NOW+12600000,on=False,reminded=False)]
+                return self.send(200,"application/json",json.dumps(dict(q="hockey",local="local=1" in self.path,apps=[],games=[],channels=[],shows=HK,**({} if "local=1" in self.path else dict(titles=[],videos=[])))).encode())
             # (the box's quick answer at once; the full one as slow as Cinemeta and YouTube make it)
             if "local=1" in self.path: return self.send(200,"application/json",json.dumps(dict(q="dune",local=True,apps=[],games=G,channels=CH,shows=SH)).encode())
             threading.Event().wait(1.6)
