@@ -235,7 +235,8 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                 )
             }
         ) {
-            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
+            // (Done inside the TV's title-safe edge, 5 % from the foot; whole-OS round 54)
+            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 32.dp)) {
                 BasicText("Add games", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
