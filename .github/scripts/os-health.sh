@@ -456,10 +456,15 @@ first=$(grep "^sample round2 " "$OUT/health-samples.txt" | head -n 1)
 last=$(grep "^sample round$CYCLES " "$OUT/health-samples.txt" | head -n 1)
 if [ -n "$first" ] && [ -n "$last" ]; then
   dpss=$(( ($(field pss "$last") - $(field pss "$first")) / 1024 ))
-  djava=$(( ($(field java "$last") - $(field java "$first")) / 1024 ))
+  # (the Java heap from its warmed-up level, the larger of rounds 1 and 2: a cache let go just
+  # before one sample, as round 2 caught on the Google TV app with its catalogs online (Java 22,
+  # 21, 11, then 22-27 MB and falling over rounds 4-6), read as 15 MB of growth that was never there)
+  r1=$(grep "^sample round1 " "$OUT/health-samples.txt" | head -n 1)
+  jwarm=$(field java "$first"); [ -n "$r1" ] && [ "$(field java "$r1")" -gt "$jwarm" ] && jwarm=$(field java "$r1")
+  djava=$(( ($(field java "$last") - jwarm) / 1024 ))
   dthreads=$(( $(field threads "$last") - $(field threads "$first") ))
   dfds=$(( $(field fds "$last") - $(field fds "$first") ))
-  md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB, threads ${dthreads}, open files ${dfds}."
+  md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB (from rounds 1-2's higher), threads ${dthreads}, open files ${dfds}."
   [ "$dthreads" -gt 12 ] && fail "threads grew by $dthreads over $((CYCLES - 2)) rounds (a thread leak: see health-threads.txt)"
   [ "$dfds" -gt 40 ] && fail "open files grew by $dfds over $((CYCLES - 2)) rounds (a file/socket leak)"
   # (the speed critic, round 7: 8dfe8830's 27 MB of kept depth bytes passed green; runs since
@@ -471,8 +476,8 @@ if [ -n "$first" ] && [ -n "$last" ]; then
   # (and after every screen was rebuilt: the new glass's depth bytes are let go once in)
   reb=$(grep "^sample rebuilt " "$OUT/health-samples.txt" | head -n 1)
   if [ -n "$reb" ]; then
-    drj=$(( ($(field java "$reb") - $(field java "$first")) / 1024 ))
-    md "After every screen was rebuilt: Java ${drj} MB over round 2."
+    drj=$(( ($(field java "$reb") - jwarm) / 1024 ))
+    md "After every screen was rebuilt: Java ${drj} MB over the warmed-up level."
     if [ "$drj" -gt 10 ]; then fail "the Java heap stood $drj MB over round 2 after every screen was rebuilt (fails past 10 MB)"
     elif [ "$drj" -gt 4 ]; then warn "the Java heap stood $drj MB over round 2 after every screen was rebuilt"; fi
   fi
