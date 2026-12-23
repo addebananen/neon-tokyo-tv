@@ -571,7 +571,7 @@ object YtPlayback {
                 // (Neon Tokyo OS: a live stream that hasn't begun waits on a card saying when, and
                 // plays by itself once it does: function critic round 9 found an upcoming stream a
                 // dead "can't play" page)
-                val startsAt = if (com.lumera.app.os.NeonOs.active) startOf(formats) else 0L
+                val startsAt = if (com.lumera.app.os.NeonOs.active) startOf(formats, video.isUpcoming) else 0L
                 if (startsAt > 0L) {
                     Log.i("NeonYouTube", "upcoming ${video.id}: starts in ${(startsAt - System.currentTimeMillis()) / 60_000} min, waiting")
                     _state.update {
@@ -1160,11 +1160,17 @@ object YtPlayback {
      * in newer versions, only the status name; a status name is put in words rather than shown raw.
      */
     /** Neon Tokyo OS: when a live stream still to come begins (epoch ms), from YouTube's own word; 0 for anything else. */
-    private fun startOf(f: MediaItemFormatInfo?): Long {
+    private fun startOf(f: MediaItemFormatInfo?, cardSaysUpcoming: Boolean): Long {
         val ts = f?.startTimestamp?.takeIf { it.isNotBlank() } ?: return 0L
         val at = runCatching { java.time.OffsetDateTime.parse(ts).toInstant().toEpochMilli() }.getOrNull() ?: return 0L
-        // (a start long past is an ended stream's, not one to wait for)
-        return if (at > System.currentTimeMillis() - 30 * 60_000L) at else 0L
+        val now = System.currentTimeMillis()
+        if (at > now + 60_000L) return at
+        // (a start just past is waited for only when YouTube says the stream is still to begin: a
+        // stream that began and can't play here for another reason is no upcoming one; a start long
+        // past is an ended stream's)
+        val reason = f.playabilityReason.orEmpty().lowercase()
+        val waiting = cardSaysUpcoming || "offline" in reason || "begin" in reason || "premiere" in reason || "scheduled" in reason || "starts" in reason
+        return if (waiting && at > now - 30 * 60_000L) at else 0L
     }
 
     private var startWait: Job? = null
