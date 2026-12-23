@@ -35,7 +35,9 @@ async function visit(browser, port, kind, phone) {
     if (m.text().startsWith('Failed to load resource')) return;
     if (m.type() === 'error' || (m.type() === 'warning' && m.text().startsWith('remote'))) errors.push(m.text());
   });
-  page.on('response', (r) => { const at = new URL(r.url()).pathname; if (r.status() >= 400 && at !== '/api/icon') errors.push(`${r.status()} for ${at}`); });
+  // (/api/icon: an app with no banner; /missing-logo.png: the mock's channel logo that can't load,
+  // on purpose, for the TV mark under it)
+  page.on('response', (r) => { const at = new URL(r.url()).pathname; if (r.status() >= 400 && at !== '/api/icon' && at !== '/missing-logo.png') errors.push(`${r.status()} for ${at}`); });
   try {
     await page.goto(`http://127.0.0.1:${port}/#k=testkey`);
     const drew = await page.waitForSelector('#tabs', { timeout: 8000 }).then(() => true, () => false);
@@ -72,6 +74,8 @@ async function visit(browser, port, kind, phone) {
       await page.fill('#q', 'dune');
       const games = await page.waitForSelector('#f-games-h:not([hidden])', { timeout: 6000 }).then(() => true, () => false);
       if (!games) fail(`${name}: the search found no games for "dune"`); else ok(`${name}: the search shows games`);
+      const live = await page.$$eval('#f-live .f-live', (r) => r.length).catch(() => 0);
+      if (live < 1 || await page.$eval('#f-live-h', (h) => h.hidden)) fail(`${name}: no Live TV channels in the search`); else ok(`${name}: the search shows ${live} live channels`);
     } else if (shareTab) fail(`${name}: a Share tab on the Google TV app's page`);
     else ok(`${name}: no Share tab (not an OS box)`);
     await page.click('.tab[data-page="apps"]');

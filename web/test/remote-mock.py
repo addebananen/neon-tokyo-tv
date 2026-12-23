@@ -26,7 +26,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if p=="/api/find":
             T=[("tt1160419","movie","Dune","2021","#c8873e"),("tt15239678","movie","Dune: Part Two","2024","#b5652d"),("tt0087182","movie","Dune","1984","#6b4a8f"),("tt0142032","series","Frank Herbert's Dune","2000–","#2f6f8f"),("tt10466872","series","Dune: Prophecy","2024–","#3c3f7a")]
             V=[("a1","Dune: Part Two | Official Trailer","Warner Bros.","2:58","#d89a4a"),("a2","The Making of Dune: Part Two","Behind the scenes","14:21","#4a7ad8"),("a3","Dune explained in 10 minutes","Screen Junkies","10:02","#8a4ad8")]
-            body=dict(q="dune",apps=[],games=[dict(key="pc:spice",title="Dune: Spice Wars",where="Gaming PC",pc=True),dict(key="retro:md:dune2",title="Dune II: Battle for Arrakis",where="Mega Drive",pc=False)],titles=[dict(id=i,type=t,name=n,year=y,poster="/mockimg?c="+c[1:]+"&w=200&h=300",link="https://www.imdb.com/title/"+i+"/") for i,t,n,y,c in T],
+            CH=[dict(id="c1",name="SVT1 HD",now="Dune: Part Two",logo="/mockimg?c=1f6fd1&w=96&h=64"),dict(id="c2",name="Dune TV",now="Desert nights"),dict(id="c3",name="SF-kanalen",logo="/missing-logo.png")]
+            body=dict(q="dune",channels=CH,apps=[],games=[dict(key="pc:spice",title="Dune: Spice Wars",where="Gaming PC",pc=True),dict(key="retro:md:dune2",title="Dune II: Battle for Arrakis",where="Mega Drive",pc=False)],titles=[dict(id=i,type=t,name=n,year=y,poster="/mockimg?c="+c[1:]+"&w=200&h=300",link="https://www.imdb.com/title/"+i+"/") for i,t,n,y,c in T],
                       videos=[dict(id=i,title=n,channel=ch,thumb="/mockimg?c="+c[1:]+"&w=320&h=180",length=l,link="https://youtu.be/"+i) for i,n,ch,l,c in V])
             return self.send(200,"application/json",json.dumps(body).encode())
         if p=="/mockimg":

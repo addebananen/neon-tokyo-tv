@@ -172,6 +172,12 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val pkg = body(session)?.get("pkg")?.asStringOrNull()?.takeIf { PKG.matches(it) } ?: return bad()
                 result(onWorker("none") { RemoteActions.open(context, pkg) })
             }
+            // Neon Tokyo OS: a live channel picked in the phone's search plays in Live TV
+            "live" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                val id = body(session)?.get("id")?.asStringOrNull()?.take(300) ?: return bad()
+                result(onWorker("none", waitS = 6, slow = true) { RemoteActions.live(context, id) })
+            }
             // Neon Tokyo OS: a game picked in the phone's search plays where it plays (its PC
             // through Moonlight, RetroArch), as from the TV's own search
             "play" -> {

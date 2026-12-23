@@ -597,6 +597,25 @@ object RemoteActions {
         return "ok"
     }
 
+    /**
+     * Neon Tokyo OS: plays the live channel the phone's search found ([PhoneFind]), as the TV's
+     * own search does: Live TV opens on it (after Who's watching?, when the box asks first).
+     */
+    fun live(context: Context, id: String): String {
+        val channels = when (val s = com.lumera.app.livetv.LiveTv.state.value) {
+            is com.lumera.app.livetv.LiveTv.State.Ready -> s.channels
+            is com.lumera.app.livetv.LiveTv.State.Failed -> s.channels
+            else -> emptyList()
+        }
+        val channel = channels.firstOrNull { it.id == id } ?: return "none"
+        com.lumera.app.os.WakeTv.fromPhone(context, "a live channel from a phone")
+        com.lumera.app.livetv.LiveTv.want(channel.id)
+        onMain { HomeApps.start(context, Intent(context, com.lumera.app.MainActivity::class.java)) }
+        Log.i("PhoneRemote", "live channel from the phone: ${channel.name}")
+        NeonOverlayService.sentFromPhone("Tuning in ${channel.name}")
+        return "ok"
+    }
+
     fun open(context: Context, pkg: String): String {
         com.lumera.app.os.WakeTv.fromPhone(context, "an app opened from a phone")
         if (!PhoneRemote.neonInFront && !NeonOverlayService.running) return "service"

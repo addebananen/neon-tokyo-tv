@@ -323,6 +323,7 @@
             <div class="found" id="found" hidden>
               <div class="section" id="f-apps-h" hidden>Apps</div><div class="f-apps" id="f-apps"></div>
               <div class="section" id="f-games-h" hidden>Games</div><div class="list" id="f-games"></div>
+              <div class="section" id="f-live-h" hidden>Live TV</div><div class="list" id="f-live"></div>
               <div class="section" id="f-titles-h" hidden>Films and series</div><div class="f-titles" id="f-titles"></div>
               <div class="section" id="f-videos-h" hidden>On YouTube</div><div class="list" id="f-videos"></div>
               <p class="say" id="f-none" hidden></p>
@@ -774,12 +775,18 @@
       if (hello.find) {
         const found = $('#found'), page = found.closest('.page');
         let findTimer = 0, asked = '';
-        const wants = (kind) => where === 'smart' || (where === 'neon' && kind === 'titles') || (where === 'youtube' && kind === 'videos');
+        const wants = (kind) => where === 'smart' || (where === 'neon' && (kind === 'titles' || kind === 'live')) || (where === 'youtube' && kind === 'videos');
         const fill = (r) => {
           const apps = wants('apps') ? r.apps || [] : [];
           const titles = wants('titles') ? r.titles || [] : [];
           const videos = wants('videos') ? r.videos || [] : [];
           const games = wants('apps') ? r.games || [] : [];
+          // (the household's live channels, with what is on now; the service's own logo over a
+          // TV mark that shows when the logo can't load)
+          const live = wants('live') ? r.channels || [] : [];
+          $('#f-live-h').hidden = !live.length;
+          $('#f-live').innerHTML = live.map((c) => `<button class="row f-live" data-live="${esc(c.id)}" data-label="${esc(c.name)}"><span class="logo">${svg('tv')}${c.logo ? `<img alt="" loading="lazy" decoding="async" src="${esc(c.logo)}">` : ''}</span><span class="two">${esc(c.name)}<em class="sub">${c.now ? `Now: ${esc(c.now)}` : 'Live channel'}</em></span>${svg('send')}</button>`).join('');
+          $('#f-live').querySelectorAll('img').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
           $('#f-games-h').hidden = !games.length;
           $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}">${svg('gamepad')}<span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
           $('#f-apps-h').hidden = !apps.length;
@@ -789,7 +796,7 @@
           $('#f-videos-h').hidden = !videos.length;
           $('#f-videos').innerHTML = videos.map((v) => `<button class="f-video" data-link="${esc(v.link)}" data-label="${esc(v.title)}"><span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(v.thumb || '')}">${v.length ? `<i>${esc(v.length)}</i>` : ''}</span><span class="words"><span class="name">${esc(v.title)}</span><span class="meta">${esc(v.channel)}</span></span></button>`).join('');
           found.querySelectorAll('img').forEach((img) => { const done = () => img.classList.add('in'); if (img.complete && img.naturalWidth) done(); else img.addEventListener('load', done, { once: true }); });
-          const any = apps.length || titles.length || videos.length || games.length;
+          const any = apps.length || titles.length || videos.length || games.length || live.length;
           $('#f-none').hidden = !!any;
           $('#f-none').textContent = any ? '' : `Nothing for “${r.q}” yet. Search sends it to the TV.`;
           found.hidden = false;
@@ -813,15 +820,17 @@
           if (typed) { store.set(RECENT, [typed, ...store.get(RECENT, []).filter((r) => r.toLowerCase() !== typed.toLowerCase())].slice(0, 8)); recent(); }
           q.blur();
           const label = b.dataset.label;
-          (how === 'open' ? send('open', { pkg: b.dataset.pkg }) : how === 'play' ? send('play', { key: b.dataset.game }) : send('search', { q: b.dataset.link, where: 'smart' })).then((r) => {
+          (how === 'open' ? send('open', { pkg: b.dataset.pkg }) : how === 'play' ? send('play', { key: b.dataset.game })
+            : how === 'live' ? send('live', { id: b.dataset.live }) : send('search', { q: b.dataset.link, where: 'smart' })).then((r) => {
             r = outcome(r);
-            if (r?.result === 'ok' || r === 'ok') toast(`Opening ${label} on the TV`);
+            if (r?.result === 'ok' || r === 'ok') toast(how === 'live' ? `Tuning in ${label} on the TV` : `Opening ${label} on the TV`);
             else if (r?.result !== 'service') toast('The TV couldn’t open it', true);
           });
         };
         found.addEventListener('click', (e) => {
           const app = e.target.closest('.f-app'); if (app) { pick(app, 'open'); return; }
           const game = e.target.closest('.f-game'); if (game) { pick(game, 'play'); return; }
+          const ch = e.target.closest('.f-live'); if (ch) { pick(ch, 'live'); return; }
           const b = e.target.closest('.f-title, .f-video'); if (b) pick(b, 'link');
         });
       }

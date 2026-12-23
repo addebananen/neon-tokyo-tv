@@ -6,6 +6,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -21,7 +22,8 @@ import java.net.URLEncoder
  * - the TV's apps that fit the words ([com.lumera.app.os.OneSearch], one slip forgiven);
  * - films and series from Cinemeta's search, with a poster the phone can load (wsrv.nl's copy:
  *   the home network may not reach the poster host itself);
- * - YouTube's videos about the words, from the box's own YouTube engine.
+ * - YouTube's videos about the words, from the box's own YouTube engine;
+ * - the household's live channels whose name fits, with what is on them now.
  *
  * A pick goes back as a link through /api/search ("stremio:///detail/movie/tt…" opens the
  * title's page, "https://youtu.be/…" plays), or as /api/open for an app, so nothing new opens
@@ -42,11 +44,12 @@ internal object PhoneFind {
             out.add("apps", apps(context, q))
             // (the games too, as the TV's own search has them: one search for everything)
             out.add("games", games(context, q))
+            out.add("channels", channels(context, q))
             out.add("titles", films.await() ?: JsonArray())
             out.add("videos", tube.await() ?: JsonArray())
         }
         Log.i(TAG, "\"$q\": ${out.getAsJsonArray("apps").size()} apps, ${out.getAsJsonArray("games").size()} games, ${out.getAsJsonArray("titles").size()} titles, " +
-            "${out.getAsJsonArray("videos").size()} videos in ${System.currentTimeMillis() - started} ms")
+            "${out.getAsJsonArray("channels").size()} channels, ${out.getAsJsonArray("videos").size()} videos in ${System.currentTimeMillis() - started} ms")
         return out
     }
 
@@ -73,6 +76,44 @@ internal object PhoneFind {
                 addProperty("where", g.group)
                 addProperty("pc", g.pc != null)
             })
+        }
+    }
+
+    /** Loads the channels once in the background (a big service takes seconds; a letter never waits for it). */
+    private val loader = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    @Volatile private var loading = false
+
+    /**
+     * The live channels whose name fits, four at most, as the TV's own search finds them, with
+     * the programme on now from the guide. None while they are still being read (the next letter
+     * has them). The logo is the service's own address: the phone is on the same network.
+     */
+    private fun channels(context: Context, q: String): JsonArray {
+        val live = com.lumera.app.livetv.LiveTv
+        if (live.source(context) == null) return JsonArray()
+        val list = when (val s = live.state.value) {
+            is com.lumera.app.livetv.LiveTv.State.Ready -> s.channels
+            is com.lumera.app.livetv.LiveTv.State.Failed -> s.channels
+            else -> emptyList()
+        }
+        if (list.isEmpty()) {
+            if (!loading) {
+                loading = true
+                loader.launch { try { runCatching { live.load(context) } } finally { loading = false } }
+            }
+            return JsonArray()
+        }
+        val guide = live.guide.value
+        val now = System.currentTimeMillis()
+        return JsonArray().apply {
+            com.lumera.app.os.OneSearch.best(list, q, most = 4) { it.name }.forEach { c ->
+                add(JsonObject().apply {
+                    addProperty("id", c.id)
+                    addProperty("name", c.name)
+                    guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title?.let { addProperty("now", it) }
+                    if (c.logo.startsWith("http")) addProperty("logo", c.logo)
+                })
+            }
         }
     }
 
