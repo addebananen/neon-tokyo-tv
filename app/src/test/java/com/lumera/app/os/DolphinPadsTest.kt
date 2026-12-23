@@ -54,4 +54,17 @@ class DolphinPadsTest {
         assertTrue("SIDevice1 = 6" in DolphinPads.portsScript("org.dolphinemu.dolphinemu", 2))
         assertTrue("SIDevice2" !in DolphinPads.portsScript("org.dolphinemu.dolphinemu", 2))
     }
+
+    @Test
+    fun aRightStickOnRxRyIsMappedThere() {
+        // (DualSense, Xbox, 8BitDo: Z/RZ with triggers of their own; a pad with only RX/RY uses those)
+        assertEquals(false, DolphinPads.rightOnRx(z = true, rz = true, rx = true, ry = true, ownTriggers = true))
+        assertEquals(true, DolphinPads.rightOnRx(z = false, rz = false, rx = true, ry = true, ownTriggers = false))
+        assertEquals(true, DolphinPads.rightOnRx(z = true, rz = true, rx = true, ry = true, ownTriggers = false))
+        assertEquals(false, DolphinPads.rightOnRx(z = true, rz = true, rx = false, ry = false, ownTriggers = false))
+        val d = DolphinPads.device(1, "Pad")
+        val ini = DolphinPads.files("GameCube", listOf(d), setOf(d)).getValue("GCPadNew.ini")
+        assertTrue(ini.contains("C-Stick/Left = `Axis 12-`"))
+        assertTrue(DolphinPads.files("GameCube", listOf(d)).getValue("GCPadNew.ini").contains("C-Stick/Left = `Axis 11-`"))
+    }
 }

@@ -471,7 +471,7 @@ internal fun CaptureViewer(
                 // the picture but never the words that were to fade in with it)
                 val c = captures[at.coerceIn(0, captures.size - 1)]
                 Column(Modifier.weight(1f).height(h)) {
-                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, lineHeight = 30.sp, color = Color.White), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 28.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))
                     val quiet = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Color.White.copy(alpha = 0.66f))
                     when {
@@ -483,6 +483,9 @@ internal fun CaptureViewer(
                         failed -> BasicText(if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture", style = quiet)
                         else -> {
                             BasicText(captureWhen(context, c.at), style = quiet, maxLines = 1)
+                            // (where this one is among them, with its facts, not alone at the foot:
+                            // round 53 and games round 3 found the column empty down to it)
+                            BasicText((if (c.clip) "" else "Screenshot · ") + "${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
                             // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
                             if (c.clip) BasicText(
                                 // (out of the length the line under the frame goes by, the file's own once it
@@ -514,9 +517,14 @@ internal fun CaptureViewer(
                             )
                         }
                     }
-                    // and where this one is among them, on the picture's foot line
-                    Spacer(Modifier.weight(1f))
-                    BasicText("${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
+                    if (!asking && !failed) {
+                        Spacer(Modifier.height(18.dp))
+                        // (how it reaches a phone: the Add games page lists what the TV kept)
+                        BasicText(
+                            "To keep it on your phone: Add games on the Games tab, then Captures from the TV",
+                            style = quiet.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.5f))
+                        )
+                    }
                 }
             }
             // (on the sheets' left keyline at the foot, where every sheet of the OS says its keys:

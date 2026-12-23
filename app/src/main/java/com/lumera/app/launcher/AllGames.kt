@@ -204,6 +204,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             if (demo) games.filter { it.title == "Super Mario World" || it.title == "Hades II" }.map { it.key }.toSet() else emptySet()
         }
     }
+    // (the stand-ins shown as marked in their options too)
+    LaunchedEffect(storedFavourites) { if (demo && storedFavourites.isNotEmpty()) OsGames.showFavourites(storedFavourites) }
     // (taken in as the game's options close, not while they are up: the covers don't shift under them)
     var favouriteKeys by remember(storedFavourites) { mutableStateOf(storedFavourites) }
     val favouritesNow = OsGames.favouritesNow
@@ -211,7 +213,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     val favourites = remember(games, favouriteKeys) { favouritesOf(games, favouriteKeys) }
     val shown = remember(games, shelf, lately, favourites) {
         if (shelf == Shelf.All) lately + favourites + games
-        else favourites.filter { it.shelf == shelf } + games.filter { it.shelf == shelf }
+        // (each shelf its own of the games played last and of the favourites, first; visual critic 3)
+        else lately.filter { it.shelf == shelf } + favourites.filter { it.shelf == shelf } + games.filter { it.shelf == shelf }
     }
     // (games only: a PC's desktop and Big Picture are ways in, shown last on its shelf and not
     // counted, so the count is the one the Games tab's tile gives)
@@ -378,9 +381,9 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     // (round 50: on the Classic shelf, consoles of a few games each left most of
                     // every row empty: while none fills a row they flow together under one name,
                     // the game in focus saying its console over the top)
-                    val consoles = by.filterKeys { it != FAVOURITES }
+                    val consoles = by.filterKeys { it != FAVOURITES && it != LATELY }
                     if (shelf == Shelf.Classic && consoles.size > 1 && consoles.values.all { it.size < 6 })
-                        by.filterKeys { it == FAVOURITES } + mapOf(EVERY_CLASSIC to consoles.values.flatten())
+                        by.filterKeys { it == LATELY || it == FAVOURITES } + mapOf(EVERY_CLASSIC to consoles.values.flatten())
                     else by
                 }
                 // Classic games whose box lies wide (Super Nintendo, Nintendo 64): two columns
@@ -404,7 +407,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             state = grid,
                             horizontalArrangement = Arrangement.spacedBy(CoverGap),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(start = Side, end = Side, top = 6.dp, bottom = 60.dp),
+                            contentPadding = PaddingValues(start = Side, end = Side, top = 6.dp, bottom = 92.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .coversFade(topOn = { grid.canScrollBackward })
@@ -533,11 +536,13 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             // through "OK Play")
             // (and the next row's tops with it, across the whole width: round 43 still saw them
             // as bright strips beside "Back Close"; clear just under the focused cover's rim)
-            val f = 46.dp.toPx()
+            // (games critic round 3: the next row was cut hard just over the hints: it melts out
+            // over 40 dp now, clear of the 46 dp band the hints stand in)
+            val f = 86.dp.toPx()
             drawRect(
                 // (round 44: the next row's tops still showed faintly at the band's top: gone
                 // within a few pixels of the focused cover's rim)
-                Brush.verticalGradient(0f to Color.Black, 0.07f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
+                Brush.verticalGradient(0f to Color.Black, 0.2f to Color.Black.copy(alpha = 0.55f), 0.465f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
                 topLeft = Offset(0f, size.height - f),
                 size = androidx.compose.ui.geometry.Size(size.width, f),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -980,15 +985,17 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
             }
         }
         Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(does, style = words, maxLines = 1)
+        // (kept off the hero's art at the right: a PC game's longer line names one controller,
+        // games critic round 3 found two running into Hades II's picture)
+        Row(Modifier.widthIn(max = 540.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(does, style = words, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (pads.isNotEmpty()) {
                 Spacer(Modifier.width(16.dp))
                 Box(Modifier.size(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.5f)))
                 Spacer(Modifier.width(16.dp))
                 // The controllers it will play with, as they are now (by their short names, as
                 // the Games tab says them)
-                pads.take(2).forEachIndexed { i, p ->
+                pads.take(if (g.pc != null) 1 else 2).forEachIndexed { i, p ->
                     if (i > 0) Spacer(Modifier.width(16.dp))
                     BasicText(OsGames.shortName(p), style = words, maxLines = 1)
                     p.battery?.let { b ->
@@ -1061,11 +1068,15 @@ internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boole
             pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
         )
     ) {
+        // (a PC's way in, its desktop or Big Picture, isn't a game: a light of its own and its
+        // own tag, so it never reads as a game with no art; games critic round 3)
+        val wayIn = g.pc?.isFrontEnd == true
         CoverFace(
-            color = g.color,
+            color = if (wayIn) Color(0xFF8E7CFF) else g.color,
             art = art,
             tag = when {
                 g.classic != null -> cartridgeTag(g.classic.console)
+                wayIn -> "ON YOUR PC"
                 g.pc != null -> "PC"
                 else -> "GAME"
             },

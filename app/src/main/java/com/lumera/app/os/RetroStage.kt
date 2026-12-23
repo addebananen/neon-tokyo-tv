@@ -90,6 +90,24 @@ object RetroStage {
      * labelled as RetroArch's own. It says "staged" at the end when the game is in place, else
      * "failed": always a word, so a failed step never reads as root refused.
      */
+    /**
+     * The script, as root, that puts only the settings [settingsText] in RetroArch [pkg]'s own data
+     * (with its saves and system folders), owned and labelled as RetroArch's: for a game RetroArch
+     * reads itself (its own playlist, a folder picked in its menu), so the box's keys still hold
+     * where the Play Store's RetroArch can't read the Download folder; function critic 5.
+     * Says "set" or "failed".
+     */
+    fun settingsScript(pkg: String, settingsText: String): String {
+        val data = quote("/data/data/$pkg")
+        val n = quote(dir(pkg))
+        val b64 = java.util.Base64.getEncoder().encodeToString(settingsText.toByteArray())
+        val f = quote(settings(pkg))
+        return "u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); mkdir -p $n/saves $n/system; " +
+            "echo '$b64' | base64 -d > $f.neon && mv $f.neon $f; " +
+            "chown -R \$u:\$u $n; chmod -R u+rwX,go-rwx $n; chcon -R \"\$c\" $n 2>/dev/null || restorecon -R $n 2>/dev/null; " +
+            "if [ -f $f ]; then echo set; else echo failed; fi"
+    }
+
     fun script(pkg: String, console: String, game: String, bios: String, settingsText: String, backup: String? = null): String {
         val data = quote("/data/data/$pkg")
         val n = quote(dir(pkg))
@@ -99,12 +117,15 @@ object RetroStage {
         // the game itself, or a disc's sheet with every file in its folder whose name starts as
         // the sheet's does ("Game (USA).cue" brings "Game (USA).bin" and "Game (USA) (Track 2).bin")
         val files = if (isSheet(src)) quote(src.substringBeforeLast('.')) + "*" else quote(src)
+        // (only the sheet's own: "Mario.cue" never brings "Mario Kart 64.z64" along, function critic 5)
+        val b = src.substringAfterLast('/').substringBeforeLast('.')
+        val own = if (isSheet(src)) "case \"\$(basename \"\$f\")\" in ${quote(b)}.*|${quote("$b (Track ")}*|${quote("$b (Disc ")}*) ;; *) continue;; esac; " else ""
         val settings64 = java.util.Base64.getEncoder().encodeToString(settingsText.toByteArray())
         return buildString {
             append("u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); ")
             append("mkdir -p $into $n/saves $n/system; ")
             // (copied when missing or changed in size; touched each time it plays, for the clean-up)
-            append("for f in $files; do [ -f \"\$f\" ] || continue; t=$into/\$(basename \"\$f\"); ")
+            append("for f in $files; do [ -f \"\$f\" ] || continue; $own t=$into/\$(basename \"\$f\"); ")
             append("if [ ! -f \"\$t\" ] || [ \"\$(stat -c %s \"\$f\")\" != \"\$(stat -c %s \"\$t\")\" ]; then cp \"\$f\" \"\$t.neon\" && mv \"\$t.neon\" \"\$t\"; fi; ")
             append("touch \"\$t\"; done; ")
             append("for f in ${quote(lower(bios))}/*; do [ -f \"\$f\" ] || continue; t=$n/system/\$(basename \"\$f\"); ")

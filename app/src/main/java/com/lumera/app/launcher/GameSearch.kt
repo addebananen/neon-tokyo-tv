@@ -185,15 +185,32 @@ internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -
                             .focusGroup()
                     ) {
                         itemsIndexed(found, key = { _, g -> g.key }) { i, g ->
-                            Cover(
-                                g,
-                                wide = false,
-                                modifier = if (i == 0) Modifier.focusRequester(results) else Modifier,
-                                waiting = false,
-                                onFocus = { },
-                                onPlay = { Log.i(TAG, "play ${g.title}"); onPlay(g) },
-                                onHold = { onHold(g) }
-                            )
+                            // (each answer named under its cover, and where it plays: a box's own
+                            // art often has no title to read at this size; visual critic 3)
+                            Column {
+                                Cover(
+                                    g,
+                                    wide = false,
+                                    modifier = if (i == 0) Modifier.focusRequester(results) else Modifier,
+                                    waiting = false,
+                                    onFocus = { },
+                                    onPlay = { Log.i(TAG, "play ${g.title}"); onPlay(g) },
+                                    onHold = { onHold(g) }
+                                )
+                                BasicText(
+                                    g.title,
+                                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Color.White.copy(alpha = 0.92f)),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 2.dp, top = 8.dp)
+                                )
+                                BasicText(
+                                    g.classic?.console?.short ?: g.pc?.let { "PC" } ?: "On the box",
+                                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f)),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(start = 2.dp, top = 2.dp)
+                                )
+                            }
                         }
                     }
                 }

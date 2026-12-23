@@ -230,6 +230,9 @@ object RetroCommand {
         // The game menu's Speed: fast forward at three times, not as fast as the box can (0, its
         // default, runs a light game too fast to play)
         appendLine("fastforward_ratio = \"3.000000\"")
+        // Every game starts on save slot 0, so the game menu knows the slot RetroArch saves into
+        // (RetroArch 1.22 saves by its slot in use only)
+        appendLine("state_slot = \"0\"")
         // Each core's options in one file the box starts with what plays best on a TV
         // ([RetroStage.coreOptionsText]: a DS's two screens side by side, its touch on a stick)
         if (coreOptions != null) {

@@ -768,6 +768,9 @@ class NeonOverlayService : AccessibilityService() {
             override fun capture(game: String) { handler.postDelayed({ captureGame(game) }, 420L) }
             // (up to the moment the bar came down, so it is never in the clip)
             override fun clip(game: String) = clipGame(game, (gameBar?.openedAt ?: SystemClock.uptimeMillis()) * 1_000L)
+            override fun note(title: String, detail: String) {
+                showBanner(BannerNote(if (detail == "Couldn't save") com.lumera.app.launcher.Glyph.Cross else com.lumera.app.launcher.Glyph.Download, title, detail), holdMs = 3_000L)
+            }
         }).also { gameBar = it }
         // (a controller's own marks; not the virtual keyboard's, whose id is -1 like "none")
         val kind = android.view.InputDevice.getDevice(deviceId)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }

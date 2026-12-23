@@ -155,6 +155,9 @@ object GameDrop {
             "wad" -> if (u32be(h, 0) == 0x20L && ascii(h, 4, 2) in setOf("Is", "ib", "Bk")) WII else null
             "bin" -> when {
                 isRawCdSector(h) -> PS1
+                // (a disc's audio track has no data header to tell it by: its name does, so it
+                // stays with its .cue rather than becoming a Mega Drive game of its own; function critic 5)
+                DISC_PART.containsMatchIn(name) -> PS1
                 ascii(h, 0x100, 4) == "SEGA" -> MD
                 // (a cartridge dump with no header said: the Mega Drive's, where .bin is most common)
                 else -> MD
@@ -163,6 +166,9 @@ object GameDrop {
             else -> null
         }
     }
+
+    /** A disc's track or disc number in its name ("(Track 2)", "(Disc 1)"). */
+    private val DISC_PART = Regex("""\((Track|Disc|CD)\s*\d+\)""", RegexOption.IGNORE_CASE)
 
     /** Whether [name] is a disc's code rather than a title ("GALE01.rvz", "RMCP01.wbfs"). */
     fun idName(name: String): Boolean = Regex("^[A-Z0-9]{4,6}$").matches(name.substringBeforeLast('.').trim())
