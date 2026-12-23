@@ -650,14 +650,11 @@ internal fun OsGuideRow(
                         // (too narrow for a whole name, it still starts its name, "Pa…", so it never
                         // reads as a hole in the guide, critic film round 20; its start time alone read
                         // as the ruler's, round 22)
-                        if (!back && !under && bw >= 36.dp) Text(
+                        if (!back && !under && bw >= 36.dp) OsGuideTitle(
                             p.title,
                             color = lerp(Color.White.copy(alpha = if (onNow) 0.86f else 0.66f), Ink.copy(alpha = 0.86f), plate),
                             fontSize = 12.sp,
                             lineHeight = 15.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .offset(x = tx0)
                                 .width(bw)
@@ -677,15 +674,12 @@ internal fun OsGuideRow(
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                     ) {
                         // One line; at half an hour to 200 dp only a really long title needs the dots
-                        Text(
+                        OsGuideTitle(
                             (if (back && !under) "‹  " else "") + p.title,
                             color = lerp(Color.White.copy(alpha = if (onNow) 0.96f else 0.74f), Ink, plate),
                             fontSize = if (narrow) 13.sp else 14.sp,
                             lineHeight = 18.sp,
-                            fontWeight = if (onNow && !narrow) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            fontWeight = if (onNow && !narrow) FontWeight.SemiBold else FontWeight.Normal
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // (OS on the box: a red dot on a programme being kept or set to be)
@@ -850,3 +844,48 @@ internal fun OsRecChip(now: Boolean, modifier: Modifier = Modifier) {
 
 /** LIVE's red, for what is being recorded. */
 internal val OsRecRed = Color(0xFFFF3B5C)
+
+/**
+ * Where a guide title cut to fit ends: on its last whole letter with one "…" after it, never a
+ * space and then the dots ("The …", "Paper …"); and when little more than a leading The, A or An
+ * fits, the title without it ("Long W…"), critic film round 23.
+ */
+internal fun osCutTitle(title: String, visible: Int): String? {
+    if (visible >= title.length) return null
+    val kept = title.take(visible.coerceAtLeast(0)).trimEnd()
+    val article = Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE).find(title)
+    // (under three letters of the title's own after the article, "The Lo…", the article goes)
+    if (article != null && kept.length - article.value.length < 3) {
+        val rest = title.substring(article.value.length)
+        return rest.take(visible.coerceAtLeast(1)).trimEnd() + "\u2026"
+    }
+    return if (kept.isEmpty()) null else kept + "\u2026"
+}
+
+/** A guide block's one-line title, cut by [osCutTitle] instead of the platform's dots. */
+@Composable
+private fun OsGuideTitle(
+    title: String,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    lineHeight: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight = FontWeight.Normal,
+    modifier: Modifier = Modifier
+) {
+    var cut by remember(title) { mutableStateOf<String?>(null) }
+    Text(
+        cut ?: title,
+        color = color,
+        fontSize = fontSize,
+        lineHeight = lineHeight,
+        fontWeight = fontWeight,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+        onTextLayout = { r ->
+            if (cut == null && r.isLineEllipsized(0)) cut = osCutTitle(title, r.getLineEnd(0, visibleEnd = true))
+        }
+    )
+}
+

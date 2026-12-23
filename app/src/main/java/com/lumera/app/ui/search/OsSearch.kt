@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
@@ -579,6 +580,8 @@ internal fun OsSearch(
                             state.selectedGenre
                         ).joinToString(" · "),
                         tube = if (searching) tube else emptyList(), onTube = ::openTube,
+                        wish = if (searching) state.wish else emptyList(),
+                        onDropWish = viewModel::dropWishWord,
                         entryRequester = if (searching) resultsRequester else discoverRequester,
                         lastFocusedId = lastFocusedId,
                         onFocusedIdChange = onFocusedIdChange,
@@ -1018,6 +1021,55 @@ private fun OsSearchNote(title: String, detail: String?) {
     }
 }
 
+/**
+ * What a wish was understood as, over its titles: "UNDERSTOOD AS", then each part as a chip, so a
+ * misread can be put right: OK on a chip searches again without it (critic film round 23: plain
+ * words, "Comedy · 1990s · Under 2 h · Films", could only be read). Up from the titles reaches it.
+ */
+@Composable
+private fun OsWishHead(words: List<String>, onDrop: (String) -> Unit) {
+    Column(Modifier.padding(start = 4.dp, bottom = 2.dp)) {
+        Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = NeonPalette.Cyan.copy(alpha = 0.9f))
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            var inFocus by remember { mutableStateOf<String?>(null) }
+            words.forEach { word ->
+                var focused by remember(word) { mutableStateOf(false) }
+                val canDrop = words.size > 1
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.1f))
+                        .border(1.dp, if (focused) Color.Transparent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                        .onFocusChanged {
+                            focused = it.isFocused
+                            if (it.isFocused) inFocus = word else if (inFocus == word) inFocus = null
+                        }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (canDrop) onDrop(word) }
+                        .padding(start = 14.dp, end = if (canDrop) 10.dp else 14.dp)
+                ) {
+                    Text(word, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                    if (canDrop) {
+                        Spacer(Modifier.width(6.dp))
+                        androidx.compose.material3.Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Leave out $word",
+                            tint = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.45f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+            if (inFocus != null && words.size > 1) {
+                Spacer(Modifier.width(6.dp))
+                com.lumera.app.os.OsKeyHint("OK", "Leave it out")
+            }
+        }
+    }
+}
+
 @Composable
 private fun OsResults(
     items: List<MetaItem>,
@@ -1034,7 +1086,10 @@ private fun OsResults(
     person: com.lumera.app.data.tmdb.TmdbPersonHit? = null,
     fullHit: MetaItem? = null,
     known: List<Pair<MetaItem, String?>> = emptyList(),
-    onPerson: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit = {}
+    onPerson: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit = {},
+    /** What a wish was understood as, each part a chip OK leaves out. */
+    wish: List<String> = emptyList(),
+    onDropWish: (String) -> Unit = {}
 ) {
     val grid = rememberLazyGridState()
     // (a person who is the best match stands first, and every title is a poster under them:
@@ -1105,6 +1160,10 @@ private fun OsResults(
                         .onFocusChanged { if (it.isFocused) onFocusedIdChange(hit.id) }
                 )
             } }
+        } else if (wish.isNotEmpty()) {
+            item(key = "wish", span = { GridItemSpan(maxLineSpan) }) {
+                OsWishHead(wish, onDropWish)
+            }
         } else if (!title.isNullOrBlank()) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
                 Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)

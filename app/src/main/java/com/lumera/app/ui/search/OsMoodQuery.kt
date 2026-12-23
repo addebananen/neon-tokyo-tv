@@ -141,7 +141,7 @@ internal fun osMoodOf(query: String): OsMood? {
         fromYear = fromYear,
         toYear = toYear,
         maxMinutes = maxMinutes,
-        words = picked.map { if (it == "Science Fiction") "Sci-fi" else it } +
+        words = picked.map(::osGenreWord) +
             listOfNotNull(
                 fromYear?.let { "${it}s" },
                 maxMinutes?.let(::osLengthWord),
@@ -160,3 +160,28 @@ internal fun osLengthWord(minutes: Int): String {
         else -> "$h h $m min"
     }
 }
+
+/** A genre as the wish's head says it: "Sci-fi" for TMDB's "Science Fiction". */
+internal fun osGenreWord(genre: String): String = if (genre == "Science Fiction") "Sci-fi" else genre
+
+/**
+ * The wish with some of what was understood left out ("Comedy · 1990s · Under 2 h · Films" less
+ * "1990s"), as OK on one of the head's chips asks; never with nothing left.
+ */
+internal fun OsMood.without(dropped: Set<String>): OsMood {
+    val left = words.filter { it !in dropped }
+    if (dropped.isEmpty() || left.isEmpty()) return this
+    val decade = fromYear?.let { "${it}s" }
+    val length = maxMinutes?.let(::osLengthWord)
+    val kind = when (type) { "movie" -> "Films"; "series" -> "Series"; else -> null }
+    val dropDecade = decade != null && decade in dropped
+    return OsMood(
+        genres = genres.filter { osGenreWord(it) !in dropped },
+        type = if (kind != null && kind in dropped) null else type,
+        fromYear = if (dropDecade) null else fromYear,
+        toYear = if (dropDecade) null else toYear,
+        maxMinutes = if (length != null && length in dropped) null else maxMinutes,
+        words = left
+    )
+}
+

@@ -545,6 +545,24 @@ adb shell input text "funny%s90s%sfilms%sunder%stwo%shours"; sleep 8
 adb exec-out screencap -p > "$OUT/search-wish.png"
 adb logcat -d -s OsSearch:I | grep "wish " | tail -n 2 > "$OUT/search-wish.txt"
 grep -q "titles" "$OUT/search-wish.txt" || echo "::warning::a search said as a wish found nothing"
+# What was understood stands as chips; OK (here a tap) on one searches again without it: "1990s"
+# goes, the field keeps the words as said; a bare cap
+wish_tap() {
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1\"" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  [ -n "$b" ] || return 1
+  set -- $b
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+if wish_tap "1990s"; then
+  sleep 7
+  adb exec-out screencap -p > "$OUT/search-wish-less.png"
+  adb logcat -d -s OsSearch:I | grep "wish " | tail -n 3 >> "$OUT/search-wish.txt"
+  grep -q "wish without 1990s" "$OUT/search-wish.txt" || echo "::warning::OK on the wish's 1990s chip never left it out"
+else
+  echo "::warning::the wish head had no 1990s chip"
+fi
 for i in $(seq 1 32); do adb shell input keyevent DEL; sleep 0.12; done
 key BACK; sleep 1
 # The remote's search key on Home opens this same search (the OS's own, not Google's)

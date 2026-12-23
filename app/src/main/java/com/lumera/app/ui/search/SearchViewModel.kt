@@ -134,7 +134,21 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    /** What OK on the wish head's chips has left out of the wish being searched now. */
+    private var wishDropped: Set<String> = emptySet()
+
+    /** Neon Tokyo OS: the wish searched again without [word] ("1990s"), the field as it was. */
+    fun dropWishWord(word: String) {
+        if (_state.value.wish.size < 2 || word !in _state.value.wish) return
+        wishDropped = wishDropped + word
+        android.util.Log.i("OsSearch", "wish without $word")
+        searchJob?.cancel()
+        val query = _state.value.query
+        searchJob = viewModelScope.launch { performSearch(query) }
+    }
+
     fun onQueryChange(newQuery: String) {
+        if (newQuery != _state.value.query) wishDropped = emptySet()
         _state.value = _state.value.copy(query = newQuery)
         searchJob?.cancel()
 
@@ -157,12 +171,12 @@ class SearchViewModel @Inject constructor(
         try {
             // (Neon Tokyo OS: said or typed as a wish, "funny 90s films under two hours", the
             // titles that fit it, best known first; a title of that very name still comes first)
-            val wish = if (com.lumera.app.os.NeonOs.active) osMoodOf(query) else null
+            val wish = if (com.lumera.app.os.NeonOs.active) osMoodOf(query)?.without(wishDropped) else null
             var wished = emptyList<MetaItem>()
             val results = coroutineScope {
                 val titles = async { repository.searchMovies(query) }
                 val fits = async { if (wish == null) emptyList() else runCatching { wishResults(wish) }.getOrDefault(emptyList()) }
-                val found = titles.await()
+                val found = titles.await().let { if (com.lumera.app.os.NeonOs.active) osMixKinds(it, query) else it }
                 wished = fits.await()
                 if (wished.isEmpty()) found else {
                     val q = query.trim()
