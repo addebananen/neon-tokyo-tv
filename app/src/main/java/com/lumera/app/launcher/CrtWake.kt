@@ -59,7 +59,7 @@ internal fun CrtWake(
         // The CI's picture: one moment held for a few seconds (the emulator draws too few frames to catch one)
         if (held != null) {
             clock.snapTo(held.coerceIn(0f, 1f))
-            kotlinx.coroutines.delay(8000)
+            kotlinx.coroutines.delay(11000)
             onDone()
             return@LaunchedEffect
         }

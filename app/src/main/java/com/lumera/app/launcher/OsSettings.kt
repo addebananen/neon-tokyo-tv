@@ -54,6 +54,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -153,6 +154,8 @@ internal class OsSetRow(
     val cards: Pair<String, HomeProfile>? = null,
     /** A value list of text sizes: each shown as a line of words at its size. */
     val sizes: Boolean = false,
+    /** A value list of colour filters: each shown as colours seen through it. */
+    val tints: Boolean = false,
     val act: () -> Unit = {}
 )
 
@@ -162,7 +165,10 @@ private data class SetWhere(val page: OsSetPage?, val choosing: String?) {
 }
 
 /** What the left half shows for a row. */
-private data class Shown(val key: String, val glyph: Glyph, val line: String, val face: HomeProfile?, val card: Triple<String, String, HomeProfile>? = null, val size: Float? = null)
+private data class Shown(
+    val key: String, val glyph: Glyph, val line: String, val face: HomeProfile?,
+    val card: Triple<String, String, HomeProfile>? = null, val size: Float? = null, val tint: String? = null
+)
 
 private val Night = Color(0xFF050A1A)
 private val Faint = Color.White.copy(alpha = 0.72f)
@@ -290,11 +296,14 @@ internal fun OsSettingsSheet(
                     val showing = shownRows.firstOrNull { it.key == focusedKey } ?: shownRows.getOrNull(shownFirst)
                     val card = showing?.card
                     val size = showing?.size
+                    val tint = showing?.tint
                     when {
                         // (a value that is one of the picker's cards: its picture, round t2)
                         card != null && showing != null -> CardShowcase(showing.line) { PickPicture(card.first, card.second, card.third) }
                         // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
                         size != null && showing != null -> SizeShowcase(size, showing.line)
+                        // (a colour filter: colours as it draws them apart)
+                        tint != null && showing != null -> TintShowcase(tint, showing.line)
                         else -> Showcase(
                             showing?.let { it.glyph to it.line } ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Neon Tokyo OS")),
                             face = showing?.face
@@ -377,7 +386,7 @@ internal fun OsSettingsSheet(
                             // A row with values to choose from opens their list
                             if (r.choices == null) r else OsSetRow(
                                 r.key, r.title, r.value, RowKind.Go, r.on, r.glyph, r.note, r.face, r.choices, r.chosen, r.choose,
-                                cards = r.cards, sizes = r.sizes
+                                cards = r.cards, sizes = r.sizes, tints = r.tints
                             ) { cameFromRow = null; choosingTitle = r.title; choosing = r.key }
                         }
                         val rows = if (w.choosing == null) pageRows else {
@@ -409,7 +418,8 @@ internal fun OsSettingsSheet(
                                 Shown(
                                     r.key, r.glyph ?: chooser?.glyph ?: p?.glyph ?: Glyph.Gear, r.note ?: p?.blurb ?: "", r.face,
                                     card = chooser?.cards?.takeIf { value.isNotEmpty() }?.let { (tab, who) -> Triple(tab, value, who) },
-                                    size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null
+                                    size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null,
+                                    tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() }
                                 )
                             }
                             SideEffect { shownRows = said; shownFirst = target }
@@ -758,6 +768,14 @@ private fun rowsOf(
                     note = "The whole look it turns to as the sun goes down, until it rises" + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
                     choices = wholeLooks, chosen = OsDayNight.night,
                     choose = { OsDayNight.choose(context, byDay = false, key = it); changed() }) else null,
+                // (for a late film or friends round: the day look stays this one evening, round t2's idea)
+                if (dayNight) run {
+                    val kept = OsDayNight.keptDay()
+                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.Bulb,
+                        note = "This evening stays in ${OsDayNight.nameOf(OsDayNight.day)}; tomorrow it turns with the sun again") {
+                        OsDayNight.keepDayTonight(context, !kept); changed()
+                    }
+                } else null,
                 OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
                     note = "Deep Blue’s living sea in its lights of the day, the films, the paintings, the neon city") { themes("Wallpaper") },
                 OsSetRow("look:glass", "Glass", worn("Glass"), glyph = Glyph.Layers, note = "What Home’s tiles and the menus are made of") { themes("Glass") },
@@ -896,6 +914,19 @@ private fun rowsOf(
                     val scale = OsAccess.textScales.firstOrNull { it.second == name }?.first ?: 1f
                     if (!OsAccess.setTextScale(context, scale)) openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS)
                 }),
+            // Android's own colour correction, here rather than three menus down in Android's settings
+            run {
+                val filter = OsAccess.colourFilter(context)
+                OsSetRow("access:colour", "Colour filters", OsAccess.colourFilters.firstOrNull { it.first == filter }?.second ?: "Off", glyph = Glyph.Palette,
+                    note = "Colours drawn further apart for colour blindness, or the whole picture in grey",
+                    choices = OsAccess.colourFilters.map { (key, name, line) -> SetChoice(key, name, line) },
+                    chosen = filter,
+                    tints = true,
+                    choose = { key ->
+                        if (!OsAccess.setColourFilter(context, key)) openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        changed()
+                    })
+            },
             // (round 29: two switches and a link read as a thin page; these two are the box's own)
             run {
                 val yt = remember { com.lumera.app.youtube.YtSettings.get(context) }
@@ -913,7 +944,7 @@ private fun rowsOf(
                 note = "The faint sounds as you move and choose, or none at all",
                 choices = soundChoices(), chosen = OsSounds.voice.key, choose = { chooseSound(context, it) }),
             OsSetRow("access:android", "Screen reader and more", null, glyph = Glyph.Access,
-                note = "Android’s own accessibility: TalkBack, magnification, colour correction") {
+                note = "Android’s own accessibility: TalkBack, magnification and the rest") {
                 openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             }
         )
@@ -1170,6 +1201,44 @@ private fun SizeShowcase(scale: Float, line: String) {
                 Spacer(Modifier.height(10.dp))
                 BasicText("Continue watching", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (17f * scale / now).sp, color = Color.White.copy(alpha = 0.9f)))
                 BasicText("Episode 4 \u00b7 32 min left", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (13f * scale / now).sp, color = Faint))
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        ShowcaseLine(line)
+    }
+}
+
+/**
+ * A colour filter in [Showcase]'s place: the colours of the spectrum, and the two it draws apart
+ * ([key] as in [OsAccess.colourFilters]; greyscale shows the spectrum in grey).
+ */
+@Composable
+private fun TintShowcase(key: String, line: String) {
+    val bars = remember {
+        listOf(0xFFE5484D, 0xFFF5A524, 0xFFF2D94E, 0xFF3FB950, 0xFF39C6FF, 0xFF4C6FFF, 0xFFB45CFF).map { Color(it) }
+    }
+    val grey = key == "0"
+    val red = Color(0xFFE5484D); val green = Color(0xFF3FB950)
+    val pair = when (key) {
+        "11", "12" -> red to green
+        "13" -> Color(0xFF4C6FFF) to Color(0xFFF2D94E)
+        else -> null
+    }
+    fun shade(c: Color) = if (!grey) c else (0.299f * c.red + 0.587f * c.green + 0.114f * c.blue).let { Color(it, it, it) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
+                    bars.forEach { c -> Box(Modifier.size(width = 26.dp, height = 78.dp).background(shade(c))) }
+                }
+                Spacer(Modifier.height(20.dp))
+                // (the two it draws apart, side by side; none for Off and greyscale)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.height(48.dp)) {
+                    if (pair != null) {
+                        Box(Modifier.size(48.dp).background(pair.first, androidx.compose.foundation.shape.CircleShape))
+                        Box(Modifier.size(48.dp).background(pair.second, androidx.compose.foundation.shape.CircleShape))
+                    }
+                }
             }
         }
         Spacer(Modifier.height(26.dp))

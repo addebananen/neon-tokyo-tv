@@ -152,6 +152,7 @@ internal object OsDayNight {
         val keys = lookPicks().map { it.key }
         day = p.getString("day", null)?.takeIf { it in keys } ?: DAY
         night = p.getString("night", null)?.takeIf { it in keys } ?: NIGHT
+        keepDay = p.getString("keepDay", null)
         loaded = true
     }
 
@@ -193,7 +194,38 @@ internal object OsDayNight {
         hour >= set + 0.35 || hour < rise - 0.75
     }.getOrDefault(false)
 
-    private fun phase() = if (nightNow()) "night" else "day"
+    private fun phase() = if (nightNow() && !keptDay()) "night" else "day"
+
+    /**
+     * The evening a time belongs to, by its date twelve hours before: from noon one day to noon the
+     * next is one evening, so a night that runs past midnight stays one; [ahead]: by day, the evening
+     * still to come (today's).
+     */
+    private fun evening(millis: Long, ahead: Boolean): String {
+        val at = if (ahead) millis else millis - 12 * 3_600_000L
+        return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(at))
+    }
+
+    @Volatile private var keepDay: String? = null
+
+    /** Whether the day look is kept this evening (Settings › Look & feel › Keep the day look tonight). */
+    fun keptDay(millis: Long = System.currentTimeMillis()): Boolean {
+        val kept = keepDay ?: return false
+        return kept == evening(millis, ahead = !nightNow(millis))
+    }
+
+    /**
+     * The day look kept for this evening ([keep]), or the evening given back to the sun: for a late
+     * film or friends round, without turning Day & night off and on again. Asked again each evening.
+     */
+    fun keepDayTonight(context: Context, keep: Boolean) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val now = System.currentTimeMillis()
+        keepDay = if (keep) evening(now, ahead = !nightNow(now)) else null
+        prefs(context).edit().putString("keepDay", keepDay).apply()
+        android.util.Log.i("OsDayNight", if (keep) "day look kept tonight ($keepDay)" else "tonight by the sun again")
+        follow(context)
+    }
 
     /**
      * When it next turns, in the OS's clock ("Evening look from 16:05", "Day look from 08:12"),
@@ -201,6 +233,7 @@ internal object OsDayNight {
      * said when the look would turn).
      */
     fun nextTurn(millis: Long = System.currentTimeMillis()): String? = runCatching {
+        if (keptDay(millis)) return@runCatching "The day look kept tonight"
         if (DeepBlueTide.test.isNotEmpty()) return@runCatching null
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = millis }
         val tz = cal.timeZone.getOffset(millis) / 3_600_000.0
