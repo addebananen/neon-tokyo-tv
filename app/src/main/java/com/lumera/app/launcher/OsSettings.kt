@@ -843,7 +843,7 @@ private fun rowsOf(
                 OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },
                 OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
                 // A way back from any mix: every part as the OS was made, asked twice
-                if (pr != null) OsSetRow("look:reset", if (resetting) "OK again to start again" else "Start again from Neon Tokyo", null, kind = RowKind.Act, glyph = Glyph.Replay,
+                if (pr != null) OsSetRow("look:reset", if (resetting) "OK again to put it all back" else "Start again from Neon Tokyo", null, kind = RowKind.Act, glyph = Glyph.Replay,
                     note = "Every part of the look back as the OS was made. Looks of your own stay among the Looks") {
                     if (!resetting) resetting = true
                     else { resetting = false; putOnFirstLook(context, HomeProfiles.get(context), pr); changed() }
