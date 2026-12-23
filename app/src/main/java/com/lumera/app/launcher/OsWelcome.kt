@@ -137,7 +137,9 @@ private val Night = Color(0xFF040914)
 private val Cyan = Color(0xFF39C6FF)
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
-private val Good = Color(0xFF5CF29A)
+// (what says connected is the OS's one cyan, as in Settings and the Control Center: round 54
+// found the network step's Wi-Fi disc green)
+private val Good = OsChosen
 private val Warm = Color(0xFFFFB86B)
 
 // (getters: Bold text changes the typeface while the welcome is up)

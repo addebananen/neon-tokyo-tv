@@ -166,7 +166,7 @@ internal class OsSetRow(
  * back (an idea from round t2: a change made by mistake, a page deep, found again in one press).
  */
 internal object OsSetUndo {
-    class Last(val row: String, val was: String, val now: String, val at: Long, val undo: () -> Unit)
+    class Last(val row: String, val was: String, val now: String, val at: Long, val undone: Boolean = false, val undo: () -> Unit)
 
     var last by mutableStateOf<Last?>(null)
 
@@ -653,11 +653,15 @@ private fun rowsOf(
             OsSetRow(FIND, "Find a setting", null, glyph = Glyph.Search, note = "Type a word and see every row in Settings that has it") { find() }
         ) + listOfNotNull(OsSetUndo.now()?.let { u ->
             // (its value is what OK puts back: "Back to After 5 minutes" read twice over)
-            OsSetRow("undo", "Undo \u201c${u.row}\u201d", u.was, kind = RowKind.Act, glyph = Glyph.Replay,
+            // (once undone it stays where it is, saying so, until its ten minutes are up: the row the
+            // focus stood on going away left the list with nothing in focus)
+            if (u.undone) OsSetRow("undo", "\u201c${u.row}\u201d is back", u.was, kind = RowKind.Act, glyph = Glyph.Check,
+                note = "Put back to ${u.was}") {}
+            else OsSetRow("undo", "Undo \u201c${u.row}\u201d", u.was, kind = RowKind.Act, glyph = Glyph.Replay,
                 note = "Changed to ${u.now} in the last few minutes. OK puts back ${u.was}") {
-                u.undo()
                 android.util.Log.i("OsSettings", "undid ${u.row}")
-                OsSetUndo.last = null
+                u.undo()
+                OsSetUndo.last = OsSetUndo.Last(u.row, u.was, u.now, u.at, undone = true, undo = {})
                 changed()
             }
         }) + OsSetPage.entries.filter { it.parent == null }.map { p ->
