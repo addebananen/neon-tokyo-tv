@@ -50,6 +50,11 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getString(KEY_CAPTIONS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CAPTIONS, value).apply()
 
+    /** Neon Tokyo OS: how large the subtitles are drawn, times the standard size (0.8 to 1.5). */
+    var captionScale: Float
+        get() = prefs.getFloat(KEY_CAPTION_SCALE, 1f)
+        set(value) = prefs.edit().putFloat(KEY_CAPTION_SCALE, value).apply()
+
     /** The line's speed last measured while playing (bits a second), so the next video starts at the right quality. */
     var lastBandwidth: Long
         get() = prefs.getLong(KEY_BANDWIDTH, 0L)
@@ -64,6 +69,11 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
     var hdr: Boolean
         get() = prefs.getBoolean(KEY_HDR, true)
         set(value) = prefs.edit().putBoolean(KEY_HDR, value).apply()
+
+    /** Neon Tokyo OS: a live video's chat shows beside it (on unless turned off, as on YouTube's TV app). */
+    var liveChat: Boolean
+        get() = prefs.getBoolean("live_chat", true)
+        set(value) = prefs.edit().putBoolean("live_chat", value).apply()
 
     /** The music player shows the song's words instead of the queue. */
     var showLyrics: Boolean
@@ -90,6 +100,7 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_HDR = "hdr"
         private const val KEY_BANDWIDTH = "last_bandwidth"
         private const val KEY_CAPTIONS = "captions_lang"
+        private const val KEY_CAPTION_SCALE = "captions_scale"
         private const val KEY_SKIP = "sb_skip"
         private const val KEY_ASK = "sb_ask"
         private const val KEY_SB = "sb_on"

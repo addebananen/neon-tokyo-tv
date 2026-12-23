@@ -47,6 +47,9 @@ object M3uParser {
                     // The same name can be listed twice (an HD and an SD feed under one name)
                     val baseId = attrs["tvg-id"].orEmpty().ifBlank { name } + "|" + group
                     val copy = seen.merge(baseId, 1, Int::plus)!!
+                    // Catch-up, where the list says the provider keeps the channel's past
+                    val catchup = Catchup.fromM3u(attrs["catchup"] ?: attrs["catchup-type"], attrs["catchup-source"], line)
+                    val days = if (catchup == null) 0 else Catchup.daysOf(attrs["catchup-days"], attrs["timeshift"] ?: attrs["tvg-rec"], true)
                     channels += IptvChannel(
                         id = if (copy == 1) baseId else "$baseId|$copy",
                         name = name,
@@ -54,7 +57,9 @@ object M3uParser {
                         logo = attrs["tvg-logo"].orEmpty(),
                         url = line,
                         epgId = attrs["tvg-id"].orEmpty(),
-                        number = attrs["tvg-chno"]?.toIntOrNull() ?: (channels.size + 1)
+                        number = attrs["tvg-chno"]?.toIntOrNull() ?: (channels.size + 1),
+                        archiveDays = days,
+                        catchup = catchup?.takeIf { days > 0 }
                     )
                     pendingName = ""
                     pendingGroup = ""

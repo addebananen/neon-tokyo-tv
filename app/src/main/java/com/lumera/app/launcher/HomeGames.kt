@@ -137,8 +137,9 @@ internal fun GamesTab(
     LaunchedEffect(Unit) {
         // (the pictures and Instant replay's clips together, newest first)
         captures = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            (com.lumera.app.overlay.GameCapture.list(context) + com.lumera.app.overlay.GameClips.list(context))
-                .sortedByDescending { it.at }.take(12)
+            // (48, not 12: the viewer pages through every one the row holds; function critic 4)
+            (com.lumera.app.overlay.GameCapture.list(context, 48) + com.lumera.app.overlay.GameClips.list(context, 48))
+                .sortedByDescending { it.at }.take(48)
         }
     }
     // The classic games one by one (RetroArch's playlists), read behind as the tab opens; their
@@ -149,6 +150,17 @@ internal fun GamesTab(
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val l = com.lumera.app.os.RetroLibrary.load(context, freshMs = if (demo) 0L else 10 * 60_000L)
             com.lumera.app.os.RetroLibrary.fetchArt(context, com.lumera.app.os.RetroLibrary.row(l))
+            // The players RetroArch has none for, fetched behind, so a game sent to the box plays
+            // at the first press (the CI fetches one for real, once, to prove the way there)
+            if (demo) com.lumera.app.os.RetroCores.ciFetchOnce(context)
+            else com.lumera.app.os.RetroLibrary.prefetchCores(context, l)
+        }
+    }
+    // Moonlight set up for the box behind as the tab opens (4K 60, HDR, the pads' motion), the
+    // first time and when the box changes between a cable and Wi-Fi
+    LaunchedEffect(Unit) {
+        if (!demo) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.lumera.app.os.PcFinder.moonlight(context)?.let { com.lumera.app.os.MoonlightTune.ensure(context.applicationContext, it) }
         }
     }
     // Every PC game Moonlight knows (Sunshine's or Apollo's lists), read behind as the tab opens,
@@ -595,16 +607,30 @@ private fun GameTile(
     // RetroArch's mark, and RetroArch under its name (round 36: the card showed RetroArch's mark
     // and week over a game just started)
     val retro = wide && service?.name == "RetroArch"
-    val classicGame = if (retro) remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
-        com.lumera.app.os.RetroLibrary.lastGame(context)
+    // (and a console's own emulator, Dolphin, the GameCube or Wii game started last in it: the card
+    // went into Dolphin's own menu, function critic round 2)
+    val classicGame = if (wide) remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
+        // (the CI's stand-in: the game its captures and menu are of, not RetroArch's own name; games critic 3)
+        if (retro) com.lumera.app.os.RetroLibrary.lastGame(context) ?: (if (OsGames.demo) com.lumera.app.os.RetroLibrary.demoPlaying() else null)
+        else com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)
     } else null
     val classicArt = classicGame?.let { rememberClassicArt(it) }
+    // (the card's backdrop is the game's own moment, as the game view's top: its box, cropped
+    // there, read as a box's writing and spine dots; games critic round 3)
+    val classicScene = classicGame?.let { rememberClassicScene(it) }
     NeonTile(
         width = if (wide) BigTile.first * 2 + Gap else BigTile.first,
         height = BigTile.second,
         shape = shape,
         color = look.tint(brand),
-        onClick = { HomeApps.open(context, app.packageName) },
+        // The card names the classic game left last: OK goes back into it (RetroArch to the front
+        // while it still has it, else the game started again where it was saved), never
+        // RetroArch's own menu (function critic 1: the card showed the game and opened the menu)
+        onClick = {
+            val g = classicGame
+            if (g == null) HomeApps.open(context, app.packageName)
+            else com.lumera.app.os.RetroLibrary.continueGame(context, g) { HomeApps.open(context, app.packageName) }
+        },
         onFocus = { onFocusColor(app.packageName, app.name, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
         focusRequester = focus,
@@ -639,10 +665,11 @@ private fun GameTile(
                 )
                 // (no large console mark on the right without art: round 40 read it as the badge's
                 // "MD" said twice; the console's colour alone carries that side)
-                if (classicArt != null) {
+                if (classicScene != null) {
                     androidx.compose.foundation.Image(
-                        classicArt, null,
+                        classicScene, null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(0.58f)
@@ -701,7 +728,7 @@ private fun GameTile(
             // "Played ..." was hard to read over a busy capture)
             val small = if (picture != null) 0.9f else 0.72f
             val shade = if (picture != null) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f) else null
-            val classic = if (retro) classicGame?.name ?: remember(app.packageName) { com.lumera.app.os.RetroLibrary.lastName(context) } else null
+            val classic = if (retro) classicGame?.name ?: remember(app.packageName) { com.lumera.app.os.RetroLibrary.lastName(context) } else classicGame?.name
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(width = 56.dp, height = 68.dp), contentAlignment = Alignment.Center) {
                     if (classicGame != null) ClassicBox(classicGame, Modifier.size(width = 52.dp, height = 68.dp))

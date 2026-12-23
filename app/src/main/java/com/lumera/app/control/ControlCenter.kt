@@ -164,6 +164,12 @@ class CcModel {
     /** Neon Tokyo OS: how many of the notices were new as their page opened. */
     var noticesNew by mutableStateOf(0)
 
+    /**
+     * Neon Tokyo OS: the notice just cleared and where it stood, for a few seconds: its place shows
+     * "Notification cleared" with Undo, as a phone's swipe away can be taken back (critic h4).
+     */
+    var undo by mutableStateOf<Pair<com.lumera.app.os.OsNotices.Notice, Int>?>(null)
+
     /** Neon Tokyo OS: which of the focused row's [CcRow.chips] has the focus (-1: the row itself). */
     var chip by mutableStateOf(-1)
 
@@ -173,7 +179,10 @@ class CcModel {
     /** Neon Tokyo OS: what happened, newest first, the new ones under their own heading; then a way to clear them. */
     private fun noticeRows(): List<CcRow> = buildList {
         val all = com.lumera.app.os.OsNotices.list
+        val undone = undo
+        val undoRow = undone?.let { CcRow("notice-undo", "Notification cleared", it.first.title, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Replay, value = "Undo") }
         if (all.isEmpty()) {
+            undoRow?.let { add(it) }
             add(CcRow("notices-none", "Nothing new", "Apps, connections, batteries and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
             return@buildList
         }
@@ -182,6 +191,7 @@ class CcModel {
             if (i == 0 && noticesNew > 0) add(CcRow("h:new", "NEW", header = true))
             // (all of them seen: they still stand under a heading, as the banners' switches do: critic h3)
             if (i == noticesNew) add(CcRow("h:earlier", "EARLIER", header = true))
+            if (undoRow != null && undone?.second == i) add(undoRow)
             add(
                 CcRow(
                     "notice:${n.at}:$i", n.title,
@@ -200,6 +210,7 @@ class CcModel {
                 )
             )
         }
+        if (undoRow != null && (undone?.second ?: -1) >= all.size) add(undoRow)
         add(CcRow("notices-clear", "Clear all", null, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Cross))
         bannerRows(all)
     }
@@ -852,6 +863,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun show(page: CcPage) {
         // Neon Tokyo OS: the notices new as the page opens keep their heading while it shows
+        model.undo = null
         if (page == CcPage.Notices) {
             model.noticesNew = com.lumera.app.os.OsNotices.unread
             com.lumera.app.os.OsNotices.seen(service)
@@ -965,9 +977,17 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             row.key == "notices-clear" -> {
                 com.lumera.app.os.OsNotices.clear(service)
                 model.noticesNew = 0
+                model.undo = null
                 model.row = 0
             }
             row.key == "notices-none" -> back()
+            row.key == "notice-undo" -> {
+                model.undo?.let { (n, _) ->
+                    Log.i(TAG, "notice restored ${n.title}")
+                    model.undo = null
+                    com.lumera.app.os.OsNotices.restore(service, n)
+                }
+            }
             row.key.startsWith("notice:") -> openNotice(row.key)
             row.key.startsWith("mute:") -> {
                 // The switch turns in place, the list stays
@@ -1042,8 +1062,29 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         val i = row.key.substringAfterLast(':').toIntOrNull() ?: -1
         if (index == row.chips.lastIndex) {
             Log.i(TAG, "notice cleared ${n.title}")
+            val place = com.lumera.app.os.OsNotices.list.indexOf(n)
             com.lumera.app.os.OsNotices.drop(service, n)
             if (i in 0 until model.noticesNew) model.noticesNew -= 1
+            // (its place says so, with Undo, the focus on it: it stays while the focus does, and
+            // goes six seconds after the focus moves on)
+            if (com.lumera.app.os.NeonOs.active && place >= 0) {
+                val gone = n to place
+                model.undo = gone
+                val main = android.os.Handler(android.os.Looper.getMainLooper())
+                val expire = object : Runnable {
+                    override fun run() {
+                        if (model.undo !== gone) return
+                        if (model.rows.getOrNull(model.row)?.key == "notice-undo") { main.postDelayed(this, 6_000L); return }
+                        model.undo = null
+                        val left = model.rows.map { !it.header }
+                        if (left.isNotEmpty()) {
+                            val at = model.row.coerceIn(0, left.lastIndex)
+                            model.row = if (left[at]) at else nextRow(left, at, -1)
+                        }
+                    }
+                }
+                main.postDelayed(expire, 6_000L)
+            }
             val rows = model.rows
             val sel = rows.map { !it.header }
             val at = model.row.coerceIn(0, (rows.size - 1).coerceAtLeast(0))

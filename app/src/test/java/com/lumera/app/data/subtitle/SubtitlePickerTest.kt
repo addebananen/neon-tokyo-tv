@@ -42,4 +42,23 @@ class SubtitlePickerTest {
         val list = listOf(sub("a", "eng"), sub("a", "en", addon = "Other"))
         assertEquals(1, SubtitlePicker.pick(list).size)
     }
+
+    @Test
+    fun other_languages_when_none_in_swedish_or_english() {
+        val list = listOf(
+            sub("f1", "fre"), sub("s1", "spa", addon = "Subsource"), sub("s2", "spa"), sub("f2", "fre"),
+            sub("f3", "fre"), sub("d1", "dut"), sub("p1", "pob"), sub("g1", "ger"), sub("x", null)
+        )
+        // the most offered first, each by its best file (OpenSubtitles first), four at most
+        val picked = SubtitlePicker.pick(list)
+        assertEquals(4, picked.size)
+        assertEquals(listOf("f1", "s2"), picked.take(2).map { it.id })
+        assertEquals("spa", picked[1].lang)
+    }
+
+    @Test
+    fun no_other_languages_when_swedish_or_english_are_there() {
+        val list = listOf(sub("f1", "fre"), sub("e1", "eng"))
+        assertEquals(listOf("e1"), SubtitlePicker.pick(list).map { it.id })
+    }
 }

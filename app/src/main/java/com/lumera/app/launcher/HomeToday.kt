@@ -786,7 +786,10 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
                 Words(HomeWeather.words(now.kind, now.day), 12.sp, Modifier.padding(bottom = 4.dp), alpha = 0.85f)
             }
             val today = forecast.today
-            Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString("  ·  "), 10.5.sp, alpha = 0.7f)
+            // (Neon Tokyo OS: the size and the tight dot the sky and hockey cards' lines have, so the
+            // three cards read as one row: critic h4 measured three sizes)
+            if (com.lumera.app.os.NeonOs.active) Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString(" · "), 11.5.sp, alpha = 0.74f)
+            else Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString("  ·  "), 10.5.sp, alpha = 0.7f)
             // The next few hours, small, along the foot
             // Two on Neon Tokyo OS, whose times are written out in full and need the room
             val coming = forecast.hours.filter { it.at > minute }.take(if (com.lumera.app.os.NeonOs.active) 2 else 3)
@@ -801,7 +804,9 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
                             // (Neon Tokyo OS: a size the eye can read from the sofa, in the words'
                             // white: critic h1 read 11 dp marks in the weather's colours as dashes)
                             // (h3: a cloud drawn 14 dp across stood only ~9 px tall: 17 dp)
-                            if (os) NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), Color.White.copy(alpha = 0.85f), Modifier.size(17.dp), plain = true)
+                            // (h4: the outline cloud still read ~9 dp beside the filled colour one
+                            // over it: the same filled colour set, smaller)
+                            if (os) OsWeatherIcon(hour.kind, hour.day, Modifier.size(21.dp))
                             else NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(11.dp), plain = true)
                             Spacer(Modifier.width(2.dp))
                             Words("${hour.celsius}°", if (os) 10.5.sp else 9.5.sp, alpha = 0.85f)
@@ -921,7 +926,9 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
         if (days.isNotEmpty()) {
             val low = days.minOf { it.low }
             val high = days.maxOf { it.high }.coerceAtLeast(low + 1)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // (Neon Tokyo OS: the week a little tighter, so the panel's foot stays inside the
+            // screen's safe edge: h5 found it 12 px from the bottom)
+            Column(verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 3.dp else 5.dp)) {
                 days.forEachIndexed { i, day ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // (named at the place's noon: its midnight is the day before on a clock west of it, round 19)
@@ -930,7 +937,7 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
                         // 20 % or more; a rain cloud with no chance beside it read as a ragged column
                         // and Today's rain cloud stood against the card's "Cloudy", round 47)
                         val dayKind = if (com.lumera.app.os.NeonOs.active && day.wet < 20 && (day.kind == WeatherKind.Drizzle || day.kind == WeatherKind.Rain)) WeatherKind.Clouds else day.kind
-                        if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(dayKind, true, Modifier.size(24.dp))
+                        if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(dayKind, true, Modifier.size(22.dp))
                         else NeonGlyph(HomeWeather.glyph(day.kind, true), weatherColor(day.kind, true), Modifier.size(20.dp), plain = true)
                         Words(if (day.wet >= 20) "${day.wet}%" else "", 10.sp, Modifier.width(44.dp).padding(start = 8.dp), color = Color(0xFF5EC8FF))
                         Words("${day.low}°", 13.sp, Modifier.width(36.dp), alpha = 0.6f)
@@ -1181,7 +1188,10 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
         contentAlignment = Alignment.Center
     ) {
         if (!failed) {
-            if (com.lumera.app.os.NeonOs.active && !shown) TeamMark(team, Modifier.fillMaxSize(), alpha = 0.7f)
+            // (it fades as the crest dissolves in, so the two cross instead of the letters popping
+            // away: critic h4)
+            val markAlpha by animateFloatAsState(if (shown) 0f else 0.7f, tween(320), label = "crestMark")
+            if (com.lumera.app.os.NeonOs.active && markAlpha > 0.01f) TeamMark(team, Modifier.fillMaxSize(), alpha = markAlpha)
             val request = remember(team.icon) {
                 ImageRequest.Builder(context).data(team.icon).decoderFactory(SvgDecoder.Factory()).crossfade(true).build()
             }

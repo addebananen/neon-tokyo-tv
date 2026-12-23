@@ -98,17 +98,22 @@ adb shell cmd notification list >> "$h_log" 2>&1
 # A notice's own buttons: Right from a notice into them; OK on Clear takes just that one away
 h_open control:notices
 hkey DPAD_DOWN
-sleep 2
-# (an app's notice in focus: its app's name over the title, its words on two lines)
+# (run 51078391333 shot it 2 s after Down, before the 4K emulator had moved: the headphones still lit)
+sleep 6
+# (an app's notice in focus: its app's name and time over the title, all its words under it)
 h_shot cc-notice-focused
 hkey DPAD_RIGHT
 sleep 3
 h_shot cc-notice-chips
 hkey DPAD_CENTER; sleep 3
+# (its place says "Notification cleared" with Undo while the focus stays on it; OK brings it back)
 h_shot cc-notice-cleared
+hkey DPAD_CENTER; sleep 3
+h_shot cc-notice-undone
 hoff
-adb logcat -d -s ControlCenter:I | grep "notice cleared" | tail -n 1 >> "$h_log"
+adb logcat -d -s ControlCenter:I | grep "notice cleared\|notice restored" | tail -n 2 >> "$h_log"
 grep -q "notice cleared New episode" "$h_log" || fail "notifications: Clear on a notice did not take it away"
+grep -q "notice restored New episode" "$h_log" || fail "notifications: Undo did not bring the cleared notice back"
 
 # Under the notices, each app's banners on or off: the shell's turned off, its next one comes in
 # quietly (kept in the list, no banner)
@@ -171,7 +176,8 @@ adb shell am force-stop "$PKG"
 yt0=$(adb logcat -d -s TopShelf:I | grep -c "showing")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf youtube > /dev/null 2>&1
 sleep 16
-key DPAD_RIGHT; sleep 2; key DPAD_LEFT
+# (Left more than once: run 51255346954's system dialog took a key and left the focus on YT Music)
+key DPAD_RIGHT; sleep 2; key DPAD_LEFT DPAD_LEFT
 for _ in $(seq 1 60); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] && break; sleep 0.5; done
 sleep 2
 shot yt-shelf

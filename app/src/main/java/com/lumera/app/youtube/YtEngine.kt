@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.rx2.asFlow
 import kotlinx.coroutines.rx2.awaitFirst
@@ -133,12 +134,26 @@ object YtEngine {
     fun playlistRows(): Flow<List<YtRow>> = rows(content.playlistRowsObserve)
     fun channel(channelId: String): Flow<List<YtRow>> = rows(content.getChannelObserve(channelId))
     fun search(query: String, options: Int = 0): Flow<List<YtRow>> = rows(if (options == 0) content.getSearchObserve(query) else content.getSearchObserve(query, options))
+    /** Neon Tokyo OS: what one channel has that matches [query] (its page's own search). */
+    suspend fun channelSearch(channelId: String, query: String): YtRow? = group(content.getChannelSearchObserve(channelId, query))
 
     suspend fun subscriptions(): YtRow? = group(content.subscriptionsObserve)
     suspend fun subscribedChannels(): YtRow? = group(content.subscribedChannelsByNewContentObserve)
     suspend fun history(): YtRow? = group(content.historyObserve)
     suspend fun playlists(): YtRow? = group(content.playlistsObserve)
     suspend fun shorts(): YtRow? = group(content.shortsObserve)
+
+    /**
+     * Neon Tokyo OS: what streams live now, from YouTube's Live page: its first rows' live videos
+     * as one row (null when the page gives none).
+     */
+    suspend fun liveNow(): YtRow? = io {
+        val rows = runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { rows(content.liveObserve).firstOrNull() } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "Live page failed", it) }.getOrNull().orEmpty()
+        val live = rows.flatMap { it.items }.filter { it.isLive && it.playable }.distinctBy { it.id }.take(20)
+        Log.i("NeonYouTube", "live now: ${live.size} streams from ${rows.size} rows")
+        if (live.size < 3) null else YtRow("Live now", live, null, 0)
+    }
     suspend fun open(item: YtVideo): YtRow? = group(content.getGroupObserve(item.raw))
     suspend fun more(row: YtRow): YtRow? = row.raw?.let { group(content.continueGroupObserve(it)) }
 
@@ -181,17 +196,30 @@ object YtEngine {
             .onFailure { Log.w(TAG, "History not saved", it) }
     }
 
-    suspend fun like(video: YtVideo, on: Boolean) = io {
-        runCatching { (if (on) items.setLikeObserve(video.raw) else items.removeLikeObserve(video.raw)).blockingSubscribe() }
+    /**
+     * What a like or dislike is sent for. Neon Tokyo OS: a song from YouTube Music's own pages, an
+     * album or the party has no engine item of its own (raw is null, and the engine read its id
+     * off null and failed without a word); a bare one carrying the id does.
+     */
+    private fun actionItem(video: YtVideo): MediaItem? = video.raw
+        ?: if (com.lumera.app.os.NeonOs.active && video.id.isNotEmpty()) com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem().apply { videoId = video.id } else null
+
+    /** True when YouTube took it (signed out, or no answer: false). */
+    suspend fun like(video: YtVideo, on: Boolean): Boolean = io {
+        runCatching { (if (on) items.setLikeObserve(actionItem(video)) else items.removeLikeObserve(actionItem(video))).blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Like ${video.id} not taken", it) }.isSuccess
     }
 
-    suspend fun subscribe(channelId: String, on: Boolean) = io {
+    /** True when YouTube took it. */
+    suspend fun subscribe(channelId: String, on: Boolean): Boolean = io {
         runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Subscribe $channelId not taken", it) }.isSuccess
     }
 
-    /** Neon Tokyo OS: a thumbs down (or taken back); a like and a dislike never stand together. */
-    suspend fun dislike(video: YtVideo, on: Boolean) = io {
-        runCatching { (if (on) items.setDislikeObserve(video.raw) else items.removeDislikeObserve(video.raw)).blockingSubscribe() }
+    /** Neon Tokyo OS: a thumbs down (or taken back); a like and a dislike never stand together. True when YouTube took it. */
+    suspend fun dislike(video: YtVideo, on: Boolean): Boolean = io {
+        runCatching { (if (on) items.setDislikeObserve(actionItem(video)) else items.removeDislikeObserve(actionItem(video))).blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Dislike ${video.id} not taken", it) }.isSuccess
     }
 
     /** Neon Tokyo OS: the dislikes YouTube no longer shows, counted by Return YouTube Dislike (null: unknown). */
@@ -351,7 +379,10 @@ data class YtVideo(
                 subtitle = item.secondTitle?.toString()?.trim().orEmpty(),
                 channel = item.author?.trim().orEmpty(),
                 channelId = item.channelId,
-                thumb = item.cardImageUrl,
+                // (Neon Tokyo OS: a video YouTube sends without a picture, many in a video's Up next,
+                // gets its own still from its id: run 352's Up next cards were blank)
+                thumb = item.cardImageUrl?.takeIf { it.isNotBlank() }
+                    ?: if (com.lumera.app.os.NeonOs.active && (kind == Kind.Video || kind == Kind.Music) && !item.videoId.isNullOrBlank()) "https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg" else item.cardImageUrl,
                 durationMs = item.durationMs,
                 badge = item.badgeText?.takeIf { it.isNotBlank() },
                 watchedPercent = item.percentWatched.coerceIn(0, 100),

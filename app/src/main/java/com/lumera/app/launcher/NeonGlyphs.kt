@@ -52,6 +52,9 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Mic(rect(38, 12, 24, 40, 12) + "M28 40 A22 22 0 0 0 72 40 M50 62 V80 M36 84 H64 M44 24 H56 M44 32 H56"),
     Arcade(rect(14, 62, 72, 24, 6) + "M44 62 L36 32" + circle(34, 24, 8) + circle(62, 74, 4) + circle(75, 74, 4)),
     Popcorn("M28 46 L36 88 H64 L72 46 Z M44 46 L46 88 M56 46 L54 88 M28 46 A10 10 0 0 1 38 30 A12 12 0 0 1 62 30 A10 10 0 0 1 72 46"),
+    // What should we watch?: two film cards being swiped, a heart on the front one (the phone's own
+    // mark; the popcorn tub read as a bin at row size, round 54)
+    Match(rect(44, 26, 36, 56, 8) + "M40 20 H28 A8 8 0 0 0 20 28 V68 A8 8 0 0 0 28 76 H38", solidData = "M62 65 L52 55 A6.5 6.5 0 0 1 62 46.5 A6.5 6.5 0 0 1 72 55 Z"),
     Gamepad("M27 34 H73 A16 16 0 0 1 88 52 L85 70 A10 10 0 0 1 67 74 L61 64 H39 L33 74 A10 10 0 0 1 15 70 L12 52 A16 16 0 0 1 27 34 Z M30 46 V58 M24 52 H36" + circle(66, 48, 3) + circle(74, 56, 3)),
     Ball(circle(58, 52, 24) + "M48 58 Q58 66 68 58" + circle(50, 46, 2) + circle(64, 46, 2) + "M10 40 H24 M8 52 H22 M12 64 H26"),
     Download("M50 14 V60 M32 44 L50 62 L68 44 M18 66 V84 H82 V66"),
@@ -73,6 +76,8 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Sparkle(rect(18, 18, 64, 64, 8) + "M50 30 L55 45 L70 50 L55 55 L50 70 L45 55 L30 50 L45 45 Z"),
     // Instant replay: a turn back round with its arrowhead, and a play mark in it
     Replay("M28.8 28.8 A30 30 0 1 1 20.5 55.2 M28.8 28.8 L29 15 M28.8 28.8 L15 29 M44 38 L61 50 L44 62 Z"),
+    // (start over: the round arrow alone, so it never reads as Save's tray; games critic round 2)
+    Restart("M28.8 28.8 A30 30 0 1 1 20.5 55.2 M28.8 28.8 L29 15 M28.8 28.8 L15 29"),
     Picture(rect(12, 22, 76, 56, 6) + "M12 70 L36 46 L52 62 L62 52 L88 74" + circle(64, 38, 6)),
     Shield("M50 12 L82 24 V48 Q82 76 50 90 Q18 76 18 48 V24 Z M36 50 L46 60 L66 40"),
     Cast("M14 40 V26 A6 6 0 0 1 20 20 H80 A6 6 0 0 1 86 26 V66 A6 6 0 0 1 80 72 H52 M14 54 A18 18 0 0 1 32 72 M14 64 A8 8 0 0 1 22 72" + circle(15, 71, 1.5)),
@@ -159,6 +164,7 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Play("M34 22 L76 50 L34 78 Z"),
     Pause("M32 22 V78 M68 22 V78"),
     Next("M24 24 L60 50 L24 76 Z M74 24 V76"),
+    FastForward("M14 26 L48 50 L14 74 Z M50 26 L84 50 L50 74 Z"),
     Previous("M76 24 L40 50 L76 76 Z M26 24 V76"),
     Phone(rect(30, 10, 40, 80, 9) + "M44 20 H56" + circle(50, 78, 3)),
 

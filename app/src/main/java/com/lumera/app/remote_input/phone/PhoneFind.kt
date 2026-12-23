@@ -23,7 +23,7 @@ import java.net.URLEncoder
  *   the home network may not reach the poster host itself);
  * - YouTube's videos about the words, from the box's own YouTube engine.
  *
- * A pick goes back as a link through /api/search ("https://www.imdb.com/title/tt…" opens the
+ * A pick goes back as a link through /api/search ("stremio:///detail/movie/tt…" opens the
  * title's page, "https://youtu.be/…" plays), or as /api/open for an app, so nothing new opens
  * anything on the TV.
  */
@@ -86,7 +86,10 @@ internal object PhoneFind {
                 addProperty("name", name)
                 addProperty("year", m.optString("releaseInfo").ifBlank { m.optString("year") }.replace("-", "–").trimEnd('–', ' '))
                 addProperty("poster", "https://wsrv.nl/?url=" + URLEncoder.encode("images.metahub.space/poster/small/$id/img", "UTF-8") + "&w=200&output=jpg")
-                addProperty("link", "https://www.imdb.com/title/$id/")
+                // (a Stremio link says film or series itself, so the TV opens the page at once: an
+                // IMDb link made it ask Cinemeta again, up to two calls, and the phone's 8 s ran
+                // out while the TV still opened it, or a series opened as a film; function critic)
+                addProperty("link", "stremio:///detail/${if (type == "series") "series" else "movie"}/$id")
             }
         }.take(8)
     }.onFailure { Log.w(TAG, "$type: ${it.message}") }.getOrDefault(emptyList())

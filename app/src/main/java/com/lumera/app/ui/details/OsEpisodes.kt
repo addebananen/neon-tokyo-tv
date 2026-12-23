@@ -93,7 +93,8 @@ internal fun OsEpisodeShelf(
     /** Up from the top of the shelf: back to Play. */
     upRequester: FocusRequester,
     onPlay: (MetaVideo) -> Unit,
-    onChooseSource: (MetaVideo) -> Unit,
+    /** Hold OK on an episode: its menu (a source, watched, watched up to here). */
+    onHold: (MetaVideo) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val seasons = remember(videos) { videos.filter { it.season > 0 }.groupBy { it.season }.toSortedMap() }
@@ -111,6 +112,10 @@ internal fun OsEpisodeShelf(
     val many = seasons.size > 1
     val density = LocalDensity.current
     val pivot = remember(density) {
+        // (the card in focus grows to the right from the keyline, so the card, its grown edge and
+        // its words all stand on the line, first or scrolled; critic film round 4: a scrolled
+        // episode's words stood 15 dp in; round 6: grown from its middle it stood 14 dp past the
+        // page's 48 dp line)
         FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
     }
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
@@ -152,27 +157,35 @@ internal fun OsEpisodeShelf(
             }
         }
         Spacer(Modifier.height(14.dp))
+        val rowFocus = rememberOsRowFocus()
         CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
             LazyRow(
                 state = rowState,
                 // Episodes scrolled past the page's edge melt away there, as Home's rows do (critic
                 // round 2: the last one's story stood cut at the screen's edge under the avatar)
                 modifier = Modifier.osLeadingFade(clearUntil = 34.dp, opaqueAt = 41.dp, tail = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                // (room for the card in focus to grow to the right without reaching the next one)
+                horizontalArrangement = Arrangement.spacedBy(30.dp),
                 contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
             ) {
                 itemsIndexed(episodes, key = { _, ep -> "${ep.season}:${ep.episode}:${ep.id}" }) { index, ep ->
                     val key = "S${ep.season}:E${ep.episode}"
                     val p = progress[key]
                     val isUpNext = upNext != null && ep.season == upNext.season && ep.episode == upNext.episode
+                    // (the ones after the card in focus part for it, its words with it, round 8:
+                    // 236 dp grown by .12)
+                    Box(Modifier.osMakeRoom(rowFocus, index, 28.dp)) {
                     OsEpisodeCard(
                         episode = ep,
                         enrichment = enrichment[key],
                         progress = p?.progress?.takeIf { !p.watched && it > 0.01f },
                         watched = p?.watched == true,
+                        // (no "UP NEXT" on the first episode of a series not begun: it only said
+                        // again what "Play S1 E1" says, critic film round 19)
                         mark = when {
                             !isUpNext -> null
                             upNextBegun -> "RESUME"
+                            progress.values.none { it.watched || it.progress > 0.01f } -> null
                             else -> "UP NEXT"
                         },
                         modifier = Modifier
@@ -183,8 +196,9 @@ internal fun OsEpisodeShelf(
                             }
                             .onPreviewKeyEvent { repeatGate.shouldConsume(it) },
                         onPlay = { onPlay(ep) },
-                        onChooseSource = { onChooseSource(ep) }
+                        onChooseSource = { onHold(ep) }
                     )
+                    }
                 }
             }
         }
@@ -260,7 +274,7 @@ private fun OsEpisodeCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .onFocusChanged { focused = it.isFocused }
-                .glassLift(focused, shape)
+                .glassLift(focused, shape, pinLeft = true)
                 .clip(shape)
                 .background(Color.White.copy(alpha = 0.07f))
                 .okPress(onClick = onPlay, onHold = onChooseSource)
@@ -339,11 +353,12 @@ private fun OsEpisodeCard(
                     Modifier
                         .align(Alignment.Center)
                         .graphicsLayer { alpha = textLit; val s = 0.85f + 0.15f * textLit; scaleX = s; scaleY = s }
-                        .size(40.dp)
-                        .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                        // (one play mark with the trailers' own, disc and glyph, critic film round 9)
+                        .size(42.dp)
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
                 }
             }
         }
@@ -370,12 +385,17 @@ private fun OsEpisodeCard(
         )
         if (story != null) {
             Spacer(Modifier.height(4.dp))
+            // (cut on a whole word: "naviga…", "s…" read as broken, critic film round 18)
+            var shown by remember(story) { mutableStateOf(story) }
             Text(
-                text = story,
+                text = shown,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.52f + 0.16f * textLit),
                 maxLines = 3,
-                overflow = TextOverflow.Ellipsis
+                overflow = if (shown != story) TextOverflow.Ellipsis else TextOverflow.Clip,
+                onTextLayout = { r ->
+                    if (shown == story && r.hasVisualOverflow) shown = com.lumera.app.os.osWordCut(story, r.getLineEnd(r.lineCount - 1))
+                }
             )
         }
     }

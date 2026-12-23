@@ -91,10 +91,12 @@ class WatchMatch {
     @Synchronized
     fun seen(id: String, now: Long): Boolean {
         val seat = seats[id] ?: return false
-        val wasAway = now - seat.seen > AWAY_MS
         seat.seen = now
-        // (back from away: it counts again, so a match the others made without it stands)
-        if (wasAway) check(now)
+        // (each look at the room checks it: a phone gone quiet stops counting after two minutes,
+        // and the others' yeses then make the match without anyone swiping again; it waited for
+        // a swipe, a join or a leave before, function critic. Back from away, it counts again, so
+        // a match the others made without it stands.)
+        check(now)
         return true
     }
 
@@ -123,11 +125,17 @@ class WatchMatch {
     }
 
     @Synchronized
-    fun players(now: Long): List<Player> = seats.values.map { it.player(now) }
+    fun players(now: Long): List<Player> {
+        check(now)
+        return seats.values.map { it.player(now) }
+    }
 
-    /** The phones that count now: seen in the last two minutes. */
+    /** The phones that count now: seen in the last two minutes (the TV's sheet asks every few seconds). */
     @Synchronized
-    fun inRoom(now: Long): Int = seats.values.count { now - it.seen <= AWAY_MS }
+    fun inRoom(now: Long): Int {
+        check(now)
+        return seats.values.count { now - it.seen <= AWAY_MS }
+    }
 
     /**
      * The titles closest to a match: liked by the most phones in the room (two at least, so one

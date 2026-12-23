@@ -109,7 +109,7 @@ object CoverArt {
      * in memory for this visit so no lookup guesses it, never over one found before.
      */
     fun given(id: String, url: String) {
-        synchronized(known) { if (known[id] == null) known[id] = url }
+        synchronized(known) { if (known[id] == null || known[id] == NONE) known[id] = url }
     }
 
     /** The cover for [v], looked up once; null when there is none (or none yet). */

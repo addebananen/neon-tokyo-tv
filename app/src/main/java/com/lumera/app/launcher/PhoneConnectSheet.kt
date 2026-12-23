@@ -59,7 +59,8 @@ import kotlinx.coroutines.withContext
 
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
-private val Good = Color(0xFF86FF6A)
+// (the OS's cyan for "done" and "connected": a green stood outside the cyan and pink, round 53)
+private val Good = Color(0xFF39C4FF)
 private val Cyan = Color(0xFF39C4FF)
 
 /**
@@ -162,7 +163,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                             }
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ConnectStep(1, "Scan the code with the phone\u2019s camera", done = joined)
+                                ConnectStep(1, "Scan the code with your camera", done = joined)
                                 ConnectStep(2, "On an iPhone: Share\u00A0› Add\u00A0to\u00A0Home\u00A0Screen")
                                 ConnectStep(3, "Swipe, tap, type or talk")
                             }
@@ -213,7 +214,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         BasicText("WITH THE CODE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                         Can(Glyph.Phone, "Remote, keyboard and voice", "The keyboard opens by itself when the TV asks for text")
                         Can(Glyph.Search, "Search and links", "Or share or paste any link: it opens here")
-                        Can(Glyph.Popcorn, "What should we watch?", "Swipe films together until you all match", act = "Start", focus = first, onFocus = { inFocus = it }) {
+                        Can(Glyph.Match, "What should we watch?", "Swipe films together until you all match", act = "Start", focus = first, onFocus = { inFocus = it }) {
                             android.util.Log.i("PhoneConnect", "what should we watch")
                             onWatch()
                         }
@@ -225,7 +226,8 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                                 !sharing -> "Built in: nothing to install on the phone"
                                 shareNow is com.lumera.app.os.share.ScreenShare.State.Mirroring -> "A phone\u2019s screen is on the TV now"
                                 shareNow is com.lumera.app.os.share.ScreenShare.State.Music || shareNow is com.lumera.app.os.share.ScreenShare.State.Video -> "A phone is playing on the TV now"
-                                else -> "Screen Mirroring or Smart View, then $name"
+                                // (the box's name left out: after it the line ran past its row, round 53)
+                                else -> "Screen Mirroring or Smart View"
                             },
                             dim = !sharing, act = if (sharing) "Show how" else "Turn on"
                         ) {

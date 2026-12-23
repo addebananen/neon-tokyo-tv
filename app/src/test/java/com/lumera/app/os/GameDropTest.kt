@@ -1,7 +1,9 @@
 package com.lumera.app.os
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameDropTest {
@@ -15,6 +17,8 @@ class GameDropTest {
         assertEquals("N64", folder("Mario Kart 64 (USA).z64"))
         assertEquals("Mega Drive", folder("Sonic.md"))
         assertEquals("PSP", folder("Lumines.cso"))
+        assertEquals("WonderSwan", folder("Gunpey (Japan).ws"))
+        assertEquals("WonderSwan Color", folder("Final Fantasy (Japan).wsc"))
     }
 
     @Test
@@ -41,6 +45,9 @@ class GameDropTest {
         val sega = ByteArray(0x200).also { "SEGA".toByteArray().copyInto(it, 0x100) }
         assertEquals("Mega Drive", folder("Sonic.bin", sega))
         assertEquals("PlayStation", folder("Game.cue"))
+        // (a disc's audio track has no data header: its name keeps it with its disc)
+        assertEquals("PlayStation", folder("Game (Track 2).bin", ByteArray(2352)))
+        assertEquals("Mega Drive", folder("Streets of Rage 2.bin", ByteArray(0x200)))
     }
 
     @Test
@@ -117,5 +124,65 @@ class GameDropTest {
         assertEquals(listOf(crc(snes), crc(payload)), GameDrop.crcsOfBytes(snes))
         // a plain dump: its own CRC alone
         assertEquals(listOf(crc(payload)), GameDrop.crcsOfBytes(payload))
+    }
+
+    @Test
+    fun aGameOnSeveralDiscsIsOneGame() {
+        val names = listOf(
+            "Final Fantasy VII (USA) (Disc 1).cue", "Final Fantasy VII (USA) (Disc 1).bin",
+            "Final Fantasy VII (USA) (Disc 2).cue", "Final Fantasy VII (USA) (Disc 2).bin",
+            "Final Fantasy VII (USA) (Disc 3).cue", "Final Fantasy VII (USA) (Disc 3).bin",
+            "Crash Bandicoot (USA).cue", "Crash Bandicoot (USA).bin"
+        )
+        val lists = GameDrop.discLists(names)
+        assertEquals(setOf("Final Fantasy VII (USA).m3u"), lists.keys)
+        assertEquals(
+            listOf("Final Fantasy VII (USA) (Disc 1).cue", "Final Fantasy VII (USA) (Disc 2).cue", "Final Fantasy VII (USA) (Disc 3).cue"),
+            lists.getValue("Final Fantasy VII (USA).m3u")
+        )
+        // once its list is there it isn't asked for again, and the library shows the list alone
+        assertEquals(emptyMap<String, List<String>>(), GameDrop.discLists(names + "Final Fantasy VII (USA).m3u"))
+        val ps = GameDrop.kindOf("x.cue")!!
+        val kept = (names + "Final Fantasy VII (USA).m3u").map { GameDrop.Kept(it, ps, "/x/$it", 1L, 0L) }
+        assertEquals(listOf("Crash Bandicoot (USA).cue", "Final Fantasy VII (USA).m3u"), GameDrop.playable(kept).map { it.name }.sorted())
+        assertEquals(2, GameDrop.discOf("Metal Gear Solid (Europe) (Disc 2 of 2).chd"))
+        assertNull(GameDrop.discOf("Crash Bandicoot (USA).cue"))
+    }
+
+    @Test
+    fun removingADiscTakesItsOwnFilesOnly() {
+        val cue = "FILE \"Crash Bandicoot (USA) (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\nFILE \"Crash Bandicoot (USA) (Track 2).bin\" BINARY\n"
+        val named = GameDrop.sheetNames("Crash Bandicoot (USA).cue", cue)
+        assertEquals(setOf("Crash Bandicoot (USA) (Track 1).bin", "Crash Bandicoot (USA) (Track 2).bin"), named)
+        val goes = listOf(
+            "Crash Bandicoot (USA).cue", "Crash Bandicoot (USA) (Track 1).bin", "Crash Bandicoot (USA) (Track 2).bin",
+            "Crash Bandicoot (USA) (Rev 1).cue", "Crash Bandicoot (USA) (Rev 1).bin", "Crash Bandicoot 2 (USA).cue"
+        ).filter { GameDrop.partOfSheet("Crash Bandicoot (USA).cue", it, named) }
+        assertEquals(listOf("Crash Bandicoot (USA).cue", "Crash Bandicoot (USA) (Track 1).bin", "Crash Bandicoot (USA) (Track 2).bin"), goes)
+        // a single-track disc named alike, a cue naming its bin by another name
+        assertTrue(GameDrop.partOfSheet("Spyro (USA).cue", "Spyro (USA).bin", emptySet()))
+        assertTrue(GameDrop.partOfSheet("Spyro (USA).cue", "spyro.bin", GameDrop.sheetNames("Spyro (USA).cue", "FILE spyro.bin BINARY")))
+        // a disc list takes its discs and their tracks
+        val m3u = GameDrop.sheetNames("FF7 (USA).m3u", "FF7 (USA) (Disc 1).cue\r\nFF7 (USA) (Disc 2).cue\r\n")
+        assertTrue(GameDrop.partOfSheet("FF7 (USA).m3u", "FF7 (USA) (Disc 2).cue", m3u))
+        assertTrue(GameDrop.partOfSheet("FF7 (USA).m3u", "FF7 (USA) (Disc 2) (Track 1).bin", m3u))
+        assertFalse(GameDrop.partOfSheet("FF7 (USA).m3u", "FF7 (USA) (Rev 1) (Disc 1).cue", m3u))
+        // a Dreamcast gdi's tracks by its lines
+        assertEquals(setOf("track01.bin", "track02.raw"), GameDrop.sheetNames("Game.gdi", "2\n1 0 4 2352 track01.bin 0\n2 600 0 2352 \"track02.raw\" 0\n"))
+    }
+
+    @Test
+    fun aDiscNamedByItsCodeIsCalledByItsTitle() {
+        val iso = ByteArray(0x400)
+        "GALE01".toByteArray().copyInto(iso, 0)
+        "Super Smash Bros Melee".toByteArray().copyInto(iso, 0x20)
+        byteArrayOf(0xC2.toByte(), 0x33, 0x9F.toByte(), 0x3D).copyInto(iso, 0x1C)
+        assertEquals("GALE01" to "Super Smash Bros Melee", GameDrop.discTitle("GALE01.iso", iso))
+        // RVZ keeps its copy of the disc's header 0x58 in
+        val rvz = ByteArray(0x58) + iso
+        assertEquals("GALE01" to "Super Smash Bros Melee", GameDrop.discTitle("GALE01.rvz", rvz))
+        assertTrue(GameDrop.idName("GALE01.rvz"))
+        assertTrue(!GameDrop.idName("Super Smash Bros. Melee (USA).rvz"))
+        assertNull(GameDrop.discTitle("x.iso", ByteArray(0x400)))
     }
 }

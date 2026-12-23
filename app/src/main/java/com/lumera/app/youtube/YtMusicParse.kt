@@ -32,10 +32,13 @@ object YtMusicParse {
         val artistId: String?,
         val durationMs: Long,
         /** The song's place on its album (1, 2, …), 0 when not given. */
-        val index: Int = 0
+        val index: Int = 0,
+        /** The album the song is on, where the item links it (its MPRE… page). */
+        val albumId: String? = null
     )
 
-    data class Shelf(val title: String, val items: List<Item>)
+    /** A shelf; [moreId] is the page its title or "See all" leads to (an artist's every song), if any. */
+    data class Shelf(val title: String, val items: List<Item>, val moreId: String? = null)
 
     data class Page(
         val title: String,
@@ -46,7 +49,12 @@ object YtMusicParse {
         val description: String,
         val shelves: List<Shelf>,
         /** The key for the next part of a long page (home, a long playlist), or null. */
-        val continuation: String?
+        val continuation: String?,
+        /** The page of the album's or playlist's artist, where the header links it. */
+        val artistId: String? = null,
+        /** An artist's header: the list its Shuffle plays and the list its Radio plays (watch playlist ids). */
+        val shuffleId: String? = null,
+        val radioId: String? = null
     )
 
     private val SHELVES = setOf(
@@ -79,10 +87,16 @@ object YtMusicParse {
         var artist = ""
         var thumb: String? = null
         var description = ""
+        var artistId: String? = null
+        var shuffleId: String? = null
+        var radioId: String? = null
         if (header != null) {
             title = text(header["title"])
             subtitle = text(header["subtitle"]).ifBlank { text(header["secondSubtitle"]) }
             artist = text(header["straplineTextOne"])
+            artistId = artistOf(runs(header["straplineTextOne"])).second ?: artistOf(runs(header["subtitle"])).second
+            shuffleId = header.obj("playButton")?.let { b -> findFirst(b) { key, _ -> key == "watchPlaylistEndpoint" }?.str("playlistId") }
+            radioId = header.obj("startRadioButton")?.let { b -> findFirst(b) { key, _ -> key == "watchPlaylistEndpoint" }?.str("playlistId") }
             thumb = biggestThumb(header["thumbnail"] ?: header["foregroundThumbnail"] ?: header)
             description = text(header["description"]).ifBlank {
                 findFirst(header) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { text(it["description"]) }.orEmpty()
@@ -92,13 +106,38 @@ object YtMusicParse {
         if (title.isBlank()) {
             findFirst(root) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { description = description.ifBlank { text(it["description"]) } }
         }
-        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root))
+        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId)
     }
 
-    /** Every shelf on the page, in order; empty ones left out. */
+    /**
+     * Every shelf on the page, in order; empty ones left out. A search (since late 2026) answers
+     * with each result in a section of its own and no shelves: those loose results are gathered
+     * into Songs, Videos, Albums, Artists and Playlists (YouTube Music's own order), where the
+     * first of them stood (episodes, podcasts and people's profiles are left out of music).
+     */
+    /** The "next" answer's Related tab: the browse id of the song's related page (MPTRt…), or null. */
+    fun relatedId(root: JsonElement): String? {
+        var found: String? = null
+        walk(root) { key, value ->
+            if (found != null) return@walk false
+            if (key == "browseId" && value.isJsonPrimitive && value.asString.startsWith("MPTRt")) { found = value.asString; return@walk false }
+            true
+        }
+        return found
+    }
+
     fun shelves(root: JsonElement): List<Shelf> {
         val out = mutableListOf<Shelf>()
+        val loose = mutableListOf<Item>()
+        var looseAt = -1
         walk(root) { key, value ->
+            if (key == "itemSectionRenderer" && value.isJsonObject) {
+                val bare = value.asJsonObject.arr("contents")?.filter { it.obj()?.has("musicResponsiveListItemRenderer") == true }.orEmpty()
+                if (bare.isEmpty()) return@walk true
+                if (looseAt < 0) looseAt = out.size
+                loose += bare.mapNotNull { item(it) }
+                return@walk false
+            }
             if (key !in SHELVES || !value.isJsonObject) return@walk true
             val shelf = value.asJsonObject
             val title = shelfTitle(key, shelf)
@@ -107,10 +146,27 @@ object YtMusicParse {
                 "gridRenderer", "gridContinuation" -> shelf.arr("items")?.mapNotNull { item(it) }.orEmpty()
                 else -> shelf.arr("contents")?.mapNotNull { item(it) }.orEmpty()
             }
-            if (items.isNotEmpty()) out += Shelf(title, items)
+            if (items.isNotEmpty()) out += Shelf(title, items, moreOf(shelf))
             false
         }
+        if (loose.isNotEmpty()) {
+            val kinds = loose.filter { it.type != Type.Other }.groupBy { it.type }
+            out.addAll(looseAt.coerceIn(0, out.size), KIND_TITLES.mapNotNull { (type, title) -> kinds[type]?.let { Shelf(title, it) } })
+        }
         return out
+    }
+
+    private val KIND_TITLES = mapOf(
+        Type.Song to "Songs", Type.Video to "Videos", Type.Album to "Albums", Type.Artist to "Artists", Type.Playlist to "Playlists"
+    )
+    /** Results that aren't music: a podcast's episode, a podcast, a person's own channel. */
+    private val NOT_MUSIC = setOf("episode", "podcast", "profile")
+
+    /** Where a shelf's title (or its "See all" at the foot) leads: a page's browse id, or null. */
+    private fun moreOf(shelf: JsonObject): String? {
+        val title = shelf["title"] ?: shelf.obj("header")?.let { h -> findFirst(h) { _, o -> o.has("title") }?.get("title") }
+        runs(title).firstNotNullOfOrNull { it.second?.obj("browseEndpoint")?.str("browseId") }?.let { return it }
+        return shelf.obj("bottomEndpoint")?.obj("browseEndpoint")?.str("browseId")
     }
 
     private fun shelfTitle(key: String, shelf: JsonObject): String {
@@ -167,7 +223,8 @@ object YtMusicParse {
         if (title.isBlank() || (videoId == null && browseId == null)) return null
         val (artist, artistId) = artistOf(rest)
         val index = text(r.obj("index")).trim().toIntOrNull() ?: 0
-        return Item(title, cleanSubtitle(words, time), biggestThumb(r["thumbnail"]), videoId, browseId, type, artist, artistId, time?.let { msOf(it) } ?: 0L, index)
+        return Item(title, cleanSubtitle(words, time), biggestThumb(r["thumbnail"]), videoId, browseId, type, artist, artistId, time?.let { msOf(it) } ?: 0L, index,
+            albumId = if (videoId != null) albumOf(rest) else null)
     }
 
     /** The top result of a search: a card of its own shape. */
@@ -198,6 +255,7 @@ object YtMusicParse {
     }
 
     private fun typeOf(pageType: String?, videoId: String?, nav: JsonObject?, firstWord: String?): Type {
+        if (firstWord?.trim()?.lowercase() in NOT_MUSIC) return Type.Other
         when (pageType) {
             "MUSIC_PAGE_TYPE_ALBUM", "MUSIC_PAGE_TYPE_AUDIOBOOK" -> return Type.Album
             "MUSIC_PAGE_TYPE_PLAYLIST" -> return Type.Playlist
@@ -208,6 +266,7 @@ object YtMusicParse {
             return when (kind) {
                 "MUSIC_VIDEO_TYPE_ATV" -> Type.Song
                 "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC", "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC" -> Type.Video
+                "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" -> Type.Other
                 else -> TYPE_WORDS[firstWord?.trim()?.lowercase()] ?: Type.Song
             }
         }
@@ -226,6 +285,13 @@ object YtMusicParse {
         return (name ?: "") to null
     }
 
+    /** The first run that leads to an album's page (a song's "… • A Night at the Opera • …"). */
+    private fun albumOf(runs: List<Pair<String, JsonObject?>>): String? = runs.firstNotNullOfOrNull { (_, nav) ->
+        val b = nav?.obj("browseEndpoint") ?: return@firstNotNullOfOrNull null
+        val type = b.obj("browseEndpointContextSupportedConfigs")?.obj("browseEndpointContextMusicConfig")?.str("pageType")
+        b.str("browseId")?.takeIf { type == "MUSIC_PAGE_TYPE_ALBUM" }
+    }
+
     /** "Song • Queen • A Night at the Opera • 5:55" → "Queen • A Night at the Opera": the time shows on its own. */
     private fun cleanSubtitle(words: String, time: String?): String {
         var parts = words.split(" • ").map { it.trim() }.filter { it.isNotEmpty() }
@@ -234,17 +300,85 @@ object YtMusicParse {
         return parts.joinToString(" • ")
     }
 
+    /**
+     * The songs of a radio or a queue (the "next" answer's playlist panel), in order. A song's
+     * wrapper may carry its music video as a counterpart: that one is the same song, left out.
+     */
+    fun queue(root: JsonElement): List<Item> {
+        val out = mutableListOf<Item>()
+        walk(root) { key, value ->
+            when {
+                key == "counterpart" -> false
+                key == "playlistPanelVideoRenderer" && value.isJsonObject -> { panelItem(value.asJsonObject)?.let { out += it }; false }
+                else -> true
+            }
+        }
+        return out.distinctBy { it.videoId }
+    }
+
+    /** The key for a radio's next songs, where YouTube gives one. */
+    fun radioContinuation(root: JsonElement): String? =
+        findFirst(root) { key, _ -> key == "nextRadioContinuationData" }?.str("continuation")
+            ?: findFirst(root) { key, _ -> key == "playlistPanelRenderer" || key == "playlistPanelContinuation" }?.let { p ->
+                findFirst(p.arr("continuations") ?: JsonArray()) { key, _ -> key == "nextContinuationData" }?.str("continuation")
+            }
+
+    private fun panelItem(r: JsonObject): Item? {
+        val nav = r.obj("navigationEndpoint")
+        val videoId = r.str("videoId") ?: nav?.obj("watchEndpoint")?.str("videoId") ?: return null
+        val title = text(r["title"])
+        if (title.isBlank()) return null
+        // "Queen • A Night at the Opera • 1975" (a video: "Queen • 1.2B views")
+        val runs = runs(r["longBylineText"]).ifEmpty { runs(r["shortBylineText"]) }
+        val (artist, artistId) = artistOf(runs)
+        val time = text(r["lengthText"]).trim().takeIf { TIME.matches(it) }
+        return Item(title, cleanSubtitle(runs.joinToString("") { it.first }.trim(), time), biggestThumb(r["thumbnail"]), videoId, null,
+            typeOf(null, videoId, nav, null), artist.ifBlank { text(r["shortBylineText"]).trim() }, artistId, time?.let { msOf(it) } ?: 0L,
+            albumId = albumOf(runs))
+    }
+
     /** The key for the page's next part, where YouTube gives one. */
     fun continuation(root: JsonElement): String? {
+        // (the page's own list first: a shelf or a chip may carry a key of its own that only reloads itself)
+        findFirst(root) { key, _ -> key == "sectionListRenderer" || key == "sectionListContinuation" }?.let { list ->
+            list.arr("continuations")?.let { c -> findFirst(c) { key, _ -> key == "nextContinuationData" }?.str("continuation") }?.let { return it }
+            list.arr("contents")?.lastOrNull()?.let { last -> findFirst(last) { key, _ -> key == "continuationCommand" }?.str("token") }?.let { return it }
+        }
         val found = findFirst(root) { key, _ -> key == "nextContinuationData" || key == "reloadContinuationData" }
         if (found != null) return found.str("continuation")
         // (newer pages: a continuation item at the end of a list)
         return findFirst(root) { key, _ -> key == "continuationCommand" }?.str("token")
     }
 
+    /** A mood of YouTube Music's home ("Relax", "Workout"): its name and the home's params for it. */
+    data class Mood(val name: String, val params: String)
+
+    /**
+     * The home's mood chips, in YouTube Music's order (the chip cloud over its shelves); Podcasts,
+     * a kind of page the TV has nowhere to show, is left out.
+     */
+    fun moods(root: JsonElement): List<Mood> {
+        val out = mutableListOf<Mood>()
+        walk(root) { key, value ->
+            if (key == "chipCloudChipRenderer" && value.isJsonObject) {
+                val chip = value.asJsonObject
+                val name = text(chip.get("text")).trim()
+                val browse = chip.obj("navigationEndpoint")?.obj("browseEndpoint")
+                val params = browse?.str("params")
+                if (name.isNotEmpty() && params != null && browse.str("browseId") == "FEmusic_home" && !name.equals("Podcasts", ignoreCase = true)) out += Mood(name, params)
+                false
+            } else true
+        }
+        return out.distinctBy { it.name }
+    }
+
     // ── JSON helpers ─────────────────────────────────────────────────────────────────
 
     /** The words of a text object: its runs joined, or its simple text. */
+    /** The visitor id YouTube gave this answer (responseContext.visitorData), or null. */
+    fun visitorOf(root: JsonElement): String? =
+        root.obj()?.obj("responseContext")?.str("visitorData")?.takeIf { it.isNotBlank() }
+
     fun text(el: JsonElement?): String {
         val o = el?.obj() ?: return ""
         o.str("simpleText")?.let { return it }

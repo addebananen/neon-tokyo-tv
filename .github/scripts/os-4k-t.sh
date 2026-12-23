@@ -83,7 +83,13 @@ if t_wait OsThemes "watching screensaver" "$w0" 10; then
 else
   echo "::warning::Play never showed the screensaver full screen"
 fi
-t_tab wake 3 wake
+# (back from the screensaver the picker's focus is not where the tab walk expects it: run 51079084501
+# walked on to Sound, so the picker is closed and opened again on its Wake tab, as Look & feel does)
+c0=$(t_count OsThemes "shown")
+key BACK; sleep 4
+t_home --es panel themes:wake
+t_wait OsThemes "shown" "$c0" 30 || echo "::warning::the picker never stood again on its Wake tab"
+sleep 5
 # The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
 # emulator draws a playing sample frame by frame)
 t_walk wake:crt 3
@@ -195,14 +201,15 @@ t_crt() {
   n0=$(t_count NeonHome "os intro: crt"); d0=$(t_count NeonHome "os intro done")
   t_home --es intro "crt@$1"
   t_wait NeonHome "os intro: crt" "$n0" 20 || echo "::warning::the old TV wake never played"
-  sleep 4
+  # (the greeting's glow is slow to draw at 4K in software: run 51079084501 shot Home before it came)
+  sleep "${3:-4}"
   shot "$2"
   t_wait NeonHome "os intro done" "$d0" 30
   sleep 2
 }
 t_crt 0.12 wake-crt-line
 t_crt 0.24 wake-crt-open
-t_crt 0.55 wake-crt-greeting
+t_crt 0.55 wake-crt-greeting 7
 # (the greeting gone, Home's clock and rows coming up under the set as it settles)
 t_crt 0.9 wake-crt-home
 adb logcat -d -s NeonHome:I | grep "os intro" > "$OUT/intro.txt" 2>&1
@@ -415,6 +422,13 @@ t_ok_until "values access:text"
 sleep 5
 shot settings-access-text
 key BACK; sleep 3
+# Colour filters: the list, Down onto Red-green (seen, not chosen: the colours it draws apart)
+t_to_row access:colour 3
+t_ok_until "values access:colour"
+sleep 3
+key DPAD_DOWN; sleep 4
+shot settings-access-colour
+key BACK; sleep 3
 t_close
 t_settings settings:system
 shot settings-system
@@ -437,6 +451,19 @@ t_ok_until "values look:night"
 sleep 5
 shot settings-look-daynight-night
 key BACK; sleep 3
+# Keep the day look tonight: the evening given back to the day look, then to the sun again
+t_to_row look:tonight 3
+n0=$(t_count OsDayNight "put on the day look")
+key DPAD_CENTER
+t_wait OsDayNight "put on the day look" "$n0" 15 || echo "::warning::keeping the day look tonight put nothing on"
+sleep 6
+shot settings-look-tonight
+t_close
+sleep 6
+shot home-daynight-kept
+t_settings settings:look
+t_to_row look:tonight 6
+key DPAD_CENTER; sleep 4
 t_close
 t_home --es tide clock; sleep 2
 t_home --es os_daynight follow; sleep 6
