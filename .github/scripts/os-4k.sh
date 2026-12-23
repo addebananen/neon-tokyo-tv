@@ -351,12 +351,23 @@ theme_walk() {
   done
   adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" || echo "::warning::the theme picker never tried $1"
 }
+if [ -n "$LITE" ]; then
+  # (the TV app lists Deep Blue once, as filmed, then Ice Lake and the paintings: a walk to
+  # Deep Blue's lights went past the end of the row and the tabs after it all shot Films, run 2)
+  theme_walk icelake 3
+  sleep 6
+  shot themes-golden
+  theme_walk dusk 4
+  sleep 7
+  shot themes-aurora
+else
 theme_walk deepblue:golden 8
 sleep 6
 shot themes-golden
 theme_walk deepblue:aurora 10
 sleep 7
 shot themes-aurora
+fi
 # The Glass tab: Up to the tabs, Right opens Glass, Down lands on the glass in use, Right tries Soft glass on Home
 key DPAD_UP DPAD_RIGHT
 sleep 4
