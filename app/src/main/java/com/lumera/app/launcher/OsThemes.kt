@@ -325,6 +325,19 @@ private fun deep(light: String, name: String, blurb: String, tag: String) =
 
 /** The themes, in the order the picker shows them. */
 internal val OsThemes: List<OsTheme> by lazy {
+    // (the TV app's OS look plays Deep Blue as it was filmed: the relight by sun and season needs
+    // the SK3's GPU, so its lights are not offered on the TCL)
+    if (com.lumera.app.os.NeonOs.lite) return@lazy allThemes().filter { it.light.isNullOrEmpty() }.map {
+        if (it.key != "deepblue") it else OsTheme(
+            it.key, it.style, it.light, it.name,
+            "The girl adrift under the sea, in 4K at 60 frames as it was filmed, drifting behind Home all day.",
+            listOf("Living film", "4K60", "Liquid glass"), "Films"
+        )
+    }
+    allThemes()
+}
+
+private fun allThemes(): List<OsTheme> =
     listOf(
         OsTheme(
             "deepblue", HomeStyle.DeepBlue, "", "Deep Blue",
@@ -352,7 +365,6 @@ internal val OsThemes: List<OsTheme> by lazy {
         OsTheme("neon", HomeStyle.Neon, null, "Neon", HomeStyle.Neon.blurb + ".", listOf("Drawn live", "Follows the focus"), "Neon & quiet"),
         OsTheme("clean", HomeStyle.Clean, null, "Clean", HomeStyle.Clean.blurb + ".", listOf("Still", "Frosted glass"), "Neon & quiet")
     )
-}
 
 /**
  * The whole look (the picker's Looks tab) [profile] wears now, by its name, or null when what it
@@ -635,18 +647,20 @@ private fun lookPicks(): List<ThemePick> {
         dream: String, wake: String, sound: com.lumera.app.os.OsSounds.Voice
     ) = ThemePick(
         "look:$key", name, name, blurb, tags, group,
-        theme = OsThemes.first { it.key == wallpaper }, glass = glass, motion = motion, clock = clock, dream = dream,
+        theme = OsThemes.firstOrNull { it.key == wallpaper } ?: OsThemes.first { it.key == "deepblue" }, glass = glass, motion = motion, clock = clock, dream = dream,
         icons = icons, tint = tint, sound = sound, wake = wake,
         yt = apps[key]?.first, film = apps[key]?.second, look = true
     )
     val home = com.lumera.app.dream.NeonDreamStyle.HOME
-    val all = listOf(
+    val every = listOf(
         look(
-            "neontokyo", "Neon Tokyo", osTv("The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the box wakes."),
+            "neontokyo", "Neon Tokyo", if (com.lumera.app.os.NeonOs.lite) "The OS as it was made: Deep Blue, liquid glass and every app's own icon, the neon sign as the TV comes on."
+                else "The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the box wakes.",
             listOf("Deep Blue", "Liquid glass", "Neon sign"), "deepblue", HomeGlass.Liquid, IconPack.Original, IconTint.Own, GlassFocus.Depth, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Soft
         ),
         look(
-            "still", "Still Water", "For late evenings: the sea held at night, soft glass, quieter icons, a bedside clock, the rising tide as it wakes and sounds at a whisper.",
+            "still", "Still Water", if (com.lumera.app.os.NeonOs.lite) "For late evenings: soft glass, quieter icons, a bedside clock, the rising tide as it wakes and sounds at a whisper."
+                else "For late evenings: the sea held at night, soft glass, quieter icons, a bedside clock, the rising tide as it wakes and sounds at a whisper.",
             listOf("Calm", "Night", "Whisper"), "deepblue:night", HomeGlass.Soft, IconPack.Original, IconTint.Night, null, "centre", home, "tide", com.lumera.app.os.OsSounds.Voice.Whisper
         ),
         look(
@@ -682,6 +696,9 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Still", "Mono", "Instant"), "clean", HomeGlass.Frost, IconPack.Original, IconTint.Mono, null, "classic", home, "off", com.lumera.app.os.OsSounds.Voice.Whisper
         )
     )
+    // (the looks made of one of Deep Blue's lights are the SK3's: on the TCL the film plays as filmed)
+    val relit = setOf("aurora", "holiday", "sakura")
+    val all = if (com.lumera.app.os.NeonOs.lite) every.filter { it.key.removePrefix("look:") !in relit } else every
     // Day & night: the OS as made by day and Still water after sunset, put on by themselves as the
     // sun goes (OsDayNight); tried on as the one for now
     fun named(key: String, or: String) = all.firstOrNull { it.key == key } ?: all.first { it.key == or }
