@@ -1416,7 +1416,9 @@ fun DeckButton(
         if (os && named) Text(
             // (looks critic round 8: a Short's five round buttons stood unnamed, Subscribe read as
             // Subscriptions; named small, always, at one size so the names never run together)
-            label, style = Yt.body(10.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
+            // (a step larger, with the row's discs a little further apart: looks critic round 9
+            // read the names at about 11 px, m-108)
+            label, style = Yt.body(11.5.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
             modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).padding(top = 10.dp)
         ) else Text(
             label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), maxLines = 1, softWrap = !os,

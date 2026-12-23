@@ -187,7 +187,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             // five buttons sit a little closer, on smaller discs, to fit beside the video)
             val subscribe = acts != null && now.channelId != null
             val disc = if (subscribe) 42.dp else null
-            if (acts != null) Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (subscribe) 10.dp else 14.dp), modifier = Modifier.padding(top = 18.dp)) {
+            if (acts != null) Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (subscribe) 13.dp else 16.dp), modifier = Modifier.padding(top = 18.dp)) {
                 DeckButton(
                     if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
                     now.likeCount.ifBlank { if (now.liked) "Liked" else "Like" }, lit = now.liked, compact = true, requester = acts.first, disc = disc, named = true
