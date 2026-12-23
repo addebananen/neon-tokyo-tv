@@ -609,8 +609,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         HomeAmbient.lastKey = maxOf(HomeAmbient.lastKey, android.os.SystemClock.uptimeMillis() - (if (HomeAmbient.force) HomeAmbient.AFTER_MS else 0L))
         while (true) {
             delay(1_000)
-            // A window over Home (a Today panel, a menu) has the keys: Home isn't left alone
-            if (!homeView.hasWindowFocus()) {
+            // A window over Home (a Today panel, a menu) has the keys: Home isn't left alone; nor
+            // while the bass panel is open (its window takes no focus: the remote reaches it
+            // through the overlay service, and Home never hears those keys)
+            if (!homeView.hasWindowFocus() || com.lumera.app.jam.JamPanel.isOpen) {
                 HomeAmbient.lastKey = android.os.SystemClock.uptimeMillis()
                 continue
             }

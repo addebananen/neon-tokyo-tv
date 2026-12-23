@@ -228,7 +228,16 @@ internal object DojoProgress {
     fun nextBelt() = DojoData.BELTS.getOrNull(beltIndex() + 1)
 
     /** A lesson finished: its stars (kept if better), the XP, today's count and the streak. */
-    class Result(val stars: Int, val xp: Int, val firstClear: Boolean, val beltUp: Boolean, val newBest: Boolean)
+    class Result(
+        val stars: Int, val xp: Int, val firstClear: Boolean, val beltUp: Boolean, val newBest: Boolean,
+        /** The level's best stars before this run. */
+        val was: Int = 0,
+        /** The XP before this run (the belt's bar fills from there). */
+        val xpFrom: Int = 0,
+        /** Today's lessons and the days in a row after it; -1 when nothing was kept (a demo). */
+        val today: Int = -1,
+        val streak: Int = -1,
+    )
 
     /** The CI's pictures keep demo results (set by its debug broadcast only). */
     @Volatile var demoSaves = false
@@ -237,7 +246,7 @@ internal object DojoProgress {
     fun preview(skill: String, level: Int, stars: Int, bestCombo: Int): Result {
         val before = prefs()?.getInt("s_${skill}_$level", 0) ?: 0
         val first = before == 0 && stars > 0
-        return Result(stars, gainOf(stars, before, first, bestCombo), first, false, stars > before)
+        return Result(stars, gainOf(stars, before, first, bestCombo), first, false, stars > before, was = before, xpFrom = xp)
     }
 
     private fun gainOf(stars: Int, before: Int, first: Boolean, bestCombo: Int) =
@@ -274,6 +283,7 @@ internal object DojoProgress {
         val first = before == 0 && stars > 0
         val gained = gainOf(stars, before, first, bestCombo)
         val beltBefore = beltIndex()
+        val xpFrom = xp
         xp += gained
         val day = LocalDate.now().toString()
         val last = sp.getString("day", null)
@@ -294,6 +304,6 @@ internal object DojoProgress {
         version++
         val up = beltIndex() > beltBefore
         lastBelt = beltIndex()
-        return Result(stars, gained, first, up, stars > before)
+        return Result(stars, gained, first, up, stars > before, was = before, xpFrom = xpFrom, today = today, streak = streak)
     }
 }

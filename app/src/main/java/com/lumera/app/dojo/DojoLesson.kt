@@ -136,7 +136,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
             is Game.Pattern -> {
                 var lastRoot: Int? = null
                 repeat(4) {
-                    val qq = Theory.patternQuestion(r, g.scales, g.chords, lastRoot)
+                    val qq = Theory.patternQuestion(r, g.scales, g.chords, lastRoot, nth = if (index == 0) it else null)
                     lastRoot = qq.targets.first().midi
                     questions += qq
                 }

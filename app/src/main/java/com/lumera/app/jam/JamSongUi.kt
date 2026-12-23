@@ -99,7 +99,7 @@ internal fun SongNeck(
         // (a short neck keeps its strings apart: less room above and below; labels need a row)
         val edge = minOf(7.dp.toPx(), size.height * 0.13f)
         val top = edge
-        val bottom = size.height - edge - (if (labels) 13.dp.toPx() else 0f)
+        val bottom = size.height - edge - (if (labels) 19.dp.toPx() else 0f)
         fun x(f: Int) = if (f == 0) left - (if (labels) 11.dp else 4.dp).toPx() else left + (f - 0.5f) * (right - left) / frets
         fun xf(f: Int) = left + f * (right - left) / frets
         fun y(s: Int) = bottom - s * (bottom - top) / (n - 1)
@@ -113,8 +113,9 @@ internal fun SongNeck(
         }
         if (labels) {
             val names = if (guitar) GUITAR_NAMES else BASS_NAMES
-            for (s in 0 until n) word(names[s], 9.5f, ink, Offset(left - 28.dp.toPx(), y(s)), 0.55f)
-            for (f in listOf(1, 3, 5, 7)) if (f <= frets) word("$f", 9.5f, ink, Offset(x(f), size.height - 7.dp.toPx()), 0.5f)
+            // (large enough to read from the sofa; the fret numbers low, clear of a root's halo)
+            for (s in 0 until n) word(names[s], 11f, ink, Offset(left - 28.dp.toPx(), y(s)), 0.72f)
+            for (f in listOf(1, 3, 5, 7)) if (f <= frets) word("$f", 11f, ink, Offset(x(f), size.height - 6.dp.toPx()), 0.62f)
         }
         val c = chord ?: return@Canvas
         val t = ((now - changedAt) / 420f).coerceIn(0f, 1f)
@@ -163,11 +164,14 @@ internal fun ChordName(chord: SongChord?, size: TextUnit, accent: Color, modifie
     val name = chord?.name ?: "–"
     val rise = remember(name) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(name) { rise.animateTo(1f, tween(260, easing = LinearOutSlowInEasing)) }
+    // (read here, in the composition: inside the panel's glass a draw-only read stopped short,
+    // and the chord stayed grey, half risen, in runs 416's pictures)
+    val k = rise.value
     BasicText(
         name, maxLines = 1, overflow = TextOverflow.Clip,
         modifier = modifier.graphicsLayer {
-            alpha = 0.6f + 0.4f * rise.value
-            translationY = (1f - rise.value) * size.toPx() * 0.22f
+            alpha = 0.6f + 0.4f * k
+            translationY = (1f - k) * size.toPx() * 0.22f
         },
         style = TextStyle(color = ink, fontSize = size, fontFamily = font, shadow = if (glow) Shadow(accent.copy(alpha = 0.85f), Offset.Zero, 18f) else null)
     )
@@ -294,7 +298,8 @@ private fun HudCard(shown: Boolean) {
     val key = JamSong.key
     Box(
         Modifier
-            .padding(start = 48.dp, top = 30.dp)
+            // (over YouTube's own pages, clear of its side bar and logo)
+            .padding(start = if (JamSongHud.browsing) 84.dp else 48.dp, top = 30.dp)
             .graphicsLayer {
                 alpha = enter.coerceIn(0f, 1f) * (1f - aside)
                 val s = 0.92f + 0.08f * enter
@@ -317,10 +322,10 @@ private fun HudCard(shown: Boolean) {
                 }
                 ChordName(chord, 40.sp, accent)
                 val before = JamSong.recent
-                HudWords(if (before.isEmpty()) " " else before.joinToString("  ·  "), 11.sp, Color.White.copy(alpha = 0.5f))
+                HudWords(if (before.isEmpty()) " " else before.joinToString("  ·  "), 12.sp, Color.White.copy(alpha = 0.7f))
             }
             Spacer(Modifier.width(10.dp))
-            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(250.dp, if (guitar) 104.dp else 90.dp), played = playedPc(), labels = true)
+            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(250.dp, if (guitar) 110.dp else 98.dp), played = playedPc(), labels = true)
         }
     }
 }

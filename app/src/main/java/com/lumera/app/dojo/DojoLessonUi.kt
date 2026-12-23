@@ -64,6 +64,13 @@ internal fun clockMs(): () -> Long {
 
 // ==================================================================== the lesson's frame
 
+/** The lesson's bottom line steps aside while the sound pill says the new sound in its place. */
+@Composable
+private fun Modifier.underPill(): Modifier {
+    val a by animateFloatAsState(if (DojoNav.tone != null) 0f else 1f, tween(200), label = "DojoFoot")
+    return this.graphicsLayer { alpha = a }
+}
+
 @Composable
 internal fun LessonScreen(lesson: Lesson) {
     val accent = lesson.skill.color
@@ -107,7 +114,8 @@ private fun LessonHeader(lesson: Lesson) {
         }
         Combo(lesson)
         Spacer(Modifier.width(22.dp))
-        Column(horizontalAlignment = Alignment.End) {
+        // (a fixed width: the pill and the combo don't move when the score gains a digit)
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(84.dp)) {
             Say("SCORE", 10.sp, color = Faint, font = Heavy, spacing = 2.sp)
             val shown by animateFloatAsState(lesson.points.toFloat(), tween(400), label = "DojoScore")
             Say("${shown.roundToInt()}", 26.sp, font = Digits)
@@ -116,7 +124,12 @@ private fun LessonHeader(lesson: Lesson) {
     Spacer(Modifier.height(10.dp))
     // how far into the lesson
     val progress = when (lesson) {
-        is NoteLesson -> (lesson.q + if (lesson.phase == NoteLesson.Phase.Between) 1f else 0f) / lesson.questions.size.coerceAtLeast(1)
+        // (a scale is one question of eight notes: each note moves the bar, not only the whole scale)
+        is NoteLesson -> {
+            val n = lesson.question?.targets?.size?.coerceAtLeast(1) ?: 1
+            val inQ = if (lesson.phase == NoteLesson.Phase.Between) 1f else lesson.t.toFloat() / n
+            (lesson.q + inQ) / lesson.questions.size.coerceAtLeast(1)
+        }
         is GrooveLesson -> ((lesson.beatNow - 4f) / (lesson.lastBeat - 4f)).coerceIn(0f, 1f)
         else -> 0f
     }
@@ -215,9 +228,13 @@ private fun NoteLessonUi(l: NoteLesson) {
                 deaf -> com.lumera.app.jam.Jam.problem?.let { "${it.title} · ${it.detail}" } ?: "Bass isn’t on · start it in Control Center"
                 l.phase == NoteLesson.Phase.Listen -> "Listening to the question…"
                 l.showMap -> "The neck shows where · play it on your bass"
+                // (the answer is on the neck for a moment after a wrong note: say it in words too)
+                l.wrong != null && now() - l.wrongAt < 2_400 && l.target?.spot != null ->
+                    l.target!!.spot!!.let { "Here it is · ${if (it.f == 0) "open" else Theory.ordinal(it.f) + " fret"}, ${Theory.STRING_NAMES[it.s]} string" }
                 else -> "From memory · play it on your bass"
             },
-            12.sp, color = if (deaf) Amber else Faint, font = if (deaf) Heavy else Text
+            12.sp, color = if (deaf) Amber else Faint, font = if (deaf) Heavy else Text,
+            modifier = Modifier.underPill()
         )
     }
 }
@@ -301,7 +318,7 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
     val laid = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
     Canvas(modifier) {
         val n = frets.last - frets.first + 1
-        val left = 30.dp.toPx()
+        val left = 42.dp.toPx()
         val right = size.width - 8.dp.toPx()
         val top = 14.dp.toPx()
         val bottom = size.height - 26.dp.toPx()
@@ -324,6 +341,10 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         for (s in 0 until 4) {
             val on = s in q.strings
             drawLine(Color.White.copy(alpha = if (on) 0.55f else 0.2f), Offset(left - 4.dp.toPx(), y(s)), Offset(right, y(s)), (3.2f - s * 0.55f).dp.toPx())
+            // its name at the head, as on the corner card: which line is the E
+            val nm = Theory.STRING_NAMES[s]
+            val tl = laid.getOrPut("s$nm$on") { words.measure(nm, TextStyle(color = if (on) Color.White else Faint, fontSize = 14.sp, fontFamily = Heavy)) }
+            drawText(tl, topLeft = Offset(left - 14.dp.toPx() - tl.size.width, y(s) - tl.size.height / 2f))
         }
         // fret numbers
         // (drawn by the column under it)
@@ -336,10 +357,10 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
             val c = Offset(x(sp.f), y(sp.s))
             val doneHere = q.targets.size > 1 && i < l.t
             val root = q.targets.size > 1 && Theory.pc(sp.midi) == rootPc
-            drawCircle(if (doneHere || root) accent.copy(alpha = if (doneHere) 0.85f else 0.7f) else accent.copy(alpha = 0.22f), 11.dp.toPx(), c)
-            drawCircle(accent, 11.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+            drawCircle(if (doneHere || root) accent.copy(alpha = if (doneHere) 0.85f else 0.7f) else accent.copy(alpha = 0.22f), 14.dp.toPx(), c)
+            drawCircle(accent, 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
             val name = q.targets.getOrNull(i)?.name ?: sp.name
-            val tl = laid.getOrPut(name) { words.measure(name, TextStyle(color = Color.White, fontSize = 10.sp, fontFamily = Heavy)) }
+            val tl = laid.getOrPut(name) { words.measure(name, TextStyle(color = Color.White, fontSize = 13.sp, fontFamily = Heavy)) }
             drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f), color = if (doneHere || root) Ink else Color.White)
         }
         // the next note, ringed and breathing, when its place is known and shown
@@ -348,7 +369,7 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         val breathe = 0.5f + 0.5f * sin(now() / 260.0).toFloat()
         if (l.showMap && sp != null && sp.f in frets && l.phase == NoteLesson.Phase.Play) {
             val c = Offset(x(sp.f), y(sp.s))
-            drawCircle(Color.White.copy(alpha = 0.25f + 0.35f * breathe), (14f + 3f * breathe).dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = 0.25f + 0.35f * breathe), (18f + 3f * breathe).dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
         }
         // what was played right: lit where that exact note sits in view, bursting as it lands
         val t = (now() - l.judgeAt) / 1000f
@@ -361,9 +382,9 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
                 if (q.strings.size == 1 && s != q.strings[0]) continue
                 if (mapped.isNotEmpty() && mapped.none { it.s == s && it.f == f }) continue
                 val c = Offset(x(f), y(s))
-                drawCircle(accent, 9.dp.toPx(), c)
-                drawCircle(Color.White, 4.dp.toPx(), c)
-                if (i == l.played.lastIndex && t in 0f..0.55f) burst(c, 12.dp.toPx(), t / 0.55f, accent)
+                drawCircle(accent, 11.dp.toPx(), c)
+                drawCircle(Color.White, 5.dp.toPx(), c)
+                if (i == l.played.lastIndex && t in 0f..0.55f) burst(c, 15.dp.toPx(), t / 0.55f, accent)
             }
         }
         // a wrong note: a red ring where it was, fading
@@ -374,20 +395,26 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
                 val f = w.midi - Theory.STRING_MIDI[s]
                 if (f !in frets) continue
                 if (q.strings.size == 1 && s != q.strings[0]) continue
-                drawCircle(Color(0xFFFF6B8B).copy(alpha = 1f - wt / 2.4f), 11.dp.toPx(), Offset(x(f), y(s)), style = Stroke(3.dp.toPx()))
+                drawCircle(Color(0xFFFF6B8B).copy(alpha = 1f - wt / 2.4f), 14.dp.toPx(), Offset(x(f), y(s)), style = Stroke(3.dp.toPx()))
             }
             // (played from memory: where the asked note was, shown for that moment)
             val at = l.target?.spot
             if (!l.showMap && at != null && at.f in frets) {
                 val c = Offset(x(at.f), y(at.s))
-                drawCircle(Mint.copy(alpha = 0.3f * (1f - wt / 2.4f)), 11.dp.toPx(), c)
-                drawCircle(Mint.copy(alpha = 0.8f * (1f - wt / 2.4f)), 11.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                drawCircle(Mint.copy(alpha = 0.3f * (1f - wt / 2.4f)), 14.dp.toPx(), c)
+                drawCircle(Mint.copy(alpha = 0.8f * (1f - wt / 2.4f)), 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                // (and its name in it, so the moment teaches the place)
+                val nm = l.target?.name.orEmpty()
+                if (nm.isNotEmpty()) {
+                    val tl = laid.getOrPut(nm) { words.measure(nm, TextStyle(color = Color.White, fontSize = 13.sp, fontFamily = Heavy)) }
+                    drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f), alpha = 1f - wt / 2.4f)
+                }
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 30.dp, end = 8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 42.dp, end = 8.dp)) {
         for (f in frets) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            Say("$f", 10.sp, color = if (f in setOf(3, 5, 7, 9, 12)) Soft else Faint, font = Digits)
+            Say("$f", 12.sp, color = if (f in setOf(3, 5, 7, 9, 12)) Soft else Faint, font = Digits)
         }
     }
 }
@@ -415,7 +442,8 @@ private fun GrooveLessonUi(l: GrooveLesson) {
             else if (counting) {
                 val pulse = 1f - (b - b.toInt())
                 Box(Modifier.graphicsLayer { val s = 1f + 0.35f * pulse * pulse; scaleX = s; scaleY = s }) {
-                    Say("${4 - b.toInt()}", 76.sp, font = Display, glow = accent)
+                    // (counting up, with the beat dots under it: 1 2 3 4, the first dot with the 1)
+                    Say("${b.toInt() + 1}", 76.sp, font = Display, glow = accent)
                 }
             } else {
                 val bar = ((b - 4f) / 4f).toInt() + 1
@@ -441,7 +469,7 @@ private fun GrooveLessonUi(l: GrooveLesson) {
         Spacer(Modifier.weight(1f))
         Highway(l, accent, Modifier.fillMaxWidth().height(150.dp))
         Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.underPill()) {
             Say("${l.bpm.roundToInt()} BPM", 13.sp, color = Faint, font = Digits)
             Spacer(Modifier.width(18.dp))
             val m = l.meanMs
@@ -534,12 +562,8 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
         }
     }
     }
-    // the notes of the bar under the timeline, for root grooves
-    if (l.chart != null) {
-        val bar = ((l.beatNow - 4f) / 4f).toInt().coerceIn(0, l.bars - 1)
-        val hit = l.hits.firstOrNull { it.judge == null && it.beat >= 4f + bar * 4 }
-        Say("Next: ${hit?.label ?: "–"}${hit?.chord?.takeIf { it != hit.label }?.let { "  ($it)" } ?: ""}", 14.sp, color = Soft, font = Heavy)
-    }
+    // (root grooves: no "Next" line under the lane: each coming note carries its name, and the
+    // header says the chord after this one)
 }
 
 // ==================================================================== results
@@ -636,10 +660,15 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 Stat("SCORE", "${lesson.points}")
                 Stat("ACCURACY", "${(lesson.accuracy * 100).roundToInt()} %")
                 Stat("BEST COMBO", "×${lesson.bestCombo}")
-                if (lesson is GrooveLesson) Stat("TIMING", if (abs(lesson.meanMs) < 1f) "±0 ms" else "${if (lesson.meanMs > 0) "+" else "−"}${abs(lesson.meanMs).roundToInt()} ms")
+                // (said in words: late or early, not a sign to decode)
+                if (lesson is GrooveLesson) {
+                    val ms = abs(lesson.meanMs).roundToInt()
+                    Stat(if (ms < 1) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 1) "On time" else "$ms ms")
+                }
                 Stat("XP", "+${xpShown.value.roundToInt()}", Gold)
             }
-            Spacer(Modifier.height(16.dp))
+            // (a new belt's moment is taller than the bar's row it takes over: room above and under)
+            Spacer(Modifier.height(if (r.beltUp) 28.dp else 16.dp))
             // the belt, its bar filling
             val belt = DojoProgress.belt()
             val next = DojoProgress.nextBelt()
@@ -652,10 +681,14 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     Spacer(Modifier.width(10.dp))
                     Say(belt.name, 14.sp, font = Heavy)
                     Spacer(Modifier.width(12.dp))
-                    val v = if (next == null) 1f else (DojoProgress.xp - belt.from).toFloat() / (next.from - belt.from)
-                    val p by animateFloatAsState(v, tween(1_200, delayMillis = 900), label = "DojoBelt")
+                    // (from the XP before the run to after it, in step with the XP counting up; a
+                    // demo keeps nothing, so its bar shows where the run would have taken it)
+                    val xpTo = r.xpFrom + r.xp
+                    fun frac(x: Int) = if (next == null) 1f else ((x - belt.from).toFloat() / (next.from - belt.from)).coerceIn(0f, 1f)
+                    val k = if (r.xp > 0) (xpShown.value / r.xp).coerceIn(0f, 1f) else 1f
+                    val p = frac(r.xpFrom) + (frac(xpTo) - frac(r.xpFrom)) * k
                     Box(Modifier.width(200.dp).height(8.dp).drawBehind { bar(p, belt.color.takeIf { it.luminanceOk() } ?: Cyan) })
-                    next?.let { Spacer(Modifier.width(10.dp)); Say("${it.from - DojoProgress.xp} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
+                    next?.let { Spacer(Modifier.width(10.dp)); Say("${(it.from - xpTo).coerceAtLeast(0)} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
                 }
                 if (b > 0f) {
                     val t = now() / 1000f
@@ -672,14 +705,21 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                         Column {
                             Say("NEW BELT", 11.sp, color = Gold, font = Heavy, spacing = 2.sp)
                             Say(belt.name, 28.sp, font = Display, color = belt.color.takeIf { it.luminanceOk() } ?: Color.White, glow = belt.color)
+                            // (what the bar would have said: the way on from here)
+                            next?.let { Say("${it.from - (r.xpFrom + r.xp)} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
                         }
                     }
                 }
             }
-            if (r.beltUp) Spacer(Modifier.height(6.dp))
-            else if (r.newBest && r.stars > 0) {
-                Spacer(Modifier.height(10.dp))
-                Say("New best", 13.sp, color = Gold, font = Heavy)
+            // the day: a new best (against what it was), today's goal, the days in a row
+            val day = buildList {
+                if (r.newBest && r.stars > 0) add(if (r.was == 0) "First clear" else "New best · was ${"★".repeat(r.was)}")
+                if (r.today >= 0) add("Today ${r.today.coerceAtMost(DojoProgress.DAILY_GOAL)} of ${DojoProgress.DAILY_GOAL}" + if (r.today >= DojoProgress.DAILY_GOAL) " ✓" else "")
+                if (r.streak > 0) add(if (r.streak == 1) "1 day in a row" else "${r.streak} days in a row")
+            }
+            Spacer(Modifier.height(if (r.beltUp) 26.dp else 12.dp))
+            Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) {
+                if (day.isNotEmpty()) Say(day.joinToString("  ·  "), 13.sp, color = if (r.newBest && r.stars > 0) Gold else Soft, font = Heavy)
             }
             Spacer(Modifier.height(20.dp))
             ResultButtons(lesson, r)
@@ -787,11 +827,14 @@ internal fun TunerScreen(t: Tuner) {
                     val col = if (i == 0) Mint else Color.White.copy(alpha = if (big) 0.5f else 0.25f)
                     drawLine(col, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r0, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r, (if (big) 3f else 1.5f).dp.toPx(), StrokeCap.Round)
                 }
-                // the in-tune zone (±4 cents), a short arc of light just outside the ticks
-                drawArc(
-                    Mint.copy(alpha = if (inTune) 0.9f else 0.35f), -94f, 8f, false,
-                    Offset(c.x - r * 1.08f, c.y - r * 1.08f), Size(r * 2.16f, r * 2.16f), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
-                )
+                // the scale's own arc outside the ticks, clear of the needle's tip, and on it the
+                // in-tune zone (±4 cents) in mint, glowing when the string is there
+                val ar = r * 1.14f
+                val box = Offset(c.x - ar, c.y - ar)
+                val bs = Size(ar * 2f, ar * 2f)
+                drawArc(Color.White.copy(alpha = 0.12f), -141f, 102f, false, box, bs, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                if (inTune) drawArc(Mint.copy(alpha = 0.25f), -96f, 12f, false, box, bs, style = Stroke(12.dp.toPx(), cap = StrokeCap.Round))
+                drawArc(Mint.copy(alpha = if (inTune) 0.95f else 0.45f), -94f, 8f, false, box, bs, style = Stroke(5.dp.toPx(), cap = StrokeCap.Butt))
                 // the needle: only its outer part, over the ticks, so nothing crosses the note
                 // under it; its tip a bead of light
                 if (s >= 0) {

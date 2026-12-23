@@ -83,9 +83,12 @@ internal object JamWidgets {
         JamSongHud.update()
     }
 
+    /** "Live · Warm": the words for a playing bass, the same on every surface. */
+    fun liveWords(): String = "Live · ${Jam.current?.name ?: ""}"
+
     private fun statusLine(): String = when {
         // (the song's chord has its own place at the tile's right end)
-        Jam.live -> "Live · ${Jam.current?.name ?: ""}"
+        Jam.live -> liveWords()
         Jam.problem != null -> Jam.problem!!.title
         Jam.cardIn -> "Ready · OK to play"
         else -> "Plug in a sound card"
@@ -133,7 +136,9 @@ internal object JamWidgets {
             androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.End, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
                 ChordName(ch, 19.sp, c, ink = c, glow = false)
                 JamSong.key?.let { k ->
-                    androidx.compose.foundation.text.BasicText(k.name, maxLines = 1, style = androidx.compose.ui.text.TextStyle(color = c.copy(alpha = 0.7f), fontSize = 9.5.sp, fontFamily = Body))
+                    // (the same words as the panel and Today's card: "Key C major", never a bare
+                    // "C major" that reads as the chord's full name)
+                    androidx.compose.foundation.text.BasicText("Key ${k.name}", maxLines = 1, style = androidx.compose.ui.text.TextStyle(color = c.copy(alpha = 0.7f), fontSize = 9.5.sp, fontFamily = Body))
                 }
             }
         }
@@ -182,7 +187,7 @@ private fun TodayCard(modifier: Modifier) {
             if (chord != null) {
                 // a song plays: the card becomes its chord, large, with the key (Home's chord view)
                 Column(Modifier.weight(1f)) {
-                    CardWords("${if (Jam.guitar) "Guitar" else "Bass"} · ${Jam.current?.name ?: ""}", 11.sp, alpha = 0.75f)
+                    LiveRow(level, accent)
                     Row(verticalAlignment = Alignment.Bottom) {
                         ChordName(chord, 25.sp, accent, font = look.font)
                         Spacer(Modifier.width(8.dp))
@@ -195,30 +200,38 @@ private fun TodayCard(modifier: Modifier) {
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 CardWords(if (Jam.guitar) "Guitar" else "Bass", 13.sp, bold = true)
-                CardWords(
-                    when {
-                        live -> Jam.current?.name ?: ""
-                        Jam.problem != null -> Jam.problem!!.title
-                        else -> "Sound card ready"
-                    },
-                    11.sp, alpha = 0.75f
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).drawBehind { drawCircle(if (live) LiveGreen else Color.White.copy(alpha = 0.4f)) })
-                    Spacer(Modifier.width(6.dp))
-                    CardWords(if (live) (if (Jam.simulated) "Live · demo" else "Live") else "OK to play", 10.sp, color = if (live) LiveGreen else accent, alpha = 0.95f)
-                    Spacer(Modifier.width(8.dp))
-                    if (live) Box(
-                        Modifier.weight(1f).height(3.dp).drawBehind {
-                            val r = CornerRadius(size.height / 2f)
-                            drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = r)
-                            drawRoundRect(accent, size = Size(size.width * level, size.height), cornerRadius = r)
-                        }
-                    )
+                if (live) {
+                    Spacer(Modifier.height(2.dp))
+                    LiveRow(level, accent)
+                    CardWords(if (Jam.simulated) "Demo bass · no sound card" else (Jam.route?.inName ?: "Sound card"), 10.sp, alpha = 0.5f)
+                } else {
+                    CardWords(Jam.problem?.title ?: "Sound card ready", 11.sp, alpha = 0.75f)
+                    Spacer(Modifier.height(3.dp))
+                    CardWords("OK to play", 10.sp, color = accent, alpha = 0.95f)
                 }
             }
         }
+    }
+}
+
+/**
+ * The bass's state in the words every surface uses (the Control Center tile, the panel's head):
+ * a green dot, "Live · Warm", and the level as a thin bar after it.
+ */
+@Composable
+private fun LiveRow(level: Float, accent: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).drawBehind { drawCircle(LiveGreen) })
+        Spacer(Modifier.width(6.dp))
+        CardWords(JamWidgets.liveWords(), 11.sp, color = LiveGreen, alpha = 0.95f)
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.weight(1f).height(3.dp).drawBehind {
+                val r = CornerRadius(size.height / 2f)
+                drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = r)
+                drawRoundRect(accent, size = Size(size.width * level, size.height), cornerRadius = r)
+            }
+        )
     }
 }
 

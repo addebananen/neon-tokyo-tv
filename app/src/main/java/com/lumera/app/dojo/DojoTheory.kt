@@ -52,6 +52,9 @@ internal object Theory {
     fun pcName(midi: Int) = SHARP_NAMES[pc(midi)]
     fun hz(midi: Float) = 440.0 * Math.pow(2.0, (midi - 69.0) / 12.0)
 
+    /** 1st, 2nd, 3rd, 4th … 11th, 12th. */
+    fun ordinal(n: Int) = "$n" + if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+
     fun degreeLabel(iv: String) = iv.replace("b", "♭").replace("#", "♯")
 
     // ---------------------------------------------------------------- scales and chords
@@ -201,12 +204,27 @@ internal object Theory {
     private val STEP_NAMES = mapOf(1 to "half", 2 to "whole", 3 to "1½")
 
     /** A scale or an arpeggio from a root on the E or A string, played in order from the bottom. */
-    fun patternQuestion(r: Random, scales: List<String>?, chords: List<String>?, lastRoot: Int?): Question {
-        var s: Int
-        var f: Int
-        do { s = r.nextInt(2); f = 1 + r.nextInt(7) } while (lastRoot != null && fretMidi(s, f) == lastRoot)
-        val root = fretMidi(s, f)
+    // Keys a learner meets first: three sharps or flats at most (C♯ major's E♯ and B♯ never on
+    // a first scale). The first level of a skill walks them in this order.
+    private val EASY_MAJOR = listOf(0, 7, 5, 2, 10, 9, 3)   // C G F D B♭ A E♭
+    private val EASY_MINOR = listOf(9, 4, 2, 7, 11, 0, 6)   // A E D G B C F♯
+    private val EASY_MODAL = listOf(9, 2, 4, 7, 0)          // A D E G C
+
+    /** [nth]: the n-th question of a skill's first level, in the easy keys' own order (else at random). */
+    fun patternQuestion(r: Random, scales: List<String>?, chords: List<String>?, lastRoot: Int?, nth: Int? = null): Question {
         val id = if (scales != null) scales.random(r) else chords!!.random(r)
+        val keys = when {
+            id == "mixo" || id == "dorian" || id == "blues" -> EASY_MODAL
+            id.startsWith("min") -> EASY_MINOR
+            else -> EASY_MAJOR
+        }
+        var rootPc: Int
+        if (nth != null) rootPc = keys[nth % keys.size]
+        else do { rootPc = keys.random(r) } while (lastRoot != null && keys.size > 1 && rootPc == pc(lastRoot))
+        // its lowest place on the E or A string between frets 1 and 7 (every note has one)
+        val s = if (Math.floorMod(rootPc - pc(STRING_MIDI[0]), 12) in 1..7) 0 else 1
+        val f = Math.floorMod(rootPc - pc(STRING_MIDI[s]), 12)
+        val root = fretMidi(s, f)
         val scale = scales?.let { SCALES.getValue(id) }
         val ivs = scale?.steps ?: (CHORDS.getValue(id).tones + "8")
         val name = pcName(root)

@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
@@ -440,6 +441,9 @@ internal object JamPanel {
     private fun outputLines(): List<JLine> {
         val ctx = NeonOverlayService.current
         val out = ArrayList<JLine>()
+        // what keeps the speakers safe first, where it is seen without scrolling
+        out += JLine.Head("h-safe", "Speaker safety")
+        out += JLine.Slider("ceiling", "Never louder than", { Jam.ceilingDb }, -24f, -1f, 1f, { dbText(it) }, { Jam.setCeiling(it) })
         out += JLine.Head("h-out", "Play through")
         val kinds = ctx?.let { JamDevices.outputs(it) } ?: listOf(OutKind.Tv)
         val now = Jam.route?.outKind ?: Jam.outPick ?: OutKind.Card
@@ -472,7 +476,6 @@ internal object JamPanel {
         out += JLine.Head("h-spk", "What you listen on")
         val spk = listOf("Headphones" to "Down to 20 Hz · never over −12 dB", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "Down to the low B, 28 Hz")
         spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.changeSpeakers(i) } }
-        out += JLine.Slider("ceiling", "Never louder than", { Jam.ceilingDb }, -24f, -1f, 1f, { dbText(it) }, { Jam.setCeiling(it) })
         return out
     }
 }
@@ -697,19 +700,19 @@ private fun Meter(accent: Color) {
                 Modifier.weight(1f).height(10.dp).drawBehind {
                     val r = CornerRadius(size.height / 2f)
                     drawRoundRect(Color.White.copy(alpha = 0.1f), cornerRadius = r)
-                    // the last 3 dB under the ceiling, tinted amber: loud, the guard near
+                    // the last 3 dB under the ceiling, the track's own end in amber: loud, the guard
+                    // near (flat where it starts, rounded with the track where it ends)
                     val hot = place(ceil - 3f)
-                    drawRoundRect(WarnAmber.copy(alpha = 0.38f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height), r)
+                    clipPath(Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, r)) }) {
+                        drawRect(WarnAmber.copy(alpha = 0.6f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height))
+                    }
                     val w = size.width * level
                     if (w > 0f) drawRoundRect(
                         Brush.horizontalGradient(0f to accent.copy(alpha = 0.75f), 0.82f to accent, 1f to Color.White, endX = size.width),
                         size = Size(w, size.height), cornerRadius = r
                     )
-                    // the scale under the track: 24, 12 and 6 dB under the ceiling
-                    for (d in listOf(24f, 12f, 6f)) {
-                        val x = size.width * place(ceil - d)
-                        drawRect(Color.White.copy(alpha = 0.35f), Offset(x - 0.5.dp.toPx(), size.height + 2.dp.toPx()), Size(1.dp.toPx(), 3.dp.toPx()))
-                    }
+                    // (no scale under it: unlabelled ticks said nothing; the amber end and the
+                    // ceiling's bar are the marks that matter)
                     // the ceiling: the track's end, marked (nothing ever goes past it)
                     drawRect(Color.White.copy(alpha = 0.55f), Offset(size.width - 2.dp.toPx(), -3.dp.toPx()), Size(2.dp.toPx(), size.height + 6.dp.toPx()))
                     // the peak, held for a second: a bead, never mistaken for the ceiling's bar
@@ -735,7 +738,7 @@ private fun Meter(accent: Color) {
                 }.padding(vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Words(say, 10.sp, if (lamp > 0.5f) Ink else Soft, numbers = !limiting, shade = false)
+                Words(say, 10.sp, if (lamp > 0.5f) Ink else Soft, shade = false)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -841,7 +844,8 @@ private fun TunerLine(accent: Color, plate: Boolean = false) {
         Words("${n.name}${n.octave}", 15.sp, ink, numbers = true, shade = !plate)
         Spacer(Modifier.width(10.dp))
         val inTune = abs(n.cents) <= 5f
-        val c = if (inTune) LiveGreen else WarnAmber
+        // (on the white plate a deep green and amber: the light ones vanish on white)
+        val c = if (inTune) (if (plate) Color(0xFF0A7A43) else LiveGreen) else (if (plate) Color(0xFF9A5A00) else WarnAmber)
         val needle by animateFloatAsState((n.cents / 50f).coerceIn(-1f, 1f), spring(stiffness = 500f), label = "JamNeedle")
         Box(
             Modifier.weight(1f).height(14.dp).drawBehind {
@@ -907,7 +911,8 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
         ) {
             Words(key, 9.sp, if (dark) Ink.copy(alpha = 0.7f) else Soft, numbers = true, shade = false)
         }
-        Words(m.name, 12.5.sp, if (dark) Ink else Color.White, Modifier.align(Alignment.Center).padding(top = 6.dp, start = 4.dp, end = 4.dp), align = TextAlign.Center, shade = !dark)
+        // (five to a row for the guitar: a little smaller, so "Acoustic" keeps air at its sides)
+        Words(m.name, if (Jam.guitar) 11.5.sp else 12.5.sp, if (dark) Ink else Color.White, Modifier.align(Alignment.Center).padding(top = 6.dp, start = 6.dp, end = 6.dp), align = TextAlign.Center, shade = !dark)
     }
 }
 
@@ -1082,9 +1087,16 @@ private fun ListPage(p: JamPage) {
     val sheetH = with(density) { JamPanel.mainHeight.toDp() }.takeIf { it > 200.dp }
     var headH by remember { mutableStateOf(0) }
     Column(Modifier.width(W.dp).then(if (sheetH != null) Modifier.height(sheetH) else Modifier)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp).onSizeChanged { headH = it.height }) {
-            Words("‹", 20.sp, Soft)
-            Spacer(Modifier.width(8.dp))
+        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp).onSizeChanged { headH = it.height }) {
+            // Back: a chevron as tall as the title's line, level with it
+            Box(Modifier.size(18.dp, 24.dp).drawBehind {
+                val u = 1.dp.toPx()
+                val cx = size.width / 2f - 1.5f * u
+                val cy = size.height / 2f
+                val path = Path().apply { moveTo(cx + 3.5f * u, cy - 7f * u); lineTo(cx - 3.5f * u, cy); lineTo(cx + 3.5f * u, cy + 7f * u) }
+                drawPath(path, Color.White.copy(alpha = 0.85f), style = Stroke(2.4f * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            })
+            Spacer(Modifier.width(6.dp))
             Column {
                 Words(if (p == JamPage.Amp) (Jam.current?.name ?: "Amp") else "Output", 17.sp)
                 Words(if (p == JamPage.Amp) "${if (Jam.guitar) "Guitar" else "Bass"} · changes are kept for this mode" else "Where it plays, and how loud it may ever get", 11.sp, Soft)
@@ -1095,9 +1107,11 @@ private fun ListPage(p: JamPage) {
         val scroll = rememberScrollState()
         val spans = remember(p) { HashMap<Int, IntRange>() }
         val listMax = if (sheetH != null) sheetH - with(density) { headH.toDp() } - 8.dp else 404.dp
+        // (a page longer than the sheet keeps a band under the list for its chevron: never over a line)
+        val long = scroll.maxValue > 0
         Column(
             Modifier
-                .heightIn(max = listMax.coerceAtLeast(120.dp))
+                .heightIn(max = (listMax - if (long) 20.dp else 0.dp).coerceAtLeast(120.dp))
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
@@ -1105,12 +1119,6 @@ private fun ListPage(p: JamPage) {
                     if (scroll.value > 0) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = f), size = Size(size.width, f), blendMode = BlendMode.DstIn)
                     if (scroll.value < scroll.maxValue) {
                         drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - f, endY = size.height), topLeft = Offset(0f, size.height - f), size = Size(size.width, f), blendMode = BlendMode.DstIn)
-                        // (and a chevron: more lies below, Down reaches it)
-                        val u = 1.dp.toPx()
-                        val cx = size.width / 2f
-                        val cy = size.height - 7f * u
-                        val path = Path().apply { moveTo(cx - 7f * u, cy - 3.5f * u); lineTo(cx, cy + 3.5f * u); lineTo(cx + 7f * u, cy - 3.5f * u) }
-                        drawPath(path, Color.White.copy(alpha = 0.75f), style = Stroke(2.2f * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
                     }
                 }
                 .verticalScroll(scroll, enabled = false)
@@ -1120,6 +1128,17 @@ private fun ListPage(p: JamPage) {
                     LineUi(l, JamPanel.line == i)
                 }
             }
+        }
+        // the chevron's band: more lies below (Down reaches it); at the end, faint
+        if (long) {
+            val more = scroll.value < scroll.maxValue
+            Box(Modifier.fillMaxWidth().height(20.dp).drawBehind {
+                val u = 1.dp.toPx()
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val path = Path().apply { moveTo(cx - 7f * u, cy - 3.5f * u); lineTo(cx, cy + 3.5f * u); lineTo(cx + 7f * u, cy - 3.5f * u) }
+                drawPath(path, Color.White.copy(alpha = if (more) 0.8f else 0.18f), style = Stroke(2.2f * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            })
         }
         val focus = JamPanel.line
         LaunchedEffect(p, focus, lines.size) {

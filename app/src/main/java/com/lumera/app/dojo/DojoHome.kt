@@ -78,7 +78,8 @@ private fun TopLine() {
             val m = Jam.current
             if (m != null) {
                 Box(Modifier.drawBehind { drawRoundRect(Color.White.copy(alpha = 0.08f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Say("Sound: ${m.name} · keys 1–${Jam.modes.size}", 12.sp, color = Soft, font = Heavy)
+                    // (the sound alone: the line at the bottom says which keys change it)
+                    Say("Sound · ${m.name}", 12.sp, color = Soft, font = Heavy)
                 }
                 Spacer(Modifier.width(10.dp))
             }
