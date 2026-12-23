@@ -646,7 +646,8 @@ fun YtPlayerScreen(
                     // (and over the "Skip intro" pill at the foot while it shows: looks critic round 9
                     // found the pill on the words' line, m-85)
                     val pill = now.asking != null && !controls && menu == null && !browseShown
-                    val lift = if (controls && !browseShown) -0.40f * h else if (pill) -0.14f * h else if (short) -0.06f * h else -0.05f * h
+                    // (0.20: at 0.14 the words still touched the pill's top corner, looks critic round 10, m-85)
+                    val lift = if (controls && !browseShown) -0.40f * h else if (pill) -0.20f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -658,7 +659,9 @@ fun YtPlayerScreen(
         // Loading: the video's own picture, dim, with the neon ring running over it
         val waiting = now.loading || startBuffering
         AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(420))) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // (Neon Tokyo OS: on the video's own frame when the page below has drawn it in, so the
+            // ring stands in the video's middle, not the screen's: looks critic round 10, m-91)
+            Box(Modifier.fillMaxSize().then(if (os) Modifier.graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) } else Modifier), contentAlignment = Alignment.Center) {
                 // (Neon Tokyo OS: the picture plainly there, round 28 read the waiting player as
                 // ~90 % dark under the controls' own scrims)
                 val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
@@ -671,7 +674,13 @@ fun YtPlayerScreen(
             }
         }
         // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
-        if (!waiting && buffering && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
+        if (!waiting && buffering && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) {
+            if (os) Box(Modifier.fillMaxSize().graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) }, contentAlignment = Alignment.Center) {
+                // (drawn larger as the frame shrinks it, so it lands near its full-screen size)
+                NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
+            }
+            else NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
+        }
 
         // Seek bubble when skipping with the D-pad and no controls showing
         AnimatedVisibility(
@@ -1435,7 +1444,7 @@ fun DeckButton(
             // Subscriptions; named small, always, at one size so the names never run together)
             // (a step larger, with the row's discs a little further apart: looks critic round 9
             // read the names at about 11 px, m-108)
-            label, style = Yt.body(11.5.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
+            label, style = Yt.body(11.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
             modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).padding(top = 10.dp)
         ) else Text(
             label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), maxLines = 1, softWrap = !os,
@@ -1530,11 +1539,15 @@ fun SkipToast(
         Row(
             Modifier
                 .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xE6071A12))
+                // (Neon Tokyo OS: the night's own dark, not a green one, beside the white mark)
+                .background(if (com.lumera.app.os.NeonOs.active) Color(0xE60D0F1C) else Color(0xE6071A12))
                 .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 9.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(if (compact) 8.dp else 10.dp).background(Yt.Sponsor, CircleShape))
+            // (Neon Tokyo OS: a white skip mark, not a green dot: the OS's status dots are cyan, and
+            // green here read as one; looks critic round 10, m-122)
+            if (com.lumera.app.os.NeonOs.active) Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(if (compact) 16.dp else 18.dp))
+            else Box(Modifier.size(if (compact) 8.dp else 10.dp).background(Yt.Sponsor, CircleShape))
             Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
             Text(shown ?: "", style = Yt.body(if (compact) 14.sp else 16.sp, Color.White, FontWeight.Medium), maxLines = 1)
         }
@@ -1563,7 +1576,7 @@ private fun osSkippedShort(category: String): String = when (category) {
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "Credits skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "Recap skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "Filler skipped"
-    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Non-music skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Non-music part skipped" // ("Non-music skipped" beside a party's "♪ Erik skipped" read as one event: looks critic round 10)
     else -> "Part skipped"
 }
 
@@ -1606,7 +1619,9 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, aut
         if (now.audioTracks.size > 1) add(PickItem(Menu.Audio.ordinal, "Audio track", now.audioTracks.firstOrNull { it.tag == now.audioTrack }?.label ?: "Auto"))
         // (videos only: songs go on by themselves, as YouTube Music's do)
         if (com.lumera.app.os.NeonOs.active && !now.music) add(PickItem(SET_AUTOPLAY, "Autoplay", if (autoplay) "On" else "Off", toggle = true))
-        if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off"))
+        // (a switch like Autoplay, so both read alike, with no ›: looks critic round 10 found one
+        // with the mark and one without)
+        if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off", toggle = true))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(it) }

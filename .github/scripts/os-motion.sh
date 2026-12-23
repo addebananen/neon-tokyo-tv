@@ -891,8 +891,13 @@ hold_controls() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActi
 hold_controls 40
 # Scrubbing: the first press shows the bar on its line, the next two scrub on, and the picture of
 # that moment (the storyboard) stands over the bar
+scrub_base=$(adb logcat -d -s YtPlayer:I | grep -c "scrub: picture at")
 key DPAD_RIGHT; sleep 1.5
 quick DPAD_RIGHT DPAD_RIGHT
+# (the shot waits for the last press to land: the picture goes 2 s after it, and with keys taking
+# seconds here run 493's shot came after it had gone; looks critic round 10, m-74)
+for i in $(seq 1 24); do [ "$(adb logcat -d -s YtPlayer:I | grep -c "scrub: picture at")" -ge $((scrub_base + 2)) ] && break; sleep 0.5; done
+sleep 0.4
 yshot yt-scrub
 # (run 395's shot had no picture over the bar: what the bar said it showed)
 adb logcat -d -s YtPlayer:I | grep -E "scrub:" | tail -n 4 > "$OUT/yt-scrub.txt" 2>&1 || true
@@ -966,7 +971,11 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-skip-intro
   key DPAD_CENTER; sleep 1.5
   yshot yt-skip-intro-deck
-  key DPAD_CENTER; sleep 1.2
+  key DPAD_CENTER
+  # (the emulator can take seconds per key: the shot waits for the skip itself, not a set time;
+  # looks critic round 10 read run 493's "done" shot as a skip that never fired, m-87)
+  for i in $(seq 1 14); do adb logcat -d -s NeonYouTube:I | grep -q "when asked" && break; sleep 1; done
+  sleep 1.2
   yshot yt-skip-intro-done
   adb logcat -d -s NeonYouTube:I | grep -E "segment|offering|when asked" | tail -n 6 > "$OUT/yt-skip-intro.txt" 2>&1 || true
   # (the deck goes by itself, as it was before)
