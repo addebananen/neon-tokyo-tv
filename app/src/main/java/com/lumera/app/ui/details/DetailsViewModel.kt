@@ -560,7 +560,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbExtras = extras,
                     tmdbCollection = collection,
                     tmdbCollectionName = enrichment?.collectionName,
-                    tmdbSelfId = tmdbId,
+                    tmdbSelfId = tmdbId.toIntOrNull(),
                     episodeEnrichmentMap = episodeEnrichmentMap
                 )
             } catch (e: CancellationException) {
