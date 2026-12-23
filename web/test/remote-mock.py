@@ -26,7 +26,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type",ct); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         p=self.path.split("?")[0]
-        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,invite=True) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,invite=True,**(dict(local=f"neontokyo.local:{PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
         if p=="/api/invite":
             # (a real code, made by QrSvg for a made-up address, so a test can read it back)
             qr=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"invite-qr.svg")).read()

@@ -69,6 +69,9 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("os", com.lumera.app.os.NeonOs.active)
                 addProperty("find", com.lumera.app.os.NeonOs.active)
                 addProperty("invite", com.lumera.app.os.NeonOs.active)
+                // Neon Tokyo OS: the box's name on the network (neontokyo.local:8765), so the page
+                // moves there from the IP and a Home Screen remote outlives the router's next IP
+                PhoneRemote.nameAddress()?.let { addProperty("local", it) }
             })
             "pair" -> {
                 if (session.method != Method.POST) return notFound()

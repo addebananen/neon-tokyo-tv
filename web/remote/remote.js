@@ -200,6 +200,7 @@
         if (!hello.paired) { pair(); return; }
         keepKey(key);
         remote(hello);
+        toName(hello);
       } catch (e) {
         console.warn('remote', e);
         offline();
@@ -214,6 +215,24 @@
         keepKey(k);
         return k;
       } catch { return null; }
+    }
+
+    // Neon Tokyo OS: from the box's IP to its name (neontokyo.local), once the phone can reach it:
+    // the router may hand the box another IP after a power cut, and a remote saved to the Home
+    // Screen from the name still finds it (fc4). Only from a page in a tab, before the first key.
+    function toName(hello) {
+      const name = hello.local;
+      if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || navigator.standalone || matchMedia('(display-mode: standalone)').matches) return;
+      if (sessionStorage.getItem('nt.toname') === name) return;
+      sessionStorage.setItem('nt.toname', name);
+      const probe = new Image();
+      const gone = setTimeout(() => { probe.src = ''; }, 2500);
+      probe.onload = () => {
+        clearTimeout(gone);
+        if (window.ntTouched) return;
+        location.replace(`http://${name}${location.pathname}#k=${encodeURIComponent(key)}`);
+      };
+      probe.src = `http://${name}/icons/favicon-32.png?probe=${Date.now()}`;
     }
 
     function offline() {
@@ -370,6 +389,7 @@
       // (a game, a channel or an app being started too: Back after picking one came 4.8 s late, fc4)
       const SLOW = new Set(['search', 'share', 'watch', 'play', 'live', 'open']);
       const send = (path, body) => {
+        window.ntTouched = true;
         const run = (c) => c.then(() => api(path, body)).catch((e) => {
           if (e.message !== 'pair') toast('The TV didn’t answer', true);
           return {};

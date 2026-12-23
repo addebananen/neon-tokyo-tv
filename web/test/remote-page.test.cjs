@@ -150,6 +150,27 @@ async function typing(browser, port, kind, phone) {
       box.kill();
     }
   }
+  // The page moves from the box's IP to its name once the phone reaches the name (a browser that
+  // resolves neontokyo.local, as an iPhone does over Bonjour)
+  {
+    const named = await chromium.launch({ args: ['--host-resolver-rules=MAP neontokyo.local 127.0.0.1'] });
+    const box = await serve(++port, 'os');
+    try {
+      const context = await named.newContext({ ...devices['iPhone 13'] });
+      const page = await context.newPage();
+      await page.goto(`http://127.0.0.1:${port}/#k=test`);
+      const moved = await page.waitForURL((u) => u.host === `neontokyo.local:${port}`, { timeout: 8000 }).then(() => true, () => false);
+      const draws = moved && await page.waitForSelector('#pad', { timeout: 6000 }).then(() => true, () => false);
+      const kept = moved && (await page.evaluate(() => location.hash)).includes('k=');
+      if (!moved) fail('os box, iPhone 13: the page stayed on the IP though neontokyo.local answers');
+      else if (!draws || !kept) fail(`os box, iPhone 13: on neontokyo.local the remote ${draws ? 'lost its key' : "didn't draw"}`);
+      else ok('os box, iPhone 13: the page moves to neontokyo.local and draws there');
+      await context.close();
+    } finally {
+      box.kill();
+      await named.close();
+    }
+  }
   for (const kind of ['signin', 'grid']) {
     const box = await serve(++port, kind);
     try {
