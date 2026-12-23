@@ -2204,11 +2204,28 @@ object YtPlayback {
                 maybePrefetch(player)
                 maybeAppend(player)
                 maybeEarlyCountdown(player)
+                maybeKeepListen(player)
                 val now = System.currentTimeMillis()
                 if (now - lastSaveAt > SAVE_EVERY_MS) saveNow()
                 delay(250)
             }
         }
+    }
+
+    /** The song last kept in [MusicListens], so each play is kept once. */
+    private var listenKept: String? = null
+
+    /** Neon Tokyo OS: a song heard as music for 30 s (or half of a shorter one) goes into the box's Listen again. */
+    private fun maybeKeepListen(player: ExoPlayer) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val s = _state.value
+        val v = s.video ?: return
+        if (!s.music || s.shorts || v.isLive || v.id == listenKept) return
+        val dur = player.duration.takeIf { it > 0 } ?: v.durationMs
+        if (player.currentPosition < if (dur in 1 until 60_000) dur / 2 else 30_000L) return
+        listenKept = v.id
+        // (the name YouTube Music gave it, not the video's channel: "ELO" vs Electric Light Orchestra)
+        MusicListens.add(v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }))
     }
 
     // ---- Neon Tokyo OS: gapless music ----

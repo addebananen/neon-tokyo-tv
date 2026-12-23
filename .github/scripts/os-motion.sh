@@ -1207,6 +1207,19 @@ sleep 7
 yshot ytm-gapless
 adb logcat -d -s NeonYouTube:I | grep -E "gapless|stand-in for" | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
 key BACK; sleep 1; key BACK; sleep 1
+# This box's own Listen again: the songs heard above as music (30 s each) stand in the music tab
+# after YouTube Music's first shelf (YouTube Music no longer lets the TV account into its own home)
+adb logcat -d -s NeonYouTube:I | grep -E "listen again" | tail -n 4 > "$OUT/ytm-listen-again.txt" 2>&1 || true
+if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
+  sleep 12
+  key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 2
+  yshot ytm-listen-again
+  adb logcat -d -s NeonYouTube:I | grep -E "music rows=" | tail -n 1 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
+  key BACK; sleep 1; key BACK; sleep 1
+else
+  echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"
+fi
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 adb shell settings put global animator_duration_scale 0
 # (run 422: the player took no keys for minutes while its video played on, and the app's process

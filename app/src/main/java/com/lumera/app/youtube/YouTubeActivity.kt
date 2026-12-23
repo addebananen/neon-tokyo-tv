@@ -73,6 +73,7 @@ class YouTubeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         com.lumera.app.os.OsSounds.init(this)
         com.lumera.app.os.OsAppLooks.load(this)
+        MusicListens.init(this)
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         com.lumera.app.os.NeonOs.fullScreen(this)
