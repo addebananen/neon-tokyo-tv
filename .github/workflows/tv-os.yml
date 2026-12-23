@@ -53,7 +53,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION_NAME: 0.2.0-nt.${{ github.run_number }}
+  # (a test build numbered past every release: as nt.1 the app's updater offered the main
+  # release over the walk, and its dialog stood over the film app in run 2)
+  VERSION_NAME: 0.2.0-nt.99999${{ github.run_number }}
   NT_PKG: com.neontokyo.tv
 
 jobs:
