@@ -180,14 +180,10 @@ private fun rememberNetLink(on: Boolean): NetLink? {
     var link by remember { mutableStateOf<NetLink?>(null) }
     DisposableEffect(on) {
         if (!on) return@DisposableEffect onDispose { }
-<<<<<<< ours
-        val manager = (if (com.lumera.app.os.NeonOs.active) context.applicationContext else context).getSystemService(ConnectivityManager::class.java)
-=======
         // (the app's own manager, never the screen's: a callback registered through the screen's
         // kept it after it closed; health pass, run 563: NeonHomeActivity held by
         // ConnectivityManager.mContext)
         val manager = context.applicationContext.getSystemService(ConnectivityManager::class.java)
->>>>>>> theirs
         link = netLink(manager?.getNetworkCapabilities(manager.activeNetwork))
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
