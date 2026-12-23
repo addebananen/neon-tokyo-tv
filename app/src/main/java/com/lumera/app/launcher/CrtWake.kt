@@ -183,10 +183,16 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         drawRoundRect(Color(0xFFF2F7FF).copy(alpha = glare), Offset(0f, top), Size(w, tall), CornerRadius(rr * 1.5f, rr))
     }
     // the opening's two bright edges while it moves
+    // (only along the straight of the opening, ending where its rounded corners begin: round t3
+    // read the rails running edge to edge past the band's round ends as a rectangle)
     if (open < 1f) {
         val edge = (1f - open) * 0.9f
         val band = 10f * unit
-        for (y in floatArrayOf(top, cy + halfH)) drawRect(
+        val rr = minOf(halfH, h * 0.11f)
+        val rx = minOf(rr * 1.5f, halfW)
+        val from = cx - halfW + rx
+        val run = (halfW - rx) * 2f
+        if (run > 1f) for (y in floatArrayOf(top, cy + halfH)) drawRect(
             Brush.verticalGradient(
                 0f to Color.Transparent,
                 0.5f to Color(0xFFEAF4FF).copy(alpha = edge),
@@ -194,8 +200,8 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
                 startY = y - band,
                 endY = y + band
             ),
-            Offset(0f, y - band),
-            Size(w, band * 2f)
+            Offset(from, y - band),
+            Size(run, band * 2f)
         )
     }
     // The set's lines, and its corners darker, both gone once it has warmed

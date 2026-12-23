@@ -602,13 +602,13 @@ private fun rowsOf(
             OsSetRow("general:time", "Date & time", TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' '), glyph = Glyph.Calendar, note = "The time zone the clock, the sky card and Deep Blue’s light follow") {
                 openAndroid(Settings.ACTION_DATE_SETTINGS)
             },
-            OsSetRow("general:weather", "Weather & Today", HomeWeather.place(context)?.name ?: HomeWeather.zoneCity()?.takeUnless { TimeZone.getDefault().id.startsWith("Etc/") } ?: "The time zone’s", glyph = Glyph.Sun,
+            OsSetRow("general:weather", "Weather & Today", HomeWeather.place(context)?.name ?: HomeWeather.zoneCity()?.takeUnless { TimeZone.getDefault().id.startsWith("Etc/") } ?: "From the time zone", glyph = Glyph.Sun,
                 note = "The town the weather and Deep Blue’s sunlight follow, the hockey team, Today’s cards") { panel("today") },
             run {
                 @Suppress("UNUSED_VARIABLE") val r = restTick
                 val after = com.lumera.app.os.OsRest.saverMinutes(context)
                 // (what plays and when, round t1: "No screen saver" stood against the screensaver chosen)
-                OsSetRow("page:Rest", "Screensaver & sleep", "${dreamName(context, active)} · ${if (after <= 0) "never" else com.lumera.app.os.OsRest.name(after)}", glyph = Glyph.Dream,
+                OsSetRow("page:Rest", "Screensaver & sleep", "${dreamName(context, active)} · ${if (after <= 0) "No sleep" else "Sleeps after " + com.lumera.app.os.OsRest.name(after)}", glyph = Glyph.Dream,
                     note = OsSetPage.Rest.blurb) { open(OsSetPage.Rest) }
             }
         )
@@ -642,7 +642,7 @@ private fun rowsOf(
                     note = "After this long with no key pressed and nothing playing$system",
                     choices = rest.saverChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it)}") },
                     chosen = "$saver", choose = { rest.setSaver(context, it.toInt()) }),
-                OsSetRow("rest:sleep", "Put the box to sleep", after(sleep), glyph = Glyph.Moon,
+                OsSetRow("rest:sleep", "Put the box to sleep", after(sleep), glyph = Glyph.Power,
                     note = "After this long at rest the box sleeps, and the TV with it$system",
                     choices = rest.sleepChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it)}") },
                     chosen = "$sleep", choose = { rest.setSleep(context, it.toInt()) })
@@ -650,8 +650,9 @@ private fun rowsOf(
         }
         OsSetPage.Profiles -> profileList.map { pr ->
             OsSetRow(
-                "profile:${pr.id}", pr.name, if (pr.id == active?.id) "In use now" else (wornLookName(context, pr) ?: osThemeName(pr.style)), face = pr,
-                note = "Their name, photo and own Home \u00b7 ${wornLookName(context, pr) ?: osThemeName(pr.style)}"
+                // (one meaning in the value column, the look; who is in use said after it, round t3)
+                "profile:${pr.id}", pr.name, (wornLookName(context, pr) ?: osThemeName(pr.style)) + if (pr.id == active?.id) " \u00b7 In use" else "", face = pr,
+                note = (if (pr.id == active?.id) "Your name, photo and own Home" else "Their name, photo and own Home") + " \u00b7 ${wornLookName(context, pr) ?: osThemeName(pr.style)}"
             ) { editProfile(pr.id) }
         } + listOf(
             OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
@@ -760,11 +761,11 @@ private fun rowsOf(
                 } else null,
                 if (dayNight) OsSetRow("look:day", "By day", OsDayNight.nameOf(OsDayNight.day), glyph = Glyph.Sun,
                     note = "The whole look Day & night puts on while the sun is up where the box is" + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
-                    choices = wholeLooks, chosen = OsDayNight.day,
+                    choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.day,
                     choose = { OsDayNight.choose(context, byDay = true, key = it); changed() }) else null,
                 if (dayNight) OsSetRow("look:night", "After sunset", OsDayNight.nameOf(OsDayNight.night), glyph = Glyph.Moon,
                     note = "The whole look it turns to as the sun goes down, until it rises" + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
-                    choices = wholeLooks, chosen = OsDayNight.night,
+                    choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.night,
                     choose = { OsDayNight.choose(context, byDay = false, key = it); changed() }) else null,
                 // (for a late film or friends round: the day look stays this one evening, round t2's idea)
                 if (dayNight) run {
@@ -904,7 +905,7 @@ private fun rowsOf(
             // Android's own colour correction, here rather than three menus down in Android's settings
             run {
                 val filter = OsAccess.colourFilter(context)
-                OsSetRow("access:colour", "Colour filters", OsAccess.colourFilters.firstOrNull { it.first == filter }?.second ?: "Off", glyph = Glyph.Palette,
+                OsSetRow("access:colour", "Colour filters", OsAccess.colourFilters.firstOrNull { it.first == filter }?.second ?: "Off", glyph = Glyph.Filters,
                     note = "Colours drawn further apart for colour blindness, or the whole picture in grey",
                     choices = OsAccess.colourFilters.map { (key, name, line) -> SetChoice(key, name, line) },
                     chosen = filter,
@@ -947,7 +948,7 @@ private fun rowsOf(
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
             OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, saved films and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
-            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Phone, note = "This box’s settings as one file on your phone, and back again") { backup() },
+            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Download, note = "This box’s settings as one file on your phone, and back again") { backup() },
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
             run {
                 // Restart asks twice: OK, then OK again within four seconds (a slip of the thumb never restarts the box)
@@ -1196,41 +1197,68 @@ private fun SizeShowcase(scale: Float, line: String) {
 }
 
 /**
- * A colour filter in [Showcase]'s place: the colours of the spectrum, and the two it draws apart
- * ([key] as in [OsAccess.colourFilters]; greyscale shows the spectrum in grey).
+ * A colour filter in [Showcase]'s place: the colours of the spectrum as they are drawn, and under
+ * them as the filter draws them ([key] as in [OsAccess.colourFilters]). The correction is worked
+ * out as Android's own is (the colours a viewer would miss moved into those they see; round t3: the
+ * picture showed plain colours, nothing corrected).
  */
 @Composable
 private fun TintShowcase(key: String, line: String) {
     val bars = remember {
         listOf(0xFFE5484D, 0xFFF5A524, 0xFFF2D94E, 0xFF3FB950, 0xFF39C6FF, 0xFF4C6FFF, 0xFFB45CFF).map { Color(it) }
     }
-    val grey = key == "0"
-    val red = Color(0xFFE5484D); val green = Color(0xFF3FB950)
-    val pair = when (key) {
-        "11", "12" -> red to green
-        "13" -> Color(0xFF4C6FFF) to Color(0xFFF2D94E)
-        else -> null
-    }
-    fun shade(c: Color) = if (!grey) c else (0.299f * c.red + 0.587f * c.green + 0.114f * c.blue).let { Color(it, it, it) }
+    val through = remember(key) { bars.map { filtered(it, key) } }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(width = 260.dp, height = 220.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
-                    bars.forEach { c -> Box(Modifier.size(width = 26.dp, height = 78.dp).background(shade(c))) }
-                }
-                Spacer(Modifier.height(20.dp))
-                // (the two it draws apart, side by side; none for Off and greyscale)
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.height(48.dp)) {
-                    if (pair != null) {
-                        Box(Modifier.size(48.dp).background(pair.first, androidx.compose.foundation.shape.CircleShape))
-                        Box(Modifier.size(48.dp).background(pair.second, androidx.compose.foundation.shape.CircleShape))
-                    }
+                SwatchRow(bars, "As drawn")
+                if (key != "off") {
+                    Spacer(Modifier.height(18.dp))
+                    SwatchRow(through, "Through the filter")
                 }
             }
         }
         Spacer(Modifier.height(26.dp))
         ShowcaseLine(line)
     }
+}
+
+@Composable
+private fun SwatchRow(colours: List<Color>, said: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
+            colours.forEach { c -> Box(Modifier.size(width = 26.dp, height = 58.dp).background(c)) }
+        }
+        Spacer(Modifier.height(6.dp))
+        BasicText(said, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Faint))
+    }
+}
+
+/** [c] as the colour filter [key] draws it: greyscale, or the daltonizer's correction for one kind of colour blindness. */
+private fun filtered(c: Color, key: String): Color {
+    val r = c.red; val g = c.green; val b = c.blue
+    if (key == "0") return (0.299f * r + 0.587f * g + 0.114f * b).let { Color(it, it, it) }
+    if (key == "off") return c
+    // into the eye's three cone responses
+    val l = 17.8824f * r + 43.5161f * g + 4.11935f * b
+    val m = 3.45565f * r + 27.1554f * g + 3.86714f * b
+    val s = 0.0299566f * r + 0.184309f * g + 1.46709f * b
+    // what a viewer missing one of them sees
+    val (sl, sm, ss) = when (key) {
+        "11" -> Triple(2.02344f * m - 2.52581f * s, m, s)
+        "13" -> Triple(l, m, -0.395913f * l + 0.801109f * m)
+        else -> Triple(l, 0.494207f * l + 1.24827f * s, s)
+    }
+    val vr = 0.0809444479f * sl - 0.130504409f * sm + 0.116721066f * ss
+    val vg = -0.0102485335f * sl + 0.0540193266f * sm - 0.113614708f * ss
+    val vb = -0.000365296938f * sl - 0.00412161469f * sm + 0.693511405f * ss
+    // what is lost, moved into the colours they do see
+    val er = r - vr; val eg = g - vg; val eb = b - vb
+    return Color(
+        r.coerceIn(0f, 1f),
+        (g + 0.7f * er + eg).coerceIn(0f, 1f),
+        (b + 0.7f * er + eb).coerceIn(0f, 1f)
+    )
 }
 
 /** A game's own cover in [Showcase]'s place (2:3, lifted on a soft shadow), what is in focus under it. */

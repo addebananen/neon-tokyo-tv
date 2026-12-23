@@ -155,6 +155,8 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Bulb("M50 12 A24 24 0 0 1 64 55 Q60 59 60 66 H40 Q40 59 36 55 A24 24 0 0 1 50 12 Z M40 74 H60 M42 82 H58 M46 90 H54"),
     // Increase contrast: a disc half dark, half lit (lines across its lit half)
     Contrast(circle(50, 50, 34) + "M50 16 V84 M50 28 H76 M50 39 H82 M50 50 H84 M50 61 H82 M50 72 H76"),
+    // Colour filters: three lights overlapping, as colour is mixed
+    Filters(circle(38, 40, 21) + circle(62, 40, 21) + circle(50, 61, 21)),
     Stick("M28 10 L50 68 Q54 78 64 78 H86 V88 H60 Q46 88 41 74 L18 14 Z M14 84 A12 5 0 1 0 38 84 A12 5 0 1 0 14 84 Z"),
     Play("M34 22 L76 50 L34 78 Z"),
     Pause("M32 22 V78 M68 22 V78"),
@@ -169,7 +171,9 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Bell("M20 70 H80 Q70 62 70 48 V42 A20 20 0 0 0 30 42 V48 Q30 62 20 70 Z M42 77 A8 8 0 0 0 58 77 M50 14 V22"),
     Check("M26 52 L43 69 L76 32"),
     Pulse("M8 54 H28 L38 30 L52 76 L62 42 L68 54 H92"),
-    Dream("M40 22 A30 30 0 1 0 78 62 A24 24 0 0 1 40 22 Z M70 18 L72 24 L78 26 L72 28 L70 34 L68 28 L62 26 L68 24 Z M84 40 L85 43 L88 44 L85 45 L84 48 L83 45 L80 44 L83 43 Z"),
+    // The screensaver: a screen resting, a crescent and a star on it (round t3: the same moon as
+    // sleep and "After sunset")
+    Dream(rect(14, 20, 72, 52, 9) + "M45 31 A14 14 0 1 0 61 53 A11 11 0 0 1 45 31 Z M66 31 L67.5 35 L71.5 36.5 L67.5 38 L66 42 L64.5 38 L60.5 36.5 L64.5 35 Z M38 84 H62 M50 72 V84"),
     // Neon Tokyo OS's Settings: a figure with open arms, as accessibility is drawn
     Access(circle(50, 19, 8) + "M22 38 Q50 45 78 38 M50 43 V62 M50 62 L38 87 M50 62 L62 87"),
     // A chip with its pins (Settings › System: the box itself)

@@ -84,12 +84,13 @@ else
   echo "::warning::Play never showed the screensaver full screen"
 fi
 # (back from the screensaver the picker's focus is not where the tab walk expects it: run 51079084501
-# walked on to Sound, so the picker is closed and opened again on its Wake tab, as Look & feel does)
-c0=$(t_count OsThemes "shown")
-key BACK; sleep 4
+# walked on to Sound, so the picker is turned to its Wake tab as Look & feel turns it, and Down
+# brings the focus from the tabs onto the cards; run 51129730792 left it on the tabs)
+w0=$(t_count OsThemes "trying wake:")
 t_home --es panel themes:wake
-t_wait OsThemes "shown" "$c0" 30 || echo "::warning::the picker never stood again on its Wake tab"
-sleep 5
+t_wait OsThemes "trying wake:" "$w0" 30 || echo "::warning::the picker never turned to its Wake tab"
+sleep 4
+key DPAD_DOWN; sleep 4
 # The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
 # emulator draws a playing sample frame by frame)
 t_walk wake:crt 3
@@ -101,8 +102,8 @@ adb shell input keyevent KEYCODE_MEDIA_PLAY
 t_wait OsThemes "playing wake crt" "$p0" 15 || echo "::warning::Play never played the old TV wake full screen"
 sleep 1.5
 shot themes-wake-played
-adb shell input keyevent DPAD_LEFT
-sleep 6
+# (left to end by itself: a key that ends it went on to move the picker's focus, run 51129730792)
+sleep 8
 shot themes-wake-played-back
 t_walk wake:day 3
 sleep 4
@@ -225,7 +226,8 @@ d0=$(t_count NeonHome "os intro done")
 t_home --es intro tide
 t_wait NeonHome "os intro done" "$d0" 120 || echo "::warning::the wake played for Who's watching? never ended"
 t_wait HomeProfiles "open" "$p0" 30 || fail "Who's watching? didn't come up as the box woke with two profiles"
-sleep 6
+# (the sheet fades in over the blurred Home: run 51129730792 shot the blur before it came)
+sleep 12
 shot wake-whos-watching
 key BACK
 sleep 3

@@ -661,7 +661,7 @@ private fun lookPicks(): List<ThemePick> {
         "look:daynight", "Day & night", "Day & night",
         // (the pair is chosen in Settings › Look & feel once it is on)
         if (byDay.key == OsDayNight.DAY && byNight.key == OsDayNight.NIGHT)
-            "Neon Tokyo by day and Still Water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves. Choose the two in Settings."
+            "Neon Tokyo by day and Still Water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves. Choose the two in Settings \u203a Look & feel."
         else "${byDay.label} by day and ${byNight.label} after sunset, by the sun where the box is, each put on whole by itself as the sun goes." +
             (OsDayNight.nextTurn()?.let { " $it." } ?: ""),
         listOf("By the sun", "Automatic"), group,
@@ -693,7 +693,7 @@ private fun myLookPicks(): List<ThemePick> = OsMyLooks.list.reversed().mapNotNul
         }
         ThemePick(
             s.key, s.name, s.name,
-            "Your own look: ${theme.name} $on, $wake and ${voice.title.lowercase()} sounds. Forget it in Settings, Look & feel.",
+            "Your own look: ${theme.name} $on, $wake and ${voice.title.lowercase()} sounds. Forget it in Settings \u203a Look & feel.",
             listOf("Yours", theme.name.removePrefix("Deep Blue ").ifBlank { theme.name }), "Your own looks",
             theme = theme, glass = glass, motion = s.motion?.let { GlassFocus.valueOf(it) }, clock = s.clock, dream = s.dream,
             icons = IconPack.valueOf(s.icons), tint = IconTint.valueOf(s.tint), sound = voice, wake = s.wake,
@@ -874,7 +874,7 @@ internal fun WelcomeLooks(
     var focused by remember { mutableStateOf<ThemePick?>(null) }
     LaunchedEffect(focused) {
         val pick = focused ?: return@LaunchedEffect
-        onFocused(pick.name, pick.blurb)
+        onFocused(pick.name, pick.blurb.typeset())
         // (its own picture behind the welcome at once: Home takes seconds to put a look on)
         onTried(pick.theme)
         delay(350)
@@ -1215,7 +1215,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     val whose = when (tab) { ThemeTab.YouTube -> " on YouTube"; ThemeTab.Films -> " in the film app"; else -> "" }
                     SheetHint("Back", if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
                     if (tab == ThemeTab.Wake && focused.wake != "off") SheetHint("Hold OK", "Play it full screen")
-                    if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Watch it full screen")
+                    if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Play it full screen")
                 }
             }
         }
@@ -1232,6 +1232,9 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
         pick.look && pick.theme != null -> {
             ThemePicture(pick.theme)
             IconSample(pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
+            // A look of your own carries its name and a star on its picture (round t3: "Evenings"
+            // was the Neon Tokyo card to the pixel)
+            if (pick.key.startsWith("mine:")) OwnLookMark(pick.label)
         }
         pick.theme != null -> ThemePicture(pick.theme)
         pick.glass != null -> {
@@ -1265,6 +1268,27 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
             IconSample(pick.icons, pick.tint ?: IconTint.Own)
         }
         else -> {}
+    }
+}
+
+/** The mark on a look of your own's picture: a star and its name, on a pill of night at the foot. */
+@Composable
+private fun OwnLookMark(name: String) {
+    Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.BottomStart) {
+        Row(
+            Modifier
+                .background(Color(0xB3050A1A), RoundedCornerShape(50))
+                .padding(start = 7.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NeonGlyph(Glyph.Star, { Color(0xFFFFD66B) }, Modifier.size(11.dp), plain = true, lines = true)
+            Spacer(Modifier.width(5.dp))
+            BasicText(
+                name,
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = Color.White),
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -1598,9 +1622,10 @@ private fun SoundSample(voice: com.lumera.app.os.OsSounds.Voice, playing: Boolea
 @Composable
 private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
     // (at rest, each holds its telling moment: the old set's picture half open and glaring)
-    // (the old set at rest: its bright line across the dark glass, round t1 found the half-open glare a washed band)
+    // (the old set at rest: its settled picture in the rounded glass with the green greeting; round
+    // t1 found the half-open glare a washed band, round t3 its bright line alone a black card)
     if (style == "day") { WakeDaySample(theme); return }
-    val still = when (style) { "tide" -> 0.5f; "crt" -> 0.15f; else -> 1f }
+    val still = when (style) { "tide" -> 0.5f; "crt" -> 0.55f; else -> 1f }
     val clock = remember(style) { Animatable(still) }
     LaunchedEffect(playing) {
         if (!playing || style == "off") { clock.snapTo(still); return@LaunchedEffect }

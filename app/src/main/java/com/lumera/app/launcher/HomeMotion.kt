@@ -295,7 +295,7 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
             PanelButton(pop.title, look, primary = pop == HomeMotion.pop, modifier = after) { HomeMotion.set(context, pop = pop) }
         }
     }
-    MotionRow("APP ICONS", "The little animation each app's own icon does", paused = still, sayPaused = false) {
+    MotionRow("APP ICONS", "The little animation each app\u2019s own icon does", paused = still, sayPaused = false) {
         HomeMotion.Icons.values().forEach { icons ->
             PanelButton(icons.title, look, primary = icons == HomeMotion.icons, modifier = after) { HomeMotion.set(context, icons = icons) }
         }
