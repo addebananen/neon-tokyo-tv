@@ -98,8 +98,9 @@ adb shell cmd notification list >> "$h_log" 2>&1
 # A notice's own buttons: Right from a notice into them; OK on Clear takes just that one away
 h_open control:notices
 hkey DPAD_DOWN
-sleep 2
-# (an app's notice in focus: its app's name over the title, its words on two lines)
+# (run 51078391333 shot it 2 s after Down, before the 4K emulator had moved: the headphones still lit)
+sleep 6
+# (an app's notice in focus: its app's name and time over the title, all its words under it)
 h_shot cc-notice-focused
 hkey DPAD_RIGHT
 sleep 3
