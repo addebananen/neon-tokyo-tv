@@ -969,6 +969,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es sb_ask intro > /dev/null 2>&1
   sleep 9
   yshot yt-skip-intro
+  # (the deck held up between the two presses: with a key taking up to 9 s here, the deck had gone
+  # by itself before the second OK, which then only showed it again; runs 493 and 517)
+  hold_controls 40
   key DPAD_CENTER; sleep 1.5
   yshot yt-skip-intro-deck
   key DPAD_CENTER
@@ -977,6 +980,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
   for i in $(seq 1 14); do adb logcat -d -s NeonYouTube:I | grep -q "when asked" && break; sleep 1; done
   sleep 1.2
   yshot yt-skip-intro-done
+  hold_controls 0
   adb logcat -d -s NeonYouTube:I | grep -E "segment|offering|when asked" | tail -n 6 > "$OUT/yt-skip-intro.txt" 2>&1 || true
   # (the deck goes by itself, as it was before)
   sleep 6
@@ -1023,8 +1027,12 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # (the card takes no keys and steps aside while the deck shows: no key here, the deck fades after
   # 5 s and the card shows; the video then runs out and the next one plays by itself)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
-  # (run 381's shot came a second before the card, which shows at ten seconds left)
-  sleep 14
+  # (run 381's shot came a second before the card, which shows at ten seconds left; run 517's
+  # hook landed late and the shot caught the deck at 11 s left: the shot waits for the card itself)
+  cd_base=$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")
+  sleep 6
+  for i in $(seq 1 20); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")" -gt "$cd_base" ] && break; sleep 1; done
+  sleep 2.5
   yshot yt-countdown
   adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
   sleep 12
