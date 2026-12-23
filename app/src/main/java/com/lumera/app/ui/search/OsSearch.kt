@@ -436,7 +436,16 @@ internal fun OsSearch(
                     }
                     Spacer(Modifier.height(10.dp))
                 }
-                if (showHits.isNotEmpty()) {
+                // (what is on now on a channel the Live TV line already lists is said there, with
+                // its channel, so On TV leaves it out: the two lines showed the same programme,
+                // whole-OS round 54)
+                val listed = remember(channelHits) { channelHits.map { it.id }.toSet() }
+                val tvHits = remember(showHits, listed) {
+                    val t = System.currentTimeMillis()
+                    showHits.filterNot { (c, p) -> c.id in listed && p.isOn(t) }
+                }
+                if (tvHits.isNotEmpty()) {
+                    val showHits = tvHits
                     var reminded by remember(showHits) {
                         mutableStateOf(showHits.filter { (c, p) -> com.lumera.app.livetv.LiveReminders.has(c.id, p.start) }.map { (c, p) -> c.id + "@" + p.start }.toSet())
                     }
@@ -899,16 +908,7 @@ internal fun osProgrammeHits(
         for (p in shows) if (p.stop > now && p.start < until && p.title.contains(first, ignoreCase = true)) pool.add(c to p)
     }
     pool.sortBy { it.second.start }
-    val byTitle = com.lumera.app.os.OneSearch.best(pool, query, most) { it.second.title }
-    // (and a channel whose name fits, by what it has on now: "hockey" finds SHL Studio on Hockey
-    // Live as well as the programmes called hockey, critic film round 19)
-    val byChannel = channels
-        .filter { com.lumera.app.os.OneSearch.fit(it.name, query) != null }
-        .mapNotNull { c -> guide[c.epgId]?.firstOrNull { it.isOn(now) }?.let { c to it } }
-    return (byChannel + byTitle)
-        .distinctBy { it.second.title.lowercase() }
-        .take(most)
-        .sortedBy { it.second.start }
+    return com.lumera.app.os.OneSearch.best(pool, query, most) { it.second.title }.sortedBy { it.second.start }
 }
 
 /** YouTube's videos for the search: "On YouTube" over one row of pictures, each opening in Neon YouTube. */
@@ -1211,16 +1211,25 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
         Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 28.dp).width(420.dp)) {
             Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
             Spacer(Modifier.height(10.dp))
-            if (!item.logo.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.logo,
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart,
-                    modifier = Modifier.height(64.dp).width(300.dp)
-                )
-            } else {
-                Text(item.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // (the name stands until the logo has come, and stays if it never does: a logo that
+            // failed to load left the top result with no title at all, whole-OS round 54)
+            var logoShown by remember(item.logo) { mutableStateOf(false) }
+            var logoFailed by remember(item.logo) { mutableStateOf(item.logo.isNullOrBlank()) }
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (!logoShown) {
+                    Text(item.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (!logoFailed) {
+                    AsyncImage(
+                        model = item.logo,
+                        contentDescription = item.name,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        onSuccess = { logoShown = true },
+                        onError = { logoFailed = true },
+                        modifier = Modifier.height(64.dp).width(300.dp).graphicsLayer { alpha = if (logoShown) 1f else 0f }
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
             val kind = when (item.type) { "movie" -> "Film"; "series" -> "Series"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
