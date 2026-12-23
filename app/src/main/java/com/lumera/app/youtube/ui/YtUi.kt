@@ -505,13 +505,16 @@ fun YtCard(
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
         Text(
-            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))) } else video.title,
+            // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
+            // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
+            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))).replace(" - ", " -\u00A0").replace(" \u2013 ", " \u2013\u00A0").replace(" | ", " |\u00A0") } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * lift; translationY = 4.dp.toPx() * lift }
         )
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
+        val ownChannel = LocalYtOwnChannel.current
         val sub = when {
             channel -> video.subtitle
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
@@ -529,6 +532,10 @@ fun YtCard(
                         .distinctBy { p -> p.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { p } }
                         // (never a year, nor on music: an album's "1981" read "1981 views"; function critic round 8)
                         .mapIndexed { i, part -> if (i > 0 && video.kind == YtVideo.Kind.Video && !Regex("(19|20)\\d\\d").matches(part) && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
+                        // (ages read one way, "17y ago" as "3y ago" beside it: looks critic round 12, m-102)
+                        .map { part -> if (Regex("\\d+(s| min|h|d|w|mo|y)").matches(part)) "$part ago" else part }
+                        // (the channel's own name left out on its own page, where every card is its: m-102)
+                        .let { p -> if (ownChannel != null && p.size > 1) p.filterNot { it.equals(ownChannel, ignoreCase = true) } else p }
                         // a music list says what it is first, as its cover no longer does
                         .let { p -> if (square && video.kind == YtVideo.Kind.Playlist && !saysItsKind(video)) listOf(playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP")) + p else p }
                 )
@@ -949,4 +956,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
  * round 55 found 54 px there, under Home's 73 and the film app's 64.
  */
 internal val LocalYtGutter = androidx.compose.runtime.staticCompositionLocalOf { Yt.Gutter }
+
+/** Neon Tokyo OS: the channel whose own page this is (its name is left off its cards there). */
+internal val LocalYtOwnChannel = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
 internal val YtPageGutter = 55.dp

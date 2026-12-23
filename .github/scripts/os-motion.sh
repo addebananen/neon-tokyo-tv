@@ -912,6 +912,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # words run over the video
   adb shell input keyevent 175; sleep 2
   yshot yt-captions
+  # (run 548 met "Can't play" here: what the player said, kept)
+  adb logcat -d -s NeonYouTube:W NeonYouTube:I | grep -E "player error|captions stopped|stopped \(|problem " | tail -n 6 > "$OUT/yt-player-errors.txt" 2>&1 || true
   key DPAD_DOWN; key DPAD_CENTER; sleep 1.5
   # (back on the CC button: one to the right is the gear, its settings, the quality list)
   key DPAD_RIGHT DPAD_CENTER; sleep 1.5

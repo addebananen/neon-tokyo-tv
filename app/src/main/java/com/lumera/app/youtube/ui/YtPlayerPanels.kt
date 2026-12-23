@@ -118,7 +118,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
 private fun ReadPanel(title: String, back: Boolean, content: @Composable () -> Unit) {
     Column(
         Modifier
-            .padding(end = 36.dp, bottom = 36.dp)
+            .padding(end = if (com.lumera.app.os.NeonOs.active) 55.dp else 36.dp, bottom = 36.dp)
             .width(660.dp)
             // (Neon Tokyo OS: held off the screen's top as from its foot: looks critic round 7 found
             // the panel against the top edge, its title outside the safe area)
@@ -360,7 +360,7 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
                     // (YouTube may send the count with its word already: "791 replies"; critic round 4 read "791 replies replies")
                     val n = it.trim().replace(Regex("(?i)\\s*(replies|reply)$"), "")
                     // (Neon Tokyo OS: replies that open say so, with the key's mark)
-                    (if (n == "1") "1 reply" else "$n replies") + if (onOpen != null && focused) "   OK ›" else ""
+                    (if (n == "1") "1 reply" else "$n replies") + if (onOpen != null && focused) "  \u203A" else "" /* (no "OK ›": looks critic round 12 found it cryptic, m-84) */
                 }
             ).joinToString("  ·  ")
             if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))

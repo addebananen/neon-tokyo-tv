@@ -214,6 +214,10 @@ fun YtPlayerScreen(
     // The panel open over the video, and whether it was reached through the gear's settings
     // (Back then steps up to them) or straight from a button (Back goes to the controls)
     var menu by remember { mutableStateOf<Menu?>(null) }
+    // (Neon Tokyo OS: a page saying the video can't play closes what was open over the video: run
+    // 548's captions panel stood through it, looks critic round 12)
+    val problemNow = now.problem != null
+    if (os) LaunchedEffect(problemNow) { if (problemNow && menu != null) { android.util.Log.i("YtPlayer", "problem page: the open panel closes"); menu = null } }
     var viaSettings by remember { mutableStateOf(false) }
     // Neon Tokyo OS: the panel a sub-panel came from (the gear's settings or the More panel)
     var parentMenu by remember { mutableStateOf(Menu.Settings) }
@@ -680,7 +684,13 @@ fun YtPlayerScreen(
             }
         }
         // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
-        if (!waiting && buffering && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) {
+        // (and only for a stall that lasts: a moment's refill no longer flashes a ring over a
+        // video that plays on, looks critic round 12 found one over a playing Short, m-98/99)
+        val stalled by androidx.compose.runtime.produceState(false, buffering) {
+            value = false
+            if (buffering) { delay(if (os) 900L else 0L); value = true }
+        }
+        if (!waiting && stalled && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) {
             if (os) Box(Modifier.fillMaxSize().graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) }, contentAlignment = Alignment.Center) {
                 // (drawn larger as the frame shrinks it, so it lands near its full-screen size)
                 NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
@@ -715,7 +725,7 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
         if (os && chat != null && liveChatOn.value && !browseShown && menu == null) {
-            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views)
+            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views)
         }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
@@ -1806,7 +1816,7 @@ internal fun PickSheet(
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }
-            .padding(end = 36.dp, bottom = 36.dp)
+            .padding(end = if (com.lumera.app.os.NeonOs.active) 55.dp else 36.dp, bottom = 36.dp)
             .width(400.dp)
             .heightIn(max = 470.dp)
             .clip(RoundedCornerShape(24.dp))
@@ -1965,7 +1975,8 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
                     while (true) { value = upcomingAt - System.currentTimeMillis(); delay(1_000) }
                 }
                 Text(
-                    "UPCOMING", style = YtType.eyebrow(12.sp, Yt.Night),
+                    // (near-black on the amber: the eyebrow's own grey stood pale on it, looks critic round 12)
+                    "UPCOMING", style = YtType.eyebrow(12.sp).copy(color = Color(0xFF1A1200), fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.padding(bottom = 14.dp).clip(RoundedCornerShape(6.dp)).background(Yt.Sun).padding(horizontal = 9.dp, vertical = 3.dp)
                 )
                 Text(startsIn(left, upcomingAt), style = YtType.display(34.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)

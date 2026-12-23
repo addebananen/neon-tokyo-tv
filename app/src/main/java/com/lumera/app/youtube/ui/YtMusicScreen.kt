@@ -1094,7 +1094,8 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                         // (gone at the very top and over a longer stretch: looks critic round 8 found
                         // the top line cut at half strength under the tabs)
                         if (list.canScrollBackward) drawRect(
-                            Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 60.dp.toPx()),
+                            // (and longer again: looks critic round 12 still met a half line under the tabs, m-126/129)
+                            Brush.verticalGradient(0f to Color.Transparent, 0.32f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 84.dp.toPx()),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                         // (and lines still to come fade out above the credit, not cut hard on it:
@@ -1179,7 +1180,7 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
     val style = if (synced) Yt.body(21.sp, Yt.Text, FontWeight.Bold) else Yt.body(17.sp, Yt.Text, FontWeight.Medium)
     Text(
         text,
-        style = if (NeonOs.active) style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph) else style,
+        style = if (NeonOs.active) style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else style,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = if (synced) 7.dp else 3.dp)

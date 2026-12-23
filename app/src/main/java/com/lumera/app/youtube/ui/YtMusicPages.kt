@@ -260,7 +260,9 @@ private fun AlbumPage(
             itemsIndexed(page.songs, key = { i, v -> "song:${v.id}#$i" }) { i, v ->
                 // (Neon Tokyo OS: the first songs fit under the cover and name, which stay in sight
                 // for them as Apple Music's albums do; run 435's third song had scrolled both away)
-                TrackRow(v, i + 1, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp)) {
+                // (an album's own artist isn't said again under every song: looks critic round 12, m-115)
+                TrackRow(v, i + 1, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp),
+                    hideArtist = com.lumera.app.os.NeonOs.active && page.type == YtMusicParse.Type.Album && v.channel.trim().equals(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").trim(), ignoreCase = true)) {
                     open(v, songsRow, true)
                 }
             }
@@ -402,7 +404,7 @@ private fun squareFor(row: YtRow): Boolean {
 
 /** One song in an album's or a playlist's list: its number (or cover), name, singer, time. */
 @Composable
-private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
     Row(
@@ -415,8 +417,13 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
             .drawBehind {
                 if (f > 0.01f) {
                     val r = CornerRadius(12.dp.toPx())
-                    drawRoundRect(Color.White, cornerRadius = r, alpha = 0.14f * f)
-                    drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
+                    // (Neon Tokyo OS: the white plate with dark words of the menus and chips: a
+                    // grey glass plate was the weakest focus on screen, looks critic round 12, m-115)
+                    if (com.lumera.app.os.NeonOs.active) drawRoundRect(Color(0xFFF5F5F7), cornerRadius = r, alpha = f)
+                    else {
+                        drawRoundRect(Color.White, cornerRadius = r, alpha = 0.14f * f)
+                        drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
+                    }
                 }
             }
             .clip(RoundedCornerShape(12.dp))
@@ -429,13 +436,18 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
         if (showCover) AsyncImage(
             v.thumb, null, contentScale = ContentScale.Crop,
             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.06f))
-        ) else Text("$number", style = Yt.body(14.sp, Yt.Muted), textAlign = TextAlign.End, modifier = Modifier.width(28.dp))
+        ) else Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(28.dp))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text(v.title, style = Yt.body(15.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (v.channel.isNotBlank()) Text(v.channel, style = Yt.body(12.sp, Color.White.copy(alpha = 0.6f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (v.channel.isNotBlank() && !hideArtist) Text(v.channel, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(16.dp))
-        Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, Yt.Muted), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+        Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
     }
 }
+
+/** Neon Tokyo OS: a row's words going dark as its white focus plate comes up ([f] 0..1). */
+private fun ink(rest: Color, f: Float): Color =
+    if (!com.lumera.app.os.NeonOs.active || f <= 0f) rest
+    else androidx.compose.ui.graphics.lerp(rest, Color(0xFF111114).copy(alpha = 0.55f + 0.45f * rest.alpha), f)

@@ -934,7 +934,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     // Neon Tokyo OS: the channel's own header (picture, name, subscribers, Play all, Shuffle,
     // Subscribe) heads the page and scrolls away with it; focus starts on Play all
     if (com.lumera.app.os.NeonOs.active) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides YtPageGutter) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides YtPageGutter, LocalYtOwnChannel provides screen.title) {
         Box(Modifier.fillMaxSize()) {
             YtBackground()
             // (the head stays whole while its buttons have the focus: the rows' pivot would lift
@@ -1098,7 +1098,9 @@ internal fun Modifier.ytTopFade(on: () -> Boolean): Modifier = this
     .drawWithContent {
         drawContent()
         if (on()) drawRect(
-            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.25f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 44.dp.toPx()),
+            // (the top 22 dp clear, then over 52 dp more: at 44 dp the tops of the head's buttons stood as
+            // ghost arcs at the screen's edge, looks critic round 12, m-102)
+            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 74.dp.toPx()),
             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
         )
     }

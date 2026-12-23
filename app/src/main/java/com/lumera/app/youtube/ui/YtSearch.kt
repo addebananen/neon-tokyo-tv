@@ -208,7 +208,7 @@ fun YtSearch(
             .fillMaxSize()
             // (Neon Tokyo OS: the results end on the OS's right keyline, as the player's deck does:
             // looks critic round 8 found the grid running on to 30 dp from the edge)
-            .padding(start = 28.dp, top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) SEARCH_END else 24.dp)
+            .padding(start = if (com.lumera.app.os.NeonOs.active) YtPageGutter else 28.dp, top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) SEARCH_END else 24.dp)
             // A real keyboard types straight into the search
             .onPreviewKeyEvent { e ->
                 if (editing || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -401,7 +401,7 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
 private const val KEY_COUNT = 32 + 6
 
 /** Neon Tokyo OS: the search page's own end line, off the screen's right edge. */
-private val SEARCH_END = 50.dp
+private val SEARCH_END = 55.dp
 
 /** What you typed, YouTube's red caret after it; becomes a real text field for the system keyboard. */
 @Composable

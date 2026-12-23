@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -320,6 +321,20 @@ fun CardMenuSheet(
             )))
         }
         val density = androidx.compose.ui.platform.LocalDensity.current
+        // (Neon Tokyo OS: the queue pane under its own menu dims, so no row peeks out half cut
+        // under the menu's foot: looks critic round 12, m-122/123)
+        val paneNow = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && anchor == null && (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing) }
+        if (paneNow != null) AnimatedVisibility(
+            video != null && !playlists,
+            enter = fadeIn(tween(200)), exit = fadeOut(tween(180))
+        ) {
+            Box(
+                Modifier.offset { androidx.compose.ui.unit.IntOffset(paneNow.left.toInt(), paneNow.top.toInt()) }
+                    .size(with(density) { paneNow.width.toDp() }, with(density) { paneNow.height.toDp() })
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f))
+            )
+        }
         androidx.compose.ui.layout.Layout(content = { AnimatedVisibility(
             video != null && !playlists,
             enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
@@ -335,7 +350,8 @@ fun CardMenuSheet(
             // clear of the buttons below: whole-OS critic round 55 found them spilling over the
             // pane, cutting its names and covering the YouTube button, m-120/121)
             val pane = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && anchor == null && (place == YtCardMenu.Place.Queue || place == YtCardMenu.Place.Playing) }
-            val paneWidth = pane?.let { with(density) { it.width.toDp() } - 12.dp }
+            // (on the pane's own edges, its own hairline: 6 dp in, two outlines ran side by side, looks critic round 12)
+            val paneWidth = pane?.let { with(density) { it.width.toDp() } }
             val first = remember { FocusRequester() }
             var inside by remember { mutableStateOf(false) }
             // (OK was still held when the panel came: its repeats and its lift must not press a row)
@@ -361,7 +377,7 @@ fun CardMenuSheet(
                     .clip(RoundedCornerShape(24.dp))
                     // (Neon Tokyo OS: solid, the cards' titles no longer read through it: critic round 4)
                     .background(Yt.Panel.copy(alpha = if (com.lumera.app.os.NeonOs.active) 1f else 0.95f))
-                    .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+                    .border(1.dp, if (paneWidth != null) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f) else Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
                     .padding(vertical = 14.dp)
             ) {
                 Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -414,10 +430,9 @@ fun CardMenuSheet(
                 if (pane != null) {
                     // (inside the pane, its foot no lower than four fifths down the screen, above
                     // the row of buttons; a list too long for that keeps a little air at the top)
-                    val inset = with(density) { 6.dp.toPx() }
-                    val foot = minOf(pane.bottom - inset, c.maxHeight * 0.79f)
-                    val y = (foot - h).coerceAtLeast(with(density) { 20.dp.toPx() })
-                    panel.place((pane.left + inset).toInt(), y.toInt())
+                    val foot = minOf(pane.bottom, c.maxHeight * 0.79f)
+                    val y = (foot - h).coerceAtLeast(maxOf(pane.top, with(density) { 20.dp.toPx() }))
+                    panel.place(pane.left.toInt(), y.toInt())
                 } else if (above != null) {
                     // (Neon Tokyo OS: Now Playing's More opens above its button, its foot clear of the
                     // buttons' row, at the screen's right as before; a list too long to fit there

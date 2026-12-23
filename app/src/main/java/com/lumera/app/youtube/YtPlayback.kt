@@ -376,7 +376,7 @@ object YtPlayback {
                 if (recover(error)) return
                 Log.w("NeonYouTube", "problem ${_state.value.video?.id}: player ${error.errorCodeName}", error)
                 problemCode = error.errorCode
-                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
+                _state.update { it.copy(loading = false, problem = stoppedText(error)) }
                 _state.value.video?.let { moveOnFromProblem(it) }
             }
         })
@@ -800,6 +800,8 @@ object YtPlayback {
 
     /** -2 until the video's subtitles are known; then the index to show, or -1 for none. */
     private var captionsWanted = -2
+    /** Neon Tokyo OS: the video whose captions were turned off after they stopped it. */
+    private var captionsOffFor: String? = null
 
     /**
      * The subtitles in the order the engine writes them into the stream's manifest, which is the
@@ -1227,6 +1229,14 @@ object YtPlayback {
         }
     }
 
+    /**
+     * What a player error says on the page: in the OS a plain sentence, the error's code left to
+     * the log and Stats for nerds (looks critic round 12 read "ERROR_CODE_FAILED_RUNTIME_CHECK").
+     */
+    private fun stoppedText(error: PlaybackException): String =
+        if (com.lumera.app.os.NeonOs.active) "It stopped playing on this box"
+        else osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")
+
     private fun shownReason(reason: String): String = when (reason.trim().uppercase()) {
         "LOGIN_REQUIRED" -> osEn("YouTube vill att du loggar in för att se den här videon", "YouTube wants you to sign in to watch this video")
         "AGE_CHECK_REQUIRED", "CONTENT_CHECK_REQUIRED" -> osEn("Den här videon kräver att du bekräftar din ålder på YouTube", "This video needs you to confirm your age on YouTube")
@@ -1271,6 +1281,33 @@ object YtPlayback {
         if (com.lumera.app.os.NeonOs.active && (error.errorCode in DECODER_ERRORS || error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK)) {
             // (what really broke, for the log: a runtime check names only its own code)
             Log.w("NeonYouTube", "player error ${error.errorCodeName} on ${video.id}: ${error.cause?.javaClass?.simpleName}: ${error.cause?.message?.take(160)}")
+            // (a runtime check with captions on: the captions go, the video plays on from the same
+            // second, once per video; run 548 stopped on "Can't play" as its captions were asked
+            // for, looks critic round 12)
+            if (error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK && _state.value.caption >= 0 && captionsOffFor != video.id) {
+                captionsOffFor = video.id
+                val pos = player.currentPosition
+                val wanted = player.playWhenReady
+                Log.w("NeonYouTube", "captions stopped ${video.id}: off, on from ${pos / 1000}s")
+                captionsWanted = -1
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                _state.update { it.copy(caption = -1, problem = null, loading = true) }
+                player.seekTo(pos)
+                player.prepare()
+                player.playWhenReady = wanted
+                say(osEn("Undertexterna gick inte att visa, de är av", "These captions couldn\u2019t show, so they\u2019re off"))
+                return true
+            }
+            // (the CI's stand-in has no YouTube streams to ask for again: it is prepared afresh)
+            if (standInNow && safeDecoderFor != video.id) {
+                safeDecoderFor = video.id
+                val pos = player.currentPosition
+                Log.w("NeonYouTube", "stand-in for ${video.id} stopped (${error.errorCodeName}): prepared again from ${pos / 1000}s")
+                player.seekTo(pos)
+                player.prepare()
+                player.playWhenReady = true
+                return true
+            }
             return recoverDecoder(player, video, error)
         }
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -1300,7 +1337,7 @@ object YtPlayback {
             val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
             if (source == null) {
-                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
+                _state.update { it.copy(loading = false, problem = stoppedText(error)) }
                 return@launch
             }
             player.setMediaSource(source, if (video.isLive) C.TIME_UNSET else pos)
@@ -1336,7 +1373,7 @@ object YtPlayback {
             val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
             if (source == null) {
-                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
+                _state.update { it.copy(loading = false, problem = stoppedText(error)) }
                 moveOnFromProblem(video)
                 return@launch
             }

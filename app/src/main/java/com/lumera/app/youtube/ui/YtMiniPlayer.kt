@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import com.lumera.app.youtube.YtPlayback
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * Neon Tokyo OS: the video in the bottom-right corner while you browse for more (Back from a
@@ -84,10 +86,18 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
         if (com.lumera.app.os.NeonOs.active) LaunchedEffect(wPx, hPx, screenW, screenH) {
             val room = with(density) { 10.dp.toPx() }
             val low = androidx.compose.ui.geometry.Rect(screenW - padPx - wPx - room, screenH - padPx - hPx - room, screenW, screenH)
-            androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect }.collect { r ->
+            fun set(on: Boolean) { if (on != tucked) { tucked = on; android.util.Log.i("YtPlayer", if (on) "mini: tucked, out of the focused card's way" else "mini: out again") } }
+            var first = true
+            // (and small while the focus moves from card to card, full again after three quiet
+            // seconds: looks critic round 12 found it over cards and their titles in every browse
+            // shot, the channel's and search's too)
+            androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect }.collectLatest { r ->
                 // (focus off the cards, on a button or a chip: out again)
                 val under = r != null && r.overlaps(low)
-                if (under != tucked) { tucked = under; android.util.Log.i("YtPlayer", if (under) "mini: tucked, out of the focused card's way" else "mini: out again") }
+                if (first) { first = false; set(under); return@collectLatest }
+                if (r == null) { set(false); return@collectLatest }
+                set(true)
+                if (!under) { delay(3_000); set(false) }
             }
         }
         val tuck by androidx.compose.animation.core.animateFloatAsState(if (tucked && !growing) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 320f), label = "miniTuck")

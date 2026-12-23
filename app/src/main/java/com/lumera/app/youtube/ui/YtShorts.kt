@@ -92,7 +92,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
     val toneFound by androidx.compose.runtime.produceState(com.lumera.app.ui.details.PosterColor.cached(thumb), thumb) {
         value = runCatching { com.lumera.app.ui.details.PosterColor.of(context.applicationContext, thumb) }.getOrNull()
     }
-    val tone by androidx.compose.animation.animateColorAsState(toneFound?.let { Color(it) } ?: Color.Black, androidx.compose.animation.core.tween(700), label = "shortsTone")
+    // (a Short whose colour isn't known yet gets YouTube's red wash, never black flanks: looks
+    // critic round 12 found m-98/99 black beside m-109's red)
+    val tone by androidx.compose.animation.animateColorAsState(toneFound?.let { Color(it) } ?: Yt.RedDeep, androidx.compose.animation.core.tween(700), label = "shortsTone")
     BoxWithConstraints(modifier.fillMaxSize()) {
         val frame = min(maxWidth, maxHeight * aspect)
         val side = (maxWidth - frame) / 2
@@ -324,8 +326,11 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 Text(
                     androidx.compose.ui.text.buildAnnotatedString {
                         pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.66f), fontWeight = FontWeight.SemiBold))
-                        append(line.author); append("  "); pop()
-                        append(line.text)
+                        // (the name kept left to right and the message on its own direction, so an
+                        // Arabic or Hebrew line no longer carries the @name to its far end: looks
+                        // critic round 12, m-100)
+                        append("\u2066" + line.author + "\u2069"); append("  "); pop()
+                        append("\u2068" + line.text + "\u2069")
                     },
                     style = Yt.body(13.sp, Yt.Text), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis
                 )
