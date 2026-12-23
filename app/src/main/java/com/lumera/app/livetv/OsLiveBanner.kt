@@ -130,12 +130,21 @@ internal fun OsLiveBanner(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    later?.title ?: on?.title ?: channel.name,
-                    style = words(30.sp, Color.White, FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        later?.title ?: on?.title ?: channel.name,
+                        style = words(30.sp, Color.White, FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    // (OS on the box: a programme being kept, or set to be, says so beside its name)
+                    val kept = later ?: on
+                    if (com.lumera.app.BuildConfig.NEON_OS && kept != null && LiveRecordings.has(channel.id, kept.start)) {
+                        Spacer(Modifier.width(14.dp))
+                        OsRecChip(LiveRecordings.isRecording(channel.id, kept.start))
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 when {
                     // What is wrong in words, then why and the way on, quieter (critic film round 6:
@@ -277,18 +286,24 @@ internal fun OsLiveBanner(
             // (208 dp: the column as wide as its likeliest longest key, "What's on later", so its words end
             // near the right line the digits and the player's buttons keep; at 244 they ended 60 dp
             // short of it, critic film round 17)
-            Column(Modifier.width(208.dp).heightIn(min = 136.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)) {
-                // (the clock ends on the keys' right edge and "Channel 4 of 10" starts on their
-                // words' line, so the column has two straight edges; "4 of 10" alone read as a
-                // count of programmes, critic film round 14)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.width(76.dp), contentAlignment = Alignment.BottomEnd) {
-                        Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold), maxLines = 1, softWrap = false)
-                    }
-                    Spacer(Modifier.width(8.dp))
+            // (as wide as its longest line and set against the screen's right line, so the clock
+            // and the longest key end where the digits and the player's buttons do: in 208 dp
+            // they stood as a block centred some 140 px short of it, whole-OS round 56; the keys
+            // still start on one line inside it)
+            Column(
+                Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).widthIn(min = 150.dp).heightIn(min = 136.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)
+            ) {
+                // (the clock on the right line, where a TV keeps it, with "Channel 4 of 10" before
+                // it; "4 of 10" alone read as a count of programmes, critic film round 14)
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.align(Alignment.End)) {
                     // (with one channel there is nothing to count or change to, whole-OS round 54:
                     // "Channel 1 of 1" and "▲ ▼ Change channel")
-                    if (count > 1) Text("Channel $position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+                    if (count > 1) {
+                        Text("Channel $position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 2.dp))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold), maxLines = 1, softWrap = false)
                 }
                 if (typed.isNotEmpty()) {
                     // (round 8: "OK Start over" stood here while a number waited for OK; round 22:

@@ -147,8 +147,19 @@ internal fun OsFilmEnd(
                     EndKey("Back", "Watch the credits")
                 }
             }
-            picked?.let { p -> Column(Modifier.alpha(if (rating_) 0.42f else 1f)) {
+            // (quieter while the rating has the focus, never so faint it reads as switched off:
+            // at .42 its title stood at 4.1:1 and its story at 2.6:1, whole-OS round 56; and
+            // headed by what it is, the pick to watch next)
+            picked?.let { p -> Column(Modifier.alpha(if (rating_) 0.7f else 1f)) {
                 Spacer(Modifier.height(20.dp))
+                Text(
+                    "WATCH NEXT",
+                    color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.4.sp
+                )
+                Spacer(Modifier.height(8.dp))
                 // (a still of the pick beside its words, so the column shows where OK goes: words
                 // alone read as notes about the film just seen, critic film round 11)
                 Row(verticalAlignment = Alignment.Top) {
@@ -184,13 +195,14 @@ internal fun OsFilmEnd(
                 Text(facts, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
                 p.description?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(5.dp))
-                    // (on a whole word, critic film round 19: "finds hi…")
+                    // (on a whole word, critic film round 19: "finds hi…"; one line since the
+                    // WATCH NEXT head: two ran down level with the row's head, round 24)
                     com.lumera.app.os.OsWholeWordText(
                         it,
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 13.sp,
                         lineHeight = 17.sp,
-                        maxLines = 2
+                        maxLines = 1
                     )
                 }
                 }

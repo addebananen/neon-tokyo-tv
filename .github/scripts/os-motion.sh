@@ -332,7 +332,7 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_b
 sleep 3
 # Home's "Coming soon" (films not out yet, each with its day): walked down to, a bare cap of the
 # row with a film in focus (its place depends on the profile's own rows), then that film's page
-# with "Notify me" in Play's place, pressed once ("We'll tell you") and once more to take it back
+# with "Remind me" in Play's place, pressed once ("Reminder set") and once more to take it back
 adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
 if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
   for i in $(seq 1 10); do
@@ -341,13 +341,13 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
     if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="Out \(tomorrow\|on \|[0-9]\)'; then
       sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
       key DPAD_CENTER
-      if wait_for "Notify me" 20; then
+      if wait_for "Remind me" 20; then
         sleep 2.5; adb exec-out screencap -p > "$OUT/page-film-coming.png"
         key DPAD_CENTER; sleep 1.5
         adb exec-out screencap -p > "$OUT/page-film-coming-on.png"
         key DPAD_CENTER; sleep 0.8
         adb logcat -d -s NeonComing:I | grep "notify\|forget" | tail -n 2 >> "$OUT/coming-log.txt"
-      else echo "::warning::a Coming soon film's page showed no Notify me"; fi
+      else echo "::warning::a Coming soon film's page showed no Remind me"; fi
       key BACK; sleep 2
       break
     fi
@@ -556,6 +556,24 @@ adb shell input text "funny%s90s%sfilms%sunder%stwo%shours"; sleep 8
 adb exec-out screencap -p > "$OUT/search-wish.png"
 adb logcat -d -s OsSearch:I | grep "wish " | tail -n 2 > "$OUT/search-wish.txt"
 grep -q "titles" "$OUT/search-wish.txt" || echo "::warning::a search said as a wish found nothing"
+# What was understood stands as chips; OK (here a tap) on one searches again without it: "1990s"
+# goes, the field keeps the words as said; a bare cap
+wish_tap() {
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1\"" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  [ -n "$b" ] || return 1
+  set -- $b
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+if wish_tap "1990s"; then
+  sleep 7
+  adb exec-out screencap -p > "$OUT/search-wish-less.png"
+  adb logcat -d -s OsSearch:I | grep "wish " | tail -n 3 >> "$OUT/search-wish.txt"
+  grep -q "wish without 1990s" "$OUT/search-wish.txt" || echo "::warning::OK on the wish's 1990s chip never left it out"
+else
+  echo "::warning::the wish head had no 1990s chip"
+fi
 for i in $(seq 1 32); do adb shell input keyevent DEL; sleep 0.12; done
 key BACK; sleep 1
 # The remote's search key on Home opens this same search (the OS's own, not Google's)
@@ -755,16 +773,18 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "earlier\|replay" | tail -n 4 > "$OUT/live-earlier-log.txt"
   grep -q "replay: Hockey Live from" "$OUT/live-earlier-log.txt" || echo "::warning::Earlier on a channel never played a programme off its archive"
   key BACK; sleep 2
-  # The box keeps a programme: OK held on the hockey channel, Down three times (past Watch from the
-  # start, Earlier on, Remind me) to "Record · <what is on>", OK; some seconds of its stream go to
+  # The box keeps a programme: OK held on the hockey channel, Down twice (past Watch from the
+  # start and Earlier on, under the NOW head) to "Record", OK; some seconds of its stream go to
   # the box, then the same line, now "Stop recording", stops it (a bare cap of that menu, logged)
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 0.5
+  key DPAD_DOWN DPAD_DOWN; sleep 0.5
   key DPAD_CENTER; sleep 8
+  # (the guide's head says REC while it records: a bare cap of it before the menu)
+  adb exec-out screencap -p > "$OUT/live-guide-rec.png"
   hold_keys 23 1.4; sleep 1.5
   adb exec-out screencap -p > "$OUT/live-recording-menu.png"
-  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 0.5
+  key DPAD_DOWN DPAD_DOWN; sleep 0.5
   key DPAD_CENTER; sleep 2
   adb logcat -d -s NeonRecord:* | tail -n 6 > "$OUT/live-record-log.txt"
   adb shell ls -l "/sdcard/Android/data/$PKG/files/Movies/recordings/" >> "$OUT/live-record-log.txt" 2>&1
@@ -781,19 +801,36 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     set -- $b
     adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   }
+  # (the menu's lines scroll inside its card: a line below its foot is brought up with Down,
+  # a step at a time, until it is on the screen to be tapped)
+  tap_seek() {
+    local i
+    for i in $(seq 0 12); do
+      tap_text "$1" && return 0
+      adb shell input keyevent DPAD_DOWN; sleep 0.5
+    done
+    return 1
+  }
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  if tap_text "Add to multiview"; then
+  if tap_seek "Add to multiview"; then
     sleep 1.2
     key DPAD_UP; sleep 1.5
     hold_keys 23 1.4; sleep 1.5
-    tap_text "Watch 2 in multiview" || echo "::warning::the channel menu had no Watch 2 in multiview"
+    tap_seek "Watch 2 in multiview" || echo "::warning::the channel menu had no Watch 2 in multiview"
     sleep 7
     adb exec-out screencap -p > "$OUT/live-multiview.png"
     key DPAD_RIGHT; sleep 2
     adb exec-out screencap -p > "$OUT/live-multiview-right.png"
-    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 8 > "$OUT/live-multiview-log.txt"
+    # Down from the pictures: the other channels in a strip; OK swaps the one picked in for the
+    # framed picture without leaving (two bare caps)
+    key DPAD_DOWN; sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-multiview-strip.png"
+    key DPAD_CENTER; sleep 5
+    adb exec-out screencap -p > "$OUT/live-multiview-swapped.png"
+    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 14 > "$OUT/live-multiview-log.txt"
     grep -q "multiview: playing" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview showed no picture"
+    grep -q "swapped for" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's channel strip swapped nothing"
     key BACK; sleep 2
   else
     echo "::warning::no Add to multiview in the channel menu"
@@ -804,7 +841,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # (a bare cap and the log)
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  if tap_text "Record every"; then
+  if tap_seek "Record every"; then
     sleep 2
     hold_keys 23 1.4; sleep 1.5
     adb exec-out screencap -p > "$OUT/live-record-every.png"

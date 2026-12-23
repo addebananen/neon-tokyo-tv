@@ -77,9 +77,19 @@ internal fun OsMultiview(
     channels: List<IptvChannel>,
     guide: Map<String, List<Programme>>,
     onFull: (IptvChannel) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    /** The household's channels, favourites first, to swap one in from. */
+    others: List<IptvChannel> = emptyList(),
+    /** The picture at an index changes channel. */
+    onSwap: (Int, IptvChannel) -> Unit = { _, _ -> }
 ) {
     var framed by remember { mutableIntStateOf(0) }
+    // Down from the lower pictures: a strip of the other channels, OK swaps the one picked in for
+    // the framed picture, without leaving (critic film round 23: YouTube TV changes a picture in
+    // place; here channels came only from the guide's menu)
+    var picking by remember { mutableStateOf(false) }
+    var pick by remember { mutableIntStateOf(0) }
+    val choices = remember(others, channels) { others.filter { o -> channels.none { it.id == o.id } }.take(60) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         delay(60)
@@ -101,6 +111,28 @@ internal fun OsMultiview(
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent e.key == Key.Back
                 val n = channels.size
+                if (picking) {
+                    when (e.key) {
+                        Key.DirectionLeft -> pick = (pick - 1).coerceAtLeast(0)
+                        Key.DirectionRight -> pick = (pick + 1).coerceAtMost(choices.lastIndex)
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            choices.getOrNull(pick)?.let { c ->
+                                android.util.Log.i("NeonLive", "multiview: ${channels.getOrNull(framed)?.name} swapped for ${c.name}")
+                                onSwap(framed, c)
+                            }
+                            picking = false
+                        }
+                        Key.DirectionUp, Key.Back, Key.Escape -> picking = false
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    return@onPreviewKeyEvent true
+                }
+                if (e.key == Key.DirectionDown && framed + columns >= n && choices.isNotEmpty()) {
+                    picking = true
+                    pick = 0
+                    android.util.Log.i("NeonLive", "multiview: channel strip for ${channels.getOrNull(framed)?.name}")
+                    return@onPreviewKeyEvent true
+                }
                 val next = when (e.key) {
                     Key.DirectionLeft -> if (framed % columns > 0) framed - 1 else framed
                     Key.DirectionRight -> if (framed % columns < columns - 1 && framed + 1 < n) framed + 1 else framed
@@ -123,7 +155,9 @@ internal fun OsMultiview(
                 true
             }
             .focusable()
-            .padding(horizontal = 40.dp, vertical = 28.dp)
+            // (on the player's 55 dp keyline, as the channel banner and the player stand: the
+            // pictures began at 58 px against their 74, critic film round 23)
+            .padding(horizontal = 55.dp, vertical = 28.dp)
     ) {
         Column(
             Modifier.fillMaxSize(),
@@ -135,30 +169,123 @@ internal fun OsMultiview(
                         val i = r * columns + c
                         val channel = channels.getOrNull(i) ?: continue
                         val t = System.currentTimeMillis()
-                        MultiviewTile(
+                        // (a picture swapped for another channel starts afresh: its own player,
+                        // the old one let go)
+                        androidx.compose.runtime.key(channel.id) {
+                        if (rows == 1) {
+                            // (two side by side: under each, how far it has got and what comes
+                            // next, where the screen stood empty, critic film round 23)
+                            Column(Modifier.weight(1f, fill = false).width(418.dp)) {
+                                MultiviewTile(
+                                    channel = channel,
+                                    onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
+                                    framed = i == framed,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                MultiviewInfo(guide[channel.epgId], i == framed)
+                            }
+                        } else MultiviewTile(
                             channel = channel,
                             onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
                             framed = i == framed,
-                            modifier = Modifier.weight(1f, fill = false).then(
-                                // (two side by side as wide as the screen allows; four in a square
-                                // that leaves the keys' line its room at the foot)
-                                if (rows == 1) Modifier.width(430.dp) else Modifier.height(212.dp)
-                            )
+                            // (four in a square that leaves the keys' line its room at the foot)
+                            modifier = Modifier.weight(1f, fill = false).height(212.dp)
                         )
+                        }
                     }
                 }
             }
         }
-        // The keys, quiet, at the foot
-        Row(Modifier.align(Alignment.BottomCenter), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "\u25C0 \u25B6 \u25B2 \u25BC  Move the sound   \u00B7   OK  Watch it alone   \u00B7   Back  Leave",
-                color = Color.White.copy(alpha = 0.55f),
-                fontSize = 12.sp,
-                letterSpacing = 0.3.sp
-            )
+        // The keys, quiet, at the foot, as keycaps as everywhere else (critic film round 23: bare
+        // glyphs in running text here only)
+        if (!picking) Row(
+            Modifier.align(Alignment.BottomCenter),
+            horizontalArrangement = Arrangement.spacedBy(22.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", "Move the sound")
+            com.lumera.app.os.OsKeyHint("OK", "Watch it alone")
+            if (choices.isNotEmpty() && framed + columns >= channels.size) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
+            com.lumera.app.os.OsKeyHint("Back", "Leave")
         }
+        if (picking) MultiviewStrip(
+            choices = choices,
+            pick = pick,
+            replacing = channels.getOrNull(framed)?.name.orEmpty(),
+            guide = guide,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
+    }
+}
+
+/** The channels to swap in for the framed picture, on a night band over the pictures' foot. */
+@Composable
+private fun MultiviewStrip(
+    choices: List<IptvChannel>,
+    pick: Int,
+    replacing: String,
+    guide: Map<String, List<Programme>>,
+    modifier: Modifier = Modifier
+) {
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(pick) { row.animateScrollToItem((pick - 1).coerceAtLeast(0)) }
+    val now = remember { System.currentTimeMillis() }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color(0xE602050D), 1f to Color(0xFA02050D)))
+            .padding(top = 28.dp)
+    ) {
+        Text(
+            "IN PLACE OF ${replacing.uppercase()}",
+            color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.4.sp,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(10.dp))
+        androidx.compose.foundation.lazy.LazyRow(
+            state = row,
+            userScrollEnabled = false,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(choices.size) { i ->
+                val c = choices[i]
+                val on = i == pick
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .width(220.dp)
+                        .height(56.dp)
+                        .clip(shape)
+                        .background(if (on) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, if (on) Color.Transparent else Color.White.copy(alpha = 0.12f), shape)
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Box(
+                        Modifier.size(width = 40.dp, height = 28.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0B1426)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (c.logo.isNotBlank()) coil.compose.AsyncImage(model = c.logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
+                        else Text(osChannelLetters(c.name), color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(c.name, color = if (on) Color(0xFF0A1530) else Color.White.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val onNow = guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title
+                        if (onNow != null) Text(onNow, color = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.lumera.app.os.OsKeyHint("OK", "Swap it in")
+            com.lumera.app.os.OsKeyHint("\u25B2", "Keep the pictures")
+        }
     }
 }
 
@@ -272,4 +399,34 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             )
         }
     }
+}
+
+
+/** Under a tile of two: a thin bar of how far what is on has got, then "1 h 3 min left · Next 17:15 …". */
+@Composable
+private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean) {
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while (true) { kotlinx.coroutines.delay(30_000L); value = System.currentTimeMillis() }
+    }
+    val nn = remember(programmes, now / 60_000L) { programmes?.nowNext(now) }
+    val on = nn?.now ?: return
+    Spacer(Modifier.size(12.dp))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(Color.White.copy(alpha = 0.2f))
+    ) {
+        val share = if (on.stop > on.start) ((now - on.start).toFloat() / (on.stop - on.start)).coerceIn(0f, 1f) else 0f
+        Box(Modifier.fillMaxWidth(share).height(2.dp).background(Color.White.copy(alpha = if (framed) 0.92f else 0.6f)))
+    }
+    Spacer(Modifier.size(8.dp))
+    Text(
+        listOfNotNull(leftOf(on.stop - now), nn.next?.let { "Next ${hhmm(it.start)}  \u00B7  ${it.title}" }).joinToString("  \u00B7  "),
+        color = Color.White.copy(alpha = if (framed) 0.82f else 0.6f),
+        fontSize = 15.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }

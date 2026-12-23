@@ -982,6 +982,27 @@ internal fun PlayerNoticePill(text: String, accent: Color, modifier: Modifier = 
  * Technical info: what the TV is really decoding and how the stream keeps up, refreshed once
  * a second. Handy to see why a source stutters.
  */
+/**
+ * Neon Tokyo OS: what is playing in one line, for Picture & sound's "Technical info" row:
+ * "1080p · SDR · H.264 · AAC stereo", "2160p · HDR10 · HEVC · TrueHD 7.1 to the soundbar"
+ * (critic film round 23: Infuse says it where the picture is set; the row said only Off).
+ */
+internal fun osNowPlayingLine(s: com.lumera.app.overlay.PlayingSignal?): String? {
+    if (s == null || s.height <= 0) return null
+    val lines = when {
+        s.height >= 2000 || s.width >= 3800 -> "2160p"
+        s.height >= 1400 -> "1440p"
+        s.height >= 1000 || s.width >= 1900 -> "1080p"
+        s.height >= 700 || s.width >= 1260 -> "720p"
+        else -> "${s.height}p"
+    }
+    val sound = s.audioCodec?.takeIf { it.isNotBlank() }?.let { codec ->
+        val ch = when (s.audioChannels) { 0 -> ""; 1 -> " mono"; 2 -> " stereo"; 6 -> " 5.1"; 8 -> " 7.1"; else -> " ${s.audioChannels} ch" }
+        codec + ch + if (s.audioPassthrough == true) " to the soundbar" else ""
+    }
+    return listOfNotNull(lines, s.hdr ?: "SDR", s.videoCodec?.takeIf { it.isNotBlank() }, sound).joinToString(" \u00B7 ")
+}
+
 @Composable
 internal fun PlayerStatsPanel(controller: PlayerPlaybackController, accent: Color, modifier: Modifier = Modifier) {
     var tick by remember { mutableStateOf(0) }

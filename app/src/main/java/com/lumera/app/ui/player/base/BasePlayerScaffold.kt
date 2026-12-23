@@ -1,5 +1,7 @@
 package com.lumera.app.ui.player.base
 
+import com.lumera.app.ui.motion.osBottomFade
+
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -1642,7 +1644,13 @@ fun BasePlayerScaffold(
                     else -> "Off"
                 }))
                 if (cinemaLightsAvailable) add(PanelItem("lights", "Cinema lights", if (cinemaLightsOn) "On · lights dim while it plays" else "Off"))
-                add(PanelItem("stats", "Technical info", if (showStats) "On" else "Off"))
+                // (OS: what is playing said on the row itself, OK pins the whole card in a corner)
+                val nowLine = if (com.lumera.app.os.NeonOs.active) osNowPlayingLine(com.lumera.app.overlay.PlaybackSignal.current) else null
+                add(PanelItem("stats", "Technical info", when {
+                    nowLine == null -> if (showStats) "On" else "Off"
+                    showStats -> "$nowLine  \u00B7  in the corner"
+                    else -> "$nowLine  \u00B7  OK for more"
+                }))
             }
         }
         SelectionSidePanel(
@@ -2618,6 +2626,7 @@ private fun osSubtitleChoices(tracks: List<PlayerTrackOption>): List<OsChoice> {
  * (Infuse's and Plex's chapters, made from the film itself: a stream names no chapters). The side
  * decoder makes them one by one, so they come in as it goes; the one playing has the focus.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun BoxScope.OsScenesStrip(
     visible: Boolean,
@@ -2692,6 +2701,13 @@ private fun BoxScope.OsScenesStrip(
                     Spacer(Modifier.width(12.dp))
                     Text("\u2212" + formatTime((durationMs - now).coerceAtLeast(0L)), style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.78f), maxLines = 1)
                 }
+                // (the scene in focus stands on the key line: TV's own pivot put it 30 % in, so the
+                // one before it led the strip, critic film round 23)
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val edgePivot = remember(density) {
+                    com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { PlayerEdge.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
+                }
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides edgePivot) {
                 androidx.compose.foundation.lazy.LazyRow(
                     state = list,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PlayerEdge),
@@ -2705,6 +2721,7 @@ private fun BoxScope.OsScenesStrip(
                         val frame = remember(version, thumbnailer) { thumbnailer?.frameAt(stills[i])?.asImageBitmap() }
                         OsSceneTile(i + 1, starts[i], frame, i == playing, requesters[i]) { onPick(starts[i]) }
                     }
+                }
                 }
             }
         }
@@ -2820,10 +2837,47 @@ private fun BoxScope.OsTrackPopover(
             delay(60)
             runCatching { requesters[current].requestFocus() }
         }
+        // (the phone's code in a card of its own beside the list: inside the list it grew to the
+        // screen's top edge, y 11, critic film round 23; their tops on one line, the card's words
+        // each on one line, round 24: its top stood 47 px over the list's)
+        Row(verticalAlignment = Alignment.Top) {
+        if (!audio && phoneQr != null) {
+            Column(
+                modifier = Modifier
+                    .width(264.dp)
+                    .background(Color(0xE8081120), RoundedCornerShape(28.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
+                    .padding(18.dp)
+            ) {
+                androidx.compose.foundation.Image(
+                    bitmap = phoneQr,
+                    contentDescription = "Code for the phone",
+                    modifier = Modifier
+                        .size(112.dp)
+                        .background(Color.White, RoundedCornerShape(10.dp))
+                        .padding(6.dp)
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    // (in the search's words and order: what the phone is for, then how, critic film round 22)
+                    if (phoneJoined) "Phone connected" else "Send subtitles from your phone",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                    color = if (phoneJoined) Color(0xFF0AB4CF) else Color.White.copy(alpha = 0.92f)
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (phoneJoined) "Pick an .srt file there, and it comes on here" else "Scan with your phone\u2019s camera, then pick an .srt file",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+        }
         Column(
             modifier = Modifier
                 .width(280.dp)
-                .heightIn(max = 340.dp)
+                // (its top 48 dp or more from the screen's: 540 - 200 - 48)
+                .heightIn(max = 292.dp)
                 // (the controls' deep night: at half black the film's orange and pink came through
                 // behind the grey words, critic film round 7)
                 .background(Color(0xE8081120), RoundedCornerShape(28.dp))
@@ -2843,45 +2897,19 @@ private fun BoxScope.OsTrackPopover(
             }
             if (!audio) {
                 // Only Off to choose: say so, so it never reads as a list still filling (round 0)
+                // (kept, dimmed, while the code shows: the list's top jumped 35 px as it went,
+                // critic film round 24)
                 if (rows.size == 1) Text(
                     // (says where it looked: the OS asks OpenSubtitles for every film, and "found
                     // for this film" hid that a search had run, critic film round 15)
                     text = "None in the film or on OpenSubtitles",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = Color.White.copy(alpha = if (phoneQr == null) 0.5f else 0.36f),
                     modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)
                 )
-                // ...and a way to bring one: a file from the phone, by the code under the row
+                // ...and a way to bring one: a file from the phone, by the code beside the list
                 if (onPhone != null) {
-                    OsPopoverRow("From your phone", if (phoneQr == null) "Send a subtitle file" else null, checked = false, requester = requesters[rows.size + 3], chevron = phoneQr == null, onClick = onPhone)
-                    if (phoneQr != null) Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
-                    ) {
-                        androidx.compose.foundation.Image(
-                            bitmap = phoneQr,
-                            contentDescription = "Code for the phone",
-                            modifier = Modifier
-                                .size(96.dp)
-                                .background(Color.White, RoundedCornerShape(10.dp))
-                                .padding(5.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                // (in the search's words and order: what the phone is for, then how, critic film round 22)
-                                if (phoneJoined) "Phone connected" else "Send subtitles from your phone",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                                color = if (phoneJoined) Color(0xFF0AB4CF) else Color.White.copy(alpha = 0.92f)
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                if (phoneJoined) "Pick an .srt file there, and it comes on here" else "Scan with your phone\u2019s camera, then pick an .srt file",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                                color = Color.White.copy(alpha = 0.6f)
-                            )
-                        }
-                    }
+                    OsPopoverRow("From your phone", if (phoneQr == null) "Send a subtitle file" else "Scan the code beside this", checked = false, requester = requesters[rows.size + 3], chevron = phoneQr == null, onClick = onPhone)
                 }
                 // The look of the subtitles apart from the choice of them, under a hairline
                 Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
@@ -2897,6 +2925,7 @@ private fun BoxScope.OsTrackPopover(
                 }
                 OsPopoverRow("Style", null, checked = false, requester = requesters[rows.size], chevron = true, onClick = onStyle)
             }
+        }
         }
     }
 }
@@ -3421,6 +3450,22 @@ private fun PauseBrandOverlay(
     }
 }
 
+/**
+ * Neon Tokyo OS: the error's words as the page can stand behind them. With no other source to
+ * offer, "Try another source" pointed at a button that wasn't there, and the player's own code
+ * name ("failed runtime check") said nothing to a viewer (whole-OS round 56).
+ */
+internal fun osErrorWords(message: String, otherSources: Boolean): String {
+    var words = message.replace('\'', '\u2019')
+    words = words.replace(Regex("^Playback stopped \\([^)]*\\)"), "Playback stopped")
+    if (!otherSources) {
+        words = words
+            .replace(" Try another audio track or source.", " Try another audio track.")
+            .replace(" Try another source.", " It\u2019s the only source found for it.")
+    }
+    return words.trim()
+}
+
 @Composable
 private fun PlayerErrorOverlay(
     errorMessage: String,
@@ -3478,7 +3523,7 @@ private fun PlayerErrorOverlay(
                 textAlign = textSide
             )
             Text(
-                text = if (com.lumera.app.os.NeonOs.active) errorMessage.replace('\'', '\u2019') else errorMessage,
+                text = if (com.lumera.app.os.NeonOs.active) osErrorWords(errorMessage, onSwitchSource != null) else errorMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.66f),
                 textAlign = textSide,
@@ -4977,9 +5022,13 @@ private fun BoxScope.SelectionSidePanel(
 
             // (Neon Tokyo OS: the card as tall as its rows, not to the screen's foot, round 6)
             val osCard = com.lumera.app.os.NeonOs.active
+            // (OS: the rows below the card's foot melt out there, so it shows there are more:
+            // Sleep and Technical info stood hidden under Sound sync, critic film round 24)
+            val panelRows = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyColumn(
+                state = panelRows,
                 verticalArrangement = Arrangement.spacedBy(if (osCard) 2.dp else 10.dp),
-                modifier = if (osCard) Modifier else Modifier.fillMaxHeight()
+                modifier = if (osCard) Modifier.osBottomFade(40.dp) { panelRows.canScrollForward } else Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
                     // (OS: the focus stays in the card, now that the controls stand under it)

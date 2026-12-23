@@ -992,6 +992,32 @@ private fun DetailsScreenBody(
                             )
                         }
 
+                        // Neon Tokyo OS: a running series with its next episode dated says when it
+                        // comes and offers to say so then, in the Control Center, as a film not out
+                        // yet does (critic film round 23: no way to follow a series)
+                        if (com.lumera.app.os.NeonOs.active) {
+                            val followCtx = LocalContext.current
+                            val nextOut = remember(currentMovie.videos) { osNextAiring(currentMovie.videos)?.takeIf { !it.justOut && it.date != null } }
+                            val outDay = nextOut?.date
+                            if (nextOut != null && outDay != null) {
+                                LaunchedEffect(currentMovie.id) { com.lumera.app.os.OsComingSoon.load(followCtx) }
+                                val episodeWord = "S${nextOut.season} E${nextOut.episode}"
+                                val told = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id && it.what == episodeWord }
+                                ExpandableIconButton(
+                                    label = if (told) "Reminder set for $episodeWord" else "Remind me when $episodeWord is out",
+                                    icon = if (told) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                    isActive = told,
+                                    onClick = {
+                                        // (a wait for an older episode gives way to this one)
+                                        if (com.lumera.app.os.OsComingSoon.has(currentMovie.id) && !told) {
+                                            com.lumera.app.os.OsComingSoon.toggle(followCtx, currentMovie.id, "series", currentMovie.name, outDay)
+                                        }
+                                        com.lumera.app.os.OsComingSoon.toggle(followCtx, currentMovie.id, "series", currentMovie.name, outDay, episodeWord)
+                                    }
+                                )
+                            }
+                        }
+
                         // Neon Tokyo OS: every episode out so far seen in one press, as a film's
                         // tick does (critic film round 6: a series had no way to it but episode by
                         // episode)
@@ -1060,11 +1086,14 @@ private fun DetailsScreenBody(
                         if (osComingDay != null) {
                             val waiting = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id }
                             ExpandableIconButton(
-                                label = if (waiting) "We\u2019ll tell you" else "Notify me",
+                                // (the guide's words for the same thing, and one width either way:
+                                // "Notify me" grew into "We'll tell you" and pushed the row 62 px,
+                                // critic film round 24)
+                                label = if (waiting) "Reminder set" else "Remind me",
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
                                 isActive = waiting,
                                 alwaysLabel = true,
-                                modifier = Modifier.focusRequester(firstButtonFocusRequester),
+                                modifier = Modifier.focusRequester(firstButtonFocusRequester).widthIn(min = 172.dp),
                                 onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay) },
                                 onHold = {
                                     pendingPlaybackId = streamId
@@ -1575,11 +1604,15 @@ private fun OsRateInline(rating: Int, onRate: (Int) -> Unit, onClose: (Boolean) 
         delay(40)
         runCatching { first.requestFocus() }
     }
+    // (as tall as the icon buttons it stands in for, the pills free to stand over it: taller,
+    // they lifted the whole column 3 px as they came, critic film round 23)
+    Box(Modifier.height(42.dp), contentAlignment = Alignment.Center) {
     com.lumera.app.ui.player.os.OsRateButtons(
         rating = rating,
         onRate = { key -> android.util.Log.i("NeonRatings", "rated on the page: $key"); onRate(key); close(true) },
         wide = true,
         modifier = Modifier
+            .wrapContentHeight(unbounded = true)
             .onFocusChanged { f ->
                 if (f.hasFocus) had = true
                 else if (had) close(false)
@@ -1591,6 +1624,7 @@ private fun OsRateInline(rating: Int, onRate: (Int) -> Unit, onClose: (Boolean) 
             },
         modifierOf = { key -> if (key == (if (rating == 0) 1 else rating)) Modifier.focusRequester(first) else Modifier }
     )
+    }
 }
 
 @Composable
