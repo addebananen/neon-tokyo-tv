@@ -1661,9 +1661,18 @@ private fun SpeedSheet(speed: Float, active: Boolean, back: Boolean, onPick: (Fl
 private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolean, back: Boolean, scale: Float = 1f, onPick: (Int) -> Unit) {
     // made tracks before automatic ones, each group by name; the keys stay the player's indexes
     val items = remember(captions, scale) {
-        listOf(PickItem(-1, osEn("Av", "Off"))) + captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) } +
-            // Neon Tokyo OS: the words' size, as YouTube's TV app has under its captions' options
-            (if (com.lumera.app.os.NeonOs.active) listOf(PickItem(CAPTION_SIZE_KEY, "Text size", captionScaleLabel(scale), toggle = true)) else emptyList())
+        if (!com.lumera.app.os.NeonOs.active) return@remember listOf(PickItem(-1, osEn("Av", "Off"))) +
+            captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) }
+        // Neon Tokyo OS: the video's own tracks, then the words' size (as YouTube's TV app has under
+        // its captions' options), then YouTube's translations, the box's languages first: the size
+        // stood after a hundred translated languages (function critic round 7)
+        val own = captions.indices.filter { !captions[it].translated }.sortedWith(compareBy({ captions[it].auto }, { captions[it].label }))
+        val near = setOf(java.util.Locale.getDefault().language, "sv", "en")
+        val translations = captions.indices.filter { captions[it].translated }
+            .sortedWith(compareBy({ if (captions[it].lang.substringBefore('-') in near) 0 else 1 }, { captions[it].label }))
+        listOf(PickItem(-1, "Off")) + own.map { PickItem(it, captions[it].label) } +
+            PickItem(CAPTION_SIZE_KEY, "Text size", captionScaleLabel(scale), toggle = true) +
+            translations.map { PickItem(it, captions[it].label, "Auto-translated") }
     }
     PickSheet(osEn("UNDERTEXTER", "CAPTIONS"), items, if (current in captions.indices) current else -1, active, back = back, onPick = onPick)
 }

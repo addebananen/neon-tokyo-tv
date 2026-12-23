@@ -204,7 +204,11 @@ data class YtQuality(val height: Int, val fps: Int, val hdr: Boolean = false) {
 }
 
 /** One subtitle track: [lang] is its language code, [auto] marks YouTube's automatic (speech) ones. */
-data class YtCaption(val label: String, val lang: String, val auto: Boolean)
+data class YtCaption(
+    val label: String, val lang: String, val auto: Boolean,
+    /** Neon Tokyo OS: YouTube's own translation of the video's track into this language */
+    val translated: Boolean = false
+)
 
 /**
  * The one YouTube player, shared by the video screen, the music screen and the media session that
@@ -741,7 +745,10 @@ object YtPlayback {
         val raw = (s.name ?: s.languageCode ?: "?").trimEnd('*').trim()
         val auto = s.type == "asr" || s.name?.endsWith("*") == true || raw.contains("auto-generated", true)
         val label = raw.replace(Regex("\\s*\\((auto-generated|automatiskt genererad|automatiskt skapad)\\)", RegexOption.IGNORE_CASE), "")
-        YtCaption(if (auto) osEn("$label (automatisk)", "$label (auto)") else label, s.languageCode.orEmpty(), auto)
+        // (Neon Tokyo OS: the engine adds YouTube's translations of the video's track, one per
+        // language: they are marked as such, not as tracks of the video's own)
+        val translated = com.lumera.app.os.NeonOs.active && s.baseUrl?.contains("tlang=") == true
+        YtCaption(if (translated) label else if (auto) osEn("$label (automatisk)", "$label (auto)") else label, s.languageCode.orEmpty(), auto, translated)
     }
 
     /** Shows subtitle [index] (or none for -1) and remembers its language for the next videos. */
