@@ -585,7 +585,7 @@ private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pres
             NowRules.Key.Next -> SolidMark(Mark.Next, ink, Modifier.size(20.dp))
             NowRules.Key.Back -> Skip(back = true, ink, Modifier.size(26.dp))
             NowRules.Key.Ahead -> Skip(back = false, ink, Modifier.size(26.dp))
-            NowRules.Key.ExtraA, NowRules.Key.ExtraB -> if (extra != null) ExtraMark(extra, ink, Modifier.size(18.dp))
+            NowRules.Key.ExtraA, NowRules.Key.ExtraB -> extra?.let { ExtraMark(it, ink, Modifier.size(18.dp)) }
             else -> Unit
         }
     }
@@ -633,7 +633,7 @@ private fun ExtraMark(extra: com.lumera.app.launcher.TrackExtra, ink: () -> Colo
                 drawRoundRect(c, Offset(s * 0.12f, s * 0.26f), Size(s * 0.76f, s * 0.48f), CornerRadius(s * 0.18f), style = st)
                 drawPath(Path().apply { moveTo(s * 0.5f, s * 0.12f); lineTo(s * 0.64f, s * 0.26f); lineTo(s * 0.5f, s * 0.4f) }, c, style = st)
             }
-            else -> for (i in 0..2) drawCircle(c, s * 0.08f, Offset(s * (0.22f + 0.28f * i), s * 0.5f))
+            else -> repeat(3) { i -> drawCircle(c, s * 0.08f, Offset(s * (0.22f + 0.28f * i), s * 0.5f)) }
         }
     }
 }
