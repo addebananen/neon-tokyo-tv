@@ -26,6 +26,22 @@ object XmlTvParser {
         until: Long,
         detailUntil: Long = until
     ): Map<String, List<Programme>> {
+        // Rust first (native/neon-jni): the same programmes, read with next to no garbage for the
+        // TV's collector; the SAX reader below where the library isn't there
+        com.lumera.app.fast.NeonFast.guide(input, wanted, from, until, detailUntil, MAX_PER_CHANNEL, MAX_DESCRIPTION)?.let { fast ->
+            return fast.mapValues { (_, list) -> list.map { Programme(it.start, it.stop, it.title.ifBlank { "No information" }, it.description) } }
+        }
+        return parseSax(input, wanted, from, until, detailUntil)
+    }
+
+    /** The Kotlin reader (Java's SAX), kept for where the Rust one can't load. */
+    fun parseSax(
+        input: InputStream,
+        wanted: Set<String>,
+        from: Long,
+        until: Long,
+        detailUntil: Long = until
+    ): Map<String, List<Programme>> {
         val out = HashMap<String, MutableList<Programme>>()
         val handler = object : DefaultHandler() {
             private val format = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
