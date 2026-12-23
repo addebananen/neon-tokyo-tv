@@ -1218,8 +1218,15 @@ private fun SeekBar(
         // gone, runs 493 and 517)
         delay(if (controlsHoldForTest > 0) 8_000 else 2_000)
         previewAt = -1L
+        if (com.lumera.app.os.NeonOs.active) android.util.Log.i("YtPlayer", "scrub: picture gone after the last press")
     }
-    LaunchedEffect(focused) { if (!focused) previewAt = -1L }
+    LaunchedEffect(focused) {
+        if (!focused && previewAt >= 0) {
+            previewAt = -1L
+            // (run 548's shot had neither the picture nor its time a second after the press: say when the bar lost the focus)
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("YtPlayer", "scrub: picture gone, the bar lost the focus")
+        }
+    }
     // (Neon Tokyo OS: the time under the bar follows it too)
     LaunchedEffect(previewAt) { if (com.lumera.app.os.NeonOs.active) scrubTarget.longValue = previewAt }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { scrubTarget.longValue = -1L } }

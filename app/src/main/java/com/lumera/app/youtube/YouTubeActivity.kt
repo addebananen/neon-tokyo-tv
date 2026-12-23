@@ -380,7 +380,10 @@ class YouTubeActivity : ComponentActivity() {
 
     /** The corner video back to the whole screen (Up from the top of a page, or picked again). */
     private fun growMini() {
-        if (mini.value && !miniGrowing.value) miniGrowing.value = true
+        if (mini.value && !miniGrowing.value) {
+            miniGrowing.value = true
+            if (NeonOs.active) android.util.Log.i("YtPlayer", "mini: grows back into the player")
+        }
     }
 
     /** Closes the corner video: it stops, as leaving a video does. */

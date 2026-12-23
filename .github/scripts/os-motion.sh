@@ -1013,7 +1013,16 @@ sleep 2
 yshot yt-mini-tucked
 adb logcat -d -s YtPlayer:I | grep -E "mini: (tucked|out again)" | tail -n 4 > "$OUT/yt-mini.txt" 2>&1 || true
 grep -q "tucked" "$OUT/yt-mini.txt" || echo "::warning::the corner video never tucked out of a focused card's way"
-key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP
+# (Up until the page's top, where Up brings the whole player back: run 548's six Ups, sent while
+# the slow emulator still worked through the keys before them, left it in the corner over Home,
+# and every player step after it was shot over Home)
+sleep 4
+grow_base=$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")
+for i in $(seq 1 14); do
+  [ "$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")" -gt "$grow_base" ] && break
+  key DPAD_UP; sleep 1.5
+done
+[ "$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")" -gt "$grow_base" ] || echo "::warning::Up never brought the corner video back to the whole screen"
 sleep 3
 yshot yt-grown
 # More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
