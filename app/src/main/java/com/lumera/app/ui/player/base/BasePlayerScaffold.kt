@@ -1389,6 +1389,8 @@ fun BasePlayerScaffold(
                         com.lumera.app.ui.profiles.qrCode(info.url, 240)?.asImageBitmap()
                     }
                     android.util.Log.i("NeonSubs", "phone code shown")
+                    // (where the CI's stand-in phone sends its file: for the test file only)
+                    if (com.lumera.app.os.OsPlayerPreview.testFile != null) android.util.Log.i("NeonSubs", "phone page :${info.port}${info.path}")
                 }
             })
         )
