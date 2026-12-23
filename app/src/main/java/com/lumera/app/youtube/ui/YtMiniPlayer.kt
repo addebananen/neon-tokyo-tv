@@ -165,12 +165,23 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
                             style = Yt.body(12.sp, if (cd != null) Yt.Sun else Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
-                        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
-                            Box(Modifier.background(Color.White.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                                androidx.compose.foundation.text.BasicText("Up", style = Yt.body(10.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium))
+                        // (the way back shown a while as the video settles in the corner, then the
+                        // name alone: Up moves the focus in the page under it until it is at the
+                        // top, and looks critic round 8 found the hint up while Up walked a grid)
+                        var hint by remember { androidx.compose.runtime.mutableStateOf(true) }
+                        LaunchedEffect(Unit) { kotlinx.coroutines.delay(6_500); hint = false }
+                        androidx.compose.animation.AnimatedVisibility(
+                            hint,
+                            enter = androidx.compose.animation.fadeIn(tween(200)) + androidx.compose.animation.expandVertically(tween(240)),
+                            exit = androidx.compose.animation.fadeOut(tween(260)) + androidx.compose.animation.shrinkVertically(tween(320))
+                        ) {
+                            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                                Box(Modifier.background(Color.White.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                                    androidx.compose.foundation.text.BasicText("Up", style = Yt.body(10.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium))
+                                }
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                                androidx.compose.foundation.text.BasicText("Full screen", style = Yt.body(11.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1)
                             }
-                            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-                            androidx.compose.foundation.text.BasicText("Full screen", style = Yt.body(11.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1)
                         }
                     }
                 }

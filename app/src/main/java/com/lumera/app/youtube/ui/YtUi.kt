@@ -297,6 +297,21 @@ internal fun cjkKeepEnd(title: String): String {
 }
 
 /**
+ * Neon Tokyo OS: Korean breaks between words only, as CSS's keep-all has it: a word joiner between
+ * the syllables of a word (looks critic round 8: a Short's title broke "강남스 / 타일").
+ */
+internal fun hangulKeepAll(text: String): String {
+    if (text.none { it in '\uAC00'..'\uD7A3' }) return text
+    val b = StringBuilder(text.length + 8)
+    for (i in text.indices) {
+        val c = text[i]
+        if (i > 0 && c in '\uAC00'..'\uD7A3' && text[i - 1] in '\uAC00'..'\uD7A3') b.append('\u2060')
+        b.append(c)
+    }
+    return b.toString()
+}
+
+/**
  * Neon Tokyo OS: how far a video's still must grow to fill a square without its black bars. The
  * 4:3 stills (hqdefault, sddefault, 0.jpg) carry a 16:9 picture between bars, an eighth of the
  * height each; the 16:9 ones (mqdefault, maxresdefault, hq720) have none. 1 outside the OS.
@@ -400,7 +415,9 @@ fun YtCard(
             )
             // (Neon Tokyo OS: a video's 4:3 still in a square sleeve zooms past its black bars, as the
             // record's sleeve does: looks critic round 7 found letterboxed squares in the music shelves)
-            val bars = if (square && !channel) barsZoom(request.data as? String) else 1f
+            // (and in an upright Shorts tile: a wide video's 4:3 still stood there with its black
+            // bar across the top; looks critic round 8)
+            val bars = if ((square || (vertical && com.lumera.app.os.NeonOs.active)) && !channel) barsZoom(request.data as? String) else 1f
             AsyncImage(
                 model = request,
                 contentDescription = null,
@@ -463,7 +480,7 @@ fun YtCard(
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
         Text(
-            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title)) } else video.title,
+            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))) } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,

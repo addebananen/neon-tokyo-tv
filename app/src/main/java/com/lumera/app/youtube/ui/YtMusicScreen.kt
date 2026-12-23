@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import com.lumera.app.ui.motion.osBottomFade
+import com.lumera.app.ui.motion.osTopFade
 import androidx.compose.foundation.border
 import com.lumera.app.os.NeonOs
 import com.lumera.app.os.osEn
@@ -1065,8 +1066,10 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
+                        // (gone at the very top and over a longer stretch: looks critic round 8 found
+                        // the top line cut at half strength under the tabs)
                         if (list.canScrollBackward) drawRect(
-                            Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()),
+                            Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 60.dp.toPx()),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     } else Modifier)
@@ -1218,7 +1221,8 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         // cut off at both sides of the pane)
         contentPadding = PaddingValues(bottom = 40.dp, start = if (NeonOs.active) 8.dp else 0.dp, end = if (NeonOs.active) 8.dp else 0.dp, top = if (NeonOs.active) 4.dp else 0.dp),
         // OS: the rows past the foot of the pane melt away rather than stop at a hard line
-        modifier = Modifier.osBottomFade(56.dp) { list.canScrollForward }
+        // (and the rows scrolled up melt under the tabs, not cut through: looks critic round 8)
+        modifier = Modifier.osBottomFade(56.dp) { list.canScrollForward }.osTopFade(36.dp, clear = 0.2f) { list.canScrollBackward }
     ) {
         // Keyed by song, so a new song slides the others down with a spring instead of redrawing all
         itemsIndexed(shown, key = { _, v -> v.id }) { i, v ->

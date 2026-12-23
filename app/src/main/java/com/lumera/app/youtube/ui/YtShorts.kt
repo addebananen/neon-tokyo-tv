@@ -24,7 +24,8 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.HowToReg
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -189,12 +190,16 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             if (acts != null) Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (subscribe) 10.dp else 14.dp), modifier = Modifier.padding(top = 18.dp)) {
                 DeckButton(
                     if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-                    now.likeCount.ifBlank { if (now.liked) "Liked" else "Like" }, lit = now.liked, compact = true, requester = acts.first, disc = disc
+                    now.likeCount.ifBlank { if (now.liked) "Liked" else "Like" }, lit = now.liked, compact = true, requester = acts.first, disc = disc, named = true
                 ) { YtPlayback.toggleLike() }
-                DeckButton(Icons.Rounded.ThumbDown, if (now.disliked) "Disliked" else "Dislike", lit = now.disliked, compact = true, disc = disc) { YtPlayback.toggleDislike() }
-                acts.onComments?.let { DeckButton(Icons.AutoMirrored.Rounded.Comment, "Comments", compact = true, disc = disc, onClick = it) }
-                if (subscribe) DeckButton(Icons.Rounded.Subscriptions, if (now.subscribed) "Subscribed" else "Subscribe", lit = now.subscribed, compact = true, disc = disc) { YtPlayback.toggleSubscribe() }
-                acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, disc = disc, onClick = it) }
+                DeckButton(Icons.Rounded.ThumbDown, if (now.disliked) "Disliked" else "Dislike", lit = now.disliked, compact = true, disc = disc, named = true) { YtPlayback.toggleDislike() }
+                acts.onComments?.let { DeckButton(Icons.AutoMirrored.Rounded.Comment, "Comments", compact = true, disc = disc, named = true, onClick = it) }
+                // (a person with a plus, red until subscribed, as YouTube's own Subscribe stands out)
+                if (subscribe) DeckButton(
+                    if (now.subscribed) Icons.Rounded.HowToReg else Icons.Rounded.PersonAdd, if (now.subscribed) "Subscribed" else "Subscribe",
+                    lit = now.subscribed, compact = true, disc = disc, named = true, rest = if (now.subscribed) null else Yt.Red.copy(alpha = 0.88f)
+                ) { YtPlayback.toggleSubscribe() }
+                acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, disc = disc, named = true, onClick = it) }
             } else if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
                 Icon(Icons.Rounded.ThumbUp, null, tint = if (now.liked) Yt.Glow else Yt.Text, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

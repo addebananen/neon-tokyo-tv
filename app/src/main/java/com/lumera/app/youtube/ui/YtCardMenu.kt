@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -253,10 +255,37 @@ fun CardMenuSheet(
     if (video != null) last = video
     var playlists by remember(video?.key) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
+        // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
+        // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
+        val anchor = remember(video?.key) {
+            if (com.lumera.app.os.NeonOs.active && video != null && YtCardMenu.place == YtCardMenu.Place.Card) YtFocusSpot.rect else null
+        }
+        // (beside its card: the page dims round the card, which stays lit with a ring, so the menu
+        // reads as that card's: looks critic round 8 found the cards behind as bright as the menu
+        // and the card itself unmarked. Over the video player only the ring: it is never dimmed)
+        if (anchor != null) AnimatedVisibility(
+            video != null && !playlists,
+            enter = fadeIn(tween(220)), exit = fadeOut(tween(200)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(Modifier.fillMaxSize()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawBehind {
+                    val pad = 6.dp.toPx()
+                    val r = androidx.compose.ui.geometry.CornerRadius(Yt.CardCorner.toPx() + pad)
+                    val at = androidx.compose.ui.geometry.Offset(anchor.left - pad, anchor.top - pad)
+                    val box = androidx.compose.ui.geometry.Size(anchor.width + 2 * pad, anchor.height + 2 * pad)
+                    if (scrim) {
+                        drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f))
+                        drawRoundRect(androidx.compose.ui.graphics.Color.Black, at, box, r, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                    }
+                    drawRoundRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), at, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
+                })
+        }
         // (Neon Tokyo OS: the menu stood bare over Now Playing's buttons and the cards, which read as
         // still in play: looks critic round 5. A shade from its side sets it apart, as tvOS does;
         // never over the video player, which is never dimmed)
-        if (com.lumera.app.os.NeonOs.active && scrim) AnimatedVisibility(
+        if (com.lumera.app.os.NeonOs.active && scrim && anchor == null) AnimatedVisibility(
             video != null && !playlists,
             enter = fadeIn(tween(220)), exit = fadeOut(tween(200)),
             modifier = Modifier.fillMaxSize()
@@ -266,11 +295,6 @@ fun CardMenuSheet(
                 0.45f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f),
                 1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.66f)
             )))
-        }
-        // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
-        // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
-        val anchor = remember(video?.key) {
-            if (com.lumera.app.os.NeonOs.active && video != null && YtCardMenu.place == YtCardMenu.Place.Card) YtFocusSpot.rect else null
         }
         val density = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.ui.layout.Layout(content = { AnimatedVisibility(
@@ -319,12 +343,16 @@ fun CardMenuSheet(
                     // A Night at the Opera)
                     val cover = if (com.lumera.app.os.NeonOs.active && v.playable) com.lumera.app.youtube.CoverArt.known(v) else null
                     val shape = if (round) CircleShape else RoundedCornerShape(if (cover != null) 10.dp else 12.dp)
-                    AsyncImage(
-                        cover ?: if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.width(if (round) 64.dp else if (cover != null) 64.dp else 112.dp)
-                            .aspectRatio(if (round || cover != null) 1f else 16f / 9f).clip(shape).background(Color08)
-                    )
-                    Spacer(Modifier.width(14.dp))
+                    // (beside its card, the card itself is the picture: the header names it alone;
+                    // looks critic round 8 found the same still twice side by side)
+                    if (anchor == null) {
+                        AsyncImage(
+                            cover ?: if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.width(if (round) 64.dp else if (cover != null) 64.dp else 112.dp)
+                                .aspectRatio(if (round || cover != null) 1f else 16f / 9f).clip(shape).background(Color08)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (v.channel.isNotBlank() && !round) Text(v.channel, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
