@@ -790,8 +790,11 @@ private fun DetailsScreenBody(
                                 text = (if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
                                     "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) },
                                 // (Neon Tokyo OS: the line's own size, quieter, not a size smaller, round 5)
-                                style = (if (com.lumera.app.os.NeonOs.active) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium).copy(fontWeight = FontWeight.Medium),
-                                color = Color.White.copy(alpha = 0.72f),
+                                // (OS: brighter and on a soft shadow: the line's far end stands on the backdrop's
+                                // bright part, where 72 % grey read at about 3:1, critic film round 21)
+                                style = (if (com.lumera.app.os.NeonOs.active) MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f))
+                                    else MaterialTheme.typography.bodyMedium).copy(fontWeight = FontWeight.Medium),
+                                color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.84f else 0.72f),
                                 modifier = Modifier.padding(start = 2.dp)
                             )
                         }
@@ -802,7 +805,10 @@ private fun DetailsScreenBody(
                         ImdbBadge()
                         Text(
                             text = rating,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = FontWeight.Medium,
+                                shadow = if (com.lumera.app.os.NeonOs.active) Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f) else null
+                            ),
                             color = textColor.copy(alpha = 0.95f)
                         )
                     }
