@@ -303,6 +303,7 @@ internal fun OsGuideRow(
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
     val at = guideAt(now, shift)
     val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH } }
+    var visibleEnd by remember { androidx.compose.runtime.mutableLongStateOf(Long.MAX_VALUE) }
     // The first programme, when the guide has nothing for the few minutes before it at the line's
     // start: its block reaches back to the start, so the row never opens on a hole too narrow to
     // say "nothing" (critic round 17)
@@ -503,6 +504,9 @@ internal fun OsGuideRow(
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val w = maxWidth
+                // (where the window ends in time, for the row end's bell)
+                val endsAt = start + (w / GUIDE_HALF_HOUR * HALF_HOUR).toLong()
+                androidx.compose.runtime.SideEffect { if (visibleEnd != endsAt) visibleEnd = endsAt }
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val tail = with(density) { tailOf(constraints.maxWidth.toFloat(), GUIDE_HALF_HOUR.toPx(), 40.dp.toPx()) }
                 // The programme in focus, on a block too narrow for its whole name and when: it
@@ -657,6 +661,9 @@ internal fun OsGuideRow(
         // Every row ends on a small cell of its own with a chevron on to what comes later (round
         // 25: a chevron inside the last programme on some rows, in a sliver of its own on others)
         if (shows.isNotEmpty()) {
+            // (a reminder set for a programme past the window's edge shows as a bell on this cell,
+            // so the one just set is seen to have taken, critic film round 19)
+            val laterBell = programmes.orEmpty().any { p -> p.start >= visibleEnd && LiveReminders.has(channel.id, p.start) }
             Spacer(Modifier.width(3.dp))
             Box(
                 Modifier
@@ -669,7 +676,7 @@ internal fun OsGuideRow(
                             cornerRadius = CornerRadius(10.dp.toPx())
                         )
                         val cx = size.width / 2f + 1.dp.toPx()
-                        val cy = size.height / 2f
+                        val cy = size.height / 2f + (if (laterBell) 7.dp.toPx() else 0f)
                         val k = 4.5.dp.toPx()
                         val chevron = androidx.compose.ui.graphics.Path().apply {
                             moveTo(cx - k * 0.5f, cy - k)
@@ -681,7 +688,14 @@ internal fun OsGuideRow(
                             style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
                         )
                     }
-            )
+            ) {
+                if (laterBell) androidx.compose.material3.Icon(
+                    Icons.Filled.Notifications,
+                    contentDescription = "Reminder later",
+                    tint = NeonPalette.Cyan,
+                    modifier = Modifier.align(Alignment.Center).offset(y = (-8).dp).size(12.dp)
+                )
+            }
         }
     }
 }

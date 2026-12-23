@@ -593,7 +593,9 @@ internal fun OsChannelList(
             Modifier.align(Alignment.BottomStart).padding(start = Edge, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            KeyHint("OK", "Watch", column = false)
+            // (on the channel already playing OK only closes the list: it said "Watch", critic film
+            // round 19)
+            KeyHint("OK", if (at == playing) "Keep watching" else "Watch", column = false)
             KeyHint("Back", "Close", column = false)
         }
     }

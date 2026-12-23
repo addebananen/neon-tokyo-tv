@@ -594,7 +594,9 @@ internal fun NextUpCard(
     /** False while the controls are up (someone is scrubbing to the end): it shows, and waits */
     requestFocusOnShow: Boolean = true,
     /** The series' logo, for an episode with no still of its own (Neon Tokyo OS) */
-    fallbackArt: String? = null
+    fallbackArt: String? = null,
+    /** The series' name, in the corner of that stand-in when it has no logo either */
+    seriesName: String? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -685,11 +687,15 @@ internal fun NextUpCard(
                     // film's colour, as an episode's card (the OS's neon mark here read as a
                     // loading splash, critic film round 18; a play sign stood beside the card's
                     // own play button as a second one)
+                    // (the series' name, not "S2 E5" again: the line beside says it, and the corner
+                    // padding even, critic film round 19)
                     Text(
-                        "S${info.seasonNumber} E${info.episodeNumber}",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
-                        color = Color.White.copy(alpha = 0.86f),
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 8.dp)
+                        seriesName?.takeIf { it.isNotBlank() } ?: "S${info.seasonNumber} E${info.episodeNumber}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 17.sp),
+                        color = Color.White.copy(alpha = 0.9f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
                     )
                 }
             }

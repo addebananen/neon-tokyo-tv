@@ -925,7 +925,8 @@ fun LiveTvScreen(
                 if (aboutLater) "${channel.name}  ·  Later ${hhmm(remindable!!.start)}"
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
-            logo = if (osGuide) channel.logo else null
+            logo = if (osGuide) channel.logo else null,
+            logoName = channel.name
         )
     }
 
@@ -1394,7 +1395,9 @@ internal fun ChoiceDialog(
     choices: List<Pair<String, () -> Unit>>,
     onDismiss: () -> Unit,
     subtitle: String? = null,
-    logo: String? = null
+    logo: String? = null,
+    /** Whose letters stand in the tile when [logo] is blank (the channel's, not a programme's). */
+    logoName: String? = null
 ) {
     val first = remember { FocusRequester() }
     // Opened by holding OK: the rest of that press (its repeats and its release) must not choose
@@ -1432,7 +1435,9 @@ internal fun ChoiceDialog(
                             modifier = Modifier.size(width = 60.dp, height = 36.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f))
                         ) {
                             if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
-                            else Text(title.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            // (the channel's letters, as its tile in the guide: titled by a programme,
+                            // "OVE" from "Overtime" read as a channel called OVE, critic film round 19)
+                            else Text((logoName ?: title).take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.width(14.dp))
                     }

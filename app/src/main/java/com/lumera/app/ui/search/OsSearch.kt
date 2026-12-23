@@ -1234,7 +1234,8 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             }
             item.description?.trim()?.takeIf { it.isNotEmpty() }?.let {
                 Spacer(Modifier.height(8.dp))
-                Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // (on a whole word with the dots after it, critic film round 19: "after a …")
+                com.lumera.app.os.OsWholeWordText(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
             }
         }
     }

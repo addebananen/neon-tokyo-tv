@@ -180,9 +180,12 @@ internal fun OsEpisodeShelf(
                         enrichment = enrichment[key],
                         progress = p?.progress?.takeIf { !p.watched && it > 0.01f },
                         watched = p?.watched == true,
+                        // (no "UP NEXT" on the first episode of a series not begun: it only said
+                        // again what "Play S1 E1" says, critic film round 19)
                         mark = when {
                             !isUpNext -> null
                             upNextBegun -> "RESUME"
+                            progress.values.none { it.watched || it.progress > 0.01f } -> null
                             else -> "UP NEXT"
                         },
                         modifier = Modifier

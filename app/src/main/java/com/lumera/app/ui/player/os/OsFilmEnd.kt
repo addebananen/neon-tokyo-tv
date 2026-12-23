@@ -184,13 +184,13 @@ internal fun OsFilmEnd(
                 Text(facts, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
                 p.description?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(5.dp))
-                    Text(
+                    // (on a whole word, critic film round 19: "finds hi…")
+                    com.lumera.app.os.OsWholeWordText(
                         it,
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 13.sp,
                         lineHeight = 17.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
                 }

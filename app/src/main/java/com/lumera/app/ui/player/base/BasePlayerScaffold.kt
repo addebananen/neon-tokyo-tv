@@ -1691,7 +1691,8 @@ fun BasePlayerScaffold(
                     },
                     focusRequester = nextEpisodeFocusRequester,
                     requestFocusOnShow = !showControls,
-                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl
+                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl,
+                    seriesName = headerInfo.primaryText
                 )
             }
         }
@@ -1740,7 +1741,10 @@ fun BasePlayerScaffold(
                 // where it was picked up, so the offer says what it would undo
                 Text(
                     // ("from", a place in the film: "at 2:00" read as a time of day, round 11)
-                    "Resumed from ${formatTime(resumedAtMs)}",
+                    // (an episode says which: nothing on screen named the S2 E4 picked up, critic
+                    // film round 19)
+                    (headerInfo.secondaryText?.let { osEpisodeLine.find(it)?.groupValues?.get(1) }?.let { "$it  ·  " } ?: "") +
+                        "Resumed from ${formatTime(resumedAtMs)}",
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -1831,7 +1835,8 @@ fun BasePlayerScaffold(
                     onPlayNow = {},
                     focusRequester = previewNext,
                     requestFocusOnShow = !showControls,
-                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl
+                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl,
+                    seriesName = headerInfo.primaryText
                 )
             }
         }
@@ -2351,8 +2356,11 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
         // While the playhead carries the spot over the line, the same time down here goes quiet
         // but stays (round 45 read it gone as the time going missing, round 46 read it at full
         // strength beside the pill as the time said twice)
-        val quiet by animateFloatAsState(if (OsScrubbing.value) 0.38f else 1f, tween(180), label = "timeQuiet")
-        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f), modifier = Modifier.graphicsLayer { alpha = quiet })
+        // (now, while scrubbing, it keeps where the scrub set out, the start mark's time, at full
+        // strength: the pill says where it lands, this where it came from, critic film round 19)
+        val from = OsScrubFrom.longValue
+        val keepsStart = OsScrubbing.value && from >= 0L
+        Text(formatTime(if (keepsStart) from else currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
         Spacer(Modifier.weight(1f))
         if (durationMs > 0L) {
             val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)

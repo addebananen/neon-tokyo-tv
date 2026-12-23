@@ -1403,12 +1403,13 @@ private fun DetailsScreenBody(
  */
 /**
  * Neon Tokyo OS: the title page's rating button: "Rate" with an open thumb until the profile has
- * said, then what it said ("Loved it" with a heart, "Liked it", "Not for me"), lit as chosen.
+ * said, then what it said ("Love it" with a heart, "Like it", "Not for me"), lit as chosen.
  */
 @Composable
 private fun OsRateButton(rating: Int, onClick: () -> Unit) {
     ExpandableIconButton(
-        label = when (rating) { 2 -> "Loved it"; 1 -> "Liked it"; -1 -> "Not for me"; else -> "Rate" },
+        // (the rating's own words, as the film's end and the title menu say them, critic film round 19)
+        label = when (rating) { 2 -> "Love it"; 1 -> "Like it"; -1 -> "Not for me"; else -> "Rate" },
         icon = when (rating) {
             2 -> Icons.Rounded.Favorite
             1 -> Icons.Rounded.ThumbUp
@@ -1877,7 +1878,9 @@ private fun CastCard(
             )
             member.character?.let {
                 Text(
-                    text = it,
+                    // (OS: a part played under two names, "Ochiba No Kata / Lady Ochiba", by its
+                    // first: cut after the slash it read "Ochiba No Kata / …", critic film round 19)
+                    text = if (com.lumera.app.os.NeonOs.active) it.substringBefore(" / ").trim().ifEmpty { it } else it,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = if (com.lumera.app.os.NeonOs.active) 11.sp else 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
                     color = textColor.copy(alpha = 0.5f),
                     maxLines = 1,
