@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.SystemClock
 import com.lumera.app.R
+import com.lumera.app.os.prefsOf
 
 /**
  * The home screen's little synth sounds: a soft tick as the focus moves, a blip on OK and a
@@ -12,7 +13,7 @@ import com.lumera.app.R
  * who wants the TV silent. Made by tools/sounds/make_sounds.py.
  */
 internal class HomeSounds(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = context.prefsOf(PREFS)
     private val appContext = context.applicationContext
     private var pool: SoundPool? = null
     private val ready = mutableSetOf<Int>()
@@ -96,7 +97,7 @@ internal class HomeSounds(context: Context) {
 
         private fun enabled(prefs: android.content.SharedPreferences) = prefs.getBoolean(KEY, true)
 
-        fun enabled(context: Context) = enabled(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
+        fun enabled(context: Context) = enabled(context.prefsOf(PREFS))
 
         fun setEnabled(context: Context, on: Boolean) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
