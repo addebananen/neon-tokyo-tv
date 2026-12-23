@@ -195,6 +195,23 @@ object DolphinPads {
         append("fi; echo done")
     }
 
+    /**
+     * Root's lines that end Dolphin [pkg] once its saves have settled: a GameCube memory card is
+     * written by a thread of Dolphin's own a moment after the game saves, and a Wii save goes
+     * into its NAND, so the process is stopped only when nothing under GC or the Wii's game saves
+     * has changed for [quietS] seconds (at most [waitS] seconds of waiting), never mid-write;
+     * function critic 6. Says "settled" or "still writing", then "stopped" when Dolphin is gone.
+     */
+    fun quitScript(pkg: String, quietS: Int = 2, waitS: Int = 10): String = buildString {
+        val files = quote(configDir(pkg).substringBeforeLast('/'))
+        append("f=$files; i=0; s='still writing'; ")
+        append("while [ \$i -lt $waitS ]; do ")
+        append("l=\$(find \"\$f/GC\" \"\$f/Wii/title/00010000\" -type f -exec stat -c %Y {} + 2>/dev/null | sort -n | tail -1); ")
+        append("n=\$(date +%s); if [ -z \"\$l\" ] || [ \$((n - l)) -ge $quietS ]; then s=settled; break; fi; ")
+        append("sleep 1; i=\$((i + 1)); done; echo \"\$s\"; ")
+        append("am force-stop ${quote(pkg)} && echo stopped")
+    }
+
     /** [s] in single quotes for the shell. */
     private fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 }

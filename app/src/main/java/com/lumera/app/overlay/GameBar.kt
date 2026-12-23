@@ -501,8 +501,12 @@ internal class GameBar(private val context: Context, private val actions: Action
         if (OsGames.demo) return
         retroLane.execute {
             Thread.sleep(QUIT_APP_WAIT_MS)
-            val byRoot = com.lumera.app.os.RootShell.possible &&
-                com.lumera.app.os.RootShell.run("am force-stop ${com.lumera.app.os.RootShell.quote(pkg)} && echo done")?.contains("done") == true
+            // (Dolphin only once its memory card and Wii saves have settled, never mid-write)
+            val stop = if (pkg == com.lumera.app.os.RetroLibrary.DOLPHIN) com.lumera.app.os.DolphinPads.quitScript(pkg)
+                else "am force-stop ${com.lumera.app.os.RootShell.quote(pkg)} && echo stopped"
+            val said = if (com.lumera.app.os.RootShell.possible) com.lumera.app.os.RootShell.run(stop, timeoutMs = 15_000L) else null
+            if (said != null) android.util.Log.i("GameBar", "quit app $pkg: ${said.lines().joinToString(", ")}")
+            val byRoot = said?.contains("stopped") == true
             if (!byRoot) runCatching {
                 (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).killBackgroundProcesses(pkg)
             }
