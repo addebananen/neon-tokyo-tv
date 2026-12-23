@@ -1197,7 +1197,9 @@ private fun SeekBar(
     var barWidth by remember { mutableIntStateOf(0) }
     LaunchedEffect(previewKey) {
         if (previewKey == 0) return@LaunchedEffect
-        delay(2_000)
+        // (longer on a CI box holding the controls: its slow screen grab came after the picture had
+        // gone, runs 493 and 517)
+        delay(if (controlsHoldForTest > 0) 8_000 else 2_000)
         previewAt = -1L
     }
     LaunchedEffect(focused) { if (!focused) previewAt = -1L }
