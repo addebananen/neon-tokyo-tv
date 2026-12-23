@@ -281,6 +281,9 @@ internal fun OsLiveBanner(
                     // (looking ahead, the keys say what they do there)
                     KeyHint("OK", if (reminded(later)) "Cancel reminder" else "Remind me")
                     KeyHint("◀ ▶", "Earlier, later")
+                    // (Up and Down still change channel here, and the banner says so as its others
+                    // do, critic film round 19)
+                    KeyHint("▲ ▼", "Change channel")
                 } else {
                     // (said on every banner that can: it is the one way to it; then at most two more,
                     // the likeliest first: five keys outweighed the programme, critic film round 16)
