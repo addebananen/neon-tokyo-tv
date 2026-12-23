@@ -802,6 +802,16 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     echo "::warning::no Record every in the channel menu"
     key BACK; sleep 1
   fi
+  # The box's recordings: Back to the groups, "Recordings" tapped by its words: what was kept,
+  # what records now, the every-time rules and the room left (a bare cap); Back closes it
+  key BACK; sleep 1.5
+  if tap_seek "●  Recordings"; then
+    sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-recordings.png"
+    key BACK; sleep 1
+  else
+    echo "::warning::no Recordings among the Live TV groups"
+  fi
 fi
 key BACK; sleep 1; key BACK; sleep 1
 # The one search finds the live channels too, with what is on them now, and the programmes on
