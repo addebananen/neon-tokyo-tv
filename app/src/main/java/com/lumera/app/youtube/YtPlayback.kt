@@ -1956,8 +1956,17 @@ object YtPlayback {
     fun playCountdown() {
         val ctx = app ?: return
         countdownJob?.cancel()
-        if (_state.value.countdown == null) return
+        val cd = _state.value.countdown ?: return
         _state.update { it.copy(countdown = null) }
+        // (Neon Tokyo OS: the video the card named, even when the list under it changed since: run
+        // 452's video ended on Play, its card's video gone from Up next by then; looks critic round 9)
+        val s = _state.value
+        if (com.lumera.app.os.NeonOs.active && s.upNext.firstOrNull()?.id != cd.next.id) {
+            Log.i("NeonYouTube", "up next: playing ${cd.next.id} (no longer first in Up next)")
+            playInMode(ctx, cd.next, s.upNext.filter { it.id != cd.next.id }.take(s.queued))
+            return
+        }
+        Log.i("NeonYouTube", "up next: playing ${cd.next.id}")
         next(ctx, auto = true)
     }
 
