@@ -32,7 +32,7 @@ class PcFinder(private val context: Context) {
         private set
 
     private val main = Handler(Looper.getMainLooper())
-    private val nsd = context.getSystemService(NsdManager::class.java)
+    private val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
     private var listener: NsdManager.DiscoveryListener? = null
 
     fun start() {

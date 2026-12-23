@@ -1071,7 +1071,15 @@ internal class NeonGlassRenderer private constructor() {
                         val wait = lastStripAt + DEPTH_STRIP_GAP_MS - SystemClock.uptimeMillis()
                         if (live && wait > 0) { handler.postDelayed(this, wait); return }
                         try {
-                            if (live) depthStrip(buf, row0, n)
+                            if (live) {
+                                val had = depthRows
+                                depthStrip(buf, row0, n)
+                                // (ready as the last strip lands, not as the reader ends: its end
+                                // was posted ahead of a strip still waiting out its gap, and the
+                                // layers then popped in unfaded and unlogged, run 507's
+                                // "3375 of 3600", the speed critic, round 10)
+                                if (had < DeepBlueTide.DEPTH_H && depthRows >= DeepBlueTide.DEPTH_H) depthReady()
+                            }
                         } finally {
                             back()
                         }
@@ -1081,20 +1089,21 @@ internal class NeonGlassRenderer private constructor() {
                 if (!handler.post(send)) back()
             },
             end = { ok ->
-                handler.post {
-                    if (released || depthGen != gen) return@post
-                    if (!ok || depthRows < DeepBlueTide.DEPTH_H) {
-                        // (not asked again: the film stays relit without its layers, as before)
-                        Log.w(TAG, "tide depth not all in ($depthRows of ${DeepBlueTide.DEPTH_H} rows)")
-                        return@post
-                    }
-                    depthInAt = SystemClock.elapsedRealtime()
-                    Log.i(TAG, "tide depth ready ($DEPTH_STRIPS strips)")
-                    dirty = true
-                    wake()
-                }
+                // (a reader that stopped short: told once the strips it did send have landed)
+                if (!ok) handler.postDelayed({
+                    if (released || depthGen != gen || depthRows >= DeepBlueTide.DEPTH_H) return@postDelayed
+                    // (not asked again: the film stays relit without its layers, as before)
+                    Log.w(TAG, "tide depth not all in ($depthRows of ${DeepBlueTide.DEPTH_H} rows)")
+                }, 4 * DEPTH_STRIP_GAP_MS)
             },
         )
+    }
+
+    private fun depthReady() {
+        depthInAt = SystemClock.elapsedRealtime()
+        Log.i(TAG, "tide depth ready ($DEPTH_STRIPS strips)")
+        dirty = true
+        wake()
     }
 
     /**

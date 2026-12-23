@@ -11,6 +11,7 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.tan
+import com.lumera.app.os.prefsOf
 
 /**
  * Deep Blue through the day and the year (Neon Tokyo OS only).
@@ -278,7 +279,7 @@ object DeepBlueTide {
     fun load(context: Context) {
         assets = context.applicationContext.assets
         app = context.applicationContext
-        hold = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("hold", "").orEmpty().takeIf { it in LOOK_NAMES } ?: ""
+        hold = context.prefsOf(PREFS).getString("hold", "").orEmpty().takeIf { it in LOOK_NAMES } ?: ""
         runCatching { com.lumera.app.launcher.HomeWeather.placeSun(context) }
         if (looks != null) return
         looks = runCatching {

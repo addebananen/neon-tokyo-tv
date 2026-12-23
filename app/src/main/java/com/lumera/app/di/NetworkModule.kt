@@ -36,7 +36,9 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(@dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context): OkHttpClient {
-        return OkHttpClient.Builder()
+        // (in the OS on the app's one shared client underneath, OsNet: its threads and connections
+        // shared with the rest, the speed critic, round 10)
+        return com.lumera.app.os.OsNet.builder()
             // Addon catalogs, metadata and TMDB say how long their answers keep; kept on the TV,
             // the rows of the film app come back at once on the next start instead of all asking
             // the network again. Answers that say not to keep (Trakt) are not kept.

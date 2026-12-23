@@ -242,6 +242,14 @@ jobs:
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+      # Android 12 keeps the last ConnectivityManager made in a static, and an NsdManager's thread
+      # for good: one made from a screen or a service keeps that screen alive (a kept Home in the
+      # first health pass, a kept YouTubeActivity in run 507). Each is asked of the app's context.
+      - name: System services that keep a screen alive
+        run: |
+          bad=$(grep -rnE "getSystemService\((android\.net\.(nsd\.)?)?(ConnectivityManager|NsdManager)::class|getSystemService\(Context\.(CONNECTIVITY|NSD)_SERVICE\)" app/src/main/java --include=*.kt | grep -vE "applicationContext|owner\.getSystemService" || true)
+          if [ -n "$bad" ]; then echo "::error::asked of a screen's or a service's context, not the app's: $bad"; exit 1; fi
+          echo "every ConnectivityManager and NsdManager is the app's own"
       - name: Fetch assrender module
         run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
       - uses: actions/setup-java@v4

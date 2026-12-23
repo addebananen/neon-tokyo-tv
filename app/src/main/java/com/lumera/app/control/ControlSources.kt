@@ -41,7 +41,9 @@ data class NetInfo(
  * allowed to see the TV's location (the names give a home away), which neon-tv.ps1 grants.
  */
 internal class NetReader(private val context: Context) {
-    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    // (the app's context: Android 12 keeps the last ConnectivityManager made in a static, and one
+    // made from the overlay service held that service after each rebind, the speed critic, round 10)
+    private val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
     private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
 
     val canName: Boolean

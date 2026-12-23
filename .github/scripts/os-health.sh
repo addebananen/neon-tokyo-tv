@@ -237,11 +237,16 @@ if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER; sleep 4
 fi
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app showed no rows at its first start"
-# (backed out of, so its screen is finished and a new one is made in the process that runs: a
+# (its screen finished as Home comes over it, so a new one is made in the process that runs: a
 # real warm start, not a task brought to the front with no time of its own, the speed critic,
-# round 8; a cleared task did not do it either, MainActivity is singleTask: LaunchState UNKNOWN)
-for _ in 1 2 3 4 5; do case "$(resumed)" in *MainActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
+# round 8. A cleared task did not do it (MainActivity is singleTask: LaunchState UNKNOWN), nor did
+# Back, which the film app's menu takes and its profile page wants twice within 700 ms (round 10):
+# Android's own "don't keep activities", on only while Home comes to the front)
+adb shell settings put global always_finish_activities 1
 start_home > /dev/null; sleep 4
+adb shell settings put global always_finish_activities 0
+adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -qE "Hist #[0-9]+: ActivityRecord\{[^}]*com.lumera.app.MainActivity" \
+  && warn "the film app's screen was still there behind Home before its second start"
 r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
 echo "$r" > "$OUT/health-start-films-again.txt"
 films_state=$(echo "$r" | sed -n 's/^LaunchState: \([A-Z]*\).*/\1/p' | head -n 1)
@@ -305,8 +310,15 @@ done
 # --- 3. Idle ----------------------------------------------------------------------------------------
 start_home > /dev/null; sleep 25
 thread_ticks > "$OUT/idle-t0.txt"; glass0=$(adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | wc -l)
+# (and the frames hwui drew meanwhile, by window: run 507's RenderThread took 1.6% of a core with
+# main at 0.3%, round 9's 0.3%: whether Home still draws frames when nothing moves, and which
+# window does, the speed critic, round 10)
+adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+adb shell dumpsys gfxinfo "$PKG" 2>/dev/null | tr -d '\r' > "$OUT/health-idle-gfx.txt"
 thread_ticks > "$OUT/idle-t1.txt"
+idle_frames=$(sed -n 's/^Total frames rendered: *//p' "$OUT/health-idle-gfx.txt" | head -n 1)
+idle_windows=$(awk '/^Window: /{ w = $2 } /^Total frames rendered:/ && w != "" { n = $NF; if (n > 0) { sub(/.*\//, "", w); printf "%s%s %d", (c++ ? ", " : ""), w, n } }' "$OUT/health-idle-gfx.txt")
 home_idle=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 home_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
 # What the glass said while Home sat still (a size step or a restart would show here)
@@ -515,6 +527,7 @@ md "## Idle (CPU of one core, averaged over 60 s)"
 md ""
 md "- Home settled: ${home_idle}% · behind another app: ${behind}% (threads then: $threads_behind)"
 md "- Home settled, by thread: ${home_top:-none}"
+md "- Frames drawn by the app's windows in that minute: ${idle_frames:-?}${idle_windows:+ (by window: $idle_windows)}"
 md "- Behind another app, by thread: ${behind_top:-none}"
 md "- The glass meanwhile: ${home_glass:-said nothing}"
 awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}% of a core behind another app (it should be about nothing)"
