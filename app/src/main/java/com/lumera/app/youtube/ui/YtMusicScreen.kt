@@ -490,6 +490,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     .background(if (NeonOs.active) Yt.Top.copy(alpha = 0.58f) else Color.Black.copy(alpha = 0.42f))
                     .border(1.dp, if (NeonOs.active) Color.White.copy(alpha = 0.12f) else Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                     .onFocusChanged { if (it.hasFocus) inPane = true }
+                    .then(if (NeonOs.active) Modifier.onGloballyPositioned { YtCardMenu.queuePane = it.boundsInRoot() } else Modifier)
                     .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
@@ -1137,7 +1138,12 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
             itemsIndexed(lines) { i, line ->
                 // (Neon Tokyo OS: before the first timed line, every line waits dimmed, as lines to
                 // come do: run 395 lit them all at once)
-                LyricLine(line.text, lyrics.synced, { if (current < 0) (if (NeonOs.active && lyrics.synced) 0.55f else 1f) else if (i == current) 1f else if (i < current) 0.32f else 0.55f })
+                // (and the first line a step brighter while the dots breathe, so the words read in
+                // order, never one flat grey: whole-OS critic round 55, m-124/127/128)
+                LyricLine(line.text, lyrics.synced, {
+                    if (current < 0) (if (NeonOs.active && lyrics.synced) (if (i == 0) 0.8f else 0.45f) else 1f)
+                    else if (i == current) 1f else if (i < current) 0.32f else if (NeonOs.active) 0.45f else 0.55f
+                })
             }
         }
         Text(osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, start = 6.dp))
@@ -1166,9 +1172,12 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
         Text("♪", style = Yt.body(18.sp, Yt.Muted), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
         return
     }
+    // (Neon Tokyo OS: a long line breaks into even halves, no single word left on a line of its
+    // own: looks critic round 11)
+    val style = if (synced) Yt.body(21.sp, Yt.Text, FontWeight.Bold) else Yt.body(17.sp, Yt.Text, FontWeight.Medium)
     Text(
         text,
-        style = if (synced) Yt.body(21.sp, Yt.Text, FontWeight.Bold) else Yt.body(17.sp, Yt.Text, FontWeight.Medium),
+        style = if (NeonOs.active) style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph) else style,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = if (synced) 7.dp else 3.dp)

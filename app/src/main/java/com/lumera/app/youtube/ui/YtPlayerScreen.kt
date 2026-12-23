@@ -1451,7 +1451,11 @@ fun DeckButton(
             label, style = Yt.body(11.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
             modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).padding(top = 10.dp)
         ) else Text(
-            label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), maxLines = 1, softWrap = !os,
+            // (Neon Tokyo OS: on a soft pool of shade, read on a pale picture too: whole-OS critic
+            // round 55 found "Pause" white on a pale video, m-90/m-93)
+            label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text).let { st ->
+                if (os) st.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 1f), 10f)) else st
+            }, maxLines = 1, softWrap = !os,
             modifier = (if (os) Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true) else Modifier)
                 .padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = f }
         )
@@ -1852,6 +1856,7 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
 
 /** Neon Tokyo OS: "Starts in 42 min", "Starts at 18:00", "Starts tomorrow at 18:00", "Starts 27 Dec at 18:00". */
 private fun startsIn(left: Long, at: Long): String {
+    if (at == com.lumera.app.youtube.YtPlayback.START_UNKNOWN) return "Starts soon"
     if (left <= 60_000L) return "Starting any moment"
     if (left < 60 * 60_000L) return "Starts in ${(left + 59_999) / 60_000} min"
     val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(at))
@@ -1958,7 +1963,9 @@ internal fun loadingBreath(): androidx.compose.runtime.State<Float> =
 private val bracketTag = Regex("""\s*[\(\[][^\)\]]*(official|video|audio|4k|hd|hq|remaster|lyric|visuali[sz]er|music video|mv)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
 
 internal fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim().ifEmpty { raw }
-    .let { if (com.lumera.app.os.NeonOs.active) hangulKeepAll(it) else it }
+    // (Neon Tokyo OS: " - " keeps to the words after it, never left hanging at a line's end:
+    // whole-OS critic round 55, m-91 "...(Part 2) -" over "Rick Astley")
+    .let { if (com.lumera.app.os.NeonOs.active) hangulKeepAll(it).replace(" - ", " -\u00A0").replace(" \u2013 ", " \u2013\u00A0") else it }
 
 /** Neon Tokyo OS: YouTube's "Published on Oct 25, 2009" as "25 Oct 2009", the way dates read in the OS. */
 internal fun osDate(published: String): String {

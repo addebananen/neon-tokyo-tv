@@ -616,6 +616,9 @@ object YtParty {
             "search" -> {
                 val q = m.optString("q").trim().take(120)
                 if (q.isEmpty()) return
+                // (Neon Tokyo OS: a phone searches only so often, as it looks links up: function
+                // critic round 10 found a phone could keep the TV searching without end)
+                if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
                 // Neon Tokyo OS: songs first, as YouTube Music finds them (its own song names, singers and
                 // covers), YouTube's videos only when it has too few
                 val music = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.search(q) }.getOrNull() }.orEmpty()
@@ -628,6 +631,7 @@ object YtParty {
             }
             "list" -> {
                 val pl = lists[m.optString("id")] ?: return
+                if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
                 val row = runCatching { withTimeoutOrNull(15_000) { YtEngine.open(pl) } }.getOrNull()
                 val items = JSONArray()
                 row?.items?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
@@ -734,6 +738,18 @@ object YtParty {
         val seen = lookups.getOrPut(g) { ArrayDeque() }
         while (seen.isNotEmpty() && now - seen.first() > 600_000) seen.removeFirst()
         if (seen.size >= 30 || (seen.isNotEmpty() && now - seen.last() < 3_000)) return@synchronized false
+        seen.addLast(now)
+        true
+    }
+
+    private val asks = HashMap<String, ArrayDeque<Long>>()
+
+    /** A phone's searches and lists: 40 in ten minutes, a second and a half apart at the least. */
+    private fun askAllowed(g: String): Boolean = synchronized(asks) {
+        val now = System.currentTimeMillis()
+        val seen = asks.getOrPut(g) { ArrayDeque() }
+        while (seen.isNotEmpty() && now - seen.first() > 600_000) seen.removeFirst()
+        if (seen.size >= 40 || (seen.isNotEmpty() && now - seen.last() < 1_500)) return@synchronized false
         seen.addLast(now)
         true
     }

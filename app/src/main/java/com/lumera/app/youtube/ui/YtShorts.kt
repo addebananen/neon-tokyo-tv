@@ -153,7 +153,10 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             // critic round 10 read the failure on screen while the asks were still going)
             var asking by remember(now.video?.id) { mutableStateOf(false) }
             LaunchedEffect(now.video?.id) {
-                delay(6_000)
+                // (asked again already at 2 s, as a name from the small answer comes quickly)
+                delay(2_000)
+                if (YtPlayback.state.value.let { it.title.isBlank() && it.channel.isBlank() }) YtPlayback.refreshDetails()
+                delay(4_000)
                 if (YtPlayback.state.value.let { it.title.isNotBlank() || it.channel.isNotBlank() }) return@LaunchedEffect
                 gaveUp = true
                 asking = true

@@ -74,7 +74,9 @@ internal fun ChannelHeader(
         (sortedRow?.takeIf { r -> r.items.any { it.playable } } ?: rows.firstOrNull { r -> r.items.count { it.playable && !it.isShorts && !it.isLive } >= 3 })
             ?.items?.filter { it.playable && !it.isShorts && !it.isLive }.orEmpty()
     }
-    var avatar by remember(screen.channelId) { mutableStateOf(screen.avatar?.takeIf { it.isNotBlank() }) }
+    // (Neon Tokyo OS: else the picture already seen this session, as the player's head had it:
+    // looks critic round 11 found a letter where m-74 had the real face)
+    var avatar by remember(screen.channelId) { mutableStateOf(screen.avatar?.takeIf { it.isNotBlank() } ?: (if (com.lumera.app.os.NeonOs.active) ChannelPictures.of(screen.channelId) else null)) }
     var subscribers by remember(screen.channelId) { mutableStateOf<String?>(null) }
     var subscribed by remember(screen.channelId) { mutableStateOf<Boolean?>(null) }
     // (the channel's facts read from its own first video, not the sorted one: no new ask per sort)
@@ -91,7 +93,7 @@ internal fun ChannelHeader(
         Log.i("NeonYouTube", "channel ${screen.title}: ${subscribers ?: "no count"}, subscribed=${meta.isSubscribed}")
     }
     val play = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { delay(120); play.requestFocus() } }
+    LaunchedEffect(videos.isNotEmpty()) { runCatching { delay(120); play.requestFocus() } }
     val shown by animateFloatAsState(if (avatar != null) 1f else 0f, tween(400), label = "avatar")
     Box(Modifier.fillMaxWidth().height(196.dp)) {
         // The picture's colour as a soft round pool of light behind it, fading into the night
@@ -147,7 +149,9 @@ internal fun ChannelHeader(
                 val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) (if (sortName != null && !sortName.equals("Latest", true)) "${videos.size} videos, ${sortName.lowercase()}" else "${videos.size} latest videos") else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
                 Text(facts.ifEmpty { " " }, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.focusRequester(play)) {
+                    // (Neon Tokyo OS: Play all only once there is something to play: on a page that
+                    // never came it took the focus and did nothing; function critic round 10)
+                    if (videos.isNotEmpty() || !com.lumera.app.os.NeonOs.active) Box(Modifier.focusRequester(play)) {
                         TextChip("\u25B6  Play all", lit = true) { if (videos.isNotEmpty()) onPlayAll(videos, false) }
                     }
                     if (videos.size > 1) TextChip("Shuffle") { onPlayAll(videos, true) }

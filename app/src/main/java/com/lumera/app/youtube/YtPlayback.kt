@@ -467,6 +467,8 @@ object YtPlayback {
         // (a next video turned down once is offered again the next time anything plays)
         countdownRefusedFor = null
         problemCode = null
+        // (a step back is kept only for the video it led to; previous() sets it again after this)
+        steppedBack = null
         val shortsNow = os && shortsMode && video.isShorts && !music
         val shuffleNow = os && music && musicShuffle
         // Neon Tokyo OS: the player already moved into this song by itself (gapless): it plays on
@@ -573,7 +575,7 @@ object YtPlayback {
                 // dead "can't play" page)
                 val startsAt = if (com.lumera.app.os.NeonOs.active) startOf(formats, video.isUpcoming) else 0L
                 if (startsAt > 0L) {
-                    Log.i("NeonYouTube", "upcoming ${video.id}: starts in ${(startsAt - System.currentTimeMillis()) / 60_000} min, waiting")
+                    Log.i("NeonYouTube", "upcoming ${video.id}: " + (if (startsAt == START_UNKNOWN) "starts soon (no time given)" else "starts in ${(startsAt - System.currentTimeMillis()) / 60_000} min") + ", waiting")
                     _state.update {
                         it.copy(
                             loading = false, problem = osEn("Sändningen har inte börjat än", "The stream hasn\u2019t started yet"), upcomingAt = startsAt,
@@ -1161,8 +1163,12 @@ object YtPlayback {
      */
     /** Neon Tokyo OS: when a live stream still to come begins (epoch ms), from YouTube's own word; 0 for anything else. */
     private fun startOf(f: MediaItemFormatInfo?, cardSaysUpcoming: Boolean): Long {
-        val ts = f?.startTimestamp?.takeIf { it.isNotBlank() } ?: return 0L
-        val at = runCatching { java.time.OffsetDateTime.parse(ts).toInstant().toEpochMilli() }.getOrNull() ?: return 0L
+        val reasonNow = f?.playabilityReason.orEmpty().lowercase()
+        // (no start time given, yet YouTube or its card says it is still to come: "soon", asked
+        // again each minute; function critic round 10)
+        val soon = if (f != null && f.isUnplayable && (cardSaysUpcoming || "offline" in reasonNow || "begin" in reasonNow || "premiere" in reasonNow)) START_UNKNOWN else 0L
+        val ts = f?.startTimestamp?.takeIf { it.isNotBlank() } ?: return soon
+        val at = runCatching { java.time.OffsetDateTime.parse(ts).toInstant().toEpochMilli() }.getOrNull() ?: return soon
         val now = System.currentTimeMillis()
         if (at > now + 60_000L) return at
         // (a start just past is waited for only when YouTube says the stream is still to begin: a
@@ -1175,6 +1181,9 @@ object YtPlayback {
 
     private var startWait: Job? = null
 
+    /** An upcoming stream's start when YouTube gives no time: the card says "soon". */
+    const val START_UNKNOWN = 1L
+
     /**
      * Neon Tokyo OS: asks YouTube again as an upcoming stream's start nears (every 10 min until 5 min
      * before, then every 30 s, for up to 3 hours past it) and plays it once it has begun.
@@ -1186,7 +1195,7 @@ object YtPlayback {
             val until = maxOf(at, System.currentTimeMillis()) + 3 * 3_600_000L
             while (System.currentTimeMillis() < until) {
                 val left = at - System.currentTimeMillis()
-                delay(if (left > 5 * 60_000L) minOf(left - 4 * 60_000L, 10 * 60_000L) else 30_000L)
+                delay(if (at == START_UNKNOWN) 60_000L else if (left > 5 * 60_000L) minOf(left - 4 * 60_000L, 10 * 60_000L) else 30_000L)
                 if (_state.value.video?.id != video.id || _state.value.upcomingAt <= 0L) return@launch
                 val f = fetchFormats(video)
                 if (f != null && !f.isUnplayable && f.containsMedia()) {
@@ -1410,6 +1419,8 @@ object YtPlayback {
 
     private fun applyMetadata(meta: MediaItemMetadata?) {
         meta ?: return
+        // (Neon Tokyo OS: the channel's picture kept for its page, which may never get one itself)
+        if (com.lumera.app.os.NeonOs.active) meta.channelId?.let { id -> meta.authorImageUrl?.takeIf { it.isNotBlank() }?.let { com.lumera.app.youtube.ui.ChannelPictures.keep(id, it) } }
         val suggestions = meta.suggestions.orEmpty()
             .flatMap { g -> g.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) } }
             .filter { it.playable && it.id != _state.value.video?.id }
@@ -1829,11 +1840,33 @@ object YtPlayback {
     fun refreshDetails() {
         val v = _state.value.video ?: return
         scope.launch {
+            // (its name and maker first from YouTube's small public answer (oEmbed), which comes
+            // when the whole details don't: function critic round 10 found Shorts nameless in CI)
+            if (com.lumera.app.os.NeonOs.active && _state.value.let { it.title.isBlank() && it.channel.isBlank() }) {
+                launch { namedFromOembed(v) }
+            }
             val meta = YtEngine.metadata(v) ?: return@launch
             if (_state.value.video?.id != v.id) return@launch
             applyMetadata(meta)
             Log.i("NeonYouTube", "details of ${v.id} read again")
         }
+    }
+
+    private suspend fun namedFromOembed(v: YtVideo) {
+        val named = withContext(Dispatchers.IO) {
+            runCatching {
+                val c = java.net.URL("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D${v.id}").openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 6_000
+                c.readTimeout = 6_000
+                try {
+                    if (c.responseCode != 200) null
+                    else org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() }).let { it.optString("title") to it.optString("author_name") }
+                } finally { c.disconnect() }
+            }.getOrNull()
+        }?.takeIf { it.first.isNotBlank() } ?: return
+        if (_state.value.video?.id != v.id) return
+        _state.update { it.copy(title = it.title.ifBlank { named.first }, channel = it.channel.ifBlank { named.second }) }
+        Log.i("NeonYouTube", "details of ${v.id}: name from oEmbed")
     }
 
     private var queueRefresh: Job? = null
@@ -2178,8 +2211,8 @@ object YtPlayback {
 
     /**
      * Neon Tokyo OS, for CI: the video playing shown as a live stream still to come, starting in
-     * [minutes] (a cloud emulator never gets an upcoming stream's answer from YouTube). Its wait
-     * asks YouTube again as a real one would; the stand-in "begins" when Try again is pressed.
+     * [minutes] (a cloud emulator never gets an upcoming stream's answer from YouTube). It does not
+     * wait as a real one would (the stand-in plays already); "Check now" plays it again.
      */
     fun upcomingForTest(minutes: Int) {
         val v = _state.value.video ?: return

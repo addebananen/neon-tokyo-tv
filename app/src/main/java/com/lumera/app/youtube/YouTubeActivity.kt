@@ -108,7 +108,9 @@ class YouTubeActivity : ComponentActivity() {
                     if (!s.music) {
                         // (a Short is let go of, as YouTube's TV app does: in the corner it looped on
                         // for ever, one Short over and over; function critic round 9, m-98)
-                        if (NeonOs.active && s.video != null && s.problem == null && !s.shorts) mini.value = true
+                        // (and a live stream still to come waits there, its wait going on: Back
+                        // stopped it; function critic round 10)
+                        if (NeonOs.active && s.video != null && (s.problem == null || s.upcomingAt > 0L) && !s.shorts) mini.value = true
                         else YtPlayback.leaveVideo()
                     }
                     model.refreshResume()

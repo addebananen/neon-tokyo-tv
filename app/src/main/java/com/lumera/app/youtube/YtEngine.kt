@@ -134,6 +134,13 @@ object YtEngine {
     fun playlistRows(): Flow<List<YtRow>> = rows(content.playlistRowsObserve)
     fun channel(channelId: String): Flow<List<YtRow>> = rows(content.getChannelObserve(channelId))
     fun search(query: String, options: Int = 0): Flow<List<YtRow>> = rows(if (options == 0) content.getSearchObserve(query) else content.getSearchObserve(query, options))
+    /**
+     * Neon Tokyo OS: a channel's latest uploads from its public feed (youtube.com/feeds), for a page
+     * whose browse never answers: runs 493 and 517 opened the channel on an error alone.
+     */
+    suspend fun channelUploads(channelId: String): YtRow? =
+        group(content.getRssFeedObserve(channelId))?.let { it.copy(title = com.lumera.app.os.osEn("Senaste videorna", "Latest videos"), items = it.items.filter { v -> v.playable }) }?.takeIf { it.items.isNotEmpty() }
+
     /** Neon Tokyo OS: what one channel has that matches [query] (its page's own search). */
     suspend fun channelSearch(channelId: String, query: String): YtRow? = group(content.getChannelSearchObserve(channelId, query))
 
@@ -301,9 +308,13 @@ object YtEngine {
 
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 
+    /** When a list last went unanswered past ROWS_S: an empty answer then is "no answer", not "no results". */
+    @Volatile var noAnswerAt = 0L
+        private set
+
     private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.off(ROWS_S).asFlow()
         // (a source that went quiet past ROWS_S ends as if it had no more, never as a crash)
-        .catch { e -> if (e is java.util.concurrent.TimeoutException) Log.w(TAG, "rows: no answer in $ROWS_S s") else throw e }
+        .catch { e -> if (e is java.util.concurrent.TimeoutException) { noAnswerAt = System.currentTimeMillis(); Log.w(TAG, "rows: no answer in $ROWS_S s") } else throw e }
         .map { groups ->
             val kept = groups.mapNotNull { YtRow.from(it) }
             if (kept.size < groups.size) Log.i("NeonYouTube", "chunk groups=${groups.size} kept=${kept.size} items=${groups.sumOf { it?.mediaItems?.size ?: 0 }}")

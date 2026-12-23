@@ -1,0 +1,123 @@
+{
+ "header": {
+  "musicImmersiveHeaderRenderer": {
+   "title": {
+    "runs": [
+     {
+      "text": "Queen"
+     }
+    ]
+   },
+   "playButton": {
+    "buttonRenderer": {
+     "style": "STYLE_DARK_ON_WHITE",
+     "size": "SIZE_DEFAULT",
+     "text": {
+      "runs": [
+       {
+        "text": "Shuffle"
+       }
+      ]
+     },
+     "icon": {
+      "iconType": "MUSIC_SHUFFLE"
+     },
+     "navigationEndpoint": {
+      "clickTrackingParams": "CAMQ6YQEIhMIhfO_heHpmAMVScI_BB3YpxeSygEEw91_TA==",
+      "watchEndpoint": {
+       "videoId": "cQfpqEWIwow",
+       "playlistId": "RDAObHaAxpOZhcVmmF6I3y0siA",
+       "params": "wAEB8gECGAE%3D",
+       "loggingContext": {
+        "vssLoggingContext": {
+         "serializedContextData": "GhpSREFPYkhhQXhwT1poY1ZtbUY2STN5MHNpQQ%3D%3D"
+        }
+       }
+      }
+     },
+     "accessibility": {
+      "label": "Shuffle"
+     },
+     "trackingParams": "CAMQ6YQEIhMIhfO_heHpmAMVScI_BB3YpxeS",
+     "accessibilityData": {
+      "accessibilityData": {
+       "label": "Shuffle"
+      }
+     }
+    }
+   },
+   "startRadioButton": {
+    "buttonRenderer": {
+     "text": {
+      "runs": [
+       {
+        "text": "Mix"
+       }
+      ]
+     },
+     "icon": {
+      "iconType": "MIX"
+     },
+     "navigationEndpoint": {
+      "clickTrackingParams": "CAIQ84QEIhMIhfO_heHpmAMVScI_BB3YpxeSygEEw91_TA==",
+      "watchEndpoint": {
+       "videoId": "7SgsmMrwbRY",
+       "playlistId": "RDEMbHaAxpOZhcVmmF6I3y0siA",
+       "params": "wAEB",
+       "loggingContext": {
+        "vssLoggingContext": {
+         "serializedContextData": "GhpSREVNYkhhQXhwT1poY1ZtbUY2STN5MHNpQQ%3D%3D"
+        }
+       }
+      }
+     },
+     "accessibility": {
+      "label": "Mix"
+     },
+     "trackingParams": "CAIQ84QEIhMIhfO_heHpmAMVScI_BB3YpxeS",
+     "accessibilityData": {
+      "accessibilityData": {
+       "label": "Mix"
+      }
+     }
+    }
+   },
+   "thumbnail": {
+    "musicThumbnailRenderer": {
+     "thumbnail": {
+      "thumbnails": [
+       {
+        "url": "https://yt3.googleusercontent.com/_Qx50zW4-diO8SuAKhaccaNLyTvObgE-TQv1jYS4M9Kma6llb3s-IHpBBvuZAkPh88lHvXTQGaWS7aE=w540-h225-p-l90-rj",
+        "width": 540,
+        "height": 225
+       },
+       {
+        "url": "https://yt3.googleusercontent.com/_Qx50zW4-diO8SuAKhaccaNLyTvObgE-TQv1jYS4M9Kma6llb3s-IHpBBvuZAkPh88lHvXTQGaWS7aE=w816-h340-p-l90-rj",
+        "width": 816,
+        "height": 340
+       },
+       {
+        "url": "https://yt3.googleusercontent.com/_Qx50zW4-diO8SuAKhaccaNLyTvObgE-TQv1jYS4M9Kma6llb3s-IHpBBvuZAkPh88lHvXTQGaWS7aE=w1440-h600-p-l90-rj",
+        "width": 1440,
+        "height": 600
+       },
+       {
+        "url": "https://yt3.googleusercontent.com/_Qx50zW4-diO8SuAKhaccaNLyTvObgE-TQv1jYS4M9Kma6llb3s-IHpBBvuZAkPh88lHvXTQGaWS7aE=w1920-h800-p-l90-rj",
+        "width": 1920,
+        "height": 800
+       },
+       {
+        "url": "https://yt3.googleusercontent.com/_Qx50zW4-diO8SuAKhaccaNLyTvObgE-TQv1jYS4M9Kma6llb3s-IHpBBvuZAkPh88lHvXTQGaWS7aE=w2432-h1013-p-l90-rj",
+        "width": 2432,
+        "height": 1013
+       }
+      ]
+     },
+     "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+     "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL",
+     "trackingParams": "CAQQhL8CIhMIhfO_heHpmAMVScI_BB3YpxeS"
+    }
+   }
+  }
+ }
+}
