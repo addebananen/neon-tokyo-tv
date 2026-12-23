@@ -434,6 +434,10 @@ object YtPlayback {
         /** Neon Tokyo OS: how many of [given] are songs queued by hand (yours, a party's), kept first and never mixed */
         own: Int = 0
     ) {
+        // (the application, never the screen that asked: the load below can outlive the screen by
+        // many seconds (metadata, SponsorBlock), and held YouTubeActivity after it was destroyed:
+        // the OS health pass's leak check, run 51255076569)
+        @Suppress("NAME_SHADOWING") val context = context.applicationContext
         val player = player(context)
         // Neon Tokyo OS: the repeat and shuffle chosen stay on for what plays next; a playlist
         // started afresh while shuffle is on plays mixed, as YouTube Music does
@@ -1815,7 +1819,8 @@ object YtPlayback {
             // (Down at the row's end: the next one plays once more have come, rather than Down
             // doing nothing: function critic round 5)
             val at = s.video?.id
-            shortsThen = { if (_state.value.shorts && _state.value.video?.id == at && _state.value.queued > 0) nextShort(context) }
+            val appContext = context.applicationContext
+            shortsThen = { if (_state.value.shorts && _state.value.video?.id == at && _state.value.queued > 0) nextShort(appContext) }
             moreShortsIfLow()
             return
         }
