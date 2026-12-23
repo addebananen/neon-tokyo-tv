@@ -242,10 +242,17 @@ sleep 7
 # the five seconds Android allows, and the "isn't responding" dialog took the next keys)
 key DPAD_LEFT
 sleep 3
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
+s0=$(adb logcat -d -s HomeVeil:I | grep -c "still ")
 key DPAD_CENTER
 # (run 146 caught only the panel's dimmed backdrop at 7 s: its first frame on the software-drawn
 # 4K emulator takes longer than that)
 sleep 14
+# (as the sky panel: Home veiled again and a new still of it kept before the shot; run 51352026934
+# shot the hockey panel over a sharp Home, "veiled" came 27 s after the sheet opened)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c "still ")" -gt "$s0" ] && break; sleep 0.5; done
+sleep 2
 adb logcat -d -s NeonHome:I HomeVeil:I | grep -E "sheet over|veiled|HomeVeil" | tail -n 8 >> "$OUT/panel-veil-a.txt"
 shot home-hockey-panel
 adb logcat -d -s HockeyCrest:I | tail -n 40 > "$OUT/crests-a.txt" 2>&1
