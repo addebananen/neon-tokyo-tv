@@ -1406,9 +1406,12 @@ internal fun ChoiceDialog(
     subtitle: String? = null,
     logo: String? = null,
     /** Whose letters stand in the tile when [logo] is blank (the channel's, not a programme's). */
-    logoName: String? = null
+    logoName: String? = null,
+    /** The line the focus starts on (the Rate menu starts on "Like it", critic film round 21). */
+    focusIndex: Int = 0
 ) {
     val first = remember { FocusRequester() }
+    val focusAt = focusIndex.takeIf { it in choices.indices && choices[it].first != CHOICE_DIVIDER } ?: 0
     // Opened by holding OK: the rest of that press (its repeats and its release) must not choose
     // the first line; only a key pressed afresh in here counts
     var armed by remember { mutableStateOf(false) }
@@ -1464,7 +1467,7 @@ internal fun ChoiceDialog(
                         )
                         return@forEachIndexed
                     }
-                    OsChoiceRow(label, if (index == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
+                    OsChoiceRow(label, if (index == focusAt) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
                     if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
                 }
             }
@@ -1534,8 +1537,8 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.startsWith("Show") -> Icons.Rounded.Visibility
         // (a title's rating, from its page)
         label == "Love it" -> Icons.Rounded.FavoriteBorder
-        label == "Like it" -> Icons.Rounded.ThumbUpOffAlt
-        label == "Not for me" -> Icons.Rounded.ThumbDownOffAlt
+        label == "Like it" -> com.lumera.app.ui.player.os.OsThumbs.UpOpen
+        label == "Not for me" -> com.lumera.app.ui.player.os.OsThumbs.DownOpen
         label == "Remove rating" -> Icons.Rounded.Close
         else -> null
     }

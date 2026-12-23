@@ -603,6 +603,8 @@ private fun DetailsScreenBody(
                         if (rated != 2) add("Love it" to { viewModel.rate(2) })
                         if (rated != 0) add("Remove rating" to { viewModel.rate(0) })
                     },
+                    // (unrated, the focus starts on "Like it", the likeliest answer, critic film round 21)
+                    focusIndex = if (rated == 0) 1 else 0,
                     onDismiss = { osRateMenu = false }
                 )
             }
@@ -1472,9 +1474,9 @@ private fun OsRateButton(rating: Int, onClick: () -> Unit) {
             2 -> Icons.Rounded.Favorite
             1 -> Icons.Rounded.ThumbUp
             -1 -> Icons.Rounded.ThumbDown
-            // (unrated, the open thumb the menus use: the outlined set's thumb read as filled,
-            // so as "Liked", critic film round 20)
-            else -> Icons.Rounded.ThumbUpOffAlt
+            // (unrated, the open thumb the menus use: the icon sets' own "off" thumbs read as
+            // filled, so as "Liked", critic film rounds 20-21)
+            else -> com.lumera.app.ui.player.os.OsThumbs.UpOpen
         },
         isActive = rating != 0,
         // (the CI walks to it by this line)
