@@ -154,9 +154,11 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             ruleFocused == 1 -> "Guests\u2019 songs play in the order they come."
                             ruleFocused == 2 && p?.paused != true -> "Guests add songs from their phones."
                             p?.paused == true -> "Guests can\u2019t add songs until you open it again."
-                            ruleFocused <= 0 && skip == YtParty.SkipRule.Anyone -> if (ruleFocused == 0) "Any guest skips the song at once." else "Skipping: any guest skips the song at once."
+                            ruleFocused == 0 && skip == YtParty.SkipRule.Anyone -> "Any guest skips the song at once."
                             ruleFocused == 0 -> "Phones can\u2019t skip; the remote still can."
-                            else -> "Skipping: phones can\u2019t skip; the remote still can."
+                            // (at rest it says how the rules change, not the first rule again: looks
+                            // critic round 12, m-124)
+                            else -> "OK on a rule changes it for tonight."
                         },
                         style = Yt.body(13.sp, Yt.Muted), maxLines = 2,
                         modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 14.dp)

@@ -114,18 +114,21 @@ fun YtMusicPageScreen(
                     }
             )
         }
+        // (Neon Tokyo OS: on Home's keyline, a page of its own)
+        androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides if (com.lumera.app.os.NeonOs.active) YtPageGutter else Yt.Gutter) {
         when {
             loading -> Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-                SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
+                SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = LocalYtGutter.current, bottom = 18.dp))
                 YtSkeletonRows(square = true)
             }
             page == null -> Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-                SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
+                SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = LocalYtGutter.current, bottom = 18.dp))
                 if (com.lumera.app.os.NeonOs.active) RetryNote("YouTube Music didn't open this page") { attempt++ }
                 else EmptyNote("YouTube Music didn't open this page. Try again in a moment")
             }
             artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList)
             else -> AlbumPage(model, page, first, open, onPlay, onRadio, onRadioList)
+        }
         }
     }
 }
@@ -171,7 +174,7 @@ private fun AlbumPage(
             modifier = Modifier.osTopFade(56.dp, clear = 0.25f) { list.canScrollBackward }
         ) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(208.dp)
@@ -221,9 +224,23 @@ private fun AlbumPage(
                                         val signedIn = com.lumera.app.youtube.YtEngine.account.value != null
                                         val ok = signedIn && com.lumera.app.youtube.YtEngine.savePlaylist(card)
                                         busy = false
-                                        model.toast(when { ok -> "Saved to your library"; !signedIn -> "Sign in to save to your library"; else -> "YouTube didn't save it, try again" })
+                                        model.toast(when { ok -> "Saved to your library"; !signedIn -> "Sign in to save to your library"; page.shuffleId == null && page.id.startsWith("MPRE") -> "YouTube Music gives this album no list to save"; else -> "YouTube didn't save it, try again" })
                                     }
                                 }
+                            }
+                            // (Neon Tokyo OS: Play next, Add to queue and the rest from the page's own
+                            // menu, as its card's: function critic round 11 found them only on the card)
+                            if (com.lumera.app.os.NeonOs.active) TextChip("\u22EF") {
+                                com.lumera.app.youtube.YtMusicApi.notePage(page.id, page.type)
+                                YtFocusSpot.rect = null
+                                YtCardMenu.ask(
+                                    YtVideo(
+                                        id = page.id, title = page.title, subtitle = page.subtitle, channel = page.artist, channelId = page.artistId,
+                                        thumb = page.thumb, durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false,
+                                        isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = page.shuffleId, playlistIndex = 0, raw = null
+                                    ),
+                                    page = true
+                                )
                             }
                             // (Neon Tokyo OS: the album's artist, as YouTube Music's header links them:
                             // function critic round 6 found no way from an album to who made it)
@@ -243,7 +260,9 @@ private fun AlbumPage(
             itemsIndexed(page.songs, key = { i, v -> "song:${v.id}#$i" }) { i, v ->
                 // (Neon Tokyo OS: the first songs fit under the cover and name, which stay in sight
                 // for them as Apple Music's albums do; run 435's third song had scrolled both away)
-                TrackRow(v, i + 1, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = Yt.Gutter - 8.dp)) {
+                // (an album's own artist isn't said again under every song: looks critic round 12, m-115)
+                TrackRow(v, i + 1, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp),
+                    hideArtist = com.lumera.app.os.NeonOs.active && page.type == YtMusicParse.Type.Album && v.channel.trim().equals(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").trim(), ignoreCase = true)) {
                     open(v, songsRow, true)
                 }
             }
@@ -279,7 +298,7 @@ private fun ArtistPage(
     YtRowsPivot {
         LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
@@ -362,7 +381,23 @@ private fun ArtistPage(
                     }
                 }
             }
-            itemsIndexed(page.shelves, key = { i, r -> "row:${r.title}#$i" }) { i, row ->
+            // (Neon Tokyo OS: the top songs as YouTube Music lists them, a numbered list with each
+            // song's cover and length, not a row of cards; function critic round 12)
+            val songList = com.lumera.app.os.NeonOs.active && page.songs.isNotEmpty()
+            val firstSong = page.songs.firstOrNull()?.id
+            val shelves = if (songList) page.shelves.filterNot { r -> r.items.firstOrNull()?.id == firstSong && r.items.all { it.kind == YtVideo.Kind.Music } } else page.shelves
+            if (songList) {
+                item(key = "songs-head") {
+                    Text("Top songs", style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), modifier = Modifier.padding(start = LocalYtGutter.current, top = 4.dp))
+                }
+                itemsIndexed(page.songs.take(5), key = { i, v -> "song:${v.id}#$i" }) { i, v ->
+                    TrackRow(v, i + 1, showCover = true, hideArtist = true, modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
+                        android.util.Log.i("NeonYouTube", "artist ${page.id}: top song ${i + 1} played")
+                        onPlay(page.songs.drop(i), false)
+                    }
+                }
+            }
+            itemsIndexed(shelves, key = { i, r -> "row:${r.title}#$i" }) { i, row ->
                 YtRowView(
                     row,
                     onOpen = { v, r -> open(v, r, true) },
@@ -385,7 +420,7 @@ private fun squareFor(row: YtRow): Boolean {
 
 /** One song in an album's or a playlist's list: its number (or cover), name, singer, time. */
 @Composable
-private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
     Row(
@@ -398,8 +433,13 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
             .drawBehind {
                 if (f > 0.01f) {
                     val r = CornerRadius(12.dp.toPx())
-                    drawRoundRect(Color.White, cornerRadius = r, alpha = 0.14f * f)
-                    drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
+                    // (Neon Tokyo OS: the white plate with dark words of the menus and chips: a
+                    // grey glass plate was the weakest focus on screen, looks critic round 12, m-115)
+                    if (com.lumera.app.os.NeonOs.active) drawRoundRect(Color(0xFFF5F5F7), cornerRadius = r, alpha = f)
+                    else {
+                        drawRoundRect(Color.White, cornerRadius = r, alpha = 0.14f * f)
+                        drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
+                    }
                 }
             }
             .clip(RoundedCornerShape(12.dp))
@@ -412,13 +452,18 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
         if (showCover) AsyncImage(
             v.thumb, null, contentScale = ContentScale.Crop,
             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.06f))
-        ) else Text("$number", style = Yt.body(14.sp, Yt.Muted), textAlign = TextAlign.End, modifier = Modifier.width(28.dp))
+        ) else Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(28.dp))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text(v.title, style = Yt.body(15.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (v.channel.isNotBlank()) Text(v.channel, style = Yt.body(12.sp, Color.White.copy(alpha = 0.6f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (v.channel.isNotBlank() && !hideArtist) Text(v.channel, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(16.dp))
-        Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, Yt.Muted), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+        Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
     }
 }
+
+/** Neon Tokyo OS: a row's words going dark as its white focus plate comes up ([f] 0..1). */
+private fun ink(rest: Color, f: Float): Color =
+    if (!com.lumera.app.os.NeonOs.active || f <= 0f) rest
+    else androidx.compose.ui.graphics.lerp(rest, Color(0xFF111114).copy(alpha = 0.55f + 0.45f * rest.alpha), f)

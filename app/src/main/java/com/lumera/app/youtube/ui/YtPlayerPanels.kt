@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -44,6 +45,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -113,12 +115,48 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
     }
 }
 
+/**
+ * Neon Tokyo OS: YouTube's "Share" for a TV: the video's link as a QR a phone's camera opens, the
+ * short link under it, and a switch to have it start where the TV is now.
+ */
+@Composable
+internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, back: Boolean) {
+    val id = now.video?.id ?: return
+    // (the time as the panel opened: a link that changed under the camera would never be read)
+    val at = remember(id, active) { (posMs() / 1000L).toInt() }
+    var fromHere by remember(id) { mutableStateOf(false) }
+    val url = "https://youtu.be/$id" + if (fromHere && at >= 5) "?t=$at" else ""
+    val qr = remember(url) { com.lumera.app.ui.profiles.qrCode(url, 360) }
+    val me = remember { FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { me.requestFocus() } } }
+    ReadPanel("SHARE", back) {
+        Row(Modifier.onFocusChanged { inside = it.hasFocus }.padding(horizontal = 24.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(196.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp)) {
+                if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the video's link", Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(24.dp))
+            Column(Modifier.weight(1f)) {
+                Text(playerTitle(now.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(url.removePrefix("https://"), style = Yt.body(16.sp, Yt.Text, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
+                Text("Point a phone\u2019s camera at the code to open the video there.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+                if (at >= 5) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, modifier = Modifier.focusRequester(me)) {
+                    if (active) { fromHere = !fromHere; android.util.Log.i("YtPlayer", "share: start at ${if (fromHere) "$at s" else "the start"}") }
+                }
+                // (with no switch to stand on, the panel itself holds the focus, so Back still closes it)
+                else Box(Modifier.size(1.dp).focusRequester(me).focusable())
+            }
+        }
+    }
+    LaunchedEffect(id) { android.util.Log.i("YtPlayer", "share: link for $id") }
+}
+
 /** A wider glass panel for words to read (the description, the comments), at the bottom right. */
 @Composable
 private fun ReadPanel(title: String, back: Boolean, content: @Composable () -> Unit) {
     Column(
         Modifier
-            .padding(end = 36.dp, bottom = 36.dp)
+            .padding(end = if (com.lumera.app.os.NeonOs.active) 55.dp else 36.dp, bottom = 36.dp)
             .width(660.dp)
             // (Neon Tokyo OS: held off the screen's top as from its foot: looks critic round 7 found
             // the panel against the top edge, its title outside the safe area)
@@ -173,11 +211,29 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
                 now.likeCount.takeIf { it.isNotBlank() }?.let { "$it likes" }
             ).joinToString("  ·  ")
             if (facts.isNotEmpty()) Text(facts, style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+            val os = com.lumera.app.os.NeonOs.active
+            val words = remember(now.description) { if (os) tidyDescription(now.description) else androidx.compose.ui.text.AnnotatedString(now.description.trim()) }
             Text(
-                now.description.trim().ifBlank { "This video has no description." },
+                if (words.isBlank()) androidx.compose.ui.text.AnnotatedString("This video has no description.") else words,
                 style = Yt.body(16.sp, Yt.Text).copy(lineHeight = 24.sp)
             )
             Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: a description as it reads best on a TV: runs of empty lines (and lines of only
+ * spaces) close to one empty line, and web links go quieter than the words round them, as there
+ * is nothing to click (looks critic round 12 found four empty lines in a row, m-83).
+ */
+internal fun tidyDescription(raw: String): androidx.compose.ui.text.AnnotatedString {
+    val text = raw.replace("\r\n", "\n").lines().joinToString("\n") { it.trimEnd() }
+        .replace(Regex("\n{3,}"), "\n\n").trim()
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        Regex("https?://\\S+").findAll(text).forEach { m ->
+            addStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Muted), m.range.first, m.range.last + 1)
         }
     }
 }
@@ -360,7 +416,7 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
                     // (YouTube may send the count with its word already: "791 replies"; critic round 4 read "791 replies replies")
                     val n = it.trim().replace(Regex("(?i)\\s*(replies|reply)$"), "")
                     // (Neon Tokyo OS: replies that open say so, with the key's mark)
-                    (if (n == "1") "1 reply" else "$n replies") + if (onOpen != null && focused) "   OK ›" else ""
+                    (if (n == "1") "1 reply" else "$n replies") + if (onOpen != null && focused) "  \u203A" else "" /* (no "OK ›": looks critic round 12 found it cryptic, m-84) */
                 }
             ).joinToString("  ·  ")
             if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))

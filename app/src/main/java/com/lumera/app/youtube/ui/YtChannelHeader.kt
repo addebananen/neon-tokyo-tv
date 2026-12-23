@@ -120,7 +120,7 @@ internal fun ChannelHeader(
             }
         )
         // (on the rows' own left line: the picture stood 16 dp right of the cards under it; looks critic round 8)
-        Row(Modifier.padding(start = Yt.Gutter, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = LocalYtGutter.current, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             // (the channel's initial on its colour lies under the picture, so a channel whose
             // picture never comes shows a monogram, not a hole: looks critic round 7)
             val who = screen.title.trim()
@@ -146,7 +146,7 @@ internal fun ChannelHeader(
             Column(Modifier.weight(1f)) {
                 Text("CHANNEL", style = YtType.eyebrow(11.sp))
                 Text(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) (if (sortName != null && !sortName.equals("Latest", true)) "${videos.size} videos, ${sortName.lowercase()}" else "${videos.size} latest videos") else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
+                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) (if (sortName != null && !sortName.equals("Latest", true)) "Sorted by ${sortName.lowercase()}" else null /* (no count of the loaded page: "24 latest videos" read as all there were; function critic round 11) */) else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
                 Text(facts.ifEmpty { " " }, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // (Neon Tokyo OS: Play all only once there is something to play: on a page that

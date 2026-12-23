@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import com.lumera.app.youtube.YtPlayback
+import androidx.compose.ui.text.withStyle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * Neon Tokyo OS: the video in the bottom-right corner while you browse for more (Back from a
@@ -84,10 +87,18 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
         if (com.lumera.app.os.NeonOs.active) LaunchedEffect(wPx, hPx, screenW, screenH) {
             val room = with(density) { 10.dp.toPx() }
             val low = androidx.compose.ui.geometry.Rect(screenW - padPx - wPx - room, screenH - padPx - hPx - room, screenW, screenH)
-            androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect }.collect { r ->
-                if (r == null) return@collect
-                val under = r.overlaps(low)
-                if (under != tucked) { tucked = under; android.util.Log.i("YtPlayer", if (under) "mini: tucked, out of the focused card's way" else "mini: out again") }
+            fun set(on: Boolean) { if (on != tucked) { tucked = on; android.util.Log.i("YtPlayer", if (on) "mini: tucked, out of the focused card's way" else "mini: out again") } }
+            var first = true
+            // (and small while the focus moves from card to card, full again after three quiet
+            // seconds: looks critic round 12 found it over cards and their titles in every browse
+            // shot, the channel's and search's too)
+            androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect }.collectLatest { r ->
+                // (focus off the cards, on a button or a chip: out again)
+                val under = r != null && r.overlaps(low)
+                if (first) { first = false; set(under); return@collectLatest }
+                if (r == null) { set(false); return@collectLatest }
+                set(true)
+                if (!under) { delay(3_000); set(false) }
             }
         }
         val tuck by androidx.compose.animation.core.animateFloatAsState(if (tucked && !growing) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 320f), label = "miniTuck")
@@ -180,9 +191,14 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                         // (the end's countdown shows here too, as it does over the whole player:
                         // function critic round 6 found the next video starting unannounced in the corner)
                         val cd = now.countdown
+                        // (the count in white, bold, the next title quieter after it: the amber of
+                        // the count stood alone among YouTube's red and white, looks critic round 12)
                         androidx.compose.foundation.text.BasicText(
-                            if (cd != null) "Up next in ${countdownLeft(cd)} s  \u00B7  ${cd.next.title}" else now.title.ifBlank { v.title },
-                            style = Yt.body(12.sp, if (cd != null) Yt.Sun else Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
+                            if (cd != null) androidx.compose.ui.text.buildAnnotatedString {
+                                withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append("Up next in ${countdownLeft(cd)} s") }
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.72f))) { append("  \u00B7  ${cd.next.title}") }
+                            } else androidx.compose.ui.text.AnnotatedString(now.title.ifBlank { v.title }),
+                            style = Yt.body(12.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                         // (the way back shown a while as the video settles in the corner, then the
@@ -216,7 +232,7 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp)) {
                             // (an upcoming stream waits here: when it starts, not "can't play")
                             androidx.compose.foundation.text.BasicText(
-                                if (now.upcomingAt > 0L) "Live soon \u00B7 plays when it starts" else "Can\u2019t play this video",
+                                if (now.upcomingAt > 0L) (if (now.upcomingAt == com.lumera.app.youtube.YtPlayback.START_UNKNOWN || now.upcomingAt < System.currentTimeMillis()) "Live soon" else "Live at " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(now.upcomingAt))) + " \u00B7 plays when it starts" else "Can\u2019t play this video",
                                 style = Yt.body(14.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
                                 maxLines = 1
                             )

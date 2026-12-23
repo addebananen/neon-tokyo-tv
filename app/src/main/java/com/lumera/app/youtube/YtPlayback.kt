@@ -376,7 +376,7 @@ object YtPlayback {
                 if (recover(error)) return
                 Log.w("NeonYouTube", "problem ${_state.value.video?.id}: player ${error.errorCodeName}", error)
                 problemCode = error.errorCode
-                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
+                _state.update { it.copy(loading = false, problem = stoppedText(error)) }
                 _state.value.video?.let { moveOnFromProblem(it) }
             }
         })
@@ -599,6 +599,14 @@ object YtPlayback {
                 moveOnFromProblem(video)
                 return@launch
             }
+            // (Neon Tokyo OS: live by its streams, whatever the card said: one opened bare, from a
+            // phone's cast, a link or the history, showed a length and no LIVE or Go live; function
+            // critic round 11)
+            @Suppress("NAME_SHADOWING")
+            val video = if (com.lumera.app.os.NeonOs.active && formats.isLive && !video.isLive) video.copy(isLive = true, isUpcoming = false).also { lv ->
+                Log.i("NeonYouTube", "live ${lv.id}: its streams say live")
+                _state.update { if (it.video?.id == lv.id) it.copy(video = lv, segments = emptyList()) else it }
+            } else video
             // (gapless: the song already plays from the source made for it; nothing is set again)
             val source = if (continued) null else runCatching { withContext(Dispatchers.IO) { sourceFor(formats, video) } }
                 .onFailure { Log.w(TAG, "No source for ${video.id}", it) }
@@ -656,7 +664,7 @@ object YtPlayback {
             // (Neon Tokyo OS: details that didn't come are asked for again, as a Short's are: run
             // 493's video had no channel, no Up next and so no countdown; function critic round 9)
             if (details == null && com.lumera.app.os.NeonOs.active) detailsAgain(video)
-            _state.update { it.copy(segments = segments.await()) }
+            _state.update { it.copy(segments = if (video.isLive) emptyList() else segments.await()) }
         }
     }
 
@@ -738,6 +746,16 @@ object YtPlayback {
         if (startSec > 0) return startSec * 1000L
         val pct = video.watchedPercent
         if (pct in 3..94 && lengthMs > 0) return lengthMs * pct / 100
+        // (Neon Tokyo OS: where it was left on this box, when YouTube keeps no place, as signed
+        // out: a long video only, never a song, and not in its last 20 s; function critic round 12)
+        // (not on the CI's stand-in clip: its steps count on each video opening where YouTube says)
+        if (com.lumera.app.os.NeonOs.active && standIn == null && video.kind != YtVideo.Kind.Music && !_state.value.songMode && !video.isShorts && lengthMs > 180_000) {
+            val kept = LocalResume.get(video.id)
+            if (kept != null && kept > 10_000 && kept < lengthMs - 20_000) {
+                Log.i("NeonYouTube", "start: ${video.id} goes on from ${kept / 1000} s, where it was left on this box")
+                return kept
+            }
+        }
         return 0
     }
 
@@ -792,6 +810,8 @@ object YtPlayback {
 
     /** -2 until the video's subtitles are known; then the index to show, or -1 for none. */
     private var captionsWanted = -2
+    /** Neon Tokyo OS: the video whose captions were turned off after they stopped it. */
+    private var captionsOffFor: String? = null
 
     /**
      * The subtitles in the order the engine writes them into the stream's manifest, which is the
@@ -1166,7 +1186,7 @@ object YtPlayback {
         val reasonNow = f?.playabilityReason.orEmpty().lowercase()
         // (no start time given, yet YouTube or its card says it is still to come: "soon", asked
         // again each minute; function critic round 10)
-        val soon = if (f != null && f.isUnplayable && (cardSaysUpcoming || "offline" in reasonNow || "begin" in reasonNow || "premiere" in reasonNow)) START_UNKNOWN else 0L
+        val soon = if (f != null && f.isUnplayable && (cardSaysUpcoming || listOf("offline", "begin", "premiere", "scheduled", "starts", "waiting").any { it in reasonNow })) START_UNKNOWN else 0L
         val ts = f?.startTimestamp?.takeIf { it.isNotBlank() } ?: return soon
         val at = runCatching { java.time.OffsetDateTime.parse(ts).toInstant().toEpochMilli() }.getOrNull() ?: return soon
         val now = System.currentTimeMillis()
@@ -1192,10 +1212,14 @@ object YtPlayback {
         startWait?.cancel()
         val app = context.applicationContext
         startWait = scope.launch {
-            val until = maxOf(at, System.currentTimeMillis()) + 3 * 3_600_000L
+            // (the start time read again at each look: "Starts soon" becomes "Starts at 18:36"
+            // once YouTube gives one, and a stream put off follows the new time; function critic
+            // round 11)
+            var startsAt = at
+            var until = maxOf(at, System.currentTimeMillis()) + 3 * 3_600_000L
             while (System.currentTimeMillis() < until) {
-                val left = at - System.currentTimeMillis()
-                delay(if (at == START_UNKNOWN) 60_000L else if (left > 5 * 60_000L) minOf(left - 4 * 60_000L, 10 * 60_000L) else 30_000L)
+                val left = startsAt - System.currentTimeMillis()
+                delay(if (startsAt == START_UNKNOWN) 60_000L else if (left > 5 * 60_000L) minOf(left - 4 * 60_000L, 10 * 60_000L) else 30_000L)
                 if (_state.value.video?.id != video.id || _state.value.upcomingAt <= 0L) return@launch
                 val f = fetchFormats(video)
                 if (f != null && !f.isUnplayable && f.containsMedia()) {
@@ -1203,10 +1227,36 @@ object YtPlayback {
                     retry(app)
                     return@launch
                 }
+                // (a stream YouTube no longer calls upcoming, one called off or taken down, is not
+                // waited for three hours more: its own reason shows and the wait ends; function
+                // critic round 12)
+                if (com.lumera.app.os.NeonOs.active && f != null && f.isUnplayable && startOf(f, false) == 0L) {
+                    val why = f.playabilityReason.orEmpty().trim()
+                    if (why.isNotEmpty()) {
+                        Log.i("NeonYouTube", "upcoming ${video.id}: no longer to come ($why), stopped waiting")
+                        _state.update { if (it.video?.id == video.id && it.upcomingAt > 0L) it.copy(upcomingAt = 0L, problem = shownReason(why)) else it }
+                        return@launch
+                    }
+                }
+                val now = if (com.lumera.app.os.NeonOs.active) startOf(f, true) else 0L
+                if (now > 0L && now != startsAt && (now != START_UNKNOWN || startsAt == START_UNKNOWN)) {
+                    startsAt = now
+                    until = maxOf(until, maxOf(now, System.currentTimeMillis()) + 3 * 3_600_000L)
+                    Log.i("NeonYouTube", "upcoming ${video.id}: " + if (now == START_UNKNOWN) "starts soon" else "now starts in ${(now - System.currentTimeMillis()) / 60_000} min")
+                    _state.update { if (it.video?.id == video.id && it.upcomingAt > 0L) it.copy(upcomingAt = now) else it }
+                }
             }
             Log.i("NeonYouTube", "upcoming ${video.id}: stopped waiting")
         }
     }
+
+    /**
+     * What a player error says on the page: in the OS a plain sentence, the error's code left to
+     * the log and Stats for nerds (looks critic round 12 read "ERROR_CODE_FAILED_RUNTIME_CHECK").
+     */
+    private fun stoppedText(error: PlaybackException): String =
+        if (com.lumera.app.os.NeonOs.active) "It stopped playing on this box"
+        else osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")
 
     private fun shownReason(reason: String): String = when (reason.trim().uppercase()) {
         "LOGIN_REQUIRED" -> osEn("YouTube vill att du loggar in för att se den här videon", "YouTube wants you to sign in to watch this video")
@@ -1252,6 +1302,33 @@ object YtPlayback {
         if (com.lumera.app.os.NeonOs.active && (error.errorCode in DECODER_ERRORS || error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK)) {
             // (what really broke, for the log: a runtime check names only its own code)
             Log.w("NeonYouTube", "player error ${error.errorCodeName} on ${video.id}: ${error.cause?.javaClass?.simpleName}: ${error.cause?.message?.take(160)}")
+            // (a runtime check with captions on: the captions go, the video plays on from the same
+            // second, once per video; run 548 stopped on "Can't play" as its captions were asked
+            // for, looks critic round 12)
+            if (error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK && _state.value.caption >= 0 && captionsOffFor != video.id) {
+                captionsOffFor = video.id
+                val pos = player.currentPosition
+                val wanted = player.playWhenReady
+                Log.w("NeonYouTube", "captions stopped ${video.id}: off, on from ${pos / 1000}s")
+                captionsWanted = -1
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                _state.update { it.copy(caption = -1, problem = null, loading = true) }
+                player.seekTo(pos)
+                player.prepare()
+                player.playWhenReady = wanted
+                say(osEn("Undertexterna gick inte att visa, de är av", "These captions couldn\u2019t show, so they\u2019re off"))
+                return true
+            }
+            // (the CI's stand-in has no YouTube streams to ask for again: it is prepared afresh)
+            if (standInNow && safeDecoderFor != video.id) {
+                safeDecoderFor = video.id
+                val pos = player.currentPosition
+                Log.w("NeonYouTube", "stand-in for ${video.id} stopped (${error.errorCodeName}): prepared again from ${pos / 1000}s")
+                player.seekTo(pos)
+                player.prepare()
+                player.playWhenReady = true
+                return true
+            }
             return recoverDecoder(player, video, error)
         }
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -1281,7 +1358,7 @@ object YtPlayback {
             val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
             if (source == null) {
-                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
+                _state.update { it.copy(loading = false, problem = stoppedText(error)) }
                 return@launch
             }
             player.setMediaSource(source, if (video.isLive) C.TIME_UNSET else pos)
@@ -1317,7 +1394,7 @@ object YtPlayback {
             val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
             if (source == null) {
-                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
+                _state.update { it.copy(loading = false, problem = stoppedText(error)) }
                 moveOnFromProblem(video)
                 return@launch
             }
@@ -1557,13 +1634,32 @@ object YtPlayback {
             delay(2_500)
             val now = _state.value
             if (now.video?.id != video.id || now.problem == null) return@launch
+            // (with no network every song after it would fail the same way, and a minute's outage
+            // ran through the whole queue, the party's songs too: it waits for the network instead,
+            // and the network's return asks for this song again; function critic round 12)
+            if (problemMayHeal() && !online()) {
+                Log.i("NeonYouTube", "offline: ${video.id} waits for the network, the queue stays")
+                _state.update { if (it.video?.id == video.id && it.problem != null) it.copy(problem = osEn("Ingen anslutning. Det spelar vidare när den är tillbaka", "No connection. It plays on when it\u2019s back")) else it }
+                return@launch
+            }
             Log.i("NeonYouTube", "moving on from ${video.id}: it can't play")
             app?.let { next(it) }
         }
     }
 
-    /** Next in the queue; with [auto], only when autoplay is on. */
-    fun next(context: Context, auto: Boolean = false) {
+    /** Whether the box has a network that reaches the internet now (true when it can't be told). */
+    private fun online(): Boolean {
+        val ctx = app ?: return true
+        return runCatching {
+            val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }.getOrDefault(true)
+    }
+
+    /** Next in the queue; with [auto], only when autoplay is on; a song [skipped] (a party guest's skip) doesn't go round again with Repeat. */
+    fun next(context: Context, auto: Boolean = false, skipped: Boolean = false) {
         val s = _state.value
         // Autoplay is about YouTube's own suggestions: a queue someone made always goes on
         if (auto && s.queued == 0 && !goesOn(context, s)) return
@@ -1573,7 +1669,7 @@ object YtPlayback {
         var queue = s.upNext.drop(1).take(left)
         // Neon Tokyo OS: with repeat on for the queue, the song that ends goes round to its back
         val current = s.video
-        if (com.lumera.app.os.NeonOs.active && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
+        if (com.lumera.app.os.NeonOs.active && !skipped && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
             queue = queue + current
         }
         // Neon Tokyo OS: the radio after the songs queued by hand goes on with the next song, at
@@ -2533,6 +2629,11 @@ object YtPlayback {
         if (pos < 5_000) return
         lastSaveAt = System.currentTimeMillis()
         val id = video.id
+        // (Neon Tokyo OS: kept on the box too, for when YouTube keeps no place; a video near its end let go)
+        if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode) {
+            val dur = player.duration
+            if (dur > 0 && pos >= dur - 20_000) LocalResume.remove(id) else LocalResume.put(id, pos)
+        }
         scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
     }
 

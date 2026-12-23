@@ -50,6 +50,10 @@ internal fun rememberLink(): LinkNow {
     val context = LocalContext.current
     var now by remember { mutableStateOf(linkOf(context)) }
     DisposableEffect(Unit) {
+<<<<<<< ours
+=======
+        // (through the app, not the screen: see rememberNetLink)
+>>>>>>> theirs
         val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java)
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { now = linkOf(context) }

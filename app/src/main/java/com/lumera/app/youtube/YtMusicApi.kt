@@ -50,6 +50,9 @@ object YtMusicApi {
     /** An album, playlist or artist card from YouTube Music (null: any other card). */
     fun pageOf(video: YtVideo): YtMusicParse.Type? = if (video.raw == null) pages[video.id] else null
 
+    /** Neon Tokyo OS: a page opened here is known by its kind, so its own card menu offers its songs. */
+    fun notePage(id: String, type: YtMusicParse.Type) { pages.putIfAbsent(id, type) }
+
     /** What a page id is: as its card said, else by its shape (MPRE… an album, VL… a playlist). */
     fun pageTypeOf(id: String): YtMusicParse.Type = pages[id] ?: when {
         id.startsWith("MPRE") -> YtMusicParse.Type.Album
@@ -69,6 +72,12 @@ object YtMusicApi {
     var moods: List<YtMusicParse.Mood> = emptyList()
         private set
 
+    private const val PAGE_CHIP = "page:"
+    private val PAGE_CHIPS = listOf(
+        YtMusicParse.Mood("New releases", PAGE_CHIP + "FEmusic_new_releases"),
+        YtMusicParse.Mood("Charts", PAGE_CHIP + "FEmusic_charts")
+    )
+
     /** YouTube Music's home; with [mood], the home for that mood alone, as a chip on it shows. */
     suspend fun home(
         mood: YtMusicParse.Mood? = null,
@@ -76,9 +85,22 @@ object YtMusicApi {
         onFirst: ((List<YtRow>) -> Unit)? = null,
         onMoods: ((List<YtMusicParse.Mood>) -> Unit)? = null
     ): List<YtRow> = withContext(Dispatchers.IO) {
+        // (Neon Tokyo OS: New releases and Charts as chips of their own after the moods, their pages'
+        // shelves under them: function critic round 12 found them only on a home short of shelves)
+        if (mood != null && mood.params.startsWith(PAGE_CHIP)) {
+            val page = post("browse", "\"browseId\":${quote(mood.params.removePrefix(PAGE_CHIP))}") ?: return@withContext emptyList()
+            val rows = rowsOf(YtMusicParse.shelves(page).map { if (it.title.isBlank()) it.copy(title = mood.name) else it })
+                .filterNot { it.title.contains("podcast", ignoreCase = true) }
+            Log.i(TAG, "home (${mood.name}): ${rows.size} shelves (${rows.joinToString { it.title }})")
+            return@withContext rows
+        }
         val first = post("browse", "\"browseId\":\"FEmusic_home\"" + (mood?.let { ",\"params\":${quote(it.params)}" } ?: "")) ?: return@withContext emptyList()
         // (the chips are handed over with the first part: the rest of the home can take a while)
-        if (mood == null) YtMusicParse.moods(first).takeIf { it.isNotEmpty() }?.let { moods = it; onMoods?.invoke(it) }
+        if (mood == null) YtMusicParse.moods(first).takeIf { it.isNotEmpty() }?.let { found ->
+            val all = if (com.lumera.app.os.NeonOs.active) found + PAGE_CHIPS.filter { p -> found.none { it.name.equals(p.name, true) } } else found
+            moods = all
+            onMoods?.invoke(all)
+        }
         val rows = rowsOf(YtMusicParse.shelves(first)).toMutableList()
         if (onFirst != null && rows.isNotEmpty()) { val part = rows.toList(); withContext(Dispatchers.Main) { onFirst(part) } }
         var next = YtMusicParse.continuation(first)

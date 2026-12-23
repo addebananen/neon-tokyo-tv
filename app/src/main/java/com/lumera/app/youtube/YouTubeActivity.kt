@@ -75,6 +75,7 @@ class YouTubeActivity : ComponentActivity() {
         com.lumera.app.os.OsSounds.init(this)
         com.lumera.app.os.OsAppLooks.load(this)
         MusicListens.init(this)
+        LocalResume.init(this)
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         com.lumera.app.os.NeonOs.fullScreen(this)
@@ -348,7 +349,10 @@ class YouTubeActivity : ComponentActivity() {
 
     private fun castStopped(id: String) {
         val cast = castVideo
-        if (cast == null || cast != id || YtPlayback.state.value.video?.id != id) return
+        // (a cast is a session: after the phone's queue has gone on to its next video, Stop still
+        // closes what plays, as long as that phone is still linked; function critic round 11)
+        if (cast == null || YtPlayback.state.value.video?.id != id) return
+        if (cast != id && YtCast.phone.value == null) return
         castVideo = null
         val alone = openedByCast && model.stack.value.all { it == YtScreen.Player }
         android.util.Log.i("NeonYouTube", "cast: the phone stopped $id, the video closes" + if (alone) " and YouTube with it" else "")
@@ -381,7 +385,10 @@ class YouTubeActivity : ComponentActivity() {
 
     /** The corner video back to the whole screen (Up from the top of a page, or picked again). */
     private fun growMini() {
-        if (mini.value && !miniGrowing.value) miniGrowing.value = true
+        if (mini.value && !miniGrowing.value) {
+            miniGrowing.value = true
+            if (NeonOs.active) android.util.Log.i("YtPlayer", "mini: grows back into the player")
+        }
     }
 
     /** Closes the corner video: it stops, as leaving a video does. */
@@ -716,7 +723,7 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("stats")
         }
         // Neon Tokyo OS test hook: a player panel opened as its button would (`--es player_menu more`)
-        if (intent?.hasExtra("player_menu") == true && ciBox) intent.getStringExtra("player_menu")?.takeIf { it == "more" }?.let {
+        if (intent?.hasExtra("player_menu") == true && ciBox) intent.getStringExtra("player_menu")?.takeIf { it == "more" || it == "share" }?.let {
             // (only to a player in front: run 435's hook waited for one and opened More minutes later)
             if (model.stack.value.lastOrNull() == YtScreen.Player) com.lumera.app.youtube.ui.playerHookForTest.value = it
             else android.util.Log.w("NeonYouTube", "test hook: $it left, no player in front (${model.stack.value.lastOrNull()?.javaClass?.simpleName})")
@@ -795,6 +802,7 @@ class YouTubeActivity : ComponentActivity() {
         when (intent?.getStringExtra(EXTRA_TAB)) {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search
+            "explore" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Explore
         }
         // Neon Tokyo OS test hook: a search with a filter (`--es yt_search "city pop|Live"`)
         if (intent?.hasExtra("yt_search") == true && ciBox) intent.getStringExtra("yt_search")?.split('|')?.let { parts ->
