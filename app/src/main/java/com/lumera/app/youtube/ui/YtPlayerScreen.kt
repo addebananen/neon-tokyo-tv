@@ -852,7 +852,7 @@ fun YtPlayerScreen(
         }
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
-        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
+        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
     }
 }
 
@@ -1846,8 +1846,24 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     }
 }
 
+/** Neon Tokyo OS: "Starts in 42 min", "Starts at 18:00", "Starts tomorrow at 18:00", "Starts 27 Dec at 18:00". */
+private fun startsIn(left: Long, at: Long): String {
+    if (left <= 60_000L) return "Starting any moment"
+    if (left < 60 * 60_000L) return "Starts in ${(left + 59_999) / 60_000} min"
+    val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(at))
+    val day = java.util.Calendar.getInstance().apply { timeInMillis = at }
+    val today = java.util.Calendar.getInstance()
+    val days = ((java.time.LocalDate.of(day.get(java.util.Calendar.YEAR), day.get(java.util.Calendar.MONTH) + 1, day.get(java.util.Calendar.DAY_OF_MONTH)).toEpochDay()) -
+        java.time.LocalDate.of(today.get(java.util.Calendar.YEAR), today.get(java.util.Calendar.MONTH) + 1, today.get(java.util.Calendar.DAY_OF_MONTH)).toEpochDay())
+    return when (days) {
+        0L -> "Starts at $clock"
+        1L -> "Starts tomorrow at $clock"
+        else -> "Starts " + java.text.SimpleDateFormat("d MMM", java.util.Locale.UK).format(java.util.Date(at)) + " at $clock"
+    }
+}
+
 @Composable
-private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNext: () -> Unit) {
+private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, onRetry: () -> Unit, onNext: () -> Unit) {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
     // (on the chip itself, and kept there for as long as the page shows: rounds 20 and 21 found
@@ -1888,11 +1904,28 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
                 playerTitle(video!!.title), style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
             )
+            if (os && upcomingAt > 0L) {
+                // (Neon Tokyo OS: a stream still to come: when it begins, counted down, and that it
+                // plays here by itself; function critic round 9)
+                val left by androidx.compose.runtime.produceState(upcomingAt - System.currentTimeMillis(), upcomingAt) {
+                    while (true) { value = upcomingAt - System.currentTimeMillis(); delay(1_000) }
+                }
+                Text(
+                    "UPCOMING", style = YtType.eyebrow(12.sp, Yt.Night),
+                    modifier = Modifier.padding(bottom = 14.dp).clip(RoundedCornerShape(6.dp)).background(Yt.Sun).padding(horizontal = 9.dp, vertical = 3.dp)
+                )
+                Text(startsIn(left, upcomingAt), style = YtType.display(34.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(
+                    "It plays here by itself as it begins. Stay on this page or go on browsing.", style = Yt.body(17.sp, Yt.Muted),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp)
+                )
+            } else {
             Text(osEn("Hoppsan", if (os) "Can\u2019t play this video" else "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
             // (OS: one apostrophe on the page, the curly one, as the heading has it)
             Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.onFocusChanged { inside = it.hasFocus }) {
-                TextChip(osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
+                TextChip(if (os && upcomingAt > 0L) "Check now" else osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
                 if (video != null) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
                     // The safety net: Google's own app plays anything ours can't
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${video.id}"))

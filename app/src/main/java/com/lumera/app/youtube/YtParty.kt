@@ -794,6 +794,19 @@ object YtParty {
         if (Regex("open\\.spotify\\.com/(?:intl-[a-z]+/)?(album|playlist|artist|show|episode)/").containsMatchIn(url)) return LinkResult.NotASong
         val (song, artist) = spotifySong(url) ?: return LinkResult.Missing
         Log.i(TAG, "spotify -> $artist - $song")
+        // (Neon Tokyo OS: YouTube Music's songs first, the record itself rather than a video of it:
+        // function critic round 9 found Spotify links landing on live versions and covers)
+        if (com.lumera.app.os.NeonOs.active) {
+            val songs = withTimeoutOrNull(10_000) { runCatching { YtMusicApi.searchKind("$artist $song", -1) }.getOrNull() }.orEmpty()
+                .flatMap { it.items }.filter { it.playable && !it.isLive }
+            // (the one whose name holds the song's, else YouTube Music's first)
+            val key = song.lowercase().substringBefore(" (").substringBefore(" - ").trim()
+            val pick = songs.firstOrNull { key.isNotEmpty() && it.title.lowercase().contains(key) } ?: songs.firstOrNull()
+            if (pick != null) {
+                Log.i(TAG, "spotify: YouTube Music's song ${pick.id}")
+                return LinkResult.Song(pick.copy(kind = YtVideo.Kind.Music))
+            }
+        }
         val rows = withTimeoutOrNull(12_000) { YtEngine.search("$artist $song").firstOrNull() }.orEmpty()
         val hits = rows.flatMap { it.items }.filter { it.playable && !it.isLive && !it.isShorts }
         val best = hits.firstOrNull { it.kind == YtVideo.Kind.Music } ?: hits.firstOrNull() ?: return LinkResult.Missing

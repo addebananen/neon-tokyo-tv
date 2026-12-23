@@ -226,7 +226,12 @@ class YouTubeActivity : ComponentActivity() {
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
                             YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
-                            is YtScreen.ChannelSearch -> com.lumera.app.youtube.ui.YtSearch(model, open, channel = screen)
+                            // (on the night the channel's page stands on, not the window's bare purple:
+                            // looks critic round 10, m-101)
+                            is YtScreen.ChannelSearch -> Box(Modifier.fillMaxSize()) {
+                                com.lumera.app.youtube.ui.YtBackground()
+                                com.lumera.app.youtube.ui.YtSearch(model, open, channel = screen)
+                            }
                             is YtScreen.MusicPage -> com.lumera.app.youtube.ui.YtMusicPageScreen(
                                 model, screen, open,
                                 onPlay = { songs, shuffle -> playAll(songs, shuffle) },

@@ -100,7 +100,7 @@ fun YtMusicPageScreen(
                 else EmptyNote("YouTube Music didn't open this page. Try again in a moment")
             }
             artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList)
-            else -> AlbumPage(model, page, first, open, onPlay)
+            else -> AlbumPage(model, page, first, open, onPlay, onRadio, onRadioList)
         }
     }
 }
@@ -127,9 +127,13 @@ private fun AlbumPage(
     page: YtMusicApi.MusicPage,
     first: FocusRequester,
     open: OpenCard,
-    onPlay: (List<YtVideo>, Boolean) -> Unit
+    onPlay: (List<YtVideo>, Boolean) -> Unit,
+    onRadio: (YtVideo) -> Unit = {},
+    onRadioList: (List<YtVideo>) -> Unit = {}
 ) {
     val songsRow = remember(page) { YtRow(page.title, page.songs, null, 0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember(page.id) { mutableStateOf(false) }
     // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
     // and name in sight (critic round 4: the pivot scrolled them off when Play or Shuffle took the focus)
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -165,11 +169,42 @@ private fun AlbumPage(
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TextChip("▶  Play", lit = true, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
                             TextChip("Shuffle") { onPlay(page.songs, true) }
+                            // (Neon Tokyo OS: the album's or playlist's own radio, and Save, as YouTube
+                            // Music's header has them: function critic round 9 found Play and Shuffle alone)
+                            if (com.lumera.app.os.NeonOs.active) {
+                                TextChip("Radio") {
+                                    if (busy) return@TextChip
+                                    val radio = page.radioId
+                                    if (radio == null) { onRadio(page.songs.first()); return@TextChip }
+                                    busy = true
+                                    scope.launch {
+                                        val songs = runCatching { com.lumera.app.youtube.YtMusicApi.watchList(radio) }.getOrNull().orEmpty()
+                                        busy = false
+                                        android.util.Log.i("NeonYouTube", "page radio ${page.id}: ${songs.size} songs")
+                                        if (songs.size >= 3) onRadioList(songs) else onRadio(page.songs.first())
+                                    }
+                                }
+                                TextChip("Save") {
+                                    if (busy) return@TextChip
+                                    busy = true
+                                    scope.launch {
+                                        val card = YtVideo(
+                                            id = page.id, title = page.title, subtitle = page.subtitle, channel = page.artist, channelId = page.artistId,
+                                            thumb = page.thumb, durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false,
+                                            isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = page.shuffleId, playlistIndex = 0, raw = null
+                                        )
+                                        val signedIn = com.lumera.app.youtube.YtEngine.account.value != null
+                                        val ok = signedIn && com.lumera.app.youtube.YtEngine.savePlaylist(card)
+                                        busy = false
+                                        model.toast(when { ok -> "Saved to your library"; !signedIn -> "Sign in to save to your library"; else -> "YouTube didn't save it, try again" })
+                                    }
+                                }
+                            }
                             // (Neon Tokyo OS: the album's artist, as YouTube Music's header links them:
                             // function critic round 6 found no way from an album to who made it)
                             val artistId = page.artistId
                             if (com.lumera.app.os.NeonOs.active && artistId != null && page.artist.isNotBlank()) {
-                                TextChip(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").take(32) + "  \u203A") {
+                                TextChip(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").let { if (it.length > 22) it.take(21).trimEnd() + "\u2026" else it } + "  \u203A") {
                                     android.util.Log.i("NeonYouTube", "album ${page.id}: to its artist $artistId")
                                     model.push(com.lumera.app.youtube.YtScreen.MusicPage(artistId, page.artist))
                                 }
