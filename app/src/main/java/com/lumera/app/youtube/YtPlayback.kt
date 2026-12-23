@@ -2170,6 +2170,19 @@ object YtPlayback {
         Log.i("NeonYouTube", "test segment $category at ${at / 1000} s")
     }
 
+    /**
+     * Neon Tokyo OS, for CI: the video playing shown as a live stream still to come, starting in
+     * [minutes] (a cloud emulator never gets an upcoming stream's answer from YouTube). Its wait
+     * asks YouTube again as a real one would; the stand-in "begins" when Try again is pressed.
+     */
+    fun upcomingForTest(minutes: Int) {
+        val v = _state.value.video ?: return
+        exo?.pause()
+        val at = System.currentTimeMillis() + minutes * 60_000L
+        _state.update { it.copy(loading = false, problem = "The stream hasn\u2019t started yet", upcomingAt = at) }
+        Log.i("NeonYouTube", "upcoming ${v.id}: test card, starts in $minutes min")
+    }
+
     /** Neon Tokyo OS: the offered segment playing now is skipped (its chip pressed). */
     fun skipAsked() {
         val player = exo ?: return

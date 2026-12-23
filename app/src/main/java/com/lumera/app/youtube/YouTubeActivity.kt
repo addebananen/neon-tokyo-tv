@@ -699,6 +699,12 @@ class YouTubeActivity : ComponentActivity() {
             // (once: the intent read again on a return offered it again; function critic round 5)
             intent.removeExtra("sb_ask")
         }
+        // Neon Tokyo OS, for CI: the video playing shown as an upcoming live stream (`--ei upcoming_in <min>`)
+        if (intent?.hasExtra("upcoming_in") == true && ciBox) {
+            if (model.stack.value.lastOrNull() != YtScreen.Player && YtPlayback.state.value.video != null) growMini()
+            YtPlayback.upcomingForTest(intent.getIntExtra("upcoming_in", 90).coerceIn(1, 60 * 24 * 3))
+            intent.removeExtra("upcoming_in")
+        }
         // Neon Tokyo OS, for CI: a channel's page ("id|name")
         if (intent?.hasExtra("yt_channel") == true && ciBox) intent.getStringExtra("yt_channel")?.split('|')?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
             model.push(YtScreen.Channel(id, name))

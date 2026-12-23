@@ -982,6 +982,14 @@ if [ ${#YTS[@]} -gt 0 ]; then
   sleep 6
   { adb logcat -d -s NeonYouTube:I | grep -E "stand-in|speed|quality|frame rate|sound|picture" | tail -n 14
     adb logcat -d -s NeonMode:I | tail -n 4; } > "$OUT/yt-standin.txt" 2>&1 || true
+  # An upcoming live stream (hook): its card says when it starts and counts down; Check now asks
+  # again (the stand-in then plays on, as a stream that has begun)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei upcoming_in 135 > /dev/null 2>&1
+  sleep 4
+  yshot yt-upcoming
+  adb logcat -d -s NeonYouTube:I | grep -E "upcoming" | tail -n 4 > "$OUT/yt-upcoming.txt" 2>&1 || true
+  grep -q "test card" "$OUT/yt-upcoming.txt" || echo "::warning::the upcoming stream's card never showed"
+  key DPAD_CENTER; sleep 6
 fi
 sleep 2
 key BACK
