@@ -416,7 +416,8 @@
           vol.classList.toggle('muted', !!s.volume.muted);
           vol.querySelector('i').style.width = `${Math.round((s.volume.muted ? 0 : s.volume.level / s.volume.max) * 100)}%`;
         }
-        if (s.service === false && !warnedService && sessionStorage.getItem('nt.svc') !== '1') {
+        // (not where the box's bridge steers every app without the overlay service: an OS box)
+        if (s.service === false && !s.dpad && !warnedService && sessionStorage.getItem('nt.svc') !== '1') {
           sessionStorage.setItem('nt.svc', '1');
           serviceHint();
         }

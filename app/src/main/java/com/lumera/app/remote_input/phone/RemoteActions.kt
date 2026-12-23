@@ -38,8 +38,25 @@ object RemoteActions {
     private val main = Handler(Looper.getMainLooper())
     private val instrumentation by lazy { Instrumentation() }
 
-    /** Arrows work in every app (Android 13 and later, with the overlay service on). */
-    fun canSteerEverywhere(): Boolean = Build.VERSION.SDK_INT >= 33 && NeonOverlayService.running
+    /**
+     * Arrows work in every app: Android 13 and later with the overlay service on, or on a Neon
+     * Tokyo OS box whose Siri Remote bridge answers (it presses them into any app, Android 12 too).
+     */
+    fun canSteerEverywhere(): Boolean = (Build.VERSION.SDK_INT >= 33 && NeonOverlayService.running) || bridgeUp()
+
+    @Volatile private var bridgeAskedAt = 0L
+    @Volatile private var bridgeAnswers = false
+
+    /** Whether the bridge answers, asked at most every 30 s (off the main thread). */
+    private fun bridgeUp(): Boolean {
+        if (!com.lumera.app.os.NeonOs.active) return false
+        val now = SystemClock.elapsedRealtime()
+        if (bridgeAskedAt == 0L || now - bridgeAskedAt > 30_000) {
+            bridgeAskedAt = now
+            bridgeAnswers = com.lumera.app.siri.StatusLink.ask("status", 400)?.startsWith("{") == true
+        }
+        return bridgeAnswers
+    }
 
     fun key(context: Context, name: String): String {
         // Neon Tokyo OS: a press on a sleeping box wakes it first, as any remote's does; the power
