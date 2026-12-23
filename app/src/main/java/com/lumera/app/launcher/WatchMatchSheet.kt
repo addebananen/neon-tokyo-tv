@@ -107,7 +107,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
         android.util.Log.i("WatchMatch", "open ${t.name} on the TV")
         onOpened()
         scope.launch {
-            com.lumera.app.handoff.HandoffOpen.showPage(context, t.id, t.type)
+            com.lumera.app.handoff.HandoffOpen.showPage(context, t.id, t.type, name = t.name, poster = t.poster, background = t.background)
             onClose()
         }
     }
