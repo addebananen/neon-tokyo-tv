@@ -3,6 +3,9 @@ package com.lumera.app.os
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import android.view.KeyEvent
 
@@ -83,6 +86,13 @@ object OsSounds {
     /** When something played its own sound for this press, so the general one stays quiet. */
     @Volatile private var claimedAt = 0L
 
+    // (played on a thread of its own: SoundPool.play can wait on the audio server, and on the
+    // main thread every D-pad move paid that; run 454's journal: main 8.3 s in SoundPool._play,
+    // the speed critic, round 9)
+    private val player: Handler by lazy {
+        Handler(HandlerThread("neon-sounds", Process.THREAD_PRIORITY_AUDIO).apply { start() }.looper)
+    }
+
     /**
      * Loads the sounds once per process; cheap to call from every activity and service, and never
      * waits: a caller while another thread loads them goes on at once (the sounds play once they
@@ -131,7 +141,9 @@ object OsSounds {
         if (v.gain <= 0f) return
         val id = v.set?.let { setIds[it]?.get(kind) } ?: ids[kind] ?: return
         if (synchronized(ready) { id !in ready }) return
-        p.play(id, kind.volume * v.gain, kind.volume * v.gain, 1, 0, v.rate)
+        val gain = kind.volume * v.gain
+        val rate = v.rate
+        player.post { runCatching { p.play(id, gain, gain, 1, 0, rate) } }
     }
 
     /**

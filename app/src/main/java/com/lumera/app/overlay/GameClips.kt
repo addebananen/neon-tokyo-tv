@@ -38,6 +38,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import com.lumera.app.os.prefsOf
 
 /**
  * Neon Tokyo OS: instant replay, as a console keeps what just happened. While a game is in front
@@ -68,7 +69,7 @@ internal object GameClips {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "game-clips").apply { isDaemon = true } }
 
     /** Seconds of play kept, 0 with replay off. */
-    fun seconds(context: Context): Int = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_SECONDS, 0)
+    fun seconds(context: Context): Int = context.prefsOf(PREFS).getInt(KEY_SECONDS, 0)
 
     fun setSeconds(context: Context, seconds: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_SECONDS, seconds).apply()

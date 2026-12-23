@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.rx2.awaitFirstOrNull
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.lumera.app.os.prefsOf
 
 /**
  * Neon Tokyo OS: the YouTube app on a phone plays on the box, with nothing to install on either.
@@ -56,7 +57,7 @@ object YtCast {
     /** The phone that drives the box now ("Adrian's iPhone"), or null. */
     val phone: StateFlow<String?> = _phone.asStateFlow()
 
-    fun isOn(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", true)
+    fun isOn(context: Context): Boolean = context.prefsOf(PREFS).getBoolean("on", true)
 
     fun setOn(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()

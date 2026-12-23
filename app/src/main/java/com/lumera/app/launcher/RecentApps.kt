@@ -276,8 +276,11 @@ object RecentApps {
         val app = context.applicationContext
         _list.update { list -> list.orEmpty().filter { it.packageName != pkg } }
         prefs(app).edit().putString(KEY, SwitcherRules.encode(_list.value.orEmpty())).apply()
-        shotFile(app, pkg).delete()
+        // (Neon Tokyo OS: the picture's file deleted off the main thread, the speed critic, round 9)
+        if (com.lumera.app.os.NeonOs.active) thread(name = "switcher-shot-drop", isDaemon = true) { shotFile(app, pkg).delete() }
+        else shotFile(app, pkg).delete()
         cache.remove(pkg)
+        shotsDropped++
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         // Neon Tokyo OS: an app inside Neon Tokyo (the Dojo) closes as its own window(s) finishing
         HomeExtraApps.of(pkg)?.let { extra ->
@@ -323,6 +326,10 @@ object RecentApps {
     private val cache = object : LruCache<String, ImageBitmap>((if (NeonOs.active) 24 else 8) * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }.also { com.lumera.app.os.OsMemory.keep(it) }
+
+    /** Counts up each time a picture is let go with its app (one who knew it had one looks again). */
+    @Volatile var shotsDropped = 0
+        private set
 
     /** Whether a picture of [pkg] was taken (a quick look at the disk, for the switcher's way in). */
     fun hasShot(context: Context, pkg: String): Boolean = cache.get(pkg) != null || shotFile(context, pkg).exists()

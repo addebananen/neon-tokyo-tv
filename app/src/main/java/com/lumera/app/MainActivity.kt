@@ -804,7 +804,8 @@ class MainActivity : ComponentActivity() {
      * isn't in it, so a picture taken as Home is pressed (the overlay's, film and all) is never replaced.
      */
     private fun keepOwnPicture() {
-        if (!com.lumera.app.os.NeonOs.active || android.os.Build.VERSION.SDK_INT < 26 || ownPictureKept) return
+        if (!com.lumera.app.os.NeonOs.active || android.os.Build.VERSION.SDK_INT < 26) return
+        if (ownPictureAt == com.lumera.app.launcher.RecentApps.shotsDropped) return
         val app = applicationContext
         val pkg = packageName
         val decor = window?.decorView ?: return
@@ -814,10 +815,11 @@ class MainActivity : ComponentActivity() {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         // (the look at the disk and the picture's 3.7 MB made off the main thread, which every
         // pause held for both: 30 disk reads a CI run, the speed critic, round 7; once one is
-        // there, never looked for again in this process)
+        // there, looked for again only after the switcher let one go, round 8)
         Thread {
+            val epoch = com.lumera.app.launcher.RecentApps.shotsDropped
             if (com.lumera.app.launcher.RecentApps.hasShot(app, pkg)) {
-                ownPictureKept = true
+                ownPictureAt = epoch
                 return@Thread
             }
             val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return@Thread
@@ -836,7 +838,7 @@ class MainActivity : ComponentActivity() {
                                 runCatching { com.lumera.app.launcher.RecentApps.keepShot(app, pkg, bitmap) }
                                 android.util.Log.i("NeonFilms", "own picture kept for the switcher")
                             }
-                            ownPictureKept = true
+                            ownPictureAt = epoch
                             bitmap.recycle()
                         }.start()
                     }, main)
@@ -2787,8 +2789,12 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        /** Neon Tokyo OS: the switcher has the films' own picture (looked for once a process). */
-        @Volatile private var ownPictureKept = false
+        /**
+         * Neon Tokyo OS: the switcher has the films' own picture, as of this count of pictures let
+         * go ([com.lumera.app.launcher.RecentApps.shotsDropped]); -1 until it is known. Looked for
+         * once, and again only after the switcher has let a picture go.
+         */
+        @Volatile private var ownPictureAt = -1
 
         private const val KEY_SPLASH_SHOWN = "splash_shown"
         private const val KEY_SPLASH_SHOWN_AT = "splash_shown_at"

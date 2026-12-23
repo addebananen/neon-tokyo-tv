@@ -129,6 +129,9 @@ internal class NeonGlassRenderer private constructor() {
     private var depthAsked = false
     // (GL thread) how many of the depth's rows have reached the GPU
     private var depthRows = 0
+    // (GL thread) when this glass first drew, and when the depth came in (its layers fade in)
+    private var firstDrawnAt = 0L
+    private var depthInAt = 0L
     @Volatile private var tideWanted = false
     private val tideU = FloatArray(DeepBlueTide.FLOATS)
     private var tideOn = false
@@ -505,6 +508,7 @@ internal class NeonGlassRenderer private constructor() {
         handler.post {
             handler.removeCallbacks(stillWake)
             handler.removeCallbacks(depthStrip)
+            handler.removeCallbacks(depthNudge)
             runCatching {
                 EGL14.eglMakeCurrent(egl, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(egl, window)
@@ -542,6 +546,11 @@ internal class NeonGlassRenderer private constructor() {
         // every vsync while it spreads, not only at the still's 10 redraws a second, which made
         // it step (the speed critic, round 7); over a playing film its frames carry it
         if (com.lumera.app.os.NeonOs.active && !softChip && tideOn && rippleAt != 0L && now - rippleAt < (RIPPLE_SECONDS * 1000f).toLong() && now - filmAt > 40L) {
+            dirty = true
+            activeAt = now
+        }
+        // ...and so are the depth's layers while they fade in
+        if (com.lumera.app.os.NeonOs.active && !softChip && tideOn && depthInAt != 0L && now - depthInAt < DEPTH_FADE_MS + 40L && now - filmAt > 40L) {
             dirty = true
             activeAt = now
         }
@@ -746,7 +755,12 @@ internal class NeonGlassRenderer private constructor() {
         // (for the CI: the first frame on a new surface, and in whose light)
         if (!drawnOnSurface) {
             drawnOnSurface = true
+            if (firstDrawnAt == 0L) firstDrawnAt = SystemClock.elapsedRealtime()
             Log.i(TAG, "first frame on the surface (relit $tideOn)")
+            if (com.lumera.app.os.NeonOs.active && !depthAsked) {
+                handler.removeCallbacks(depthNudge)
+                handler.postDelayed(depthNudge, if (bootDepthAsked) DEPTH_NUDGE_MS else DEPTH_AFTER_MS)
+            }
         }
         if (tideOn) {
             // 0. The raw film's own light: 1/4 -> 1/8 -> 1/16 -> 1/32, what FS_TIDE reads
@@ -1015,15 +1029,51 @@ internal class NeonGlassRenderer private constructor() {
     private fun depthReady(): Boolean {
         if (depthTex[0] != 0 && depthRows >= DeepBlueTide.DEPTH_H) return true
         if (depthBytes == null && !depthAsked) {
-            depthAsked = true
-            DeepBlueTide.readDepth { read ->
-                // (a glass let go while the bytes were read keeps none of them: the speed critic, round 5)
-                if (released) return@readDepth
-                depthBytes = read
-                if (read != null) handler.post(depthStrip)
-            }
+            // (Neon Tokyo OS, the box's first glass: not in Home's first seconds, nor just after a
+            // key: the 6 MB read into 29.5 MB and its upload sat inside every cold start's 5-7 s
+            // freeze in the health pass, the speed critic, round 8. The film is relit without its
+            // layers until then, and they fade in)
+            if (com.lumera.app.os.NeonOs.active && !bootDepthAsked && !depthCalm()) return false
+            askDepth()
         }
         return false
+    }
+
+    /**
+     * Neon Tokyo OS, the box's first glass: 6 s after its first frame and 1.5 s after the last
+     * key; or, keys or not, 20 s after it (run 454's health pass: with a key every second and
+     * sheets over Home the whole soak, the third process never asked at all).
+     */
+    private fun depthCalm(): Boolean {
+        if (firstDrawnAt == 0L) return false
+        val now = SystemClock.elapsedRealtime()
+        if (now - firstDrawnAt >= DEPTH_LATEST_MS) return true
+        return now - firstDrawnAt >= DEPTH_AFTER_MS && (rippleAt == 0L || now - rippleAt >= DEPTH_CALM_MS)
+    }
+
+    private fun askDepth() {
+        if (depthAsked || depthBytes != null) return
+        bootDepthAsked = true
+        depthAsked = true
+        DeepBlueTide.readDepth { read ->
+            // (a glass let go while the bytes were read keeps none of them: the speed critic, round 5)
+            if (released) return@readDepth
+            depthBytes = read
+            if (read != null) handler.post(depthStrip)
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: the depth asked for by the clock too, not only by a relit frame, as the glass
+     * rests and a sheet over Home latches its frames (run 454: never asked in 7 minutes). Only
+     * while this glass has a surface: behind an app it waits for Home's next frame.
+     */
+    private val depthNudge: Runnable = object : Runnable {
+        override fun run() {
+            if (released || depthAsked || window == EGL14.EGL_NO_SURFACE) return
+            if (depthTex[0] != 0 && depthRows >= DeepBlueTide.DEPTH_H) return
+            if (bootDepthAsked || depthCalm()) askDepth() else handler.postDelayed(this, DEPTH_NUDGE_MS)
+        }
     }
 
     /**
@@ -1070,6 +1120,7 @@ internal class NeonGlassRenderer private constructor() {
                 return
             }
             depthBytes = null
+            depthInAt = SystemClock.elapsedRealtime()
             Log.i(TAG, "tide depth ready ($DEPTH_STRIPS strips)")
             dirty = true
             wake()
@@ -1124,7 +1175,9 @@ internal class NeonGlassRenderer private constructor() {
             if (ready) {
                 val f = t * DeepBlueTide.DEPTH_FPS
                 val a = kotlin.math.floor(f).toInt() % DeepBlueTide.DEPTH_FRAMES
-                GLES20.glUniform4f(at, a.toFloat(), ((a + 1) % DeepBlueTide.DEPTH_FRAMES).toFloat(), f - kotlin.math.floor(f), 1f)
+                // (w: how strongly the layers show, rising over [DEPTH_FADE_MS] as they come in)
+                val k = if (depthInAt == 0L) 1f else ((SystemClock.elapsedRealtime() - depthInAt) / DEPTH_FADE_MS.toFloat()).coerceIn(0.01f, 1f)
+                GLES20.glUniform4f(at, a.toFloat(), ((a + 1) % DeepBlueTide.DEPTH_FRAMES).toFloat(), f - kotlin.math.floor(f), k)
             } else GLES20.glUniform4f(at, 0f, 0f, 0f, 0f)
             // The focus's ring in the water: where (0..1 of the screen, from the top), how old, how strong
             val age = (SystemClock.elapsedRealtime() - rippleAt) / 1000f
@@ -1252,6 +1305,16 @@ internal class NeonGlassRenderer private constructor() {
         // (the depth texture goes to the GPU in this many strips, this far apart)
         private const val DEPTH_STRIPS = 16
         private const val DEPTH_STRIP_GAP_MS = 8L
+        // (the box's first glass asks for the depth this long after its first frame, and this
+        // long after the last key; the layers then fade in over DEPTH_FADE_MS)
+        private const val DEPTH_AFTER_MS = 6_000L
+        private const val DEPTH_CALM_MS = 1_500L
+        // (...and keys or not, this long after it; looked at this often until then)
+        private const val DEPTH_LATEST_MS = 20_000L
+        private const val DEPTH_NUDGE_MS = 500L
+        private const val DEPTH_FADE_MS = 1_200L
+        /** Whether a glass of this process has asked for the depth yet (only the first waits). */
+        @Volatile private var bootDepthAsked = false
         /** How long a renderer [warm] started waits for a Home to take it. */
         private const val EARLY_KEPT_MS = 20_000L
 
@@ -1717,12 +1780,13 @@ void main() {
     // The film in layers by its depth (tide.py layers): the near shapes (the whale, the girl, the
     // fish) inked and rimmed in the look's neon, the far water hazed into the look's deep colour
     float nearAll = 0.0;
-    if (uDepthAt.w > 0.5) {
+    if (uDepthAt.w > 0.0) {
         vec4 dA = texture2D(uDepth, depthUv(uDepthAt.x, uv));
         vec2 dd = mix(dA.ra, texture2D(uDepth, depthUv(uDepthAt.y, uv)).ra, uDepthAt.z);
-        float near = smoothstep(0.45, 0.8, dd.x);
+        // (w: the layers' strength, 1 once they have faded in)
+        float near = smoothstep(0.45, 0.8, dd.x) * uDepthAt.w;
         nearAll = near;
-        float farw = 1.0 - smoothstep(0.15, 0.55, dd.x);
+        float farw = (1.0 - smoothstep(0.15, 0.55, dd.x)) * uDepthAt.w;
         // (the painting's own blue taken out of them first, and inked further in: round 20 saw a
         // bright blue core in the girl's dress, the edges inked but not the middle)
         // (round 21: a faint blue core still lit Golden's torso: greyer and inked deeper)
@@ -1738,7 +1802,7 @@ void main() {
         // squarely it faces the light, so it thins out along the contour instead of running round)
         // The water's edge glow never inside a near shape (tide.py layers; round 20)
         rimGlow *= 1.0 - 0.9 * near;
-        float rimAmt = dd.y * uN[2] * 0.45;
+        float rimAmt = dd.y * uN[2] * 0.45 * uDepthAt.w;
         if (rimAmt > 0.004) {
             float d0 = dA.r;
             float dX = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(2.0 / 256.0, 0.0))).r;

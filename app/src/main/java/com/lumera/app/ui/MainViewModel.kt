@@ -110,6 +110,8 @@ class MainViewModel @Inject constructor(
             }
             while (isActive) {
                 delay(if (inFront) STREMIO_POLL_INTERVAL_MS else STREMIO_POLL_AWAY_MS)
+                // (Neon Tokyo OS: not while the screen is off)
+                if (com.lumera.app.os.OsScreen.off()) continue
                 stremioWatchSync.sync()
             }
         }
@@ -155,6 +157,7 @@ class MainViewModel @Inject constructor(
             // only triggers a full sync when Trakt detects changes
             while (isActive) {
                 delay(if (inFront) TRAKT_POLL_INTERVAL_MS else TRAKT_POLL_AWAY_MS)
+                if (com.lumera.app.os.OsScreen.off()) continue
                 traktSyncManager.checkAndSync()
             }
         }

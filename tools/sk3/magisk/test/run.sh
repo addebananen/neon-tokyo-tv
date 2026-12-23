@@ -101,6 +101,7 @@ expect "the compile lock let go" [ ! -d "$ROOT/data/adb/neon-os/compiling" ]
 expect "dex2oat's cores put back after it" bash -c "grep 'setprop dalvik.vm.dex2oat-cpu-set' '$ROOT/calls' | tail -n 1 | grep -vq '0,1,2,3'"
 expect "the compiled version remembered" has "$ROOT/data/adb/neon-os/compiled" "$ROOT/app.apk"
 expect "density 640 for a 2160p UI" has "$ROOT/calls" "wm density 640"
+expect "the density set before Home is put on the screen (no rebuild of the first Home)" bash -c "awk '/wm density 640/ && !d { d = NR } /set-home-activity/ && !h { h = NR } /android.intent.category.HOME/ && !s { s = NR } END { exit !(d && h && s && d < h && d < s) }' '$ROOT/calls'"
 expect "the Siri bridge started as the shell user" has "$ROOT/calls" "su 2000 -c"
 expect "nothing disabled" bash -c "! grep -q 'pm disable' '$ROOT/calls'"
 

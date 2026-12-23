@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
+import com.lumera.app.os.prefsOf
 
 /**
  * Whether the home screen's glass is real (NeonGlass) and where its panes are.
@@ -48,7 +49,7 @@ object NeonGlass {
 
     fun wanted(context: Context): Boolean {
         previewOverride?.let { return it }
-        when (context.getSharedPreferences("ui_look", Context.MODE_PRIVATE).getString("neon_glass", null)) {
+        when (context.prefsOf("ui_look").getString("neon_glass", null)) {
             "on" -> return true
             "off" -> return false
         }
@@ -185,6 +186,8 @@ object NeonGlass {
     private const val STILL_FRAMES = 30
 
     private var last = FloatArray(0)
+    // (the CI's panes log, written on a thread of its own; made only where that log is asked for)
+    private val panesLog by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "neon-panes-log").apply { isDaemon = true } } }
     private var loggedAt = 0L
     private var dirty = false
     // Filled every frame and copied only when the panes moved: an idle Home made a new array
@@ -225,6 +228,10 @@ object NeonGlass {
             // so the plate matches the painted rim exactly; the box round them bounds the draw
             val cw = c.size.width.toFloat()
             val ch = c.size.height.toFloat()
+            // (clipped first: a pane scrolled out of sight (19 on the Games tab) is passed over
+            // before its four corners are worked out, the speed critic, round 8)
+            val clip = c.boundsInWindow()
+            if (clip.width <= 0f || clip.height <= 0f) continue
             val p0 = c.localToWindow(Offset.Zero)
             val p1 = c.localToWindow(Offset(cw, 0f))
             val p2 = c.localToWindow(Offset(0f, ch))
@@ -234,8 +241,6 @@ object NeonGlass {
             val w = br.x - tl.x
             val h = br.y - tl.y
             if (w <= 1f || h <= 1f) continue
-            val clip = c.boundsInWindow()
-            if (clip.width <= 0f || clip.height <= 0f) continue
             if (!keepAbove.isNaN() && tl.y + dy > keepAbove) continue
             val scale = if (cw > 0f) (p1 - p0).getDistance() / cw else 1f
             out[n++] = tl.x + dx; out[n++] = tl.y + dy; out[n++] = w; out[n++] = h
@@ -272,13 +277,19 @@ object NeonGlass {
         if (dirty && now - loggedAt > 1000 && (!com.lumera.app.os.NeonOs.active || android.util.Log.isLoggable("NeonGlassPanes", android.util.Log.DEBUG))) {
             loggedAt = now
             dirty = false
-            val sb = StringBuilder("panes ${last.size / NeonGlassRenderer.PANE_FLOATS}:")
-            var i = 0
-            while (i + NeonGlassRenderer.PANE_FLOATS <= last.size) {
-                sb.append(" [${last[i].toInt()},${last[i + 1].toInt()} ${last[i + 2].toInt()}x${last[i + 3].toInt()} k${last[i + 5].toInt()}]")
-                i += NeonGlassRenderer.PANE_FLOATS
+            // (built and written off the main thread: run 454's 4K pass caught main 7.3 s here,
+            // in the log's write, the speed critic, round 9; [last] is never written again)
+            val shown = last
+            val write = Runnable {
+                val sb = StringBuilder("panes ${shown.size / NeonGlassRenderer.PANE_FLOATS}:")
+                var i = 0
+                while (i + NeonGlassRenderer.PANE_FLOATS <= shown.size) {
+                    sb.append(" [${shown[i].toInt()},${shown[i + 1].toInt()} ${shown[i + 2].toInt()}x${shown[i + 3].toInt()} k${shown[i + 5].toInt()}]")
+                    i += NeonGlassRenderer.PANE_FLOATS
+                }
+                android.util.Log.d("NeonGlassPanes", sb.toString())
             }
-            android.util.Log.d("NeonGlassPanes", sb.toString())
+            if (com.lumera.app.os.NeonOs.active) panesLog.execute(write) else write.run()
         }
         // Same panes in the same places: the old array, so the renderer sees nothing new
         return last

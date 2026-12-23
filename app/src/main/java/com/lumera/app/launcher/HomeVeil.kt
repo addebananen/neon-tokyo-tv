@@ -231,6 +231,10 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                     return@collectLatest
                 }
                 delay(StillAfterMs)
+                // (the OS's own still, never the old one drawn on main: Home stays live when the
+                // taker can't, tried again a few times, the speed critic, round 8)
+                val own = com.lumera.app.os.NeonOs.active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                var misses = 0
                 while (true) {
                     // Home blurred live for a frame or two first: only then is the quarter in the
                     // window's own drawing and brought up to date, so the still is of Home as it is
@@ -243,7 +247,7 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                     val t0 = android.os.SystemClock.uptimeMillis()
                     var mainMs = -1L
                     val q = quarter.size
-                    val took = if (com.lumera.app.os.NeonOs.active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && q.width > 0 && q.height > 0) {
+                    val took = if (own && q.width > 0 && q.height > 0) {
                         val t = (taker[0] as? StillTaker)?.takeIf { it.width == q.width && it.height == q.height }
                             ?: runCatching { StillTaker(q.width, q.height) }.getOrNull()?.also {
                                 (taker[0] as? StillTaker)?.close()
@@ -251,7 +255,13 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                             }
                         t?.let { taking -> runCatching { taking.take(quarter, density, dir) }.getOrNull()?.also { mainMs = taking.heldMs } }
                     } else null
-                    (took ?: runCatching { quarter.toImageBitmap() }.getOrNull())?.let {
+                    if (own && took == null && misses < 3) {
+                        misses++
+                        android.util.Log.w("HomeVeil", "still not taken ($misses), Home stays live")
+                        delay(2_000L)
+                        continue
+                    }
+                    (if (own) took else runCatching { quarter.toImageBitmap() }.getOrNull())?.let {
                         still.value = it
                         // (the first few said, for the CI: are stills taken, how long they take,
                         // and how long the main thread waited for one)

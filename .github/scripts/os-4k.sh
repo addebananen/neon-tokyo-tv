@@ -60,12 +60,15 @@ glass_caught_up() {
   echo "::warning::the glass never caught up with its panes"
   return 1
 }
-quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
+# (a quick run of keys waits out the dialog once, before it starts: a check per key would slow it)
+anr_wait() { if anr_up; then for _ in $(seq 1 12); do sleep 2; anr_up || break; done; sleep 3; fi; }
+quick() { anr_wait; for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
 hold_keys() {
+  anr_wait
   if ! adb shell ls /data/local/tmp/holdkey.dex >/dev/null 2>&1; then
     local sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" build tools
     build=$(mktemp -d)
@@ -137,7 +140,21 @@ anr_watch() {
     # GL), idle (the system itself late), or in code of its own, the one kind that fails the run
     kind=-
     [ "$who" = app ] && kind=$(adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | anr_kind)
-    echo "$(date +%T) answered Wait ${f:--} $who $kind" >> "$OUT/anr.txt"
+    # (one snapshot can land in a long draw wait's last moment, or the first of the app's own
+    # work after it: an ANR sorted code is looked at twice more, 1.5 s apart, from the app's own
+    # thread dumps; the 7th column says how many of those saw code too, the speed critic, round 8)
+    conf=-
+    if [ "$kind" = code ] && [ "$seen" = 0 ]; then
+      conf=0
+      ap=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
+      for _ in 1 2; do
+        [ -n "$ap" ] || break
+        adb shell su 0 kill -3 "$ap" > /dev/null 2>&1; sleep 1.5
+        t=$(adb shell su 0 sh -c "'ls -t /data/anr/ | grep ^trace_ | head -n 1'" 2>/dev/null | tr -d '\r')
+        [ -n "$t" ] && [ "$(adb shell su 0 cat "/data/anr/$t" 2>/dev/null | tr -d '\r' | anr_kind)" = code ] && conf=$((conf + 1))
+      done
+    fi
+    echo "$(date +%T) answered Wait ${f:--} $who $kind $conf" >> "$OUT/anr.txt"
     # Where the app's main thread stood when it stopped answering, for the first few records
     if [ "$seen" = 0 ] && [ "$(awk '$4 != "-" {print $4}' "$OUT/anr.txt" | sort -u | wc -l)" -le 8 ]; then
       # (the main thread, and the threads it most often waits on: hwui's RenderThread, the
@@ -1326,6 +1343,12 @@ share_open video video
 shot share-video
 share_open off ready
 adb logcat -d -s ScreenShare:I | tail -n 12 >> "$ss"
+# (how long the receiver's stop held the main thread, where it stopped there; 16 ms on the box,
+# the speed critic, round 8: the stop was budgeted but never read)
+sleep 2
+st_ms=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*stop took \([0-9]*\) ms on the main thread.*/\1/p' | tail -n 1)
+if [ -n "$st_ms" ]; then echo "receiver stop on the main thread: $st_ms ms" >> "$ss"; else echo "receiver stop on the main thread: no stop logged (the receiver kept running)" >> "$ss"; fi
+if [ -n "$st_ms" ] && [ "$st_ms" -gt 16 ]; then echo "::warning::screen sharing: the receiver's stop held the main thread $st_ms ms (16 ms on the box)"; fi
 cat "$ss"
 key BACK; sleep 3
 
@@ -1595,12 +1618,26 @@ fi
 # An ANR of the OS app with its main thread in code of its own (not waiting on the emulator's
 # software draw, not idle): told here, the health pass fails on it (the speed critic, round 5)
 code_anrs=$(awk '$4 != "-" && $5 == "app" && $6 == "code" {print $4}' "$OUT/anr.txt" 2>/dev/null | sort -u)
-[ -n "$code_anrs" ] && echo "::warning::the OS app's own code held its main thread past Android's limit (ANR): $(echo $code_anrs) (where: anr-traces.txt)"
+[ -n "$code_anrs" ] && echo "::warning::the OS app's own code held its main thread past Android's limit (ANR): $(echo $code_anrs) (where: anr-traces.txt; later dumps that saw code too, of 2: $(awk '$4 != "-" && $5 == "app" && $6 == "code" && $7 != "-" {print $7}' "$OUT/anr.txt" | tr '\n' ' '))"
 # Why the OS app's process ended each time it did (killed for memory, for not answering, a native
 # crash), and its own journal (OsHealth: crashes, exits, freezes over 1.5 s)
 adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | tr -d '\r' | head -n 240 > "$OUT/exit-info.txt" || true
 adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null \
   || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null || true
+# Freezes over 5 s with the main thread in the app or in Compose (not waiting on the emulator's
+# software draw): told here, as the 4K emulator is too slow for a verdict; the health pass fails
+# on them (the speed critic, round 8: the 4K parts judged no freezes at all)
+own_stalls=$(awk '
+  function out() { if (own && !draw) print head }
+  /^[0-9-]+ [0-9:]+ .* STALL / { if (head != "") out(); head = $2 " " $5 " ms"; n = 0; draw = 0; own = 0; next }
+  /^[0-9-]+ [0-9:]+ / { if (head != "") out(); head = ""; next }
+  head != "" && n < 40 && /^ +at / {
+    n++
+    if (n <= 2 && $0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
+    if ($0 ~ /at com[.]lumera[.]|at androidx[.]compose[.]/) own = 1
+  }
+  END { if (head != "") out() }' "$OUT/journal.txt" 2>/dev/null)
+[ -n "$own_stalls" ] && echo "::warning::the main thread froze in the app or Compose (not on the draw) $(echo "$own_stalls" | grep -c .) time(s): $(echo "$own_stalls" | tr '\n' ',' | sed 's/,$//') (journal.txt)"
 if [ -s "$OUT/pids.txt" ]; then
   echo "::warning::the OS app's process ended and started again $(grep -c . "$OUT/pids.txt") time(s) ($(tr '\n' ' ' < "$OUT/pids.txt")); why: exit-info.txt"
   grep -E "reason=|description=" "$OUT/exit-info.txt" | head -n 12 | sed 's/^ */  /'
