@@ -310,7 +310,9 @@ internal fun CinematicPauseOverlay(
             color = Color.White.copy(alpha = 0.9f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 36.dp, end = 48.dp)
+                // (OS: its end on the player's keyline, where the bar and the time below end,
+                // critic film round 21: 9 px further out)
+                .padding(top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 48.dp)
                 .step(1)
         )
         Column(
