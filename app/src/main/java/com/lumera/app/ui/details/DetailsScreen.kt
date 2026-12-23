@@ -472,8 +472,17 @@ private fun DetailsScreenBody(
         if (showMovieContent && !tmdbPending) {
             val currentMovie = requireNotNull(movie)
             val detailsContext = LocalContext.current
-            val backdrop = remember(currentMovie.background, currentMovie.poster) {
-                backdropRequest(detailsContext, currentMovie.background, currentMovie.poster)
+            // (OS: a series with no backdrop of its own stands on its first episode's still rather
+            // than a wash of its poster, or nothing at all, critic film round 19)
+            val osStill = remember(currentMovie.background, currentMovie.videos) {
+                if (!com.lumera.app.os.NeonOs.active || !currentMovie.background.isNullOrBlank()) null
+                else currentMovie.videos.orEmpty()
+                    .filter { it.season > 0 && !it.thumbnail.isNullOrBlank() }
+                    .minWithOrNull(compareBy({ it.season }, { it.episode }))
+                    ?.thumbnail
+            }
+            val backdrop = remember(currentMovie.background, currentMovie.poster, osStill) {
+                backdropRequest(detailsContext, if (osStill != null) osStill else currentMovie.background, currentMovie.poster)
             }
             Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }) {
             AsyncImage(
