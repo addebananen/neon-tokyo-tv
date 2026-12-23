@@ -50,4 +50,13 @@ class OneSearchTest {
         val names = listOf("Spotfy Clone", "Spotify")
         assertEquals(listOf("Spotify", "Spotfy Clone"), OneSearch.best(names, "spotify", 2) { it })
     }
+
+    @Test fun aNewerLetterEndsTheOldPass() {
+        val names = (1..1000).map { "Mario Party $it" }
+        // (asked every 256 names: a pass whose letter is old gives nothing back)
+        assertEquals(emptyList<String>(), OneSearch.best(names, "mario", 4, alive = { false }) { it })
+        assertEquals(4, OneSearch.best(names, "mario", 4) { it }.size)
+        // (the same name folded once, the same answer the second time)
+        assertEquals(OneSearch.best(names, "party 12", 4) { it }, OneSearch.best(names, "party 12", 4) { it })
+    }
 }

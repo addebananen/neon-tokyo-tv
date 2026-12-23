@@ -186,7 +186,11 @@ internal fun OsSearch(
         val q = state.query
         val list = games
         gameHits = if (list.isEmpty() || q.isBlank()) emptyList()
-        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.os.OneSearch.best(list, q, most = 4) { it.title } }
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            // (given up as soon as a newer letter restarts this, the speed critic, round 9)
+            val job = coroutineContext[kotlinx.coroutines.Job]
+            com.lumera.app.os.OneSearch.best(list, q, most = 4, alive = { job?.isActive != false }) { it.title }
+        }
     }
     LaunchedEffect(gameHits) { if (gameHits.isNotEmpty()) android.util.Log.i("OsSearch", "games: ${gameHits.joinToString { it.title }}") }
     // ...and what YouTube has for it, asked once the typing pauses
@@ -234,7 +238,8 @@ internal fun OsSearch(
         if (q.length < 2 || channels.isEmpty()) { channelHits = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(120)
         channelHits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            com.lumera.app.os.OneSearch.best(channels, q, most = 4) { it.name }
+            val job = coroutineContext[kotlinx.coroutines.Job]
+            com.lumera.app.os.OneSearch.best(channels, q, most = 4, alive = { job?.isActive != false }) { it.name }
         }
         if (channelHits.isNotEmpty()) android.util.Log.i("OsSearch", "channels: ${channelHits.joinToString { it.name }}")
     }

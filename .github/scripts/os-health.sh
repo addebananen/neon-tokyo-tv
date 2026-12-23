@@ -237,18 +237,21 @@ if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER; sleep 4
 fi
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app showed no rows at its first start"
+# (backed out of, so its screen is finished and a new one is made in the process that runs: a
+# real warm start, not a task brought to the front with no time of its own, the speed critic,
+# round 8; a cleared task did not do it either, MainActivity is singleTask: LaunchState UNKNOWN)
+for _ in 1 2 3 4 5; do case "$(resumed)" in *MainActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
 start_home > /dev/null; sleep 4
-# (its task cleared, so a new screen of it is made in the process that runs: a real warm start,
-# not a task brought to the front with no time of its own, the speed critic, round 8)
-r=$(adb shell am start -W -f 0x10008000 -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
+r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
 echo "$r" > "$OUT/health-start-films-again.txt"
-echo "$r" | grep -q "LaunchState: UNKNOWN" && warn "the film app's second start was not a launch ($(echo "$r" | grep -m1 Warning))"
+films_state=$(echo "$r" | sed -n 's/^LaunchState: \([A-Z]*\).*/\1/p' | head -n 1)
+[ "$films_state" = "WARM" ] || warn "the film app's second start was ${films_state:-not told} (WARM wanted: its screen made again in the running process)"
 # (a task only brought to the front reports no TotalTime: then its WaitTime, so marked)
 [ -n "$films_warm" ] || films_warm=$(echo "$r" | sed -n 's/^WaitTime: \(.*\)/\1 (brought to the front)/p' | head -n 1)
 sleep 6
 r=$(adb shell am start -W -n "$YT_ACT" 2>/dev/null | tr -d '\r'); yt_first=$(total "$r")
 sleep 8
-md "- Film app first start: ${films_first:-?} · again (in memory): ${films_warm:-?} · YouTube first start: ${yt_first:-?}"
+md "- Film app first start: ${films_first:-?} · again (in memory, ${films_state:-?}): ${films_warm:-?} · YouTube first start: ${yt_first:-?}"
 md ""
 
 # --- 2. Soak ----------------------------------------------------------------------------------------
@@ -367,6 +370,23 @@ if [ "${dumped:-0}" -gt 0 ]; then
         /^"/ { p = ($0 ~ /^"(main|RenderThread|NeonGlass|hwuiTask[0-9]*|GLThread[^"]*)"/); n = 0 }
         p && n < 45 { print; n++ }'; } >> "$OUT/health-stall-dumps.txt"
   done
+fi
+# What RenderThread was doing in each of those dumps (main waits on it in every boot freeze):
+# Skia building a shader program (GrGLProgramBuilder, glLinkProgram, glCreateShader: the box pays
+# that once per install, its shader cache keeps them, the emulator's GL every process), a texture
+# upload, a buffer from the screen, or the draw itself (the speed critic, round 9: the boot
+# freezes were first put on the depth's upload, the dumps had shaders in all four)
+stall_kinds=""
+if [ -s "$OUT/health-stall-dumps.txt" ]; then
+  stall_kinds=$(awk '
+    function out() { if (dump != "") { k = shader ? "shader compile" : (upload ? "texture upload" : (deq ? "waiting for a buffer" : (draw ? "drawing" : "other"))); print k } }
+    /^=== / { out(); dump = $2; rt = 0; shader = 0; upload = 0; deq = 0; draw = 0; next }
+    /^"/ { rt = ($0 ~ /^"RenderThread"/); next }
+    rt && /GrGLProgramBuilder|glLinkProgram|glCreateShader|glCompileShader|CompileAndAttachShader/ { shader = 1 }
+    rt && /glTexSubImage2D|glTexImage2D|uploadTexture|uploadBitmap/ { upload = 1 }
+    rt && /dequeueBuffer/ { deq = 1 }
+    rt && /CanvasContext::draw/ { draw = 1 }
+    END { out() }' "$OUT/health-stall-dumps.txt" | sort | uniq -c | sed 's/^ *\([0-9]*\) \(.*\)/\2 \1/' | paste -sd ',' | sed 's/,/, /g')
 fi
 kinds=$(grep -c "^.*NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" || true)
 # (exceptions the OS's long-lived scopes caught instead of crashing: OsHealth.guard)
@@ -511,7 +531,7 @@ md "- Half size, stretched: $tide_note"
 md ""
 md "## Problems"
 md ""
-md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (in its own code: $(echo "${anrs_code:-}" | grep -c .), waiting on the emulator's draw or idle: ${anrs_draw:-0}; all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
+md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (in its own code: $(echo "${anrs_code:-}" | grep -c .), waiting on the emulator's draw or idle: ${anrs_draw:-0}; all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls${stall_kinds:+ (RenderThread in the dumps: $stall_kinds)} · StrictMode kinds: $kinds"
 [ "${caught:-0}" -gt 0 ] && fail "the OS caught $caught exception(s) that would have crashed it: $(grep -m 3 "NeonHealth: CAUGHT in " "$OUT/health-log.txt" | sed 's/.*NeonHealth: //' | tr '\n' ' ')"
 [ "${crashes:-0}" -gt 0 ] && fail "the OS app crashed $crashes time(s): $(grep -A3 "Process: $PKG," "$OUT/health-crashes.txt" | head -4 | tr '\n' ' ')"
 [ -n "${stalls_code:-}" ] && fail "the main thread froze in the OS app's own code: $(echo "$stalls_code" | head -n 3 | tr '\n' ' ')(where: health-stalls.txt)"
