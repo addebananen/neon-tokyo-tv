@@ -344,6 +344,7 @@ internal class NeonGlassRenderer private constructor() {
         if (window != EGL14.EGL_NO_SURFACE || released) return@Runnable
         dropTargets()
         if (depthTex[0] != 0 || depthBytes != null) {
+            handler.removeCallbacks(depthStrip)
             if (depthTex[0] != 0) GLES20.glDeleteTextures(1, depthTex, 0)
             depthTex[0] = 0
             depthRows = 0
@@ -501,6 +502,7 @@ internal class NeonGlassRenderer private constructor() {
         com.lumera.app.os.OsMemory.forget(onLow)
         handler.post {
             handler.removeCallbacks(stillWake)
+            handler.removeCallbacks(depthStrip)
             runCatching {
                 EGL14.eglMakeCurrent(egl, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(egl, window)
@@ -997,60 +999,71 @@ internal class NeonGlassRenderer private constructor() {
     }
 
     /**
-     * The depth texture, made once its bytes have been read (on their own thread, asked for once),
-     * and sent to the GPU a strip a frame (the speed critic, round 6: one 29.5 MB upload inside a
-     * draw held the GL thread, and on the emulator Home's first frame behind it, for seconds).
+     * The depth texture, made once its bytes have been read (on their own thread, asked for once)
+     * and sent to the GPU, a strip at a time between frames ([depthStrip]).
      */
     private fun depthReady(): Boolean {
         if (depthTex[0] != 0 && depthRows >= DeepBlueTide.DEPTH_H) return true
-        val bytes = depthBytes
-        if (bytes == null) {
-            if (!depthAsked) {
-                depthAsked = true
-                DeepBlueTide.readDepth { read ->
-                    // (a glass let go while the bytes were read keeps none of them: the speed critic, round 5)
-                    if (released) return@readDepth
-                    depthBytes = read
-                    if (read != null) handler.post { dirty = true; wake() }
-                }
+        if (depthBytes == null && !depthAsked) {
+            depthAsked = true
+            DeepBlueTide.readDepth { read ->
+                // (a glass let go while the bytes were read keeps none of them: the speed critic, round 5)
+                if (released) return@readDepth
+                depthBytes = read
+                if (read != null) handler.post(depthStrip)
             }
-            return false
         }
-        // (on the depth's own unit, so no texture bound for this frame's draw is touched)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
-        if (depthTex[0] == 0) {
-            GLES20.glGenTextures(1, depthTex, 0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
-            GLES20.glTexImage2D(
-                GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE_ALPHA, DeepBlueTide.DEPTH_W, DeepBlueTide.DEPTH_H, 0,
-                GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, null
+        return false
+    }
+
+    /**
+     * One strip of the depth's rows to the GPU, then the next a few ms later, on the GL thread
+     * whatever the screen and the film do (the speed critic, round 6: one 29.5 MB upload inside
+     * a draw held the GL thread, and on the emulator Home's first frame behind it, for seconds;
+     * and the bytes, a Java array under a direct buffer on Android, are let go the moment the
+     * last strip is in, not kept while no frame comes to send them on).
+     */
+    private val depthStrip: Runnable = object : Runnable {
+        override fun run() {
+            if (released) return
+            val bytes = depthBytes ?: return
+            // (the context is current on this thread from setup on: the screen's or the small one)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
+            if (depthTex[0] == 0) {
+                GLES20.glGenTextures(1, depthTex, 0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE_ALPHA, DeepBlueTide.DEPTH_W, DeepBlueTide.DEPTH_H, 0,
+                    GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, null
+                )
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                depthRows = 0
+            } else {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
+            }
+            val step = (DeepBlueTide.DEPTH_H + DEPTH_STRIPS - 1) / DEPTH_STRIPS
+            val rows = minOf(step, DeepBlueTide.DEPTH_H - depthRows)
+            bytes.position(depthRows * DeepBlueTide.DEPTH_W * 2)
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+            GLES20.glTexSubImage2D(
+                GLES20.GL_TEXTURE_2D, 0, 0, depthRows, DeepBlueTide.DEPTH_W, rows,
+                GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, bytes
             )
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-            depthRows = 0
-        } else {
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
-        }
-        val step = (DeepBlueTide.DEPTH_H + DEPTH_STRIPS - 1) / DEPTH_STRIPS
-        val rows = minOf(step, DeepBlueTide.DEPTH_H - depthRows)
-        bytes.position(depthRows * DeepBlueTide.DEPTH_W * 2)
-        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-        GLES20.glTexSubImage2D(
-            GLES20.GL_TEXTURE_2D, 0, 0, depthRows, DeepBlueTide.DEPTH_W, rows,
-            GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, bytes
-        )
-        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
-        depthRows += rows
-        if (depthRows < DeepBlueTide.DEPTH_H) {
-            // (the next strip with the next frame)
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            depthRows += rows
+            if (depthRows < DeepBlueTide.DEPTH_H) {
+                handler.postDelayed(this, DEPTH_STRIP_GAP_MS)
+                return
+            }
+            depthBytes = null
+            Log.i(TAG, "tide depth ready ($DEPTH_STRIPS strips)")
             dirty = true
-            return false
+            wake()
         }
-        depthBytes = null
-        Log.i(TAG, "tide depth ready ($DEPTH_STRIPS strips)")
-        return true
     }
 
     private fun film(target: Int, w: Int, h: Int, r: FloatArray, prog: Int = if (tideOn) progTide else progOes) {
@@ -1226,8 +1239,9 @@ internal class NeonGlassRenderer private constructor() {
         private const val DROP_AFTER_MS = 3 * 60_000L
         // (nothing new for this long and the vsync callbacks rest, OS)
         private const val IDLE_MS = 500L
-        // (the depth texture goes to the GPU in this many strips, one a frame)
+        // (the depth texture goes to the GPU in this many strips, this far apart)
         private const val DEPTH_STRIPS = 16
+        private const val DEPTH_STRIP_GAP_MS = 8L
         /** How long a renderer [warm] started waits for a Home to take it. */
         private const val EARLY_KEPT_MS = 20_000L
 
