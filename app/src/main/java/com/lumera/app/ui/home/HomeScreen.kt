@@ -1560,6 +1560,13 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
                 HomeMetaDot()
                 Text(text = if (seasons == 1) "1 season" else "$seasons seasons", style = textStyle, color = valueColor)
             }
+            // (and when it goes on: "S2 E5 on Friday", or "New episode" in its first week, in the
+            // OS's cyan, critic film round 21)
+            val airing = remember(item.videos) { com.lumera.app.ui.details.osNextAiring(item.videos) }
+            airing?.let {
+                HomeMetaDot()
+                Text(text = it.line, style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+            }
         }
         // (Neon Tokyo OS: a series' runtime is one episode's, which read as the length of the show)
         item.runtime?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { !(os && item.type == "series") }?.let { mins ->

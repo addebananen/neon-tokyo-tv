@@ -769,6 +769,18 @@ private fun DetailsScreenBody(
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                             color = textColor.copy(alpha = 0.95f)
                         )
+                        // (and when it goes on, "S2 E5 on Friday" or "New episode", in the OS's
+                        // cyan, critic film round 21)
+                        val airing = remember(currentMovie.videos) { osNextAiring(currentMovie.videos) }
+                        airing?.let {
+                            MetaDot(textColor)
+                            Text(
+                                text = it.line,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f)),
+                                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f),
+                                maxLines = 1
+                            )
+                        }
                     }
                     runtimeMin?.takeIf { osSeasons == 0 && !(com.lumera.app.os.NeonOs.active && currentMovie.type == "series") }?.let {
                         MetaDot(textColor)
