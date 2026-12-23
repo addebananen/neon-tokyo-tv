@@ -368,6 +368,11 @@ open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
 shot page-film
+# (the box: at rest on Play the trailer comes in silent behind the buttons; a bare screencap)
+for i in $(seq 1 12); do adb logcat -d -s NeonFilm:I | grep -q "hero trailer" && break; sleep 1; done
+sleep 1.6
+adb exec-out screencap -p > "$OUT/page-film-motion.png"
+adb logcat -d -s NeonFilm:I | grep "hero trailer" | tail -n 2 > "$OUT/hero-motion-log.txt"
 # Up from Play: the story's "More" in focus (a soft plate behind it); OK opens the whole story on
 # glass, Back closes it, Down is Play again (bare screencaps for the critic, not numbered shots)
 key DPAD_UP; sleep 1.2

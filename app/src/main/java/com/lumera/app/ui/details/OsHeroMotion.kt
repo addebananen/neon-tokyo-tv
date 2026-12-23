@@ -109,7 +109,11 @@ internal fun OsHeroMotion(youtubeKey: String?, active: Boolean, keys: androidx.c
         }
         delay(REST_MS)
         val u = url ?: runCatching { com.lumera.app.data.trailer.YouTubeExtractor().extractPlaybackSource(youtubeKey)?.videoUrl }.getOrNull()
-        if (u.isNullOrBlank()) { unplayable = true; return@LaunchedEffect }
+        if (u.isNullOrBlank()) {
+            unplayable = true
+            android.util.Log.i("NeonFilm", "hero trailer: none found")
+            return@LaunchedEffect
+        }
         url = u
         if (player.currentMediaItem?.localConfiguration?.uri?.toString() != u) player.setMediaItem(MediaItem.fromUri(u))
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
