@@ -336,6 +336,9 @@ private fun DetailsScreenBody(
     // While hero has focus, suppress vertical pivot scrolling (viewport stays fixed,
     // just like the hero carousel on the home screen).
     var heroHasFocus by remember { mutableStateOf(false) }
+    // (each press on the page: the trailer behind the buttons waits for the next rest)
+    // (a state handed down, never read here: a press must not recompose the whole page)
+    val osHeroKeys = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // (how much of the backdrop shows: all of it while the buttons have the focus, less below)
     var pageHasFocus by remember { mutableStateOf(false) }
     val osBackdropLight = androidx.compose.animation.core.animateFloatAsState(
@@ -491,7 +494,10 @@ private fun DetailsScreenBody(
             val backdrop = remember(currentMovie.background, currentMovie.poster, osStill) {
                 backdropRequest(detailsContext, if (osStill != null) osStill else currentMovie.background, currentMovie.poster)
             }
-            Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }) {
+            Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }.onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown) osHeroKeys.intValue++
+                false
+            }) {
             AsyncImage(
                 model = backdrop?.request,
                 contentDescription = null,
@@ -508,6 +514,14 @@ private fun DetailsScreenBody(
                     // picture steps back, so the small words there never sit on bright artwork
                     // (critic round 1: episode stories on the gold armour)
                     .then(if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = osBackdropLight.value } else Modifier)
+            )
+            // Neon Tokyo OS on the box: after a rest on the buttons the trailer plays silent where
+            // the backdrop is (critic film rounds 19-20: a motion hero, as the Apple TV app's pages)
+            if (com.lumera.app.os.NeonOs.box) OsHeroMotion(
+                youtubeKey = state.tmdbTrailer?.key,
+                active = heroHasFocus && sidebarState == SidebarState.Closed,
+                keys = osHeroKeys,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = osBackdropLight.value * 0.9f }
             )
 
             Box(modifier = heroShade)

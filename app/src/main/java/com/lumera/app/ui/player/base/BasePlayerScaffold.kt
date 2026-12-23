@@ -319,6 +319,11 @@ fun BasePlayerScaffold(
     var phoneSubsCount by remember { mutableIntStateOf(0) }
     val phoneSubsScope = rememberCoroutineScope()
     androidx.compose.runtime.DisposableEffect(phoneSubs) { onDispose { phoneSubs.stop() } }
+    // (no title page plays its trailer behind a player)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        com.lumera.app.ui.details.OsPlayerOnScreen.up = true
+        onDispose { com.lumera.app.ui.details.OsPlayerOnScreen.up = false }
+    }
     LaunchedEffect(notice) {
         if (!notice.isNullOrBlank()) notify(notice)
     }
