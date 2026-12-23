@@ -152,7 +152,11 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
     var kind by remember { mutableStateOf("movie") }
     var mood by remember { mutableStateOf<String?>(null) }
     // (a phone may choose the pile too, from the room's page: the chips follow what the room has)
-    LaunchedEffect(tick, s) { s?.let { if (it.kind != kind) kind = it.kind; if (it.mood != mood) mood = it.mood } }
+    LaunchedEffect(tick, s) {
+        val room = s ?: return@LaunchedEffect
+        if (room.kind != kind) kind = room.kind
+        if (room.mood != mood) mood = room.mood
+    }
 
     // (said once drawn, for the CI's shots)
     LaunchedEffect(players.size, players.sumOf { it.swiped }, closest.size) {
