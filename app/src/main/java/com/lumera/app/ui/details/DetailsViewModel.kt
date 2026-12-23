@@ -114,6 +114,8 @@ class DetailsViewModel @Inject constructor(
         val tmdbExtras: List<TmdbVideoInfo> = emptyList(),
         val tmdbCollection: List<TmdbMetaPreview> = emptyList(),
         val tmdbCollectionName: String? = null,
+        /** This title's own TMDB id, to mark it in its collection's row ("This film"). */
+        val tmdbSelfId: Int? = null,
         val bestSource: BestSource? = null,
         val findingBestSource: Boolean = false
     )
@@ -231,6 +233,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbExtras = emptyList(),
                     tmdbCollection = emptyList(),
                     tmdbCollectionName = null,
+                    tmdbSelfId = null,
                     bestSource = null,
                     findingBestSource = true,
                     tmdbEnabled = isTmdbEnabled,
@@ -557,6 +560,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbExtras = extras,
                     tmdbCollection = collection,
                     tmdbCollectionName = enrichment?.collectionName,
+                    tmdbSelfId = tmdbId.toIntOrNull(),
                     episodeEnrichmentMap = episodeEnrichmentMap
                 )
             } catch (e: CancellationException) {
@@ -647,6 +651,73 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Neon Tokyo OS: every episode out so far marked watched in one go, or, when all of them
+     * already are, taken back (Apple TV's "Mark as Watched" on a whole show).
+     */
+    fun toggleSeriesWatched() {
+        val meta = _state.value.meta ?: return
+        if (meta.type != "series") return
+        val aired = airedEpisodes(meta.videos)
+        if (aired.isEmpty()) return
+        val map = _state.value.episodeProgressMap
+        val allSeen = aired.all { map["S${it.season}:E${it.episode}"]?.watched == true }
+        markEpisodes(aired, watched = !allSeen, what = "series")
+    }
+
+    /**
+     * Neon Tokyo OS: hold OK on an episode, "Mark watched up to here": it and every episode out
+     * before it marked watched (Plex and Infuse offer it; catching up on a show begun elsewhere).
+     */
+    fun markWatchedUpTo(episode: MetaVideo) {
+        val meta = _state.value.meta ?: return
+        if (meta.type != "series") return
+        val upTo = episodesUpTo(meta.videos, episode.season, episode.episode)
+        if (upTo.isEmpty()) return
+        markEpisodes(upTo, watched = true, what = "up to S${episode.season} E${episode.episode}")
+    }
+
+    /** Marks [episodes] watched (only those not yet) or takes them all back, Trakt in one request. */
+    private fun markEpisodes(episodes: List<MetaVideo>, watched: Boolean, what: String) {
+        val meta = _state.value.meta ?: return
+        val streamId = _state.value.resolvedId ?: meta.id
+        val map = _state.value.episodeProgressMap
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            if (!watched) {
+                episodes.forEach { ep ->
+                    val playbackId = "$streamId:${ep.season}:${ep.episode}"
+                    dao.deleteHistoryItem(playbackId)
+                    dao.getSeriesEpisodeHistory("$playbackId:%").forEach { dao.deleteHistoryItem(it.id) }
+                }
+                traktSyncManager.pushEpisodesWatched(streamId, episodes.map { it.season to it.episode }, watched = false)
+            } else {
+                val now = System.currentTimeMillis()
+                val fresh = episodes.filter { map["S${it.season}:E${it.episode}"]?.watched != true }
+                val entries = fresh.map { ep ->
+                    WatchHistoryEntity(
+                        id = "$streamId:${ep.season}:${ep.episode}",
+                        title = ep.title.takeIf { it.isNotBlank() && it != "Episode" }
+                            ?: "S${ep.season}:E${ep.episode} - ${meta.name}",
+                        poster = meta.poster,
+                        position = 0L,
+                        duration = 0L,
+                        lastWatched = now,
+                        type = "series",
+                        watched = true
+                    )
+                }
+                entries.forEach { dao.upsertHistory(it) }
+                if (fresh.isNotEmpty() && traktSyncManager.pushEpisodesWatched(streamId, fresh.map { it.season to it.episode }, watched = true)) {
+                    entries.forEach { dao.upsertHistory(it.copy(scrobbled = true)) }
+                }
+            }
+            val updatedMap = buildEpisodeProgressMap(streamId)
+            _state.value = _state.value.copy(episodeProgressMap = updatedMap)
+            computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
+            Log.i("NeonFilm", "$what ${if (watched) "watched" else "unwatched"}: ${episodes.size} episodes")
+        }
+    }
+
     // 1. Open Episodes (Series)
     fun openEpisodes() {
         val videos = _state.value.meta?.videos ?: emptyList()
@@ -710,7 +781,10 @@ class DetailsViewModel @Inject constructor(
                 BestSource(
                     labels = withContext(Dispatchers.Default) { SourceRanker.labels(SourceRanker.features(it), caps) },
                     addon = if (it.addonTransportUrl == VodLibrary.TRANSPORT) "Your IPTV service"
-                            else SourceRanker.addonLabel(it)?.takeUnless { name -> name.equals("4K", true) || name.equals("1080p", true) },
+                            // (named as the sheet of sources names it, the name in its brackets
+                            // first: "Neon CI" here and "Neon CI Sources" there, critic film round 14)
+                            else it.name?.substringAfter("[", "")?.substringBefore("]")?.trim()?.takeIf { n -> n.isNotEmpty() }
+                                ?: SourceRanker.addonLabel(it)?.takeUnless { name -> name.equals("4K", true) || name.equals("1080p", true) },
                     remembered = remembered != null,
                     count = streams.size
                 )

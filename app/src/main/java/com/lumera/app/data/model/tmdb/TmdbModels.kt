@@ -251,7 +251,8 @@ data class TmdbPersonCreditCast(
     @SerializedName("first_air_date") val firstAirDate: String? = null,
     @SerializedName("character") val character: String? = null,
     @SerializedName("vote_average") val voteAverage: Double? = null,
-    @SerializedName("overview") val overview: String? = null
+    @SerializedName("overview") val overview: String? = null,
+    @SerializedName("vote_count") val voteCount: Int? = null
 )
 
 data class TmdbPersonCreditCrew(
@@ -265,7 +266,8 @@ data class TmdbPersonCreditCrew(
     @SerializedName("first_air_date") val firstAirDate: String? = null,
     @SerializedName("job") val job: String? = null,
     @SerializedName("vote_average") val voteAverage: Double? = null,
-    @SerializedName("overview") val overview: String? = null
+    @SerializedName("overview") val overview: String? = null,
+    @SerializedName("vote_count") val voteCount: Int? = null
 )
 
 /** search/person: the people whose name fits a search, the best known first. */

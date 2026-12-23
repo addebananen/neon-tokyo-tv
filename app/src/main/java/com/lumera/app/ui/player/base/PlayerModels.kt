@@ -76,7 +76,9 @@ data class NextEpisodeInfo(
     val title: String,
     val thumbnail: String?,
     val seasonNumber: Int,
-    val episodeNumber: Int
+    val episodeNumber: Int,
+    /** What happens in it, one line of which the OS's Up next card shows. */
+    val overview: String? = null
 )
 
 @Immutable

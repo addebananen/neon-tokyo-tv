@@ -331,10 +331,50 @@ open_title() {
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ei nt_open_profile 1 \
     --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1
 }
+# A made-up sources addon on the runner (its sources the test film, named as a service's are),
+# so the page shows its best source under Play and a held Play the whole list. (Sizes in GiB as
+# the services count them: "62.4 GB" in the text is 62.4 x 1024^3 bytes, as in videoSize)
+mkdir -p /tmp/addon/stream/movie
+python3 - /tmp/addon <<'PY'
+import json, sys
+out = sys.argv[1]
+json.dump({"id": "neon.ci.sources", "version": "1.0.0", "name": "Neon CI Sources", "description": "Made-up sources for the OS test",
+           "resources": ["stream"], "types": ["movie"], "idPrefixes": ["tt"], "catalogs": []}, open(out + "/manifest.json", "w"))
+url = "http://localhost:8090/Tokyo%20Nights.mp4"
+rows = [("4K", "Dune Part Two 2024 2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1", 62.4),
+        ("4K", "Dune Part Two 2024 2160p WEB-DL DV HDR DDP5.1 Atmos H.265", 18.1),
+        ("1080p", "Dune Part Two 2024 1080p Remux AVC DTS-HD MA 7.1", 31.7),
+        ("1080p", "Dune Part Two 2024 1080p WEB-DL DDP5.1 Atmos H.264", 7.9),
+        ("720p", "Dune Part Two 2024 720p WEB-DL AAC2.0 H.264", 2.3)]
+streams = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t, gb), "url": url,
+            "behaviorHints": {"filename": t.replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in rows]
+json.dump({"streams": streams}, open(out + "/stream/movie/tt15239678.json", "w"))
+PY
+(cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
+adb reverse tcp:8092 tcp:8092 > /dev/null
+sleep 1
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_addon "http://localhost:8092/manifest.json" > /dev/null 2>&1
+for i in $(seq 1 15); do adb logcat -d -s NeonTokyoCI:I | grep -q "addon " && break; sleep 1; done
+adb logcat -d -s NeonTokyoCI:I | grep "addon " | tail -n 1 > "$OUT/addon-log.txt"
+grep -q "addon installed" "$OUT/addon-log.txt" || echo "::warning::the made-up sources addon never installed"
 open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
 shot page-film
+# Up from Play: the story's "More" in focus (a soft plate behind it); OK opens the whole story on
+# glass, Back closes it, Down is Play again (bare screencaps for the critic, not numbered shots)
+key DPAD_UP; sleep 1.2
+if adb logcat -d -s NeonMore:I | grep -q "focus Dune"; then
+  adb exec-out screencap -p > "$OUT/page-film-story-focus.png"
+  key DPAD_CENTER; sleep 1.6
+  adb exec-out screencap -p > "$OUT/page-film-story.png"
+  key BACK; sleep 1.2
+  key DPAD_DOWN; sleep 1.5
+else
+  echo "::warning::Up from Play found no More at the end of the film's story"
+fi
+adb logcat -d -s NeonMore:I | tail -n 4 > "$OUT/story-more-log.txt"
 key DPAD_DOWN; sleep 2.5
 shot page-film-cast
 # OK on the second face (the first billed actor, past the director) opens their page: photo,
@@ -342,6 +382,16 @@ shot page-film-cast
 key DPAD_RIGHT; sleep 1
 key DPAD_CENTER; sleep 6
 shot page-person
+# Up from the posters: the end of their story, "More"; OK the whole of it, Back closes it
+key DPAD_UP; sleep 1.2
+if adb logcat -d -s NeonMore:I | grep -v "Dune" | grep -q "focus "; then
+  key DPAD_CENTER; sleep 1.6
+  adb exec-out screencap -p > "$OUT/page-person-story.png"
+  key BACK; sleep 1.2
+else
+  echo "::warning::Up on a person's page found no More at the end of their story"
+fi
+adb logcat -d -s NeonMore:I | tail -n 4 >> "$OUT/story-more-log.txt"
 key BACK; sleep 3
 key DPAD_DOWN DPAD_DOWN; sleep 2.5
 shot page-film-more
@@ -353,9 +403,11 @@ key BACK; sleep 2
 open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never came back"
 sleep 4
-# Held OK on Play: every source to choose from
+# Held OK on Play: every source to choose from (the made-up addon's five)
 hold_keys 23 1.4; sleep 6
 shot page-film-sources
+kill "$ADDON" 2> /dev/null
+adb reverse --remove tcp:8092 > /dev/null 2>&1
 key BACK; sleep 1.5
 key BACK; sleep 2
 open_title series tt2788316 "Shogun"
@@ -370,6 +422,17 @@ shot page-series-episode-focus
 # where the page shows them itself)
 key DPAD_DOWN; sleep 2.5
 shot page-series-below
+# Up to the episodes again, OK held on one: its menu (a source, watched, watched up to here);
+# Back closes it only when it came up, so the Back after it still leaves the page
+key DPAD_UP; sleep 2.5
+hold_keys 23 1.4; sleep 2
+adb logcat -d -s NeonFilm:* | grep "episode menu" | tail -n 2 > "$OUT/episode-menu-log.txt"
+if [ -s "$OUT/episode-menu-log.txt" ]; then
+  screen_has 'Mark as' >> "$OUT/episode-menu-log.txt" 2>&1 && echo "menu shows Mark as" >> "$OUT/episode-menu-log.txt"
+  key BACK; sleep 1.5
+else
+  echo "::warning::OK held on an episode did not open its menu (episode-menu-log.txt)"
+fi
 key BACK; sleep 2
 
 # Search as the OS lays it out: a compact grid of keys, the best match wide, one grid of results,
@@ -393,8 +456,9 @@ shot search-discover
 for k in z e n d a y a; do adb shell input text "$k"; sleep 0.4; done
 sleep 6
 shot search-person
-adb logcat -d -s OsSearch:I | grep "people:" | tail -n 2 > "$OUT/search-people.txt"
+adb logcat -d -s OsSearch:I | grep -E "people:|known for " | tail -n 3 > "$OUT/search-people.txt"
 [ -s "$OUT/search-people.txt" ] || echo "::warning::the search found no people for zendaya"
+grep -q "known for " "$OUT/search-people.txt" || echo "::warning::the person first in the search got no Known for row"
 for i in 1 2 3 4 5 6 7; do adb shell input keyevent DEL; sleep 0.3; done
 # The apps on the box are found too, on one line over the titles
 for k in y o u; do adb shell input text "$k"; sleep 0.4; done
@@ -432,8 +496,11 @@ shows = {"neon1": ["Night Kitchen", "City Lights Quiz", "The Late Desk", "Neon S
          "music": ["City Pop Hour", "Synthwave Live", "Charts", "Night Drive Mix"], "retro": ["Retro Sitcom", "Arcade Legends", "80s Video Hits", "Classic Cartoons"]}
 with open(out + "/demo.m3u", "w") as f:
     f.write("#EXTM3U\n")
+    # (the hockey channel keeps three days of its past, as a provider with catch-up does: its
+    # archive address is the same test stream, the times in its query)
+    extra = {"hockey": ' catchup="default" catchup-days="3" catchup-source="http://localhost:8091/hockey.ts?utc={utc}&lutc={lutc}"'}
     for n, (cid, name, group) in enumerate(chans, 1):
-        f.write('#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-chno="%d" group-title="%s",%s\nhttp://localhost:8091/%s.ts\n' % (cid, name, n, group, name, cid))
+        f.write('#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-chno="%d" group-title="%s"%s,%s\nhttp://localhost:8091/%s.ts\n' % (cid, name, n, group, extra.get(cid, ""), name, cid))
 now = int(time.time())
 def t(s): return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s))
 with open(out + "/guide.xml", "w") as f:
@@ -442,6 +509,10 @@ with open(out + "/guide.xml", "w") as f:
         f.write('<channel id="%s"><display-name>%s</display-name></channel>\n' % (cid, name))
     for cid, _, _ in chans:
         at = now - random.choice([10, 25, 40, 55]) * 60
+        if cid == "hockey":
+            # (what it showed before, which its archive keeps: "Earlier on Hockey Live")
+            for back, title in ((100, "Morning Skate"), (50, "SHL Classics")):
+                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at - back * 60), t(at - (back - 50) * 60), cid, title))
         i = 0
         while at < now + 5 * 3600:
             length = random.choice([30, 45, 60, 60, 90, 120]) * 60
@@ -467,6 +538,14 @@ shot live-guide
 # (plain screencaps from here: the banner stands 5 s after a key, and a uiautomator dump of a
 # playing picture, the guide's live window too, can take 20 s)
 lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+# Channel down turns the guide a page (the rows seen whole) and channel up back (no shot: logged);
+# then Up to the top row whatever happened (the top is a wall), so the steps below start there
+key CHANNEL_DOWN; sleep 1.5
+key CHANNEL_UP; sleep 1.5
+adb logcat -d -s NeonGuide:* | grep "page " | tail -n 2 > "$OUT/guide-page-log.txt"
+grep -q "page down: " "$OUT/guide-page-log.txt" && grep -q "page up: Neon One" "$OUT/guide-page-log.txt" \
+  || echo "::warning::The guide never turned a page on channel up/down"
+quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
 # Down to the hockey channel; resting there, its picture starts live and silent in the window
 # beside the guide's hero
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5
@@ -491,14 +570,30 @@ grep -q "reminder due" "$OUT/live-reminder-log.txt" || echo "::warning::A Live T
 # channel's stream, when the runner made one)
 if [ -s /tmp/iptv/hockey.ts ]; then
   key DPAD_CENTER; sleep 6
-  # Right brings the banner back over the running picture
+  # Right brings the banner back over the running picture; Right again looks ahead: what comes
+  # next on the channel, when, and "OK Remind me"
+  adb logcat -c
+  key DPAD_RIGHT; sleep 0.4
   key DPAD_RIGHT; sleep 1.2
   lshot live-channel
+  adb logcat -d -s NeonLive:* | grep "ahead " | tail -n 2 > "$OUT/live-ahead-log.txt"
+  grep -q "ahead 1: " "$OUT/live-ahead-log.txt" || echo "::warning::Right on the channel banner never looked ahead"
+  # Left back to now ("OK Start over": the channel keeps its past); OK plays what is on from its
+  # start, off the archive: the banner says so, with the mark where the picture is and how far
+  # behind live; Right goes back to live
+  key DPAD_LEFT; sleep 0.4
+  adb logcat -c
+  key DPAD_CENTER; sleep 2.6
+  lshot live-channel-from-start
+  key DPAD_RIGHT; sleep 3
+  adb logcat -d -s NeonLive:* | grep "start over\|back to live" | tail -n 4 > "$OUT/live-start-over-log.txt"
+  grep -q "start over: Hockey Live from" "$OUT/live-start-over-log.txt" || echo "::warning::Start over never played the hockey channel's programme from its start"
   # Up zaps to the channel before it (Nordic Sport, the other one that plays); Play/Pause holds it
   # where it is (the pause mark and how long), Right goes back to live
   key DPAD_UP; sleep 3.5
   key MEDIA_PLAY_PAUSE; sleep 3
-  lshot live-channel-paused
+  adb logcat -d -s NeonLive:* | grep "pause " | tail -n 2 >> "$OUT/live-start-over-log.txt"
+  grep -q "pause Nordic Sport" "$OUT/live-start-over-log.txt" || echo "::warning::Play/Pause never held the live channel"
   key DPAD_RIGHT; sleep 3
   # Left lays the channel list over the picture; Down moves its plate, OK tunes in
   key DPAD_LEFT; sleep 1.2
@@ -515,14 +610,29 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   grep -q "digits: 4 -> " "$OUT/live-list-log.txt" || echo "::warning::Live TV never tuned a typed channel number"
   grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
   key BACK; sleep 2
+  # Back in the guide: the top row, then down to the hockey channel; OK held opens its menu, where
+  # "Earlier on Hockey Live" (under "Watch from the start") lists what it showed before off its
+  # archive; OK plays the latest of them from its start (logged, no shot), Back leaves it
+  quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  key DPAD_DOWN; sleep 0.5
+  key DPAD_CENTER; sleep 1.5
+  key DPAD_CENTER; sleep 4
+  adb logcat -d -s NeonLive:* | grep "earlier\|replay" | tail -n 4 > "$OUT/live-earlier-log.txt"
+  grep -q "replay: Hockey Live from" "$OUT/live-earlier-log.txt" || echo "::warning::Earlier on a channel never played a programme off its archive"
+  key BACK; sleep 2
 fi
 key BACK; sleep 1; key BACK; sleep 1
-# The one search finds the live channels too, with what is on them now (logged, no shot)
+# The one search finds the live channels too, with what is on them now, and the programmes on
+# them that fit ("News at Eight"; logged, no shot)
 adb logcat -c
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search news > /dev/null 2>&1
 sleep 6
-adb logcat -d -s OsSearch:I | grep "channels:" | tail -n 2 > "$OUT/search-live.txt"
+adb logcat -d -s OsSearch:I | grep -E "channels:|programmes:" | tail -n 3 > "$OUT/search-live.txt"
 grep -q "News 24" "$OUT/search-live.txt" || echo "::warning::the search never found the live channel News 24"
+grep -q "programmes: .*News at Eight" "$OUT/search-live.txt" || echo "::warning::the search never found the programme News at Eight on TV"
 key BACK; sleep 1
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
@@ -667,8 +777,15 @@ PY
   for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
   moment "film end shown" 30 || echo "::warning::a film's end never offered More like this"
   sleep 2.5
+  # Up from the row: "How was it?" beside the film; Right and OK say "Love it" (cyan, kept for
+  # the profile's own rows, and Trakt's when linked)
+  key DPAD_UP; sleep 0.6
+  key DPAD_RIGHT; sleep 0.5
+  key DPAD_CENTER; sleep 1.2
   pshot player-film-end
   adb logcat -d -s NeonMoments:I | grep "film end" | tail -n 4 > "$OUT/film-end-log.txt"
+  adb logcat -d -s NeonRatings:I | tail -n 2 >> "$OUT/film-end-log.txt"
+  grep -q "rated movie .*: Love it" "$OUT/film-end-log.txt" || echo "::warning::the film's end never took a rating"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
   adb reverse --remove tcp:8090 > /dev/null 2>&1

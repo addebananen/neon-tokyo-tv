@@ -21,8 +21,17 @@ class PlayerViewModel @Inject constructor(
     private val dao: AddonDao,
     private val traktScrobbleManager: TraktScrobbleManager,
     private val tmdbService: com.lumera.app.data.tmdb.TmdbService,
-    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService
+    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService,
+    private val ratings: com.lumera.app.data.ratings.TitleRatings
 ) : ViewModel() {
+
+    /** Neon Tokyo OS: what the profile thought of [id] (-1 not for it, 1 liked, 2 loved, 0 unsaid). */
+    fun ratingOf(id: String): Int = ratings.of(id)?.key ?: 0
+
+    /** Neon Tokyo OS: says it (0 takes it back); Trakt hears it when the profile is linked. */
+    fun rate(id: String, type: String, key: Int) {
+        ratings.set(id, type, com.lumera.app.data.ratings.TitleRatings.Rating.of(key), viewModelScope)
+    }
 
     /**
      * Neon Tokyo OS: what to offer when a film's credits roll ("More like this"), as the title

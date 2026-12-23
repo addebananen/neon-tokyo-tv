@@ -229,6 +229,9 @@ fun BasePlayerScaffold(
     /** Neon Tokyo OS: what to offer when a film's credits roll, and opening one of them. */
     filmEndItems: List<com.lumera.app.data.tmdb.TmdbMetaPreview> = emptyList(),
     onFilmEndOpen: ((com.lumera.app.data.tmdb.TmdbMetaPreview) -> Unit)? = null,
+    /** Neon Tokyo OS: what the profile thought of the film (-1, 1, 2; 0 unsaid), and saying it at its end. */
+    filmRating: Int = 0,
+    onRateFilm: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -266,6 +269,7 @@ fun BasePlayerScaffold(
     // Neon Tokyo OS: the subtitle and audio buttons get the focus back when their popover closes,
     // and the subtitle popover's "Style" row opens the full subtitle panel
     val subtitleButtonFocusRequester = remember { FocusRequester() }
+    val toolsButtonFocusRequester = remember { FocusRequester() }
     val audioButtonFocusRequester = remember { FocusRequester() }
     var returnFocusTo by remember { mutableStateOf<FocusRequester?>(null) }
     var subtitleStyleOpen by remember { mutableStateOf(false) }
@@ -290,14 +294,10 @@ fun BasePlayerScaffold(
     var barSeekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var barSeekSignal by remember { mutableIntStateOf(0) }
     var pendingPreviewSeekPosition by remember { mutableStateOf<Long?>(null) }
-    // (OS: the presses of Left/Right since the last pause in them, for the side's "−20 s")
+    // (OS: the presses of Left/Right since the last pause in them, for the side's "−20 s"; it
+    // stays as long as the bar does, and goes with it)
     var seekStackMs by remember { mutableLongStateOf(0L) }
-    var seekStackSignal by remember { mutableIntStateOf(0) }
-    LaunchedEffect(seekStackSignal) {
-        if (seekStackSignal == 0) return@LaunchedEffect
-        delay(1_400)
-        seekStackMs = 0L
-    }
+    var seekStackAt by remember { mutableLongStateOf(0L) }
     var hideControlsSignal by remember { mutableIntStateOf(0) }
     var hideSeekOverlaySignal by remember { mutableIntStateOf(0) }
     var interactionSignal by remember { mutableIntStateOf(0) }
@@ -542,6 +542,9 @@ fun BasePlayerScaffold(
     val panelOpen = activePanel != PlayerPanel.NONE
     val osPopover = com.lumera.app.os.NeonOs.active && !subtitleStyleOpen &&
         (activePanel == PlayerPanel.AUDIO || activePanel == PlayerPanel.SUBTITLES)
+    // Neon Tokyo OS: Picture & sound stands over its button with the controls up, as the
+    // subtitle popover does (it floated mid-screen over hidden controls, critic film round 15)
+    val osToolsCard = com.lumera.app.os.NeonOs.active && activePanel == PlayerPanel.TOOLS
     fun displayPositionMs(): Long = pendingPreviewSeekPosition ?: liveUiState.value.positionMs
     val isPlaybackIntended = uiState.playWhenReady
     val showLoadingOverlay = uiState.errorMessage.isNullOrBlank() &&
@@ -693,9 +696,10 @@ fun BasePlayerScaffold(
         // Neon Tokyo OS: how far the presses have gone, stacked at that side ("−10 s", "−20 s"…);
         // a press the other way starts it over
         if (com.lumera.app.os.NeonOs.active) {
-            if (seekStackMs != 0L && (seekStackMs > 0L) != (deltaMs > 0L)) seekStackMs = 0L
+            val t = android.os.SystemClock.uptimeMillis()
+            if (seekStackMs != 0L && ((seekStackMs > 0L) != (deltaMs > 0L) || t - seekStackAt > 1_500L)) seekStackMs = 0L
             seekStackMs += target - basePosition
-            seekStackSignal++
+            seekStackAt = t
         }
         showSeekOverlayTemporarily()
     }
@@ -726,6 +730,8 @@ fun BasePlayerScaffold(
             showControls = false
         }
     }
+
+    LaunchedEffect(showSeekOverlay) { if (!showSeekOverlay) seekStackMs = 0L }
 
     LaunchedEffect(showSeekOverlay, showControls, hideSeekOverlaySignal) {
         if (!showSeekOverlay || showControls) return@LaunchedEffect
@@ -963,6 +969,27 @@ fun BasePlayerScaffold(
         )
         // The film's own light spills into the dark around the paused frame: its tiny copy drawn
         // past the screen's edges, smoothed by the scaling itself
+        // (the film in the corner at its end rounded as every card round it: black round the
+        // frame, as the paused frame's; critic film round 5)
+        if (filmEnd > 0.001f) {
+            Spacer(
+                Modifier.fillMaxSize().drawBehind {
+                    val k = 1f - (1f - com.lumera.app.ui.player.os.FILM_END_SCALE) * filmEnd
+                    val left = PlayerEdge.toPx() * filmEnd
+                    val top = com.lumera.app.ui.player.os.FilmEndTop.toPx() * filmEnd
+                    val frame = androidx.compose.ui.geometry.RoundRect(
+                        left, top, left + size.width * k, top + size.height * k,
+                        androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() * filmEnd)
+                    )
+                    val outside = androidx.compose.ui.graphics.Path().apply {
+                        fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                        addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+                        addRoundRect(frame)
+                    }
+                    drawPath(outside, Color.Black)
+                }
+            )
+        }
         val filmSample by com.lumera.app.ui.player.os.rememberFilmSample(active = recedeOn)
         val bleed by animateFloatAsState(if (recedeOn && filmSample != null) 1f else 0f, tween(600), label = "os_bleed")
         if (recede > 0.002f) {
@@ -1066,13 +1093,14 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = showControls && (!com.lumera.app.os.NeonOs.active || osCurtainDone || isTrailer) && (!panelOpen || osPopover) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
+            visible = showControls && (!com.lumera.app.os.NeonOs.active || osCurtainDone || isTrailer) && (!panelOpen || osPopover || osToolsCard) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
             enter = slideInVertically(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)) { it / 2 } + fadeIn(animationSpec = tween(180)),
             exit = slideOutVertically(animationSpec = tween(200)) { it / 2 } + fadeOut(animationSpec = tween(160))
         ) {
             PlayerControlsOverlay(
                 accent = accent,
-                osOpen = if (osPopover) activePanel else PlayerPanel.NONE,
+                osOpen = if (osPopover || osToolsCard) activePanel else PlayerPanel.NONE,
+                toolsButtonFocusRequester = toolsButtonFocusRequester,
                 title = if (isTrailer) "" else headerInfo.primaryText,
                 subtitle = if (isTrailer) null else headerInfo.secondaryText,
                 thumbnailer = thumbnailer,
@@ -1080,6 +1108,7 @@ fun BasePlayerScaffold(
                 showToolsControl = !isTrailer,
                 onShowToolsPanel = {
                     markInteraction()
+                    if (com.lumera.app.os.NeonOs.active) returnFocusTo = toolsButtonFocusRequester
                     activePanel = PlayerPanel.TOOLS
                     showControls = true
                     showSeekOverlay = false
@@ -1177,6 +1206,7 @@ fun BasePlayerScaffold(
         if (!uiState.errorMessage.isNullOrBlank()) {
             PlayerErrorOverlay(
                 errorMessage = uiState.errorMessage.orEmpty(),
+                aside = com.lumera.app.os.NeonOs.active && panelOpen,
                 // OS: the page says which film or episode it is about (critic round 17)
                 what = (seriesTitle?.takeIf { it.isNotBlank() } ?: title).takeIf { com.lumera.app.os.NeonOs.active && it.isNotBlank() },
                 onBack = onBack,
@@ -1660,11 +1690,15 @@ fun BasePlayerScaffold(
         // seconds once the film is on screen (OK there plays it from the beginning)
         val startOverRequester = remember { FocusRequester() }
         var startOverOffered by remember(playbackController) { mutableStateOf(false) }
+        // (how long the offer stands, run out along the pill's foot as Skip intro's part is, critic
+        // film round 7: it went with no warning)
+        val startOverLeft = remember(playbackController) { androidx.compose.animation.core.Animatable(0f) }
         LaunchedEffect(osStartEnded, resumedAtMs) {
             if (!com.lumera.app.os.NeonOs.active || isTrailer || resumedAtMs <= 0L || !osStartEnded) return@LaunchedEffect
             startOverOffered = true
             android.util.Log.i("NeonMoments", "start over offered at $resumedAtMs")
-            delay(9_000L)
+            startOverLeft.snapTo(0f)
+            startOverLeft.animateTo(1f, tween(9_000, easing = androidx.compose.animation.core.LinearEasing))
             startOverOffered = false
         }
         AnimatedVisibility(
@@ -1676,19 +1710,36 @@ fun BasePlayerScaffold(
                 .align(Alignment.BottomEnd)
                 .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
-            if (com.lumera.app.os.NeonOs.active) PlayerPillButton(
-                label = "Start over",
-                icon = Icons.Default.Replay,
-                onClick = {
-                    startOverOffered = false
-                    playbackController.seekTo(0L)
-                    notify("From the beginning")
-                },
-                focusRequester = startOverRequester,
-                requestFocusOnShow = !showControls,
-                modifier = Modifier.padding(end = PlayerEdge - 32.dp),
-                growFrom = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
-            )
+            if (com.lumera.app.os.NeonOs.active) Column(horizontalAlignment = Alignment.End) {
+                // where it was picked up, so the offer says what it would undo
+                Text(
+                    // ("from", a place in the film: "at 2:00" read as a time of day, round 11)
+                    "Resumed from ${formatTime(resumedAtMs)}",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    // (on a chip of night: bare words went under a bright scene, critic film round 9)
+                    modifier = Modifier
+                        .padding(end = PlayerEdge)
+                        .offset(y = 22.dp)
+                        .background(Color(0xC7081120), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+                PlayerPillButton(
+                    label = "Start over",
+                    icon = Icons.Default.Replay,
+                    onClick = {
+                        startOverOffered = false
+                        playbackController.seekTo(0L)
+                        notify("From the beginning")
+                    },
+                    focusRequester = startOverRequester,
+                    requestFocusOnShow = !showControls,
+                    modifier = Modifier.padding(end = PlayerEdge - 32.dp),
+                    growFrom = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f),
+                    progress = { startOverLeft.value }
+                )
+            }
         }
         // (test hook: the CI's file stands in for a third episode in a row, and the player asks)
         LaunchedEffect(osStartEnded) {
@@ -1743,7 +1794,10 @@ fun BasePlayerScaffold(
                     .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
             ) {
                 NextUpCard(
-                    info = NextEpisodeInfo(title = "The Harbour at Night", thumbnail = null, seasonNumber = 2, episodeNumber = 5),
+                    info = NextEpisodeInfo(
+                        title = "The Harbour at Night", thumbnail = null, seasonNumber = 2, episodeNumber = 5,
+                        overview = "Mika follows a paper lantern down to the harbour, where the night market is packing up."
+                    ),
                     countdownSeconds = 7,
                     totalSeconds = 10,
                     running = uiState.isPlaying,
@@ -1761,7 +1815,9 @@ fun BasePlayerScaffold(
                 title = pauseInfo?.title ?: title,
                 items = filmEndItems,
                 onOpen = { item -> onFilmEndOpen?.invoke(item) },
-                modifier = Modifier.graphicsLayer { alpha = filmEnd }
+                modifier = Modifier.graphicsLayer { alpha = filmEnd },
+                rating = filmRating,
+                onRate = onRateFilm
             )
         }
         LaunchedEffect(filmEndOpen) {
@@ -1878,7 +1934,8 @@ private fun PlayerControlsOverlay(
     onShowEpisodesPanel: () -> Unit,
     onResetHideTimer: () -> Unit,
     subtitleButtonFocusRequester: FocusRequester? = null,
-    audioButtonFocusRequester: FocusRequester? = null
+    audioButtonFocusRequester: FocusRequester? = null,
+    toolsButtonFocusRequester: FocusRequester? = null
 ) {
     if (com.lumera.app.os.NeonOs.active) {
         OsPlayerControls(
@@ -1886,7 +1943,8 @@ private fun PlayerControlsOverlay(
             currentPositionMs, durationMs, isPlaying, showSourceControl, showAudioControl, showSubtitleControl,
             playPauseFocusRequester, seekBarFocusRequester, onPlayPause, onSeekBy, onShowSourcesPanel,
             onShowAudioPanel, onShowSubtitlePanel, showEpisodesControl, onShowEpisodesPanel, onResetHideTimer,
-            subtitleButtonFocusRequester, audioButtonFocusRequester, osOpen
+            subtitleButtonFocusRequester, audioButtonFocusRequester, osOpen,
+            toolsButtonFocusRequester = toolsButtonFocusRequester
         )
         return
     }
@@ -2066,7 +2124,8 @@ private fun OsPlayerControls(
     onResetHideTimer: () -> Unit,
     subtitleButtonFocusRequester: FocusRequester?,
     audioButtonFocusRequester: FocusRequester?,
-    open: PlayerPanel = PlayerPanel.NONE
+    open: PlayerPanel = PlayerPanel.NONE,
+    toolsButtonFocusRequester: FocusRequester? = null
 ) {
     // The controls come up in a short cascade: the shade, the title, each button a beat after the
     // one before, the line last. A layer move only (nothing lays out again), so it costs the SK3's
@@ -2085,12 +2144,14 @@ private fun OsPlayerControls(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             // Deep blue night under the words, so the title and the times stay
-                            // readable over any film
+                            // readable over any film (round 6: as deep at the foot as the seek
+                            // bar's own, the film's colour only a breath in it: a warm frame
+                            // turned the foot #523E3D)
                             0.0f to Color.Transparent,
-                            0.3f to OsShade.copy(alpha = 0.14f),
-                            0.58f to OsShade.copy(alpha = 0.38f),
-                            0.82f to lerp(OsShade, light, 0.10f).copy(alpha = 0.6f),
-                            1.0f to lerp(OsShade, light, 0.12f).copy(alpha = 0.74f)
+                            0.3f to OsShade.copy(alpha = 0.22f),
+                            0.58f to OsShade.copy(alpha = 0.5f),
+                            0.82f to lerp(OsShade, light, 0.05f).copy(alpha = 0.72f),
+                            1.0f to lerp(OsShade, light, 0.06f).copy(alpha = 0.84f)
                         )
                     )
                 )
@@ -2141,13 +2202,22 @@ private fun OsPlayerControls(
                     // (read once as the controls come up; critic round 0 asked for the fact line)
                     val quality = remember { osQualityLine(com.lumera.app.overlay.PlaybackSignal.current) }
                     if (quality != null) {
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            text = quality,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp),
-                            color = Color.White.copy(alpha = 0.62f),
-                            maxLines = 1
-                        )
+                        Spacer(Modifier.height(8.dp))
+                        // (the title page's outlined chips, one a fact: a bare grey "SD" read as a
+                        // subtitle, critic film round 12)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            quality.split("  ·  ").forEach { q ->
+                                Text(
+                                    text = q,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 Row(
@@ -2168,7 +2238,7 @@ private fun OsPlayerControls(
                     if (showSubtitleControl) Box(Modifier.osRise(enter, 0.09f)) { ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.SUBTITLES) }
                     if (showAudioControl) Box(Modifier.osRise(enter, 0.12f)) { ControlButton(Icons.Default.RecordVoiceOver, "Audio and language", onShowAudioPanel, focusRequester = audioButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.AUDIO) }
                     if (showEpisodesControl) Box(Modifier.osRise(enter, 0.15f)) { ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
-                    if (showToolsControl) Box(Modifier.osRise(enter, 0.18f)) { ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
+                    if (showToolsControl) Box(Modifier.osRise(enter, 0.18f)) { ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, focusRequester = toolsButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.TOOLS) }
                     if (showSourceControl) Box(Modifier.osRise(enter, 0.21f)) { ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                 }
             }
@@ -2337,7 +2407,8 @@ private fun BoxScope.OsTrackPopover(
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 1f)
         ),
         exit = fadeOut(tween(180)),
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 166.dp)
+        // (12 dp clear of the buttons: it stood on them, critic film round 4)
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 178.dp)
     ) {
         val rows = remember(tracks, audio) {
             if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, it.audioFormat) }
@@ -2356,7 +2427,9 @@ private fun BoxScope.OsTrackPopover(
             modifier = Modifier
                 .width(280.dp)
                 .heightIn(max = 340.dp)
-                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+                // (the controls' deep night: at half black the film's orange and pink came through
+                // behind the grey words, critic film round 7)
+                .background(Color(0xE8081120), RoundedCornerShape(28.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                 .onPreviewKeyEvent { onKey(); false }
                 .padding(12.dp)
@@ -2374,7 +2447,9 @@ private fun BoxScope.OsTrackPopover(
             if (!audio) {
                 // Only Off to choose: say so, so it never reads as a list still filling (round 0)
                 if (rows.size == 1) Text(
-                    text = "No subtitles found for this film",
+                    // (says where it looked: the OS asks OpenSubtitles for every film, and "found
+                    // for this film" hid that a search had run, critic film round 15)
+                    text = "None in the film or on OpenSubtitles",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)
@@ -2416,7 +2491,9 @@ private fun OsPopoverRow(
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
             .graphicsLayer { val s = 1f + 0.02f * plate; scaleX = s; scaleY = s }
-            .background(Color.White.copy(alpha = 0.96f * plate), RoundedCornerShape(22.dp))
+            // (the rounded plate of the OS's other lists, Picture & sound and the menus, not a
+            // pill of its own, critic film round 9)
+            .background(Color.White.copy(alpha = 0.96f * plate), RoundedCornerShape(12.dp))
             .onKeyEvent { e ->
                 if (e.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
                     (e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER)
@@ -2429,7 +2506,7 @@ private fun OsPopoverRow(
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!detail.isNullOrBlank()) {
-                Text(detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = ink.copy(alpha = 0.6f), maxLines = 1)
+                Text(detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.6f), Color(0xFF3A4452), plate), maxLines = 1)
             }
         }
         if (checked) Icon(Icons.Default.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
@@ -2533,6 +2610,14 @@ private fun FocusableSeekBar(
     // Neon Tokyo OS: a skip just made, so the time over the playhead shows only while scrubbing
     var skippedAt by remember { mutableLongStateOf(0L) }
     var scrubbing by remember { mutableStateOf(false) }
+    // (and where the scrub set out from: a mark stays there on the line and the pill says how far
+    // it has gone, "1:12  ·  +0:43", so the start is never lost, critic film round 17)
+    var scrubFrom by remember { mutableLongStateOf(0L) }
+    fun scrubStep() {
+        val t = System.currentTimeMillis()
+        if (t - skippedAt > 2_500L) scrubFrom = currentPosition
+        skippedAt = t
+    }
     LaunchedEffect(skippedAt) {
         if (skippedAt == 0L) return@LaunchedEffect
         scrubbing = true
@@ -2565,13 +2650,13 @@ private fun FocusableSeekBar(
                 when (keyEvent.nativeKeyEvent.keyCode) {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
                         onFocused()
-                        skippedAt = System.currentTimeMillis()
+                        scrubStep()
                         onSeekBy(adaptiveSeekDeltaMs(keyEvent.nativeKeyEvent.repeatCount))
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
                         onFocused()
-                        skippedAt = System.currentTimeMillis()
+                        scrubStep()
                         onSeekBy(-adaptiveSeekDeltaMs(keyEvent.nativeKeyEvent.repeatCount))
                         true
                     }
@@ -2608,8 +2693,24 @@ private fun FocusableSeekBar(
             Box(Modifier.matchParentSize().onSizeChanged { barW = it.width })
             if (shown > 0.01f) {
                 val at = (currentPosition.toFloat() / duration).coerceIn(0f, 1f)
+                val from = (scrubFrom.toFloat() / duration).coerceIn(0f, 1f)
+                val moved = currentPosition - scrubFrom
+                // where it set out from: a small hollow mark across the line
+                Spacer(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = shown }
+                        .drawBehind {
+                            val x = size.width * from
+                            // (on the line, which the bar draws 9 dp down)
+                            val r = 5.dp.toPx()
+                            drawCircle(Color(0xE60A1020), radius = r, center = Offset(x, 9.dp.toPx()))
+                            drawCircle(Color.White.copy(alpha = 0.8f), radius = r, center = Offset(x, 9.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                        }
+                )
                 Text(
-                    formatTime(currentPosition),
+                    if (kotlin.math.abs(moved) < 1_000L) formatTime(currentPosition)
+                    else "${formatTime(currentPosition)}  \u00b7  ${if (moved > 0) "+" else "\u2212"}${formatTime(kotlin.math.abs(moved))}",
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
                     color = Color.White,
                     modifier = Modifier
@@ -2732,17 +2833,23 @@ private fun SeekOverlay(
 ) {
     // Neon Tokyo OS: the same bar and times as the full controls, only without the buttons
     if (com.lumera.app.os.NeonOs.active) {
+        // (the playhead glows in the film's own light, as on the full controls: in the look's blue
+        // here it changed colour between the two, critic film round 6)
+        val light by com.lumera.app.ui.player.os.rememberFilmLight(active = true, fallback = accent)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // (the controls' deep night, as dark at the foot: white times on a bright frame
+                // read at 2.5:1 over the lighter black, critic film round 5)
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.5f to Color.Black.copy(alpha = 0.28f),
-                        1f to Color.Black.copy(alpha = 0.56f)
+                        0.35f to OsShade.copy(alpha = 0.3f),
+                        0.7f to OsShade.copy(alpha = 0.6f),
+                        1f to OsShade.copy(alpha = 0.76f)
                     )
                 )
-                .padding(start = PlayerEdge, end = PlayerEdge, top = 48.dp, bottom = 40.dp)
+                .padding(start = PlayerEdge, end = PlayerEdge, top = 64.dp, bottom = 40.dp)
         ) {
             if (previewing) {
                 SeekPreviewBubble(
@@ -2755,7 +2862,7 @@ private fun SeekOverlay(
             }
             // Same box, glow and place as the line in the full controls, so nothing jumps between them
             Box(Modifier.fillMaxWidth().height(20.dp)) {
-                ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = accent)
+                ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = light)
             }
             Spacer(modifier = Modifier.height(6.dp))
             OsTimeRow(currentPositionMs, durationMs)
@@ -2887,6 +2994,8 @@ private fun PauseBrandOverlay(
 private fun PlayerErrorOverlay(
     errorMessage: String,
     onBack: () -> Unit,
+    /** A panel is open on the right: the words step to the left, clear of it. */
+    aside: Boolean = false,
     what: String? = null,
     onRetry: (() -> Unit)? = null,
     onSwitchSource: (() -> Unit)? = null
@@ -2908,13 +3017,18 @@ private fun PlayerErrorOverlay(
                     listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.8f))
                 )
             )
-            .focusable(),
-        contentAlignment = Alignment.Center
+            .focusable()
     ) {
+        // (Neon Tokyo OS: with a panel open, Sources or Picture & sound, the words stand on the
+        // left at the player's line, not under the panel; critic film round 6)
+        val side by animateFloatAsState(if (aside) 1f else 0f, tween(280), label = "errorAside")
+        val textSide = if (aside) TextAlign.Start else TextAlign.Center
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = if (aside) Alignment.Start else Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
+                .align(androidx.compose.ui.BiasAlignment(-side, 0f))
+                .padding(start = (PlayerEdge - 32.dp) * side)
                 .widthIn(max = 560.dp)
                 .padding(horizontal = 32.dp)
         ) {
@@ -2922,7 +3036,7 @@ private fun PlayerErrorOverlay(
                 text = what,
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White.copy(alpha = 0.6f),
-                textAlign = TextAlign.Center,
+                textAlign = textSide,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -2930,13 +3044,13 @@ private fun PlayerErrorOverlay(
                 text = if (com.lumera.app.os.NeonOs.active) "This source didn\u2019t play" else "This source didn't play",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
-                textAlign = TextAlign.Center
+                textAlign = textSide
             )
             Text(
                 text = if (com.lumera.app.os.NeonOs.active) errorMessage.replace('\'', '\u2019') else errorMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.66f),
-                textAlign = TextAlign.Center,
+                textAlign = textSide,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
@@ -4326,11 +4440,13 @@ private fun BoxScope.SelectionSidePanel(
         // Neon Tokyo OS: a narrower column over a film barely dimmed, so a change made in it
         // (Picture, Night mode, Speed) can be seen on the film while it is made (critic round 1)
         panelWidth = if (com.lumera.app.os.NeonOs.active) 400.dp else 500.dp,
-        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.16f else 0.45f,
+        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.06f else 0.45f,
         // ...on a card of the popovers' glass, its heading in their small capitals (round 3: an
         // opaque black slab beside rounded glass popovers)
         card = com.lumera.app.os.NeonOs.active,
-        panelPadding = if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 0.dp)
+        // (over its button, 12 dp clear of the row, as the subtitle popover stands)
+        cardBottom = if (com.lumera.app.os.NeonOs.active) 178.dp else null,
+        panelPadding = if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp)
             else androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 0.dp),
         enter = slideInHorizontally(
             initialOffsetX = { it },
@@ -4361,19 +4477,37 @@ private fun BoxScope.SelectionSidePanel(
                 )
             }
 
+            // (Neon Tokyo OS: the card as tall as its rows, not to the screen's foot, round 6)
+            val osCard = com.lumera.app.os.NeonOs.active
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxHeight()
+                verticalArrangement = Arrangement.spacedBy(if (osCard) 2.dp else 10.dp),
+                modifier = if (osCard) Modifier else Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
-                    PanelListItem(
-                        item = item,
-                        selected = item.id == selectedId,
-                        focusRequester = if (index == 0) firstItemFocusRequester else null,
-                        onClick = { onSelect(item) }
-                    )
+                    // (OS: the focus stays in the card, now that the controls stand under it)
+                    Column(if (osCard) Modifier.focusProperties {
+                        left = FocusRequester.Cancel
+                        right = FocusRequester.Cancel
+                        if (index == items.lastIndex) down = FocusRequester.Cancel
+                        if (index == 0) up = FocusRequester.Cancel
+                    } else Modifier) {
+                        // (OS: a hairline sets the technical info apart from the settings, round 11)
+                        if (osCard && item.id == "stats" && index > 0) Box(
+                            Modifier
+                                .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.White.copy(alpha = 0.12f))
+                        )
+                        PanelListItem(
+                            item = item,
+                            selected = item.id == selectedId,
+                            focusRequester = if (index == 0) firstItemFocusRequester else null,
+                            onClick = { onSelect(item) }
+                        )
+                    }
                 }
-                item {
+                if (!osCard) item {
                     Spacer(modifier = Modifier.height(20.dp))
                 }
             }
@@ -4395,6 +4529,9 @@ private fun PanelListItem(
     val targetBackground = when {
         isFocused -> Color(0xFFF5F5F7)
         selected -> Color.White.copy(alpha = 0.14f)
+        // (OS: bare rows on the card, as the subtitle popover's and the menus' are: a plate on each
+        // read as a second style of list, critic film round 11)
+        com.lumera.app.os.NeonOs.active -> Color.White.copy(alpha = 0f)
         else -> Color.White.copy(alpha = 0.06f)
     }
     val ink by animateColorAsState(
@@ -4427,9 +4564,35 @@ private fun PanelListItem(
                 onClick = onClick
             )
             .focusable(interactionSource = interactionSource)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 14.dp, vertical = if (com.lumera.app.os.NeonOs.active) 11.dp else 12.dp)
     ) {
-        Row(
+        // Neon Tokyo OS: one line, the setting at the left and its value at the right, so every
+        // row fits the card (two lines cut "Sleep" at its foot, critic film round 5)
+        if (com.lumera.app.os.NeonOs.active) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.title,
+                    color = ink,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    text = item.subtitle.orEmpty(),
+                    // (on the white plate a solid slate: the dark ink at .62 read faint, critic film round 17)
+                    color = if (isFocused) Color(0xFF1E2733) else ink.copy(alpha = 0.62f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selected) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(imageVector = Icons.Default.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+                }
+            }
+        } else Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -4715,7 +4878,7 @@ private fun resolveSelectedAudioLanguageKey(
 
 
 
-private fun formatTime(millis: Long): String {
+internal fun formatTime(millis: Long): String {
     if (millis <= 0L) return "0:00"
 
     val hours = TimeUnit.MILLISECONDS.toHours(millis)
@@ -4778,19 +4941,22 @@ private fun OsSeekStack(ms: Long) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .size(112.dp)
+            // (smaller: at 112 dp it outweighed the line it speaks for, critic film round 14)
+            .size(92.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(Color(0x8C06101F))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), androidx.compose.foundation.shape.CircleShape)
+            // (the navy glass of the player's other panels, near opaque: grey and see-through it
+            // took the film's colour, critic film round 11)
+            .background(Brush.verticalGradient(listOf(Color(0xF0142640), Color(0xF00A1426))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), androidx.compose.foundation.shape.CircleShape)
     ) {
         Icon(
             if (back) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, contentDescription = null,
-            tint = Color.White, modifier = Modifier.size(30.dp)
+            tint = Color.White, modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.height(2.dp))
         Text(
             (if (back) "\u2212" else "+") + label,
-            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+            color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             fontFamily = com.lumera.app.ui.theme.GlassFamily
         )
     }

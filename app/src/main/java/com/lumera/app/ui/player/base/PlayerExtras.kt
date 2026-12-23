@@ -251,7 +251,9 @@ internal fun CinematicPauseOverlay(
                 .align(Alignment.BottomStart)
                 // (on the player's own keyline, its line as long as the player's: round 2 found the
                 // pause screen 13 px in and its line two thirds as long)
-                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = 56.dp)
+                // (OS: its line and time line where the controls have theirs, so nothing jumps as
+                // the controls melt into it, critic film round 4)
+                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = if (com.lumera.app.os.NeonOs.active) 39.dp else 56.dp)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.widthIn(max = 560.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -300,7 +302,14 @@ internal fun CinematicPauseOverlay(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (!info.rating.isNullOrBlank()) RatingChip(info.rating)
+                // (OS: a dot before the badge, as every facts line sets IMDb after its last fact,
+                // critic film round 12)
+                if (!info.rating.isNullOrBlank()) {
+                    if (com.lumera.app.os.NeonOs.active && !info.factsLine.isNullOrBlank()) Text(
+                        "·", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.78f)
+                    )
+                    RatingChip(info.rating)
+                }
                 QualityChips(accent)
             }
             if (!info.description.isNullOrBlank()) {
@@ -332,10 +341,25 @@ internal fun CinematicPauseOverlay(
                     )
                 }
                 Text(
-                    text = "${durationWords(remaining)} left  ·  Ends at $endsAt",
+                    // (OS: the controls' own words, "Ends at 02:06  −5:36": the pause screen said
+                    // "4 min left · Ends at 02:06" in the same place, critic film round 16)
+                    // (and in their two tones and gap, the end time quieter than the time left: all
+                    // white with one space it read as another style, critic film round 17)
+                    text = if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.72f)))
+                        append("Ends at $endsAt")
+                        pop()
+                        append("\u2003\u2002")
+                        append("\u2212${formatTime(remaining)}")
+                    } else androidx.compose.ui.text.AnnotatedString("${durationWords(remaining)} left  ·  Ends at $endsAt"),
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.step(5)
+                    color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.86f else 0.85f),
+                    // (OS: at the line's right end, where the controls say how long is left,
+                    // critic film round 14: the two screens put the time on opposite sides)
+                    textAlign = if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.text.style.TextAlign.End else null,
+                    modifier = Modifier
+                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.fillMaxWidth() else Modifier)
+                        .padding(top = if (com.lumera.app.os.NeonOs.active) 4.dp else 0.dp).step(5)
                 )
             }
         }
@@ -344,6 +368,21 @@ internal fun CinematicPauseOverlay(
 
 @Composable
 private fun RatingChip(rating: String) {
+    // Neon Tokyo OS: IMDb's badge, then the number beside it in the line's own white, as the
+    // title page and Home write it (critic film round 10: the number inside the badge here was
+    // a third way)
+    if (com.lumera.app.os.NeonOs.active) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = com.lumera.app.R.drawable.imdb_logo),
+                contentDescription = "IMDb",
+                modifier = Modifier.height(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(rating, color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+        }
+        return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -584,7 +623,8 @@ internal fun NextUpCard(
                 // Neon Tokyo OS: grows from its right edge, which stays on the controls' edge
                 if (osCard) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
             }
-            .width(if (com.lumera.app.os.NeonOs.active) 468.dp else 400.dp)
+            // (OS: wide enough for both keys' words, "Back Keep watching" was cut to "Keep")
+            .width(if (com.lumera.app.os.NeonOs.active) 528.dp else 400.dp)
             .then(
                 // A soft shadow under the card in focus, so it floats over the film like the OS's panels
                 if (osCard) Modifier.shadow(if (focused) 22.dp else 10.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = Color.Black)
@@ -689,38 +729,48 @@ internal fun NextUpCard(
                 maxLines = if (os) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
+            // Neon Tokyo OS: one line of what happens in it, where the card stood empty between the
+            // title and the ring (critic film round 6)
+            val story = info.overview?.trim()?.takeIf { os && it.isNotEmpty() }
+            // (two lines, round 8: one was cut after a few words, "Mika follows a paper lantern…")
+            if (story != null) Text(
+                text = story,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = Color.White.copy(alpha = 0.6f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             if (os) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 // Neon Tokyo OS: the countdown, then Back as a key the remote has, as in the OS's own hints
-                Text(
-                    text = if (running) "Plays in $countdownSeconds s" else "Paused",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 1
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = if (running) "Back" else "OK",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (running) "Keep watching" else "Play",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.6f),
-                    maxLines = 1
-                )
+                // (only once stopped: while it runs the ring beside the card counts, and "In 7 s"
+                // counted a second time, critic film round 7)
+                if (!running) {
+                    Text(
+                        // ("Paused" read as the film's state, round 6)
+                        text = "Countdown stopped",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
+                // (OK plays it now: said too, as the reminder and the film end say both keys,
+                // critic film round 4)
+                // (round 7: the OS's one keycap)
+                if (running) {
+                    com.lumera.app.os.OsKeyHint("OK", "Play now", wordColor = Color.White.copy(alpha = 0.66f))
+                    Spacer(Modifier.width(14.dp))
+                }
+                // ("Watch the credits", as the film end says it: "Keep watching" meant going on to
+                // the next episode on the Still watching? card, critic film round 10)
+                com.lumera.app.os.OsKeyHint(if (running) "Back" else "OK", if (running) "Watch the credits" else "Play", wordColor = Color.White.copy(alpha = 0.66f))
             } else Text(
                 text = if (running) "Plays in $countdownSeconds s  ·  Back to stay" else "Paused  ·  OK to play",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.55f)
             )
         }
+        val counting = osCard && running && countdownSeconds > 0
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -733,7 +783,12 @@ internal fun NextUpCard(
                         // Neon Tokyo OS: the card in focus lights its button as every OS focus, a white disc
                         // (inside the ring, with a gap, so the time left still reads round it: on
                         // a disc out to the ring the white arc was lost, round 0)
-                        if (osCard && focused) drawCircle(Color.White, radius = size.minDimension / 2f - stroke * 2.1f)
+                        // (while it counts, a timer, not a button: navy glass under white seconds, so
+                        // the white disc of focus isn't read in it, critic film round 12)
+                        if (osCard && focused) drawCircle(
+                            if (counting) Color(0xFF142640) else Color.White,
+                            radius = size.minDimension / 2f - stroke * 2.1f
+                        )
                         drawArc(Color.White.copy(alpha = if (osCard) 0.22f else 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                         drawArc(
                             if (osCard) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
@@ -742,7 +797,15 @@ internal fun NextUpCard(
                     }
                 }
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (osCard && focused) Color(0xFF0A1530) else Color.White, modifier = Modifier.size(if (osCard) 18.dp else 20.dp))
+            // (OS: while it counts, the seconds left in the ring, not a second Play mark beside
+            // "OK Play now", critic film round 10; stopped, the Play mark)
+            if (counting) Text(
+                "$countdownSeconds",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            ) else Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (osCard && focused) Color(0xFF0A1530) else Color.White, modifier = Modifier.size(if (osCard) 18.dp else 20.dp))
         }
     }
 }
@@ -1004,12 +1067,14 @@ internal fun PlayerPillButton(
     // With a part running (OS), the pill in focus is glass that fills white from the left as the
     // part plays, its words dark over the white and white over the glass (critic round 2: a fill
     // of 12 % dark on the white pill could not be seen)
-    val filling = progress != null
+    // (round 5: the words split dark/white at the fill's edge lost half a glyph, and the pill was
+    // dark beside Start over's white: in focus it is the white pill of every other button, the
+    // part's run a firm line along its foot)
     val fill by androidx.compose.animation.animateColorAsState(
-        if (focused && !filling) Color(0xFFF5F5F7) else if (focused) Color(0xE62E3442) else PlayerGlass.Fill, label = "pillFill"
+        if (focused) Color(0xFFF5F5F7) else PlayerGlass.Fill, label = "pillFill"
     )
     val ink by androidx.compose.animation.animateColorAsState(
-        if (focused && !filling) Color(0xFF111114) else Color.White, label = "pillInk"
+        if (focused) Color(0xFF111114) else Color.White, label = "pillInk"
     )
     val rise = remember { Animatable(0f) }
     LaunchedEffect(Unit) { rise.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 300f)) }
@@ -1035,10 +1100,34 @@ internal fun PlayerPillButton(
                 if (progress == null) Modifier
                 else Modifier.drawBehind {
                     val p = progress().coerceIn(0f, 1f)
-                    if (p > 0f) drawRect(
-                        if (focused) Color(0xFFF5F5F7) else Color.White.copy(alpha = 0.13f),
-                        size = androidx.compose.ui.geometry.Size(size.width * p, size.height)
-                    )
+                    if (p > 0f) {
+                        if (focused) {
+                            // (the OS cyan, deepened to read on the white pill: a mid-blue stood apart
+                            // from every other progress mark, critic film round 17)
+                            // (a line clear of the pill's round ends, its own ends round, round 6:
+                            // from the very corner it read as a blob)
+                            val inset = 18.dp.toPx()
+                            val y = size.height - 6.dp.toPx()
+                            val run = (size.width - 2 * inset).coerceAtLeast(0f)
+                            drawLine(
+                                Color(0xFF0AB4CF).copy(alpha = 0.22f),
+                                androidx.compose.ui.geometry.Offset(inset, y),
+                                androidx.compose.ui.geometry.Offset(inset + run, y),
+                                strokeWidth = 3.dp.toPx(),
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                            drawLine(
+                                Color(0xFF0AB4CF),
+                                androidx.compose.ui.geometry.Offset(inset, y),
+                                androidx.compose.ui.geometry.Offset(inset + run * p, y),
+                                strokeWidth = 3.dp.toPx(),
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                        } else drawRect(
+                            Color.White.copy(alpha = 0.13f),
+                            size = androidx.compose.ui.geometry.Size(size.width * p, size.height)
+                        )
+                    }
                 }
             )
             .border(1.dp, if (focused) Color.Transparent else PlayerGlass.Hairline, shape)
@@ -1046,24 +1135,6 @@ internal fun PlayerPillButton(
             .focusRequester(focusRequester)
             .focusable(interactionSource = interaction)
             .padding(start = 16.dp, end = 20.dp)
-            .then(
-                if (progress == null || !focused) Modifier
-                else Modifier.drawWithContent {
-                    // Where the white has reached, in the words' own room (the pill's padding off)
-                    val edge = (size.width + 36.dp.toPx()) * progress().coerceIn(0f, 1f) - 16.dp.toPx()
-                    clipRect(left = edge.coerceIn(0f, size.width)) { this@drawWithContent.drawContent() }
-                    if (edge > 0f) clipRect(right = edge.coerceAtMost(size.width)) {
-                        drawContext.canvas.saveLayer(
-                            androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height),
-                            androidx.compose.ui.graphics.Paint().apply {
-                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF111114), androidx.compose.ui.graphics.BlendMode.SrcIn)
-                            }
-                        )
-                        this@drawWithContent.drawContent()
-                        drawContext.canvas.restore()
-                    }
-                }
-            )
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
         Text(label, color = ink, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)

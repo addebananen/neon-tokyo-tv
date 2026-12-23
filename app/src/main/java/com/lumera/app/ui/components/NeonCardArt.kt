@@ -10,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -213,19 +215,28 @@ private fun GlassCardArt(title: String, fontSize: Int, maxLines: Int, modifier: 
             },
         contentAlignment = Alignment.Center
     ) {
+        // A word too long for the card steps the title down a size or two rather than breaking
+        // inside it ("Zenday" / "a:", critic film round 5), as the search's names do
+        var size by androidx.compose.runtime.remember(title, fontSize) { androidx.compose.runtime.mutableFloatStateOf(fontSize.toFloat()) }
         Text(
             text = title,
             modifier = Modifier.padding(horizontal = 12.dp),
             style = TextStyle(
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = fontSize.sp,
-                lineHeight = (fontSize * 1.2f).sp,
+                fontSize = size.sp,
+                lineHeight = (size * 1.2f).sp,
                 color = Color(0xFFF2F8FF)
             ),
             textAlign = TextAlign.Center,
             maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { r ->
+                if (size > fontSize * 0.68f && (0 until r.lineCount - 1).any { line ->
+                        val end = r.getLineEnd(line)
+                        end in 1 until title.length && !title[end - 1].isWhitespace() && !title[end].isWhitespace() && title[end - 1] != '-'
+                    }) size -= 1f
+            }
         )
     }
 }

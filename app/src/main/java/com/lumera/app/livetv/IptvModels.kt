@@ -25,7 +25,13 @@ data class IptvChannel(
     val logo: String,
     val url: String,
     val epgId: String,
-    val number: Int
+    val number: Int,
+    /** How many days back the provider keeps the channel to play again (0: no catch-up). */
+    val archiveDays: Int = 0,
+    /** Where a programme of it plays from its start, with stand-ins for the times ([Catchup]). */
+    val catchup: String? = null,
+    /** The time zone the catch-up address's date and time are in (an Xtream server's own). */
+    val catchupZone: String? = null
 )
 
 /** One programme in the guide, times in epoch milliseconds. */
