@@ -208,7 +208,9 @@ fun YtSearch(
             .fillMaxSize()
             // (Neon Tokyo OS: the results end on the OS's right keyline, as the player's deck does:
             // looks critic round 8 found the grid running on to 30 dp from the edge)
-            .padding(start = if (com.lumera.app.os.NeonOs.active) YtPageGutter else 28.dp, top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) SEARCH_END else 24.dp)
+            // (a channel's own search has no menu at its left: it starts on the OS's 55 dp keyline,
+            // not 28 dp from the screen's edge; whole-OS critic round 56)
+            .padding(start = if (com.lumera.app.os.NeonOs.active && channel != null) YtPageGutter else 28.dp, top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) SEARCH_END else 24.dp)
             // A real keyboard types straight into the search
             .onPreviewKeyEvent { e ->
                 if (editing || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
