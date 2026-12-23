@@ -2,8 +2,9 @@ name: Google TV app, Neon Tokyo OS look
 
 # The Google TV app (com.neontokyo.tv) wearing Neon Tokyo OS for the TCL TVs (NeonOs.lite): the
 # OS's passes (os-4k.sh stills, os-motion.sh clips, os-health.sh numbers) run on the Google TV app
-# at the TCL's own 1920x1080, density 320, with the app's own package. Build APK (build.yml) calls
-# it before a release; a push to the thread's branch runs it alone. Screens go to tv-os-screens.
+# at the TCL's own 1920x1080, density 320, with the app's own package. A push to dev or to the
+# thread's branch runs it beside Build APK (whose smoke test walks the classic look). Screens go
+# to tv-os-screens.
 on:
   workflow_dispatch:
     inputs:
@@ -35,7 +36,7 @@ on:
       TMDB_API_KEY:
         required: false
   push:
-    branches: ['claude/project-thread-v7hi0t']
+    branches: ['dev', 'claude/project-thread-v7hi0t']
     paths:
       - .github/workflows/tv-os.yml
       - .github/scripts/os-4k.sh
