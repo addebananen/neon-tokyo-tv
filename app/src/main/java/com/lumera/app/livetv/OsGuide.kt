@@ -79,6 +79,9 @@ private val GUIDE_NAMED: Dp = 90.dp
  * room for its "‹" too.
  */
 private val GUIDE_TITLED: Dp = 52.dp
+
+/** Under this a block's name would be a stub ("Ski J…"): it says its start time instead. */
+private val GUIDE_TIME_ONLY: Dp = 76.dp
 private val GUIDE_TITLED_BACK: Dp = 64.dp
 /** Narrower than this the programme in focus stands over the next on a plate as wide as its words. */
 private val GUIDE_LIFT: Dp = 180.dp
@@ -169,7 +172,10 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
                 // A mark too near either end to read whole is left out, and so is one the now pill
                 // would sit on: "19:11" covered "19:00"
                 val nearest = if (shift > 0L) 130.dp else 24.dp
-                if (x + 30.dp > w || nearest > x || (shift == 0L && abs((x - xNow).value) < 52f)) continue
+                // (the pill runs from 22 dp before now to about 18 after it: a mark is left out
+                // only where its words would touch it, so "22:00" nine minutes on stays, critic
+                // film round 25: at 52 dp either side the ruler jumped from 21:51 to 22:30)
+                if (x + 30.dp > w || nearest > x || (shift == 0L && (x - xNow).value in -44f..40f)) continue
                 // Centred on its half hour, a short tick under it, so "20:30" reads at 20:30
                 Text(
                     hhmm(mark),
@@ -650,24 +656,29 @@ internal fun OsGuideRow(
                     // long it has left (a bell before that when a reminder is set); narrower, the
                     // block alone (critic film rounds 17 and 18)
                     val narrow = bw < GUIDE_NAMED
-                    if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) {
-                        // (too narrow for a whole name, it still starts its name, "Pa…", so it never
-                        // reads as a hole in the guide, critic film round 20; its start time alone read
-                        // as the ruler's, round 22)
-                        if (!back && !under && bw >= 36.dp) OsGuideTitle(
-                            p.title,
-                            color = lerp(Color.White.copy(alpha = if (onNow) 0.86f else 0.66f), Ink.copy(alpha = 0.86f), plate),
+                    // (too narrow for more than four letters of a name, a block says when it
+                    // starts, in the words under every block's name, at the block's own start, so
+                    // it does not read as the ruler's: "Ski J…", "Rob…", "Worl…" said nothing,
+                    // critic film round 25; the name is in the head once the row is in focus)
+                    if (!back && !under && bw < GUIDE_TIME_ONLY) {
+                        if (bw >= 40.dp) Text(
+                            if (onNow) leftOf(p.stop - now) else hhmm(p.start),
+                            color = lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), plate),
                             fontSize = 12.sp,
                             lineHeight = 15.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
                             modifier = Modifier
                                 .offset(x = tx0)
                                 .width(bw)
                                 .fillMaxHeight()
-                                .padding(start = 6.dp, end = 3.dp, bottom = 9.dp)
+                                .padding(start = 9.dp, end = 3.dp, bottom = 9.dp)
                                 .wrapContentHeight(Alignment.CenterVertically)
                         )
                         continue
                     }
+                    if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) continue
                     Column(
                         Modifier
                             .offset(x = tx0)

@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.FiberSmartRecord
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.CheckCircleOutline
@@ -119,6 +122,7 @@ import com.lumera.app.ui.motion.osTopFade
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import com.lumera.app.ui.motion.osBottomFade
+import com.lumera.app.ui.motion.osMoreBelow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -580,8 +584,15 @@ fun LiveTvScreen(
 
                 // Channels
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    // The heading and hint name the group whose channels are shown
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The heading and hint name the group whose channels are shown; a reminder
+                    // that is due stands at the line's far end (OS guide)
+                    val dueLine = if (osGuide && list.isNotEmpty()) due else null
+                    var dueLineWidth by remember { mutableStateOf(0) }
+                    Box(Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = if (dueLine != null) with(LocalDensity.current) { dueLineWidth.toDp() } + 16.dp else 0.dp)
+                    ) {
                     NeonText(
                         when {
                             shown == FAVOURITES -> "Favourites"
@@ -616,6 +627,16 @@ fun LiveTvScreen(
                         }
                     }
                     }
+                    dueLine?.let {
+                        OsLiveReminderLine(
+                            it, clock,
+                            Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 4.dp)
+                                .onSizeChanged { size -> dueLineWidth = size.width }
+                        )
+                    }
+                    }
                     // OS: the empty Favourites and Search pages say how to fill them in the line
                     // below; the hint under the heading said it again
                     val saidBelow = osGuide && list.isEmpty() && listReady &&
@@ -628,16 +649,11 @@ fun LiveTvScreen(
                         // what is on, and beside it the channel in focus live and silent once the
                         // focus rests on it (only while the rows have the focus and nothing plays)
                         Row(verticalAlignment = Alignment.Top) {
-                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift, narrow = due != null)
+                            // (a reminder that is due no longer takes the hero's room: it is a
+                            // line at the head's far end, so the story and "Next …" stay whole,
+                            // critic film round 25)
+                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
                             Spacer(Modifier.width(20.dp))
-                            // A reminder that is due stands beside the window, the hero giving way,
-                            // and the window keeps its picture: laid over it, the reminder hid the
-                            // very channel being looked at (critic film round 19); 252 dp wide, as in
-                            // the 178 dp window its title and keys were cut (round 18)
-                            due?.let {
-                                OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true, playKey = true)
-                                Spacer(Modifier.width(14.dp))
-                            }
                             OsGuidePreview(hero, active = folded && playing == null && !multiOpen && guideFocus != null)
                         }
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
@@ -1658,7 +1674,10 @@ internal fun ChoiceDialog(
                 Column(
                     Modifier
                         .heightIn(max = 384.dp)
-                        .osBottomFade(32.dp) { linesScroll.canScrollForward }
+                        // (and a chevron there: the fade fell on a gap and read as padding,
+                        // critic film round 25)
+                        .osMoreBelow { linesScroll.canScrollForward }
+                        .osBottomFade(48.dp) { linesScroll.canScrollForward }
                         .verticalScroll(linesScroll)
                 ) {
                 choices.forEachIndexed { index, (label, action) ->
@@ -1737,6 +1756,9 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
         label.startsWith("Watch ") && label.endsWith(" in multiview") -> Icons.Rounded.GridView
+        // (adding to it the same grid: a list-plus beside the grid read as two features, critic
+        // film round 25)
+        label == "Add to multiview" || label == "Remove from multiview" -> Icons.Rounded.GridView
         label.startsWith("Skip this one") -> Icons.Rounded.SkipNext
         label.startsWith("Earlier on ") -> Icons.Rounded.History
         // (a programme from the archive: "18:00  ·  Morning Skate")
@@ -1762,6 +1784,9 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label == "Not for me" -> com.lumera.app.ui.player.os.OsThumbs.DownOpen
         label == "Remove rating" -> Icons.Rounded.Close
         // (a recording's lines, OS on the box)
+        // (every airing: a dot in its ring, one airing the dot alone: the two read the same,
+        // critic film round 25)
+        label.startsWith("Record every") -> Icons.Rounded.FiberSmartRecord
         label.startsWith("Record") -> Icons.Rounded.FiberManualRecord
         label.startsWith("Stop recording") || label.startsWith("Cancel recording") -> Icons.Rounded.Stop
         label == "Play" || label.startsWith("Play the recording") -> Icons.Rounded.PlayArrow

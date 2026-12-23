@@ -510,6 +510,46 @@ internal fun OsLiveReminder(
 }
 
 /**
+ * A due reminder over the guide as one line at the head's far end, level with the group's name:
+ * "Starts in 1 h 33 min · Hockey Live   Overtime   ▶❚❚ Watch   Back Close". Laid in the head's
+ * info column it cut the programme's story and pushed "Next 22:53 · …" out (critic film round 25);
+ * over the window it hid the channel looked at (round 19). A notice: a hairline, no focus.
+ */
+@Composable
+internal fun OsLiveReminderLine(reminder: LiveReminders.Reminder, now: Long, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(20.dp)
+    val wait = ((reminder.start - now) / 60_000L).coerceAtLeast(0L)
+    val when_ = if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now) else "Starting now") else "On now"
+    Row(
+        modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.08f))), shape)
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "$when_  \u00B7  ${reminder.channelName}",
+            style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold),
+            maxLines = 1
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            reminder.title,
+            style = words(16.sp, Color.White, FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 220.dp)
+        )
+        Spacer(Modifier.width(16.dp))
+        PlayPauseHint("Watch")
+        Spacer(Modifier.width(12.dp))
+        KeyHint("Back", "Close", column = false)
+    }
+}
+
+/**
  * The remote's Play/Pause key as the OS's keycap draws a key (28 dp, 8 dp round, the darker lip),
  * its mark drawn, a triangle and two bars, as no font of the box is sure to have them.
  */

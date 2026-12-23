@@ -1,6 +1,7 @@
 package com.lumera.app.ui.player.base
 
 import com.lumera.app.ui.motion.osBottomFade
+import com.lumera.app.ui.motion.osMoreBelow
 
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -5081,7 +5082,9 @@ private fun BoxScope.SelectionSidePanel(
             LazyColumn(
                 state = panelRows,
                 verticalArrangement = Arrangement.spacedBy(if (osCard) 2.dp else 10.dp),
-                modifier = if (osCard) Modifier.osBottomFade(40.dp) { panelRows.canScrollForward } else Modifier.fillMaxHeight()
+                modifier = if (osCard) Modifier
+                    .osMoreBelow { panelRows.canScrollForward }
+                    .osBottomFade(48.dp) { panelRows.canScrollForward } else Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
                     // (OS: the focus stays in the card, now that the controls stand under it)

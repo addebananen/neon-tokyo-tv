@@ -740,7 +740,15 @@ private fun DetailsScreenBody(
                             color = textColor.copy(alpha = 0.95f)
                         )
                     }
-                    yearLabel?.let {
+                    // (Neon Tokyo OS: a film not out yet says its day, in the cyan the next
+                    // episode of a series is said in: "Out 13 Feb", in the year's place as on
+                    // Home's hero: "2026 · Out tomorrow" said the year twice, critic film round 25)
+                    val comingDay = if (com.lumera.app.os.NeonOs.active && currentMovie.type == "movie") {
+                        remember(currentMovie.id, currentMovie.released) {
+                            com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id])
+                        }
+                    } else null
+                    yearLabel?.takeIf { comingDay == null }?.let {
                         MetaDot(textColor)
                         Text(
                             text = it,
@@ -748,12 +756,7 @@ private fun DetailsScreenBody(
                             color = textColor.copy(alpha = 0.95f)
                         )
                     }
-                    // (Neon Tokyo OS: a film not out yet says its day, in the cyan the next
-                    // episode of a series is said in: "Out 13 Feb")
-                    if (com.lumera.app.os.NeonOs.active && currentMovie.type == "movie") {
-                        val comingDay = remember(currentMovie.id, currentMovie.released) {
-                            com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id])
-                        }
+                    run {
                         comingDay?.let {
                             MetaDot(textColor)
                             Text(
@@ -1101,6 +1104,9 @@ private fun DetailsScreenBody(
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
                                 isActive = waiting,
                                 alwaysLabel = true,
+                                // (centred in its one width: "Remind me" left a 60 px empty tail,
+                                // critic film round 25)
+                                centred = true,
                                 modifier = Modifier.focusRequester(firstButtonFocusRequester).widthIn(min = 172.dp),
                                 onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay) },
                                 onHold = {
@@ -1665,7 +1671,9 @@ private fun ExpandableIconButton(
     /** Holding OK for a second: the button fills up as it is held, then this instead of [onClick]. */
     onHold: (() -> Unit)? = null,
     /** The page's main button keeps its words when not in focus (Neon Tokyo OS: Play / Resume). */
-    alwaysLabel: Boolean = false
+    alwaysLabel: Boolean = false,
+    /** A button held to one width either way sets its icon and words in the middle of it. */
+    centred: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val holdScope = rememberCoroutineScope()
@@ -1822,7 +1830,7 @@ private fun ExpandableIconButton(
             .focusable(interactionSource = interactionSource)
             .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start
+        horizontalArrangement = if (centred) Arrangement.Center else Arrangement.Start
     ) {
         Icon(
             icon,
@@ -2244,18 +2252,25 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
                 colorFilter = if (osGlass) androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = if (isFocused) 1f else 0.9f), androidx.compose.ui.graphics.BlendMode.SrcIn) else null
             )
         } else {
+            // (OS: a name stands as big as a logo does, 19 sp bold, and steps down a size at a
+            // time only until it fits on one line: 15 sp names beside 34 px wordmarks left their
+            // tiles half empty, critic film round 25)
+            var nameSize by remember(studio.name) { mutableStateOf(19f) }
             Text(
                 // (OS: without its trade words, so it stands on one line as a logo does, critic
                 // film round 24)
                 text = if (osGlass) remember(studio.name) { osStudioShort(studio.name) } else studio.name,
+                onTextLayout = { layout ->
+                    if (osGlass && nameSize > 14f && (layout.lineCount > 1 || layout.hasVisualOverflow)) nameSize -= 1f
+                },
                 // (OS: a name with no logo as big as a logo stands, not a 12 sp label, round 7)
                 // (a long one on two smaller lines, whole: "Michael De Luca Productions")
                 // (one size for every name, up to two lines: 13 sp on two lines beside a 17 sp
                 // "Gate 34" read as two styles, critic film round 18)
                 style = if (osGlass) MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
+                    fontSize = nameSize.sp,
+                    lineHeight = (nameSize + 3f).sp,
+                    fontWeight = if (nameSize >= 16f) FontWeight.Bold else FontWeight.SemiBold, letterSpacing = 0.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ) else MaterialTheme.typography.labelMedium,
                 color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.85f) else if (isFocused) accentColor else Color.Black,

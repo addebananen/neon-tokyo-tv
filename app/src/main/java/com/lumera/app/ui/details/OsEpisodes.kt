@@ -411,7 +411,9 @@ private fun OsEpisodeCard(
             // (said on the card in focus only, with the way to the stories: the same line under
             // every card read as a fault repeated, with no way out, critic film round 24)
             Text(
-                text = "Story kept back \u00B7 Hold OK to show stories",
+                // (en spaces round the dot: at 12.5 sp the font's own space read as none, "back·Hold",
+                // critic film round 25)
+                text = "Story kept back\u2002\u00B7\u2002Hold OK to show stories",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.52f),
                 maxLines = 1,

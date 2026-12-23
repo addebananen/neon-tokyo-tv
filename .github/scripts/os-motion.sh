@@ -50,6 +50,29 @@ tap_seek() {
   done
   return 1
 }
+# focus_seek <text> <key>: presses the key until the element in focus holds the text (a TV row
+# takes no tap: it answers the remote only), then leaves it in focus
+focus_seek() {
+  local i
+  for i in $(seq 0 14); do
+    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb shell cat /sdcard/ui.xml > "$OUT/.focus.xml" 2>/dev/null
+    python3 - "$OUT/.focus.xml" "$1" <<'PY_FOCUS' && return 0
+import sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit(1)
+for n in root.iter("node"):
+    if n.get("focused") == "true":
+        words = [d.get("text", "") for d in n.iter("node")] + [d.get("content-desc", "") for d in n.iter("node")]
+        sys.exit(0 if any(sys.argv[2] in w for w in words) else 1)
+sys.exit(1)
+PY_FOCUS
+    adb shell input keyevent "$2"; sleep 0.4
+  done
+  return 1
+}
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
 hold_keys() {
@@ -798,11 +821,11 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     echo "::warning::no Record every in the channel menu"
     key BACK; sleep 1
   fi
-  # The box's recordings: Back to the groups, "Recordings" tapped by its words: what was kept,
-  # what records now, the every-time rules and the room left (a bare cap); Back closes it
+  # The box's recordings: Back to the groups, Up to "Recordings" and OK: what was kept, what
+  # records now, the every-time rules and the room left (a bare cap); Back closes it
   key BACK; sleep 1.5
-  if tap_seek "●  Recordings"; then
-    sleep 1.5
+  if focus_seek "Recordings" DPAD_UP; then
+    key DPAD_CENTER; sleep 1.5
     adb exec-out screencap -p > "$OUT/live-recordings.png"
     key BACK; sleep 1
   else

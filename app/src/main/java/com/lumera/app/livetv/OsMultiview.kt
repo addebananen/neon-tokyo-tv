@@ -182,7 +182,7 @@ internal fun OsMultiview(
                                     framed = i == framed,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                MultiviewInfo(guide[channel.epgId], i == framed)
+                                MultiviewInfo(guide[channel.epgId], i == framed, hidden = picking)
                             }
                         } else MultiviewTile(
                             channel = channel,
@@ -404,12 +404,16 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
 
 /** Under a tile of two: a thin bar of how far what is on has got, then "1 h 3 min left · Next 17:15 …". */
 @Composable
-private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean) {
+private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean, hidden: Boolean = false) {
     val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
         while (true) { kotlinx.coroutines.delay(30_000L); value = System.currentTimeMillis() }
     }
     val nn = remember(programmes, now / 60_000L) { programmes?.nowNext(now) }
     val on = nn?.now ?: return
+    // (gone while the strip of channels is up: its head "IN PLACE OF …" printed over these lines,
+    // critic film round 25)
+    val shown by animateFloatAsState(if (hidden) 0f else 1f, tween(if (hidden) 160 else 320), label = "multiviewInfo")
+    androidx.compose.foundation.layout.Column(Modifier.graphicsLayer { alpha = shown }) {
     Spacer(Modifier.size(12.dp))
     Box(
         Modifier
@@ -429,4 +433,5 @@ private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
+    }
 }

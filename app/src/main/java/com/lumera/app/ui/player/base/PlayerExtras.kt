@@ -384,9 +384,39 @@ internal fun CinematicPauseOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.step(2)
             ) {
-                if (!info.factsLine.isNullOrBlank()) {
+                // (OS: the age rating the film said as it started, in its box after the year as on
+                // Home's hero and the title page: the pause dropped it, critic film round 25)
+                val age = info.advisory?.trim()?.takeIf { com.lumera.app.os.NeonOs.active && it.isNotEmpty() }
+                val facts = info.factsLine
+                if (!facts.isNullOrBlank() && age != null) {
+                    val factStyle = MaterialTheme.typography.bodyMedium
+                    val factInk = Color.White.copy(alpha = 0.78f)
+                    // ("Film  ·  Drama  ·  2024  ·  6 min": the box goes after the year)
+                    val parts = facts.split("\u00B7").map { it.trim() }.filter { it.isNotEmpty() }
+                    val yearAt = parts.indexOfLast { it.length == 4 && it.all(Char::isDigit) }
+                    val cut = if (yearAt >= 0) yearAt + 1 else parts.size
+                    val head = parts.take(cut).joinToString("  \u00B7  ")
+                    val rest = parts.drop(cut).joinToString("  \u00B7  ")
+                    if (head.isNotEmpty()) {
+                        Text(head, style = factStyle, color = factInk, maxLines = 1)
+                        Text("\u00B7", style = factStyle, color = factInk)
+                    }
                     Text(
-                        text = info.factsLine,
+                        text = age,
+                        style = factStyle.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        modifier = Modifier
+                            .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                    if (rest.isNotEmpty()) {
+                        Text("\u00B7", style = factStyle, color = factInk)
+                        Text(rest, style = factStyle, color = factInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else if (!facts.isNullOrBlank()) {
+                    Text(
+                        text = facts,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.78f),
                         maxLines = 1,

@@ -48,6 +48,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -311,6 +313,27 @@ internal fun OsSearch(
                 // (a long wish keeps its newest words in sight, the caret against the last letter,
                 // its start melting away at the left: cut at the end, "funny 90s films und..." hid
                 // what was just typed, critic film round 23)
+                // (and a long one steps its type down, then takes a second line, before anything
+                // scrolls out: "films under two hours" lost its start, "fi…", critic film round 25)
+                val typed = state.query.length
+                val fieldSize = when { typed <= 14 -> 30; typed <= 30 -> 24; else -> 22 }
+                if (typed > 30) {
+                    // (two lines, the caret after the last letter; past two lines' worth, the
+                    // newest words with "…" before them)
+                    val shownWords = if (typed > 64) "\u2026" + state.query.takeLast(63) else state.query
+                    Text(
+                        text = androidx.compose.ui.text.buildAnnotatedString {
+                            append(shownWords)
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = NeonPalette.Cyan.copy(alpha = 0.9f), fontWeight = FontWeight.Normal)) { append("\u200A|") }
+                        },
+                        fontFamily = GlassFamily, fontSize = fieldSize.sp, lineHeight = (fieldSize + 6).sp, fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 2,
+                        // (one line's height in the column, the first line rising into the room over
+                        // it, so the keys under it stay where they were as the wish grows)
+                        modifier = Modifier.height(40.dp).wrapContentHeight(Alignment.Bottom, unbounded = true)
+                    )
+                } else {
                 val fieldScroll = androidx.compose.foundation.rememberScrollState()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -321,12 +344,13 @@ internal fun OsSearch(
                 ) {
                     Text(
                         text = state.query.ifEmpty { "Search" },
-                        fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+                        fontFamily = GlassFamily, fontSize = fieldSize.sp, fontWeight = FontWeight.SemiBold,
                         color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
                         maxLines = 1,
                         softWrap = false
                     )
-                    if (state.query.isNotEmpty()) Box(Modifier.padding(start = 3.dp).width(2.dp).height(30.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
+                    if (state.query.isNotEmpty()) Box(Modifier.padding(start = 3.dp).width(2.dp).height(fieldSize.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
+                }
                 }
                 Spacer(Modifier.height(16.dp))
                 // The last row: the voice, the page key, a wide space and delete, the width of the
@@ -1025,6 +1049,11 @@ private fun OsSearchNote(title: String, detail: String?) {
     }
 }
 
+/** The wish chip the focus goes back to once the search has run again without (or with) a part. */
+private object OsWishFocus {
+    val chip = mutableStateOf<Int?>(null)
+}
+
 /**
  * What a wish was understood as, over its titles: "UNDERSTOOD AS", then each part as a chip, so a
  * misread can be put right: OK on a chip searches again without it (critic film round 23: plain
@@ -1034,14 +1063,22 @@ private fun OsSearchNote(title: String, detail: String?) {
 private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (String) -> Unit, onRestore: (String) -> Unit) {
     // (after OK the focus stays in the chips, on the one that took the dropped one's place; it
     // was lost with the chip, round 24)
+    // (the chip to come back to is kept outside the head: the search runs again and the results,
+    // the head with them, are laid out anew, so a mark kept in the head went with it and after
+    // OK nothing was in focus and no hint said what OK does, critic film round 25)
     val parts = words.map { it to false } + leftOut.map { it to true }
     val requesters = remember(parts.size) { List(parts.size) { FocusRequester() } }
-    var refocus by remember { mutableStateOf<Int?>(null) }
+    var refocus by OsWishFocus.chip
+    var anyFocused by remember { mutableStateOf(false) }
     LaunchedEffect(words, leftOut) {
         val at = refocus ?: return@LaunchedEffect
+        // (tried until a chip holds the focus: the head may still be on its way in)
+        repeat(10) {
+            kotlinx.coroutines.delay(60)
+            runCatching { requesters[at.coerceIn(0, requesters.lastIndex)].requestFocus() }
+            if (anyFocused) { refocus = null; return@LaunchedEffect }
+        }
         refocus = null
-        kotlinx.coroutines.delay(60)
-        runCatching { requesters[at.coerceIn(0, requesters.lastIndex)].requestFocus() }
     }
     Column(Modifier.padding(start = 4.dp, bottom = 2.dp)) {
         Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = NeonPalette.Cyan.copy(alpha = 0.9f))
@@ -1064,7 +1101,8 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
                         .border(1.dp, if (focused) Color.Transparent else Color.White.copy(alpha = if (out) 0.3f else 0.14f), shape)
                         .onFocusChanged {
                             focused = it.isFocused
-                            if (it.isFocused) inFocus = part else if (inFocus == part) inFocus = null
+                            if (it.isFocused) { inFocus = part; anyFocused = true }
+                            else if (inFocus == part) { inFocus = null; anyFocused = false }
                         }
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                             if (out) { refocus = index; onRestore(word) }

@@ -405,7 +405,9 @@ class TmdbMetadataService @Inject constructor(
         val leading = made.distinctBy { it.id }
             .filter { !it.posterPath.isNullOrBlank() && (it.voteCount ?: 0) >= 500 && (it.releaseDate ?: it.firstAirDate ?: "9999") <= today }
             .sortedByDescending { it.voteCount ?: 0 }
-            .take(5)
+            // (six: the page leaves out what its collection's own row shows, so for Dune: Part
+            // Two the first Dune went and four were left, Enemy missing, critic film round 25)
+            .take(6)
             // (all five ahead of anything ranked by fit: at 3.0 down, Episode III, picked by TMDB
             // twice over, still came before Arrival, critic film round 24)
             .mapIndexed { i, c -> c.id to 10.0 - i * 0.1 }
