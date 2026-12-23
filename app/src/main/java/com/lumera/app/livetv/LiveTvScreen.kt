@@ -52,6 +52,8 @@ import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
@@ -1697,6 +1699,9 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.88f), Color(0xFF0A1726), lit)
     val icon = when {
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
+        // (the multiview's own line had none: it stood as words alone among icons, round 23)
+        label.startsWith("Watch ") && label.endsWith(" in multiview") -> Icons.Rounded.GridView
+        label.startsWith("Skip this one") -> Icons.Rounded.SkipNext
         label.startsWith("Earlier on ") -> Icons.Rounded.History
         // (a programme from the archive: "18:00  ·  Morning Skate")
         label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
