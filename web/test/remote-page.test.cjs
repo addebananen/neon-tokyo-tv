@@ -68,10 +68,15 @@ async function visit(browser, port, kind, phone) {
         if (!inv) fail(`${name}: no "Add another phone" row`);
         else {
           await inv.click();
-          const qr = await page.waitForSelector('#invite-qr svg', { timeout: 5000 }).then((h) => h.boundingBox(), () => null);
+          const qr = await page.waitForSelector('#invite-qr svg', { timeout: 5000 }).then(() => true, () => false);
+          // (the page scrolls it into view smoothly: on a slow runner that takes a moment)
+          const seen = qr && await page.waitForFunction(() => {
+            const r = document.querySelector('#invite-qr svg').getBoundingClientRect();
+            return r.width >= 150 && r.bottom <= innerHeight && r.top >= 0 ? Math.round(r.width) : null;
+          }, null, { timeout: 3000 }).then((h) => h.jsonValue(), () => null);
           if (!qr) fail(`${name}: "Add another phone" showed no code`);
-          else if (qr.width < 150 || qr.y + qr.height > (page.viewportSize()?.height || 9999)) fail(`${name}: the code is ${Math.round(qr.width)} px or off the screen`);
-          else ok(`${name}: another phone's code shows at ${Math.round(qr.width)} px`);
+          else if (!seen) fail(`${name}: the code is under 150 px or off the screen`);
+          else ok(`${name}: another phone's code shows at ${seen} px`);
           await inv.click();
         }
       }
