@@ -760,8 +760,15 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     adb exec-out screencap -p > "$OUT/live-multiview.png"
     key DPAD_RIGHT; sleep 2
     adb exec-out screencap -p > "$OUT/live-multiview-right.png"
-    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 8 > "$OUT/live-multiview-log.txt"
+    # Down from the pictures: the other channels in a strip; OK swaps the one picked in for the
+    # framed picture without leaving (two bare caps)
+    key DPAD_DOWN; sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-multiview-strip.png"
+    key DPAD_CENTER; sleep 5
+    adb exec-out screencap -p > "$OUT/live-multiview-swapped.png"
+    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 14 > "$OUT/live-multiview-log.txt"
     grep -q "multiview: playing" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview showed no picture"
+    grep -q "swapped for" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's channel strip swapped nothing"
     key BACK; sleep 2
   else
     echo "::warning::no Add to multiview in the channel menu"

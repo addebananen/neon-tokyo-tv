@@ -871,7 +871,18 @@ fun LiveTvScreen(
                 multiOpen = false
                 playing = multiPicks to multiPicks.indexOf(c).coerceAtLeast(0)
             },
-            onClose = { multiOpen = false }
+            onClose = { multiOpen = false },
+            // (any channel to swap in for a picture, the profile's favourites first)
+            others = remember(state, favourites) {
+                val every = when (val s = state) {
+                    is LiveTv.State.Ready -> s.index.channels
+                    is LiveTv.State.Failed -> s.index.channels
+                    else -> emptyList()
+                }
+                val loved = favourites.toSet()
+                every.filter { it.id in loved } + every.filter { it.id !in loved }
+            },
+            onSwap = { at, c -> multiPicks = multiPicks.toMutableList().also { if (at in it.indices) it[at] = c } }
         )
     }
 
