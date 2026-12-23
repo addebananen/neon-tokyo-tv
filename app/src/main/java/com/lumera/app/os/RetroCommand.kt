@@ -192,6 +192,13 @@ object RetroCommand {
         // (and none of its drawn widgets either: the slot's picture as the game menu steps the slot
         // in use, "Saved state", fast forward's mark; function critic 6)
         appendLine("menu_enable_widgets = \"false\"")
+        // GL, RetroArch's own on Android and the one every core the box fetches draws with (the
+        // N64's GLES3 core above all), whatever was picked in RetroArch's menu before; one thread,
+        // so no frame waits in a queue of its own (function critic 6)
+        appendLine("video_driver = \"gl\"")
+        appendLine("video_threaded = \"false\"")
+        // (OpenSL ES, the only Android sound RetroArch 1.22 has: no AAudio in that build)
+        appendLine("audio_driver = \"opensl\"")
         // The whole TV, smoothly
         appendLine("video_fullscreen = \"true\"")
         appendLine("video_vsync = \"true\"")
