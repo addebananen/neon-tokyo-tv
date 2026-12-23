@@ -1258,7 +1258,7 @@ else
   r=$(curl -s -m 25 -H "X-Neon-Key: $k" "$R/api/find?q=interstellar")
   echo "find: $(echo "$r" | head -c 600)" >> "$ps"
   echo "$r" | grep -q '"titles":\[{' || echo "::warning::phone search: no films or series found for interstellar ($(adb logcat -d -s PhoneFind:I | tail -n 2 | tr '\n' ' '))"
-  echo "$r" | grep -q '"link":"https://www.imdb.com/title/tt' || echo "::warning::phone search: a title found has no link to open it with"
+  echo "$r" | grep -q '"link":"stremio:///detail/\(movie\|series\)/tt' || echo "::warning::phone search: a title found has no link to open it with"
 fi
 adb forward --remove tcp:18765 > /dev/null 2>&1
 adb logcat -d -s PhoneRemote:I | tail -n 12 >> "$ps"
@@ -1454,6 +1454,19 @@ if [ -n "$rkey" ]; then
   adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | tail -n 6 >> "$pc"
   adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -q "key 20 from the phone: ok" \
     || fail "phone remote: the arrows did not reach another app through the bridge ($(adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -E 'from the phone|crashed|running' | tail -n 1 | tr -d '\r'))"
+  # A sleeping box wakes for the phone, as for a remote (on the box the TV comes on with it over
+  # HDMI-CEC): the emulator sleeps, the phone presses a key, the bridge's Wake key wakes it
+  wakefulness() { adb shell dumpsys power 2>/dev/null | tr -d '\r' | sed -n 's/.*mWakefulness=\([A-Za-z]*\).*/\1/p' | head -n 1; }
+  adb shell input keyevent KEYCODE_SLEEP > /dev/null 2>&1; sleep 3
+  slept=$(wakefulness)
+  r=$(curl -s -m 10 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"up"}' "http://127.0.0.1:18765/api/key")
+  sleep 3
+  woke=$(wakefulness)
+  { echo "wake: asleep as '$slept', after a key from the phone '$woke' ($r)"; adb logcat -d -s WakeTv:I | tail -n 3; } >> "$pc"
+  if [ "$slept" != Awake ] && [ "$woke" != Awake ]; then echo "::warning::phone wake: a key from the phone left the sleeping box $woke"; fi
+  # (awake and unlocked again whatever happened, for the steps after)
+  adb shell input keyevent KEYCODE_WAKEUP > /dev/null 2>&1; sleep 1
+  adb shell wm dismiss-keyguard > /dev/null 2>&1; sleep 1
   adb shell "pkill -f com.lumera.app.siri.SiriBridge" > /dev/null 2>&1
   # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:
   # run 51073638718's room then never opened from the phone)

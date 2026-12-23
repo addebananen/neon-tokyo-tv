@@ -25,4 +25,30 @@ object WakeTv {
         }
         Log.i("WakeTv", "screen on for $why")
     }
+
+    /** Whether the box's screen is on (an HDMI box: whether it is awake and sending a picture). */
+    fun awake(context: android.content.Context): Boolean =
+        (context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isInteractive ?: true
+
+    /**
+     * The phone asks for something that opens no screen of ours (a Spotify song, another app's
+     * page, a search, a key): the box wakes first. The Siri Remote's bridge presses the remote's
+     * own Wake key (the shell user may), as a remote's power button does, so the TV comes on with
+     * it over HDMI-CEC; else a moment's wake lock that turns the screen on. Off the main thread.
+     * Answers whether the box was asleep.
+     */
+    fun fromPhone(context: android.content.Context, why: String): Boolean {
+        if (!NeonOs.active || awake(context)) return false
+        val bridge = com.lumera.app.siri.StatusLink.ask("key ${android.view.KeyEvent.KEYCODE_WAKEUP}", 600) == "ok"
+        if (!bridge) runCatching {
+            val power = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+            @Suppress("DEPRECATION")
+            power.newWakeLock(
+                android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "neon:phone"
+            ).acquire(3_000)
+        }.onFailure { Log.w("WakeTv", "no wake for $why: ${it.message}") }
+        Log.i("WakeTv", "woke for $why (${if (bridge) "bridge" else "wake lock"})")
+        return true
+    }
 }

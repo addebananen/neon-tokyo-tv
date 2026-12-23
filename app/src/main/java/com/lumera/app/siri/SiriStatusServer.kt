@@ -93,8 +93,13 @@ object SiriStatusServer {
         }
     }
 
-    /** What the phone remote presses: arrows, OK, Back, Home, menu and the media keys; nothing that types. */
+    /**
+     * What the phone remote presses: arrows, OK, Back, Home, menu, the media keys and Wake (a
+     * phone's press or link turns a sleeping box on, as a remote's power button does); nothing
+     * that types.
+     */
     private val ALLOWED_KEYS = setOf(
+        KeyEvent.KEYCODE_WAKEUP,
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_MENU,
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,

@@ -147,10 +147,12 @@ fun SearchScreen(
         }
         LaunchedEffect(Unit) { com.lumera.app.remote_input.phone.RemoteSearch.live.collect { viewModel.onQueryChange(it) } }
         LaunchedEffect(state.query) { com.lumera.app.remote_input.phone.RemoteSearch.queryChanged(state.query) }
-        DisposableEffect(Unit) {
-            com.lumera.app.remote_input.phone.RemoteSearch.shown(true)
-            onDispose { com.lumera.app.remote_input.phone.RemoteSearch.shown(false) }
-        }
+        // (only while the search is in front: under Home it kept the phone's text, function critic)
+        com.lumera.app.remote_input.phone.WhileInFront(
+            Unit,
+            { com.lumera.app.remote_input.phone.RemoteSearch.shown(true) },
+            { com.lumera.app.remote_input.phone.RemoteSearch.shown(false) }
+        )
         Box(Modifier.fillMaxSize().onFocusChanged { osContentFocused = it.hasFocus }) {
             OsSearch(
                 state = state, viewModel = viewModel, entryRequester = entryRequester, drawerRequester = drawerRequester,

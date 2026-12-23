@@ -41,7 +41,14 @@ object RemoteActions {
     /** Arrows work in every app (Android 13 and later, with the overlay service on). */
     fun canSteerEverywhere(): Boolean = Build.VERSION.SDK_INT >= 33 && NeonOverlayService.running
 
-    fun key(context: Context, name: String): String = when (name) {
+    fun key(context: Context, name: String): String {
+        // Neon Tokyo OS: a press on a sleeping box wakes it first, as any remote's does; the power
+        // button turns it on then (the phone's power button only ever slept it, function critic)
+        if (com.lumera.app.os.WakeTv.fromPhone(context, "the phone's $name") && name == "sleep") return "ok"
+        return press(context, name)
+    }
+
+    private fun press(context: Context, name: String): String = when (name) {
         "up" -> arrow(KeyEvent.KEYCODE_DPAD_UP)
         "down" -> arrow(KeyEvent.KEYCODE_DPAD_DOWN)
         "left" -> arrow(KeyEvent.KEYCODE_DPAD_LEFT)
@@ -95,12 +102,18 @@ object RemoteActions {
         if (service != null && service.panelPress(KeyEvent.KEYCODE_BACK)) return "ok"
         if (service != null && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) return "ok"
         if (PhoneRemote.neonInFront && inject(KeyEvent.KEYCODE_BACK)) return "ok"
+        // Neon Tokyo OS: the bridge presses Back in any app too, as it does the arrows (without the
+        // overlay service the phone could walk into an app but not out of it, function critic)
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.siri.StatusLink.ask("key ${KeyEvent.KEYCODE_BACK}", 600) == "ok") return "ok"
         return "service"
     }
 
     private fun home(context: Context): String {
         val service = NeonOverlayService.current
         if (service != null && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) return "ok"
+        // Neon Tokyo OS: the bridge's Home key, from any app (Android only lets an app in front start
+        // the home screen itself)
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.siri.StatusLink.ask("key ${KeyEvent.KEYCODE_HOME}", 600) == "ok") return "ok"
         // Anyone may ask for the home screen, but Android only lets an app in front start it
         if (!PhoneRemote.neonInFront) return "service"
         return if (startOnMain(context, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))) "ok" else "none"
@@ -190,6 +203,10 @@ object RemoteActions {
         val q = query.trim()
         val out = JsonObject()
         if (q.isEmpty()) return out.apply { addProperty("result", "none") }
+        // Neon Tokyo OS: whatever the phone sends, the box wakes for it first (the screens of ours
+        // that open turn the screen on themselves; a Spotify song, another app's page or a search
+        // opened nothing that did, function critic)
+        com.lumera.app.os.WakeTv.fromPhone(context, "something sent from a phone")
         if (!PhoneRemote.neonInFront && !NeonOverlayService.running) {
             // Android only lets an app start screens from the background with the service on
             return out.apply { addProperty("result", "service") }
@@ -248,6 +265,7 @@ object RemoteActions {
                 context.startActivity(
                     Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
                         .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, link.id)
+                        .putExtra("fromPhone", true)
                         .apply { named?.let { (title, channel) -> putExtra("title", title); putExtra("channel", channel) } }
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 )
@@ -259,6 +277,7 @@ object RemoteActions {
                 context.startActivity(
                     Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
                         .putExtra("music", link.id)
+                        .putExtra("fromPhone", true)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 )
             }
@@ -401,6 +420,7 @@ object RemoteActions {
     }
 
     fun open(context: Context, pkg: String): String {
+        com.lumera.app.os.WakeTv.fromPhone(context, "an app opened from a phone")
         if (!PhoneRemote.neonInFront && !NeonOverlayService.running) return "service"
         onMain { HomeApps.open(context, pkg) }
         return "ok"

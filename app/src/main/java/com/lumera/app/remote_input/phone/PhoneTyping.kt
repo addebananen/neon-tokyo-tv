@@ -70,10 +70,34 @@ fun PhoneTypes(text: String, hint: String, app: String? = null, onSubmit: (() ->
     val target = remember(hint, app) {
         PhoneTyping.Target(hint, app, { now.value }, { take.value(it) }, if (onSubmit != null) ({ go.value?.invoke() }) else null)
     }
-    DisposableEffect(target) {
-        PhoneTyping.shown(target)
-        onDispose { PhoneTyping.gone(target) }
-    }
+    WhileInFront(target, { PhoneTyping.shown(target) }, { PhoneTyping.gone(target) })
     // (what the screen holds goes to the phone as it changes, so its keyboard follows the TV's)
     LaunchedEffect(text) { if (PhoneTyping.target === target) PhoneRemote.fieldChanged() }
+}
+
+/**
+ * [shown] while this screen's window is in front (resumed), [gone] when it pauses or leaves: a
+ * screen left under Home or another app keeps its composition, and while it said it took text the
+ * phone's keyboard came up on Home and the letters went into the hidden screen (function critic).
+ */
+@Composable
+internal fun WhileInFront(key: Any?, shown: () -> Unit, gone: () -> Unit) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val onShown = rememberUpdatedState(shown)
+    val onGone = rememberUpdatedState(gone)
+    DisposableEffect(owner, key) {
+        // (added to a resumed owner, the observer is brought up to it at once: ON_RESUME comes then)
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> onShown.value()
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> onGone.value()
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose {
+            owner.lifecycle.removeObserver(watch)
+            onGone.value()
+        }
+    }
 }

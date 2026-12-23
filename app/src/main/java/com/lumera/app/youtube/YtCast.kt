@@ -51,6 +51,8 @@ object YtCast {
     private var watched: ExoPlayer? = null
 
     private val _phone = MutableStateFlow<String?>(null)
+    /** The phones in the lounge now, by name, the latest last. */
+    private val connected = LinkedHashSet<String>()
     /** The phone that drives the box now ("Adrian's iPhone"), or null. */
     val phone: StateFlow<String?> = _phone.asStateFlow()
 
@@ -107,6 +109,7 @@ object YtCast {
         started = false
         listening?.dispose(); listening = null
         dial?.stop(); dial = null
+        synchronized(connected) { connected.clear() }
         _phone.value = null
         Log.i(TAG, "stopped")
     }
@@ -142,12 +145,20 @@ object YtCast {
             Command.TYPE_CONNECTED -> {
                 val who = command.deviceName?.takeIf { it.isNotBlank() } ?: "A phone"
                 if (_phone.value != who) com.lumera.app.overlay.NeonOverlayService.phoneYouTube("$who is connected")
+                synchronized(connected) { connected.remove(who); connected.add(who) }
                 _phone.value = who
                 postNow()
             }
             Command.TYPE_DISCONNECTED -> {
-                _phone.value = null
-                dial?.appStopped()
+                // (one phone leaving leaves the others connected: they kept the lounge, and with the
+                // one name cleared they stopped hearing what plays, function critic)
+                val who = command.deviceName?.takeIf { it.isNotBlank() }
+                val left = synchronized(connected) {
+                    if (who != null) connected.remove(who) else connected.clear()
+                    connected.lastOrNull()
+                }
+                _phone.value = left
+                if (left == null) dial?.appStopped()
             }
             Command.TYPE_OPEN_VIDEO, Command.TYPE_SUBTITLES -> open(context, command)
             Command.TYPE_PLAY -> {

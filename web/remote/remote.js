@@ -20,6 +20,7 @@
   // Neon Tokyo OS: the box's own night instead of the app's dusk, from the first frame once known
   const OS_LOOK = 'nt.remote.os';
   try { if (localStorage.getItem(OS_LOOK) === '1') document.documentElement.classList.add('os'); } catch { /* private mode */ }
+  const isOs = () => document.documentElement.classList.contains('os');
   const osLook = (on) => {
     document.documentElement.classList.toggle('os', on);
     try { localStorage.setItem(OS_LOOK, on ? '1' : '0'); } catch { /* private mode */ }
@@ -421,7 +422,12 @@
         nowPlaying(s.playing);
         // A text field came up on the TV: the keyboard comes up here, like an Apple TV's
         const f = s.field;
-        if (f && !kb.open && Date.now() - kb.closedAt > 1500) kb.show(f, true);
+        // (on an OS box a sheet closed by hand stays closed for that field: every state the TV
+        // sends, a volume press or the next song, brought it back over the touch pad 1.5 s later,
+        // function critic; the next field, or the same one once it has gone, opens it again)
+        if (!f) kb.dismissed = null;
+        const closedHere = isOs() && f && kb.dismissed === kb.keyOf(f);
+        if (f && !kb.open && !closedHere && Date.now() - kb.closedAt > 1500) kb.show(f, true);
         else if (f && kb.open) kb.update(f, Date.now() - lastTyped > 1200);
         else if (!f && kb.open && kb.auto) kb.hide();
       }
@@ -482,8 +488,9 @@
       // ---------- Keyboard sheet ----------
       const scrim = $('#scrim');
       const kb = {
-        open: false, auto: false, closedAt: 0, target: 'field', timer: 0,
+        open: false, auto: false, closedAt: 0, target: 'field', timer: 0, dismissed: null,
         el: $('#kb'), input: $('#kb-in'),
+        keyOf: (f) => `${f.target || 'field'}|${f.app || ''}|${f.hint || ''}`,
         show(f, auto) {
           this.auto = !!auto;
           this.target = f?.target || 'field';
@@ -505,6 +512,7 @@
         hide() {
           this.el.classList.remove('on'); scrim.classList.remove('on');
           this.open = false; this.closedAt = Date.now();
+          this.dismissed = state?.field ? this.keyOf(state.field) : null;
           this.input.blur();
         },
       };
