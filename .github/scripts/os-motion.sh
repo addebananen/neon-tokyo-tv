@@ -481,7 +481,28 @@ hold_keys 23 1.4; sleep 2
 adb logcat -d -s NeonFilm:* | grep "episode menu" | tail -n 2 > "$OUT/episode-menu-log.txt"
 if [ -s "$OUT/episode-menu-log.txt" ]; then
   screen_has 'Mark as' >> "$OUT/episode-menu-log.txt" 2>&1 && echo "menu shows Mark as" >> "$OUT/episode-menu-log.txt"
-  key BACK; sleep 1.5
+  # "Hide stories of episodes ahead" (tapped by its words): the unseen episodes after the first
+  # show a soft still and no story (a bare cap, logged), then shown again for the passes after
+  tap_words() {
+    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    local b
+    b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+    [ -n "$b" ] || return 1
+    set -- $b
+    adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  }
+  if tap_words "Hide stories"; then
+    sleep 3
+    adb exec-out screencap -p > "$OUT/page-series-spoilers.png"
+    hold_keys 23 1.4; sleep 2
+    tap_words "Show stories" || key BACK
+    sleep 1.5
+    adb logcat -d -s NeonFilm:* | grep "spoilers" | tail -n 2 >> "$OUT/episode-menu-log.txt"
+    grep -q "spoilers hidden" "$OUT/episode-menu-log.txt" || echo "::warning::Hide stories of episodes ahead never took"
+  else
+    echo "::warning::the episode menu had no Hide stories of episodes ahead"
+    key BACK; sleep 1.5
+  fi
 else
   echo "::warning::OK held on an episode did not open its menu (episode-menu-log.txt)"
 fi
