@@ -141,7 +141,7 @@ class CcModel {
     var nowScrub by mutableStateOf(false)
     fun pressedKey(key: NowRules.Key): Long? = nowPressed?.takeIf { it.first == key }?.second
     /** The Now Playing page's controls for the track showing. */
-    val nowKeys: List<NowRules.Key> get() = track?.let { NowRules.keys(it.actions, it.duration) } ?: emptyList()
+    val nowKeys: List<NowRules.Key> get() = track?.let { NowRules.keys(it.actions, it.duration, it.extras.size) } ?: emptyList()
 
     val connected: BtDevice? get() = devices.firstOrNull { it.connected }
 
@@ -1226,6 +1226,18 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             NowRules.Key.Sound -> {
                 audioFrom = CcPage.Playing
                 show(CcPage.Audio)
+            }
+            // The app's own buttons (like, shuffle): sent to it as its own remote would; the CI's
+            // stand-in lights its own
+            NowRules.Key.ExtraA, NowRules.Key.ExtraB -> {
+                val track = model.track ?: return
+                val at = NowRules.extraAt(key, track.extras.size) ?: return
+                val extra = track.extras.getOrNull(at) ?: return
+                Log.i(TAG, "now playing: ${extra.name}")
+                if (demo != null) {
+                    val turned = demo.extras.mapIndexed { i, e -> if (i == at) e.copy(on = !e.on) else e }
+                    setTrack(demo.copy(extras = turned).also { demoTrack = it })
+                } else np?.custom(extra.action)
             }
         }
     }

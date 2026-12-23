@@ -78,9 +78,16 @@ h_shot cc-playing-scrub
 hkey DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 3
 h_shot cc-playing-scrubbed
 hoff
+# The app's own buttons flank the transport (YouTube Music's shuffle and like here): Right twice
+# from play/pause onto the like, OK sends it to the app (the stand-in fills its heart)
+h_open control:playing music
+hkey DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 3
+h_shot cc-playing-liked
+hoff
 adb logcat -d -s ControlCenter:I | grep -E "now playing|open " | tail -n 16 >> "$h_log"
 grep -q "now playing: Scrub" "$h_log" || fail "Now Playing: Up never gave the time line the focus"
 grep -q "now playing: seek ahead" "$h_log" || fail "Now Playing: Right on the time line never stepped ahead"
+grep -q "now playing: Like" "$h_log" || fail "Now Playing: OK on the app's own like button did nothing"
 grep -q "now playing: Play" "$h_log" || fail "Now Playing: OK on play/pause did nothing"
 grep -q "now playing: Sound" "$h_log" || fail "Now Playing: OK on Sound output did nothing"
 

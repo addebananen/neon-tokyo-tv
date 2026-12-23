@@ -43,6 +43,30 @@ class NowRulesTest {
     }
 
     @Test
+    fun `the app's own buttons flank the transport`() {
+        val skips = 16L or 32L
+        assertEquals(listOf(NowRules.Key.ExtraA, NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next, NowRules.Key.ExtraB, NowRules.Key.Open, NowRules.Key.Sound), NowRules.keys(skips, 200_000L, 2))
+        // one alone stands at the right; more than two: two
+        assertEquals(listOf(NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next, NowRules.Key.ExtraB, NowRules.Key.Open, NowRules.Key.Sound), NowRules.keys(skips, 200_000L, 1))
+        assertEquals(NowRules.keys(skips, 200_000L, 2), NowRules.keys(skips, 200_000L, 5))
+        assertEquals(NowRules.keys(skips, 200_000L), NowRules.keys(skips, 200_000L, 0))
+        assertEquals(0, NowRules.extraAt(NowRules.Key.ExtraA, 2))
+        assertEquals(1, NowRules.extraAt(NowRules.Key.ExtraB, 2))
+        assertEquals(0, NowRules.extraAt(NowRules.Key.ExtraB, 1))
+        assertNull(NowRules.extraAt(NowRules.Key.ExtraA, 1))
+        assertNull(NowRules.extraAt(NowRules.Key.ExtraB, 0))
+        assertNull(NowRules.extraAt(NowRules.Key.Play, 2))
+        // the focus starts on play/pause, walks the whole row, and Down from any of it reaches Open
+        val keys = NowRules.keys(skips, 200_000L, 2)
+        assertEquals(2, NowRules.first(keys))
+        assertEquals(4, NowRules.move(keys, 3, Direction.Right))
+        assertNull(NowRules.move(keys, 4, Direction.Right))
+        assertEquals(0, NowRules.move(keys, 1, Direction.Left))
+        assertEquals(5, NowRules.move(keys, 0, Direction.Down))
+        assertEquals(2, NowRules.move(keys, 5, Direction.Up))
+    }
+
+    @Test
     fun `the time line takes the focus only where the track can be moved`() {
         // a song or a video whose app lets it seek, rewind or fast-forward, or says nothing of what it lets
         assertTrue(NowRules.scrubs(256L, 214_000L))

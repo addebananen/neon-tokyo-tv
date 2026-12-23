@@ -38,7 +38,9 @@ data class Track(
     /** The media session's own tag: tells the box's own players apart, which share one package. */
     val tag: String? = null,
     /** The title after this one in the app's queue, where it shares its queue (a song's playlist). */
-    val upNext: String? = null
+    val upNext: String? = null,
+    /** Neon Tokyo OS: the app's own buttons (like, shuffle, repeat), its session's custom actions, two at most. */
+    val extras: List<TrackExtra> = emptyList()
 ) {
     /** Where it is now, worked out from the last position the app gave. */
     fun positionNow(uptime: Long = android.os.SystemClock.elapsedRealtime()): Long {
@@ -47,6 +49,13 @@ data class Track(
         return (position + run).let { if (duration > 0) it.coerceIn(0L, duration) else it }
     }
 }
+
+/**
+ * One of the app's own buttons for what plays ([PlaybackState.CustomAction]): its [action] to send
+ * back, its [name] ("Thumbs up", "Shuffle"), its own [icon] where it could be read, and, for the
+ * CI's stand-in only, whether it is [on].
+ */
+data class TrackExtra(val action: String, val name: String, val icon: android.graphics.Bitmap? = null, val on: Boolean = false)
 
 /**
  * Android only tells an app what other apps play once it is a notification listener, the
@@ -112,6 +121,11 @@ class NowPlaying(context: Context) {
     /** Moves [ms] on (or back, when negative) from where it is now, as far as the app lets it. */
     fun seekBy(ms: Long) {
         hub.seekBy(ms)
+    }
+
+    /** One of the app's own buttons ([TrackExtra.action]), as its own remote would press it. */
+    fun custom(action: String) {
+        hub.custom(action)
     }
 
     /** Brings the app that plays it to the front, where it shows what plays; false where it can't. */
@@ -295,7 +309,8 @@ internal class NowPlayingHub private constructor(private val context: Context) {
             upNext = w.queue?.let { q ->
                 val at = q.indexOfFirst { it.queueId == state?.activeQueueItemId }
                 if (at >= 0) q.getOrNull(at + 1)?.description?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } else null
-            }
+            },
+            extras = if (com.lumera.app.os.NeonOs.active) extrasOf(w.controller.packageName, state) else emptyList()
         )
         val before = _track.value
         if (before != null && same(before, next)) return
@@ -350,6 +365,33 @@ internal class NowPlayingHub private constructor(private val context: Context) {
     fun next() {
         handler.post { runCatching { current?.transportControls?.skipToNext() } }
     }
+
+    fun custom(action: String) {
+        handler.post { runCatching { current?.transportControls?.sendCustomAction(action, null) } }
+    }
+
+    /** The icons of the apps' own buttons, read once each (the same picture, so a report that changes nothing changes no track). */
+    private val extraIcons = HashMap<String, Bitmap?>()
+
+    /** The app's own buttons, two at most, with their icons from the app's own resources. */
+    private fun extrasOf(pkg: String, state: PlaybackState?): List<TrackExtra> =
+        state?.customActions.orEmpty().filter { it.action.isNotBlank() && !it.name.isNullOrBlank() }.take(2).map { a ->
+            val key = "$pkg:${a.icon}"
+            val icon = extraIcons.getOrPut(key) {
+                runCatching {
+                    val res = context.packageManager.getResourcesForApplication(pkg)
+                    androidx.core.content.res.ResourcesCompat.getDrawable(res, a.icon, null)?.let { d ->
+                        val px = 72
+                        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                        val c = android.graphics.Canvas(b)
+                        d.setBounds(0, 0, px, px)
+                        d.draw(c)
+                        b
+                    }
+                }.getOrNull()
+            }
+            TrackExtra(a.action, a.name.toString().trim(), icon)
+        }
 
     fun previous() {
         handler.post { runCatching { current?.transportControls?.skipToPrevious() } }

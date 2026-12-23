@@ -90,7 +90,7 @@ import androidx.compose.ui.graphics.drawscope.scale
  */
 object NowRules {
     /** What the page's controls are, left to right and then top to bottom. */
-    enum class Key { Previous, Back, Play, Ahead, Next, Open, Sound }
+    enum class Key { Previous, Back, Play, Ahead, Next, Open, Sound, ExtraA, ExtraB }
 
     /** How far Back and Ahead step. */
     const val STEP_MS = 10_000L
@@ -119,8 +119,27 @@ object NowRules {
         }
     }
 
-    /** Every control on the page, in the order the focus takes them. */
-    fun keys(actions: Long, duration: Long): List<Key> = transport(actions, duration) + Key.Open + Key.Sound
+    /**
+     * Every control on the page, in the order the focus takes them. Neon Tokyo OS: the app's own
+     * buttons ([extras] of them, two at most: like, shuffle) flank the transport, as Apple Music's
+     * shuffle and repeat do; one alone stands at its right.
+     */
+    fun keys(actions: Long, duration: Long, extras: Int = 0): List<Key> {
+        val row = transport(actions, duration)
+        val withExtras = when {
+            extras >= 2 -> listOf(Key.ExtraA) + row + Key.ExtraB
+            extras == 1 -> row + Key.ExtraB
+            else -> row
+        }
+        return withExtras + Key.Open + Key.Sound
+    }
+
+    /** Which of the app's [count] buttons [key] is (ExtraB is the only one when there is one). */
+    fun extraAt(key: Key, count: Int): Int? = when (key) {
+        Key.ExtraA -> 0.takeIf { count >= 2 }
+        Key.ExtraB -> (if (count >= 2) 1 else 0).takeIf { count >= 1 }
+        else -> null
+    }
 
     /**
      * Neon Tokyo OS: whether the time line takes the focus (Up from the buttons), where Left and
@@ -374,7 +393,7 @@ private fun shadeOf(lit: Float) = Shadow(Color.Black.copy(alpha = 0.5f * (1f - l
 internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Float) -> Modifier) {
     val track = model.track ?: return
     val context = LocalContext.current
-    val keys = remember(track.actions, track.duration) { NowRules.keys(track.actions, track.duration) }
+    val keys = remember(track.actions, track.duration, track.extras.size) { NowRules.keys(track.actions, track.duration, track.extras.size) }
     val focus = keys.getOrNull(model.row)
     val pos = rememberPosition(track)
     val app = remember(track.packageName, track.tag, track.title) { nowAppName(context, track) }
@@ -466,9 +485,11 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         } else Spacer(Modifier.height(10.dp))
         Spacer(Modifier.height(12.dp))
         // The transport: the middle button larger, as Apple's play button is
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (the app's own buttons at the ends, smaller: the row stays inside the page)
+        Row(horizontalArrangement = Arrangement.spacedBy(if (track.extras.size >= 2) 14.dp else if (track.extras.isNotEmpty()) 18.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {
             keys.filter { it != NowRules.Key.Open && it != NowRules.Key.Sound }.forEach { key ->
-                RoundKey(key, track.playing, focus == key && !model.nowScrub, model.pressedKey(key), pane)
+                val extra = NowRules.extraAt(key, track.extras.size)?.let { track.extras.getOrNull(it) }
+                RoundKey(key, track.playing, focus == key && !model.nowScrub, model.pressedKey(key), pane, extra)
             }
         }
         // A song's playlist: what comes after it, under the buttons (Next goes there)
@@ -520,7 +541,7 @@ private fun PageHead(title: String) {
 
 /** One of the round transport buttons, glass at rest and white in focus; play/pause the larger. */
 @Composable
-private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pressedAt: Long?, pane: Modifier.(lit: () -> Float) -> Modifier) {
+private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pressedAt: Long?, pane: Modifier.(lit: () -> Float) -> Modifier, extra: com.lumera.app.launcher.TrackExtra? = null) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "NowKeyLit")
     // (8 %: the round keys grew more than every other control: critic h2)
     val scale by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowKeyScale")
@@ -531,7 +552,7 @@ private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pres
         dip.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium))
     }
     val big = key == NowRules.Key.Play
-    val side = if (big) 56.dp else 44.dp
+    val side = if (big) 56.dp else if (extra != null) 36.dp else 44.dp
     Box(
         Modifier.size(side).graphicsLayer { val s = scale * dip.value; scaleX = s; scaleY = s }.clip(CircleShape).pane { lit },
         contentAlignment = Alignment.Center
@@ -546,7 +567,55 @@ private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pres
             NowRules.Key.Next -> SolidMark(Mark.Next, ink, Modifier.size(20.dp))
             NowRules.Key.Back -> Skip(back = true, ink, Modifier.size(26.dp))
             NowRules.Key.Ahead -> Skip(back = false, ink, Modifier.size(26.dp))
+            NowRules.Key.ExtraA, NowRules.Key.ExtraB -> if (extra != null) ExtraMark(extra, ink, Modifier.size(18.dp))
             else -> Unit
+        }
+    }
+}
+
+/**
+ * One of the app's own buttons: its own icon in the key's ink where the app gave one, else a mark
+ * of the box's own for what its name says (a heart for a like, crossed arrows for shuffle, a loop
+ * for repeat, three dots for anything else); [TrackExtra.on] fills the heart.
+ */
+@Composable
+private fun ExtraMark(extra: com.lumera.app.launcher.TrackExtra, ink: () -> Color, modifier: Modifier) {
+    val icon = extra.icon
+    if (icon != null) {
+        val bitmap = remember(icon) { icon.asImageBitmap() }
+        Image(bitmap, extra.name, modifier, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(ink()))
+        return
+    }
+    val name = extra.name.lowercase()
+    Canvas(modifier) {
+        val c = ink()
+        val s = size.minDimension
+        val w = s * 0.12f
+        when {
+            "like" in name || "thumb" in name || "favo" in name || "love" in name || "heart" in name -> {
+                val heart = Path().apply {
+                    moveTo(s * 0.5f, s * 0.86f)
+                    cubicTo(s * 0.08f, s * 0.58f, s * 0.02f, s * 0.3f, s * 0.2f, s * 0.18f)
+                    cubicTo(s * 0.34f, s * 0.08f, s * 0.46f, s * 0.16f, s * 0.5f, s * 0.28f)
+                    cubicTo(s * 0.54f, s * 0.16f, s * 0.66f, s * 0.08f, s * 0.8f, s * 0.18f)
+                    cubicTo(s * 0.98f, s * 0.3f, s * 0.92f, s * 0.58f, s * 0.5f, s * 0.86f)
+                    close()
+                }
+                if (extra.on) drawPath(heart, c) else drawPath(heart, c, style = Stroke(width = w * 0.85f, join = StrokeJoin.Round))
+            }
+            "shuffle" in name -> {
+                val st = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawLine(c, Offset(s * 0.1f, s * 0.28f), Offset(s * 0.8f, s * 0.72f), w, StrokeCap.Round)
+                drawLine(c, Offset(s * 0.1f, s * 0.72f), Offset(s * 0.8f, s * 0.28f), w, StrokeCap.Round)
+                drawPath(Path().apply { moveTo(s * 0.66f, s * 0.2f); lineTo(s * 0.86f, s * 0.26f); lineTo(s * 0.8f, s * 0.46f) }, c, style = st)
+                drawPath(Path().apply { moveTo(s * 0.8f, s * 0.54f); lineTo(s * 0.86f, s * 0.74f); lineTo(s * 0.66f, s * 0.8f) }, c, style = st)
+            }
+            "repeat" in name || "loop" in name -> {
+                val st = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawRoundRect(c, Offset(s * 0.12f, s * 0.26f), Size(s * 0.76f, s * 0.48f), CornerRadius(s * 0.18f), style = st)
+                drawPath(Path().apply { moveTo(s * 0.5f, s * 0.12f); lineTo(s * 0.64f, s * 0.26f); lineTo(s * 0.5f, s * 0.4f) }, c, style = st)
+            }
+            else -> for (i in 0..2) drawCircle(c, s * 0.08f, Offset(s * (0.22f + 0.28f * i), s * 0.5f))
         }
     }
 }
@@ -754,7 +823,11 @@ private fun vividOf(art: Bitmap): Color? {
 /** The CI's stand-ins, since the emulator plays nothing: a song (the music shelf's) or a video. */
 internal object NowDemo {
     fun track(kind: String?): Track? = when (kind) {
-        "music", "song" -> com.lumera.app.launcher.MusicShelfDemo.track.copy(positionAt = SystemClock.elapsedRealtime(), actions = 16L or 32L or 512L or 256L, upNext = "Neon Rain on Shibuya")
+        "music", "song" -> com.lumera.app.launcher.MusicShelfDemo.track.copy(
+            positionAt = SystemClock.elapsedRealtime(), actions = 16L or 32L or 512L or 256L, upNext = "Neon Rain on Shibuya",
+            // (YouTube Music's own buttons, as its session offers them: shuffle and a like)
+            extras = listOf(com.lumera.app.launcher.TrackExtra("demo.shuffle", "Shuffle"), com.lumera.app.launcher.TrackExtra("demo.like", "Like"))
+        )
         "video", "youtube" -> Track(
             title = "Tokyo after midnight: a walk through Shinjuku in the rain",
             artist = "Night Walks Japan",
