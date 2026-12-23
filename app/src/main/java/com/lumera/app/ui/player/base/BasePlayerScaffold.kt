@@ -3184,10 +3184,12 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: Stri
             // ...and after a moment what it is starting under it, then that it is slow, laid out at
             // no size of its own so the ring never moves (critic film round 18: a bare ring)
             var waited by remember { mutableIntStateOf(0) }
+            // (the words come almost at once, so the ring is never bare: after 1.2 s the first
+            // shots caught it with nothing under it, critic film round 20)
             LaunchedEffect(Unit) {
-                delay(1_200)
+                delay(250)
                 waited = 1
-                delay(6_800)
+                delay(7_750)
                 waited = 2
             }
             val words by animateFloatAsState(if (waited > 0) 1f else 0f, tween(320), label = "loadingWords")
