@@ -1,0 +1,210 @@
+{
+ "contents": {
+  "singleColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "header": {
+         "chipCloudRenderer": {
+          "chips": [
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Podcasts"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBADSgQIBxABSgQIBBABSgQICRABSgQICBABSgQIChABSgQIBRABSgQIDRABSgQIAxABSgQIDhABSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Relax"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxADSgQIBBABSgQICRABSgQICBABSgQIChABSgQIBRABSgQIDRABSgQIAxABSgQIDhABSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Workout"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxABSgQIBBADSgQICRABSgQICBABSgQIChABSgQIBRABSgQIDRABSgQIAxABSgQIDhABSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Energize"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxABSgQIBBABSgQICRADSgQICBABSgQIChABSgQIBRABSgQIDRABSgQIAxABSgQIDhABSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Feel good"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxABSgQIBBABSgQICRABSgQICBADSgQIChABSgQIBRABSgQIDRABSgQIAxABSgQIDhABSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Sad"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxABSgQIBBABSgQICRABSgQICBABSgQIChADSgQIBRABSgQIDRABSgQIAxABSgQIDhABSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Sleep"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxABSgQIBBABSgQICRABSgQICBABSgQIChABSgQIBRADSgQIDRABSgQIAxABSgQIDhABSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Romance"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxABSgQIBBABSgQICRABSgQICBABSgQIChABSgQIBRABSgQIDRADSgQIAxABSgQIDhABSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Commute"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxABSgQIBBABSgQICRABSgQICBABSgQIChABSgQIBRABSgQIDRABSgQIAxADSgQIDhABSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Party"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxABSgQIBBABSgQICRABSgQICBABSgQIChABSgQIBRABSgQIDRABSgQIAxABSgQIDhADSgQIBhAB"
+              }
+             }
+            }
+           },
+           {
+            "chipCloudChipRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Focus"
+               }
+              ]
+             },
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "FEmusic_home",
+               "params": "ggNCSgQIDBABSgQIBxABSgQIBBABSgQICRABSgQICBABSgQIChABSgQIBRABSgQIDRABSgQIAxABSgQIDhABSgQIBhAD"
+              }
+             }
+            }
+           }
+          ]
+         }
+        },
+        "contents": []
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,6 @@
+# Neon Tokyo OS only (merged with app/src/main/baseline-prof.txt for -PntEdition=os): what starts
+# with Home on the box before the module's speed compile has run (the first boot, an update)
+HSPLcom/lumera/app/os/**;->**(**)**
+HSPLcom/lumera/app/siri/**;->**(**)**
+HSPLcom/lumera/app/handoff/**;->**(**)**
+HSPLcom/lumera/app/intro/**;->**(**)**

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lumera.app.data.local.AddonDao
 import com.lumera.app.data.model.WatchHistoryEntity
+import com.lumera.app.data.model.WatchlistEntity
 import com.lumera.app.data.repository.AddonRepository
 import com.lumera.app.data.tmdb.TmdbMetadataService
 import com.lumera.app.data.tmdb.TmdbService
@@ -39,8 +40,76 @@ class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tmdbService: TmdbService,
     private val tmdbMetadataService: TmdbMetadataService,
-    private val smartHome: SmartHomeRepository
+    private val smartHome: SmartHomeRepository,
+    private val traktSyncManager: com.lumera.app.data.trakt.TraktSyncManager,
+    private val ratings: com.lumera.app.data.ratings.TitleRatings
 ) : ViewModel() {
+
+    // ── Neon Tokyo OS: the title menu (hold OK on a title) ──
+
+    /** What the profile thought of [item] (-1 not for it, 1 liked, 2 loved, 0 unsaid). */
+    fun ratingOf(item: MetaItem): Int = ratings.of(item.id)?.key ?: 0
+
+    /** Says what the profile thought of [item] (0 takes it back), for its own rows and Trakt. */
+    fun rate(item: MetaItem, key: Int) {
+        ratings.set(item.id, if (item.type == "series") "series" else "movie", com.lumera.app.data.ratings.TitleRatings.Rating.of(key), viewModelScope)
+        // "Not for me" takes it out of the page's recommendations at once (ranked lists keep it)
+        if (key == com.lumera.app.data.ratings.TitleRatings.Rating.NOT_FOR_ME.key) _state.update { current ->
+            current.copy(mixedRows = current.mixedRows.map { row ->
+                if (row is CategoryRow && !isRanked(row) && row.items.size > 1 && row.items.any { it.id == item.id }) row.copy(items = row.items.filterNot { it.id == item.id }) else row
+            })
+        }
+    }
+
+    /** Whether [item] is in My list. */
+    suspend fun inMyList(item: MetaItem): Boolean =
+        kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { dao.isInWatchlist(item.id) }.getOrDefault(false) }
+
+    /** Puts [item] in My list or takes it out, as the title's page does (Trakt too when linked). */
+    fun setInMyList(item: MetaItem, on: Boolean) {
+        viewModelScope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            runCatching {
+                if (on) {
+                    val entity = WatchlistEntity(id = item.id, type = item.type, title = item.name, poster = item.poster, addedAt = System.currentTimeMillis())
+                    dao.addToWatchlist(entity)
+                    traktSyncManager.pushAdd(entity)
+                } else {
+                    dao.removeFromWatchlist(item.id)
+                    traktSyncManager.pushRemove(item.id, item.type)
+                }
+            }.onFailure { Log.w("TitleMenu", "my list: ${it.message}") }
+            Log.i("TitleMenu", "my list ${if (on) "add" else "remove"} ${item.id}")
+        }
+    }
+
+    /** Marks a film as seen, as the title's page does: it leaves Continue watching. */
+    fun markFilmWatched(item: MetaItem) {
+        if (item.type != "movie") return
+        viewModelScope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            runCatching {
+                val entry = WatchHistoryEntity(
+                    id = item.id, title = item.name, poster = item.poster, position = 0L, duration = 0L,
+                    lastWatched = System.currentTimeMillis(), type = "movie", watched = true
+                )
+                dao.upsertHistory(entry)
+                if (traktSyncManager.pushMovieWatched(item.id)) dao.upsertHistory(entry.copy(scrobbled = true))
+            }.onFailure { Log.w("TitleMenu", "watched: ${it.message}") }
+            Log.i("TitleMenu", "watched ${item.id}")
+        }
+    }
+
+    /** Forgets where a film was left: it leaves Continue watching (its page's Clear progress, for a film). */
+    fun forgetFilmProgress(item: MetaItem) {
+        if (item.type != "movie") return
+        viewModelScope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            runCatching {
+                val record = dao.getHistoryItem(item.id)
+                dao.deleteHistoryItem(item.id)
+                if (record?.scrobbled == true) traktSyncManager.deletePlaybackFromTrakt(item.id)
+            }.onFailure { Log.w("TitleMenu", "forget: ${it.message}") }
+            Log.i("TitleMenu", "forget ${item.id}")
+        }
+    }
 
     // The profile's own rows and the smart rows, kept apart and merged by publishMixed()
     private var baseMixedRows: List<HomeRowItem> = emptyList()
@@ -49,7 +118,9 @@ class HomeViewModel @Inject constructor(
     private var loadedSmartVersion = -1
 
     /** The page as shown: the profile's rows with the smart rows slotted in (Home only). */
-    private fun withSmart(base: List<HomeRowItem>): List<HomeRowItem> {
+    private fun withSmart(base: List<HomeRowItem>): List<HomeRowItem> = osPage(placeSmart(base))
+
+    private fun placeSmart(base: List<HomeRowItem>): List<HomeRowItem> {
         val smart = smartRows
         if (smart.isEmpty) return base
         // "Top this week in Sweden" stands in for the separate Netflix top 10 rows
@@ -57,6 +128,37 @@ class HomeViewModel @Inject constructor(
         val own = if (hasTop) base.filterNot { it is CategoryRow && smartHome.isTopSwedenCatalog(it.id) } else base
         return SmartHome.place(own, smart.top, smart.genres)
     }
+
+    /**
+     * Neon Tokyo OS: the page reads as one programme. Content first: the folders of streaming
+     * services and genres are navigation, so they move below the first six rows. A title is new
+     * only once on the page: where it showed in a row above, or has been watched, it moves to the
+     * end of its row (kept, so paging still works). Ranked rows keep their order.
+     */
+    private fun osPage(rows: List<HomeRowItem>): List<HomeRowItem> {
+        if (!com.lumera.app.os.NeonOs.active) return rows
+        val (hubs, rest) = rows.partition { it is HubGroupRow }
+        val at = minOf(rest.size, 6)
+        val ordered = if (hubs.isEmpty() || rest.isEmpty()) rows else rest.take(at) + hubs + rest.drop(at)
+        val seen = HashSet<String>()
+        val watched = _state.value.watchedIds
+        // (what the profile said is not for it leaves its recommendations; a ranked list keeps its ranks)
+        val notForMe = runCatching { ratings.notForMe() }.getOrDefault(emptySet())
+        return ordered.map { row ->
+            if (row !is CategoryRow || row.items.isEmpty()) return@map row
+            val ranked = isRanked(row)
+            val items = if (ranked) row.items else {
+                val kept = if (notForMe.isEmpty()) row.items else row.items.filter { it.id !in notForMe }.ifEmpty { row.items }
+                val (fresh, again) = kept.partition { it.id !in seen && it.id !in watched }
+                if (again.isEmpty() || fresh.isEmpty()) kept else fresh + again
+            }
+            row.items.forEach { seen += it.id }
+            if (items === row.items) row else row.copy(items = items)
+        }
+    }
+
+    private fun isRanked(row: CategoryRow) = row.id == SmartHome.TOP_SWEDEN_ID || row.id == SmartHome.TOP_SWEDEN_FILMS_ID ||
+        smartHome.isTopSwedenCatalog(row.id)
 
     /** Swaps in fresh smart rows, keeping every row's loaded items and patches. */
     private fun applySmartRows(profileId: Int?, rows: SmartRows) {

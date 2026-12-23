@@ -82,6 +82,7 @@ fun StyleAmbience(ambience: Ambience, modifier: Modifier = Modifier, light: Int?
                     Ambience.Lake -> lake(t, lightImage)
                     Ambience.Calm -> calm(t)
                     Ambience.Dusk -> dusk(t, lightImage)
+                    Ambience.Aurora -> aurora(t, lightImage)
                     Ambience.NeonSky, Ambience.None -> Unit
                 }
             }
@@ -119,12 +120,29 @@ private const val BEAT_NANOS = 1_000_000_000L / 30
  * add up to every frame.
  */
 internal suspend fun awaitBeat(): Long {
+    if (com.lumera.app.os.NeonOs.active) {
+        // Neon Tokyo OS: no frame asked for until just short of the next beat, a plain wait from
+        // now (frame times are on this same clock), so a 60 Hz screen's main thread wakes for the
+        // beat's frames alone (the speed critic, rounds 6 and 7: asking for a frame first was
+        // itself the frame in between)
+        val now = System.nanoTime()
+        val beat = now / BEAT_NANOS
+        val waitMs = ((beat + 1) * BEAT_NANOS - now) / 1_000_000L - BEAT_EARLY_MS
+        if (waitMs > 0) delay(waitMs)
+        while (true) {
+            val t = withFrameNanos { it }
+            if (t / BEAT_NANOS != beat) return t
+        }
+    }
     val beat = withFrameNanos { it } / BEAT_NANOS
     while (true) {
         val now = withFrameNanos { it }
         if (now / BEAT_NANOS != beat) return now
     }
 }
+
+// (how far ahead of the next beat the frames are asked for again, OS)
+private const val BEAT_EARLY_MS = 2L
 
 /** A steady random number from 0 to 1 for particle [i] and property [k]. */
 private fun rnd(i: Int, k: Int): Float {
@@ -268,6 +286,51 @@ private fun DrawScope.calm(t: Float) {
     )
 }
 
+/**
+ * Aurora (Neon Tokyo OS), a winter night over a frozen lake in the north: the northern lights
+ * ripple, each fold of the curtain brightening and fading on its own, a pulse of light now and
+ * then runs along the band from west to east, and the stars twinkle. [light] is the aurora
+ * alone, laid on the painting with light added to light.
+ */
+private fun DrawScope.aurora(t: Float, light: ImageBitmap?) {
+    val w = size.width
+    val h = size.height
+    if (light != null) {
+        val strips = 28
+        // The pulse: a wave of light running along the band every 23 seconds
+        val run = fract(t / 23f) * 1.6f - 0.3f
+        // How bright the curtain is at x (0..1): slow waves along it, smooth from strip to strip
+        fun glow(x: Float): Float {
+            val ripple = 0.5f + 0.25f * sin(t * 0.41f + x * 9.0f) + 0.25f * sin(t * 0.27f - x * 15.0f + 1.7f)
+            val pulse = exp(-((x - run) / 0.12f).pow(2))
+            return (0.16f + 0.34f * ripple + 0.45f * pulse).coerceAtMost(1f)
+        }
+        var edge = 0
+        for (k in 1..strips) {
+            val next = (light.width * k / strips)
+            val mid = (edge + next) / 2f / light.width
+            val x0 = (edge.toFloat() / light.width * w).roundToInt()
+            val x1 = (next.toFloat() / light.width * w).roundToInt()
+            drawImage(
+                light,
+                srcOffset = IntOffset(edge, 0),
+                srcSize = IntSize(next - edge, light.height),
+                dstOffset = IntOffset(x0, 0),
+                dstSize = IntSize(x1 - x0, h.roundToInt()),
+                alpha = glow(mid),
+                blendMode = BlendMode.Plus
+            )
+            edge = next
+        }
+    }
+    // Stars twinkling in the dark above the lights
+    for (i in 0 until 14) {
+        val c = at(0.04f + 0.92f * rnd(i, 7), 0.03f + 0.2f * rnd(i, 8))
+        val tw = 0.5f + 0.5f * sin(t * (1.1f + rnd(i, 9)) + rnd(i, 10) * 6.28f)
+        softLight(c, w * 0.004f, Color(0xFFE8F4FF), 0.55f * tw * tw)
+    }
+}
+
 /** Golden Dusk: the violet bulbs of the street lamps in the painting, near to far, and their size. */
 private val DuskLamps = floatArrayOf(0.594f, 0.287f, 1f, 0.752f, 0.491f, 0.55f, 0.844f, 0.606f, 0.35f)
 
@@ -369,15 +432,29 @@ internal fun rememberBeatLoop(
     to: Float,
     periodMs: Int,
     easing: androidx.compose.animation.core.Easing = androidx.compose.animation.core.LinearEasing,
-    reverse: Boolean = false
+    reverse: Boolean = false,
+    /** A scene on the tile in focus: at rest when the remote is left alone (Neon Tokyo OS, [FocusRest]). */
+    rests: Boolean = false
 ): State<Float> {
     val value = remember { mutableFloatStateOf(from) }
-    LaunchedEffect(from, to, periodMs, reverse) {
+    LaunchedEffect(from, to, periodMs, reverse, rests) {
         val start = withFrameNanos { it }
+        val rest = if (rests) FocusRest() else null
+        var last = start
+        var played = 0L
         while (true) {
             val now = awaitBeat()
             // In whole milliseconds, so a home screen left on for days stays as smooth as on day one
-            val ms = (now - start) / 1_000_000L
+            val ms = if (rest == null) (now - start) / 1_000_000L else {
+                val pace = rest.pace((now - last) / 1e9f)
+                if (pace == 0f) {
+                    last = withFrameNanos { it }
+                    continue
+                }
+                played += ((now - last) / 1_000_000L * pace).toLong()
+                last = now
+                played
+            }
             var f = (ms % periodMs).toFloat() / periodMs
             if (reverse && (ms / periodMs) % 2L == 1L) f = 1f - f
             value.floatValue = from + (to - from) * easing.transform(f)

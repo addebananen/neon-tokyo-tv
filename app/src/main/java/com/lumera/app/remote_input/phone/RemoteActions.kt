@@ -38,15 +38,42 @@ object RemoteActions {
     private val main = Handler(Looper.getMainLooper())
     private val instrumentation by lazy { Instrumentation() }
 
-    /** Arrows work in every app (Android 13 and later, with the overlay service on). */
-    fun canSteerEverywhere(): Boolean = Build.VERSION.SDK_INT >= 33 && NeonOverlayService.running
+    /**
+     * Arrows work in every app: Android 13 and later with the overlay service on, or on a Neon
+     * Tokyo OS box whose Siri Remote bridge answers (it presses them into any app, Android 12 too).
+     */
+    fun canSteerEverywhere(): Boolean = (Build.VERSION.SDK_INT >= 33 && NeonOverlayService.running) || bridgeUp()
 
-    fun key(context: Context, name: String): String = when (name) {
+    @Volatile private var bridgeAskedAt = 0L
+    @Volatile private var bridgeAnswers = false
+
+    /** Whether the bridge answers, asked at most every 30 s (off the main thread). */
+    private fun bridgeUp(): Boolean {
+        if (!com.lumera.app.os.NeonOs.active) return false
+        val now = SystemClock.elapsedRealtime()
+        if (bridgeAskedAt == 0L || now - bridgeAskedAt > 30_000) {
+            bridgeAskedAt = now
+            bridgeAnswers = com.lumera.app.siri.StatusLink.ask("status", 400)?.startsWith("{") == true
+        }
+        return bridgeAnswers
+    }
+
+    fun key(context: Context, name: String): String {
+        // Neon Tokyo OS: a press on a sleeping box wakes it first, as any remote's does; the power
+        // button turns it on then (the phone's power button only ever slept it, function critic)
+        if (com.lumera.app.os.WakeTv.fromPhone(context, "the phone's $name") && name == "sleep") return "ok"
+        return press(context, name)
+    }
+
+    private fun press(context: Context, name: String): String = when (name) {
         "up" -> arrow(KeyEvent.KEYCODE_DPAD_UP)
         "down" -> arrow(KeyEvent.KEYCODE_DPAD_DOWN)
         "left" -> arrow(KeyEvent.KEYCODE_DPAD_LEFT)
         "right" -> arrow(KeyEvent.KEYCODE_DPAD_RIGHT)
         "ok" -> arrow(KeyEvent.KEYCODE_DPAD_CENTER)
+        // Neon Tokyo OS: OK held on the phone's pad, for what opens on a held OK (a game's
+        // options, an episode's menu, the source picker)
+        "okhold" -> holdOk()
         "back" -> back()
         "home" -> home(context)
         "recents" -> global(AccessibilityService.GLOBAL_ACTION_RECENTS)
@@ -55,6 +82,9 @@ object RemoteActions {
         "previous" -> media(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         "rewind" -> media(context, KeyEvent.KEYCODE_MEDIA_REWIND)
         "forward" -> media(context, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+        // The phone's Now Playing strip (OS): ten seconds back or on in what plays
+        "back10" -> if (PhoneRemote.seekBy(-10_000)) "ok" else media(context, KeyEvent.KEYCODE_MEDIA_REWIND)
+        "fwd10" -> if (PhoneRemote.seekBy(10_000)) "ok" else media(context, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
         "volup" -> volume(context, AudioManager.ADJUST_RAISE)
         "voldown" -> volume(context, AudioManager.ADJUST_LOWER)
         "mute" -> volume(context, AudioManager.ADJUST_TOGGLE_MUTE)
@@ -78,6 +108,10 @@ object RemoteActions {
             if (service.performGlobalAction(action)) return "ok"
         }
         if (PhoneRemote.neonInFront && inject(code)) return "ok"
+        // Neon Tokyo OS: the Siri Remote's bridge (the shell user, started at boot by the box's
+        // module) presses it into whatever app is in front, as a real remote does: Netflix, Kodi
+        // and the rest, where moving the focus by hand reaches nothing (function critic)
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.siri.StatusLink.ask("key $code", 600) == "ok") return "ok"
         // Android 11 and 12: move the focus by hand, as far as the app lets anything see it
         if (service != null && byFocus(service, code)) return "ok"
         return if (service == null) "service" else "none"
@@ -88,12 +122,18 @@ object RemoteActions {
         if (service != null && service.panelPress(KeyEvent.KEYCODE_BACK)) return "ok"
         if (service != null && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) return "ok"
         if (PhoneRemote.neonInFront && inject(KeyEvent.KEYCODE_BACK)) return "ok"
+        // Neon Tokyo OS: the bridge presses Back in any app too, as it does the arrows (without the
+        // overlay service the phone could walk into an app but not out of it, function critic)
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.siri.StatusLink.ask("key ${KeyEvent.KEYCODE_BACK}", 600) == "ok") return "ok"
         return "service"
     }
 
     private fun home(context: Context): String {
         val service = NeonOverlayService.current
         if (service != null && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) return "ok"
+        // Neon Tokyo OS: the bridge's Home key, from any app (Android only lets an app in front start
+        // the home screen itself)
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.siri.StatusLink.ask("key ${KeyEvent.KEYCODE_HOME}", 600) == "ok") return "ok"
         // Anyone may ask for the home screen, but Android only lets an app in front start it
         if (!PhoneRemote.neonInFront) return "service"
         return if (startOnMain(context, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))) "ok" else "none"
@@ -134,6 +174,30 @@ object RemoteActions {
     }
 
     /** A key into Neon's own window; Android allows that much without any permission. */
+    /** OK held: down, a long press after 0.65 s, then up, in Neon's screens or through the bridge. */
+    private fun holdOk(): String {
+        if (!com.lumera.app.os.NeonOs.active) return "none"
+        val code = KeyEvent.KEYCODE_DPAD_CENTER
+        if (PhoneRemote.neonInFront && injectHold(code)) return "ok"
+        if (com.lumera.app.siri.StatusLink.ask("hold $code", 1_500) == "ok") return "ok"
+        return if (NeonOverlayService.current == null) "service" else "none"
+    }
+
+    private fun injectHold(code: Int): Boolean = runCatching {
+        val t = SystemClock.uptimeMillis()
+        instrumentation.sendKeySync(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+        Thread.sleep(650)
+        instrumentation.sendKeySync(
+            KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, code, 1, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_LONG_PRESS)
+        )
+        Thread.sleep(80)
+        instrumentation.sendKeySync(KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
+        true
+    }.getOrElse {
+        Log.d(TAG, "hold $code: ${it.message}")
+        false
+    }
+
     private fun inject(code: Int): Boolean = runCatching {
         instrumentation.sendKeyDownUpSync(code)
         true
@@ -166,6 +230,8 @@ object RemoteActions {
             RemoteSearch.type(text)
             return "neon"
         }
+        // (the OS's own keys on the TV: a profile's name, YouTube's search)
+        if (PhoneRemote.neonInFront && PhoneTyping.type(text, submit)) return "neon"
         val service = NeonOverlayService.current ?: return "service"
         return if (service.typeInto(text, submit)) "field" else "none"
     }
@@ -181,9 +247,23 @@ object RemoteActions {
         val q = query.trim()
         val out = JsonObject()
         if (q.isEmpty()) return out.apply { addProperty("result", "none") }
+        // Neon Tokyo OS: whatever the phone sends, the box wakes for it first (the screens of ours
+        // that open turn the screen on themselves; a Spotify song, another app's page or a search
+        // opened nothing that did, function critic)
+        com.lumera.app.os.WakeTv.fromPhone(context, "something sent from a phone")
         if (!PhoneRemote.neonInFront && !NeonOverlayService.running) {
             // Android only lets an app start screens from the background with the service on
             return out.apply { addProperty("result", "service") }
+        }
+        // Neon Tokyo OS: a link pasted or shared from the phone opens where it belongs, whatever
+        // search was chosen: a YouTube video in the OS's own player, a YouTube Music song in its
+        // Now Playing, a Spotify link in Spotify
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.SentLink.of(q)?.let { link ->
+            val did = openLink(context, link) ?: return out.apply { addProperty("result", "none") }
+            Log.i("PhoneRemote", "link opened: $did")
+            // (the TV says where it came from, as the box says of every other thing that arrives)
+            NeonOverlayService.sentFromPhone(did)
+            return out.apply { addProperty("result", "ok"); addProperty("did", did) }
         }
         when (where) {
             "smart" -> {
@@ -219,6 +299,153 @@ object RemoteActions {
         return out.apply { addProperty("result", "ok") }
     }
 
+    /** Opens [link] on the box; what the phone is told was done, or null when nothing could open it. */
+    private fun openLink(context: Context, link: com.lumera.app.os.SentLink): String? = when (link) {
+        is com.lumera.app.os.SentLink.YouTube -> {
+            // The video's name and channel from YouTube's oEmbed (a second at most), so the player
+            // names it from the first frame, even where the streams are refused
+            val named = videoName(link.id)
+            onMain {
+                context.startActivity(
+                    Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                        .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, link.id)
+                        .putExtra("fromPhone", true)
+                        .apply { named?.let { (title, channel) -> putExtra("title", title); putExtra("channel", channel) } }
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            }
+            "Playing it on the TV"
+        }
+        is com.lumera.app.os.SentLink.YouTubeMusic -> {
+            onMain {
+                context.startActivity(
+                    Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                        .putExtra("music", link.id)
+                        .putExtra("fromPhone", true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            }
+            "Playing it on the TV"
+        }
+        is com.lumera.app.os.SentLink.Film -> {
+            // Its kind from the link, else from Cinemeta (an IMDb page doesn't say film or series)
+            val type = link.type ?: filmKind(link.id) ?: "movie"
+            val opened = kotlinx.coroutines.runBlocking { com.lumera.app.handoff.HandoffOpen.showPage(context, link.id, type) }
+            if (opened) (if (type == "series") "Opening the series in Neon Tokyo" else "Opening the film in Neon Tokyo") else null
+        }
+        is com.lumera.app.os.SentLink.Spotify -> {
+            val uri = android.net.Uri.parse(link.url)
+            val tries = listOf(
+                Intent(Intent.ACTION_VIEW, uri).setPackage("com.spotify.tv.android"),
+                Intent(Intent.ACTION_VIEW, uri).setPackage("com.spotify.music")
+            )
+            val pm = context.packageManager
+            val intent = tries.firstOrNull { it.resolveActivity(pm) != null }
+            if (intent == null) null
+            else {
+                onMain { runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                "Opening it in Spotify"
+            }
+        }
+        is com.lumera.app.os.SentLink.Media -> {
+            // A file or stream of its own: Neon Tokyo's player, named by the file (or the site for a stream)
+            val file = android.net.Uri.decode(link.url.substringBefore('?').substringAfterLast('/')).substringBeforeLast('.')
+            val title = file.takeUnless { it.isBlank() || it.lowercase() in setOf("index", "master", "playlist", "manifest", "stream", "video") }
+                ?: android.net.Uri.parse(link.url).host.orEmpty().removePrefix("www.")
+            startOnMain(context, Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                .putExtra(MainActivity.EXTRA_PLAY_URL, link.url)
+                .putExtra(MainActivity.EXTRA_PLAY_TITLE, title))
+            "Playing it on the TV"
+        }
+        is com.lumera.app.os.SentLink.Web -> openPage(context, link)
+    }
+
+    /**
+     * Another site's page: the TV app that takes its links (Netflix for a netflix.com title, SVT
+     * Play for svtplay.se), never a browser; with none, the page's own title is looked up in Neon
+     * Tokyo's search (a film's page on any site finds the film). Null when neither works.
+     */
+    private fun openPage(context: Context, link: com.lumera.app.os.SentLink.Web): String? {
+        val pm = context.packageManager
+        val view = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link.url)).addCategory(Intent.CATEGORY_BROWSABLE)
+        // (what takes any address at all is a browser: an app of the site's own takes this one only)
+        val browsers = pm.queryIntentActivities(
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://neontokyo.invalid/")).addCategory(Intent.CATEGORY_BROWSABLE), 0
+        ).map { it.activityInfo.packageName }.toSet()
+        val app = pm.queryIntentActivities(view, 0)
+            .map { it.activityInfo }
+            .firstOrNull { it.packageName !in browsers && it.packageName != context.packageName }
+        if (app != null) {
+            val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(app.packageName, 0)).toString() }.getOrDefault(link.host)
+            Log.i("PhoneRemote", "page of ${link.host} to ${app.packageName}")
+            onMain { context.startActivity(Intent(view).setClassName(app.packageName, app.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            return "Opening it in $label"
+        }
+        val title = pageTitle(link.url) ?: return null
+        Log.i("PhoneRemote", "page of ${link.host} has no app here: searching for \u201C$title\u201D")
+        neon(context, title)
+        return "Looking for \u201C$title\u201D in Neon Tokyo"
+    }
+
+    /**
+     * A page's own name for itself (og:title, else <title>), without the site's name after it
+     * ("Dune: Part Two | Netflix" -> "Dune: Part Two"); null when the page can't be read in 3 s.
+     */
+    private fun pageTitle(url: String): String? = runCatching {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 1500; c.readTimeout = 1500
+        c.instanceFollowRedirects = true
+        try {
+            if (c.responseCode !in 200..299) return@runCatching null
+            // (the head is enough: the first 64 KB)
+            val head = c.inputStream.bufferedReader().use { r ->
+                val buf = CharArray(65_536); var n = 0
+                while (n < buf.size) { val got = r.read(buf, n, buf.size - n); if (got < 0) break; n += got; if ("</head>" in String(buf, maxOf(0, n - got - 7), got + minOf(7, n - got))) break }
+                String(buf, 0, n)
+            }
+            val og = Regex("""<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)
+                ?: Regex("""<meta[^>]+content=["']([^"']+)["'][^>]*property=["']og:title["']""", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)
+            val raw = og ?: Regex("""<title[^>]*>([^<]+)</title>""", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)
+            raw?.let { androidx.core.text.HtmlCompat.fromHtml(it, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString() }
+                ?.split(" | ", " - ", " \u2013 ", " \u2014 ")?.first()?.trim()
+                ?.removePrefix("Watch ")?.trim()
+                ?.takeIf { it.length in 2..120 }
+        } finally { c.disconnect() }
+    }.getOrNull()
+
+    /**
+     * Whether IMDb's [id] is a film or a series, by asking Cinemeta for it as a film first; null
+     * when Cinemeta can't be reached. On the remote's own thread, so a slow answer only waits here.
+     */
+    /** A YouTube video's title and channel from oEmbed, or null (no answer in 2.5 s). */
+    private fun videoName(id: String): Pair<String, String>? = runCatching {
+        val c = java.net.URL("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D$id").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 1500; c.readTimeout = 1500
+        try {
+            if (c.responseCode != 200) return@runCatching null
+            val json = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            json.optString("title").takeIf { it.isNotBlank() }?.let { it to json.optString("author_name") }
+        } finally { c.disconnect() }
+    }.getOrNull()
+
+    private fun filmKind(id: String): String? {
+        fun has(type: String): Boolean? = runCatching {
+            val c = java.net.URL("https://v3-cinemeta.strem.io/meta/$type/$id.json").openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 1800; c.readTimeout = 1800
+            try {
+                if (c.responseCode != 200) return@runCatching false
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                body.contains("\"meta\":{")
+            } finally { c.disconnect() }
+        }.getOrNull()
+        return when {
+            has("movie") == true -> "movie"
+            has("series") == true -> "series"
+            else -> null
+        }
+    }
+
     /** Neon Tokyo's Search tab with [query] in it. */
     private fun neon(context: Context, query: String) {
         RemoteSearch.want(query)
@@ -236,7 +463,53 @@ object RemoteActions {
         }
     }
 
+    /**
+     * Neon Tokyo OS: the phone asks to share its screen. An Android phone: the firmware's receiver
+     * opens, so Smart View (or the phone's Cast) lists the box at once; an iPhone, or a box with
+     * no such receiver: the TV's sharing page, which says to pick the box. Answers what to tap
+     * next on the phone, in the box's own name.
+     */
+    fun share(context: Context, android: Boolean, turnOn: Boolean = false): JsonObject {
+        val out = JsonObject()
+        com.lumera.app.os.WakeTv.fromPhone(context, "screen sharing from a phone")
+        val share = com.lumera.app.os.share.ScreenShare
+        val name = share.name(context)
+        out.addProperty("name", name)
+        // Off on the TV: the phone says so, and a second tap (turnOn) turns it on, the same
+        // switch as Settings › Phone & sharing, so nobody walks to the TV for it
+        if (!share.isOn(context) && turnOn) {
+            share.setOn(context, true)
+            Log.i(TAG, "screen sharing turned on from a phone")
+        }
+        if (!share.isOn(context)) {
+            return out.apply {
+                addProperty("result", "off")
+                addProperty("how", "Screen sharing is off on the TV. Tap again to turn it on")
+            }
+        }
+        if (android && com.lumera.app.os.share.RockchipWfd.open(context)) {
+            return out.apply {
+                addProperty("result", "ok")
+                addProperty("how", "Open Smart View or Cast on your phone and pick $name")
+            }
+        }
+        val page = Intent(context, com.lumera.app.launcher.NeonHomeActivity::class.java)
+            .putExtra("share", "ready")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = startOnMain(context, page)
+        Log.i(TAG, "share my screen: ${if (opened) "the TV's page is up" else "the TV's page did not open"}")
+        return out.apply {
+            addProperty("result", if (opened) "ok" else "none")
+            addProperty(
+                "how",
+                if (android) "Open Smart View or Cast on your phone and pick $name"
+                else "Open Control Center, tap Screen Mirroring and pick $name"
+            )
+        }
+    }
+
     fun open(context: Context, pkg: String): String {
+        com.lumera.app.os.WakeTv.fromPhone(context, "an app opened from a phone")
         if (!PhoneRemote.neonInFront && !NeonOverlayService.running) return "service"
         onMain { HomeApps.open(context, pkg) }
         return "ok"

@@ -76,7 +76,9 @@ data class NextEpisodeInfo(
     val title: String,
     val thumbnail: String?,
     val seasonNumber: Int,
-    val episodeNumber: Int
+    val episodeNumber: Int,
+    /** What happens in it, one line of which the OS's Up next card shows. */
+    val overview: String? = null
 )
 
 @Immutable
@@ -112,6 +114,8 @@ data class PlayerUiState(
     /** Sound sync: positive plays the sound later than the picture. */
     val audioDelayMs: Long = 0L,
     val nightMode: Boolean = false,
+    /** Neon Tokyo OS: the voices' band lifted (Picture & sound) */
+    val clearVoices: Boolean = false,
     /** 0 fits the picture in, 1 fills the screen (crops), 2 stretches. */
     val resizeMode: Int = 0
 )

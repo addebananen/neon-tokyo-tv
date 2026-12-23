@@ -674,10 +674,13 @@ public class FileHelpers {
         }
 
         String result = null;
-        try {
-            result = toString(new FileInputStream(source));
+        // (closed after: it was left open, one file handle per read, Neon Tokyo OS speed round 8)
+        try (FileInputStream in = new FileInputStream(source)) {
+            result = toString(in);
         } catch (FileNotFoundException e) {
             Log.e(TAG, "File not found: %s", source.getAbsolutePath());
+        } catch (IOException e) {
+            Log.e(TAG, "Could not close: %s", source.getAbsolutePath());
         }
         return result;
     }

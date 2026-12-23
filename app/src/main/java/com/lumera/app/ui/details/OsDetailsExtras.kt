@@ -1,0 +1,292 @@
+package com.lumera.app.ui.details
+
+import com.lumera.app.ui.motion.osLeadingFade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.data.tmdb.TmdbEnrichment
+import com.lumera.app.data.tmdb.TmdbVideoInfo
+import com.lumera.app.ui.home.FocusPivotSpec
+import com.lumera.app.ui.theme.Glass
+import com.lumera.app.ui.theme.glassLift
+import com.lumera.app.ui.theme.themed
+
+/**
+ * Neon Tokyo OS: a title's trailers, teasers and clips in one row of pictures, as the Apple TV
+ * app's "Trailers" shelf: each opens in the YouTube player the Trailer button uses.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, backdrop: String? = null, onPlay: (TmdbVideoInfo) -> Unit) {
+    val density = LocalDensity.current
+    val pivot = remember(density) {
+        // (the card in focus grows to the right from the keyline, so its grown edge stands on the
+        // line too; see OsEpisodes)
+        FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
+    }
+    val rowFocus = rememberOsRowFocus()
+    CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
+        LazyRow(
+            // (one leading fade for every row of the page, critic round 3)
+            modifier = Modifier.osLeadingFade(clearUntil = 34.dp, opaqueAt = 41.dp, tail = 10.dp),
+            // (room for the card in focus to grow to the right without reaching the next one)
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+            contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
+        ) {
+            itemsIndexed(videos, key = { _, v -> v.key }) { i, v ->
+                // (the ones after the card in focus part for it, round 8: 264 dp grown by .12)
+                Box(Modifier.osMakeRoom(rowFocus, i, 32.dp)) {
+                    ExtraCard(v, first = i == 0, last = i == videos.lastIndex, fallback = backdrop) { onPlay(v) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallback: String? = null, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    // (a video whose still YouTube no longer has shows the title's own picture, dimmed, under its
+    // play mark: an empty grey card read as one still loading, critic film round 16)
+    // (and the same under every still until it has come, the still fading in over it: the card
+    // never shows as an empty plate, critic film round 17, where the still was slow or YouTube's
+    // grey "no picture" stood in for one)
+    var stillGone by remember(video.key) { mutableStateOf(false) }
+    var stillIn by remember(video.key) { mutableStateOf(false) }
+    val standIn = !stillIn
+    val stillContext = androidx.compose.ui.platform.LocalContext.current
+    val stillRequest = remember(video.thumbnail) {
+        coil.request.ImageRequest.Builder(stillContext).data(video.thumbnail).crossfade(220).build()
+    }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
+    val shape = RoundedCornerShape(Glass.CardCorner)
+    Column(Modifier.width(264.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .focusProperties {
+                    if (first) left = FocusRequester.Cancel
+                    if (last) right = FocusRequester.Cancel
+                }
+                .onFocusChanged { focused = it.isFocused }
+                // (grown to the right: from its middle the first one stood 16 dp past the page's
+                // 48 dp line, critic film round 6)
+                .glassLift(focused, shape, pinLeft = true)
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.07f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+                .focusable()
+        ) {
+            if (!fallback.isNullOrBlank()) AsyncImage(
+                model = fallback,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.5f }
+            )
+            if (!stillGone) AsyncImage(
+                model = stillRequest,
+                contentDescription = video.name,
+                contentScale = ContentScale.Crop,
+                onSuccess = { st ->
+                    // YouTube's own grey "no picture" (120 x 90) is no still
+                    val w = st.result.drawable.intrinsicWidth
+                    if (w in 1..130) stillGone = true else stillIn = true
+                },
+                onError = { stillGone = true },
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
+            // A play mark on the one in focus only: these play, they don't open a page (critic
+            // round 2: a disc on every still sat over faces and the trailers' own lettering)
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer { val l = if (standIn) 1f else lit; val s = 0.8f + 0.2f * l; scaleX = s; scaleY = s; alpha = l }
+                    .size(42.dp)
+                    .background(Color.Black.copy(alpha = 0.35f + 0.15f * lit), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White.copy(alpha = 0.75f + 0.25f * lit), modifier = Modifier.size(26.dp))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        // Its name on one line, level along the row, and under it in grey what it is and when it came
+        // out ("Trailer  ·  Feb 2024"; critic film round 18: the names alone gave no kind or age and
+        // repeated the still's own title). (A kind's own line above, round 4, pushed one name down.)
+        Text(
+            text = video.name,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium).themed(),
+            color = Color.White.copy(alpha = 0.82f + 0.18f * lit),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = osExtraLine(video.type, video.publishedAt),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp).themed(),
+            color = Color.White.copy(alpha = 0.5f + 0.2f * lit),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Neon Tokyo OS: the facts of a title at the foot of its page, as the Apple TV app's
+ * "Information": when, how long, rated, genres, language, country, who made it. One press of
+ * Down reaches it, and its pane lights faintly while it has the focus.
+ */
+@Composable
+internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier: Modifier = Modifier, story: String? = null) {
+    val facts = remember(enrichment, series) {
+        buildList {
+            enrichment.releaseInfo?.takeIf { it.isNotBlank() }?.let { add((if (series) "First aired" else "Released") to osLongDate(it)) }
+            enrichment.runtimeMinutes?.takeIf { it > 0 }?.let { m ->
+                add((if (series) "Episodes" else "Runtime") to if (m >= 60) "${m / 60} h ${m % 60} min".replace(" 0 min", "") else "$m min")
+            }
+            enrichment.ageRating?.takeIf { it.isNotBlank() }?.let { add("Rated" to it) }
+            if (series) enrichment.status?.takeIf { it.isNotBlank() }?.let { add("Status" to it) }
+            enrichment.genres.takeIf { it.isNotEmpty() }?.let { add("Genres" to it.take(3).joinToString(", ")) }
+            enrichment.language?.let { code ->
+                val name = runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
+                name?.takeIf { it.isNotBlank() && !it.equals(code, true) }?.let { add("Original language" to it.replaceFirstChar { c -> c.uppercase() }) }
+            }
+            // (named, not coded: "COUNTRY US" sat beside "27 February 2024", critic round 3)
+            enrichment.countries?.takeIf { it.isNotEmpty() }?.let { add((if (it.size > 1) "Countries" else "Country") to it.take(3).joinToString(", ") { c -> osCountryName(c) }) }
+            enrichment.directorMembers.takeIf { it.isNotEmpty() }?.let { add((if (series) "Created by" else "Directed by") to it.take(2).joinToString(", ") { p -> p.name }) }
+            enrichment.writerMembers.takeIf { it.isNotEmpty() && !series }?.let { add("Written by" to it.take(2).joinToString(", ") { p -> p.name }) }
+            val studios = if (series) enrichment.networks else enrichment.productionCompanies
+            studios.takeIf { it.isNotEmpty() }?.let { add((if (series) "Network" else "Studio") to it.take(2).joinToString(", ") { c -> c.name }) }
+        }
+    }
+    val about = story?.trim()?.takeIf { it.length > 40 }
+    if (facts.isEmpty() && about == null) return
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(200), label = "information")
+    Column(
+        modifier
+            // (the words on the page's 48 dp line in 18 dp of glass: 12 dp read cramped beside
+            // the other cards, critic film round 6)
+            .padding(horizontal = 30.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            // (lit as glass, as every other focus on the page fills, not a ring alone, round 5)
+            .background(Color.White.copy(alpha = 0.1f * lit))
+            // (only a faint hairline in focus, not the white ring of what OK acts on: here OK
+            // does nothing, the focus only brings the facts up, critic film round 17)
+            .border(1.dp, Color.White.copy(alpha = 0.22f * lit), RoundedCornerShape(18.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .padding(horizontal = 18.dp, vertical = 16.dp)
+    ) {
+        Text(
+            "Information",
+            style = com.lumera.app.ui.components.NeonType.rowTitle().themed(),
+            color = Color.White.copy(alpha = 0.9f)
+        )
+        Spacer(Modifier.height(14.dp))
+        // The whole story, which the top of the page cuts to three lines (critic round 2: "the
+        // synopsis can never be read in full")
+        if (about != null) {
+            Text(
+                about,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp).themed(),
+                color = Color.White.copy(alpha = 0.86f),
+                // (some 85 letters to a line: at 760 dp it ran 115, critic round 3)
+                modifier = Modifier.widthIn(max = 600.dp)
+            )
+            if (facts.isNotEmpty()) Spacer(Modifier.height(20.dp))
+        }
+        // Four to a line, each a small label over its value
+        facts.chunked(4).forEachIndexed { line, row ->
+            if (line > 0) Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                row.forEach { (label, value) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp).themed(),
+                            color = Color.White.copy(alpha = 0.5f),
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            value,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp).themed(),
+                            color = Color.White.copy(alpha = 0.86f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** "2024-02-27" as "27 February 2024" (anything else as it came). */
+internal fun osLongDate(iso: String): String = runCatching {
+    val d = java.time.LocalDate.parse(iso.trim().take(10))
+    "${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)} ${d.year}"
+}.getOrDefault(iso)
+
+/** A country's English name for an ISO code ("US" gives "United States"); anything else as given. */
+internal fun osCountryName(code: String): String {
+    val c = code.trim()
+    if (c.length != 2 || !c.all { it.isLetter() }) return c
+    val name = runCatching { java.util.Locale("", c.uppercase()).getDisplayCountry(java.util.Locale.ENGLISH) }.getOrNull()
+    return name?.takeIf { it.isNotBlank() && !it.equals(c, true) } ?: c
+}

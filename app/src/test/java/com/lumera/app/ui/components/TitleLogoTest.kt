@@ -46,6 +46,47 @@ class TitleLogoTest {
     }
 
     @Test
+    fun slateLetteringIsDarkOnlyInTheOs() {
+        // (grey-blue lettering of mean light ~0.37: 1.3:1 on the OS's deep blue)
+        val slate = logo(0xFF5A6470.toInt(), 0.4f)
+        assertFalse(isDarkLogo(slate))
+        assertTrue(isDarkLogo(slate, os = true))
+    }
+
+    @Test
+    fun mutedSteelBlueLetteringIsLitInTheOs() {
+        // (a blue-grey with a little colour, as The Odyssey's: about 1.5:1 in the hero)
+        val steel = logo(0xFF6482AA.toInt(), 0.4f)
+        assertFalse(isDarkLogo(steel))
+        assertTrue(isDarkLogo(steel, os = true))
+    }
+
+    @Test
+    fun aDimColouredLogoKeepsItsColourInTheOs() {
+        // (teal lettering as dim as the slate, but with colour of its own)
+        assertFalse(isDarkLogo(logo(0xFF15705F.toInt(), 0.4f), os = true))
+    }
+
+    @Test
+    fun halfClearLightLetteringIsDarkOnlyInTheOs() {
+        // A light grey at about 35 % reads as dim slate over the night
+        val haze = logo(0x5AA0A8B0, 0.4f)
+        assertFalse(isDarkLogo(haze))
+        assertTrue(isDarkLogo(haze, os = true))
+        assertTrue(logoAlphaGain(haze) > 2f)
+    }
+
+    @Test
+    fun aSolidLogoKeepsItsOpacity() {
+        assertEquals(1f, logoAlphaGain(logo(0xFF5A6470.toInt(), 0.4f)), 0f)
+    }
+
+    @Test
+    fun halfClearWhiteStaysAsItIs() {
+        assertFalse(isDarkLogo(logo(0x99FFFFFF.toInt(), 0.4f), os = true))
+    }
+
+    @Test
     fun anEmptyImageIsLeftAlone() {
         assertFalse(isDarkLogo(IntArray(48 * 16) { transparent }))
     }
@@ -73,5 +114,19 @@ class TitleLogoTest {
     @Test
     fun anEmptyImageHasNoBounds() {
         assertNull(visibleBounds(IntArray(16) { transparent }, 4, 4))
+    }
+
+    @Test
+    fun halfClearLetteringIsToldFromSoftEdges() {
+        // light grey drawn at 40 %: even its most solid pixels are half clear
+        assertTrue(halfClearLettering(logo(0x66D0D4DA, 0.4f)))
+        // white lettering whose soft edges are half clear but whose body is whole
+        assertFalse(halfClearLettering(logo(0xFFFFFFFF.toInt(), 0.3f, 0x66FFFFFF, 0.1f)))
+    }
+
+    @Test
+    fun colourlessIsByOpacity() {
+        assertTrue(colourless(logo(0x66D0D4DA, 0.4f)))
+        assertFalse(colourless(logo(0xFFE0402A.toInt(), 0.4f)))
     }
 }

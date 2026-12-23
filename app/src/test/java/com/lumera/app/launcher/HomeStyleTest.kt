@@ -12,18 +12,23 @@ class HomeStyleTest {
     fun everyStyleHasItsOwnKey() {
         val keys = HomeStyle.entries.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
-        HomeStyle.entries.forEach { assertEquals(it, HomeStyle.of(it.key)) }
+        // (a style only Neon Tokyo OS has reads back as the base in the Google TV app)
+        HomeStyle.choices.forEach { assertEquals(it, HomeStyle.of(it.key)) }
     }
+
+    // (the Google TV app falls back to Neon; Neon Tokyo OS to Deep Blue, its own default)
+    private val base = if (com.lumera.app.os.NeonOs.active) HomeStyle.DeepBlue else HomeStyle.Neon
 
     @Test
     fun anUnknownOrMissingStyleIsNeon() {
-        assertEquals(HomeStyle.Neon, HomeStyle.of(null))
-        assertEquals(HomeStyle.Neon, HomeStyle.of("vaporwave-from-the-future"))
+        assertEquals(base, HomeStyle.BASE)
+        assertEquals(base, HomeStyle.of(null))
+        assertEquals(base, HomeStyle.of("vaporwave-from-the-future"))
     }
 
     @Test
     fun aProfileOnAStyleThatWasTakenOutWakesUpInNeon() {
-        listOf("google_tv", "anime", "city", "lofi", "vaporwave").forEach { assertEquals(HomeStyle.Neon, HomeStyle.of(it)) }
+        listOf("google_tv", "anime", "city", "lofi", "vaporwave").forEach { assertEquals(base, HomeStyle.of(it)) }
     }
 
     @Test

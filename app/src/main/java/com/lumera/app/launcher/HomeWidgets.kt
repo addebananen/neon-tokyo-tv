@@ -341,7 +341,7 @@ private fun InfoChip(glyph: Glyph, text: String, sub: String?, dim: Boolean = fa
                         modifier = Modifier.widthIn(max = if (wide) 110.dp else 90.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 9.5.sp, color = look.dim)
+                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (com.lumera.app.os.NeonOs.active) 11.sp else 9.5.sp, color = if (com.lumera.app.os.NeonOs.active) look.text.copy(alpha = 0.72f) else look.dim)
                     )
                 }
             }

@@ -25,3 +25,10 @@ for (m in listOf("commons-io", "sharedutils", "mediaserviceinterfaces", "youtube
     include(":st-$m")
     project(":st-$m").projectDir = file("third_party/smarttube/$m")
 }
+
+// Neon Tokyo OS only: the AirPlay receiver built into the box (third_party/airplay, GPL-3.0, from
+// jqssun/android-airplay-server over UxPlay), so the Google TV app builds exactly as before
+if ((gradle.startParameter.projectProperties["ntEdition"] ?: providers.gradleProperty("ntEdition").orNull) == "os") {
+    include(":airplay")
+    project(":airplay").projectDir = file("third_party/airplay")
+}

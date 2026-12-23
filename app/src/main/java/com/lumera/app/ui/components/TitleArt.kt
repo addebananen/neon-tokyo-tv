@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -28,6 +29,17 @@ import kotlin.math.sqrt
  * disappear on the night backdrop, so those are lit in the text colour instead. [fallback] shows
  * when the logo can't be loaded.
  */
+/**
+ * The request a title logo is drawn from. Neon Tokyo OS gives it a fixed size, so the hero can
+ * load it ahead (the same request, the same memory cache entry) and show it with its picture.
+ */
+fun logoRequest(context: Context, url: String): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(url)
+        .transformations(LogoTransformation)
+        .apply { if (com.lumera.app.os.NeonOs.active) size(1000, 360).precision(coil.size.Precision.INEXACT) }
+        .build()
+
 @Composable
 fun TitleLogo(
     url: String,
@@ -42,11 +54,28 @@ fun TitleLogo(
     }
     val context = LocalContext.current
     // The logo arrives cropped and lit, so it never shows first as it was and then changes
-    val request = remember(url) {
-        ImageRequest.Builder(context)
-            .data(url)
-            .transformations(LogoTransformation)
-            .build()
+    val request = remember(url) { logoRequest(context, url) }
+    if (com.lumera.app.os.NeonOs.active) {
+        // Neon Tokyo OS: a logo slow to come leaves no hole where the title goes: after a moment
+        // the name stands in, and the logo fades in over it once it is here (round 19: a hero with
+        // its words and no title above them)
+        var loaded by remember(url) { mutableStateOf(false) }
+        var slow by remember(url) { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(url) { kotlinx.coroutines.delay(450); slow = true }
+        val shown by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f, androidx.compose.animation.core.tween(280), label = "logoIn")
+        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.BottomStart) {
+            if (slow && shown < 1f) androidx.compose.foundation.layout.Box(Modifier.graphicsLayer { alpha = 1f - shown }) { fallback() }
+            AsyncImage(
+                model = request,
+                contentDescription = name,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomStart,
+                onSuccess = { loaded = true },
+                onError = { failed = true },
+                modifier = modifier.graphicsLayer { alpha = if (slow) shown else 1f }
+            )
+        }
+        return
     }
     AsyncImage(
         model = request,
@@ -62,7 +91,8 @@ fun TitleLogo(
 internal object LogoTransformation : Transformation {
     private val lit = NeonPalette.Text.toArgb()
 
-    override val cacheKey = "neon-logo-1"
+    // (Neon Tokyo OS judges dim, colourless logos dark too: its own key so the two never share)
+    override val cacheKey: String get() = if (com.lumera.app.os.NeonOs.active) "neon-logo-os-5" else "neon-logo-1"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val width = input.width
@@ -70,11 +100,34 @@ internal object LogoTransformation : Transformation {
         val pixels = IntArray(width * height)
         input.getPixels(pixels, 0, width, 0, 0, width, height)
         val box = visibleBounds(pixels, width, height) ?: return input
-        val dark = isDarkLogo(sample(pixels, width, box))
+        val sampled = sample(pixels, width, box)
+        val os = com.lumera.app.os.NeonOs.active
+        // Neon Tokyo OS: lettering drawn half clear and without colour of its own is lit and made
+        // whole whatever its shade, as the backdrop behind it is never the night it was judged on
+        // (round 39: The Odyssey still half clear in the film home's hero over a teal sky)
+        val halfClear = os && halfClearLettering(sampled) && colourless(sampled)
+        val dark = isDarkLogo(sampled, os = os) || halfClear
+        if (os) android.util.Log.i("TitleLogo", "${width}x$height: dark $dark, half clear $halfClear, gain ${"%.2f".format(logoAlphaGain(sampled))}")
         if (!dark && box.width == width && box.height == height) return input
         val output = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        if (dark) paint.colorFilter = PorterDuffColorFilter(lit, PorterDuff.Mode.SRC_IN)
+        val gain = if (dark && os) logoAlphaGain(sampled) else 1f
+        if (dark && gain > 1f) {
+            // (lit, and its half-clear lettering made nearly whole: Neon Tokyo OS)
+            val r = (lit shr 16 and 0xFF).toFloat()
+            val g = (lit shr 8 and 0xFF).toFloat()
+            val b = (lit and 0xFF).toFloat()
+            paint.colorFilter = android.graphics.ColorMatrixColorFilter(
+                android.graphics.ColorMatrix(
+                    floatArrayOf(
+                        0f, 0f, 0f, 0f, r,
+                        0f, 0f, 0f, 0f, g,
+                        0f, 0f, 0f, 0f, b,
+                        0f, 0f, 0f, gain, 0f
+                    )
+                )
+            )
+        } else if (dark) paint.colorFilter = PorterDuffColorFilter(lit, PorterDuff.Mode.SRC_IN)
         Canvas(output).drawBitmap(input, -box.left.toFloat(), -box.top.toFloat(), paint)
         return output
     }
@@ -116,23 +169,116 @@ internal fun visibleBounds(argb: IntArray, width: Int, height: Int, minAlpha: In
     return if (right < 0) null else PixelBounds(left, top, right + 1, bottom + 1)
 }
 
-/** Dark when the visible pixels are dark on average and even the bright ones stay dim. */
-internal fun isDarkLogo(argb: IntArray): Boolean {
+/**
+ * Dark when the visible pixels are dark on average and even the bright ones stay dim. With [os]
+ * (Neon Tokyo OS) a dim logo without colour of its own counts too: slate or grey lettering stands
+ * at about 1.3:1 on the deep blue (round 37: The Odyssey), while a coloured one keeps its colour.
+ */
+internal fun isDarkLogo(argb: IntArray, os: Boolean = false): Boolean {
     val luminance = FloatArray(argb.size)
+    var chroma = 0f
     var count = 0
     for (pixel in argb) {
         if ((pixel ushr 24) < 128) continue
         val r = pixel shr 16 and 0xFF
         val g = pixel shr 8 and 0xFF
         val b = pixel and 0xFF
+        chroma += (maxOf(r, g, b) - minOf(r, g, b)) / 255f
         luminance[count++] = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
     }
     // Too little to judge, or a solid block (a logo on its own background) a tint would flatten
-    if (count < 24 || count > argb.size * 0.95f) return false
+    if (count < 24 || count > argb.size * 0.95f) return os && seenDim(argb)
     val values = luminance.copyOf(count).also { it.sort() }
     val mean = values.average()
     val bright = values[(count * 0.9f).toInt().coerceAtMost(count - 1)]
-    return mean < 0.3 && bright < 0.5f
+    if (mean < 0.3 && bright < 0.5f) return true
+    if (os && mean < 0.42 && bright < 0.62f && chroma / count < 0.18f) return true
+    // (and a muted one, steel blue or slate with a little colour: round 40 still saw The Odyssey
+    // at about 1.5:1 in the hero, its blue-grey judged a colour of its own)
+    if (os && bright < 0.62f && chroma / count < 0.32f) return true
+    return os && seenDim(argb)
+}
+
+/** The night the hero's logo stands on, as a luminance (about #0B1A30). */
+private const val NIGHT_LUMA = 0.06f
+
+/**
+ * Neon Tokyo OS: the logo as it is seen over the night, each pixel at its own opacity: lettering
+ * drawn half clear (a light grey at 40 %) reads as dim slate there although its colour is light
+ * (round 38: The Odyssey still stood at about 1.6:1 in the film home's hero). Dim and without
+ * colour of its own, it is lit.
+ */
+private fun seenDim(argb: IntArray): Boolean {
+    val seen = FloatArray(argb.size)
+    var n = 0
+    var chroma = 0f
+    var cover = 0f
+    for (pixel in argb) {
+        val a = (pixel ushr 24) / 255f
+        if (a < 16f / 255f) continue
+        val r = pixel shr 16 and 0xFF
+        val g = pixel shr 8 and 0xFF
+        val b = pixel and 0xFF
+        val l = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+        seen[n++] = a * l + (1f - a) * NIGHT_LUMA
+        chroma += a * (maxOf(r, g, b) - minOf(r, g, b)) / 255f
+        cover += a
+    }
+    if (n < 24 || n > argb.size * 0.95f || cover <= 0f) return false
+    val values = seen.copyOf(n).also { it.sort() }
+    val mean = values.average()
+    val bright = values[(n * 0.9f).toInt().coerceAtMost(n - 1)]
+    return bright < 0.62f && chroma / cover < (if (mean < 0.42) 0.32f else 0.2f)
+}
+
+/**
+ * Lettering drawn half clear: even its most solid pixels (the 90th of a hundred) are under 80 %
+ * opaque. A solid logo's soft edges alone never count, its body being whole.
+ */
+internal fun halfClearLettering(argb: IntArray): Boolean {
+    val alphas = FloatArray(argb.size)
+    var n = 0
+    for (pixel in argb) {
+        val a = (pixel ushr 24) / 255f
+        if (a >= 16f / 255f) alphas[n++] = a
+    }
+    if (n < 24) return false
+    val sorted = alphas.copyOf(n).also { it.sort() }
+    return sorted[(n * 0.9f).toInt().coerceAtMost(n - 1)] < 0.8f
+}
+
+/** No colour of its own to speak of: its pixels' chroma, by their opacity, under a fifth. */
+internal fun colourless(argb: IntArray): Boolean {
+    var chroma = 0f
+    var cover = 0f
+    for (pixel in argb) {
+        val a = (pixel ushr 24) / 255f
+        if (a < 16f / 255f) continue
+        val r = pixel shr 16 and 0xFF
+        val g = pixel shr 8 and 0xFF
+        val b = pixel and 0xFF
+        chroma += a * (maxOf(r, g, b) - minOf(r, g, b)) / 255f
+        cover += a
+    }
+    return cover > 0f && chroma / cover < 0.2f
+}
+
+/**
+ * How much a lit logo's opacity is raised: lettering drawn half clear is brought up to nearly
+ * whole, so the light it is lit in reads as the other titles' words do (1 for a solid logo).
+ */
+internal fun logoAlphaGain(argb: IntArray): Float {
+    var n = 0
+    var cover = 0f
+    for (pixel in argb) {
+        val a = (pixel ushr 24) / 255f
+        if (a < 16f / 255f) continue
+        n++
+        cover += a
+    }
+    if (n == 0) return 1f
+    val mean = cover / n
+    return if (mean >= 0.85f) 1f else (0.95f / mean).coerceIn(1f, 3f)
 }
 
 /**
@@ -157,3 +303,18 @@ fun backdropRequest(context: Context, background: String?, poster: String?): Bac
 }
 
 class Backdrop(val request: ImageRequest, val wash: Boolean)
+
+
+/**
+ * Neon Tokyo OS: the artwork the hero showed for each title, so its details page opens on the
+ * same picture at once instead of a dark page while the details load.
+ */
+object DetailsHint {
+    private val art = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
+    fun put(key: String, background: String?, poster: String?) {
+        if (background == null && poster == null) return
+        if (art.size > 64) art.clear()
+        art[key] = background to poster
+    }
+    fun get(key: String): Pair<String?, String?>? = art[key]
+}

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050a1a">
+<link rel="icon" href="data:,">
+<title>Neon Tokyo · Add games</title>
+<style>
+@font-face { font-family: "Outfit"; font-weight: 500; src: url("{{BASE}}/outfit.ttf") format("truetype"); font-display: swap; }
+:root {
+  --night: #050a1a; --deep: #0b1a33; --glass: rgba(14, 30, 58, 0.62); --rim: rgba(255, 255, 255, 0.16);
+  --text: #f2f7ff; --soft: rgba(242, 247, 255, 0.7); --faint: rgba(242, 247, 255, 0.5);
+  --cyan: #39c4ff; --good: #86ff6a; --warm: #ffb86b;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html { background: var(--night); }
+body {
+  min-height: 100vh; min-height: 100dvh; font-family: "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-weight: 500; color: var(--text); display: flex; justify-content: center;
+  padding: max(28px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom));
+}
+.sky {
+  position: fixed; inset: 0; z-index: -1;
+  background:
+    radial-gradient(120% 70% at 70% 0%, rgba(57, 196, 255, 0.22), transparent 60%),
+    radial-gradient(90% 60% at 10% 100%, rgba(90, 76, 200, 0.22), transparent 60%),
+    linear-gradient(180deg, #0b1a33, var(--night));
+}
+main { width: 100%; max-width: 620px; }
+.eyebrow { font-size: 12px; letter-spacing: 3px; color: var(--cyan); }
+h1 { font-size: 30px; font-weight: 500; margin-top: 8px; letter-spacing: -0.3px; }
+p.lead { color: var(--soft); font-size: 16px; line-height: 1.45; margin-top: 8px; }
+.drop {
+  margin-top: 22px; border-radius: 22px; padding: 30px 20px; text-align: center;
+  background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border: 1.5px dashed rgba(57, 196, 255, 0.45); transition: border-color .2s, background .2s, transform .2s;
+}
+.drop.over { border-color: var(--cyan); background: rgba(57, 196, 255, 0.12); transform: scale(1.01); }
+.drop .big { font-size: 19px; }
+.drop .small { color: var(--faint); font-size: 13px; margin-top: 6px; }
+.buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+.btn {
+  border: none; cursor: pointer; font: inherit; font-size: 15px; padding: 11px 20px; border-radius: 999px;
+  color: var(--text); background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px var(--rim);
+  transition: transform .12s ease, background .2s;
+}
+.btn:active { transform: scale(0.97); }
+.btn.primary { color: #06101f; background: #fff; box-shadow: none; }
+input[type=file] { display: none; }
+.list { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+.row {
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 12px 16px;
+  border-radius: 16px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--rim);
+}
+.row .name { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .state { font-size: 13px; color: var(--faint); text-align: right; white-space: nowrap; }
+.row .state.ok { color: var(--good); }
+.row .state.no { color: var(--warm); }
+.row .bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.row .bar i { display: block; height: 100%; width: 0; background: var(--cyan); transition: width .2s linear; }
+.pill { display: inline-block; font-size: 11px; letter-spacing: 1px; padding: 2px 8px; border-radius: 999px; background: rgba(57, 196, 255, 0.18); color: var(--cyan); margin-left: 8px; }
+.foot { color: var(--faint); font-size: 13px; line-height: 1.5; margin-top: 22px; }
+.summary { margin-top: 14px; font-size: 14px; color: var(--soft); min-height: 1em; }
+.shots-head { margin-top: 34px; display: flex; align-items: baseline; justify-content: space-between; }
+.shots-head h2 { font-size: 20px; font-weight: 500; }
+.shots-head span { font-size: 13px; color: var(--faint); }
+.shots { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.shot { position: relative; display: block; border-radius: 14px; overflow: hidden; background: var(--glass); box-shadow: inset 0 0 0 1px var(--rim); color: var(--text); text-decoration: none; }
+.shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--deep); }
+.shot .cap { padding: 8px 10px 9px; font-size: 13px; line-height: 1.3; }
+.shot .cap small { display: block; color: var(--faint); font-size: 12px; }
+.shot .len { position: absolute; top: 8px; right: 8px; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(5, 10, 26, 0.72); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="sky"></div>
+<main>
+  <div class="eyebrow">NEON TOKYO</div>
+  <h1>Add games to your TV</h1>
+  <p class="lead">Drop game files or a whole folder here. Each one goes to its console on the TV, with its box art, ready in Games.</p>
+  <div class="drop" id="drop">
+    <div class="big">Drop games here</div>
+    <div class="small">ROMs, discs (.cue with its .bin, .chd, .iso) and zips. Start-up files like a PlayStation BIOS go where they belong.</div>
+    <div class="buttons">
+      <button class="btn primary" id="pickFiles">Choose files</button>
+      <button class="btn" id="pickFolder">Choose a folder</button>
+    </div>
+    <input type="file" id="files" multiple>
+    <input type="file" id="folder" webkitdirectory multiple>
+  </div>
+  <div class="summary" id="summary"></div>
+  <div class="list" id="list"></div>
+  <div class="shots-head" id="shotsHead" hidden><h2>Captures from the TV</h2><span id="shotsCount"></span></div>
+  <div class="shots" id="shots"></div>
+  <p class="foot">Works with NES, SNES, N64, GameCube, Wii, Game Boy, GBA, DS, Mega Drive, Master System, PlayStation, PSP, PC Engine, arcade and more. Only add games you own. Keep this page open until every game says it's on the TV.</p>
+</main>
+<script>
+const BASE = "{{BASE}}";
+const ENDINGS = "{{ENDINGS}}".split(",");
+const BIOS = /^(scph\d+[a-z]?|psxonpsp660|ps1_rom|gba_bios|gb_bios|gbc_bios|sgb_bios|disksys|bios7|bios9|firmware|syscard\d|neogeo|bios_cd_[eju]|dc_boot|dc_flash)\.(bin|rom|zip)$/i;
+const queue = [];
+let sending = false, sent = 0, refused = 0, already = 0;
+
+function size(n) {
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + " GB";
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + " MB";
+  return Math.max(1, Math.round(n / 1e3)) + " KB";
+}
+function wanted(f) {
+  const n = f.name.toLowerCase();
+  if (n.startsWith(".")) return false;
+  if (BIOS.test(f.name)) return true;
+  return ENDINGS.some(e => n.endsWith("." + e));
+}
+function packed(f) { return /\.(7z|rar)$/i.test(f.name); }
+function add(files) {
+  let skipped = 0, sealed = 0;
+  for (const f of files) {
+    if (!wanted(f)) { if (packed(f)) sealed++; else skipped++; continue; }
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = '<div class="name"></div><div class="state">Waiting</div><div class="bar"><i></i></div>';
+    row.querySelector(".name").textContent = f.name;
+    document.getElementById("list").appendChild(row);
+    queue.push({ f, row });
+  }
+  // (a .7z or .rar can't be looked into here: it says how to send it rather than "not a game")
+  const notes = [];
+  if (sealed) notes.push(sealed + (sealed === 1 ? " is packed as .7z or .rar: unpack it, or send it as a .zip" : " are packed as .7z or .rar: unpack them, or send them as .zip"));
+  if (skipped) notes.push(skipped + (skipped === 1 ? " file isn't a game and was left out" : " files aren't games and were left out"));
+  if (notes.length) say(notes.join(" · "));
+  next();
+}
+function say(text) { document.getElementById("summary").textContent = text; }
+function next() {
+  if (sending) return;
+  const item = queue.shift();
+  if (!item) {
+    if (sent || refused || already) say(
+      (sent || !already ? sent + (sent === 1 ? " game is" : " games are") + " on the TV" : "") +
+      (already ? (sent || !already ? " · " : "") + already + (already === 1 ? " was" : " were") + " there already" : "") +
+      (refused ? " · " + refused + " couldn't be added" : ""));
+    return;
+  }
+  sending = true;
+  const { f, row } = item;
+  const state = row.querySelector(".state"), bar = row.querySelector(".bar i");
+  // (one of the same name and size already on the TV isn't sent again)
+  state.textContent = "Checking";
+  fetch(BASE + "/have?name=" + encodeURIComponent(f.name) + "&size=" + f.size, { cache: "no-store" })
+    .then(r => r.json())
+    .then(r => {
+      if (r.have) {
+        state.className = "state ok";
+        state.textContent = "Already on the TV";
+        bar.style.width = "100%";
+        if (r.console) {
+          const pill = document.createElement("span");
+          pill.className = "pill";
+          pill.textContent = r.console.toUpperCase();
+          row.querySelector(".name").appendChild(pill);
+        }
+        already++;
+        sending = false;
+        next();
+      } else upload(f, row, state, bar);
+    })
+    .catch(() => upload(f, row, state, bar));
+}
+function upload(f, row, state, bar) {
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", BASE + "/game");
+  xhr.setRequestHeader("x-name", encodeURIComponent(f.name));
+  xhr.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    const p = Math.round(100 * e.loaded / e.total);
+    bar.style.width = p + "%";
+    state.textContent = p + "% of " + size(e.total);
+  };
+  const done = (ok, text, consoleName) => {
+    state.className = "state " + (ok ? "ok" : "no");
+    state.textContent = text;
+    if (ok && consoleName) {
+      const pill = document.createElement("span");
+      pill.className = "pill";
+      pill.textContent = consoleName.toUpperCase();
+      row.querySelector(".name").appendChild(pill);
+    }
+    bar.style.width = ok ? "100%" : bar.style.width;
+    if (ok) sent++; else refused++;
+    sending = false;
+    next();
+  };
+  xhr.onload = () => {
+    let r = {};
+    try { r = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status === 200 && r.ok) done(true, "On the TV", r.console);
+    else done(false, r.problem || xhr.responseText || "Couldn't be added");
+  };
+  xhr.onerror = () => done(false, "The TV couldn't be reached");
+  state.textContent = "Sending";
+  xhr.send(f);
+}
+// The TV's captures and clips, each kept on this phone or computer with a tap
+function when(ms) {
+  const d = new Date(ms), now = new Date();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return "Today " + time;
+  return d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + time;
+}
+function shots() {
+  fetch(BASE + "/captures", { cache: "no-store" }).then(r => r.json()).then(r => {
+    const items = r.items || [];
+    const box = document.getElementById("shots");
+    box.textContent = "";
+    document.getElementById("shotsHead").hidden = items.length === 0;
+    document.getElementById("shotsCount").textContent = items.length === 1 ? "1 to keep" : items.length + " to keep";
+    for (const it of items) {
+      const a = document.createElement("a");
+      a.className = "shot";
+      a.href = BASE + "/capture?k=" + encodeURIComponent(it.k);
+      a.setAttribute("download", "");
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.alt = "";
+      img.src = BASE + "/thumb?k=" + encodeURIComponent(it.k);
+      a.appendChild(img);
+      if (it.clip) {
+        const len = document.createElement("span");
+        len.className = "len";
+        len.textContent = Math.max(1, Math.round(it.ms / 1000)) + " s";
+        a.appendChild(len);
+      }
+      const cap = document.createElement("div");
+      cap.className = "cap";
+      cap.textContent = it.game;
+      const sm = document.createElement("small");
+      sm.textContent = (it.clip ? "Clip · " : "") + when(it.at);
+      cap.appendChild(sm);
+      a.appendChild(cap);
+      box.appendChild(a);
+    }
+  }).catch(() => {});
+}
+shots();
+const drop = document.getElementById("drop");
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", async e => {
+  const items = e.dataTransfer.items;
+  const out = [];
+  const walk = entry => new Promise(res => {
+    if (entry.isFile) entry.file(f => { out.push(f); res(); }, () => res());
+    else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const all = [];
+      const read = () => reader.readEntries(async es => {
+        if (!es.length) { for (const x of all) await walk(x); res(); }
+        else { all.push(...es); read(); }
+      }, () => res());
+      read();
+    } else res();
+  });
+  if (items && items.length && items[0].webkitGetAsEntry) {
+    // (every entry taken before the first wait: the browser empties the dropped list once the
+    // handler gives way, so only the first of several dropped things came)
+    const entries = Array.from(items).map(it => it.webkitGetAsEntry()).filter(Boolean);
+    for (const en of entries) await walk(en);
+    add(out);
+  } else add(e.dataTransfer.files);
+});
+document.getElementById("pickFiles").onclick = () => document.getElementById("files").click();
+document.getElementById("pickFolder").onclick = () => document.getElementById("folder").click();
+document.getElementById("files").onchange = e => add(e.target.files);
+document.getElementById("folder").onchange = e => add(e.target.files);
+</script>
+</body>
+</html>

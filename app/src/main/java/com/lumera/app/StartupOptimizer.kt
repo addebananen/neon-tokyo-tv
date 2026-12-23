@@ -51,7 +51,10 @@ class StartupOptimizer @Inject constructor(
                 primeMemoryCache()
 
                 // 3. Read what the TV decodes (lists every codec, slow): the source list and
-                // the details screen ask for it, and must never be the first to pay for it
+                // the details screen ask for it, and must never be the first to pay for it.
+                // Neon Tokyo OS: the app is the box's Home and starts with the box, so the list
+                // waits until Home's first frames are out (the speed critic, round 4)
+                if (com.lumera.app.os.NeonOs.active) kotlinx.coroutines.delay(12_000L)
                 com.lumera.app.data.stream.DevicePlaybackCaps.get(context)
                 
                 if (com.lumera.app.BuildConfig.DEBUG) Log.d(TAG, "Warmup complete - decoder pool primed")

@@ -133,7 +133,8 @@ data class TmdbVideoResult(
     @SerializedName("size") val size: Int? = null,
     @SerializedName("type") val type: String? = null,
     @SerializedName("official") val official: Boolean? = null,
-    @SerializedName("iso_639_1") val iso6391: String? = null
+    @SerializedName("iso_639_1") val iso6391: String? = null,
+    @SerializedName("published_at") val publishedAt: String? = null
 )
 
 // ── Age Ratings ──
@@ -251,7 +252,8 @@ data class TmdbPersonCreditCast(
     @SerializedName("first_air_date") val firstAirDate: String? = null,
     @SerializedName("character") val character: String? = null,
     @SerializedName("vote_average") val voteAverage: Double? = null,
-    @SerializedName("overview") val overview: String? = null
+    @SerializedName("overview") val overview: String? = null,
+    @SerializedName("vote_count") val voteCount: Int? = null
 )
 
 data class TmdbPersonCreditCrew(
@@ -265,7 +267,28 @@ data class TmdbPersonCreditCrew(
     @SerializedName("first_air_date") val firstAirDate: String? = null,
     @SerializedName("job") val job: String? = null,
     @SerializedName("vote_average") val voteAverage: Double? = null,
-    @SerializedName("overview") val overview: String? = null
+    @SerializedName("overview") val overview: String? = null,
+    @SerializedName("vote_count") val voteCount: Int? = null
+)
+
+/** search/person: the people whose name fits a search, the best known first. */
+data class TmdbPersonSearchResponse(
+    @SerializedName("results") val results: List<TmdbPersonSearchResult>? = null
+)
+
+data class TmdbPersonSearchResult(
+    @SerializedName("id") val id: Int,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("profile_path") val profilePath: String? = null,
+    @SerializedName("known_for_department") val knownForDepartment: String? = null,
+    @SerializedName("popularity") val popularity: Double? = null,
+    @SerializedName("known_for") val knownFor: List<TmdbPersonKnownFor>? = null
+)
+
+data class TmdbPersonKnownFor(
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("media_type") val mediaType: String? = null
 )
 
 // ── Company / Network Details ──

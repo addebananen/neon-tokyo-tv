@@ -1,5 +1,9 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.osLeadingFade
+import com.lumera.app.ui.motion.osTrailingFade
+
+import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -56,6 +60,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -90,24 +96,38 @@ val LocalTabsShown = androidx.compose.runtime.compositionLocalOf { true }
  * never as colour splashed around.
  */
 object Yt {
-    val Night = Color(0xFF0F0F0F)
-    val Deep = Color(0xFF0A0A0A)
-    val Panel = Color(0xF2181818)
-    val Raised = Color(0xFF212121)
+    /**
+     * Neon Tokyo OS: the look chosen for YouTube ([YtLooks]; the OS's deep-blue night and its
+     * ice-white focus unless another is), read where it is drawn so a new look shows at once.
+     * YouTube's red stays its own in all of them.
+     */
+    private val os = com.lumera.app.os.NeonOs.active
+    private val look: YtLook get() = YtLooks.current
+    val Top: Color get() = if (os) look.top else Color(0xFF151618)
+    val Night: Color get() = if (os) look.night else Color(0xFF0F0F0F)
+    val Deep: Color get() = if (os) look.deep else Color(0xFF0A0A0A)
+    val Panel: Color get() = if (os) look.panel else Color(0xF2181818)
+    val Raised: Color get() = if (os) look.raised else Color(0xFF212121)
     val Line = Color(0x1FFFFFFF)
     val Text = Color(0xFFF1F1F1)
-    val Muted = Color(0xFFA0A0A0)
-    val Faint = Color(0xFF6E6E6E)
+    val Muted: Color get() = if (os) look.muted else Color(0xFFA0A0A0)
+    val Faint: Color get() = if (os) look.faint else Color(0xFF6E6E6E)
     /** YouTube's red: progress bars, live, the logo. */
     val Red = Color(0xFFFF0033)
     /** The accents the screens used to light in neon; both are quiet now. */
     val Magenta = Red
     val Cyan = Color(0xFFF1F1F1)
     val Sun = Color(0xFFFFC46B)
-    /** The neon: a soft red tube, its warm white-hot core and the deep red its light falls off to. */
-    val Glow = Color(0xFFFF4D63)
-    val GlowCore = Color(0xFFFFEEF0)
-    val GlowDeep = Color(0xFFE0102F)
+    /**
+     * Focus and lit things: a soft red tube, its warm white-hot core and the deep red its light
+     * falls off to. In the OS the same light is ice-white, as everywhere else in the OS.
+     */
+    val Glow: Color get() = if (os) look.glow else Color(0xFFFF4D63)
+    val GlowCore: Color get() = if (os) look.glowCore else Color(0xFFFFEEF0)
+    val GlowDeep: Color get() = if (os) look.glowDeep else Color(0xFFE0102F)
+    /** YouTube's own red neon, kept on the logo and the progress line in the OS too. */
+    val RedGlow = Color(0xFFFF4D63)
+    val RedDeep = Color(0xFFE0102F)
     val Sponsor = Color(0xFF00D26A)
 
     val Body = FontFamily(
@@ -160,20 +180,40 @@ object YtType {
  */
 fun Modifier.ytFocusRing(@Suppress("UNUSED_PARAMETER") color: Color, corner: Dp, lit: () -> Float): Modifier =
     drawWithCache {
+        // Neon Tokyo OS: each look draws focus its own way (a flat white ring, a hairline, a warm glow)
+        val look = if (com.lumera.app.os.NeonOs.active) YtLooks.current else null
         val gap = 3.dp.toPx()
-        val width = 2.5.dp.toPx()
+        val width = (look?.rim ?: 2.5f).dp.toPx()
+        val spill = look?.halo ?: 1f
         val radius = androidx.compose.ui.geometry.CornerRadius(corner.toPx() + gap)
         val stroke = Stroke(width)
-        val halo = Stroke(width * 2.6f)
-        val haloWide = Stroke(width * 5.2f)
+        val halo = Stroke(2.5.dp.toPx() * 2.6f)
+        val haloWide = Stroke(2.5.dp.toPx() * 5.2f)
         onDrawWithContent {
             drawContent()
             val a = lit().coerceIn(0f, 1f)
             if (a > 0.01f) {
                 val at = Offset(-gap, -gap)
                 val box = Size(size.width + gap * 2, size.height + gap * 2)
-                drawRoundRect(Yt.Glow, at, box, radius, style = haloWide, alpha = 0.10f * a)
-                drawRoundRect(Yt.Glow, at, box, radius, style = halo, alpha = 0.30f * a)
+                // Ambient light: the picture's own colour spills round it onto the night, as a
+                // TV's light falls on the wall behind it (round 20: the look read as Classic)
+                val bleed = if (look?.ambient == true) YtAmbient.color.value.takeIf { it.alpha > 0.01f } else null
+                if (bleed != null) {
+                    var spread = 4f
+                    for (k in 0 until 5) {
+                        val w = (6f + spread).dp.toPx()
+                        val o = w / 2f
+                        drawRoundRect(
+                            bleed, Offset(-gap - o, -gap - o), Size(box.width + o * 2, box.height + o * 2),
+                            androidx.compose.ui.geometry.CornerRadius(radius.x + o), style = Stroke(w),
+                            alpha = (0.2f * a / (1f + k * 1.1f))
+                        )
+                        spread *= 1.8f
+                    }
+                } else if (spill > 0f) {
+                    drawRoundRect(Yt.Glow, at, box, radius, style = haloWide, alpha = (0.10f * spill * a).coerceAtMost(1f))
+                    drawRoundRect(Yt.Glow, at, box, radius, style = halo, alpha = (0.30f * spill * a).coerceAtMost(1f))
+                }
                 drawRoundRect(Yt.GlowCore, at, box, radius, style = stroke, alpha = a)
             }
         }
@@ -194,10 +234,15 @@ fun formatDuration(ms: Long): String {
  */
 @Composable
 fun YtBackground(modifier: Modifier = Modifier) {
+    // OS ambient look: the night takes the colour of the video in focus, fading over to the next
+    val ambient = com.lumera.app.os.NeonOs.active && YtLooks.current.ambient
+    val wash = if (ambient) {
+        androidx.compose.animation.animateColorAsState(YtAmbient.color.value, tween(900), label = "ytAmbient")
+    } else null
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF151618), Yt.Night, Yt.Deep)))
+            .background(Brush.verticalGradient(listOf(Yt.Top, Yt.Night, Yt.Deep)))
             .drawWithCache {
                 val spill = Brush.radialGradient(
                     listOf(Yt.GlowDeep.copy(alpha = 0.08f), Yt.GlowDeep.copy(alpha = 0.025f), Color.Transparent),
@@ -207,9 +252,75 @@ fun YtBackground(modifier: Modifier = Modifier) {
                     listOf(Yt.Glow.copy(alpha = 0.03f), Color.Transparent),
                     center = Offset(size.width * 0.98f, size.height * 1.02f), radius = size.width * 0.5f
                 )
-                onDrawBehind { drawRect(spill); drawRect(far) }
+                val scene = if (com.lumera.app.os.NeonOs.active) YtLooks.current.scene else YtScene.None
+                onDrawBehind {
+                    drawRect(spill); drawRect(far)
+                    ytScene(scene)
+                    // As a TV's ambient light on the wall behind it: strongest up at the right, where
+                    // the picture of the video in focus sits highest, a fainter pool along the foot
+                    val c = wash?.value ?: return@onDrawBehind
+                    if (c.alpha < 0.01f) return@onDrawBehind
+                    drawRect(
+                        Brush.radialGradient(
+                            // (stronger since round 45, when the light read as a flat slate wash;
+                            // the colour itself is kept clear by OsGlow since round 46)
+                            listOf(c.copy(alpha = 0.58f * c.alpha), c.copy(alpha = 0.24f * c.alpha), Color.Transparent),
+                            center = Offset(size.width * 0.78f, size.height * 0.08f), radius = size.width * 0.72f
+                        )
+                    )
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(c.copy(alpha = 0.28f * c.alpha), Color.Transparent),
+                            center = Offset(size.width * 0.3f, size.height * 1.05f), radius = size.width * 0.58f
+                        )
+                    )
+                }
             }
     )
+}
+
+/**
+ * Neon Tokyo OS: a title in Japanese, Chinese or Korean ends on three characters held together
+ * (word joiners between them), so its second line never holds one character alone (looks critic
+ * round 7: "…の" alone under a card). Other titles come back as they are.
+ */
+internal fun cjkKeepEnd(title: String): String {
+    val t = title.trimEnd()
+    if (t.length < 6) return title
+    fun cjk(c: Char) = Character.UnicodeScript.of(c.code).let {
+        it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA ||
+            it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL
+    } || c in '\u3000'..'\u303F' || c in '\uFF00'..'\uFFEF'
+    val end = t.takeLast(3)
+    if (end.any { it.isWhitespace() || it.isSurrogate() } || !end.all { cjk(it) }) return title
+    return t.dropLast(3) + end.toList().joinToString("\u2060")
+}
+
+/**
+ * Neon Tokyo OS: Korean breaks between words only, as CSS's keep-all has it: a word joiner between
+ * the syllables of a word (looks critic round 8: a Short's title broke "강남스 / 타일").
+ */
+internal fun hangulKeepAll(text: String): String {
+    if (text.none { it in '\uAC00'..'\uD7A3' }) return text
+    val b = StringBuilder(text.length + 8)
+    for (i in text.indices) {
+        val c = text[i]
+        if (i > 0 && c in '\uAC00'..'\uD7A3' && text[i - 1] in '\uAC00'..'\uD7A3') b.append('\u2060')
+        b.append(c)
+    }
+    return b.toString()
+}
+
+/**
+ * Neon Tokyo OS: how far a video's still must grow to fill a square without its black bars. The
+ * 4:3 stills (hqdefault, sddefault, 0.jpg) carry a 16:9 picture between bars, an eighth of the
+ * height each; the 16:9 ones (mqdefault, maxresdefault, hq720) have none. 1 outside the OS.
+ */
+internal fun barsZoom(url: String?): Float {
+    if (!com.lumera.app.os.NeonOs.active || url == null || !url.contains("ytimg.com/vi")) return 1f
+    val name = url.substringAfterLast('/').substringBefore('?')
+    return if (name == "hqdefault.jpg" || name == "sddefault.jpg" || name == "0.jpg" || name == "default.jpg" ||
+        name == "hqdefault.webp" || name == "sddefault.webp") 4f / 3f else 1f
 }
 
 /**
@@ -244,9 +355,13 @@ fun YtCard(
     val density = LocalDensity.current
     val context = LocalContext.current
     val pxW = with(density) { width.roundToPx() }
-    val request = remember(video.thumb, cover, pxW) {
+    // Neon Tokyo OS: a picture that never comes (or a card that names none) gives way to the
+    // still every video has (looks critic round 7: a channel's Shorts stood as empty tiles)
+    val fallback = if (com.lumera.app.os.NeonOs.active && video.playable && video.id.length == 11) "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" else null
+    var broken by remember(video.id) { mutableStateOf(false) }
+    val request = remember(video.thumb, cover, pxW, broken) {
         ImageRequest.Builder(context)
-            .data(cover ?: video.thumb)
+            .data(if (broken) fallback else (cover ?: video.thumb?.takeIf { it.isNotBlank() } ?: fallback))
             .size(pxW, (pxW / ratio).toInt())
             // The video's picture stays up while the real cover comes in over it: no empty blink
             .apply { if (cover != null) video.thumb?.let { placeholderMemoryCacheKey(it) } }
@@ -263,28 +378,73 @@ fun YtCard(
                     if (it.isFocused) { focusSink(selfRequester); onFocused() }
                 }
             }
+            // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video) } else Modifier)
+            // Neon Tokyo OS: the corner video steps out of the way of the card in focus
+            .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(ratio)
-                .graphicsLayer {
-                    val s = 1f + 0.06f * lift
-                    scaleX = s; scaleY = s
-                }
+                // Neon Tokyo OS: the card tips toward you from where focus came, as on Apple TV
+                .then(
+                    if (com.lumera.app.ui.motion.NeonMotion.enabled) {
+                        // (the card's own light band below stays; the lift's own sweep is off)
+                        Modifier.neonFocus(focused, cardShape, lift = 1.08f, sweep = false, ring = false)
+                    } else Modifier.graphicsLayer {
+                        val s = 1f + 0.06f * lift
+                        scaleX = s; scaleY = s
+                    }
+                )
                 .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { lift }
                 .clip(cardShape)
                 .background(Yt.Raised)
+                // Neon Tokyo OS: until the picture comes, a quiet card rather than an empty box:
+                // a little light from the top and a faint play mark (a channel: a faint face)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind { ytWaiting(channel) } else Modifier)
         ) {
+            // Neon Tokyo OS: an album's square picture on a wide card (a YouTube Music song or
+            // album among search results) shows whole, on a dim copy of itself, not cut to 16:9
+            val squareArt = com.lumera.app.os.NeonOs.active && !square && !vertical && !channel &&
+                (cover ?: video.thumb)?.contains("googleusercontent.com") == true
+            // (as a wash of its own colours, the picture shrunk to a few pixels and grown back soft,
+            // asked for once the picture itself has come, from the disk: the dim copy of it read
+            // as stretched art at the sides; whole-OS critic round 54)
+            var artCame by remember(request.data) { mutableStateOf(false) }
+            val wash = remember(request.data, artCame) {
+                if (!squareArt || !artCame) null else ImageRequest.Builder(context).data(request.data).size(10, 10)
+                    .precision(coil.size.Precision.EXACT).crossfade(240).build()
+            }
+            if (wash != null) AsyncImage(
+                model = wash, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.62f }
+            )
+            // (Neon Tokyo OS: a video's 4:3 still in a square sleeve zooms past its black bars, as the
+            // record's sleeve does: looks critic round 7 found letterboxed squares in the music shelves)
+            // (and in an upright Shorts tile: a wide video's 4:3 still stood there with its black
+            // bar across the top; looks critic round 8)
+            val bars = if ((square || (vertical && com.lumera.app.os.NeonOs.active)) && !channel) barsZoom(request.data as? String) else 1f
             AsyncImage(
                 model = request,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                onError = { if (!broken && fallback != null && request.data != fallback) broken = true },
+                onSuccess = { if (squareArt) artCame = true },
+                contentScale = if (squareArt) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }
+                    .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z }
             )
+            // OS ambient look: the card in focus lends the night behind its colour (after a short
+            // rest, so a quick run along a row doesn't relight the screen at every card)
+            if (com.lumera.app.os.NeonOs.active && YtLooks.current.ambient) {
+                LaunchedEffect(focused, cover, video.thumb) {
+                    if (!focused) return@LaunchedEffect
+                    delay(160)
+                    runCatching { ambientOf(context, cover ?: video.thumb) }.getOrNull()?.let { YtAmbient.color.value = it }
+                }
+            }
             // Light catching the card as it lifts: one band sweeps across it, as on an Apple TV
             // poster, then a faint gloss stays along the top. Drawn only on the card in focus.
             val sweep = remember { Animatable(0f) }
@@ -300,6 +460,9 @@ fun YtCard(
                     .fillMaxSize()
                     .drawBehind {
                         val l = lift.coerceIn(0f, 1f)
+                        // OS looks that sink the cards out of focus into the night (OLED, Theatre)
+                        val rest = if (com.lumera.app.os.NeonOs.active) YtLooks.current.rest else 1f
+                        if (rest < 1f && l < 0.99f) drawRect(Color.Black, alpha = (1f - rest) * (1f - l))
                         if (l < 0.01f) return@drawBehind
                         val w = size.width
                         drawRect(
@@ -318,11 +481,15 @@ fun YtCard(
                         }
                     }
             )
-            CardBadges(video)
+            // (OS music covers wear no pill: the line under the card says what the list is, round
+            // 31's PLAYLIST chips still sat on the charts' lettering)
+            CardBadges(video, quiet = com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist)
         }
         Spacer(Modifier.height(8.dp))
+        // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
+        // the last two words kept together, as YouTube Music's own titles are)
         Text(
-            video.title,
+            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))) } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
@@ -334,23 +501,69 @@ fun YtCard(
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
         }
         if (sub.isNotEmpty() && !vertical) {
+            // OS: a line too long for the card gives up its last part (how long ago) rather than
+            // being cut mid-word ("3 months a…")
+            var parts by remember(sub) {
+                mutableStateOf(
+                    if (!com.lumera.app.os.NeonOs.active) sub.split(" • ")
+                    // OS: some lists (Up next) give the parts apart by wide spaces or lines, not dots,
+                    // and the views as a bare number ("218K"), which reads as views only with the word
+                    else sub.split(Regex("\\s*[•·]\\s*|\\s{2,}|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+                        // (a name once: round 34 read "Faouzia · Faouzia" under a music video)
+                        .distinctBy { p -> p.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { p } }
+                        // (never a year, nor on music: an album's "1981" read "1981 views"; function critic round 8)
+                        .mapIndexed { i, part -> if (i > 0 && video.kind == YtVideo.Kind.Video && !Regex("(19|20)\\d\\d").matches(part) && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
+                        // a music list says what it is first, as its cover no longer does
+                        .let { p -> if (square && video.kind == YtVideo.Kind.Playlist && !saysItsKind(video)) listOf(playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP")) + p else p }
+                )
+            }
             Text(
-                sub,
+                // OS: the one separator the whole OS uses, a middle dot with room round it
+                parts.joinToString(if (com.lumera.app.os.NeonOs.active) "  \u00B7  " else " • "),
                 style = Yt.body(11.5.sp, Yt.Muted),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                // (an ellipsis on the line doesn't always count as overflow: ask the line itself too)
+                onTextLayout = { if (com.lumera.app.os.NeonOs.active && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(0)))) parts = ytShorter(parts) },
                 modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = 4.dp.toPx() * lift }
             )
         }
     }
 }
 
+/**
+ * What a list is called on its card: in the OS an album, single or EP says so, as its own line
+ * under it already does (round 20: albums wore a PLAYLIST badge); else "PLAYLIST".
+ */
+internal fun playlistWord(video: YtVideo): String {
+    if (com.lumera.app.os.NeonOs.active) {
+        val first = video.subtitle.split('·', '•').firstOrNull()?.trim()?.lowercase().orEmpty()
+        when (first) {
+            "album" -> return "ALBUM"
+            "single" -> return "SINGLE"
+            "ep" -> return "EP"
+        }
+        // (an album's page id says it is one when its line says only the year: an artist's
+        // Albums row read "Playlist · 2026" in critic round 4)
+        if (video.id.startsWith("MPREb_")) return "ALBUM"
+    }
+    return com.lumera.app.os.osEn("SPELLISTA", "PLAYLIST")
+}
+
+/** The card's own line under it says what list it is ("Playlist", "Album", "Single", "EP"). */
+private fun saysItsKind(video: YtVideo): Boolean =
+    video.subtitle.split('·', '•').any { it.trim().lowercase() in setOf("playlist", "album", "single", "ep", "mix") }
+
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo) {
+private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo, quiet: Boolean = false) {
     when {
+        quiet -> {}
         video.isLive -> Pill("LIVE", Yt.Red, Modifier.align(Alignment.BottomEnd).padding(8.dp))
-        video.isUpcoming -> Pill("SNART", Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
-        video.kind == YtVideo.Kind.Playlist -> Pill(video.badge ?: "SPELLISTA", Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
+        video.isUpcoming -> Pill(com.lumera.app.os.osEn("SNART", "UPCOMING"), Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
+        // (in the OS a list whose own line already names it wears no badge over its art: round 30's
+        // PLAYLIST chips sat on the covers' lettering, under "YouTube Music · Playlist")
+        video.kind == YtVideo.Kind.Playlist && com.lumera.app.os.NeonOs.active && saysItsKind(video) -> {}
+        video.kind == YtVideo.Kind.Playlist -> Pill(video.badge ?: playlistWord(video), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.durationMs > 0 -> Pill(formatDuration(video.durationMs), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
@@ -415,7 +628,11 @@ fun YtRowView(
         LazyRow(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
-            modifier = Modifier.focusRestorer(),
+            // In the OS, cards that have gone past the start fade out before the menu, and the
+            // ones still to come melt into the right margin instead of being cut by the screen
+            modifier = Modifier.focusRestorer()
+                .osLeadingFade(clearUntil = Yt.Gutter - Yt.CardGap, opaqueAt = Yt.Gutter - 5.dp)
+                .osTrailingFade(Yt.Gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
             contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {
@@ -503,6 +720,209 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Neon Tokyo OS: what a YouTube card shows while its picture is on the way. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean) {
+    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), 0f, size.height * 0.7f))
+    val c = center
+    val mark = Color.White.copy(alpha = 0.1f)
+    if (channel) {
+        val r = size.minDimension
+        drawCircle(mark, radius = r * 0.13f, center = androidx.compose.ui.geometry.Offset(c.x, c.y - r * 0.08f))
+        drawArc(
+            mark, startAngle = 180f, sweepAngle = 180f, useCenter = true,
+            topLeft = androidx.compose.ui.geometry.Offset(c.x - r * 0.24f, c.y + r * 0.1f),
+            size = androidx.compose.ui.geometry.Size(r * 0.48f, r * 0.36f)
+        )
+        return
+    }
+    val h = size.minDimension * 0.22f
+    val w = h * 1.42f
+    drawRoundRect(
+        mark,
+        topLeft = androidx.compose.ui.geometry.Offset(c.x - w / 2f, c.y - h / 2f),
+        size = androidx.compose.ui.geometry.Size(w, h),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(h * 0.28f)
+    )
+    val t = h * 0.22f
+    val play = androidx.compose.ui.graphics.Path().apply {
+        moveTo(c.x - t * 0.8f, c.y - t)
+        lineTo(c.x + t * 1.1f, c.y)
+        lineTo(c.x - t * 0.8f, c.y + t)
+        close()
+    }
+    drawPath(play, Yt.Raised)
+}
+
+/**
+ * Neon Tokyo OS: a card's grey line one step shorter. A channel of two ("Warner Bros. and The Lord
+ * of the Rings") keeps the first; then the last part goes (how long ago, then the views); a channel
+ * alone loses whole words from its end, never cut mid-word.
+ */
+internal fun ytShorter(parts: List<String>): List<String> {
+    if (parts.isEmpty()) return parts
+    val first = parts.first()
+    val joint = Regex("\\s+(and|&|feat\\.?|ft\\.)\\s+", RegexOption.IGNORE_CASE).find(first)
+    if (joint != null && joint.range.first > 0 && first.length > 22) return listOf(first.substring(0, joint.range.first)) + parts.drop(1)
+    if (parts.size > 1) return parts.dropLast(1)
+    val words = first.split(' ')
+    if (words.size < 2) return parts
+    // (with an ellipsis where the words stop: "LOS DOS DE" read as a whole name; looks critic round 5)
+    return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026")
+}
+
+/**
+ * What a YouTube look's night holds besides its colours ([YtScene]): drawn behind everything, once,
+ * faint enough that the pictures stay the brightest thing on the screen.
+ */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtScene) {
+    val w = size.width
+    val h = size.height
+    when (scene) {
+        YtScene.None -> Unit
+        YtScene.Spotlight -> {
+            // The house lights down: one warm light from above the middle, the corners going dark
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color(0xFFFFC98A).copy(alpha = 0.17f), Color(0xFFFFB86B).copy(alpha = 0.06f), Color.Transparent),
+                    center = Offset(w * 0.55f, -h * 0.12f), radius = w * 0.62f
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                    center = Offset(w * 0.5f, h * 0.42f), radius = w * 0.78f
+                )
+            )
+        }
+        YtScene.Horizon -> {
+            // A grid running out to a lit horizon along the foot, and the striped sun of an 80s
+            // sleeve setting behind the top right corner, where the page has no words. The
+            // horizon is a soft glow, not a line, and the grid comes up out of nothing: as hard
+            // lines they ran through the rows' titles as the page scrolled (round 17)
+            // (low, in the foot the rows keep clear of: round 19 found the sun's bands crossing titles)
+            val horizon = h * 0.955f
+            val hair = 1.dp.toPx()
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color(0xFFFF5FB8).copy(alpha = 0.13f), Color(0xFF7A2CFF).copy(alpha = 0.10f), Color.Transparent),
+                    startY = horizon - h * 0.16f, endY = horizon + h * 0.06f
+                )
+            )
+            // (no drawn line along the horizon: round 22 saw it run between the Shorts row's name
+            // and its cards; the glow band alone says where the sky meets the grid)
+            val line = Color(0xFFC77DFF)
+            val vanish = Offset(w * 0.55f, horizon)
+            for (i in -9..9) {
+                val x = vanish.x + i * w * 0.11f
+                drawLine(
+                    Brush.verticalGradient(listOf(line.copy(alpha = 0f), line.copy(alpha = 0.12f)), startY = horizon, endY = h),
+                    vanish.copy(x = vanish.x + i * w * 0.012f), Offset(x, h), strokeWidth = hair
+                )
+            }
+            var y = 0.03f
+            while (y < 1f) {
+                val yy = horizon + (h - horizon) * y
+                drawLine(line.copy(alpha = 0.03f + 0.11f * y), Offset(0f, yy), Offset(w, yy), strokeWidth = hair)
+                y = y * 1.75f + 0.02f
+            }
+            // The sun just set: its light left on the horizon, gold where it went down and pink
+            // round that, rather than the striped disc itself (rounds 18 to 21: wherever the disc
+            // sat, a row's title or cards came across it as the page scrolled; round 21 saw it
+            // peeking out between the Gaming and Shorts rows)
+            val c = Offset(w * 0.8f, horizon + h * 0.02f)
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(Color(0xFFFFC46B).copy(alpha = 0.22f), Color(0xFFFF6FA8).copy(alpha = 0.12f), Color(0xFF7A2CFF).copy(alpha = 0.04f), Color.Transparent),
+                    center = c, radius = w * 0.2f
+                ),
+                radius = w * 0.2f, center = c
+            )
+        }
+        YtScene.Lanterns -> {
+            // A side street at night: red rising from the lanterns below, the sky above darker
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color(0xFFE0102F).copy(alpha = 0.12f), Color(0xFFFF2E4D).copy(alpha = 0.26f)),
+                    startY = 0f, endY = h
+                )
+            )
+            for ((cx, r) in listOf(0.12f to 0.30f, 0.62f to 0.36f, 0.95f to 0.26f)) {
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(Color(0xFFFF4D63).copy(alpha = 0.15f), Color.Transparent),
+                        center = Offset(w * cx, h * 1.04f), radius = w * r
+                    )
+                )
+            }
+            // Strings of paper lanterns along the top, in the gap between the page's heading and
+            // the buttons on the right (round 17: the red light alone showed no lanterns at all):
+            // a far string, small and dim, behind a near one whose lanterns differ a little in
+            // size and hang, each round paper lit from inside (round 45: five flat ovals in a row
+            // read as clip art)
+            fun string(x0: Float, x1: Float, sag: Float, top: Float, scale: Float, glow: Float, hangs: List<Float>) {
+                fun along(t: Float): Offset {
+                    // a quadratic hang from just above the top edge, lowest in the middle
+                    val u = 1f - t
+                    return Offset(u * u * x0 + 2f * u * t * (x0 + x1) / 2f + t * t * x1, top - 2f * u * u + 2f * u * t * sag - 2f * t * t)
+                }
+                val cord = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(along(0f).x, along(0f).y)
+                    for (i in 1..24) along(i / 24f).let { lineTo(it.x, it.y) }
+                }
+                drawPath(cord, Color(0xFF2A0A10).copy(alpha = 0.7f * glow), style = Stroke(1.2.dp.toPx() * scale))
+                hangs.forEachIndexed { i, t ->
+                    // (each a little its own: sizes and drops from a fixed pattern, so the string
+                    // is never a row of copies)
+                    val k = scale * floatArrayOf(0.9f, 1.06f, 0.96f, 1.12f, 0.92f)[i % 5]
+                    val lw = w * 0.022f * k
+                    val lh = lw * 1.3f
+                    val drop = floatArrayOf(6f, 10f, 4f, 8f, 5f)[i % 5].dp.toPx() * scale
+                    val hang = along(t)
+                    val c = Offset(hang.x, hang.y + drop + lh / 2f)
+                    drawLine(Color(0xFF2A0A10).copy(alpha = 0.7f * glow), hang, Offset(c.x, c.y - lh / 2f), strokeWidth = 1.dp.toPx() * scale)
+                    // its glow on the night round it, warm at the heart
+                    drawCircle(
+                        Brush.radialGradient(listOf(Color(0xFFFF6A5C).copy(alpha = 0.34f * glow), Color(0xFFFF2E4D).copy(alpha = 0.12f * glow), Color.Transparent), center = c, radius = lw * 2.8f),
+                        radius = lw * 2.8f, center = c
+                    )
+                    // the paper body, lit from inside: a hot core low in the middle, deep red at its rim
+                    drawOval(
+                        Brush.radialGradient(
+                            listOf(Color(0xFFFFE0B8), Color(0xFFFF7A5E), Color(0xFFE81E3C), Color(0xFF8E0C22)),
+                            center = Offset(c.x, c.y + lh * 0.06f), radius = lh * 0.6f
+                        ),
+                        topLeft = Offset(c.x - lw / 2f, c.y - lh / 2f), size = androidx.compose.ui.geometry.Size(lw, lh), alpha = 0.86f * glow
+                    )
+                    // its ribs, curved round the paper's belly, and a soft sheen down one side
+                    for (r in listOf(-0.32f, -0.12f, 0.12f, 0.32f)) {
+                        val rib = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(c.x + lw * r * 0.45f, c.y - lh * 0.45f)
+                            quadraticTo(c.x + lw * r * 1.5f, c.y, c.x + lw * r * 0.45f, c.y + lh * 0.45f)
+                        }
+                        drawPath(rib, Color(0xFF6E0818).copy(alpha = 0.32f * glow), style = Stroke(0.8.dp.toPx() * scale))
+                    }
+                    drawOval(
+                        Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.16f * glow), Color.Transparent), startX = c.x - lw * 0.42f, endX = c.x - lw * 0.05f),
+                        topLeft = Offset(c.x - lw * 0.42f, c.y - lh * 0.36f), size = androidx.compose.ui.geometry.Size(lw * 0.37f, lh * 0.72f)
+                    )
+                    // dark caps top and foot, and a short gold tassel
+                    val cap = androidx.compose.ui.geometry.Size(lw * 0.52f, lh * 0.1f)
+                    drawRoundRect(Color(0xFF2A0A10), topLeft = Offset(c.x - cap.width / 2f, c.y - lh / 2f - cap.height * 0.4f), size = cap, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cap.height / 3f), alpha = 0.9f * glow)
+                    drawRoundRect(Color(0xFF2A0A10), topLeft = Offset(c.x - cap.width / 2f, c.y + lh / 2f - cap.height * 0.6f), size = cap, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cap.height / 3f), alpha = 0.9f * glow)
+                    drawLine(Color(0xFFFFC34D).copy(alpha = 0.65f * glow), Offset(c.x, c.y + lh / 2f), Offset(c.x, c.y + lh / 2f + lh * 0.32f), strokeWidth = 1.3.dp.toPx() * scale)
+                }
+            }
+            // the far string first, higher and smaller, then the near one over it; both across
+            // the street's width, each far lantern in the gap between two near ones (round 46:
+            // they filled only the middle, and one far lantern stood half behind a near one)
+            // (round 47: the right edge still stood bare past x 0.87: both cords now run on past the
+            // screen's edge, the near lanterns to x 0.95, the far ones between them)
+            string(w * 0.1f, w * 1.06f, h * 0.05f, -2f, 0.62f, 0.5f, listOf(0.201f, 0.353f, 0.505f, 0.657f, 0.809f))
+            string(w * 0.16f, w * 1.04f, h * 0.085f, 0f, 1f, 1f, listOf(0.068f, 0.234f, 0.4f, 0.566f, 0.732f, 0.898f))
         }
     }
 }

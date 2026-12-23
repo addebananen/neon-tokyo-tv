@@ -1,0 +1,605 @@
+package com.lumera.app.launcher
+
+import androidx.compose.animation.Crossfade
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.lumera.app.overlay.GameCapture
+import kotlinx.coroutines.delay
+
+/** A capture's card on the Games tab: 16:9, the picture itself, the game and when under it. */
+internal val CaptureTile = 190.dp to 107.dp
+
+/** "Today 21:04", "Yesterday 18:30", "Monday 12:10", "12 December": when a capture was kept. */
+internal fun captureWhen(context: android.content.Context, at: Long, now: Long = System.currentTimeMillis()): String {
+    val day = 86_400_000L
+    val zone = java.util.TimeZone.getDefault()
+    fun dayOf(t: Long) = (t + zone.getOffset(t)) / day
+    val gap = dayOf(now) - dayOf(at)
+    val clock = com.lumera.app.os.osClock(context, at)
+    return when {
+        gap <= 0L -> "Today $clock"
+        gap == 1L -> "Yesterday $clock"
+        gap < 7L -> java.text.SimpleDateFormat("EEEE", java.util.Locale.ENGLISH).format(java.util.Date(at)) + " $clock"
+        else -> java.text.SimpleDateFormat("d MMMM", java.util.Locale.ENGLISH).format(java.util.Date(at))
+    }
+}
+
+@Composable
+internal fun CaptureCard(
+    capture: GameCapture.Capture,
+    shape: RoundedCornerShape,
+    onFocusColor: (String?, String, Color) -> Unit,
+    onSpot: (Spot) -> Unit,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val brand = Color(0xFF39C6FF)
+    NeonTile(
+        width = CaptureTile.first,
+        height = CaptureTile.second,
+        shape = shape,
+        color = Color(0xFF0B1228),
+        onClick = onClick,
+        onFocus = { onFocusColor(null, capture.game, brand) },
+        onFocusRect = { onSpot(Spot(it, brand)) }
+    ) {
+        // The picture made small by the system's own media store (run 162: a sized image request
+        // for it drew nothing on the card, while the full picture opened fine)
+        val thumb by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, capture.uri) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(capture.uri, android.util.Size(480, 270), null)
+                    else context.contentResolver.openInputStream(capture.uri)?.use { s ->
+                        android.graphics.BitmapFactory.decodeStream(s, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })
+                    }
+                }.onFailure { android.util.Log.w("HomeCaptures", "no thumbnail: ${it.message}") }.getOrNull()?.asImageBitmap()
+                    ?.also { CaptureThumbs.small.put(capture.uri, it) }
+            }
+        }
+        val t = thumb
+        if (t != null) androidx.compose.foundation.Image(
+            t,
+            contentDescription = capture.game,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().clip(shape)
+        )
+        // The game and when, inside the card at its foot over a shade, as a photo's caption is
+        // (round 22: written under the card, it floated alone when the row slid up under the tabs)
+        Box(
+            Modifier.fillMaxSize().clip(shape)
+                // (deeper and from higher up: round 24 read the words on a busy capture with nothing behind them)
+                .background(Brush.verticalGradient(0.38f to Color.Transparent, 0.72f to Color(0xFF040914).copy(alpha = 0.62f), 1f to Color(0xFF040914).copy(alpha = 0.88f)))
+        ) {
+            // A clip says so at its corner, with its length, as a video's card does
+            if (capture.clip) ClipMark(capture.videoMs, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp))
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
+                BasicText(
+                    capture.game,
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White),
+                    maxLines = 1
+                )
+                BasicText(
+                    captureWhen(context, capture.at),
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.72f)),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** "0:30": a clip's length. */
+/** Where a clip is as it plays, "0:05" (counted down to the second it has reached). */
+internal fun clipClock(ms: Long): String {
+    val s = (ms / 1000L).coerceAtLeast(0L)
+    return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
+internal fun clipLength(ms: Long): String {
+    val s = ((ms + 500L) / 1000L).coerceAtLeast(1L)
+    return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
+/** A small play mark and a clip's length, in a dark pill at its card's corner. */
+@Composable
+private fun ClipMark(ms: Long, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF040914).copy(alpha = 0.72f))
+            .padding(start = 7.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NeonGlyph(Glyph.Play, Color.White, Modifier.size(9.dp), plain = true)
+        Spacer(Modifier.width(4.dp))
+        BasicText(clipLength(ms), style = TextStyle(fontFamily = OutfitFamily, fontSize = 10.5.sp, color = Color.White))
+    }
+}
+
+/**
+ * A clip playing in the viewer's frame, round and round, with its sound: drawn on a TextureView so
+ * the frame's round corners cut it (a SurfaceView would stand square over them). Until its first
+ * picture the card's small copy shows under it.
+ */
+@Composable
+private fun ClipPlayer(
+    uri: android.net.Uri,
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+    onProgress: (atMs: Long, ofMs: Long) -> Unit = { _, _ -> }
+) {
+    val context = LocalContext.current
+    val player = remember(uri) {
+        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
+            playWhenReady = true
+            prepare()
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(player) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onRenderedFirstFrame() { android.util.Log.i("HomeCaptures", "clip playing") }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                android.util.Log.w("HomeCaptures", "clip couldn't play: ${error.errorCodeName}")
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener); player.release() }
+    }
+    // OK pauses and plays it again
+    LaunchedEffect(player, playing) { player.playWhenReady = playing }
+    // Where it is, for the line under it and the time in its words
+    LaunchedEffect(player) {
+        while (true) {
+            val of = player.duration
+            onProgress(player.currentPosition.coerceAtLeast(0L), if (of > 0L) of else 0L)
+            kotlinx.coroutines.delay(200)
+        }
+    }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx -> android.view.TextureView(ctx).also { player.setVideoTextureView(it) } },
+        modifier = modifier
+    )
+}
+
+/**
+ * A capture over the whole screen: the picture as it was kept, the game and when at its foot.
+ * Left and right go through the others, OK asks to delete the one shown (OK again deletes it),
+ * Back leaves.
+ */
+@Composable
+internal fun CaptureViewer(
+    captures: List<GameCapture.Capture>,
+    start: Int,
+    onDeleted: (GameCapture.Capture) -> Unit = {},
+    onClose: () -> Unit
+) {
+    if (captures.isEmpty()) {
+        LaunchedEffect(Unit) { onClose() }
+        return
+    }
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var at by remember { mutableIntStateOf(start.coerceIn(0, captures.size - 1)) }
+    if (at > captures.size - 1) at = captures.size - 1
+    // OK pressed once: the foot asks before the picture goes (OK again deletes, Back keeps it)
+    var asking by remember { mutableStateOf(false) }
+    // The answer lit while it asks: Keep first, so OK pressed twice by habit never loses a picture
+    // (critic round 33: Delete was lit and OK said Delete); Left and Right choose
+    var deleteLit by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    // A clip: paused by OK, and where it is in its length
+    var paused by remember { mutableStateOf(false) }
+    var clipAt by remember { mutableStateOf(0L) }
+    var clipOf by remember { mutableStateOf(0L) }
+    // A still: OK shows it on the whole screen, without its words, and OK or Back again brings
+    // them back (round 36: OK deleted a still while ▼ deleted a clip; now ▼ deletes both)
+    var full by remember { mutableStateOf(false) }
+    val fullShown by androidx.compose.animation.core.animateFloatAsState(if (full) 1f else 0f, tween(if (full) 280 else 220), label = "captureFull")
+    LaunchedEffect(at) { paused = false; clipAt = 0L; clipOf = 0L; full = false }
+    val focus = remember { FocusRequester() }
+    // Every picture starts as the small copy its card already drew, so the frame is never empty
+    // while the whole one is read (runs 50430717427 and 50434394743: the viewer stood an empty
+    // frame under its caption, the card beside it showing the picture). Kept by the file, not its
+    // place in the list, so a delete never shows one picture under another's words.
+    val pictures = remember {
+        androidx.compose.runtime.mutableStateMapOf<android.net.Uri, androidx.compose.ui.graphics.ImageBitmap>().apply {
+            captures.forEach { c -> CaptureThumbs.small[c.uri]?.let { put(c.uri, it) } }
+        }
+    }
+    val whole = remember { mutableSetOf<android.net.Uri>() }
+    val unread = remember { androidx.compose.runtime.mutableStateListOf<android.net.Uri>() }
+    LaunchedEffect(at, captures) {
+        // The one asked for first as the system's own small copy, at once, then whole (run 181: the
+        // whole 4K picture took the slow emulator longer than the CI waited, and the frame stood empty)
+        val now = captures.getOrNull(at) ?: return@LaunchedEffect
+        if (!pictures.containsKey(now.uri)) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, now.uri) }?.let {
+                if (!pictures.containsKey(now.uri)) pictures[now.uri] = it
+                android.util.Log.i("HomeCaptures", "shown ${at + 1} (small)")
+            }
+        }
+        for (i in listOf(at, at + 1, at - 1)) {
+            val c = captures.getOrNull(i) ?: continue
+            // (one already read as a neighbour says so too: the CI waits for the word)
+            if (c.uri in whole) { if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1}"); continue }
+            // A clip: its small copy under it until it plays (the player reads the file itself)
+            if (c.clip) {
+                // (the system's small copy, else a frame of the clip read here: games critic
+                // round 2 found a clip's room flat, with no picture to light it)
+                if (!pictures.containsKey(c.uri)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, c.uri) ?: clipFrame(context, c.uri) }?.let { pictures[c.uri] = it }
+                whole += c.uri
+                if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1} (clip)")
+                continue
+            }
+            val pic = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCapture(context, c.uri) }
+            if (pic == null) {
+                android.util.Log.w("HomeCaptures", "couldn't read ${i + 1}")
+                if (c.uri !in unread) unread += c.uri
+                continue
+            }
+            pictures[c.uri] = pic
+            whole += c.uri
+            if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1}")
+        }
+    }
+    fun delete() {
+        val c = captures.getOrNull(at) ?: return
+        scope.launch {
+            val gone = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
+            asking = false
+            if (gone) {
+                android.util.Log.i("HomeCaptures", "deleted ${at + 1} of ${captures.size}")
+                CaptureThumbs.small.remove(c.uri)
+                pictures.remove(c.uri)
+                failed = false
+                onDeleted(c)
+            } else {
+                android.util.Log.w("HomeCaptures", "couldn't delete ${at + 1}")
+                failed = true
+            }
+        }
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        LaunchedEffect(Unit) { android.util.Log.i("HomeCaptures", "viewing ${captures.size}") }
+        var hasFocus by remember { mutableStateOf(false) }
+        FocusOnceShown(focus) { hasFocus }
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.radialGradient(listOf(Color(0xFC0E1730), Color(0xFF04070F)), radius = 1700f))
+                .focusRequester(focus)
+                .onFocusChanged { hasFocus = it.isFocused }
+                .focusable()
+                .onPreviewKeyEvent { e ->
+                    // Back while the foot asks keeps the picture and leaves the viewer open (both
+                    // halves of the press, or the dialog's own Back would still close it)
+                    if (e.key == Key.Back && asking) {
+                        if (e.type == KeyEventType.KeyUp) asking = false
+                        return@onPreviewKeyEvent true
+                    }
+                    // (Back on a still shown whole goes back to it framed, the viewer stays)
+                    if (e.key == Key.Back && full) {
+                        if (e.type == KeyEventType.KeyUp) full = false
+                        return@onPreviewKeyEvent true
+                    }
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (e.key) {
+                        Key.DirectionLeft -> {
+                            if (asking) deleteLit = true
+                            else if (at > 0) { at--; failed = false }
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            if (asking) deleteLit = false
+                            else if (at < captures.size - 1) { at++; failed = false }
+                            true
+                        }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            val clip = captures.getOrNull(at)?.clip == true
+                            if (asking) { if (deleteLit) delete() else asking = false }
+                            // (a clip: OK pauses and plays, as a player's does; Down asks to delete it)
+                            else if (clip) {
+                                paused = !paused
+                                android.util.Log.i("HomeCaptures", if (paused) "clip paused" else "clip played")
+                            }
+                            else {
+                                full = !full
+                                android.util.Log.i("HomeCaptures", if (full) "still full screen" else "still framed")
+                            }
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            if (!asking) {
+                                full = false; asking = true; deleteLit = false; failed = false
+                                android.util.Log.i("HomeCaptures", "asking to delete ${at + 1}")
+                            }
+                            true
+                        }
+                        else -> false
+                    }
+                }
+        ) {
+            // The picture framed on night, its words under it, so it reads as a kept picture and
+            // never as the live screen (run 50362687991: full screen, a capture of Home looked like
+            // Home, and its caption sat on the picture's own words); the keys at the foot on the
+            // left, where every sheet of the OS says them (critic round 31: at the foot's right here)
+            // (the picture on the left keyline, its words in a column at its right reaching the
+            // right keyline, the keys at the foot: round 41 found two keylines with the picture
+            // centred, round 43 an empty column right of a picture whose words sat under it)
+            // (round 44: the picture hung at the top over a dead band: it stands in the middle of
+            // the room above the keys, its words beside it from its top line to its foot)
+            // The picture's own light behind it all, soft and low, as a photo viewer lets the photo
+            // colour the room (round 51: the column of words stood on a flat navy field)
+            Crossfade(targetState = captures.getOrNull(at)?.uri, animationSpec = tween(420), label = "captureGlow") { u ->
+                val pic = u?.let { pictures[it] }
+                if (pic != null) Image(
+                    pic, contentDescription = null, contentScale = ContentScale.Crop,
+                    // (round 52: still a flat field: the picture spread 1.3 times over the whole
+                    // screen, so its colours reach the edges and the words' column, softer and a
+                    // touch brighter, the night over it lighter but for a pool behind the words)
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f; alpha = 0.62f * (1f - fullShown) }.blur(80.dp)
+                )
+            }
+            // (games critic round 2: the room still read nearly flat, about a fifth of the picture's
+            // light; now about a third, the night deeper only behind the words)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.16f), 0.6f to Color(0xFF04070F).copy(alpha = 0.22f), 0.74f to Color(0xFF04070F).copy(alpha = 0.46f), 1f to Color(0xFF04070F).copy(alpha = 0.5f))))
+            val band = 78.dp
+            val words = 176.dp
+            val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
+            val h = w * (9f / 16f)
+            val top = ((maxHeight - band - h) / 2).coerceAtLeast(32.dp)
+            val shape = RoundedCornerShape(16.dp)
+            Row(
+                Modifier.fillMaxSize().padding(top = top, start = Side, end = Side),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column {
+                Box(
+                    Modifier
+                        .size(w, h)
+                        .clip(shape)
+                        .background(Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                ) {
+                    // Each picture decoded whole at the screen's width, off the main thread; the one
+                    // beside it is read ahead so browsing never waits (run 164: the viewer stood black
+                    // while the image loader was still busy with a 4K picture)
+                    Crossfade(targetState = captures.getOrNull(at), animationSpec = tween(260), label = "capture") { c ->
+                        val pic = c?.let { pictures[it.uri] }
+                        if (pic != null) {
+                            Image(pic, contentDescription = c?.game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                        if (c != null && c.clip) {
+                            ClipPlayer(c.uri, playing = !paused, modifier = Modifier.fillMaxSize()) { a, of -> clipAt = a; clipOf = of }
+                            Box(Modifier.fillMaxSize()) {
+                            if (paused) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier.size(72.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF050A1A).copy(alpha = 0.6f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    // (paused: the play mark, what OK does next, as the film player shows it)
+                                    NeonGlyph(Glyph.Play, { Color.White }, Modifier.size(30.dp).padding(start = 3.dp), plain = true)
+                                }
+                            }
+                            }
+                        } else if (pic == null && c != null && c.uri in unread) {
+                            // Said, never an empty frame: the file was moved or can't be read
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                BasicText(
+                                    "Couldn\u2019t open this capture",
+                                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = Color.White.copy(alpha = 0.7f))
+                                )
+                            }
+                        }
+                    }
+                }
+                // A clip's timeline under its frame, as wide as the picture: a track that reads
+                // even before it plays, how far it has played in the OS's blue, and where it is
+                // (round 47: a line inside the frame's foot vanished into the picture's edge, and
+                // the clip read as a still with no time to it)
+                val clipNow = captures.getOrNull(at)
+                if (clipNow != null && clipNow.clip) {
+                    Spacer(Modifier.height(14.dp))
+                    val f = if (clipOf > 0L) (clipAt.toFloat() / clipOf).coerceIn(0f, 1f) else 0f
+                    Box(Modifier.width(w).height(10.dp), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.22f)))
+                        Box(Modifier.fillMaxWidth(f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF39C4FF)))
+                        Box(
+                            Modifier
+                                .graphicsLayer { translationX = (w.toPx() - 10.dp.toPx()) * f }
+                                .size(10.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(Color.White)
+                        )
+                    }
+                }
+                }
+                Spacer(Modifier.width(24.dp))
+                // The game and when, and where this one is among them (always: run 50379615568 showed
+                // the picture but never the words that were to fade in with it)
+                val c = captures[at.coerceIn(0, captures.size - 1)]
+                Column(Modifier.weight(1f).height(h)) {
+                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 28.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(8.dp))
+                    val quiet = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Color.White.copy(alpha = 0.66f))
+                    when {
+                        asking -> BasicText(
+                            // (the question a line of its own: round 52 found "It" left alone at the end of the first)
+                            if (c.clip) "Delete this clip?\nIt can\u2019t be brought back." else "Delete this capture?\nIt can\u2019t be brought back.",
+                            style = quiet.copy(color = Color.White.copy(alpha = 0.85f))
+                        )
+                        failed -> BasicText(if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture", style = quiet)
+                        else -> {
+                            BasicText(captureWhen(context, c.at), style = quiet, maxLines = 1)
+                            // (where this one is among them, with its facts, not alone at the foot:
+                            // round 53 and games round 3 found the column empty down to it)
+                            // (one form for both: "Clip · 1 of 2" as "Screenshot · 1 of 2", its time under it; games critic 4)
+                            BasicText((if (c.clip) "Clip · " else "Screenshot · ") + "${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
+                            // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
+                            if (c.clip) BasicText(
+                                // (out of the length the line under the frame goes by, the file's own once it
+                                // is open: round 49 read 0:00 of the kept 0:29 with the dot well along)
+                                (if (paused) "Paused " else "") + "${clipClock(clipAt)} / ${clipLength(clipOf.takeIf { it > 0L } ?: c.videoMs)}",
+                                style = quiet, maxLines = 1
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (asking) 14.dp else 0.dp)) {
+                        // The question with its two answers under it, the one OK gives lit: Keep a
+                        // white plate, Delete red once chosen (critic round 32: the ask was red words
+                        // alone; round 33: Delete must not be what OK does first)
+                        if (asking) {
+                            BasicText(
+                                "Delete",
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White else Color(0xFFFF8A8D)),
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (deleteLit) Color(0xFFE5484D) else Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            BasicText(
+                                "Keep",
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White.copy(alpha = 0.85f) else Color(0xFF0A1530)),
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (deleteLit) Color.White.copy(alpha = 0.12f) else Color.White)
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (!asking && !failed) {
+                        Spacer(Modifier.height(18.dp))
+                        // (how it reaches a phone: the Add games page lists what the TV kept)
+                        BasicText(
+                            "To get it on your phone: Games, Add games, scan the code, then Captures from the TV",
+                            style = quiet.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.5f))
+                        )
+                    }
+                }
+            }
+            // (on the sheets' left keyline at the foot, where every sheet of the OS says its keys:
+            // round 33 found them at the picture's edge, round 40 centred here alone)
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(26.dp)
+            ) {
+                if (asking) {
+                    SheetHint("\u25C0 \u25B6", "Choose")
+                    SheetHint("OK", if (deleteLit) "Delete" else "Keep")
+                    SheetHint("Back", "Cancel")
+                } else {
+                    if (captures.size > 1) SheetHint("\u25C0 \u25B6", "Browse")
+                    if (captures.getOrNull(at)?.clip == true) SheetHint("OK", if (paused) "Play" else "Pause")
+                    else SheetHint("OK", "Full screen")
+                    SheetHint("Down", "Delete")
+                    SheetHint("Back", "Close")
+                }
+            }
+            // A still on the whole screen, over its frame and words
+            if (fullShown > 0f) {
+                val c = captures.getOrNull(at)
+                val pic = c?.let { pictures[it.uri] }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = fullShown }
+                        .background(Color.Black)
+                ) {
+                    if (pic != null) Image(
+                        pic, contentDescription = c?.game, contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            val k = 0.94f + 0.06f * fullShown
+                            scaleX = k; scaleY = k
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The small copies the Captures cards drew, kept for the viewer to open on at once. */
+internal object CaptureThumbs {
+    // (by bytes, 16 MB: some 30 of the 480x270 copies; it was a map that only ever grew)
+    val small = object : android.util.LruCache<android.net.Uri, androidx.compose.ui.graphics.ImageBitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: android.net.Uri, value: androidx.compose.ui.graphics.ImageBitmap): Int = value.width * value.height * 4
+    }.let(com.lumera.app.os.OsMemory::keep)
+}
+
+/** The system's own small copy of a capture (quick), or null. */
+private fun captureThumb(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? =
+    if (android.os.Build.VERSION.SDK_INT < 29) null else runCatching {
+        context.contentResolver.loadThumbnail(uri, android.util.Size(1280, 720), null).asImageBitmap()
+    }.getOrNull()
+
+/** A frame a second into a clip, at 1280 wide (where the system keeps no small copy of it). */
+private fun clipFrame(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    val reader = android.media.MediaMetadataRetriever()
+    try {
+        reader.setDataSource(context, uri)
+        val frame = if (android.os.Build.VERSION.SDK_INT >= 27) reader.getScaledFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280, 720)
+        else reader.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        frame?.asImageBitmap()
+    } finally { reader.release() }
+}.getOrNull()
+
+/** A capture decoded at no more than the screen's width (a 4K picture on a 4K screen whole). */
+private fun decodeCapture(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    val width = context.resources.displayMetrics.widthPixels.coerceAtLeast(1280)
+    val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+    android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        val w = info.size.width
+        if (w > width) decoder.setTargetSize(width, (info.size.height.toLong() * width / w).toInt())
+    }.asImageBitmap()
+}.getOrNull()

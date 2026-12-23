@@ -359,7 +359,11 @@ internal object HomeLights {
 
     /** The first service of [type] announced on the network, by its address, or null. */
     private suspend fun nsdFind(context: Context, type: String): String? {
-        val nsd = context.getSystemService(NsdManager::class.java) ?: return null
+        // Neon Tokyo OS: the app's own NsdManager. One asked of Home gets its own "NsdManager"
+        // thread on Android 12 that never ends and keeps that Home alive: the health pass saw a
+        // kept Home and two more of those threads after each rebuild
+        val owner = if (com.lumera.app.os.NeonOs.active) context.applicationContext else context
+        val nsd = owner.getSystemService(NsdManager::class.java) ?: return null
         return suspendCancellableCoroutine { cont ->
             val done = java.util.concurrent.atomic.AtomicBoolean(false)
             val self = arrayOfNulls<NsdManager.DiscoveryListener>(1)

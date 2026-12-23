@@ -44,13 +44,27 @@ enum class GlassFocus(val key: String, val title: String) {
     Drop("drop", "Drop"),
 
     /** The glass grows a little less and the icon lifts off it, a shadow under it. */
-    Layers("layers", "Layers");
+    Layers("layers", "Layers"),
+
+    /**
+     * Neon Tokyo OS only, and its default: Apple TV's depth. The glass tips in from the side the
+     * focus came from and stands up, then floats in the air with a slow sway; the icon hovers
+     * above it and slides the other way (parallax), and a glint of light on the glass follows the
+     * tilt like light on a real pane.
+     */
+    Depth("depth", "Depth");
 
     /** The light that sweeps across glass as the focus lands. */
     val sweeps: Boolean get() = this == Glow || this == Breathe || this == Layers
 
     companion object {
-        fun of(key: String?): GlassFocus? = entries.firstOrNull { it.key == key }
+        fun of(key: String?): GlassFocus? = choices.firstOrNull { it.key == key }
+
+        /** What the Customize menu offers: Depth only on Neon Tokyo OS. */
+        val choices: List<GlassFocus> get() = entries.filter { it != Depth || com.lumera.app.os.NeonOs.active }
+
+        /** Where a profile that never chose lands: Depth on Neon Tokyo OS, Calm glow on Google TV. */
+        val DEFAULT: GlassFocus get() = if (com.lumera.app.os.NeonOs.active) Depth else Glow
 
         /** Where on the screen the tile last in focus sat, so the next one knows which way the focus came. */
         @Volatile
@@ -62,6 +76,30 @@ enum class GlassFocus(val key: String, val title: String) {
 internal fun easeOut(t: Float): Float {
     val u = 1f - t.coerceIn(0f, 1f)
     return 1f - u * u * u
+}
+
+/** How long a tile in Depth keeps its faint sway before it holds still (an idle screen draws nothing). */
+internal const val DEPTH_SWAY_S = 6f
+
+/** How Depth stands the glass up after it tipped in: quick, with a breath of overshoot. */
+internal val DepthLand = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.8f, stiffness = 420f)
+
+/**
+ * Depth's tilt in degrees (x = about the vertical axis, y = about the horizontal): [lean] runs
+ * from 1 (just landed, tipped in from [from]) to 0 (upright); [sec] seconds after it stood up a
+ * faint sway of at most 0.6° breathes in and out again by [DEPTH_SWAY_S].
+ */
+internal fun depthTilt(lean: Float, from: Float, sec: Float): Offset {
+    var x = from * 5f * lean
+    var y = -1.5f * lean
+    if (sec > 0f) {
+        val fade = ((sec - 0.4f) / 1.2f).coerceIn(0f, 1f) * ((DEPTH_SWAY_S - sec) / 1.6f).coerceIn(0f, 1f)
+        if (fade > 0f) {
+            x += sin(sec * 2f * Math.PI.toFloat() / 5f) * 0.6f * fade
+            y += sin(sec * 4f * Math.PI.toFloat() / 5f) * 0.35f * fade
+        }
+    }
+    return Offset(x, y)
 }
 
 /**
@@ -92,7 +130,8 @@ internal fun Modifier.glassFocusFx(
     shape: Shape,
     land: () -> Float,
     lit: () -> Float,
-    from: () -> Float
+    from: () -> Float,
+    tilt: () -> Offset = { Offset.Zero }
 ): Modifier = if (motion == GlassFocus.Glow || motion == GlassFocus.Breathe || motion == GlassFocus.Liquid) this else drawWithCache {
     val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
     val center = Offset(size.width / 2f, size.height / 2f)
@@ -150,6 +189,19 @@ internal fun Modifier.glassFocusFx(
             GlassFocus.Layers -> if (l > 0f) {
                 // The lifted icon's shadow on the glass under it
                 drawCircle(shadow, radius = size.height * 0.32f, center = shadowAt, alpha = l)
+            }
+            GlassFocus.Depth -> if (l > 0f) {
+                val a = tilt()
+                // The hovering icon's shadow, cast away from the light, and a glint on the glass
+                // that slides with the tilt as light on a real pane would
+                translate(-a.x * 0.8.dp.toPx(), a.y * 0.8.dp.toPx() + size.height * 0.03f) {
+                    drawCircle(shadow, radius = size.height * 0.32f, center = shadowAt, alpha = l)
+                }
+                clipPath(path) {
+                    translate(size.width * (0.5f - a.x / 9f), size.height * (0.12f + a.y / 10f)) {
+                        drawCircle(spot, radius = size.width * 0.32f, center = Offset.Zero, alpha = l * 0.85f)
+                    }
+                }
             }
             else -> Unit
         }

@@ -16,6 +16,8 @@ The upstream commits in use are in `UPSTREAM`. The source is unchanged except fo
 
 - each module's `AndroidManifest.xml` (no `package`, which AGP 8 refuses; no `usb.host` feature),
 - `sharedutils/.../okhttp/OkHttpCommons.java`: the debug-only OkHttpProfiler left out,
+- `youtubeapi/.../lounge/LoungeService.java`: `setScreenName()`, the name phones see for the screen
+  (`tools/smarttube-lounge-name.py`),
 - every Kotlin file gets `@file:Suppress("DEPRECATION_ERROR")` (`tools/smarttube-okhttp4.py`): the engine
   is written for OkHttp 3, whose calls OkHttp 4 still has but marks as errors for Kotlin.
 

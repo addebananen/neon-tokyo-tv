@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -41,7 +42,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.lumera.app.dream.BACKDROP_DETACH_MS
 import com.lumera.app.dream.backdropLoadControl
 import com.lumera.app.dream.videoFrame
+import com.lumera.app.launcher.glass.DeepBlueTide
+import com.lumera.app.launcher.glass.NeonGlass
+import com.lumera.app.launcher.glass.NeonGlassRenderer
+import com.lumera.app.os.NeonOs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 
 /*
@@ -53,13 +59,15 @@ import java.io.File
  */
 
 /** What the video chip shows: a film on a loop, or a still that plays once and stays. */
-internal data class PlaneMedia(val uri: Uri, val loop: Boolean)
+internal data class PlaneMedia(val uri: Uri, val loop: Boolean, val tide: Boolean = false)
 
 /** What the video chip shows for [style], or for a profile's own [picture]; null when it shows nothing. */
 internal fun planeMedia(context: Context, style: HomeStyle, picture: String?): PlaneMedia? = when {
     picture != null && isVideo(picture) -> PlaneMedia(Uri.fromFile(File(picture)), loop = true)
     picture != null -> PictureStill.of(picture)?.let { PlaneMedia(Uri.fromFile(it), loop = false) }
-    style.video != null -> PlaneMedia(resource(context, style.video), loop = true)
+    // Deep Blue's own film follows the day and the year on the SK3 (DeepBlueTide relights it on
+    // the GPU); on the TCL it plays as filmed, straight on the video chip
+    style.video != null -> PlaneMedia(resource(context, style.video), loop = true, tide = NeonOs.box && style.key == "deepblue")
     else -> style.still?.let { PlaneMedia(resource(context, it), loop = false) }
 }
 
@@ -70,6 +78,12 @@ private fun resource(context: Context, id: Int) = Uri.parse("android.resource://
 internal class Plane {
     var shown by mutableStateOf<Uri?>(null)
     var failed by mutableStateOf<Set<Uri>>(emptySet())
+
+    /**
+     * Neon Tokyo OS: films the decoder can't play whose painting stands on the glass in their
+     * place, relit by the hour as the film would be, under real glass (not drawn over it).
+     */
+    var onGlass by mutableStateOf<Set<Uri>>(emptySet())
 
     /** Whether [media] has to be drawn instead: there is none, or the TV can't play it. */
     fun drawn(media: PlaneMedia?) = media == null || media.uri in failed
@@ -90,13 +104,33 @@ internal class Plane {
  */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
+internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = false, poster: Int? = null) {
     val context = LocalContext.current
-    val view = remember { PlaneView(context) }
+    val view = remember { PlaneView(context, glass && NeonGlass.wanted(context)) }
+    // Declared before the player's effect, so it lets go after the player has (effects end in reverse)
+    DisposableEffect(view) { onDispose { view.release() } }
+    // The relight only once the chip shows that film, so a style switching away never flashes;
+    // but kept on while nothing is shown yet (the film loading again after an app, a wake, a
+    // panel), so its first frames come back in the hour's light, never as filmed for a moment
+    // (round 27: Home came back cyan after the profiles, a wake, the Home-once zoom)
+    val tide = media?.tide == true && (plane.shown == null || plane.shown == media.uri)
+    LaunchedEffect(view, tide) {
+        if (tide) DeepBlueTide.load(context)
+        view.renderer?.setTide(tide)
+    }
     // Goes up for a whole new player, when the old one got stuck on the TV's decoder
     var generation by remember { mutableIntStateOf(0) }
     val player = remember(generation) { quietPlayer(context) }
     var started by remember { mutableStateOf(false) }
+    // Deep Blue's depth follows the film: where it is, told to the relight twice a second (only
+    // while Home is in front: behind an app the film has let go and there is nothing to follow)
+    LaunchedEffect(player, tide, started) {
+        if (!tide || !started) return@LaunchedEffect
+        while (true) {
+            DeepBlueTide.filmClock(player.currentPosition, player.duration, player.isPlaying)
+            kotlinx.coroutines.delay(500)
+        }
+    }
     // Goes up to load the film again after an error or when it got stuck
     var reload by remember { mutableIntStateOf(0) }
     val errors = remember { intArrayOf(0) }
@@ -110,8 +144,36 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
     /** Lets go of the decoder, keeping the place in a film to carry on from. */
     fun letGo() {
         held.keep(player)
+        android.util.Log.i("PlaneSurface", "let go")
         plane.shown = null
         player.stop()
+    }
+
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    /**
+     * [uri] counts as shown, so what covers the plane may fade, only once the glass (when there is
+     * one) has put a frame on the screen: a new glass takes seconds on a slow chip to draw its first,
+     * and Home stood over a black sea meanwhile (round 29, m-zoom-once-b). [still] says whether it
+     * is still wanted once that frame is there.
+     */
+    fun showOnceDrawn(uri: Uri?, said: String, still: () -> Boolean) {
+        val r = view.renderer
+        if (r == null || r.onScreen) {
+            plane.shown = uri
+            android.util.Log.i("PlaneSurface", said)
+            return
+        }
+        scope.launch {
+            var waited = 0L
+            while (!r.onScreen && waited < GLASS_FIRST_DRAW_MS) {
+                delay(50)
+                waited += 50
+            }
+            if (!view.live || !still()) return@launch
+            plane.shown = uri
+            android.util.Log.i("PlaneSurface", "$said (the glass drew it after $waited ms)")
+        }
     }
 
     DisposableEffect(player) {
@@ -120,9 +182,11 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
                 // Only a frame on our own surface on the screen counts: the player also reports
                 // one drawn to its stand-in surface while the window is gone
                 if (!startedNow[0] || !view.live) return
-                plane.shown = player.currentMediaItem?.localConfiguration?.uri
+                val uri = player.currentMediaItem?.localConfiguration?.uri
                 renewals[0] = 0
-                android.util.Log.i("PlaneSurface", "showing ${plane.shown?.lastPathSegment}")
+                showOnceDrawn(uri, "showing ${uri?.lastPathSegment}") {
+                    player.currentMediaItem?.localConfiguration?.uri == uri && player.playbackState != Player.STATE_IDLE
+                }
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -132,6 +196,30 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
             override fun onPlayerError(error: PlaybackException) {
                 android.util.Log.w("PlaneSurface", "can't play the backdrop", error)
                 plane.shown = null
+                // A film beyond what the TV's decoder can do (its size or level) is drawn instead
+                // at once, rather than tried again and again: each try showed a dark first frame
+                // for a while before it failed (the 4K CI's emulator, round 28)
+                val beyond = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.let {
+                    it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER &&
+                        it.rendererFormatSupport == androidx.media3.common.C.FORMAT_EXCEEDS_CAPABILITIES
+                } == true
+                if (beyond) {
+                    val uri = player.currentMediaItem?.localConfiguration?.uri
+                    player.stop()
+                    if (uri == null) return
+                    // Neon Tokyo OS: on the glass, the film's painting takes its place there, relit
+                    // as the film would be, so the glass stays real glass over it (round 29's run:
+                    // drawn over the glass instead, every pane blurred Home again each frame and
+                    // the 4K emulator stalled under the panels and sheets)
+                    if (view.renderer != null && poster != null) {
+                        android.util.Log.i("PlaneSurface", "beyond the decoder: its painting on the glass")
+                        plane.onGlass = plane.onGlass + uri
+                    } else {
+                        android.util.Log.i("PlaneSurface", "beyond the decoder: drawn instead")
+                        plane.failed = plane.failed + uri
+                    }
+                    return
+                }
                 // Away, the TV may take the decoder back for the app in front: load again on return
                 if (!startedNow[0]) {
                     player.stop()
@@ -147,7 +235,9 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
             }
         }
         player.addListener(listener)
-        player.setVideoSurfaceView(view.surface)
+        // NeonGlass takes the film onto the graphics chip, to draw real glass over it
+        val glassInput = view.renderer?.input
+        if (glassInput != null) player.setVideoSurface(glassInput) else player.setVideoSurfaceView(view.surface)
         // The surface goes just after the window hides: the decoder has let go of it by then
         view.onGone = { letGo() }
         onDispose {
@@ -194,11 +284,42 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
         onDispose { lifecycle.removeObserver(observer) }
     }
     val surfaces = view.surfaces
-    LaunchedEffect(media, started, reload, claims, surfaces, player) {
+    val onGlass = plane.onGlass
+    LaunchedEffect(media, started, reload, claims, surfaces, player, onGlass) {
         if (media == null || media.uri in plane.failed) {
             player.stop()
             player.clearMediaItems()
             plane.shown = null
+            return@LaunchedEffect
+        }
+        if (media.uri in onGlass) {
+            player.stop()
+            player.clearMediaItems()
+            if (!started || !view.live) {
+                plane.shown = null
+                return@LaunchedEffect
+            }
+            // The painting put on the film's own surface, where the glass relights it; again on
+            // each return, as the glass may be new (the player lets go of the surface a moment
+            // after its stop, so a few tries)
+            val renderer = view.renderer
+            val picture = poster?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PaintingCache.load(context, it) } }
+            var painted = false
+            if (renderer != null && picture != null) {
+                val bitmap = picture.asAndroidBitmap()
+                view.fit(bitmap.width.toFloat() / bitmap.height)
+                for (i in 0 until 8) {
+                    painted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { renderer.paint(bitmap) }
+                    if (painted) break
+                    delay(200)
+                }
+            }
+            if (painted) {
+                showOnceDrawn(media.uri, "showing its painting on the glass") { media.uri in plane.onGlass }
+            } else {
+                plane.shown = null
+                plane.failed = plane.failed + media.uri
+            }
             return@LaunchedEffect
         }
         if (!started || claims != mine[0] || !view.live) {
@@ -225,7 +346,8 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
             player.playWhenReady = front
             // Its first frame has to reach the screen, or the painting would fade out over black
             var waited = 0L
-            while (plane.shown != media.uri && waited < PLANE_FIRST_FRAME_MS) {
+            val allowed = PLANE_FIRST_FRAME_MS + if (view.renderer != null) GLASS_FIRST_DRAW_MS else 0L
+            while (plane.shown != media.uri && waited < allowed) {
                 delay(100)
                 waited += 100
             }
@@ -266,6 +388,10 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
                 return@LaunchedEffect
             }
         }
+    }
+    if (view.renderer != null) {
+        val showing = plane.shown != null
+        LaunchedEffect(showing) { NeonGlass.showing = showing }
     }
     AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
 }
@@ -323,6 +449,9 @@ private const val PLANE_SWITCH_MS = 700L
 // How long a film may take to put its first frame on the screen before it counts as stuck
 private const val PLANE_FIRST_FRAME_MS = 6_000L
 
+// How long a new glass may take to draw its first frame before what it shows counts as shown anyway
+private const val GLASS_FIRST_DRAW_MS = 4_000L
+
 // How often a playing film is checked, and how many checks in a row it may stand still
 private const val PLANE_CHECK_MS = 2_000L
 private const val PLANE_STUCK_CHECKS = 3
@@ -345,7 +474,10 @@ internal fun rememberCover(plane: Plane, media: PlaneMedia?): State<Float> {
     // from the painting, so it takes over quickly
     val fade = if (media?.loop == true) 280 else 600
     LaunchedEffect(onPlane) { if (onPlane) cover.animateTo(0f, tween(fade)) else cover.snapTo(1f) }
-    return cover.asState()
+    // Whole in the very frame the chip lets go, not a frame or more later once the effect above
+    // has run: back from an app the first frames of Home are the slowest, and the zoom out of
+    // the app showed Home over a black sea for them (round 28, m-zoom-once-b)
+    return remember(onPlane) { androidx.compose.runtime.derivedStateOf { if (onPlane) cover.value else 1f } }
 }
 
 /**
@@ -381,9 +513,12 @@ internal fun VideoShade() {
  * The SurfaceView, centred: it fills the screen when that only trims the edges a little, and
  * shows a phone's upright film whole rather than as a strip, as the video screensaver does.
  */
-private class PlaneView(context: Context) : FrameLayout(context), SurfaceHolder.Callback {
+private class PlaneView(context: Context, glass: Boolean) : FrameLayout(context), SurfaceHolder.Callback {
     val surface = SurfaceView(context)
     private var aspect = 0f
+
+    /** NeonGlass, when asked for and the graphics chip can run it; it then fits the film itself. */
+    val renderer: NeonGlassRenderer? = if (glass) NeonGlassRenderer.create() else null
 
     /** Whether the surface is there to show a picture on, and how many it has had so far. */
     var live = false
@@ -408,16 +543,35 @@ private class PlaneView(context: Context) : FrameLayout(context), SurfaceHolder.
         surfaces++
     }
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        renderer?.attach(holder.surface, width, height)
+    }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         live = false
         onGone?.invoke()
+        renderer?.attach(null, 0, 0)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        renderer?.let { NeonGlass.bind(it, surface) }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        if (renderer != null) NeonGlass.unbind(renderer)
+    }
+
+    fun release() {
+        if (renderer != null) NeonGlass.unbind(renderer)
+        renderer?.release()
     }
 
     fun fit(videoAspect: Float) {
         aspect = videoAspect
-        place(width, height)
+        // NeonGlass places the film inside its full-screen surface
+        if (renderer != null) renderer.setVideoAspect(videoAspect) else place(width, height)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

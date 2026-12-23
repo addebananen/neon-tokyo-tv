@@ -10,7 +10,7 @@ import java.io.Reader
  */
 object XtreamApi {
 
-    class Account(val ok: Boolean, val status: String, val formats: List<String>, val expires: Long?)
+    class Account(val ok: Boolean, val status: String, val formats: List<String>, val expires: Long?, val zone: String? = null)
 
     fun apiUrl(source: IptvSource.Xtream, action: String? = null): String {
         val query = "username=${enc(source.username)}&password=${enc(source.password)}"
@@ -23,6 +23,10 @@ object XtreamApi {
     /** Where a live stream plays from, in the format the account allows (TS when it can). */
     fun streamUrl(source: IptvSource.Xtream, streamId: String, format: String) =
         "${source.base}/live/${enc(source.username)}/${enc(source.password)}/$streamId.$format"
+
+    /** Where a live stream's past plays from: its archive from a start, for so many minutes ([Catchup]). */
+    fun timeshiftUrl(source: IptvSource.Xtream, streamId: String) =
+        "${source.base}/timeshift/${enc(source.username)}/${enc(source.password)}/{duration:60}/{Y}-{m}-{d}:{H}-{M}/$streamId.ts"
 
     /** Where a film ("movie") or an episode ("series") of the service's library plays from. */
     fun vodUrl(source: IptvSource.Xtream, kind: String, id: String, ext: String) =
@@ -37,11 +41,20 @@ object XtreamApi {
         var status = ""
         val formats = ArrayList<String>()
         var expires: Long? = null
+        var zone: String? = null
         JsonReader(reader).use { json ->
             if (json.peek() != JsonToken.BEGIN_OBJECT) return Account(false, "", formats, null)
             json.beginObject()
             while (json.hasNext()) {
-                if (json.nextName() != "user_info" || json.peek() != JsonToken.BEGIN_OBJECT) { json.skipValue(); continue }
+                val part = json.nextName()
+                // (the server's time zone: its catch-up addresses give the start in it)
+                if (part == "server_info" && json.peek() == JsonToken.BEGIN_OBJECT) {
+                    json.beginObject()
+                    while (json.hasNext()) if (json.nextName() == "timezone") zone = scalar(json)?.trim()?.takeIf { it.isNotEmpty() } else json.skipValue()
+                    json.endObject()
+                    continue
+                }
+                if (part != "user_info" || json.peek() != JsonToken.BEGIN_OBJECT) { json.skipValue(); continue }
                 json.beginObject()
                 while (json.hasNext()) {
                     when (json.nextName()) {
@@ -60,7 +73,7 @@ object XtreamApi {
             }
             json.endObject()
         }
-        return Account(ok && !status.equals("Disabled", true) && !status.equals("Banned", true), status, formats, expires)
+        return Account(ok && !status.equals("Disabled", true) && !status.equals("Banned", true), status, formats, expires, zone)
     }
 
     /** Category id to its name, in the provider's order. */
@@ -92,6 +105,8 @@ object XtreamApi {
         reader: Reader,
         categories: Map<String, String>,
         onProgress: ((Int) -> Unit)? = null,
+        catchup: ((streamId: String) -> String)? = null,
+        zone: String? = null,
         url: (streamId: String) -> String
     ): List<IptvChannel> {
         val out = ArrayList<IptvChannel>()
@@ -105,6 +120,8 @@ object XtreamApi {
                 var epg = ""
                 var category = ""
                 var number: Int? = null
+                var archive = false
+                var archiveDays = 0
                 json.beginObject()
                 while (json.hasNext()) {
                     when (json.nextName()) {
@@ -114,6 +131,8 @@ object XtreamApi {
                         "epg_channel_id" -> epg = scalar(json).orEmpty()
                         "category_id" -> category = scalar(json).orEmpty()
                         "num" -> number = scalar(json)?.toIntOrNull()
+                        "tv_archive" -> archive = scalar(json) == "1"
+                        "tv_archive_duration" -> archiveDays = scalar(json)?.toIntOrNull() ?: 0
                         else -> json.skipValue()
                     }
                 }
@@ -126,7 +145,10 @@ object XtreamApi {
                     logo = logo,
                     url = url(streamId),
                     epgId = epg,
-                    number = number ?: (out.size + 1)
+                    number = number ?: (out.size + 1),
+                    archiveDays = if (archive && catchup != null) archiveDays.coerceAtLeast(1) else 0,
+                    catchup = if (archive && catchup != null) catchup(streamId) else null,
+                    catchupZone = if (archive && catchup != null) zone else null
                 )
                 if (onProgress != null && out.size % 2000 == 0) onProgress(out.size)
             }

@@ -15,7 +15,14 @@ import kotlin.math.sin
  * one colour matrix on the drawing of the icon, so it costs the TV nothing more than the icon
  * itself, and the icon is still read from the app on the TV, never kept in Neon Tokyo.
  */
-enum class IconTint(val key: String, val title: String, private val dark: Color?, private val light: Color?) {
+enum class IconTint(
+    val key: String,
+    val title: String,
+    private val dark: Color?,
+    private val light: Color?,
+    /** Offered on Neon Tokyo OS only; the Google TV app never lists it. */
+    val osOnly: Boolean = false
+) {
     /** As the app has it. */
     Own("own", "Own", null, null),
 
@@ -27,6 +34,9 @@ enum class IconTint(val key: String, val title: String, private val dark: Color?
 
     /** Wine red to warm amber, as the sun goes down over the bay. */
     Sunset("sunset", "Sunset", Color(0xFF3A0820), Color(0xFFFFC46B)),
+
+    /** Plum shadows, blossom-pink lights, as cherry petals in spring light. */
+    Sakura("sakura", "Sakura", Color(0xFF2A0820), Color(0xFFFFC9DE), osOnly = true),
 
     /** Green phosphor on black, as an arcade screen. */
     Arcade("arcade", "Arcade", Color(0xFF001808), Color(0xFF6BFF9E)),
@@ -57,7 +67,13 @@ enum class IconTint(val key: String, val title: String, private val dark: Color?
     }
 
     /** The colour an icon in this remix glows in, close to its lights so the two go together. */
-    fun glow(app: Color): Color = if (light != null && this != Mono) lerp(light, app, 0.25f) else app
+    fun glow(app: Color): Color = when {
+        light != null && this != Mono -> lerp(light, app, 0.25f)
+        // Neon Tokyo OS: Night's glow (and the mark drawn where an app has no icon) dimmed and
+        // cooled as its icons are, so a quiet look reads quiet on its card too
+        this == Night && com.lumera.app.os.NeonOs.active -> lerp(app, Color(0xFF52617F), 0.55f)
+        else -> app
+    }
 
     companion object {
         fun of(key: String?): IconTint = values().firstOrNull { it.key == key } ?: Own

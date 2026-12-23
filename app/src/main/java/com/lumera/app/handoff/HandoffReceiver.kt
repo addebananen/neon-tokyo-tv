@@ -30,7 +30,7 @@ class HandoffReceiver @Inject constructor(
     private val auth: StremioAuthManager,
     private val datastore: StremioDatastore
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.lumera.app.os.OsHealth.guard("handoff"))
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val handled = ArrayDeque<String>()
     @Volatile private var started = false
@@ -76,7 +76,7 @@ class HandoffReceiver @Inject constructor(
             try {
                 tick(key)
                 failures = 0
-                delay(POLL_MS)
+                delay(pollMs())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: StremioDatastore.AuthException) {
@@ -88,6 +88,17 @@ class HandoffReceiver @Inject constructor(
                 delay((POLL_MS * (1L shl failures.coerceAtMost(4))).coerceAtMost(60_000L))
             }
         }
+    }
+
+    /**
+     * Neon Tokyo OS: every 4 s while someone is at the box (an app or Home came to the front in
+     * the last 10 minutes), else every 15 s; the box is on all day, and 4 s around the clock was
+     * over 20,000 requests a day to Stremio's servers. The Google TV app keeps its 4 s.
+     */
+    private fun pollMs(): Long {
+        if (!com.lumera.app.os.NeonOs.active) return POLL_MS
+        val idle = android.os.SystemClock.uptimeMillis() - com.lumera.app.os.OsHealth.lastActiveAt
+        return if (idle < 10 * 60_000L) POLL_MS else OS_IDLE_POLL_MS
     }
 
     private suspend fun tick(key: String) {
@@ -175,6 +186,8 @@ class HandoffReceiver @Inject constructor(
         /** How often an on TV looks in the mailbox. */
         private const val POLL_MS = 4_000L
         private const val IDLE_MS = 15_000L
+        /** Neon Tokyo OS: the mailbox while nobody has used the box for a while. */
+        private const val OS_IDLE_POLL_MS = 15_000L
         private const val AUTH_BACKOFF_MS = 5 * 60_000L
         /** How often an on TV says so; phones list TVs seen within [HandoffProtocol.PRESENCE_FRESH_MS]. */
         private const val PRESENCE_EVERY_MS = 4 * 60_000L

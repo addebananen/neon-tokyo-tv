@@ -50,6 +50,8 @@ fun ViewMoreCard(
     
     // Shape based on user preference
     val glass = com.lumera.app.ui.theme.isGlass
+    // Neon Tokyo OS: every card lifts, tips and glows the same way (NeonMotion)
+    val neon = com.lumera.app.ui.motion.NeonMotion.enabled
     val cardShape = if (!roundCorners) RectangleShape else if (glass) RoundedCornerShape(com.lumera.app.ui.theme.Glass.CardCorner) else RoundedCornerShape(12.dp)
     val focusedCardShape = if (!roundCorners) RectangleShape else if (glass) cardShape else RoundedCornerShape(16.dp)
     // On glass the card is a frosted pane that turns white in focus, its arrow and words dark
@@ -60,7 +62,7 @@ fun ViewMoreCard(
             .width(140.dp)
             .aspectRatio(2f / 3f)
             .zIndex(if (isFocused) 10f else 0f)
-            .then(if (glass) Modifier.glassLift(isFocused, cardShape, gloss = false) else Modifier.graphicsLayer { clip = false })
+            .then(if (glass || neon) Modifier.glassLift(isFocused, cardShape, gloss = false) else Modifier.graphicsLayer { clip = false })
     ) {
         Surface(
             onClick = onClick,
@@ -74,7 +76,7 @@ fun ViewMoreCard(
                 shape = cardShape,
                 focusedShape = focusedCardShape
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1f else 1.05f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass || neon) 1f else 1.05f),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = if (glass) com.lumera.app.ui.theme.Glass.Pane else MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
                 focusedContainerColor = if (glass) com.lumera.app.ui.theme.Glass.PaneFocused else MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),

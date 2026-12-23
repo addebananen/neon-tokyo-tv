@@ -121,14 +121,30 @@ internal object HomeHockey {
         if (kept != null) {
             val (list, at) = kept
             val hot = list.any { it.live(now) || (it.coming && it.start - now in 0..15 * 60_000L) }
-            if (now - at < if (hot) LIVE_FRESH_MS else FRESH_MS) return list
+            if (now - at < if (hot) LIVE_FRESH_MS else FRESH_MS) return list.also { warmCrests(context, it) }
         }
-        val fetched = fetch(team) ?: return kept?.first
+        val fetched = fetch(team)?.also { warmCrests(context, it) } ?: return kept?.first?.also { warmCrests(context, it) }
         val text = JSONObject().put("team", team).put("at", now).put("games", JSONArray(fetched.map(::gameJson))).toString()
         prefs(context).edit().putString(KEPT, text).apply()
         // The next look at the kept games needs no parsing of what was just written
         parsedKept = Triple(text, team, fetched to now)
         return fetched
+    }
+
+    @Volatile private var warmed = false
+
+    /**
+     * Neon Tokyo OS: every team's crest fetched as soon as the games are known, so the card and the
+     * panel show crests from the start rather than letters turning into crests one by one (or a
+     * list of letters with one crest among them).
+     */
+    private fun warmCrests(context: Context, games: List<HockeyGame>) {
+        if (!com.lumera.app.os.NeonOs.active || warmed) return
+        warmed = true
+        val loader = coil.Coil.imageLoader(context)
+        games.flatMap { listOf(it.home.icon, it.away.icon) }.filterNotNull().distinct().forEach { url ->
+            loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).decoderFactory(coil.decode.SvgDecoder.Factory()).build())
+        }
     }
 
     /** What the card shows at [now]: a game on, else a result from the last hours, else the next game. */
@@ -150,7 +166,9 @@ internal object HomeHockey {
         return when {
             days == 0L -> (if (hour >= 17) "Tonight" else "Today") + " $time"
             days == 1L -> "Tomorrow $time"
-            days in 2..6 -> SimpleDateFormat("EEE", Locale.ENGLISH).format(start) + " $time"
+            // Neon Tokyo OS: the whole date, the same shape as the games further off
+            days in 2..6 -> if (com.lumera.app.os.NeonOs.active) SimpleDateFormat("EEE d MMM", Locale.ENGLISH).format(start) + " · $time"
+                else SimpleDateFormat("EEE", Locale.ENGLISH).format(start) + " $time"
             else -> SimpleDateFormat("EEE d MMM", Locale.ENGLISH).format(start) + " · $time"
         }
     }

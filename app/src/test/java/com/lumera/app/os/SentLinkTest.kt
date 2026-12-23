@@ -1,0 +1,75 @@
+package com.lumera.app.os
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SentLinkTest {
+
+    @Test
+    fun youtubeLinksOfEveryShapeGiveTheVideo() {
+        val v = SentLink.YouTube("dQw4w9WgXcQ")
+        assertEquals(v, SentLink.of("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertEquals(v, SentLink.of("https://youtube.com/watch?feature=share&v=dQw4w9WgXcQ&t=42s"))
+        assertEquals(v, SentLink.of("https://m.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertEquals(v, SentLink.of("https://youtu.be/dQw4w9WgXcQ?si=abcDEF123"))
+        assertEquals(v, SentLink.of("https://www.youtube.com/shorts/dQw4w9WgXcQ"))
+        assertEquals(v, SentLink.of("https://www.youtube.com/live/dQw4w9WgXcQ?si=x"))
+        assertEquals(v, SentLink.of("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"))
+    }
+
+    @Test
+    fun aLinkWithWordsRoundItIsFound() {
+        assertEquals(SentLink.YouTube("dQw4w9WgXcQ"), SentLink.of("Kolla den här! https://youtu.be/dQw4w9WgXcQ."))
+    }
+
+    @Test
+    fun youtubeMusicPlaysAsMusic() {
+        assertEquals(SentLink.YouTubeMusic("dQw4w9WgXcQ"), SentLink.of("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVM"))
+    }
+
+    @Test
+    fun spotifyLinksAreKeptForSpotify() {
+        assertEquals(SentLink.Spotify("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"), SentLink.of("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=1a2b"))
+        assertEquals(SentLink.Spotify("https://open.spotify.com/album/1ATL5GLyefJaxhQzSPVrLX"), SentLink.of("https://open.spotify.com/intl-sv/album/1ATL5GLyefJaxhQzSPVrLX"))
+        assertEquals(SentLink.Spotify("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"), SentLink.of("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"))
+    }
+
+    @Test
+    fun wordsAndOtherLinksAreNoLink() {
+        assertNull(SentLink.of("city pop"))
+        assertNull(SentLink.of("open YouTube"))
+        assertNull(SentLink.of("https://www.youtube.com/@channel"))
+        // (another site's ?v= is no YouTube video: a page of its own)
+        assertEquals(SentLink.Web("https://example.com/watch?v=dQw4w9WgXcQ", "example.com"), SentLink.of("https://example.com/watch?v=dQw4w9WgXcQ"))
+        assertNull(SentLink.of("https://www.imdb.com/name/nm0000151/"))
+        assertNull(SentLink.of("https://www.imdb.com/title/abc/"))
+    }
+
+    @Test
+    fun filmLinksOpenTheTitle() {
+        val shawshank = SentLink.Film("tt0111161", null)
+        assertEquals(shawshank, SentLink.of("https://www.imdb.com/title/tt0111161/"))
+        assertEquals(shawshank, SentLink.of("https://m.imdb.com/title/tt0111161/?ref_=ext_shr_lnk"))
+        assertEquals(shawshank, SentLink.of("Kolla: https://imdb.com/title/tt0111161"))
+        assertEquals(SentLink.Film("tt0903747", "series"), SentLink.of("https://web.stremio.com/#/detail/series/tt0903747"))
+        assertEquals(SentLink.Film("tt0111161", "movie"), SentLink.of("stremio:///detail/movie/tt0111161"))
+        assertEquals(SentLink.Film("tt0903747", "series"), SentLink.of("stremio:///detail/series/tt0903747/tt0903747%3A1%3A1"))
+    }
+
+    @Test
+    fun `a video file or stream plays in the box's own player`() {
+        assertEquals(SentLink.Media("https://cdn.example.org/films/night.mp4"), SentLink.of("https://cdn.example.org/films/night.mp4"))
+        assertEquals(SentLink.Media("https://live.example.org/hls/master.m3u8?token=1"), SentLink.of("Watch: https://live.example.org/hls/master.m3u8?token=1"))
+        assertEquals(SentLink.Media("http://192.168.1.20:8080/Clip.MKV"), SentLink.of("http://192.168.1.20:8080/Clip.MKV"))
+    }
+
+    @Test
+    fun `any other page is a page, with its host`() {
+        assertEquals(SentLink.Web("https://www.netflix.com/title/80057281", "netflix.com"), SentLink.of("https://www.netflix.com/title/80057281"))
+        assertEquals(SentLink.Web("https://www.svtplay.se/video/abc/rapport", "svtplay.se"), SentLink.of("Kolla https://www.svtplay.se/video/abc/rapport."))
+        // (a known site's link that the box can't place stays words to search for)
+        assertNull(SentLink.of("https://open.spotify.com/user/someone"))
+        assertNull(SentLink.of("https://localhost/x"))
+    }
+}

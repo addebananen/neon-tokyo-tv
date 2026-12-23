@@ -1,0 +1,307 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lumera.app.youtube.YtParty
+import kotlinx.coroutines.delay
+
+/**
+ * Neon Tokyo OS: the party's own sheet. The code to join stays at the left, as it was; at the
+ * right the host runs the night: who may skip (any guest, or only the TV), whether guests take
+ * turns, a pause on new songs, who gets in, and the guests themselves (OK twice takes one out,
+ * with their songs still to come).
+ */
+@Composable
+internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
+    val party by YtParty.info.collectAsState()
+    val context = LocalContext.current
+    AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
+        val done = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { delay(80); done.requestFocus() } }
+        // (a deeper scrim: the cover and its letters peeked at the edges; looks critic round 5)
+        // (round 7: the cover's grey edge still showed at the sheet's corner: deeper in the OS)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.93f else 0.84f)), contentAlignment = Alignment.Center) {
+            val pop = remember { Animatable(0.94f) }
+            LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
+            // (Neon Tokyo OS: the two sides end level, the left's buttons at the foot beside the last
+            // guest, and the guests get three rows: looks critic round 6 saw guests cut off beside
+            // an empty stretch under the left side's buttons)
+            val os = com.lumera.app.os.NeonOs.active
+            androidx.compose.ui.layout.Layout(
+                modifier = Modifier
+                    .width(824.dp)
+                    .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+                    .clip(RoundedCornerShape(28.dp))
+                    // (solid: critic round 4 read the queue's QR and words through the 95 % sheet)
+                    // (the night of the OS's other sheets and menus, not a grey of its own: looks critic round 5)
+                    .background(Yt.Panel.copy(alpha = 1f))
+                    .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
+                    .padding(28.dp),
+                content = {
+                Column(Modifier.width(340.dp)) {
+                    Text("Listen together", style = YtType.headline(26.sp))
+                    Text(
+                        if (party?.scanOnly == true) "Phones that scan the QR add songs, Spotify links too."
+                        else "Anyone with the code adds songs from their phone, Spotify links too.",
+                        style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
+                    )
+                    party?.let { CodeCard(it, events = !os) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
+                    // Neon Tokyo OS: what the party has been up to, in the room under the code (looks
+                    // critic round 7: an empty gap stood over the buttons)
+                    if (os) party?.let { PartyLately(it) }
+                    if (os) Spacer(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 18.dp)) {
+                        Box(Modifier.focusRequester(done)) { TextChip("Done", lit = true, onClick = onClose) }
+                        if (party != null) {
+                            // (both drop every phone: the first OK only asks, a second one does it,
+                            // as removing a guest does; critic round 4)
+                            var armed by remember { mutableStateOf<String?>(null) }
+                            LaunchedEffect(armed) { if (armed != null) { kotlinx.coroutines.delay(4_000); armed = null } }
+                            TextChip(if (armed == "code") "OK again: new code" else "New code", lit = armed == "code",
+                                modifier = Modifier.onFocusChanged { if (!it.isFocused && armed == "code") armed = null }) {
+                                if (armed == "code") { armed = null; YtParty.newCode(context) } else armed = "code"
+                            }
+                            TextChip(if (armed == "end") "OK again: end party" else "End party", lit = armed == "end",
+                                modifier = Modifier.onFocusChanged { if (!it.isFocused && armed == "end") armed = null }) {
+                                if (armed == "end") { armed = null; YtParty.stop(); onClose() } else armed = "end"
+                            }
+                        }
+                    }
+                }
+                Column {
+                    val p = party
+                    Eyebrow("TONIGHT\u2019S RULES")
+                    val skip = p?.skip ?: YtParty.SkipRule.Anyone
+                    // (the line under the rules explains the row in focus: at rest it explained
+                    // Skipping from under Joining; looks critic round 9, m-122)
+                    var ruleFocused by remember { mutableStateOf(-1) }
+                    PickRow(PickItem(0, "Skipping", when (skip) {
+                        YtParty.SkipRule.Anyone -> "Any guest"
+                        YtParty.SkipRule.TvOnly -> "Only this TV"
+                    }), on = false, more = false, modifier = Modifier.onFocusChanged { if (it.isFocused) ruleFocused = 0 else if (ruleFocused == 0) ruleFocused = -1 }) {
+                        YtParty.setSkipRule(if (skip == YtParty.SkipRule.Anyone) YtParty.SkipRule.TvOnly else YtParty.SkipRule.Anyone)
+                    }
+                    PickRow(PickItem(1, "Guests\u2019 songs", if (p?.turns != false) "Take turns" else "As they come"), on = false, more = false,
+                        modifier = Modifier.onFocusChanged { if (it.isFocused) ruleFocused = 1 else if (ruleFocused == 1) ruleFocused = -1 }) {
+                        YtParty.setTurns(p?.turns == false)
+                    }
+                    PickRow(PickItem(2, "Adding songs", if (p?.paused == true) "Paused" else "Open"), on = false, more = false,
+                        modifier = Modifier.onFocusChanged { if (it.isFocused) ruleFocused = 2 else if (ruleFocused == 2) ruleFocused = -1 }) {
+                        YtParty.setPaused(p?.paused != true)
+                    }
+                    // Who gets in: the typed code (it knocks, the TV lets it in) or the QR alone
+                    var joinFocused by remember { mutableStateOf(false) }
+                    PickRow(PickItem(3, "Joining", if (p?.scanOnly == true) "QR only" else "Code or QR"), on = false, more = false,
+                        modifier = Modifier.onFocusChanged { joinFocused = it.isFocused }) {
+                        YtParty.setScanOnly(p?.scanOnly != true)
+                    }
+                    // What the three rows mean tonight, in one line under them
+                    val people = p?.people.orEmpty()
+                    Text(
+                        when {
+                            joinFocused && p?.scanOnly == true -> "Only a phone that scans the QR gets in; the code alone won\u2019t."
+                            joinFocused -> "A typed code asks the TV, which lets the phone in."
+                            ruleFocused == 1 && p?.turns != false -> "Guests take turns: one song each, round and round."
+                            ruleFocused == 1 -> "Guests\u2019 songs play in the order they come."
+                            ruleFocused == 2 && p?.paused != true -> "Guests add songs from their phones."
+                            p?.paused == true -> "Guests can\u2019t add songs until you open it again."
+                            ruleFocused <= 0 && skip == YtParty.SkipRule.Anyone -> if (ruleFocused == 0) "Any guest skips the song at once." else "Skipping: any guest skips the song at once."
+                            ruleFocused == 0 -> "Phones can\u2019t skip; the remote still can."
+                            else -> "Skipping: phones can\u2019t skip; the remote still can."
+                        },
+                        style = Yt.body(13.sp, Yt.Muted), maxLines = 2,
+                        modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 14.dp)
+                    )
+                    Eyebrow(if (people.isEmpty()) "GUESTS" else "GUESTS \u00B7 ${people.size}")
+                    if (people.isEmpty()) {
+                        Text("Nobody has joined yet. Scan the code with a phone camera.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+                    } else {
+                        // (more guests than fit: the last row fades out under the sheet's edge, so the
+                        // list reads as one to scroll, not as cut off; run 369's third guest stood
+                        // half under the edge)
+                        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                        LazyColumn(
+                            Modifier
+                                .heightIn(max = if (os) 144.dp else 120.dp)
+                                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    if (list.canScrollForward) {
+                                        val fade = 40.dp.toPx()
+                                        drawRect(
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                0f to Color.Black, 1f to Color.Transparent,
+                                                startY = size.height - fade, endY = size.height
+                                            ),
+                                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                        )
+                                    }
+                                },
+                            state = list
+                        ) {
+                            items(people, key = { it.id }) { person -> GuestRow(person) }
+                        }
+                        // (and how many more are under the edge: whole-OS critic round 53)
+                        val hidden by remember(people.size) { androidx.compose.runtime.derivedStateOf {
+                            val seen = list.layoutInfo.visibleItemsInfo.count { it.offset + it.size <= list.layoutInfo.viewportEndOffset }
+                            (people.size - seen).coerceAtLeast(0)
+                        } }
+                        if (os && hidden > 0) Text("+$hidden more", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 2.dp))
+                    }
+                }
+                }
+            ) { parts, c ->
+                val gap = 32.dp.roundToPx()
+                val leftW = 340.dp.roundToPx().coerceAtMost(c.maxWidth)
+                val rightW = (c.maxWidth - leftW - gap).coerceAtLeast(0)
+                val right = parts[1].measure(androidx.compose.ui.unit.Constraints(minWidth = rightW, maxWidth = rightW, maxHeight = c.maxHeight))
+                val left = if (os) {
+                    // as tall as the right side, or as its own words need where they need more
+                    val need = runCatching { parts[0].minIntrinsicHeight(leftW) }.getOrDefault(0)
+                    val h = maxOf(need, right.height).coerceAtMost(c.maxHeight)
+                    parts[0].measure(androidx.compose.ui.unit.Constraints(leftW, leftW, h, h))
+                } else parts[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = leftW, maxHeight = c.maxHeight))
+                val h = maxOf(left.height, right.height)
+                layout(c.maxWidth, h) {
+                    left.place(0, 0)
+                    right.place(leftW + gap, 0)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Eyebrow(text: String) {
+    Text(text, style = YtType.eyebrow(11.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
+}
+
+/** A guest: their songs still to come at the right. OK once asks, OK again takes them out. */
+@Composable
+private fun GuestRow(person: YtParty.Person) {
+    var armed by remember(person.id) { mutableStateOf(false) }
+    val note = when {
+        armed -> "OK again removes them"
+        person.songs == 1 -> "1 song to come"
+        person.songs > 1 -> "${person.songs} songs to come"
+        else -> "No songs queued"
+    }
+    PickRow(
+        PickItem(person.id.hashCode(), person.name, note), on = armed, more = false,
+        modifier = Modifier.onFocusChanged { if (!it.isFocused) armed = false }
+    ) {
+        if (armed) YtParty.removeGuest(person.id) else armed = true
+    }
+}
+
+/** Neon Tokyo OS: the party's last few happenings, the newest lit, under the code. */
+@Composable
+private fun PartyLately(info: YtParty.Info) {
+    Column(Modifier.padding(top = 18.dp, start = 4.dp)) {
+        Text("LATELY", style = YtType.eyebrow(11.sp))
+        if (info.recent.isEmpty()) {
+            Text(
+                if (info.turns) "Guests' songs go into Up next, taking turns." else "Guests' songs go into Up next as they come.",
+                style = Yt.body(14.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+        info.recent.take(3).forEachIndexed { i, e ->
+            Text(
+                "\u266A $e",
+                style = Yt.body(14.sp, if (i == 0) Yt.Sun else Yt.Muted, FontWeight.Medium),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (i == 0) 6.dp else 3.dp)
+            )
+        }
+    }
+}
+
+/** The code, the address and the QR, with how the room is doing. */
+@Composable
+private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
+    val qr = remember(info.url) { com.lumera.app.ui.profiles.qrCode(info.url, 300) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(18.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Cyan while the TV reaches the internet relay, amber while it reconnects (the OS says
+                    // "connected" in cyan, never green: whole-OS critic round 54)
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        when { !info.online -> "PARTY \u00B7 CONNECTING"; info.scanOnly -> "PARTY \u00B7 QR ONLY"; else -> "PARTY \u00B7 OPEN" },
+                        style = YtType.eyebrow(11.sp, Yt.Sun)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                // (QR only: the code still names the room, dimmed: typing it isn't enough tonight)
+                Text(info.pretty, style = YtType.display(40.sp, if (info.scanOnly) Yt.Muted else Yt.Text), maxLines = 1)
+                // (the whole address, on two lines where it needs them: run 395's showed only its
+                // first part, the rest cut off)
+                Text(info.shortUrl, style = Yt.body(13.sp, Yt.Text, FontWeight.Medium), maxLines = 2)
+            }
+            if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(104.dp).clip(RoundedCornerShape(10.dp)))
+        }
+        AnimatedContent(info.lastEvent?.takeIf { events }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
+            Text(
+                if (e != null) "\u266A $e" else "Works on any network, 4G too.",
+                style = Yt.body(13.sp, if (e != null) Yt.Sun else Yt.Muted, FontWeight.Medium),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+    }
+}

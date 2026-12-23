@@ -66,4 +66,15 @@ class HomeRowsTest {
         assertEquals("Max Richter" to "On the Nature of Daylight", CoverRules.query("Max Richter - On the Nature of Daylight [Official Audio]", "Max Richter"))
         assertEquals("Shakira" to "Dai Dai", CoverRules.query("Shakira - Dai Dai ft. Burna Boy", "Shakira"))
     }
+
+    @Test
+    fun agesComeShort() {
+        assertEquals("2y", HomeRows.shortAge("2 years ago"))
+        assertEquals("5mo", HomeRows.shortAge("5 months ago"))
+        assertEquals("1w", HomeRows.shortAge("1 week ago"))
+        assertEquals("3h", HomeRows.shortAge("Streamed 3 hours ago"))
+        assertEquals("12 min", HomeRows.shortAge("12 minutes ago"))
+        assertEquals("1.8M views", HomeRows.shortAge("1.8M views"))
+        assertEquals("Red Arcade", HomeRows.shortAge("Red Arcade"))
+    }
 }

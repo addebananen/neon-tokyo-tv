@@ -33,10 +33,17 @@ interface PlayerPlaybackController {
     fun setSubtitleTextColor(color: Int)
     fun setSubtitleBackgroundColor(color: Int)
 
+    /** Whether [retry] can load the source again (after an error); false where the player can't. */
+    val canRetry: Boolean get() = false
+    /** Load the source that failed again, from where it stopped. */
+    fun retry() {}
+
     /** Sound sync in milliseconds; positive plays the sound later. */
     fun setAudioDelay(delayMs: Long) {}
     /** Night mode on or off; false when the TV couldn't do it. */
     fun setNightMode(on: Boolean): Boolean = false
+    /** Clear voices (Neon Tokyo OS) on or off; false when the TV couldn't do it. */
+    fun setClearVoices(on: Boolean): Boolean = false
     /** [ResizeModes]: fit, fill or stretch. */
     fun setResizeMode(mode: Int) {}
     /** Pictures for seeking in the current source, or null when it can't have them. */

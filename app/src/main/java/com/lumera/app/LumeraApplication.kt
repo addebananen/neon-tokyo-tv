@@ -26,6 +26,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        // Which edition this process is (the Google TV app with the OS look on or off), before
+        // anything, Hilt's graph and the content providers included, asks
+        com.lumera.app.os.NeonOs.load(base)
 
         initAcra {
             buildConfigClass = BuildConfig::class.java
@@ -46,6 +49,14 @@ class LumeraApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // Neon Tokyo OS: the box's health journal (crashes, freezes, why the process last ended)
+        com.lumera.app.os.OsHealth.start(this)
+        // Neon Tokyo OS: ACRA's report sender runs in a process of its own after a crash; it needs
+        // none of the app's warm-up, servers or polling
+        if (com.lumera.app.os.NeonOs.active && org.acra.ACRA.isACRASenderServiceProcess()) return
+        // Neon Tokyo OS: settings read in off the main thread before Home asks for them
+        com.lumera.app.os.OsWarm.start(this)
+        com.lumera.app.os.OsScreen.init(this)
         startupOptimizer.warmup()
         // The phone remote's page on the home network (Settings › Phone remote)
         com.lumera.app.remote_input.phone.PhoneRemote.init(this)

@@ -1,0 +1,48 @@
+diff --git a/lib/httpd.c b/lib/httpd.c
+index 56a3742..d6b9ab9 100644
+--- a/lib/httpd.c
++++ b/lib/httpd.c
+@@ -422,6 +422,11 @@ httpd_thread(void *arg)
+             continue;
+         } else if (nfds_set == -1) {
+             int sock_err = SOCKET_GET_ERROR();
++            /* a signal to the process (Android dumps every thread's stack for an ANR report or a
++               bug report) ends select() early; that is no reason to stop serving */
++            if (sock_err == SOCKET_ERRORNAME(EINTR)) {
++                continue;
++            }
+             logger_log(httpd->logger, LOGGER_ERR,
+                        "httpd error in select: %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
+             break;
+diff --git a/lib/raop_rtp.c b/lib/raop_rtp.c
+index 64eb7fb..c306e5e 100644
+--- a/lib/raop_rtp.c
++++ b/lib/raop_rtp.c
+@@ -441,6 +441,11 @@ raop_rtp_thread_udp(void *arg)
+             continue;
+         } else if (ret == -1) {
+             int sock_err = SOCKET_GET_ERROR();
++            /* a signal to the process (Android dumps every thread's stack for an ANR report or a
++               bug report) ends select() early; that is no reason to stop serving */
++            if (sock_err == SOCKET_ERRORNAME(EINTR)) {
++                continue;
++            }
+             logger_log(raop_rtp->logger, LOGGER_ERR,
+                        "raop_rtp error in select %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
+             break;
+diff --git a/lib/raop_rtp_mirror.c b/lib/raop_rtp_mirror.c
+index 2efee1b..72ac60c 100644
+--- a/lib/raop_rtp_mirror.c
++++ b/lib/raop_rtp_mirror.c
+@@ -236,6 +236,11 @@ raop_rtp_mirror_thread(void *arg)
+             continue;
+         } else if (ret == -1) {
+             int sock_err = SOCKET_GET_ERROR();
++            /* a signal to the process (Android dumps every thread's stack for an ANR report or a
++               bug report) ends select() early; that is no reason to stop serving */
++            if (sock_err == SOCKET_ERRORNAME(EINTR)) {
++                continue;
++            }
+             logger_log(raop_rtp_mirror->logger, LOGGER_ERR,
+                        "raop_rtp_mirror error in select %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
+             break;
