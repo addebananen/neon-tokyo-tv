@@ -247,7 +247,8 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
                 Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
                 Spacer(Modifier.width(12.dp))
                 val wait = ((on.start - now) / 60_000L).coerceAtLeast(1)
-                Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                // (in the cyan the banner and the reminder say it in, critic film round 19)
+                Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = NeonPalette.Cyan.copy(alpha = 0.92f), fontSize = 15.sp)
             } else if (on != null) {
                 Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
                 Spacer(Modifier.width(12.dp))
