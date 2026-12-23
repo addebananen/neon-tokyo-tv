@@ -130,6 +130,8 @@ html.os .page.scroll { inset: 0 -16px; padding-left: 16px; padding-right: 16px; 
   animation: ring .5s var(--settle) forwards;
 }
 @keyframes ring { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+/* (OK held: a slower, larger ring, so a held press reads apart from a tap) */
+.pad .ring.held { width: 130px; height: 130px; margin: -65px 0 0 -65px; border-width: 3px; animation-duration: .85s; }
 .pad .chev {
   position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; color: var(--cyan);
   filter: drop-shadow(0 0 10px var(--cyan)); opacity: 0; pointer-events: none;

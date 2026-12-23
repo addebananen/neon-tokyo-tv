@@ -776,6 +776,9 @@
     // (OS: a finger that swiped to the pad's edge and rests there keeps stepping, as holding the
     // Siri Remote's edge does: long lists without swiping again and again, function critic)
     let lastDir = null, firedAt = 0, repeating = false, holdTimer = 0;
+    // (OS: a finger held still on the pad is OK held, for what opens on a held OK: a game's options,
+    // an episode's menu, the source picker; the phone had no way to hold OK, function critic)
+    let okTimer = 0, okHeld = false;
     const rot = { up: '0deg', right: '90deg', down: '180deg', left: '270deg' };
     const atEdge = (dir) => {
       const w = pad.clientWidth, h = pad.clientHeight;
@@ -806,8 +809,21 @@
       [sx, sy] = at(e);
       ax = sx; ay = sy; lastX = sx; lastY = sy; lastT = t0 = performance.now(); vx = vy = 0;
       moved = false; axis = null; steps = 0; lastDir = null; repeating = false;
-      clearInterval(holdTimer);
-      if (isOs()) holdTimer = setInterval(hold, 60);
+      clearInterval(holdTimer); clearTimeout(okTimer); okHeld = false;
+      if (isOs()) {
+        holdTimer = setInterval(hold, 60);
+        okTimer = setTimeout(() => {
+          if (id === null || moved) return;
+          okHeld = true;
+          const ring = document.createElement('i');
+          ring.className = 'ring held';
+          ring.style.left = `${sx}px`; ring.style.top = `${sy}px`;
+          pad.append(ring);
+          setTimeout(() => ring.remove(), 900);
+          press('okhold');
+          haptic(true);
+        }, 550);
+      }
       pad.classList.add('touching', 'used');
       light.style.transform = `translate(${sx}px, ${sy}px)`;
     });
@@ -832,7 +848,8 @@
       if (e.pointerId !== id) return;
       id = null;
       const wasHolding = repeating;
-      clearInterval(holdTimer); repeating = false;
+      clearInterval(holdTimer); repeating = false; clearTimeout(okTimer);
+      if (okHeld) { okHeld = false; pad.classList.remove('touching'); return; }
       pad.classList.remove('touching');
       const dt = performance.now() - t0;
       if (!moved && dt < 450) {

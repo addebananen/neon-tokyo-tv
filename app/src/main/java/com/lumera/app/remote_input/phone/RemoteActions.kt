@@ -54,6 +54,9 @@ object RemoteActions {
         "left" -> arrow(KeyEvent.KEYCODE_DPAD_LEFT)
         "right" -> arrow(KeyEvent.KEYCODE_DPAD_RIGHT)
         "ok" -> arrow(KeyEvent.KEYCODE_DPAD_CENTER)
+        // Neon Tokyo OS: OK held on the phone's pad, for what opens on a held OK (a game's
+        // options, an episode's menu, the source picker)
+        "okhold" -> holdOk()
         "back" -> back()
         "home" -> home(context)
         "recents" -> global(AccessibilityService.GLOBAL_ACTION_RECENTS)
@@ -154,6 +157,30 @@ object RemoteActions {
     }
 
     /** A key into Neon's own window; Android allows that much without any permission. */
+    /** OK held: down, a long press after 0.65 s, then up, in Neon's screens or through the bridge. */
+    private fun holdOk(): String {
+        if (!com.lumera.app.os.NeonOs.active) return "none"
+        val code = KeyEvent.KEYCODE_DPAD_CENTER
+        if (PhoneRemote.neonInFront && injectHold(code)) return "ok"
+        if (com.lumera.app.siri.StatusLink.ask("hold $code", 1_500) == "ok") return "ok"
+        return if (NeonOverlayService.current == null) "service" else "none"
+    }
+
+    private fun injectHold(code: Int): Boolean = runCatching {
+        val t = SystemClock.uptimeMillis()
+        instrumentation.sendKeySync(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+        Thread.sleep(650)
+        instrumentation.sendKeySync(
+            KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, code, 1, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_LONG_PRESS)
+        )
+        Thread.sleep(80)
+        instrumentation.sendKeySync(KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
+        true
+    }.getOrElse {
+        Log.d(TAG, "hold $code: ${it.message}")
+        false
+    }
+
     private fun inject(code: Int): Boolean = runCatching {
         instrumentation.sendKeyDownUpSync(code)
         true

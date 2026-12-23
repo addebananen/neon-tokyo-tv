@@ -77,6 +77,16 @@ object SiriStatusServer {
                             else -> "error not injected"
                         }.also { println("key $code from the phone: $it") }
                     }
+                    // OK held on the phone's pad (Neon Tokyo OS): the one key that may be held
+                    "hold" -> {
+                        val code = line.removePrefix(cmd).trim().toIntOrNull()
+                        when {
+                            code != KeyEvent.KEYCODE_DPAD_CENTER -> "error key not allowed"
+                            !fromOwnApp(s) -> "error not Neon"
+                            hold(code) -> "ok"
+                            else -> "error not injected"
+                        }.also { println("hold $code from the phone: $it") }
+                    }
                     "config" -> {
                         val pairs = line.removePrefix(cmd).trim().split(' ')
                             .mapNotNull { p -> p.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }
@@ -111,6 +121,19 @@ object SiriStatusServer {
         val source = if (code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER) InputDevice.SOURCE_DPAD or InputDevice.SOURCE_KEYBOARD else InputDevice.SOURCE_KEYBOARD
         fun event(action: Int) = KeyEvent(t, SystemClock.uptimeMillis(), action, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, source)
         return ShellEnv.inject(event(KeyEvent.ACTION_DOWN)) && ShellEnv.inject(event(KeyEvent.ACTION_UP))
+    }
+
+    /** A held key: down, a long press after 0.65 s (as a remote's held button repeats), then up. */
+    private fun hold(code: Int): Boolean {
+        val t = SystemClock.uptimeMillis()
+        val source = InputDevice.SOURCE_DPAD or InputDevice.SOURCE_KEYBOARD
+        fun event(action: Int, repeat: Int, flags: Int) =
+            KeyEvent(t, SystemClock.uptimeMillis(), action, code, repeat, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM or flags, source)
+        if (!ShellEnv.inject(event(KeyEvent.ACTION_DOWN, 0, 0))) return false
+        Thread.sleep(650)
+        ShellEnv.inject(event(KeyEvent.ACTION_DOWN, 1, KeyEvent.FLAG_LONG_PRESS))
+        Thread.sleep(80)
+        return ShellEnv.inject(event(KeyEvent.ACTION_UP, 0, 0))
     }
 
     /** The app's own uid, the only one whose `key` lines are pressed. */
