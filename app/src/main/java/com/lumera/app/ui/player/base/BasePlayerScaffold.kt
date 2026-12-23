@@ -1642,7 +1642,13 @@ fun BasePlayerScaffold(
                     else -> "Off"
                 }))
                 if (cinemaLightsAvailable) add(PanelItem("lights", "Cinema lights", if (cinemaLightsOn) "On · lights dim while it plays" else "Off"))
-                add(PanelItem("stats", "Technical info", if (showStats) "On" else "Off"))
+                // (OS: what is playing said on the row itself, OK pins the whole card in a corner)
+                val nowLine = if (com.lumera.app.os.NeonOs.active) osNowPlayingLine(com.lumera.app.overlay.PlaybackSignal.current) else null
+                add(PanelItem("stats", "Technical info", when {
+                    nowLine == null -> if (showStats) "On" else "Off"
+                    showStats -> "$nowLine  \u00B7  in the corner"
+                    else -> "$nowLine  \u00B7  OK for more"
+                }))
             }
         }
         SelectionSidePanel(
