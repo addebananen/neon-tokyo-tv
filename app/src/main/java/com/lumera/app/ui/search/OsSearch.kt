@@ -1646,7 +1646,9 @@ private fun OsPhoneTypeHint(qr: androidx.compose.ui.graphics.ImageBitmap) {
         Column {
             Text("Type on your phone", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Spacer(Modifier.height(3.dp))
-            Text("Scan with its camera, and its keyboard types here", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 2)
+            // (plain words at a set line height: "its camera, and its keyboard" read as two loose
+            // lines, critic film round 21)
+            Text("Scan with your phone\u2019s camera, then type on it", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
         }
     }
 }
