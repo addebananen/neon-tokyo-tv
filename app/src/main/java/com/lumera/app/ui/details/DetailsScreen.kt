@@ -1419,6 +1419,28 @@ private fun DetailsScreenBody(
  * Neon Tokyo OS: the title page's rating button: "Rate" with an open thumb until the profile has
  * said, then what it said ("Love it" with a heart, "Like it", "Not for me"), lit as chosen.
  */
+/** The remote's round OK key, with three quarters of a ring round it for a hold. */
+@Composable
+private fun OsHoldOkMark() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(26.dp)
+            .drawBehind {
+                val ring = 1.5.dp.toPx()
+                drawCircle(Color(0xFF2B3446), radius = size.minDimension / 2f - ring * 1.6f)
+                drawArc(
+                    Color.White.copy(alpha = 0.75f), startAngle = -90f, sweepAngle = 270f, useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(ring / 2f, ring / 2f),
+                    size = androidx.compose.ui.geometry.Size(size.width - ring, size.height - ring),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(ring, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
+            }
+    ) {
+        Text("OK", color = Color.White.copy(alpha = 0.92f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
+    }
+}
+
 @Composable
 private fun OsRateButton(rating: Int, onClick: () -> Unit) {
     ExpandableIconButton(
@@ -2338,7 +2360,17 @@ private fun BestSourceLine(
                     Spacer(Modifier.width(16.dp))
                     Box(Modifier.size(width = 1.dp, height = 16.dp).background(textColor.copy(alpha = 0.28f)))
                     Spacer(Modifier.width(16.dp))
-                    com.lumera.app.os.OsKeyHint("Hold OK", "All ${best.count} sources", wordColor = textColor.copy(alpha = 0.7f), shadow = true)
+                    // (the remote's round OK with the ring a hold draws round it, then the words:
+                    // a square "Hold OK" cap in the line of square spec chips read as one more chip,
+                    // critic film rounds 9 and 13, whole-OS round 54)
+                    OsHoldOkMark()
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Hold for all ${best.count} sources",
+                        style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
+                        color = textColor.copy(alpha = 0.7f),
+                        maxLines = 1
+                    )
                 } else Text(
                     text = "     Hold OK for all ${best.count}",
                     style = MaterialTheme.typography.bodySmall.copy(shadow = shade),
