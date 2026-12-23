@@ -623,9 +623,9 @@
           <div class="steps" id="share-steps" hidden>
             <ol class="say">
               <li>In YouTube, Spotify, IMDb or Chrome, tap <b>Share › Copy link</b>.</li>
-              <li>Come back here and paste it in <b>Search</b> above. It opens on the TV.</li>
+              <li>Come back here and paste it in <b>Search</b>${shareTab ? '' : ' above'}. It opens on the TV.</li>
             </ol>
-            <p class="say">In YouTube you can also tap <b>Cast</b> and pick <b>${esc(state.name || 'the TV')}</b>: the phone then becomes the remote for that video.</p>
+            ${shareTab ? '' : `<p class="say">In YouTube you can also tap <b>Cast</b> and pick <b>${esc(state.name || 'the TV')}</b>: the phone then becomes the remote for that video.</p>`}
           </div>`;
         else share.innerHTML = `
           <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from the share menu</span></button>
