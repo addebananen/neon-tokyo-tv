@@ -224,6 +224,7 @@ object YtParty {
         guests.clear()
         owner.clear()
         lists.clear()
+        againSent = -1
         removed.clear()
         lobby = null
         lobbyBase = ""
@@ -449,8 +450,18 @@ object YtParty {
 
     private var lastState = ""
 
+    /** [MusicListens.version] when the phones last got the TV's songs played lately. */
+    private var againSent = -1
+
     private fun publishState(force: Boolean = false) {
         if (_info.value == null || clients.none { it.isConnected }) return
+        // (Neon Tokyo OS: a song the box kept while the party plays goes to the phones' From the
+        // TV tab too; with no account that list is all the tab has, and it is cheap to send)
+        if (NeonOs.active && YtEngine.account.value == null && againSent != MusicListens.version) {
+            val first = againSent < 0
+            againSent = MusicListens.version
+            if (!first) scope?.launch { publishLibrary() }
+        }
         val s = YtPlayback.state.value
         val p = YtPlayback.playerOrNull
         val o = JSONObject().put("v", 1).put("host", YtEngine.account.value?.name ?: osEn("TV:n", "The TV"))
