@@ -518,7 +518,8 @@ $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) close
 
 async function addSong(s, next, btn) {
   if (!room) return;
-  const how = await room.send('add', { id: s.id, t: s.t, c: s.c || '', next });
+  // (the cover the phone shows goes along, so the TV's queue shows the same square)
+  const how = await room.send('add', { id: s.id, t: s.t, c: s.c || '', th: (s.th && /^https:\/\//.test(s.th)) ? s.th : '', next });
   buzz();
   if (btn) { btn.textContent = '✓'; btn.classList.add('done'); }
   if (how === 'tv-away') toast(T.songAway);

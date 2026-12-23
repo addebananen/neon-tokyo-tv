@@ -157,9 +157,12 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
                         .padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 8.dp)
                 ) {
                     Column {
+                        // (the end's countdown shows here too, as it does over the whole player:
+                        // function critic round 6 found the next video starting unannounced in the corner)
+                        val cd = now.countdown
                         androidx.compose.foundation.text.BasicText(
-                            now.title.ifBlank { v.title },
-                            style = Yt.body(12.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
+                            if (cd != null) "Up next in ${countdownLeft(cd)} s  \u00B7  ${cd.next.title}" else now.title.ifBlank { v.title },
+                            style = Yt.body(12.sp, if (cd != null) Yt.Sun else Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
@@ -226,6 +229,16 @@ internal fun Modifier.ytFocusSpot(focused: Boolean): Modifier = if (!com.lumera.
         where[0] = c
         if (focused) { YtFocusSpot.owner = me; YtFocusSpot.rect = c.boundsInRoot() }
     })
+}
+
+/** Neon Tokyo OS: whole seconds left of [cd], kept up to date while it shows. */
+@Composable
+private fun countdownLeft(cd: com.lumera.app.youtube.YtCountdown): Long {
+    fun left() = ((cd.at - android.os.SystemClock.uptimeMillis() + 999) / 1000L).coerceAtLeast(0L)
+    val left by androidx.compose.runtime.produceState(left(), cd) {
+        while (true) { value = left(); kotlinx.coroutines.delay(250) }
+    }
+    return left
 }
 
 private const val WIDTH = 0.28f

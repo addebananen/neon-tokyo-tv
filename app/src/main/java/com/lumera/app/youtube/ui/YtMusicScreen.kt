@@ -918,16 +918,36 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             TextChip("Try again") { tries++ }
         }
         list.isEmpty() -> Text("Nothing related for this song", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(8.dp))
-        else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            list.forEachIndexed { r, row ->
-                item(key = "h$r") {
-                    Text(
-                        row.title, style = Yt.body(12.sp, Color.White.copy(alpha = 0.62f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 8.dp, top = if (r == 0) 0.dp else 14.dp, bottom = 4.dp)
-                    )
+        else -> {
+            // (Neon Tokyo OS: a section with more than eight opens whole in place, the focus on its
+            // ninth: function critic round 6 found the rest of "You might also like" out of reach)
+            var whole by remember(list) { mutableStateOf(emptySet<Int>()) }
+            val ninth = remember { FocusRequester() }
+            var opened by remember { mutableStateOf(-1) }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                list.forEachIndexed { r, row ->
+                    item(key = "h$r") {
+                        Text(
+                            row.title, style = Yt.body(12.sp, Color.White.copy(alpha = 0.62f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 8.dp, top = if (r == 0) 0.dp else 14.dp, bottom = 4.dp)
+                        )
+                    }
+                    val all = NeonOs.active && r in whole
+                    itemsIndexed(row.items.take(if (all) 40 else 8), key = { i, v -> "r$r-$i-${v.key}" }) { i, v ->
+                        Box(if (all && i == 8 && opened == r) Modifier.focusRequester(ninth) else Modifier) { RelatedRow(v, onOpen) }
+                    }
+                    if (NeonOs.active && !all && row.items.size > 8) item(key = "all$r") {
+                        Box(Modifier.padding(start = 4.dp, top = 6.dp)) {
+                            TextChip("Show all ${row.items.size.coerceAtMost(40)}") {
+                                opened = r
+                                whole = whole + r
+                                android.util.Log.i("YtPlayer", "related: ${row.title} shown whole")
+                            }
+                        }
+                    }
                 }
-                itemsIndexed(row.items.take(8), key = { i, v -> "r$r-$i-${v.key}" }) { _, v -> RelatedRow(v, onOpen) }
             }
+            LaunchedEffect(opened, whole) { if (opened >= 0 && opened in whole) { kotlinx.coroutines.delay(60); runCatching { ninth.requestFocus() } } }
         }
     }
 }

@@ -62,6 +62,8 @@ object YtParty {
     /** A party with nobody around and nothing playing for this long closes by itself. */
     private const val IDLE_END_MS = 3 * 60 * 60_000L
     private const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    /** A cover a phone may send with a song: Google's own picture hosts only, nothing else is loaded. */
+    private val COVER = Regex("""^https://(lh3\.googleusercontent\.com|yt3\.ggpht\.com|yt3\.googleusercontent\.com|i\.ytimg\.com)/[A-Za-z0-9_\-./=?&%]{1,400}$""")
 
     data class Info(
         val code: String,
@@ -540,6 +542,10 @@ object YtParty {
                 if (paused()) { note(g, "paused", "Värden har pausat nya låtar en stund", "The host paused adding songs for now"); return }
                 if (!allow(guest)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
                 val v = YtVideo.bare(id, m.optString("t").take(200)).copy(channel = m.optString("c").take(120), kind = YtVideo.Kind.Music)
+                // Neon Tokyo OS: the cover the phone was shown (YouTube Music's own, from the TV's
+                // search answer) comes with the song, so the queue and the TV show the same square
+                // (function critic round 6: the guest's song stood with no cover until a lookup)
+                if (NeonOs.active) m.optString("th").takeIf { COVER.matches(it) }?.let { CoverArt.given(id, it) }
                 add(ctx, g, v, m.optBoolean("next"), name)
             }
             "link" -> {
