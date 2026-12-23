@@ -422,7 +422,10 @@ private fun FilmographyCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val part = listOfNotNull(item.role, item.releaseInfo?.take(4)?.takeIf { it.isNotBlank() }).joinToString("  ·  ")
+            // (year first, as search's "Known for" writes it, and a long part by its first name:
+            // "2014 · Tom", round 13)
+            val year = item.releaseInfo?.take(4)?.takeIf { it.isNotBlank() }
+            val part = listOfNotNull(year, item.role?.takeIf { it.isNotBlank() }?.let { com.lumera.app.ui.search.osShortPart(it, year) }).joinToString("  ·  ")
             if (part.isNotEmpty()) Text(
                 part,
                 color = textColor.copy(alpha = if (isFocused) 0.72f else 0.5f),

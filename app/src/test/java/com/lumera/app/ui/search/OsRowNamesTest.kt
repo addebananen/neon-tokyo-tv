@@ -27,4 +27,13 @@ class OsRowNamesTest {
             osRowNames(listOf("Alien:", "Alien: Romulus", "Alien: Covenant"))
         )
     }
+
+    @Test
+    fun `a long part goes by its first name beside the year`() {
+        assertEquals("Rue", osShortPart("Rue Bennett", "2019"))
+        assertEquals("MJ", osShortPart("MJ", "2021"))
+        assertEquals("Herself", osShortPart("Herself", "2019"))
+        assertEquals("Michelle", osShortPart("Michelle Jones", "2017"))
+        assertEquals("Paul Atreides", osShortPart("Paul Atreides", null))
+    }
 }

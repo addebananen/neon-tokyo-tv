@@ -632,7 +632,8 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
                     .background(
                         when {
                             focused -> Color(0xFFF4FBFF)
-                            chip.on -> Color.White.copy(alpha = 0.22f)
+                            // (round 13: at .22 the chosen one barely stood from the rest)
+                            chip.on -> Color.White.copy(alpha = 0.34f)
                             else -> Color.White.copy(alpha = 0.06f)
                         }
                     )
@@ -1127,7 +1128,8 @@ private fun OsPosterCell(
             // (kind first, then year, as the top result and every facts line say it, round 6)
             // (in a person's row, their part in it, "Rue · 2019", as their page captions it)
             // (the year first in a person's row, so a long part never cuts it, "2019 · Rue Bennett")
-            (if (part != null) listOfNotNull(year, part) else listOfNotNull(if (m.type == "series") "Series" else "Film", year)).joinToString(" · "),
+            // (a long part by its first name, "2019 · Rue", so it never ends in "Rue Be…", round 13)
+            (if (part != null) listOfNotNull(year, osShortPart(part, year)) else listOfNotNull(if (m.type == "series") "Series" else "Film", year)).joinToString(" · "),
             overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
             color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
@@ -1186,9 +1188,32 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             }
             Spacer(Modifier.height(10.dp))
             val kind = when (item.type) { "movie" -> "Film"; "series" -> "Series"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
-            val facts = listOfNotNull(kind, item.releaseInfo?.takeIf { it.isNotBlank() }, item.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" },
-                item.genres?.take(2)?.joinToString(", ")?.takeIf { it.isNotBlank() })
-            Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // (in the title page's order and words, and the IMDb badge, the length and a line of
+            // the story: "Dune / Film · 2021" alone left a wide card thin, critic film round 13)
+            val facts = listOfNotNull(
+                kind,
+                item.genres?.firstOrNull()?.takeIf { it.isNotBlank() },
+                item.releaseInfo?.take(4)?.takeIf { it.isNotBlank() },
+                if (item.type == "movie") com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null
+            )
+            val imdb = item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (imdb != null) {
+                    Text("  ·  ", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(com.lumera.app.R.drawable.imdb_logo),
+                        contentDescription = "IMDb",
+                        modifier = Modifier.height(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(imdb, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+            item.description?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -1268,6 +1293,13 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
             }
         }
     }
+}
+
+/** Who someone played, short enough for a poster's caption beside the year: "Rue Bennett" is "Rue". */
+internal fun osShortPart(part: String, year: String?): String {
+    val p = part.trim()
+    val room = 16 - (year?.let { it.length + 3 } ?: 0)
+    return if (p.length <= room) p else p.split(' ', '/').firstOrNull { it.isNotBlank() }?.trim() ?: p
 }
 
 /**

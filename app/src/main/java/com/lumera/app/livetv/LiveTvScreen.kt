@@ -893,6 +893,7 @@ fun LiveTvScreen(
                         LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
                     })
                 }
+                if (isNotEmpty()) add(CHOICE_DIVIDER to {})
                 add((if (channel.id in favourites) "Remove from Favourites" else "Add to Favourites") to {
                     LiveTv.setFavourite(context, profileId, channel.id, channel.id !in favourites)
                     favourites = LiveTv.favourites(context, profileId)
@@ -1428,9 +1429,17 @@ internal fun ChoiceDialog(
                         if (subtitle != null) Text(subtitle, color = Color.White.copy(alpha = 0.6f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                // (a hairline between the programme's lines and the channel's, as the player's
+                // Picture & sound sets Technical info apart, critic film round 13)
                 choices.forEachIndexed { index, (label, action) ->
+                    if (label == CHOICE_DIVIDER) {
+                        if (index in 1 until choices.lastIndex) Box(
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f))
+                        )
+                        return@forEachIndexed
+                    }
                     OsChoiceRow(label, if (index == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
-                    if (index < choices.lastIndex) Spacer(Modifier.height(6.dp))
+                    if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
                 }
             }
         }
@@ -1453,7 +1462,7 @@ internal fun ChoiceDialog(
         ) {
             NeonText(title, style = NeonType.headline(22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            choices.forEachIndexed { index, (label, action) ->
+            choices.filter { it.first != CHOICE_DIVIDER }.forEachIndexed { index, (label, action) ->
                 NeonButton(
                     label,
                     Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(first) else Modifier),
@@ -1560,3 +1569,6 @@ private fun TextDialog(title: String, initial: String, onChange: (String) -> Uni
         keyboard?.show()
     }
 }
+
+/** In [ChoiceDialog]'s choices: not a line to choose but a hairline between two groups. */
+internal const val CHOICE_DIVIDER = "\u2500"

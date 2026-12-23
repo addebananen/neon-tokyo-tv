@@ -80,11 +80,15 @@ fun OsMoreText(
     var cut by remember(text, maxLines) { mutableStateOf(-2) }
     var focused by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
+    // where "More" sits in the text, for its white pill in focus
+    var moreBox by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val more = cut >= 0
     val shown = if (!more) buildAnnotatedString { append(text) } else buildAnnotatedString {
         append(text.substring(0, cut).trimEnd().trimEnd(',', ';', ':', '.'))
         append("…  ")
-        withStyle(SpanStyle(color = if (focused) Color.White else com.lumera.app.ui.components.NeonPalette.Cyan, fontWeight = FontWeight.SemiBold)) { append("More") }
+        // (in focus, dark on a white pill, as every key in focus: a cyan word on a faint plate
+        // didn't read as focused from the sofa, critic film round 13)
+        withStyle(SpanStyle(color = if (focused) Color(0xFF0A1530) else com.lumera.app.ui.components.NeonPalette.Cyan, fontWeight = FontWeight.SemiBold)) { append("More") }
     }
     Text(
         shown,
@@ -98,6 +102,13 @@ fun OsMoreText(
                 cut = if (r.hasVisualOverflow) osMoreCut(text, r.getLineEnd(maxLines - 1, visibleEnd = true)) else -1
             } else if (cut > 0 && r.hasVisualOverflow) {
                 cut = osMoreCut(text, cut, room = 1)
+            } else if (cut >= 0 && !r.hasVisualOverflow) {
+                val end = r.layoutInput.text.length
+                if (end >= 4) {
+                    val a = r.getBoundingBox(end - 4)
+                    val b = r.getBoundingBox(end - 1)
+                    moreBox = androidx.compose.ui.geometry.Rect(a.left, minOf(a.top, b.top), b.right, maxOf(a.bottom, b.bottom))
+                }
             }
         },
         modifier = modifier
@@ -105,11 +116,20 @@ fun OsMoreText(
                 if (focused) {
                     val px = 12.dp.toPx(); val py = 8.dp.toPx()
                     drawRoundRect(
-                        Color.White.copy(alpha = 0.1f),
+                        Color.White.copy(alpha = 0.18f),
                         topLeft = Offset(-px, -py),
                         size = Size(size.width + 2 * px, size.height + 2 * py),
                         cornerRadius = CornerRadius(12.dp.toPx())
                     )
+                    moreBox?.let { m ->
+                        val hx = 8.dp.toPx(); val hy = 1.dp.toPx()
+                        drawRoundRect(
+                            Color(0xFFF4FBFF),
+                            topLeft = Offset(m.left - hx, m.top - hy),
+                            size = Size(m.width + 2 * hx, m.height + 2 * hy),
+                            cornerRadius = CornerRadius((m.height + 2 * hy) / 2f)
+                        )
+                    }
                 }
             }
             .then(
@@ -140,7 +160,8 @@ private fun OsMoreSheet(heading: String, subheading: String?, text: String, onCl
             val shape = RoundedCornerShape(24.dp)
             Column(
                 Modifier
-                    .width(720.dp)
+                    // (about seventy letters a line: at 720 dp it ran 88, critic film round 13)
+                    .width(600.dp)
                     .heightIn(max = 440.dp)
                     .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))), shape)
                     .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)

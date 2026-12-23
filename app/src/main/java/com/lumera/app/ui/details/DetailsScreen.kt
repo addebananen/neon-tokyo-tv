@@ -741,9 +741,11 @@ private fun DetailsScreenBody(
                 if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsMoreText(
                     text = remember(currentMovie.description) { com.lumera.app.ui.components.tidySynopsis(currentMovie.description ?: "") },
                     heading = currentMovie.name,
+                    // (in the hero's order and words, "Film · Science Fiction · 2024", round 13)
                     subheading = listOfNotNull(
-                        currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
-                        currentMovie.genres?.take(2)?.joinToString(", ")?.takeIf { it.isNotBlank() }
+                        if (type == "series") "Series" else "Film",
+                        currentMovie.genres?.firstOrNull()?.takeIf { it.isNotBlank() },
+                        currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
                     ).joinToString("  ·  "),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)
@@ -1216,7 +1218,7 @@ private fun DetailsScreenBody(
                 // Neon Tokyo OS: the title's facts at the foot of its page
                 if (com.lumera.app.os.NeonOs.active && enrichment != null) {
                     item(key = "os_information") {
-                        OsInformation(enrichment, series = type == "series", modifier = Modifier.padding(top = 28.dp), story = currentMovie.description)
+                        OsInformation(enrichment, series = type == "series", modifier = Modifier.padding(top = 28.dp))
                     }
                 }
 
