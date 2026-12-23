@@ -193,13 +193,16 @@ d_count() { adb logcat -d -s BassDojo:I | grep -c "$1"; }
 d_wait() { for _ in $(seq 1 $(( $2 * 4 ))); do [ "$(d_count "$1")" -gt "$3" ] && return 0; sleep 0.25; done; echo "WARN: no '$1' from the Dojo" >> "$j_log"; return 1; }
 # Find the note, level 3 (all four strings): the question, a hit, a wrong note, the result
 w0=$(d_count "wrong ")
+# (the wrong note held 7 s for its picture: a frame a second, and the log read takes seconds)
+jam --ei bannerhold 7000
 dojo --es open lesson --es skill notes --ei level 2
 sleep 3
 j_shot dojo-note-ready
 j_shot dojo-note-play
 # (the demo slips on the third note: the wrong one, said on the neck and under it for 2.4 s)
-d_wait "wrong " 25 "$w0" && sleep 0.6
+d_wait "wrong " 25 "$w0" && sleep 2.5
 j_now dojo-note-wrong
+jam --ei bannerhold 0
 for _ in $(seq 1 40); do adb logcat -d -s BassDojo:I | grep -q "result" && break; sleep 1; done
 # (once its stars have all landed: the software GPU draws slowly)
 for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" && break; sleep 0.5; done

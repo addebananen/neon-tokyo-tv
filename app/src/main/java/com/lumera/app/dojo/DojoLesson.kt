@@ -158,6 +158,9 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         map = if (learn) listOf(s) else null, seconds = seconds
     )
 
+    /** How long a wrong note is shown (longer only for the CI's pictures, the jam debug's bannerhold). */
+    val wrongMs: Long get() = maxOf(2_400L, com.lumera.app.jam.JamWidgets.ciHoldMs)
+
     val question: Theory.Question? get() = questions.getOrNull(q)
     val target: Theory.Target? get() = question?.targets?.getOrNull(t)
     /** Whether the neck shows where the notes are (learning) or not (from memory). */
@@ -251,7 +254,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         val gap = if ((question?.targets?.size ?: 1) > 1) 520f else 1_100f
         if (slip) Jam.testNote((tg.midi + 2).toFloat(), framesIn(gap))
         // (after the slip, a moment to see what a wrong note does before the right one comes)
-        Jam.testNote(tg.midi.toFloat(), framesIn(if (slip) gap + 2_200f else gap))
+        Jam.testNote(tg.midi.toFloat(), framesIn(if (slip) gap + (wrongMs - 200L).toFloat() else gap))
     }
 
     override fun key(code: Int): Boolean {
@@ -480,6 +483,10 @@ internal class Tuner(val demo: Boolean) {
         private set
     var allAt by mutableLongStateOf(0L)
         private set
+    /** A string was heard within the last 1.5 s: a stray note now is its fading partial, not a new one. */
+    var recent by mutableStateOf(false)
+        private set
+    private var heardAt = 0L
     private var held = 0L
     private var lastAt = 0L
     private var slipSince = 0L
@@ -501,6 +508,7 @@ internal class Tuner(val demo: Boolean) {
         // time too, so a slow frame reads as it should and not as a fraction of a step)
         val dt = if (lastAt == 0L) 0L else (now - lastAt).coerceAtMost(400L)
         lastAt = now
+        recent = heardAt > 0L && now - heardAt < 1_500L
         val n = Jam.note
         if (n == null) { slip(now); return }
         // the open string nearest; or one an octave or two away, close (the 12th fret's
@@ -516,6 +524,7 @@ internal class Tuner(val demo: Boolean) {
         }
         val raw = (m - strings[i]) * 100f
         heard = true
+        heardAt = now
         // another string: the reading starts afresh
         if (i != string) { string = i; cents = raw; held = 0L; hold = 0f; inTune = false }
         else cents += (raw - cents) * (1f - kotlin.math.exp(-dt / 40f))

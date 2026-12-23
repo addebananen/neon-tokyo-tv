@@ -210,7 +210,7 @@ private fun NoteLessonUi(l: NoteLesson) {
                 Spacer(Modifier.height(8.dp))
                 // a wrong note, said kindly
                 val w = l.wrong
-                val showWrong = w != null && now() - l.wrongAt < 2_400
+                val showWrong = w != null && now() - l.wrongAt < l.wrongMs
                 Box(Modifier.height(24.dp)) {
                     if (showWrong && w != null) Say("That was ${Theory.pcName(w.midi)}. Try again.", 15.sp, color = Color(0xFFFF8FA8), font = Heavy)
                     else if (q.seconds > 0f && l.phase == NoteLesson.Phase.Play) Box(Modifier.width(220.dp).height(6.dp).offset(y = 9.dp).drawBehind { bar(l.clock, if (l.clock > 0.35f) accent else Pink) })
@@ -229,7 +229,7 @@ private fun NoteLessonUi(l: NoteLesson) {
                 l.phase == NoteLesson.Phase.Listen -> "Listening to the question…"
                 l.showMap -> "The neck shows where · play it on your bass"
                 // (the answer is on the neck for a moment after a wrong note: say it in words too)
-                l.wrong != null && now() - l.wrongAt < 2_400 && l.target?.spot != null ->
+                l.wrong != null && now() - l.wrongAt < l.wrongMs && l.target?.spot != null ->
                     l.target!!.spot!!.let { "Here it is · ${if (it.f == 0) "open" else Theory.ordinal(it.f) + " fret"}, ${Theory.STRING_NAMES[it.s]} string" }
                 else -> "From memory · play it on your bass"
             },
@@ -390,24 +390,25 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         // a wrong note: a red ring where it was, fading
         val w = l.wrong
         val wt = (now() - l.wrongAt) / 1000f
-        if (w != null && wt < 2.4f) {
+        val wd = l.wrongMs / 1000f
+        if (w != null && wt < wd) {
             for (s in 0 until 4) {
                 val f = w.midi - Theory.STRING_MIDI[s]
                 if (f !in frets) continue
                 if (q.strings.size == 1 && s != q.strings[0]) continue
-                drawCircle(Color(0xFFFF6B8B).copy(alpha = 1f - wt / 2.4f), 14.dp.toPx(), Offset(x(f), y(s)), style = Stroke(3.dp.toPx()))
+                drawCircle(Color(0xFFFF6B8B).copy(alpha = 1f - wt / wd), 14.dp.toPx(), Offset(x(f), y(s)), style = Stroke(3.dp.toPx()))
             }
             // (played from memory: where the asked note was, shown for that moment)
             val at = l.target?.spot
             if (!l.showMap && at != null && at.f in frets) {
                 val c = Offset(x(at.f), y(at.s))
-                drawCircle(Mint.copy(alpha = 0.3f * (1f - wt / 2.4f)), 14.dp.toPx(), c)
-                drawCircle(Mint.copy(alpha = 0.8f * (1f - wt / 2.4f)), 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                drawCircle(Mint.copy(alpha = 0.3f * (1f - wt / wd)), 14.dp.toPx(), c)
+                drawCircle(Mint.copy(alpha = 0.8f * (1f - wt / wd)), 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 // (and its name in it, so the moment teaches the place)
                 val nm = l.target?.name.orEmpty()
                 if (nm.isNotEmpty()) {
                     val tl = laid.getOrPut(nm) { words.measure(nm, TextStyle(color = Color.White, fontSize = 13.sp, fontFamily = Heavy)) }
-                    drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f), alpha = 1f - wt / 2.4f)
+                    drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f), alpha = 1f - wt / wd)
                 }
             }
         }
@@ -849,16 +850,19 @@ internal fun TunerScreen(t: Tuner) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = 40.dp)) {
                     // (a note that is no open string: said quietly, it is nothing to tune to)
                     // (a string tuned and since faded keeps its name, in mint, quietly)
-                    val restTuned = s < 0 && n == null && last >= 0 && t.tuned[last]
+                    // (a string just heard and fading: its stray partial, a 7th harmonic read as a C,
+                    // is no new note: the string stays named until the sound has quite gone)
+                    val fading = s < 0 && last >= 0 && (n == null || t.recent)
+                    val restTuned = fading && t.tuned[last]
                     Say(
-                        if (s >= 0) Theory.STRING_NAMES[s] else if (restTuned) Theory.STRING_NAMES[last] else (n?.name ?: "–"), 64.sp, font = Display,
+                        if (s >= 0) Theory.STRING_NAMES[s] else if (fading) Theory.STRING_NAMES[last] else (n?.name ?: "–"), 64.sp, font = Display,
                         color = if (inTune) Mint else if (restTuned) Mint.copy(alpha = 0.55f) else if (s < 0) Faint else Color.White,
                         glow = if (inTune) Mint else null
                     )
                     Say(
                         when {
                             restTuned -> if (t.tuned.all { it }) "In tune" else "In tune · now the next string"
-                            s < 0 -> if (n == null) "Pluck a string" else "Not an open string"
+                            s < 0 -> if (n == null || fading) "Pluck a string" else "Not an open string"
                             inTune || cents.roundToInt() == 0 -> if (t.tuned[s]) "In tune" else "In tune · let it ring"
                             cents > 0 -> "${cents.roundToInt()} cents sharp · tune down"
                             else -> "${(-cents).roundToInt()} cents flat · tune up"
