@@ -518,10 +518,14 @@ internal class GameBar(private val context: Context, private val actions: Action
         actions.capture(game)
     }
 
-    /** Waits (on RetroArch's lane) until RetroArch says it plays again, 1.5 s at most. */
-    private fun playing() {
+    /** Waits (on RetroArch's lane) until RetroArch says it plays again, 1.5 s at most; whether it does. */
+    private fun playing(): Boolean {
         var waits = 0
-        while (waits++ < 6 && com.lumera.app.os.RetroCommand.status()?.paused != false) Thread.sleep(250L)
+        while (com.lumera.app.os.RetroCommand.status()?.paused != false) {
+            if (waits++ >= 6) return false
+            Thread.sleep(250L)
+        }
+        return true
     }
 
     /** Leaving the game for Home or the app switcher: the game the menu paused waits there, paused, until it is back in front. */
@@ -581,7 +585,11 @@ internal class GameBar(private val context: Context, private val actions: Action
             val game = shown.value?.name ?: "Game"
             val kept = classic.value
             close {
-                playing()
+                // (paused again at once, the moment kept as near the one chosen as RetroArch
+                // allows: a paused RetroArch still takes its slot and save keys, an unfocused one
+                // doesn't; and the game stands still while the slot is found; function critic 6)
+                val held = playing()
+                if (held) { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE"); Thread.sleep(SLOT_STEP_MS) }
                 // (the slot in use found again each time, never kept in memory: down to RetroArch's
                 // floor, -1, where it stops, then up to [slot]; a slot changed in RetroArch's own
                 // menu or a game it loaded itself never sends the save elsewhere; function critic 6)
@@ -595,6 +603,7 @@ internal class GameBar(private val context: Context, private val actions: Action
                 }
                 val since = System.currentTimeMillis()
                 com.lumera.app.os.RetroCommand.send("SAVE_STATE")
+                if (held) { Thread.sleep(SLOT_STEP_MS * 3); com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
                 // (where the box can read the saves: "Saved" only once the slot's file is new,
                 // function critic 1; else it says so)
                 Thread.sleep(1_200L)
