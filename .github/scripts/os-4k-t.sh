@@ -333,6 +333,22 @@ t_home --es bold off
 sleep 3
 t_settings settings
 shot settings-main
+# Find a setting: the main list's first row, above where it opens
+key DPAD_UP; sleep 3
+shot settings-main-find
+t_close
+# ...and what it finds for "sleep" (the hook stands in for the keys), OK opening the page on the row
+t_home --es os_find sleep; sleep 2
+n0=$(t_count OsSettings "finding")
+t_settings settings
+t_wait OsSettings "finding" "$n0" 10 || echo "::warning::Find a setting showed nothing for sleep"
+sleep 3
+shot settings-find
+n0=$(t_count OsSettings "found ")
+key DPAD_CENTER
+t_wait OsSettings "found " "$n0" 10 || echo "::warning::a row Find a setting found opened nothing"
+sleep 5
+shot settings-find-opened
 t_close
 # General, and its Screen saver & sleep page
 t_settings settings:general

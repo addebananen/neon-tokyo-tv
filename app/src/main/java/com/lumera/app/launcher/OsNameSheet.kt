@@ -72,6 +72,8 @@ internal fun OsNameSheet(
     maxLength: Int = 20,
     /** Keys after the letters (the box's name takes digits and an apostrophe too). */
     extra: String = "",
+    /** The sign on the left where there is no face (Find a setting: a magnifier). */
+    mark: Glyph = Glyph.Tag,
     onDone: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -115,7 +117,7 @@ internal fun OsNameSheet(
             Box(Modifier.weight(0.4f).fillMaxHeight()) {
                 Column(Modifier.fillMaxSize().padding(bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     if (face != null) Showcase(Glyph.Person to " ", face = face.copy(name = name.ifBlank { " " }))
-                    else Showcase(Glyph.Tag to " ")
+                    else Showcase(mark to " ")
                 }
                 Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Type")

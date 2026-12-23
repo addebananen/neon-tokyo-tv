@@ -174,6 +174,14 @@ internal object OsSetUndo {
     fun now(): Last? = last?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000L }
 }
 
+/** The main list's first row, and the list of what it found (Settings' value-list slot holds it). */
+private const val FIND = "find"
+
+/** A word to find as Settings opens (the CI's hook, standing in for the keys). */
+internal object OsSetFind {
+    var ask by mutableStateOf<String?>(null)
+}
+
 /** Where Settings stands: a page (null: the main list), and the row whose values are listed, if any. */
 private data class SetWhere(val page: OsSetPage?, val choosing: String?) {
     val depth: Int get() = (page?.depth ?: 0) + (if (choosing != null) 1 else 0)
@@ -225,6 +233,18 @@ internal fun OsSettingsSheet(
     // The box's own name being typed (General › Name)
     var namingBox by remember { mutableStateOf(false) }
     var namingLook by remember { mutableStateOf(false) }
+    // Find a setting: the words typed, and the keys to type them on
+    var finding by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf("") }
+    fun find(q: String) {
+        found = q.trim()
+        Log.i("OsSettings", "finding $found")
+        cameFromRow = null
+        page = null
+        choosingTitle = "\u201c$found\u201d"
+        choosing = FIND
+    }
+    LaunchedEffect(OsSetFind.ask) { OsSetFind.ask?.let { OsSetFind.ask = null; find(it) } }
     // (the list steps away while a sheet is laid over it)
     val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || SubSheet.on || profileSheet != null) 0f else 1f, tween(240), label = "OsSettingsUnder")
 
@@ -367,10 +387,11 @@ internal fun OsSettingsSheet(
                         label = "OsSettingsPage"
                     ) { w ->
                         val p = w.page
-                        val pageRows = rowsOf(
-                            context, p, tick, lookName, links, pads, profileList, activeProfile,
+                        // (any page's rows: the one shown, and every page's for Find a setting)
+                        val rowsFor: @Composable (OsSetPage?) -> List<OsSetRow> = { pg -> rowsOf(
+                            context, pg, tick, lookName, links, pads, profileList, activeProfile,
                             open = { cameFromRow = null; page = it },
-                            panel = { onPanel(it, p) },
+                            panel = { onPanel(it, pg) },
                             control = { cc ->
                                 if (!NeonOverlayService.openControlPage(cc)) {
                                     android.widget.Toast.makeText(context, "Turn on Neon Tokyo’s overlay to open the Control Center", android.widget.Toast.LENGTH_SHORT).show()
@@ -396,8 +417,10 @@ internal fun OsSettingsSheet(
                             profileSheet = { profileSheet = it },
                             closeProfile = { cameFromRow = "profiles:add"; choosing = null; page = OsSetPage.Profiles },
                             nameBox = { namingBox = true },
-                            saveLook = { namingLook = true }
-                        ).map { r ->
+                            saveLook = { namingLook = true },
+                            find = { finding = true }
+                        ) }
+                        val pageRows = rowsFor(p).map { r ->
                             // A row with values to choose from opens their list
                             if (r.choices == null) r else OsSetRow(
                                 r.key, r.title, r.value, RowKind.Go, r.on, r.glyph, r.note, r.face, r.choices, r.chosen, r.choose,
@@ -405,7 +428,25 @@ internal fun OsSettingsSheet(
                             ) { cameFromRow = null; choosingTitle = r.title; choosing = r.key }
                         }
                         val boxScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                        val rows = if (w.choosing == null) pageRows else {
+                        val rows = if (w.choosing == FIND) {
+                            // Every row on every page whose words have what was typed, each opening
+                            // its page on it (the profile's own page is reached from Profiles)
+                            val q = found.lowercase()
+                            val hits = OsSetPage.entries.filter { it != OsSetPage.Profile }.flatMap { pg ->
+                                rowsFor(pg).filter { r ->
+                                    r.kind != RowKind.Info && r.key != "undo" && r.key != FIND &&
+                                        (r.title.lowercase().contains(q) || r.note?.lowercase()?.contains(q) == true || r.value?.lowercase()?.contains(q) == true)
+                                }.map { r ->
+                                    OsSetRow("found:${pg.name}:${r.key}", r.title, pg.title, RowKind.Go, glyph = r.glyph, note = r.note, face = r.face) {
+                                        Log.i("OsSettings", "found ${r.key}")
+                                        cameFromRow = r.key
+                                        choosing = null
+                                        page = pg
+                                    }
+                                }
+                            }
+                            hits.ifEmpty { listOf(OsSetRow("found:none", "Nothing in Settings says \u201c$found\u201d", null, RowKind.Info, glyph = Glyph.Search, note = "Back, then Find a setting, to try another word")) }
+                        } else if (w.choosing == null) pageRows else {
                             val of = pageRows.firstOrNull { it.key == w.choosing }
                             of?.choices.orEmpty().map { c ->
                                 OsSetRow(
@@ -433,8 +474,8 @@ internal fun OsSettingsSheet(
                         val first = remember(w) { FocusRequester() }
                         val target = when {
                             w.choosing != null -> rows.indexOfFirst { it.on }
-                            // (the main list opens on its first page, past Undo: never one press from undoing)
-                            else -> rows.indexOfFirst { it.key == cameFromRow }.let { if (it < 0 && rows.firstOrNull()?.key == "undo") 1 else it }
+                            // (the main list opens on its first page, past Find and Undo: never one press from undoing)
+                            else -> rows.indexOfFirst { it.key == cameFromRow }.let { if (it < 0) rows.indexOfFirst { r -> r.key != FIND && r.key != "undo" } else it }
                         }.coerceAtLeast(0)
                         // The picture on the left says the row the focus is going to from the start
                         // (round 32: a gear and "Neon Tokyo OS" stood there until the focus arrived)
@@ -491,6 +532,20 @@ internal fun OsSettingsSheet(
         extra = "0123456789\u2019",
         onDone = { n -> nameBoxAs(context, n); namingBox = false; tick++ },
         onClose = { namingBox = false }
+    )
+    // Find a setting: a word typed, then every row that has it (an idea from round t3)
+    if (finding) OsNameSheet(
+        title = "Find a setting",
+        initial = "",
+        face = null,
+        maxLength = 24,
+        extra = "0123456789",
+        mark = Glyph.Search,
+        onDone = { q ->
+            finding = false
+            if (q.isNotBlank()) find(q)
+        },
+        onClose = { finding = false }
     )
     // A mix kept as a look of its own (Look & feel › Save as a look)
     if (namingLook) OsNameSheet(
@@ -564,7 +619,8 @@ private fun rowsOf(
     profileSheet: (String) -> Unit,
     closeProfile: () -> Unit,
     nameBox: () -> Unit,
-    saveLook: () -> Unit
+    saveLook: () -> Unit,
+    find: () -> Unit = {}
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
@@ -593,7 +649,9 @@ private fun rowsOf(
     val restTick = com.lumera.app.os.OsRest.tick
     val active = profileList.firstOrNull { it.id == activeProfile } ?: profileList.firstOrNull()
     return when (page) {
-        null -> listOfNotNull(OsSetUndo.now()?.let { u ->
+        null -> listOf(
+            OsSetRow(FIND, "Find a setting", null, glyph = Glyph.Search, note = "Type a word and see every row in Settings that has it") { find() }
+        ) + listOfNotNull(OsSetUndo.now()?.let { u ->
             // (its value is what OK puts back: "Back to After 5 minutes" read twice over)
             OsSetRow("undo", "Undo \u201c${u.row}\u201d", u.was, kind = RowKind.Act, glyph = Glyph.Replay,
                 note = "Changed to ${u.now} in the last few minutes. OK puts back ${u.was}") {
