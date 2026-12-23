@@ -430,7 +430,7 @@ input.name::placeholder { color: var(--faint); }
       '<div class="pic" style="background-image:url(\'' + t.poster + '\')"></div><div class="shade"></div>' +
       '<div class="stamp yes">YES</div><div class="stamp no">NO</div>' +
       (t.about ? '<div class="tap">Story</div>' : '') +
-      (t.mine ? '<div class="mine">On your list</div>' : t.from ? '<div class="mine on">On ' + esc(t.from) + '</div>' : '') +
+      (t.mine ? '<div class="mine">On your list</div>' : t.from ? '<div class="mine on">' + esc(t.from) + '</div>' : '') +
       '<div class="words"><div class="name">' + esc(t.name) + '</div><div class="meta">' + metaOf(t) + '</div></div>' +
       '<div class="about"><div class="aname">' + esc(t.name) + '</div>' + esc(t.about || "") + '</div>';
     return c;

@@ -234,4 +234,27 @@ class WatchMatchTest {
         assertEquals("Disney+", pile.first { it.id == "tt3" }.from)
         assertEquals(top, WatchMatch.fromHome(top, emptyList()))
     }
+
+    @Test
+    fun `Home rows that come late are woven in behind the cards phones may hold`() {
+        fun t(id: String, from: String = "") = WatchMatch.Title(id, "movie", id, from = from)
+        val room = WatchMatch()
+        room.setDeck(listOf(t("tt1"), t("tt2"), t("tt3"), t("tt4"), t("tt5")))
+        val v = room.version
+        val added = room.weaveIn(listOf(t("tt2", "On Netflix"), t("tt8", "On Netflix"), t("tt9", "On Max")), keep = 2)
+        assertEquals(listOf("tt1", "tt2", "tt3", "tt8", "tt4", "tt9", "tt5"), room.deck.map { it.id })
+        assertEquals("", room.deck[1].from) // (held cards keep theirs)
+        assertEquals(2, added)
+        assertTrue(room.version > v)
+        assertEquals(0, room.weaveIn(emptyList()))
+    }
+
+    @Test
+    fun `what the profile started comes second, then one in every four`() {
+        fun t(id: String) = WatchMatch.Title(id, "movie", id)
+        val pile = (1..8).map { t("tt$it") }
+        val out = WatchMatch.withGoing(pile, listOf(t("tt50"), t("tt3"), t("tt51")))
+        assertEquals(listOf("tt1", "tt50", "tt2", "tt4", "tt5", "tt3", "tt6", "tt7", "tt8", "tt51"), out.map { it.id })
+        assertEquals(pile, WatchMatch.withGoing(pile, emptyList()))
+    }
 }

@@ -20,7 +20,7 @@ class WatchMatch {
         val background: String = "",
         /** On the watching profile's list already. */
         val mine: Boolean = false,
-        /** The streaming service whose row on the film app's Home it came from ("Netflix"), or "". */
+        /** Its mark on the card: the streaming service's row it came from ("On Netflix"), "Continue watching", or "". */
         val from: String = ""
     )
 
@@ -58,6 +58,24 @@ class WatchMatch {
         match = null
         passed.clear()
         seats.values.forEach { it.votes.clear() }
+    }
+
+    /**
+     * The film app's Home rows woven into the pile once they come (they may be slower than
+     * Cinemeta's): the first [keep] cards stay where they are, since phones may hold them, and the
+     * rest takes the rows' titles every other card. Titles already in the pile take the row's mark.
+     */
+    @Synchronized
+    fun weaveIn(home: List<Title>, keep: Int = 3): Int {
+        if (home.isEmpty()) return 0
+        val head = deck.take(keep)
+        val headIds = head.mapTo(HashSet()) { it.id }
+        val rows = home.filter { it.id !in headIds }.distinctBy { it.id }
+        if (rows.isEmpty()) return 0
+        val before = deck.size
+        deck = head + fromHome(deck.drop(keep), rows)
+        version++
+        return deck.size - before
     }
 
     /** More of the same pile at its end, for phones that swiped through all of it. */
@@ -270,6 +288,24 @@ class WatchMatch {
             if (home.isEmpty()) return top
             val ids = home.mapTo(HashSet()) { it.id }
             return weave(top.filter { it.id !in ids }, home.distinctBy { it.id })
+        }
+
+        /**
+         * What the profile started and didn't finish, in the pile near its top (the second card,
+         * then one in every [every]): the room may want to finish it together.
+         */
+        fun withGoing(pile: List<Title>, going: List<Title>, every: Int = 4): List<Title> {
+            if (going.isEmpty()) return pile
+            val ids = going.mapTo(HashSet()) { it.id }
+            val rest = ArrayDeque(pile.filter { it.id !in ids })
+            val mine = ArrayDeque(going.distinctBy { it.id })
+            val out = ArrayList<Title>(rest.size + mine.size)
+            var i = 0
+            while (rest.isNotEmpty() || mine.isNotEmpty()) {
+                out += if (mine.isNotEmpty() && (i % every == 1 || rest.isEmpty())) mine.removeFirst() else rest.removeFirst()
+                i++
+            }
+            return out
         }
 
         /** Films and series taken in turn, for "Both". */
