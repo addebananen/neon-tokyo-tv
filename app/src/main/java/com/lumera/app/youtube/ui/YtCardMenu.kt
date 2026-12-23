@@ -261,9 +261,14 @@ fun CardMenuSheet(
     Box(Modifier.fillMaxSize()) {
         // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
         // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
-        val anchor = remember(video?.key) {
+        val anchorNow = remember(video?.key) {
             if (com.lumera.app.os.NeonOs.active && video != null && YtCardMenu.place == YtCardMenu.Place.Card) YtFocusSpot.rect else null
         }
+        // (kept while the panel slides away: run 435's film showed it jump to the bottom corner,
+        // its picture blank, as it closed)
+        var anchorKept by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        if (video != null) anchorKept = anchorNow
+        val anchor = if (video != null) anchorNow else anchorKept
         // (beside its card: the page dims round the card, which stays lit with a ring, so the menu
         // reads as that card's: looks critic round 8 found the cards behind as bright as the menu
         // and the card itself unmarked. Over the video player only the ring: it is never dimmed)

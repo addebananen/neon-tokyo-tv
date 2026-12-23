@@ -167,7 +167,11 @@ fun YtPlayerScreen(
     onBack: () -> Unit,
     onListen: () -> Unit,
     onChannel: (String, String) -> Unit,
-    homeRows: () -> List<com.lumera.app.youtube.YtRow> = { emptyList() }
+    homeRows: () -> List<com.lumera.app.youtube.YtRow> = { emptyList() },
+    /** Neon Tokyo OS: the screen in front (false while it fades out under the next one) */
+    active: Boolean = true,
+    /** Neon Tokyo OS: a sheet of the app's own over the player holds the remote (a card's menu, the party) */
+    covered: () -> Boolean = { false }
 ) {
     com.lumera.app.ui.motion.FreeKeys()
     val context = LocalContext.current
@@ -305,6 +309,23 @@ fun YtPlayerScreen(
     // player's, any key shows the deck as always, Back alone puts the count away)
     LaunchedEffect(now.countdown != null) { if (os && now.countdown != null && now.countdown?.early != true && !browse) { controls = false; upNext = false } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
+    // Neon Tokyo OS: the player keeps the remote while it is the screen in front. Runs 422 and 435
+    // lost it for two minutes: the video played on, every arrow and OK went to the hidden feed
+    // under it (which swallows them) and only Back still worked. Whatever took the focus, it
+    // comes back here within half a second (never from a sheet of the app's own over it)
+    val holdsFocus = remember { booleanArrayOf(false) }
+    if (os) LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        delay(800)
+        while (true) {
+            delay(500)
+            if (!holdsFocus[0] && !covered()) {
+                val took = runCatching { root.requestFocus() }.isSuccess
+                android.util.Log.w("YtPlayer", "focus: the player had lost the remote, taken back (${if (took) "done" else "refused"})")
+                delay(1_500)
+            }
+        }
+    }
     LaunchedEffect(browse) {
         if (!browse) browseDeep = false
         // (the screen holds the keys while the deck's buttons go and the rows' cards come, and
@@ -379,6 +400,7 @@ fun YtPlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(root)
+            .onFocusChanged { holdsFocus[0] = it.hasFocus }
             .onPreviewKeyEvent { e ->
                 poke.longValue = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

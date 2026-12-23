@@ -168,7 +168,7 @@ class YouTubeActivity : ComponentActivity() {
                         // Covered by a screen, the tabs take no focus and no keys: the arrows used to
                         // wander into the hidden feed under the music screen, and OK then played
                         // whatever card sat there. Read live, so a pop opens them at once.
-                        .onPreviewKeyEvent { e -> model.stack.value.isNotEmpty() && e.key in COVERED_KEYS }
+                        .onPreviewKeyEvent { e -> (model.stack.value.isNotEmpty() && e.key in COVERED_KEYS).also { if (it && NeonOs.active) keyUnderScreen(e.key.toString()) } }
                         .focusProperties { enter = { if (model.stack.value.isNotEmpty()) FocusRequester.Cancel else FocusRequester.Default } }
                         .focusGroup(),
                         onShorts = { v, row -> playNow(v, row, false) }
@@ -198,7 +198,9 @@ class YouTubeActivity : ComponentActivity() {
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
                                 onListen = { listen() },
                                 onChannel = { id, name -> model.push(YtScreen.Channel(id, name)) },
-                                homeRows = { model.home.value.rows }
+                                homeRows = { model.home.value.rows },
+                                active = arriving,
+                                covered = { com.lumera.app.youtube.ui.YtCardMenu.shown.value != null || model.partySheet.value || model.pendingAdd.value != null }
                             )
                             YtScreen.NowPlaying -> YtMusicScreen(
                                 // (Neon Tokyo OS: a menu or the party's card over it keeps the focus: the
@@ -275,8 +277,22 @@ class YouTubeActivity : ComponentActivity() {
         android.util.Log.i("NeonLag", "onCreate took ${android.os.SystemClock.uptimeMillis() - created} ms")
     }
 
+    /** Neon Tokyo OS: when the hidden feed last said it swallowed a key (said once in a while). */
+    private var keyUnderSaid = 0L
+
+    /** Neon Tokyo OS: a key went to the feed under a screen: the focus was left there (runs 422, 435). */
+    private fun keyUnderScreen(key: String) {
+        val t = android.os.SystemClock.uptimeMillis()
+        if (t - keyUnderSaid < 5_000) return
+        keyUnderSaid = t
+        android.util.Log.w("NeonYouTube", "focus: $key went to the hidden feed under ${model.stack.value.lastOrNull()?.javaClass?.simpleName}")
+    }
+
     // The remote's play/pause button pauses the music on any screen; the player screens handle it themselves first
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        // (Neon Tokyo OS: an arrow or OK that no screen took while the player shows: nothing held the focus)
+        if (NeonOs.active && event.repeatCount == 0 && model.stack.value.lastOrNull() == YtScreen.Player &&
+            keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) keyUnderScreen("key $keyCode (no screen)")
         // Up that no page used (focus already at the top) brings the corner video back
         if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0 && mini.value &&
             model.pendingAdd.value == null && !model.partySheet.value
@@ -646,12 +662,14 @@ class YouTubeActivity : ComponentActivity() {
         // Neon Tokyo OS test hook: the stats for nerds over the video (the CI's stats shot)
         if (intent?.hasExtra("stats") == true && ciBox) {
             com.lumera.app.youtube.ui.statsForNerds.value = intent.getBooleanExtra("stats", false)
-            if (intent.getBooleanExtra("stats", false)) com.lumera.app.youtube.ui.playerHookForTest.value = "deck"
+            if (intent.getBooleanExtra("stats", false) && model.stack.value.lastOrNull() == YtScreen.Player) com.lumera.app.youtube.ui.playerHookForTest.value = "deck"
             intent.removeExtra("stats")
         }
         // Neon Tokyo OS test hook: a player panel opened as its button would (`--es player_menu more`)
         if (intent?.hasExtra("player_menu") == true && ciBox) intent.getStringExtra("player_menu")?.takeIf { it == "more" }?.let {
-            com.lumera.app.youtube.ui.playerHookForTest.value = it
+            // (only to a player in front: run 435's hook waited for one and opened More minutes later)
+            if (model.stack.value.lastOrNull() == YtScreen.Player) com.lumera.app.youtube.ui.playerHookForTest.value = it
+            else android.util.Log.w("NeonYouTube", "test hook: $it left, no player in front (${model.stack.value.lastOrNull()?.javaClass?.simpleName})")
             intent.removeExtra("player_menu")
         }
         // Neon Tokyo OS test hook: a live video's chat on or off (`--ez chat true`)

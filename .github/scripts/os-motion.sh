@@ -729,6 +729,10 @@ quick DPAD_RIGHT DPAD_RIGHT
 yshot yt-scrub
 # (run 395's shot had no picture over the bar: what the bar said it showed)
 adb logcat -d -s YtPlayer:I | grep -E "scrub:" | tail -n 4 > "$OUT/yt-scrub.txt" 2>&1 || true
+# (runs 422 and 435: the keys went to the hidden feed under the player; the player now takes the
+# remote back and says so, and the feed says when it swallowed a key)
+adb logcat -d -s YtPlayer:W NeonYouTube:W | grep -E "focus:" | tail -n 6 >> "$OUT/yt-scrub.txt" 2>&1 || true
+grep -q "went to the hidden feed" "$OUT/yt-scrub.txt" && echo "::warning::A key went to the feed under the player ($(grep "focus:" "$OUT/yt-scrub.txt" | tail -n 2 | tr '\n' ' ' | cut -c1-300))"
 grep -q "scrub: picture at" "$OUT/yt-scrub.txt" || echo "::warning::Scrubbing showed no picture over the bar ($(tr '\n' ' ' < "$OUT/yt-scrub.txt" | cut -c1-200))"
 sleep 2.5
 if [ ${#YTS[@]} -gt 0 ]; then
