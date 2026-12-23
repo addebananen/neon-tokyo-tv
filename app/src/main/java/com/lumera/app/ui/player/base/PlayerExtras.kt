@@ -330,6 +330,14 @@ internal fun CinematicPauseOverlay(
                         .step(4)
                         .fillMaxWidth()
                         .height(4.dp)
+                        // (OS: the playhead's dot where the film stands, as on the controls' bar: the
+                        // pause screen's bar alone had no mark, critic film round 19)
+                        .then(
+                            if (com.lumera.app.os.NeonOs.active) Modifier.drawWithContent {
+                                drawContent()
+                                drawCircle(Color.White, radius = 5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(size.width * played, size.height / 2f))
+                            } else Modifier
+                        )
                         .clip(RoundedCornerShape(2.dp))
                         .background(Color.White.copy(alpha = 0.18f))
                 ) {
