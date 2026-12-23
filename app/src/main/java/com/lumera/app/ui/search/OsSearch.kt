@@ -1369,6 +1369,9 @@ internal fun osRoleOf(department: String?): String? {
 }
 
 private val NAME_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() }
+// (behind &123 as on search: digits and the marks a name may have, critic film round 18: the name
+// step lacked the page key search has)
+private val NAME_MARKS = ("1234567890'.&_").map { it.toString() }
 private const val KEY_DONE = "done"
 
 /**
@@ -1386,6 +1389,7 @@ internal fun OsNameKeys(
     // Read and written through the state itself, never a copy from the last frame: keys typed
     // faster than a frame (a real keyboard, `adb input text`) each add their letter
     var name by nameState
+    var marks by remember { mutableStateOf(false) }
     fun onName(v: String) { name = v }
     fun type(ch: String) {
         if (name.length >= 24) return
@@ -1398,10 +1402,15 @@ internal fun OsNameKeys(
             KEY_SPACE -> if (name.isNotEmpty() && !name.endsWith(" ")) onName("$name ")
             KEY_DELETE -> if (name.isNotEmpty()) onName(name.dropLast(1))
             KEY_DONE -> if (name.isNotBlank()) onDone()
+            KEY_PAGE -> marks = !marks
             else -> type(key)
         }
     }
-    val rows = NAME_KEYS.chunked(KEY_COLUMNS) + listOf(listOf(KEY_SPACE, KEY_DELETE, KEY_DONE))
+    // (the marks' page is shorter: its empty rows keep the last row where it is, as on search)
+    val page = if (marks) NAME_MARKS else NAME_KEYS
+    val grid = page.chunked(KEY_COLUMNS)
+    val rows = grid + List((NAME_KEYS.size + KEY_COLUMNS - 1) / KEY_COLUMNS - grid.size) { emptyList<String>() } +
+        listOf(listOf(KEY_PAGE, KEY_SPACE, KEY_DELETE, KEY_DONE))
     Column(
         modifier
             .width(360.dp)
@@ -1413,6 +1422,7 @@ internal fun OsNameKeys(
                     // A keyboard's Enter is Next (the remote's OK still types the key in focus)
                     e.key == Key.Enter || e.key == Key.NumPadEnter -> { press(KEY_DONE); true }
                     ch in 'a'.code..'z'.code || ch in 'A'.code..'Z'.code -> { type(ch.toChar().lowercase()); true }
+                    ch in '0'.code..'9'.code -> { type(ch.toChar().toString()); true }
                     e.key == Key.Spacebar -> { press(KEY_SPACE); true }
                     else -> false
                 }
@@ -1420,15 +1430,18 @@ internal fun OsNameKeys(
         verticalArrangement = Arrangement.spacedBy(KEY_GAP),
     ) {
         rows.forEachIndexed { r, row ->
+            if (row.isEmpty()) { Spacer(Modifier.height(42.dp)); return@forEachIndexed }
             Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
                 row.forEachIndexed { c, key ->
-                    // (two columns each, so the last row's edges stand on the six-wide grid above: round 45, m-22)
-                    val span = when (key) { KEY_SPACE, KEY_DELETE, KEY_DONE -> 2f; else -> 1f }
+                    // (the last row's edges stand on the six-wide grid above: round 45, m-22; the
+                    // page key and delete one column each, space and Next two)
+                    val span = when (key) { KEY_SPACE, KEY_DONE -> 2f; else -> 1f }
                     if (key == KEY_DONE) {
                         OsDoneKey(enabled = name.isNotBlank(), onClick = { press(key) }, modifier = Modifier.weight(span))
                     } else {
                         OsKey(
                             key = key,
+                            label = if (key == KEY_PAGE) (if (marks) "abc" else "&123") else null,
                             onClick = { press(key) },
                             modifier = Modifier
                                 .weight(span)
