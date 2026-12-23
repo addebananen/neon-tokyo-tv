@@ -627,6 +627,15 @@ internal fun OsGuideRow(
                             overflow = TextOverflow.Ellipsis
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            // (OS on the box: a red dot on a programme being kept or set to be)
+                            if (com.lumera.app.BuildConfig.NEON_OS && LiveRecordings.has(channel.id, p.start)) {
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .background(Color(0xFFFF3B4E), androidx.compose.foundation.shape.CircleShape)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                            }
                             if (reminded) {
                                 androidx.compose.material3.Icon(
                                     Icons.Filled.Notifications,

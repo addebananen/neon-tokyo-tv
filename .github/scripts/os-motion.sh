@@ -651,6 +651,20 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "earlier\|replay" | tail -n 4 > "$OUT/live-earlier-log.txt"
   grep -q "replay: Hockey Live from" "$OUT/live-earlier-log.txt" || echo "::warning::Earlier on a channel never played a programme off its archive"
   key BACK; sleep 2
+  # The box keeps a programme: OK held on the hockey channel, Down three times (past Watch from the
+  # start, Earlier on, Remind me) to "Record · <what is on>", OK; some seconds of its stream go to
+  # the box, then the same line, now "Stop recording", stops it (a bare cap of that menu, logged)
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 0.5
+  key DPAD_CENTER; sleep 8
+  hold_keys 23 1.4; sleep 1.5
+  adb exec-out screencap -p > "$OUT/live-recording-menu.png"
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 0.5
+  key DPAD_CENTER; sleep 2
+  adb logcat -d -s NeonRecord:* | tail -n 6 > "$OUT/live-record-log.txt"
+  adb shell ls -l "/sdcard/Android/data/$PKG/files/Movies/recordings/" >> "$OUT/live-record-log.txt" 2>&1
+  grep -q "kept: " "$OUT/live-record-log.txt" || echo "::warning::Live TV never kept a recording"
 fi
 key BACK; sleep 1; key BACK; sleep 1
 # The one search finds the live channels too, with what is on them now, and the programmes on

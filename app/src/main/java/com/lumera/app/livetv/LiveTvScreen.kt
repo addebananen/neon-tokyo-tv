@@ -40,6 +40,9 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.History
@@ -142,9 +145,16 @@ private const val GROUP_SETTLE_MS = 180L
 fun LiveTvScreen(
     currentProfile: ProfileEntity?,
     entryRequester: FocusRequester,
-    drawerRequester: FocusRequester
+    drawerRequester: FocusRequester,
+    /** Neon Tokyo OS on the box: plays a recording (its file's address) in the film player. */
+    onPlayRecording: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    // Neon Tokyo OS on the box: recordings kept to its storage (and those set for later going again)
+    val recordable = com.lumera.app.BuildConfig.NEON_OS && onPlayRecording != null
+    LaunchedEffect(recordable) { if (recordable) LiveRecordings.init(context) }
+    var recordingsOpen by remember { mutableStateOf(false) }
+    var recordingMenu by remember { mutableStateOf<LiveRecordings.Recording?>(null) }
     val scope = rememberCoroutineScope()
     val profileId = currentProfile?.id ?: 0
     val state by LiveTv.state.collectAsState()
@@ -470,6 +480,13 @@ fun LiveTvScreen(
                                 modifier = if (entryOnAll) Modifier else Modifier.focusRequester(entryRequester),
                                 onFocus = { group = FAVOURITES },
                                 shownRequester = shownGroup
+                            )
+                        }
+                        // (the box's recordings: OK opens them, the channels beside stay as they are)
+                        if (recordable && LiveRecordings.list.isNotEmpty()) item(key = "recordings") {
+                            GroupItem(
+                                "●  Recordings", LiveRecordings.list.size, false,
+                                onClick = { recordingsOpen = true }
                             )
                         }
                         items(lists.keys.toList(), key = { "l:$it" }) { name ->
@@ -906,6 +923,22 @@ fun LiveTvScreen(
                         LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
                     })
                 }
+                // (OS on the box: what is on now, and the programme the reminder is about, kept to
+                // the box from its start to its end, critic film rounds 19-21)
+                if (recordable) {
+                    val t = System.currentTimeMillis()
+                    val onNow = if (guideShift > 0L) null else guide[channel.epgId]?.firstOrNull { it.isOn(t) }
+                    listOfNotNull(onNow, remindable).distinctBy { it.start }.forEach { p ->
+                        val set = LiveRecordings.has(channel.id, p.start)
+                        val under = LiveRecordings.isRecording(channel.id, p.start)
+                        val what = "  ·  ${hhmm(p.start)} ${p.title}"
+                        add((if (under) "Stop recording$what" else if (set) "Cancel recording$what" else "Record$what") to {
+                            if (set) LiveRecordings.cancel(LiveRecordings.idOf(channel.id, p.start))
+                            else if (!LiveRecordings.record(context, channel, p)) android.util.Log.i("NeonRecord", "not set: ${p.title} (no room or already kept)")
+                            Unit
+                        })
+                    }
+                }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
                 // (OS: in sentence case, as every other line of the menu, critic film round 19)
                 val favWord = if (com.lumera.app.os.NeonOs.active) "favourites" else "Favourites"
@@ -936,6 +969,53 @@ fun LiveTvScreen(
             } else null,
             logo = if (osGuide) channel.logo else null,
             logoName = channel.name
+        )
+    }
+
+    if (recordingsOpen) {
+        val all = LiveRecordings.list
+        val day = remember { java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH) }
+        ChoiceDialog(
+            title = "Recordings",
+            subtitle = listOfNotNull("${all.size} kept on this box", LiveRecordings.freeGb()?.let { "$it GB free" }).joinToString("  ·  "),
+            choices = all.map { r ->
+                val state = when (r.state) {
+                    LiveRecordings.RECORDING -> "recording now"
+                    LiveRecordings.SCHEDULED -> "set"
+                    LiveRecordings.FAILED -> "not kept"
+                    else -> "${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min"
+                }
+                "${r.title}  ·  ${day.format(java.util.Date(r.start))} ${hhmm(r.start)}  ·  $state" to { recordingMenu = r }
+            },
+            onDismiss = { recordingsOpen = false }
+        )
+    }
+
+    recordingMenu?.let { r ->
+        val day = remember { java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ENGLISH) }
+        ChoiceDialog(
+            title = r.title,
+            subtitle = listOfNotNull(
+                r.channelName,
+                "${day.format(java.util.Date(r.start))}, ${hhmm(r.start)} – ${hhmm(r.stop)}",
+                r.problem
+            ).joinToString("  ·  "),
+            choices = buildList<Pair<String, () -> Unit>> {
+                val kept = java.io.File(r.file).length() > 0
+                if (kept && (r.state == LiveRecordings.DONE || r.state == LiveRecordings.RECORDING)) add("Play" to {
+                    android.util.Log.i("NeonRecord", "play: ${r.title}")
+                    recordingsOpen = false
+                    onPlayRecording?.invoke(android.net.Uri.fromFile(java.io.File(r.file)).toString())
+                })
+                when (r.state) {
+                    LiveRecordings.RECORDING -> add("Stop recording" to { LiveRecordings.cancel(r.id) })
+                    LiveRecordings.SCHEDULED -> add("Cancel recording" to { LiveRecordings.cancel(r.id) })
+                    else -> add("Delete recording" to { LiveRecordings.delete(r.id) })
+                }
+            },
+            // (back to the list, which the choice closed; Play keeps it closed)
+            onDismiss = { recordingMenu = null; recordingsOpen = LiveRecordings.list.isNotEmpty() },
+            logoName = r.channelName
         )
     }
 
@@ -1540,6 +1620,10 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label == "Like it" -> com.lumera.app.ui.player.os.OsThumbs.UpOpen
         label == "Not for me" -> com.lumera.app.ui.player.os.OsThumbs.DownOpen
         label == "Remove rating" -> Icons.Rounded.Close
+        // (a recording's lines, OS on the box)
+        label.startsWith("Record") -> Icons.Rounded.FiberManualRecord
+        label.startsWith("Stop recording") || label.startsWith("Cancel recording") -> Icons.Rounded.Stop
+        label == "Play" -> Icons.Rounded.PlayArrow
         else -> null
     }
     Row(

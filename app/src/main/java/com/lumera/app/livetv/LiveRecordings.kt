@@ -1,0 +1,311 @@
+package com.lumera.app.livetv
+
+import android.content.Context
+import android.os.Environment
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.coroutineContext
+
+/**
+ * Neon Tokyo OS on the box: Live TV recordings. A programme on now or later in the guide is kept
+ * to the box's own storage from its start (or from now) to its end, a minute either side, as the
+ * stream the channel plays: an MPEG-TS stream as it comes, an HLS one segment by segment (an
+ * encrypted one can't be kept). They play in the film player, which can seek through them; a
+ * recording set for later starts as long as the box is on (critic film rounds 19-21: no way to
+ * keep a match).
+ */
+object LiveRecordings {
+    const val SCHEDULED = "scheduled"
+    const val RECORDING = "recording"
+    const val DONE = "done"
+    const val FAILED = "failed"
+
+    data class Recording(
+        val id: String,
+        val channelId: String,
+        val channelName: String,
+        val title: String,
+        val start: Long,
+        val stop: Long,
+        val url: String,
+        val file: String,
+        val state: String = SCHEDULED,
+        val bytes: Long = 0L,
+        /** Why it failed, in words ("The channel can't be kept: its stream is locked"). */
+        val problem: String? = null
+    )
+
+    /** Every recording, newest first; read in composition, so the guide and the list follow it. */
+    var list by mutableStateOf<List<Recording>>(emptyList())
+        private set
+
+    private const val TAG = "NeonRecord"
+    private const val PREFS = "neon_live_recordings"
+    private const val EARLY_MS = 60_000L
+    private const val LATE_MS = 60_000L
+    /** Below this much free room a recording does not start (and one under way stops). */
+    private const val MIN_FREE = 1_500L * 1024 * 1024
+
+    private val gson = Gson()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val jobs = ConcurrentHashMap<String, Job>()
+    private var app: Context? = null
+
+    fun idOf(channelId: String, start: Long) = "$channelId@$start"
+
+    /** Reads the kept list and sets the ones still to come (or under way when the box went off) going again. */
+    @Synchronized
+    fun init(context: Context) {
+        if (app != null) return
+        app = context.applicationContext
+        val kept = runCatching {
+            val json = prefs().getString("all", null) ?: return@runCatching emptyList<Recording>()
+            gson.fromJson<List<Recording>>(json, object : TypeToken<List<Recording>>() {}.type).orEmpty()
+        }.getOrDefault(emptyList())
+        val now = System.currentTimeMillis()
+        list = kept.map { r ->
+            when {
+                // cut short by the box going off: what was kept stays, as it is
+                r.state == RECORDING && now > r.stop + LATE_MS -> r.copy(state = if (File(r.file).length() > 0) DONE else FAILED, bytes = File(r.file).length())
+                r.state == SCHEDULED && now > r.stop -> r.copy(state = FAILED, problem = "The box was off when it was on")
+                else -> r
+            }
+        }.sortedByDescending { it.start }
+        save()
+        list.filter { it.state == SCHEDULED || it.state == RECORDING }.forEach { arm(it) }
+    }
+
+    fun has(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && (it.state == SCHEDULED || it.state == RECORDING) }
+
+    fun isRecording(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && it.state == RECORDING }
+
+    /** Keeps [p] on [channel]; false when it is already kept, over, or there is no room for it. */
+    fun record(context: Context, channel: IptvChannel, p: Programme): Boolean {
+        init(context)
+        val now = System.currentTimeMillis()
+        if (p.stop <= now || has(channel.id, p.start)) return false
+        val folder = folder() ?: return false
+        if (folder.usableSpace < MIN_FREE) {
+            Log.i(TAG, "no room for ${p.title}: ${folder.usableSpace / 1_048_576} MB free")
+            return false
+        }
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.ROOT).format(java.util.Date(p.start))
+        val name = "${channel.name} - ${p.title} $day".replace(Regex("""[\\/:*?"<>|]"""), " ").replace(Regex(" +"), " ").trim().take(120)
+        val r = Recording(
+            id = idOf(channel.id, p.start),
+            channelId = channel.id,
+            channelName = channel.name,
+            title = p.title,
+            start = p.start,
+            stop = p.stop,
+            url = channel.url,
+            file = File(folder, "$name.ts").absolutePath
+        )
+        list = (listOf(r) + list.filterNot { it.id == r.id }).sortedByDescending { it.start }
+        save()
+        arm(r)
+        Log.i(TAG, "set: ${p.title} on ${channel.name} ${if (p.start <= now) "now" else "at $day"}")
+        return true
+    }
+
+    /** Stops one under way (what is kept stays) or takes off one still to come. */
+    fun cancel(id: String) {
+        jobs.remove(id)?.cancel()
+        val r = list.firstOrNull { it.id == id } ?: return
+        list = if (r.state == SCHEDULED) list.filterNot { it.id == id } else list.map {
+            if (it.id != id) it else {
+                val kept = File(it.file).length()
+                it.copy(state = if (kept > 0) DONE else FAILED, bytes = kept, stop = minOf(it.stop, System.currentTimeMillis()))
+            }
+        }
+        save()
+        Log.i(TAG, "stopped: ${r.title}")
+    }
+
+    fun delete(id: String) {
+        jobs.remove(id)?.cancel()
+        val r = list.firstOrNull { it.id == id } ?: return
+        runCatching { File(r.file).delete() }
+        list = list.filterNot { it.id == id }
+        save()
+        Log.i(TAG, "deleted: ${r.title}")
+    }
+
+    /** Free room on the box for recordings, in GB (one decimal), or null when it can't be read. */
+    fun freeGb(): String? = folder()?.usableSpace?.let { String.format(java.util.Locale.ROOT, "%.1f", it / 1_073_741_824.0) }
+
+    private fun folder(): File? {
+        val c = app ?: return null
+        val base = c.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: c.filesDir
+        return File(base, "recordings").apply { mkdirs() }
+    }
+
+    private fun prefs() = app!!.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    @Synchronized
+    private fun save() {
+        if (app == null) return
+        prefs().edit().putString("all", gson.toJson(list)).apply()
+    }
+
+    @Synchronized
+    private fun update(id: String, change: (Recording) -> Recording) {
+        list = list.map { if (it.id == id) change(it) else it }
+        save()
+    }
+
+    private fun arm(r: Recording) {
+        jobs[r.id]?.cancel()
+        jobs[r.id] = scope.launch {
+            val wait = r.start - EARLY_MS - System.currentTimeMillis()
+            if (wait > 0) delay(wait)
+            capture(r)
+            jobs.remove(r.id)
+        }
+    }
+
+    private suspend fun capture(r: Recording) {
+        val until = r.stop + LATE_MS
+        update(r.id) { it.copy(state = RECORDING) }
+        Log.i(TAG, "recording: ${r.title} on ${r.channelName}")
+        val out = File(r.file)
+        var problem: String? = null
+        try {
+            FileOutputStream(out, true).use { os ->
+                var failures = 0
+                while (coroutineContext.isActive && System.currentTimeMillis() < until) {
+                    if ((out.parentFile?.usableSpace ?: Long.MAX_VALUE) < MIN_FREE / 3) { problem = "The box ran out of room"; break }
+                    try {
+                        val locked = keep(r.url, os, until) { written -> update(r.id) { it.copy(bytes = it.bytes + written) } }
+                        if (locked) { problem = "The channel's stream is locked, so it can't be kept"; break }
+                        failures = 0
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failures++
+                        Log.w(TAG, "${r.title}: ${e.message} (try $failures)")
+                        // (a stream that drops comes back: the provider's own hiccups)
+                        delay(if (failures < 5) 2_000L else 10_000L)
+                    }
+                }
+            }
+        } finally {
+            val kept = out.length()
+            update(r.id) {
+                it.copy(
+                    // (what was kept stays a recording, also when the stream stopped it early)
+                    state = if (kept > 0) DONE else FAILED,
+                    bytes = kept,
+                    problem = problem ?: if (kept == 0L) "Nothing came from the channel" else null
+                )
+            }
+            Log.i(TAG, "kept: ${r.title}, ${kept / 1_048_576} MB${problem?.let { " ($it)" } ?: ""}")
+        }
+    }
+
+    /**
+     * Writes the stream at [url] to [os] until [until] or the stream ends. Returns true when it is an
+     * encrypted HLS stream that can't be kept. [onWritten] hears how much each piece added.
+     */
+    private suspend fun keep(url: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Boolean {
+        val request = Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()
+        streamHttp.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
+            val type = response.header("Content-Type").orEmpty().lowercase()
+            val body = response.body ?: throw java.io.IOException("no body")
+            val hls = "mpegurl" in type || url.substringBefore('?').lowercase().endsWith(".m3u8")
+            if (hls) {
+                val text = body.string()
+                return keepHls(response.request.url.toString(), text, os, until, onWritten)
+            }
+            val input = body.byteStream()
+            val buffer = ByteArray(64 * 1024)
+            var pending = 0L
+            var told = System.currentTimeMillis()
+            while (coroutineContext.isActive && System.currentTimeMillis() < until) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                os.write(buffer, 0, n)
+                pending += n
+                if (System.currentTimeMillis() - told > 5_000L) { onWritten(pending); pending = 0L; told = System.currentTimeMillis() }
+            }
+            if (pending > 0) onWritten(pending)
+            os.flush()
+            return false
+        }
+    }
+
+    private suspend fun keepHls(firstUrl: String, firstText: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Boolean {
+        var listUrl = firstUrl
+        var text = firstText
+        // a master list: the variant with the most bits
+        if ("#EXT-X-STREAM-INF" in text) {
+            val lines = text.lines()
+            val best = lines.indices.filter { lines[it].startsWith("#EXT-X-STREAM-INF") }.maxByOrNull { i ->
+                Regex("BANDWIDTH=(\\d+)").find(lines[i])?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            } ?: return false
+            val variant = lines.drop(best + 1).firstOrNull { it.isNotBlank() && !it.startsWith("#") } ?: return false
+            listUrl = resolve(listUrl, variant.trim())
+            text = fetchText(listUrl)
+        }
+        val seen = LinkedHashSet<String>()
+        var mapDone = false
+        while (coroutineContext.isActive && System.currentTimeMillis() < until) {
+            if (Regex("#EXT-X-KEY:METHOD=(?!NONE)").containsMatchIn(text)) return true
+            if (!mapDone) {
+                Regex("#EXT-X-MAP:URI=\"([^\"]+)\"").find(text)?.groupValues?.get(1)?.let { onWritten(fetchTo(resolve(listUrl, it), os)) }
+                mapDone = true
+            }
+            val segments = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+            for (s in segments) {
+                if (!coroutineContext.isActive || System.currentTimeMillis() >= until) break
+                val u = resolve(listUrl, s)
+                if (!seen.add(u)) continue
+                onWritten(fetchTo(u, os))
+            }
+            while (seen.size > 400) seen.remove(seen.first())
+            if ("#EXT-X-ENDLIST" in text) break
+            val target = Regex("#EXT-X-TARGETDURATION:(\\d+)").find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 6L
+            delay((target * 1000L / 2).coerceIn(1_000L, 6_000L))
+            text = fetchText(listUrl)
+        }
+        os.flush()
+        return false
+    }
+
+    private fun fetchText(url: String): String {
+        streamHttp.newCall(Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()).execute().use { r ->
+            if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+            return r.body?.string().orEmpty()
+        }
+    }
+
+    private fun fetchTo(url: String, os: OutputStream): Long {
+        streamHttp.newCall(Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()).execute().use { r ->
+            if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+            val input = r.body?.byteStream() ?: return 0L
+            return input.copyTo(os, 64 * 1024)
+        }
+    }
+
+    private fun resolve(base: String, ref: String): String =
+        if (ref.startsWith("http://") || ref.startsWith("https://")) ref
+        else base.toHttpUrlOrNull()?.resolve(ref)?.toString() ?: ref
+}
