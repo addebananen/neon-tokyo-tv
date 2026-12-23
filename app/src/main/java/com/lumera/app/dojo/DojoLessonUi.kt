@@ -400,11 +400,12 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         val j = l.judge
         val hc = hitAt
         if (hc != null && (j == Judge.Perfect || j == Judge.Nice || j == Judge.Great) && t in 0f..1.05f) {
-            val tl = laid.getOrPut("j${j.name}") { words.measure(j.word, TextStyle(color = j.color, fontSize = 20.sp, fontFamily = Display, shadow = androidx.compose.ui.graphics.Shadow(j.color.copy(alpha = 0.8f), Offset.Zero, 16f))) }
-            val pop = if (t < 0.12f) 0.7f + 2.5f * t else 1f
+            val tl = laid.getOrPut("j${j.name}") { words.measure(j.word, TextStyle(color = j.color, fontSize = 22.sp, fontFamily = Display, shadow = androidx.compose.ui.graphics.Shadow(j.color.copy(alpha = 0.8f), Offset.Zero, 18f))) }
+            val pop = if (t < 0.12f) 0.85f + 1.25f * t else 1f
             val a = if (t < 0.7f) 1f else (1f - (t - 0.7f) / 0.35f).coerceIn(0f, 1f)
             val x = (hc.x - tl.size.width / 2f).coerceIn(0f, size.width - tl.size.width)
-            val y = hc.y - 24.dp.toPx() - tl.size.height - 8.dp.toPx() * t
+            // (over the neck's top edge, above the note's fret: never across a string or a note)
+            val y = top - 18.dp.toPx() - tl.size.height - 4.dp.toPx() * t
             withTransform({ scale(pop, pop, Offset(hc.x, y + tl.size.height / 2f)) }) { drawText(tl, topLeft = Offset(x, y), alpha = a) }
         }
         // a wrong note: a red ring where it was, fading
