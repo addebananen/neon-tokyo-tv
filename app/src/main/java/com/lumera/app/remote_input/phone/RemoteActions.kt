@@ -526,6 +526,16 @@ object RemoteActions {
         }
     }
 
+    /** Neon Tokyo OS: plays the game the phone's search found ([PhoneFind]) by its key. */
+    fun playGame(context: Context, key: String): String {
+        val game = PhoneFind.allGames(context).firstOrNull { it.key == key } ?: return "none"
+        com.lumera.app.os.WakeTv.fromPhone(context, "a game started from a phone")
+        onMain { com.lumera.app.launcher.playGame(context, game) }
+        Log.i("PhoneRemote", "game from the phone: ${game.title} (${game.group})")
+        NeonOverlayService.sentFromPhone("Starting ${game.title}")
+        return "ok"
+    }
+
     fun open(context: Context, pkg: String): String {
         com.lumera.app.os.WakeTv.fromPhone(context, "an app opened from a phone")
         if (!PhoneRemote.neonInFront && !NeonOverlayService.running) return "service"

@@ -51,6 +51,14 @@ object PhoneRemote {
         Handler(HandlerThread("NeonPhoneRemote", Process.THREAD_PRIORITY_FOREGROUND).also { it.start() }.looper)
     }
 
+    /**
+     * Neon Tokyo OS: the phone's slow asks (a search, a shared link that asks Cinemeta, the room,
+     * screen sharing) run here, so a key pressed meanwhile is never held behind them.
+     */
+    val slowWorker: Handler by lazy {
+        Handler(HandlerThread("NeonPhoneRemoteSlow", Process.THREAD_PRIORITY_DEFAULT).also { it.start() }.looper)
+    }
+
     @Volatile
     private var server: PhoneRemoteServer? = null
 

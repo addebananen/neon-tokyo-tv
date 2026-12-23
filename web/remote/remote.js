@@ -63,6 +63,8 @@
     // (two film cards being swiped, a heart on the front one, the back one tucked behind it: at
     // 18 px the old popcorn tub read as a bin, round 53)
     popcorn: '<path d="M10.2 5H5.6a2 2 0 00-2 2v9.6a2 2 0 002 2h3.2" transform="rotate(-9 8.3 11.8)"/><rect x="10.4" y="5.4" width="10" height="14" rx="2.2" transform="rotate(7 15.4 12.4)"/><path d="M15.4 15.4l-2.5-2.4a1.6 1.6 0 012.5-1.9 1.6 1.6 0 012.5 1.9z" fill="currentColor" stroke="none" transform="rotate(7 15.4 12.4)"/>',
+    // (a game pad: the games line of the phone's search)
+    gamepad: '<path d="M7.5 8h9a4.5 4.5 0 014.4 5.5l-.8 3.4a2.2 2.2 0 01-3.8.9L14.5 15h-5l-1.8 2.8a2.2 2.2 0 01-3.8-.9l-.8-3.4A4.5 4.5 0 017.5 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.2h.01M17.2 12.8h.01"/>',
     // (a screen with the waves of a phone casting to it: "Share my screen")
     cast: '<path d="M3.5 8V6.5a2 2 0 012-2h13a2 2 0 012 2v11a2 2 0 01-2 2H13"/><path d="M3.5 12.5a7 7 0 017 7M3.5 16a3.5 3.5 0 013.5 3.5"/><circle cx="3.9" cy="19.2" r="1" fill="currentColor" stroke="none"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -196,7 +198,8 @@
         if (!hello.paired) { pair(); return; }
         keepKey(key);
         remote(hello);
-      } catch {
+      } catch (e) {
+        console.warn('remote', e);
         offline();
       }
     })();
@@ -314,6 +317,7 @@
             <p class="say" id="where-say"></p>
             <div class="found" id="found" hidden>
               <div class="section" id="f-apps-h" hidden>Apps</div><div class="f-apps" id="f-apps"></div>
+              <div class="section" id="f-games-h" hidden>Games</div><div class="list" id="f-games"></div>
               <div class="section" id="f-titles-h" hidden>Films and series</div><div class="f-titles" id="f-titles"></div>
               <div class="section" id="f-videos-h" hidden>On YouTube</div><div class="list" id="f-videos"></div>
               <p class="say" id="f-none" hidden></p>
@@ -345,11 +349,18 @@
         </div>`;
 
       // ---------- Sending, in order ----------
-      let chain = Promise.resolve();
-      const send = (path, body) => (chain = chain.then(() => api(path, body)).catch((e) => {
-        if (e.message !== 'pair') toast('The TV didn’t answer', true);
-        return {};
-      }));
+      // (Neon Tokyo OS: keys and letters never wait behind a search, a shared link or the room,
+      // which can take seconds on the box: those go in a lane of their own, function critic fc3)
+      let chain = Promise.resolve(), slowChain = Promise.resolve();
+      const SLOW = new Set(['search', 'share', 'watch']);
+      const send = (path, body) => {
+        const run = (c) => c.then(() => api(path, body)).catch((e) => {
+          if (e.message !== 'pair') toast('The TV didn’t answer', true);
+          return {};
+        });
+        if (isOs() && SLOW.has(path)) return (slowChain = run(slowChain));
+        return (chain = run(chain));
+      };
       const outcome = (r) => {
         if (r?.result === 'service') serviceHint();
         return r;
@@ -605,7 +616,7 @@
           box.hidden = !box.hidden;
           $('#share-open').setAttribute('aria-expanded', String(!box.hidden));
         });
-        $('#share-copy').addEventListener('click', async () => {
+        $('#share-copy')?.addEventListener('click', async () => {
           haptic(true);
           const field = $('#share-url');
           let copied = false;
@@ -696,6 +707,9 @@
           const apps = wants('apps') ? r.apps || [] : [];
           const titles = wants('titles') ? r.titles || [] : [];
           const videos = wants('videos') ? r.videos || [] : [];
+          const games = wants('apps') ? r.games || [] : [];
+          $('#f-games-h').hidden = !games.length;
+          $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}">${svg('gamepad')}<span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
           $('#f-apps-h').hidden = !apps.length;
           $('#f-apps').innerHTML = apps.map((a) => `<button class="f-app" data-pkg="${esc(a.pkg)}" data-label="${esc(a.label)}"><span class="art"><img alt="" decoding="async" src="/api/icon?pkg=${encodeURIComponent(a.pkg)}&k=${encodeURIComponent(key)}"><b class="letter">${esc((a.label || '?').slice(0, 1))}</b></span><span class="name">${esc(a.label)}</span></button>`).join('');
           $('#f-titles-h').hidden = !titles.length;
@@ -703,7 +717,7 @@
           $('#f-videos-h').hidden = !videos.length;
           $('#f-videos').innerHTML = videos.map((v) => `<button class="f-video" data-link="${esc(v.link)}" data-label="${esc(v.title)}"><span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(v.thumb || '')}">${v.length ? `<i>${esc(v.length)}</i>` : ''}</span><span class="words"><span class="name">${esc(v.title)}</span><span class="meta">${esc(v.channel)}</span></span></button>`).join('');
           found.querySelectorAll('img').forEach((img) => { const done = () => img.classList.add('in'); if (img.complete && img.naturalWidth) done(); else img.addEventListener('load', done, { once: true }); });
-          const any = apps.length || titles.length || videos.length;
+          const any = apps.length || titles.length || videos.length || games.length;
           $('#f-none').hidden = !!any;
           $('#f-none').textContent = any ? '' : `Nothing for “${r.q}” yet. Search sends it to the TV.`;
           found.hidden = false;
@@ -727,7 +741,7 @@
           if (typed) { store.set(RECENT, [typed, ...store.get(RECENT, []).filter((r) => r.toLowerCase() !== typed.toLowerCase())].slice(0, 8)); recent(); }
           q.blur();
           const label = b.dataset.label;
-          (how === 'open' ? send('open', { pkg: b.dataset.pkg }) : send('search', { q: b.dataset.link, where: 'smart' })).then((r) => {
+          (how === 'open' ? send('open', { pkg: b.dataset.pkg }) : how === 'play' ? send('play', { key: b.dataset.game }) : send('search', { q: b.dataset.link, where: 'smart' })).then((r) => {
             r = outcome(r);
             if (r?.result === 'ok' || r === 'ok') toast(`Opening ${label} on the TV`);
             else if (r?.result !== 'service') toast('The TV couldn’t open it', true);
@@ -735,6 +749,7 @@
         };
         found.addEventListener('click', (e) => {
           const app = e.target.closest('.f-app'); if (app) { pick(app, 'open'); return; }
+          const game = e.target.closest('.f-game'); if (game) { pick(game, 'play'); return; }
           const b = e.target.closest('.f-title, .f-video'); if (b) pick(b, 'link');
         });
       }

@@ -40,12 +40,40 @@ internal object PhoneFind {
             val films = async { withTimeoutOrNull(6_000) { titles(q) } }
             val tube = async { if (q.length >= 3) withTimeoutOrNull(7_000) { videos(context, q) } else null }
             out.add("apps", apps(context, q))
+            // (the games too, as the TV's own search has them: one search for everything)
+            out.add("games", games(context, q))
             out.add("titles", films.await() ?: JsonArray())
             out.add("videos", tube.await() ?: JsonArray())
         }
-        Log.i(TAG, "\"$q\": ${out.getAsJsonArray("apps").size()} apps, ${out.getAsJsonArray("titles").size()} titles, " +
+        Log.i(TAG, "\"$q\": ${out.getAsJsonArray("apps").size()} apps, ${out.getAsJsonArray("games").size()} games, ${out.getAsJsonArray("titles").size()} titles, " +
             "${out.getAsJsonArray("videos").size()} videos in ${System.currentTimeMillis() - started} ms")
         return out
+    }
+
+    /** The PC's and the classic games, read again at most every 10 minutes (a phone asks at every letter). */
+    @Volatile private var gamesKept: Pair<Long, List<com.lumera.app.launcher.AnyGame>>? = null
+
+    fun allGames(context: Context): List<com.lumera.app.launcher.AnyGame> {
+        val now = System.currentTimeMillis()
+        gamesKept?.let { (at, list) -> if (now - at < 10 * 60_000L) return list }
+        val list = runCatching {
+            val pc = com.lumera.app.os.PcLibrary.load(context, freshMs = 30 * 60_000L)
+            val classic = com.lumera.app.os.RetroLibrary.load(context, freshMs = 30 * 60_000L)
+            com.lumera.app.launcher.allGames(pc, classic, emptyList()).filter { !(it.pc?.isFrontEnd ?: false) }
+        }.getOrDefault(emptyList())
+        gamesKept = now to list
+        return list
+    }
+
+    private fun games(context: Context, q: String): JsonArray = JsonArray().apply {
+        com.lumera.app.os.OneSearch.best(allGames(context), q, most = 4) { it.title }.forEach { g ->
+            add(JsonObject().apply {
+                addProperty("key", g.key)
+                addProperty("title", g.title)
+                addProperty("where", g.group)
+                addProperty("pc", g.pc != null)
+            })
+        }
     }
 
     private fun apps(context: Context, q: String): JsonArray {
