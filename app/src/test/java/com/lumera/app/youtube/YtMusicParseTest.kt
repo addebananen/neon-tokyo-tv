@@ -1,0 +1,83 @@
+package com.lumera.app.youtube
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class YtMusicParseTest {
+    private fun load(name: String) = YtMusicParse.parse(javaClass.getResource("/ytmusic/$name")!!.readText())!!
+
+    @Test
+    fun homeShelvesAndItems() {
+        val root = load("home.json")
+        val shelves = YtMusicParse.shelves(root)
+        assertEquals(listOf("Quick picks", "Albums for you"), shelves.map { it.title })
+        val song = shelves[0].items.single()
+        assertEquals("Bohemian Rhapsody", song.title)
+        assertEquals("fJ9rUzIMcZQ", song.videoId)
+        assertEquals(YtMusicParse.Type.Song, song.type)
+        assertEquals("Queen", song.artist)
+        assertEquals("UCiMhD4jzUqG-IgPzUmmytRQ", song.artistId)
+        assertEquals("Queen • A Night at the Opera", song.subtitle)
+        assertEquals("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj", song.thumb)
+        // an album, a playlist played as a list (its page is VL…); a mix (RD…) has no page and is left out
+        val albums = shelves[1].items
+        assertEquals(2, albums.size)
+        assertEquals(YtMusicParse.Type.Album, albums[0].type)
+        assertEquals("MPREb_plastic", albums[0].browseId)
+        assertEquals("Mariya Takeuchi", albums[0].artist)
+        assertEquals("Single • Mariya Takeuchi", albums[0].subtitle)
+        assertEquals("VLRDCLAK5uy_mix", albums[1].browseId)
+        assertEquals(YtMusicParse.Type.Playlist, albums[1].type)
+        assertEquals("CTOKEN1", YtMusicParse.continuation(root))
+    }
+
+    @Test
+    fun albumPage() {
+        val page = YtMusicParse.page(load("album.json"))
+        assertEquals("A Night at the Opera", page.title)
+        assertEquals("Album • 1975", page.subtitle)
+        assertEquals("Queen", page.artist)
+        assertEquals("https://lh3.googleusercontent.com/opera=w544-h544", page.thumb)
+        assertEquals("The fourth studio album by Queen.", page.description)
+        val tracks = page.shelves.single().items
+        assertEquals(listOf("vid00000001", "fJ9rUzIMcZQ"), tracks.map { it.videoId })
+        assertEquals(listOf(1, 11), tracks.map { it.index })
+        assertEquals(223_000L, tracks[0].durationMs)
+        assertEquals(355_000L, tracks[1].durationMs)
+        // (an album's songs carry no picture of their own)
+        assertNull(tracks[0].thumb)
+        assertEquals("", tracks[0].artist)
+    }
+
+    @Test
+    fun searchShelves() {
+        val shelves = YtMusicParse.shelves(load("search.json"))
+        assertEquals(listOf("Top result", "Songs", "Albums"), shelves.map { it.title })
+        val top = shelves[0].items.single()
+        assertEquals(YtMusicParse.Type.Artist, top.type)
+        assertEquals("UCiMhD4jzUqG-IgPzUmmytRQ", top.browseId)
+        val song = shelves[1].items.single()
+        assertEquals("HgzGwKwLmgM", song.videoId)
+        assertEquals("Queen • Jazz", song.subtitle)
+        assertEquals(210_000L, song.durationMs)
+        assertEquals("Queen", song.artist)
+        val album = shelves[2].items.single()
+        assertEquals(YtMusicParse.Type.Album, album.type)
+        assertEquals("MPREb_jazz", album.browseId)
+        // (no link on the singer's name: the first plain name after the kind word)
+        assertEquals("Queen", album.artist)
+        assertNotNull(album.subtitle)
+    }
+
+    @Test
+    fun timesAndPictures() {
+        assertEquals(355_000L, YtMusicParse.msOf("5:55"))
+        assertEquals(3_723_000L, YtMusicParse.msOf("1:02:03"))
+        assertEquals("https://lh3.googleusercontent.com/x=w544-h544-l90", YtMusicParse.sharper("//lh3.googleusercontent.com/x=w60-h60-l90"))
+        assertEquals("https://i.ytimg.com/vi/a/hqdefault.jpg", YtMusicParse.sharper("https://i.ytimg.com/vi/a/hqdefault.jpg"))
+        assertTrue(YtMusicParse.text(null).isEmpty())
+    }
+}

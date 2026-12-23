@@ -19,8 +19,19 @@ private const val REWIND_MS = 10_000L
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     private val dao: AddonDao,
-    private val traktScrobbleManager: TraktScrobbleManager
+    private val traktScrobbleManager: TraktScrobbleManager,
+    private val tmdbService: com.lumera.app.data.tmdb.TmdbService,
+    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService
 ) : ViewModel() {
+
+    /**
+     * Neon Tokyo OS: what to offer when a film's credits roll ("More like this"), as the title
+     * page shows it; empty when the film can't be found on TMDB.
+     */
+    suspend fun moreLikeThis(id: String, type: String): List<com.lumera.app.data.tmdb.TmdbMetaPreview> = runCatching {
+        val tmdbId = tmdbService.ensureTmdbId(id, type) ?: return emptyList()
+        tmdbMetadata.fetchRecommendations(tmdbId, type, "en", 12)
+    }.getOrDefault(emptyList())
 
     fun saveProgress(
         id: String,

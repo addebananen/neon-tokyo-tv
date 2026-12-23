@@ -131,11 +131,17 @@ public class LoungeService {
      */
     public void startListening(OnCommand callback) {
         // It's common to stream to be interrupted multiple times
+        // Neon Tokyo: a failure waits before the next ask (2 s, doubling to a minute), so a box with
+        // no network doesn't spin the loop; a session that lasted starts the wait over
+        long retryWaitMs = 2_000;
         while (true) {
+            long began = System.currentTimeMillis();
             try {
                 initConstants();
                 startListeningInt(callback);
                 Thread.sleep(3_000); // fix too frequent request
+                retryWaitMs = 2_000;
+                continue;
             } catch (SocketTimeoutException e) {
                 Log.e(TAG, "Connection hanged. Reconnecting...");
             } catch (InterruptedIOException e) {
@@ -152,6 +158,16 @@ public class LoungeService {
                 Log.e(TAG, e.getMessage());
                 // Continue to listen whichever is happening.
             }
+            if (System.currentTimeMillis() - began > 60_000) {
+                retryWaitMs = 2_000;
+            }
+            try {
+                Thread.sleep(retryWaitMs);
+            } catch (InterruptedException e) {
+                Log.e(TAG, "Oops. Stopping. Listening thread interrupted.");
+                break;
+            }
+            retryWaitMs = Math.min(retryWaitMs * 2, 60_000);
         }
     }
 

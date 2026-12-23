@@ -1,0 +1,303 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import coil.compose.AsyncImage
+import com.lumera.app.youtube.YtComment
+import com.lumera.app.youtube.YtCountdown
+import com.lumera.app.youtube.YtEngine
+import com.lumera.app.youtube.YtNowPlaying
+import com.lumera.app.youtube.YtPlaylistSlot
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/*
+ * Neon Tokyo OS: the player's "More" panels, as YouTube's TV player has them: the video's chapters,
+ * its description, its comments, and the account's playlists to save it to; and the card that
+ * counts down to the next video when one ends. Each sits at the bottom right over the video, which
+ * stays bright round it (pools under the words only, never a dim over the picture).
+ */
+
+/** The video's chapters, the one playing marked; picking one jumps there. */
+@Composable
+internal fun ChaptersSheet(now: YtNowPlaying, posMs: () -> Long, active: Boolean, back: Boolean, onPick: (Long) -> Unit) {
+    val chapters = now.chapters
+    val playing = remember(chapters) { chapters.indexOfLast { it.startMs <= posMs() }.coerceAtLeast(0) }
+    val items = chapters.mapIndexed { i, c -> PickItem(i, c.title.ifBlank { "Chapter ${i + 1}" }, formatDuration(c.startMs.coerceAtLeast(1))) }
+    PickSheet("CHAPTERS", items, playing, active, back = back) { i -> chapters.getOrNull(i)?.let { onPick(it.startMs) } }
+}
+
+/**
+ * The account's playlists, Watch later first, each marked when the video is in it; OK puts it in
+ * or takes it out, and the list stays open for the next one.
+ */
+@Composable
+internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onChanged: (String, Boolean) -> Unit) {
+    var slots by remember(videoId) { mutableStateOf<List<YtPlaylistSlot>?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(videoId) {
+        val got = YtEngine.playlistsFor(videoId)
+        // Watch later first, as YouTube lists it
+        slots = got.sortedBy { if (it.id == "WL") 0 else 1 }
+        android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got.size}")
+    }
+    val list = slots
+    val items = when {
+        list == null -> listOf(PickItem(-1, "Finding your playlists…"))
+        list.isEmpty() -> listOf(PickItem(-1, "No playlists on this account yet"))
+        else -> list.mapIndexed { i, p -> PickItem(i, if (p.id == "WL") "Watch later" else p.title, if (p.has) "✓ Saved" else null) }
+    }
+    PickSheet("SAVE TO", items, items.first().key, active, back = back, dots = false) { i ->
+        val p = list?.getOrNull(i) ?: return@PickSheet
+        val on = !p.has
+        slots = list.map { if (it.id == p.id) it.copy(has = on) else it }
+        scope.launch {
+            val ok = YtEngine.keepIn(p.id, videoId, on)
+            if (!ok) slots = slots?.map { if (it.id == p.id) it.copy(has = !on) else it }
+            else onChanged(p.id, on)
+        }
+    }
+}
+
+/** A wider glass panel for words to read (the description, the comments), at the bottom right. */
+@Composable
+private fun ReadPanel(title: String, back: Boolean, content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .padding(end = 36.dp, bottom = 36.dp)
+            .width(660.dp)
+            .heightIn(max = 600.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Yt.Panel.copy(alpha = 0.94f))
+            .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+            .padding(vertical = 16.dp)
+    ) {
+        Text((if (back) "‹  " else "") + title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 24.dp, bottom = 10.dp))
+        content()
+    }
+}
+
+/**
+ * The video's description, as YouTube's "Description" panel: its name, views, date and likes, then
+ * the words. Up and Down scroll it.
+ */
+@Composable
+internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val me = remember { FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { me.requestFocus() } } }
+    ReadPanel("DESCRIPTION", back) {
+        Column(
+            Modifier
+                .focusRequester(me)
+                .onFocusChanged { inside = it.hasFocus }
+                .onKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    when (e.key) {
+                        Key.DirectionDown -> { scope.launch { scroll.animateScrollBy(220f) }; true }
+                        Key.DirectionUp -> { scope.launch { scroll.animateScrollBy(-220f) }; true }
+                        Key.DirectionLeft, Key.DirectionRight -> true
+                        else -> false
+                    }
+                }
+                .focusable()
+                .verticalScroll(scroll)
+                .padding(horizontal = 24.dp)
+        ) {
+            Text(playerTitle(now.title), style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            val facts = listOfNotNull(
+                now.channel.takeIf { it.isNotBlank() },
+                now.views.takeIf { it.isNotBlank() },
+                osDate(now.published).takeIf { it.isNotBlank() },
+                now.likeCount.takeIf { it.isNotBlank() }?.let { "$it likes" }
+            ).joinToString("  ·  ")
+            if (facts.isNotEmpty()) Text(facts, style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+            Text(
+                now.description.trim().ifBlank { "This video has no description." },
+                style = Yt.body(16.sp, Yt.Text).copy(lineHeight = 24.sp)
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/**
+ * The video's comments, as YouTube's TV app lists them: who, when, the words, likes and replies.
+ * Down walks through them; the next page comes as the last one is reached.
+ */
+@Composable
+internal fun CommentsPanel(key: String, active: Boolean, back: Boolean) {
+    val comments = remember(key) { mutableStateListOf<YtComment>() }
+    var next by remember(key) { mutableStateOf<String?>(key) }
+    var loading by remember(key) { mutableStateOf(false) }
+    var failed by remember(key) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun more() {
+        val k = next ?: return
+        if (loading) return
+        loading = true
+        scope.launch {
+            val page = YtEngine.comments(k)
+            if (page == null) failed = comments.isEmpty()
+            else { comments += page.comments; next = page.next }
+            if (page?.comments.isNullOrEmpty()) next = null
+            loading = false
+            android.util.Log.i("NeonYouTube", "comments: ${comments.size} so far")
+        }
+    }
+    LaunchedEffect(key) { more() }
+    val first = remember { FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(active, comments.isNotEmpty()) { while (active && comments.isNotEmpty()) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
+    ReadPanel("COMMENTS", back) {
+        when {
+            comments.isEmpty() && (loading || next != null) && !failed -> Text("Finding the comments…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            comments.isEmpty() -> Text("No comments to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            else -> {
+                val list = rememberLazyListState()
+                LazyColumn(state = list, modifier = Modifier.onFocusChanged { inside = it.hasFocus }, contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    itemsIndexed(comments, key = { i, _ -> "c$i" }) { i, c ->
+                        CommentRow(c, if (i == 0) Modifier.focusRequester(first) else Modifier) { if (i >= comments.size - 3) more() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentRow(c: YtComment, modifier: Modifier, onFocused: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "comment")
+    Row(
+        modifier
+            .fillMaxWidth()
+            .drawBehind {
+                if (f > 0.01f) drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.10f * f)
+            }
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
+            .focusable()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        if (c.photo != null) AsyncImage(c.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp).clip(CircleShape))
+        else Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(c.author, style = Yt.body(14.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (c.published.isNotBlank()) Text("  ·  ${c.published}", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+            }
+            Text(c.text, style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 22.sp), maxLines = if (focused) 12 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            val counts = listOfNotNull(
+                c.likes.takeIf { it.isNotBlank() && it != "0" }?.let { "$it likes" },
+                c.replies.takeIf { it.isNotBlank() && it != "0" }?.let { if (it == "1") "1 reply" else "$it replies" }
+            ).joinToString("  ·  ")
+            if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+/**
+ * When a video ends: what plays next, with a line that runs out, as YouTube's TV app counts down.
+ * OK plays it now, Back (or Cancel) stays on the video that ended.
+ */
+@Composable
+internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    val play = remember { FocusRequester() }
+    LaunchedEffect(countdown) { repeat(10) { delay(60); runCatching { play.requestFocus() } } }
+    var left by remember(countdown) { mutableStateOf(1f) }
+    LaunchedEffect(countdown) {
+        while (true) {
+            val rest = countdown.at - android.os.SystemClock.uptimeMillis()
+            left = (rest.toFloat() / countdown.lengthMs).coerceIn(0f, 1f)
+            if (rest <= 0) break
+            delay(50)
+        }
+    }
+    val v = countdown.next
+    Column(
+        modifier
+            .padding(end = 56.dp, bottom = 48.dp)
+            .width(420.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Yt.Panel.copy(alpha = 0.94f))
+            .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
+            .padding(18.dp)
+    ) {
+        val seconds = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt()
+        Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(216.dp).clip(RoundedCornerShape(16.dp))) {
+            // (hq720 is missing for many videos, run 326's among them: the plain still then)
+            AsyncImage(
+                v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(216.dp),
+                error = coil.compose.rememberAsyncImagePainter(v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg")
+            )
+            // the time left, as a red line running out along the picture's foot
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.4f)))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(left).height(4.dp).background(Yt.Red))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (v.channel.isNotBlank()) Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play)) { onPlay() }
+            TextChip("Cancel") { onCancel() }
+        }
+    }
+}

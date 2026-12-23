@@ -342,7 +342,8 @@ fun SidebarItem(
         label = "TextOffset"
     )
 
-    val displayText = customLabel ?: screen.label
+    // (Neon Tokyo OS: "Films", the one word the OS has for them, critic round 1)
+    val displayText = customLabel ?: if (com.lumera.app.os.NeonOs.active && screen == NavDestination.Movies) "Films" else screen.label
 
     // The glass capsule sits in from the edges, the icon staying where the narrow menu has it
     val inset = if (glass) 10.dp else 0.dp
@@ -376,7 +377,7 @@ fun SidebarItem(
             colors = ClickableSurfaceDefaults.colors(
                 // Neon Tokyo OS: the page you are on keeps a faint capsule of its own, so the menu
                 // always says where you are, focus or not
-                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.10f) else Color.Transparent,
+                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.5f).copy(alpha = 0.2f) else Color.Transparent,
                 focusedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 pressedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 contentColor = contentColor,

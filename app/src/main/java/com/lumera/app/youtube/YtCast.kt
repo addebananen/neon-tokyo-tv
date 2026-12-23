@@ -73,13 +73,33 @@ object YtCast {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val udn = prefs.getString("udn", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("udn", it).apply() }
         dial = DialServer(ctx, udn, { ScreenShare.name(ctx) }) { code -> paired(code) }.also { it.start() }
-        listening = remote.commandObserve.subscribe(
-            { command -> runCatching { on(ctx, command) }.onFailure { Log.w(TAG, "Command ${command.type} failed", it) } },
-            { error -> Log.w(TAG, "Lounge stopped: ${error.message}") },
-            { Log.i(TAG, "Lounge closed") }
-        )
+        listen(ctx)
         watchPlayback()
         Log.i(TAG, "ready as ${ScreenShare.name(ctx)}")
+    }
+
+    /**
+     * Listens to the lounge (the phones' commands). Should the listening end (an error, or the
+     * engine's loop giving up), it is taken up again after a while for as long as casting is on:
+     * the box stays on the phones' Cast list without a restart.
+     */
+    private fun listen(ctx: Context) {
+        listening?.dispose()
+        listening = remote.commandObserve.subscribe(
+            { command -> runCatching { on(ctx, command) }.onFailure { Log.w(TAG, "Command ${command.type} failed", it) } },
+            { error -> Log.w(TAG, "Lounge stopped: ${error.message}"); listenAgain(ctx) },
+            { Log.i(TAG, "Lounge closed"); listenAgain(ctx) }
+        )
+    }
+
+    private fun listenAgain(ctx: Context) {
+        scope.launch {
+            kotlinx.coroutines.delay(30_000)
+            if (started && isOn(ctx)) {
+                Log.i(TAG, "listening again")
+                listen(ctx)
+            }
+        }
     }
 
     fun stop() {
@@ -145,6 +165,8 @@ object YtCast {
             Command.TYPE_GET_STATE -> postNow()
             Command.TYPE_VOLUME -> volume(context, command)
             Command.TYPE_DPAD -> key(context, command.key)
+            // The phone's "Play next" / "Add to queue": up next is read again from its queue
+            Command.TYPE_UPDATE_PLAYLIST -> YtPlayback.refreshQueue(command.playlistId)
         }
     }
 

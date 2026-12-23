@@ -77,11 +77,20 @@ fun PlayerScreen(
     onMagnetSourceSelected: ((magnetUrl: String, fileIdx: Int, fileName: String, onReady: (localUrl: String) -> Unit) -> Unit)? = null,
     torrentProgress: TorrentProgress? = null,
     profileId: Int? = null,
+    /** Neon Tokyo OS: open another title's page from the film's end ("More like this") */
+    onOpenTitle: ((type: String, id: String, name: String, poster: String?, backdrop: String?) -> Unit)? = null,
     viewModel: PlayerViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
     val isTrailer = movieId.startsWith("trailer_")
+    // Neon Tokyo OS: what a film's credits offer next, looked up as it starts
+    val filmEndItems by androidx.compose.runtime.produceState(emptyList<com.lumera.app.data.tmdb.TmdbMetaPreview>(), movieId, mediaType) {
+        if (!com.lumera.app.os.NeonOs.active || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
+        val source = if (com.lumera.app.os.OsPlayerPreview.testFile != null) "tmdb:693134" else movieId
+        value = viewModel.moreLikeThis(source, "movie")
+        android.util.Log.i("NeonMoments", "film end: ${value.size} titles like it")
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val runtime = remember(movieId, backendType, playbackSettings) {
         PlayerBackendFactory.create(context, backendType, playbackSettings)
@@ -198,15 +207,37 @@ fun PlayerScreen(
         }
     }
 
+    // The series for its episodes, the film itself otherwise
+    val titleKey = remember(movieId, mediaType) {
+        if (mediaType.equals("series", true)) movieId.split(":").let { parts -> if (parts.size >= 3) parts.dropLast(2).joinToString(":") else movieId } else movieId
+    }
     var resumeNotice by remember(movieId) { mutableStateOf<String?>(null) }
+    // (Neon Tokyo OS: where it was picked up, so the player can offer Start over)
+    var resumedAtMs by remember(movieId) { mutableStateOf(0L) }
     LaunchedEffect(movieId, videoUrl, backendType) {
         if (videoUrl.isBlank()) return@LaunchedEffect // Wait for torrent stream URL
-        val (resumePosition, rewound) = viewModel.getResumePoint(movieId)
+        val (savedPosition, rewound) = viewModel.getResumePoint(movieId)
+        // (Neon Tokyo OS test hook: the CI's test file picked up again at a given spot)
+        val resumePosition = com.lumera.app.os.OsPlayerPreview.resumeAtMs
+            .takeIf { com.lumera.app.os.NeonOs.active && it > 0L && videoUrl == com.lumera.app.os.OsPlayerPreview.testFile }
+            ?: savedPosition
         if (resumePosition > 0L && !isTrailer) {
             resumeNotice = "Picking up at ${clockFor(resumePosition)}" + if (rewound) " · 10 s back into the scene" else ""
+            resumedAtMs = resumePosition
+        }
+        // Neon Tokyo OS: what the box's Now Playing names and shows for this title
+        if (com.lumera.app.os.NeonOs.active && !isTrailer) {
+            val meta = NowPlayingMeta.forId(titleKey)
+            val episode = episodes.firstOrNull { it.id == movieId }
+            com.lumera.app.ui.player.os.FilmSession.describe(
+                title = episode?.title?.takeIf { it.isNotBlank() && it != "Episode" } ?: title,
+                show = seriesTitle ?: meta?.name?.takeIf { mediaType.equals("series", true) },
+                art = episode?.thumbnail ?: meta?.background ?: meta?.poster ?: poster
+            )
         }
         // Only the share watched is known (Trakt, another device): go there once the length is
         val resumeFraction = viewModel.getResumeFraction(movieId)
+        if (resumeFraction > 0f && !isTrailer) resumedAtMs = 1L
         playbackController.load(
             PlayerLoadRequest(
                 mediaUrl = videoUrl,
@@ -313,10 +344,6 @@ fun PlayerScreen(
         }
     }
 
-    // The series for its episodes, the film itself otherwise
-    val titleKey = remember(movieId, mediaType) {
-        if (mediaType.equals("series", true)) movieId.split(":").let { parts -> if (parts.size >= 3) parts.dropLast(2).joinToString(":") else movieId } else movieId
-    }
     val accent = remember(titleKey) {
         NowPlayingMeta.accent?.takeIf { NowPlayingMeta.forId(titleKey) != null }?.let { androidx.compose.ui.graphics.Color(it) }
     }
@@ -366,6 +393,14 @@ fun PlayerScreen(
             logoUrl = logoUrl,
             mediaType = mediaType,
             onBack = persistAndBack,
+            // Neon Tokyo OS: a film's credits offer what to watch next (the CI's test file stands
+            // in for Dune: Part Two, TMDB 693134, so the row has something to show)
+            filmEndItems = filmEndItems,
+            onFilmEndOpen = if (onOpenTitle == null) null else { item ->
+                android.util.Log.i("NeonMoments", "film end: open ${item.type} tmdb:${item.tmdbId}")
+                persistAndBack()
+                onOpenTitle(item.type, "tmdb:${item.tmdbId}", item.name, item.poster, item.backdrop)
+            },
             skipSegmentInfo = skipSegmentInfo,
             nextEpisodeInfo = nextEpisodeInfo,
             onAutoplayNextEpisode = playNextEpisode,
@@ -387,6 +422,7 @@ fun PlayerScreen(
             accentOverride = accent,
             titleKey = titleKey,
             notice = resumeNotice,
+            resumedAtMs = resumedAtMs,
             cinemaLightsAvailable = lightsAvailable,
             cinemaLightsOn = lightsOn,
             onCinemaLightsChange = { on ->

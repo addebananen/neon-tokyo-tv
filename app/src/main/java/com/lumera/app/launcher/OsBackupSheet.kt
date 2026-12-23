@@ -134,7 +134,7 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
             // The keys at the foot on the left, as on every sheet (round 28)
             Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                 SheetHint("OK", "Done")
-                SheetHint("Back", "Settings")
+                SheetHint("Back", "System")
             }
             }
             Spacer(Modifier.width(40.dp))

@@ -739,6 +739,15 @@ class ExoPlayerBackend(
         return ok
     }
 
+    override fun setClearVoices(on: Boolean): Boolean {
+        if (released) return false
+        _uiState.update { it.copy(clearVoices = on) }
+        if (audioSessionId <= 0) return true
+        val ok = nightAudio.voices(audioSessionId, on)
+        if (!ok && on) _uiState.update { it.copy(clearVoices = false) }
+        return ok
+    }
+
     override fun setResizeMode(mode: Int) {
         if (released) return
         _uiState.update { it.copy(resizeMode = mode.coerceIn(ResizeModes.FIT, ResizeModes.STRETCH)) }
@@ -1051,6 +1060,7 @@ class ExoPlayerBackend(
         audioSwitchRecoveryJob = null
 
         exoPlayer?.let { player ->
+            com.lumera.app.ui.player.os.FilmSession.close()
             player.removeListener(playerListener)
             player.removeAnalyticsListener(analyticsListener)
             player.release()
@@ -1166,7 +1176,9 @@ class ExoPlayerBackend(
                 val mediaItem = MediaItem.Builder()
                     .setUri(source.url)
                     .setMediaMetadata(
-                        MediaMetadata.Builder()
+                        // Neon Tokyo OS: the show and a picture too, for the box's Now Playing
+                        if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.player.os.FilmSession.metadata(request.title)
+                        else MediaMetadata.Builder()
                             .setTitle(request.title)
                             .setDisplayTitle(request.title)
                             .build()
@@ -1285,6 +1297,7 @@ class ExoPlayerBackend(
             player.setAudioSessionId(audioSessionId)
         }
         if (_uiState.value.nightMode && audioSessionId > 0) nightAudio.apply(audioSessionId, true)
+        if (_uiState.value.clearVoices && audioSessionId > 0) nightAudio.voices(audioSessionId, true)
         if (frameRateManager != null) {
             player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         }
@@ -1294,6 +1307,8 @@ class ExoPlayerBackend(
         PlaybackSignal.start(this) { player.videoDecoderCounters?.renderedOutputBufferCount }
         exoPlayer = player
         _playerReady.value = player
+        // Neon Tokyo OS: the box's Now Playing and media keys reach the film through its session
+        com.lumera.app.ui.player.os.FilmSession.open(appContext, player)
         updateProgressLoopState()
         return player
     }

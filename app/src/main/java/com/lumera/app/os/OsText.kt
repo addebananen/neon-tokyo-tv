@@ -8,6 +8,16 @@ package com.lumera.app.os
 fun osEn(sv: String, en: String): String = if (NeonOs.active) en.replace('\'', '\u2019') else sv
 
 /**
+ * A row or list name in the OS's own words: "films", never "movies" (a catalog's own name,
+ * "Popular movies", stood over "Film" facts and the search's "Popular films", critic film round 3).
+ */
+fun osListName(name: String): String = if (!NeonOs.active) name else name
+    .replace(Regex("""\bMovies\b"""), "Films")
+    .replace(Regex("""\bmovies\b"""), "films")
+    .replace(Regex("""\bMovie\b"""), "Film")
+    .replace(Regex("""\bmovie\b"""), "film")
+
+/**
  * One clock for the whole OS (critic 2026-12-17: Home said 16:44, the player 4:44 PM, YouTube 9:24):
  * always 24 hours, 16:44, as the Today row, the forecast and the hockey times already write it
  * (Neon Tokyo OS is set in Sweden; an English UI with a European clock).

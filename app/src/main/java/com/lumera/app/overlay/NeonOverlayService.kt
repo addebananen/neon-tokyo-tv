@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class NeonOverlayService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val chords = ChordDetector(ChordDetector.DEFAULT)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.lumera.app.os.OsHealth.guard("overlay"))
     private lateinit var probe: SignalProbe
     @Volatile
     private var control: ControlCenter? = null
@@ -407,8 +407,28 @@ class NeonOverlayService : AccessibilityService() {
         val front = foreground
         if (front != null && front in Shortcuts.CHANNEL_APPS) return ConsoleSession.last?.tvApp == front
         // Typing digits (a PIN, a Wi-Fi password, a number in a search) keeps them: a field has the focus
-        if (focusedField() != null) return false
+        if (if (com.lumera.app.os.NeonOs.active) fieldFocusedWithin(FIELD_ASK_MS) != false else focusedField() != null) return false
         return true
+    }
+
+    /**
+     * Whether a text field has the focus, asked of the app in front on a thread of its own and
+     * waited for [ms] at most: the question goes into that app, and an app that is busy or hung
+     * kept it (and every key on the TV behind it) for up to 5 s. No answer in time: null, and the
+     * digit goes on to the app, as if a field had it.
+     */
+    private fun fieldFocusedWithin(ms: Long): Boolean? {
+        // An ask still out (the app in front is hung): no new one queued behind it, the answer is
+        // "don't know" at once, so a row of digit presses doesn't wait 250 ms each
+        fieldPending?.let { if (!it.isDone) return null }
+        return runCatching {
+            fieldAsk.submit<Boolean> { focusedField() != null }.also { fieldPending = it }.get(ms, TimeUnit.MILLISECONDS)
+        }.getOrNull()
+    }
+    @Volatile private var fieldPending: java.util.concurrent.Future<Boolean>? = null
+
+    private val fieldAsk by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "field-ask").apply { isDaemon = true } }
     }
 
     /** On the main thread: the Control Center's and diagnostics' share of the remote, null when neither wants [event]. */
@@ -601,6 +621,8 @@ class NeonOverlayService : AccessibilityService() {
         control = null
         if (BluetoothHelper.lent === hand) BluetoothHelper.lent = null
         hand.stop()
+        // (its periodic picture and its two threads went on after the service had gone)
+        if (com.lumera.app.os.NeonOs.active) switcherShots.stop()
         scope.cancel()
         keyThread?.quitSafely()
         super.onDestroy()
@@ -1026,6 +1048,8 @@ class NeonOverlayService : AccessibilityService() {
         @Volatile var keyFirst: ((KeyEvent) -> Boolean?)? = null
 
         private const val TAG = "NeonOverlay"
+        /** How long a digit waits to hear whether the app in front has a text field in focus. */
+        private const val FIELD_ASK_MS = 250L
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"
         private const val CONSOLE_WAIT_MS = 8_000L
         private const val DIAGNOSTICS_MAX_MS = 5 * 60_000L

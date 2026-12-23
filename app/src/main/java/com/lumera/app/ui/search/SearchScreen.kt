@@ -98,7 +98,8 @@ fun SearchScreen(
     lastFocusedId: String? = null,
     onFocusedIdChange: (String?) -> Unit = {},
     onDiscoverClick: (MetaItem) -> Unit = onMovieClick,
-    watchedIds: Set<String> = emptySet()
+    watchedIds: Set<String> = emptySet(),
+    onPersonClick: (personId: Int, name: String) -> Unit = { _, _ -> }
 ) {
     val state by viewModel.state.collectAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -156,7 +157,8 @@ fun SearchScreen(
                 freshKeys = freshKeys,
                 isTopNav = isTopNavOs, resultsRequester = resultsRequester, discoverRequester = discoverRequester,
                 lastFocusedId = lastFocusedId, onFocusedIdChange = onFocusedIdChange,
-                onMovieClick = onMovieClick, onDiscoverClick = onDiscoverClick, watchedIds = watchedIds
+                onMovieClick = onMovieClick, onDiscoverClick = onDiscoverClick, watchedIds = watchedIds,
+                onPersonClick = onPersonClick
             )
         }
         return

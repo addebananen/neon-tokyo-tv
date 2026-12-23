@@ -19,13 +19,13 @@
 <!-- Join: the code (from the link or typed) and your name -->
 <main id="join" class="screen" hidden>
   <div class="brand"><span class="jp">パーティー</span><h1>Neon Party</h1></div>
-  <p class="lede">Lägg till låtar på TV:n från mobilen. Koden står på TV:n.</p>
+  <p class="lede" data-t="lede">Lägg till låtar på TV:n från mobilen. Koden står på TV:n.</p>
   <form id="joinForm" autocomplete="off">
-    <label class="lbl" for="code">Rumskod</label>
+    <label class="lbl" for="code" data-t="lblCode">Rumskod</label>
     <input id="code" class="codeInput" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="7" placeholder="KX7-42M" required>
-    <label class="lbl" for="name">Ditt namn</label>
-    <input id="name" class="field" maxlength="24" placeholder="Så ser andra vem som valde låten" required>
-    <button class="primary" type="submit">Gå med</button>
+    <label class="lbl" for="name" data-t="lblName">Ditt namn</label>
+    <input id="name" class="field" maxlength="24" placeholder="Så ser andra vem som valde låten" data-tp="namePh" required>
+    <button class="primary" type="submit" data-t="joinBtn">Gå med</button>
     <p id="joinNote" class="note" role="status"></p>
   </form>
 </main>
@@ -33,7 +33,7 @@
 <!-- The party -->
 <main id="party" class="screen" hidden>
   <header class="top">
-    <button id="roomPill" class="pill" title="Byt rum"><i id="dot" class="dot"></i><span id="roomCode">—</span></button>
+    <button id="roomPill" class="pill" title="Byt rum" data-tt="changeRoom"><i id="dot" class="dot"></i><span id="roomCode">—</span></button>
     <span id="guests" class="guests"></span>
   </header>
 
@@ -45,52 +45,54 @@
       <div class="npArtist" id="npArtist">Lägg till den första låten!</div>
       <div class="bar"><i id="npBar"></i></div>
     </div>
-    <button id="skip" class="icon" aria-label="Hoppa över">⏭</button>
+    <button id="skip" class="icon" aria-label="Hoppa över" data-ta="skip">⏭</button>
   </section>
+
+  <div id="lock" class="lock" hidden data-t="lockBanner">Värden har pausat nya låtar en stund</div>
 
   <div class="panes">
     <section id="pane-search" class="pane active">
       <form id="searchForm" class="searchBox" autocomplete="off">
-        <input id="q" type="search" enterkeyhint="search" placeholder="Sök låt, artist eller video">
-        <button type="submit" aria-label="Sök">⌕</button>
+        <input id="q" type="search" enterkeyhint="search" placeholder="Sök låt, artist eller video" data-tp="qPh">
+        <button type="submit" aria-label="Sök" data-ta="search">⌕</button>
       </form>
       <div id="recent" class="chips"></div>
       <ul id="results" class="list"></ul>
     </section>
 
     <section id="pane-queue" class="pane">
-      <h2>Kön <span id="qCount" class="badge"></span></h2>
+      <h2><span data-t="queue">Kön</span> <span id="qCount" class="badge"></span></h2>
       <ul id="queue" class="list"></ul>
     </section>
 
     <section id="pane-lib" class="pane">
-      <div id="libBack" class="crumb" hidden>‹ Tillbaka</div>
-      <h2 id="libTitle">Från TV:n</h2>
+      <div id="libBack" class="crumb" hidden data-t="back">‹ Tillbaka</div>
+      <h2 id="libTitle" data-t="fromTv">Från TV:n</h2>
       <div id="lists" class="grid"></div>
       <ul id="libList" class="list"></ul>
     </section>
 
     <section id="pane-link" class="pane">
-      <h2>Från Spotify eller YouTube</h2>
-      <p class="lede small">Dela eller kopiera en låt i Spotify, YouTube eller YouTube Music, och lägg in den här. TV:n hittar låten.</p>
-      <button id="paste" class="primary">Klistra in länk</button>
+      <h2 data-t="linkTitle">Från Spotify eller YouTube</h2>
+      <p class="lede small" data-t="linkLede">Dela eller kopiera en låt i Spotify, YouTube eller YouTube Music, och lägg in den här. TV:n hittar låten.</p>
+      <button id="paste" class="primary" data-t="paste">Klistra in länk</button>
       <form id="linkForm" class="linkForm" autocomplete="off">
         <input id="link" class="field" inputmode="url" placeholder="https://open.spotify.com/track/…">
-        <button class="secondary" type="submit">Lägg i kön</button>
+        <button class="secondary" type="submit" data-t="addToQueue">Lägg i kön</button>
       </form>
       <ol class="how">
-        <li>Spotify: <b>⋯</b> på låten → <b>Dela</b> → <b>Kopiera länk</b></li>
-        <li>YouTube: <b>Dela</b> → <b>Kopiera länk</b></li>
-        <li>Spara den här sidan på hemskärmen, så finns Neon Party i dela-menyn på Android.</li>
+        <li data-th="how1">Spotify: <b>⋯</b> på låten → <b>Dela</b> → <b>Kopiera länk</b></li>
+        <li data-th="how2">YouTube: <b>Dela</b> → <b>Kopiera länk</b></li>
+        <li data-t="how3">Spara den här sidan på hemskärmen, så finns Neon Party i dela-menyn på Android.</li>
       </ol>
     </section>
   </div>
 
   <nav class="tabs">
-    <button data-pane="search" class="active"><b>⌕</b>Sök</button>
-    <button data-pane="queue"><b>☰</b>Kön<i id="tabBadge" class="tbadge" hidden></i></button>
-    <button data-pane="lib"><b>♥</b>Från TV:n</button>
-    <button data-pane="link"><b>⤓</b>Länk</button>
+    <button data-pane="search" class="active"><b>⌕</b><span data-t="tabSearch">Sök</span></button>
+    <button data-pane="queue"><b>☰</b><span data-t="queue">Kön</span><i id="tabBadge" class="tbadge" hidden></i></button>
+    <button data-pane="lib"><b>♥</b><span data-t="fromTv">Från TV:n</span></button>
+    <button data-pane="link"><b>⤓</b><span data-t="tabLink">Länk</span></button>
   </nav>
 </main>
 
@@ -98,14 +100,14 @@
 <div id="sheet" class="sheet" hidden>
   <div class="sheetCard">
     <div class="sheetSong"><img id="shCover" alt=""><div><b id="shTitle"></b><span id="shArtist"></span></div></div>
-    <button id="shLast" class="primary">Lägg i kön</button>
-    <button id="shNext" class="secondary">Spela härnäst</button>
-    <button id="shCancel" class="ghost">Avbryt</button>
+    <button id="shLast" class="primary" data-t="addToQueue">Lägg i kön</button>
+    <button id="shNext" class="secondary" data-t="playNextBtn">Spela härnäst</button>
+    <button id="shCancel" class="ghost" data-t="cancel">Avbryt</button>
   </div>
 </div>
 
 <div id="toast" class="toast" role="status"></div>
-<div id="offline" class="offline" hidden>Ansluter…</div>
+<div id="offline" class="offline" hidden data-t="connecting">Ansluter…</div>
 
 <script type="module" src="party.js"></script>
 </body>

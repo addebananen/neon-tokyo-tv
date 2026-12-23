@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -716,13 +717,31 @@ class MainActivity : ComponentActivity() {
     private val pendingOpen = mutableStateOf<OpenRequest?>(null)
     /** Neon Tokyo OS test files: a file to play in Neon's own player (sk3-measure.ps1), OS app only. */
     private val ntPlay = mutableStateOf<String?>(null)
+    /** The name a sent video goes by in the player (EXTRA_PLAY_TITLE), taken with [ntPlay]. */
+    private var ntPlayTitle: String? = null
+    /** With [ntPlay]: play the file as this episode ("S2:E4 - Name") of a series named as the file. */
+    private var ntEpisode: String? = null
     private fun takeNtPlay(intent: Intent?) {
         if (!com.lumera.app.os.NeonOs.active) return
         intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let {
+            ntEpisode = intent.getStringExtra("nt_episode")?.takeIf { e -> e.isNotBlank() }
             ntPlay.value = it
             com.lumera.app.os.OsPlayerPreview.testFile = it
         }
+        // A video file or stream sent from the phone (a link to a .mp4 or .m3u8): the same player, not a test file
+        intent?.getStringExtra(EXTRA_PLAY_URL)?.takeIf { it.isNotBlank() }?.let {
+            ntEpisode = null
+            ntPlay.value = it
+            ntPlayTitle = intent?.getStringExtra(EXTRA_PLAY_TITLE)
+            com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
+        }
+        intent?.removeExtra(EXTRA_PLAY_URL)
         com.lumera.app.os.OsPlayerPreview.on = intent?.getBooleanExtra("nt_preview", false) == true
+        com.lumera.app.os.OsPlayerPreview.resumeAtMs = intent?.getLongExtra("nt_resume_at", 0L) ?: 0L
+        com.lumera.app.os.OsPlayerPreview.stillWatching = intent?.getBooleanExtra("nt_still", false) == true
+        // How many minutes ahead a Live TV reminder comes up (the CI's OS pass, so a programme
+        // still a while off can be seen coming up); a minute otherwise
+        com.lumera.app.livetv.LiveReminders.leadMs = (intent?.getIntExtra("nt_remind_lead", 0) ?: 0).takeIf { it > 0 }?.let { it * 60_000L } ?: 60_000L
         intent?.removeExtra("nt_play")
         // A search to open the Search page on (the CI's OS pass), as the phone remote's search does
         intent?.getStringExtra("nt_search")?.takeIf { it.isNotBlank() }?.let { com.lumera.app.remote_input.phone.RemoteSearch.want(it) }
@@ -919,7 +938,7 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(safeState)
         com.lumera.app.os.NeonOs.fullScreen(this)
-        OpenRequest.from(intent)?.let { pendingOpen.value = it }
+        OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
         takeNtPlay(intent)
         window.setFormat(android.graphics.PixelFormat.RGBA_8888)
 
@@ -994,7 +1013,13 @@ class MainActivity : ComponentActivity() {
             val openRequest by pendingOpen
             LaunchedEffect(openRequest, currentProfile?.id) {
                 val open = openRequest ?: return@LaunchedEffect
-                if (currentProfile?.id != open.profileId) {
+                if (open.profileId == OPEN_ANY_PROFILE && currentProfile == null) {
+                    // (sent before the box had a profile: shown for the first one made or chosen)
+                    android.util.Log.i("HandoffOpen", "page of ${open.id} waits for a profile (none in use yet)")
+                    return@LaunchedEffect
+                }
+                if (open.profileId != OPEN_ANY_PROFILE && currentProfile?.id != open.profileId) {
+                    android.util.Log.i("HandoffOpen", "page of ${open.id} waits for profile ${open.profileId} (now ${currentProfile?.id})")
                     if (sessionProfileId != open.profileId || sessionRestoreAttemptedProfileId != open.profileId) {
                         activeView = "menu"
                         sessionProfileId = open.profileId
@@ -1036,6 +1061,7 @@ class MainActivity : ComponentActivity() {
                 if (!wasOnDetails) previousView = "menu"
                 activeView = "details"
                 pendingOpen.value = null
+                android.util.Log.i("HandoffOpen", "page of ${open.id} shown (was ${if (wasOnDetails) "details" else "menu"})")
             }
 
             LaunchedEffect(currentProfile, sessionProfileId, sessionRestoreAttemptedProfileId) {
@@ -1098,10 +1124,18 @@ class MainActivity : ComponentActivity() {
                 ntPlay.value = null
                 android.util.Log.i("NeonSignal", "play $url")
                 selectedPlaybackId = ""
-                selectedPlaybackType = "movie"
-                selectedPlaybackTitle = android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
+                // (a video sent from the phone goes by its own name; a test file by the file's)
+                val fileName = ntPlayTitle?.takeIf { it.isNotBlank() }
+                    ?: android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
+                ntPlayTitle = null
+                // (`--es nt_episode "S2:E4 - Name"`: played as an episode of a series named as the
+                // file, so the player's episode line can be seen in CI)
+                val episode = ntEpisode
+                ntEpisode = null
+                selectedPlaybackType = if (episode != null) "series" else "movie"
+                selectedPlaybackTitle = episode ?: fileName
                 // A loose file: nothing of the last film opened (its logo, name, poster) goes with it
-                selectedMovieTitle = ""
+                selectedMovieTitle = if (episode != null) fileName else ""
                 selectedMovieLogo = ""
                 selectedPlaybackPoster = ""
                 selectedTrailerAudioUrl = ""
@@ -1364,6 +1398,20 @@ class MainActivity : ComponentActivity() {
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
+                                                        // (Neon Tokyo OS: a person the search found opens their page, Back comes back here)
+                                                        onPersonClick = { personId, personName ->
+                                                            android.util.Log.i("OsSearch", "page of person $personName")
+                                                            selectedMovieId = "person:$personId"
+                                                            selectedMovieType = "person"
+                                                            selectedMovieTitle = personName
+                                                            selectedMoviePoster = ""
+                                                            selectedMovieBackground = ""
+                                                            selectedMovieLogo = ""
+                                                            selectedAddonBaseUrl = null
+                                                            detailsResumePlaybackHint = null
+                                                            previousView = "menu"
+                                                            activeView = "details"
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1531,6 +1579,20 @@ class MainActivity : ComponentActivity() {
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
+                                                        // (Neon Tokyo OS: a person the search found opens their page, Back comes back here)
+                                                        onPersonClick = { personId, personName ->
+                                                            android.util.Log.i("OsSearch", "page of person $personName")
+                                                            selectedMovieId = "person:$personId"
+                                                            selectedMovieType = "person"
+                                                            selectedMovieTitle = personName
+                                                            selectedMoviePoster = ""
+                                                            selectedMovieBackground = ""
+                                                            selectedMovieLogo = ""
+                                                            selectedAddonBaseUrl = null
+                                                            detailsResumePlaybackHint = null
+                                                            previousView = "menu"
+                                                            activeView = "details"
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1697,7 +1759,10 @@ class MainActivity : ComponentActivity() {
                             }
                         } else if (view == "details" || (view == "player" && selectedPlaybackId.startsWith("trailer_"))) {
                             val detailsNavController = rememberNavController()
-                            val startRoute = "detail/${java.net.URLEncoder.encode(selectedMovieType, "UTF-8")}/${java.net.URLEncoder.encode(selectedMovieId, "UTF-8")}?addon=${java.net.URLEncoder.encode(selectedAddonBaseUrl ?: "", "UTF-8")}&resume=${java.net.URLEncoder.encode(detailsResumePlaybackHint ?: "", "UTF-8")}"
+                            // (a person found by the OS search opens on their own page)
+                            val personStart = selectedMovieType == "person" && selectedMovieId.startsWith("person:")
+                            val startRoute = if (personStart) "cast_detail/${selectedMovieId.removePrefix("person:")}/${java.net.URLEncoder.encode(selectedMovieTitle, "UTF-8")}"
+                            else "detail/${java.net.URLEncoder.encode(selectedMovieType, "UTF-8")}/${java.net.URLEncoder.encode(selectedMovieId, "UTF-8")}?addon=${java.net.URLEncoder.encode(selectedAddonBaseUrl ?: "", "UTF-8")}&resume=${java.net.URLEncoder.encode(detailsResumePlaybackHint ?: "", "UTF-8")}"
 
                             // Navigate to initial details when first entering
                             LaunchedEffect(selectedMovieType, selectedMovieId) {
@@ -1818,8 +1883,10 @@ class MainActivity : ComponentActivity() {
                                         id = detailId,
                                         addonBaseUrl = detailAddon,
                                         resumePlaybackHint = detailResume,
-                                        autoPlay = handoffAutoPlayId != null && handoffAutoPlayId == detailId,
-                                        onAutoPlayStarted = { handoffAutoPlayId = null },
+                                        // (Neon Tokyo OS: Play in the film home's title menu plays the page at once too)
+                                        autoPlay = (handoffAutoPlayId != null && handoffAutoPlayId == detailId) ||
+                                            (com.lumera.app.os.NeonOs.active && com.lumera.app.ui.home.OsTitleMenu.playNow == detailId),
+                                        onAutoPlayStarted = { handoffAutoPlayId = null; com.lumera.app.ui.home.OsTitleMenu.playNow = null },
                                         autoSelectSource = currentProfile?.autoSelectSource ?: false,
                                         rememberSourceSelection = currentProfile?.rememberSourceSelection ?: true,
                                         onPosterResolved = { selectedMoviePoster = it },
@@ -1878,7 +1945,8 @@ class MainActivity : ComponentActivity() {
                                     com.lumera.app.ui.cast.CastDetailScreen(
                                         personId = castPersonId,
                                         personName = castPersonName,
-                                        onBackPress = { detailsNavController.popBackStack() },
+                                        // (opened straight from the search, the page is the first one: Back goes back there)
+                                        onBackPress = { if (!detailsNavController.popBackStack()) activeView = previousView },
                                         onNavigateToDetails = { navType, navId ->
                                             val route = "detail/${java.net.URLEncoder.encode(navType, "UTF-8")}/${java.net.URLEncoder.encode(navId, "UTF-8")}"
                                             detailsNavController.navigate(route)
@@ -1916,7 +1984,10 @@ class MainActivity : ComponentActivity() {
                         }
                         // Who is watching stays in the top left corner, where the side menu has it
                         if (view == "grid" || view == "details") {
-                            com.lumera.app.ui.navigation.ProfileBadge(currentProfile)
+                            // (Neon Tokyo OS: it steps aside while a title's page is scrolled up)
+                            val badgeAway = view == "details" && com.lumera.app.os.NeonOs.active && com.lumera.app.ui.details.OsPageTop.scrolled
+                            val badge by androidx.compose.animation.core.animateFloatAsState(if (badgeAway) 0f else 1f, androidx.compose.animation.core.tween(220), label = "profileBadge")
+                            com.lumera.app.ui.navigation.ProfileBadge(currentProfile, Modifier.graphicsLayer { alpha = badge })
                         }
                         // A picked poster flies into its page, above everything for half a second
                         com.lumera.app.ui.components.PosterFlightLayer()
@@ -2480,6 +2551,20 @@ class MainActivity : ComponentActivity() {
                                 },
                                 torrentProgress = torrentProgress,
                                 profileId = currentProfile?.id,
+                                // Neon Tokyo OS: "More like this" as a film's credits roll opens
+                                // that title's page when the player has closed (onBack runs first,
+                                // so the film's own progress is saved under its own id)
+                                onOpenTitle = if (!com.lumera.app.os.NeonOs.active) null else { type, id, name, poster, backdrop ->
+                                    selectedMovieId = id
+                                    selectedMovieType = type
+                                    selectedMovieTitle = name
+                                    selectedMoviePoster = poster.orEmpty()
+                                    selectedMovieBackground = backdrop.orEmpty()
+                                    selectedMovieLogo = ""
+                                    selectedAddonBaseUrl = null
+                                    detailsResumePlaybackHint = null
+                                    android.util.Log.i("NeonMoments", "film end: page of $type $id")
+                                },
                                 onBack = { sessionResult ->
                                     torrentProgress = null
                                     // A next episode still being looked up must not start after the player is gone
@@ -2618,9 +2703,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        OpenRequest.from(intent)?.let { pendingOpen.value = it }
+        OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
         takeNtPlay(intent)
     }
+
+    /** A title sent from a phone (a link, a hand-off, the room's match) wakes the box and the TV (OS only). */
+    private fun wakeFor(open: OpenRequest) = com.lumera.app.os.WakeTv.forPhone(this, "the page of ${open.id}")
 
     /** A title Neon Home asked to open: whose, and which, as its Continue watching row showed it. */
     data class OpenRequest(
@@ -2667,7 +2755,13 @@ class MainActivity : ComponentActivity() {
         private const val KEY_SPLASH_ON = "splash_on"
 
         /** Neon Home's Continue watching: the profile to log in as and the title to open. */
+        /** A video file or stream to play in the film player (a link sent from the phone); OS only. */
+        const val EXTRA_PLAY_URL = "nt_play_url"
+        /** Its name in the player, with [EXTRA_PLAY_URL]. */
+        const val EXTRA_PLAY_TITLE = "nt_play_title"
         const val EXTRA_OPEN_PROFILE = "nt_open_profile"
+        /** For [EXTRA_OPEN_PROFILE]: whichever profile is in use, once there is one (a new box has none). */
+        const val OPEN_ANY_PROFILE = Int.MAX_VALUE
         const val EXTRA_OPEN_TYPE = "nt_open_type"
         const val EXTRA_OPEN_ID = "nt_open_id"
         const val EXTRA_OPEN_NAME = "nt_open_name"

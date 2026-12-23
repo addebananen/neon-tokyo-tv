@@ -529,7 +529,7 @@ object RetroLibrary {
     private val arts by lazy {
         object : LruCache<String, ImageBitmap>(32 shl 20) {
             override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
-        }
+        }.also { OsMemory.keep(it) }
     }
     private val missing = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
@@ -551,7 +551,7 @@ object RetroLibrary {
     private val scenes by lazy {
         object : LruCache<String, ImageBitmap>(8 shl 20) {
             override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
-        }
+        }.also { OsMemory.keep(it) }
     }
 
     private fun sceneFile(context: Context, game: Game) = File(context.cacheDir, "retro-art/${game.path.hashCode().toUInt()}-scene.png")

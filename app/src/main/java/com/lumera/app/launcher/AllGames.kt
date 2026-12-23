@@ -618,7 +618,7 @@ internal fun rememberSteamCover(title: String): ImageBitmap? {
 
 private val steamCovers = object : android.util.LruCache<String, ImageBitmap>(40 shl 20) {
     override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
-}
+}.also { com.lumera.app.os.OsMemory.keep(it) }
 
 private fun decode(f: java.io.File): ImageBitmap? =
     runCatching { android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull()

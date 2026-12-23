@@ -1,0 +1,132 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.youtube.LyricsFinder
+import com.lumera.app.youtube.YtLyrics
+import com.lumera.app.youtube.YtNowPlaying
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Neon Tokyo OS: Now Playing at rest. After a while with no key while a song plays, the buttons
+ * and the queue fade and the song has the screen: its cover large at the left on a slow drift of
+ * its own colour, its name and who sings it, the line being sung when the words are timed, and a
+ * fine line for where it is. The first key brings the screen back and does nothing else.
+ */
+@Composable
+internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, tone: () -> Color, pos: () -> Long, dur: () -> Long) {
+    AnimatedVisibility(shown, enter = fadeIn(tween(1200)), exit = fadeOut(tween(260))) {
+        val drift = rememberInfiniteTransition(label = "ambient")
+        val t by drift.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(48_000, easing = LinearEasing)), label = "drift")
+        val breathe by drift.animateFloat(1f, 1.025f, infiniteRepeatable(tween(6_000), RepeatMode.Reverse), label = "breathe")
+        val video = now.video
+        val words by produceState<YtLyrics?>(null, video?.id) {
+            value = video?.let { runCatching { LyricsFinder.find(it, now.title, now.channel) }.getOrNull() }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Yt.Deep)
+                .drawBehind {
+                    // Two pools of the cover's colour wander slowly round the screen
+                    val c = com.lumera.app.os.glowOf(tone(), Yt.GlowDeep)
+                    val w = size.width; val h = size.height
+                    val a = Offset(w * (0.3f + 0.12f * cos(t)), h * (0.45f + 0.15f * sin(t * 2f)))
+                    val b = Offset(w * (0.72f + 0.1f * sin(t)), h * (0.6f + 0.12f * cos(t * 1.5f)))
+                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = 0.55f), Color.Transparent), center = a, radius = w * 0.55f))
+                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = 0.32f), Color.Transparent), center = b, radius = w * 0.45f))
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f))))
+                }
+        ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalAlignment = Alignment.CenterVertically) {
+                val wide = cover?.contains("ytimg") == true
+                Box(
+                    Modifier
+                        .size(width = if (wide) 400.dp else 320.dp, height = if (wide) 225.dp else 320.dp)
+                        .graphicsLayer {
+                            scaleX = breathe; scaleY = breathe
+                            shadowElevation = 40.dp.toPx()
+                            shape = RoundedCornerShape(20.dp)
+                            clip = true
+                            ambientShadowColor = Color.Black
+                            spotShadowColor = Color.Black
+                        }
+                        .background(Yt.Raised)
+                ) {
+                    AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                Spacer(Modifier.width(56.dp))
+                Column(Modifier.weight(1f)) {
+                    val by = now.video?.id?.let { now.addedBy[it] }
+                    Text(if (by != null) "PICKED BY ${by.uppercase()}" else "NOW PLAYING", style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        playerTitle(now.title.ifBlank { video?.title.orEmpty() }), style = YtType.display(40.sp), maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        now.channel.ifBlank { video?.channel.orEmpty() }, style = Yt.body(20.sp, Color.White.copy(alpha = 0.78f), FontWeight.Medium),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
+                    )
+                    // The line being sung, the next one after it, dimmed
+                    words?.takeIf { it.synced && it.lines.isNotEmpty() }?.let { l ->
+                        val at by remember(l) { derivedStateOf { l.lines.indexOfLast { it.atMs <= pos() + 250 } } }
+                        val line = l.lines.getOrNull(at)?.text.orEmpty()
+                        val next = l.lines.getOrNull(at + 1)?.text.orEmpty()
+                        Spacer(Modifier.height(28.dp))
+                        Text(line.ifBlank { "\u266A" }, style = Yt.body(26.sp, Color.White, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (next.isNotBlank()) Text(next, style = Yt.body(20.sp, Color.White.copy(alpha = 0.45f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    Spacer(Modifier.height(28.dp))
+                    // A fine line for where the song is, read while drawing
+                    Box(
+                        Modifier.fillMaxWidth(0.8f).height(3.dp).drawBehind {
+                            val d = dur()
+                            val f = if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f
+                            drawRect(Color.White.copy(alpha = 0.18f))
+                            drawRect(Color.White.copy(alpha = 0.85f), size = size.copy(width = size.width * f))
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
