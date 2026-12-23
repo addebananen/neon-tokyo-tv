@@ -355,6 +355,42 @@ class TmdbMetadataService @Inject constructor(
     }
 
     /**
+     * The people whose name fits a search, for the OS search's People line: only the known ones
+     * with a face (search/person lists hundreds of namesakes), and only where a word of the name
+     * starts with what was typed ("dune" finds no "Kirsten Dunst").
+     */
+    suspend fun searchPeople(query: String, limit: Int = 5): List<TmdbPersonHit> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.length < 3) return@withContext emptyList()
+        val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        runCatching {
+            tmdbApi.searchPerson(apiKey, q, "en-US").body()?.results.orEmpty()
+                .asSequence()
+                .filter { !it.profilePath.isNullOrBlank() && !it.name.isNullOrBlank() && (it.popularity ?: 0.0) >= 2.0 }
+                .filter { r ->
+                    val parts = r.name!!.lowercase().split(Regex("[\\s.\\-']+"))
+                    words.all { w -> parts.any { it.startsWith(w) } }
+                }
+                .sortedByDescending { it.popularity ?: 0.0 }
+                .take(limit)
+                .map { r ->
+                    TmdbPersonHit(
+                        tmdbId = r.id,
+                        name = r.name!!.trim(),
+                        photo = buildImageUrl(r.profilePath, "w185"),
+                        department = r.knownForDepartment?.trim()?.takeIf { it.isNotEmpty() },
+                        knownFor = r.knownFor.orEmpty().firstNotNullOfOrNull { (it.title ?: it.name)?.trim()?.takeIf { t -> t.isNotEmpty() } },
+                        knownForTitles = r.knownFor.orEmpty()
+                            .mapNotNull { (it.title ?: it.name)?.substringBefore(':')?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                            .distinct()
+                            .take(3)
+                    )
+                }
+                .toList()
+        }.getOrDefault(emptyList())
+    }
+
+    /**
      * Fetch person detail with filmography.
      */
     suspend fun fetchPersonDetail(
@@ -445,7 +481,9 @@ class TmdbMetadataService @Inject constructor(
                         name = video.name ?: "Trailer",
                         key = video.key!!,
                         type = video.type ?: "Video",
-                        thumbnail = "https://img.youtube.com/vi/${video.key}/hqdefault.jpg"
+                        thumbnail = "https://img.youtube.com/vi/${video.key}/hqdefault.jpg",
+                        publishedAt = video.publishedAt,
+                        official = video.official == true
                     )
                 }
         } catch (e: Exception) {
@@ -599,6 +637,14 @@ class TmdbMetadataService @Inject constructor(
 
     // ── Private helpers ──
 
+    /** "Paul Atreides" from "Paul Atreides (voice)"; nothing for themselves or no name. */
+    private fun roleOf(raw: String?): String? {
+        val r = raw?.substringBefore(" (")?.substringBefore(" / ")?.trim().orEmpty()
+        if (r.isEmpty()) return null
+        if (r.lowercase() in setOf("self", "himself", "herself", "themselves")) return null
+        return r
+    }
+
     private fun mapCredits(
         cast: List<TmdbPersonCreditCast>,
         crew: List<TmdbPersonCreditCrew>,
@@ -623,7 +669,9 @@ class TmdbMetadataService @Inject constructor(
                     backdrop = buildImageUrl(credit.backdropPath, "w1280"),
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
-                    rating = credit.voteAverage
+                    rating = credit.voteAverage,
+                    votes = credit.voteCount ?: 0,
+                    role = roleOf(credit.character)
                 )
             }
 
@@ -644,7 +692,9 @@ class TmdbMetadataService @Inject constructor(
                     backdrop = buildImageUrl(credit.backdropPath, "w1280"),
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
-                    rating = credit.voteAverage
+                    rating = credit.voteAverage,
+                    votes = credit.voteCount ?: 0,
+                    role = roleOf(credit.job)
                 )
             }
 

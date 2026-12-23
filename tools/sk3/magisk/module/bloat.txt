@@ -1,0 +1,19 @@
+# Stock app folders the module hides (Magisk overlays an empty folder; the box's own files stay).
+# From the CI firmware inventory of Ugoos SK3 v1.0.0. Only paths that exist on the box are hidden.
+# Kept on purpose: Launcher3 + TvSettings (emergency Home if Neon fails), UgoosUpdateService,
+# AfrService, Ugoos LED/USB/volume services, Google apps, AirScreen (preinstalled user app).
+
+# Rockchip stress test / benchmark (the app that starts on its own)
+/system/priv-app/StressTest
+# Ugoos factory auto-test tool
+/vendor/priv-app/UgoosTestTool
+# Ugoos launcher, search (124 MB) and first-run wizard (both answer the Home button)
+/system_ext/priv-app/ULauncher
+/system_ext/priv-app/USearch
+/system_ext/priv-app/UgoosFirstRun
+# AOSP tablet leftovers with no use on a TV
+/system/app/Camera2
+/product/app/Gallery2
+/product/app/Music
+/product/app/PhotoTable
+/system/priv-app/DLNA

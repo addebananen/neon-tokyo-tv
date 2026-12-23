@@ -94,13 +94,15 @@ class SmartHomeRepository @Inject constructor(
             val seenTitles = history.map { if (it.type == "series") canonicalSeriesId(it.id) else it.id }.toSet()
 
             val newEpisodes = async { runCatching { newEpisodesRow(profileId, history, watchedIds) }.getOrNull() }
-            val topSweden = async { runCatching { topSwedenRow() }.getOrNull() }
-            val genres = async { runCatching { genreRows(history, seenTitles) }.getOrDefault(emptyList()) }
+            val topSweden = async { runCatching { topSwedenRows() }.getOrDefault(emptyList()) }
+            // (Neon Tokyo OS: a loved title counts double, one not for the profile not at all)
+            val rated = runCatching { com.lumera.app.data.ratings.TitleRatings.all(context, profileId) }.getOrDefault(emptyMap())
+            val genres = async { runCatching { genreRows(history, seenTitles, rated) }.getOrDefault(emptyList()) }
             // A brand-new profile starts with its own rows; the mood row joins once it has watched a little
             val mood = async { if (seenTitles.size < 2) null else runCatching { moodRow(seenTitles) }.getOrNull() }
 
             SmartRows(
-                top = listOfNotNull(newEpisodes.await(), topSweden.await()),
+                top = listOfNotNull(newEpisodes.await()) + topSweden.await(),
                 // Tonight's mood sits among the page's own rows, first of the suggestion rows
                 genres = listOfNotNull(mood.await()) + genres.await()
             ).also {
@@ -171,9 +173,10 @@ class SmartHomeRepository @Inject constructor(
     /**
      * Netflix's weekly top 10 for Sweden, series and films taken in turn so both #1s lead.
      * Read from the profile's own Streaming Catalogs addon when it has one, else straight
-     * from the same addon Neon Tokyo starts with.
+     * from the same addon Neon Tokyo starts with. Neon Tokyo OS shows them as two rows, series
+     * then films, each counting 1 to 10 on its own (one row read as "#1 series, #1 film, #2...").
      */
-    private suspend fun topSwedenRow(): CategoryRow? = coroutineScope {
+    private suspend fun topSwedenRows(): List<CategoryRow> = coroutineScope {
         val catalogId = "netflix-top10-${NeonTokyoStarterPack.COUNTRY}"
         val configs = (dao.getAllCatalogConfigs().firstOrNull() ?: emptyList()).filter { it.catalogId == catalogId }
         fun urlFor(type: String): String {
@@ -182,18 +185,40 @@ class SmartHomeRepository @Inject constructor(
         }
         val series = async { catalog(urlFor("series")) }
         val films = async { catalog(urlFor("movie")) }
+        if (com.lumera.app.os.NeonOs.active) {
+            // (one card a title: Netflix's list counts each season on its own, and two seasons of
+            // one show stood side by side as #4 and #5 in run 50488202118)
+            val topSeries = series.await().distinctBy { it.id }.distinctBy { it.name.substringBefore(": Season").trim().lowercase() }.take(10).mapIndexed { i, m -> m.copy(badge = "#${i + 1}") }
+            val topFilms = films.await().distinctBy { it.id }.distinctBy { it.name.substringBefore(": Season").trim().lowercase() }.take(10).mapIndexed { i, m -> m.copy(badge = "#${i + 1}") }
+            return@coroutineScope listOfNotNull(
+                CategoryRow(
+                    id = SmartHome.TOP_SWEDEN_ID,
+                    title = "Top 10 series in Sweden",
+                    order = Int.MIN_VALUE + 1,
+                    items = topSeries
+                ).takeIf { topSeries.isNotEmpty() },
+                CategoryRow(
+                    id = SmartHome.TOP_SWEDEN_FILMS_ID,
+                    title = "Top 10 films in Sweden",
+                    order = Int.MIN_VALUE + 2,
+                    items = topFilms
+                ).takeIf { topFilms.isNotEmpty() }
+            )
+        }
         val ranked = SmartHome.interleave(
             listOf(
                 series.await().take(10).mapIndexed { i, m -> m.copy(badge = "#${i + 1} series") },
                 films.await().take(10).mapIndexed { i, m -> m.copy(badge = "#${i + 1} film") }
             )
         ) { "${it.type}:${it.id}" }
-        if (ranked.isEmpty()) return@coroutineScope null
-        CategoryRow(
-            id = SmartHome.TOP_SWEDEN_ID,
-            title = "Top this week in Sweden",
-            order = Int.MIN_VALUE + 1,
-            items = ranked
+        if (ranked.isEmpty()) return@coroutineScope emptyList()
+        listOf(
+            CategoryRow(
+                id = SmartHome.TOP_SWEDEN_ID,
+                title = "Top this week in Sweden",
+                order = Int.MIN_VALUE + 1,
+                items = ranked
+            )
         )
     }
 
@@ -254,7 +279,8 @@ class SmartHomeRepository @Inject constructor(
 
     private suspend fun genreRows(
         history: List<com.lumera.app.data.model.WatchHistoryEntity>,
-        seenTitles: Set<String>
+        seenTitles: Set<String>,
+        rated: Map<String, Int> = emptyMap()
     ): List<CategoryRow> = coroutineScope {
         // Fold episodes into their series
         val titles = LinkedHashMap<String, Title>()
@@ -271,10 +297,10 @@ class SmartHomeRepository @Inject constructor(
         if (recent.size < 2) return@coroutineScope emptyList()
 
         val genresById = recent.map { t -> async { gate.withPermit { t.id to genresOf(t.type, t.id) } } }.awaitAll().toMap()
-        val watched = recent.map { t ->
+        val watched = recent.filter { rated[it.id] != -1 }.map { t ->
             val amount = if (t.type == "series") SmartHome.seriesAmount(t.episodes, t.finished)
             else if (t.finished > 0) 1f else 0.3f + 0.7f * t.progress
-            SmartHome.Watched(t.id, genresById[t.id].orEmpty(), amount, t.last)
+            SmartHome.Watched(t.id, genresById[t.id].orEmpty(), amount * com.lumera.app.data.ratings.TitleRatings.weight(rated[t.id]), t.last)
         }
         val top = SmartHome.topGenres(watched, System.currentTimeMillis())
         // Which kind the profile watches more, per genre, goes first in that genre's row

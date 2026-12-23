@@ -21,6 +21,8 @@ object SmartHome {
     const val ROW_PREFIX = "smart:"
     const val NEW_EPISODES_ID = "${ROW_PREFIX}new-episodes"
     const val TOP_SWEDEN_ID = "${ROW_PREFIX}top-sweden"
+    /** Neon Tokyo OS: the films' own top 10 row, under the series'. */
+    const val TOP_SWEDEN_FILMS_ID = "${ROW_PREFIX}top-sweden-films"
     fun genreRowId(genre: String) = "${ROW_PREFIX}genre:$genre"
 
     // ── New episode tonight ─────────────────────────────────────────────────────

@@ -1,0 +1,404 @@
+package com.lumera.app.launcher
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.lumera.app.os.GameDrop
+import com.lumera.app.os.GameDropServer
+import com.lumera.app.os.GameUsb
+import com.lumera.app.os.RetroLibrary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val Soft = Color.White.copy(alpha = 0.7f)
+private val Faint = Color.White.copy(alpha = 0.5f)
+// (the OS's one done colour, cyan, as "Connected" in pairing; games critic 4)
+private val Good = OsChosen
+private val Warm = Color(0xFFFFB86B)
+private val Cyan = Color(0xFF39C4FF)
+
+/**
+ * Neon Tokyo OS: the Games tab's "Add games". A page on the box's own network, opened from the
+ * code on a phone or by its address on a computer, takes game files (a whole folder from a
+ * computer); here each one is seen arriving, told apart by its console, and on Games the moment
+ * it is in, its box art with it. Home blurs into light under it, as under every full sheet.
+ */
+@Composable
+internal fun GameDropSheet(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var address by remember { mutableStateOf<String?>(null) }
+    var noNetwork by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf(false) }
+    var arrivals by remember { mutableStateOf(emptyList<GameDropServer.Arrival>()) }
+    var onBox by remember { mutableStateOf(0) }
+    val server = remember { arrayOfNulls<GameDropServer>(1) }
+    var receiving by remember { mutableStateOf(false) }
+    val listener = remember {
+        object : GameDropServer.Listener {
+            override fun onOpened() { if (!opened) { opened = true; android.util.Log.i("GameDrop", "page opened") } }
+            override fun onChanged(files: List<GameDropServer.Arrival>) { arrivals = files }
+            override fun onReceiving(now: Boolean) { receiving = now }
+        }
+    }
+    // (the screen kept on while a file arrives: the screensaver coming over the sheet half way
+    // through a big disc would leave the box looking idle while it works)
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(receiving) {
+        view.keepScreenOn = receiving
+        onDispose { view.keepScreenOn = false }
+    }
+    LaunchedEffect(Unit) {
+        val started = withContext(Dispatchers.IO) { GameDropServer.start(context, listener) }
+        if (started == null) {
+            noNetwork = true
+            android.util.Log.i("GameDrop", "open: no network")
+        } else {
+            server[0] = started.first
+            address = started.second
+            android.util.Log.i("GameDrop", "open ${started.second}")
+        }
+    }
+    DisposableEffect(Unit) { onDispose { server[0]?.stop(); server[0] = null; android.util.Log.i("GameDrop", "closed") } }
+    val qr = remember(address) { address?.let { com.lumera.app.ui.profiles.qrCode(it, 360) } }
+    val retroArch = remember { OsGamesRetro.installed(context) }
+
+    // A USB stick: in the box now, or plugged in while the sheet is up
+    var sticks by remember { mutableStateOf(GameUsb.sticks(context)) }
+    var usbRows by remember { mutableStateOf(emptyList<GameDropServer.Arrival>()) }
+    var usbBusy by remember { mutableStateOf<String?>(null) }
+    // (and while a stick's games are read in: the screensaver over a long import read as a box gone idle)
+    DisposableEffect(usbBusy != null) {
+        if (usbBusy != null) view.keepScreenOn = true
+        onDispose { if (!receiving) view.keepScreenOn = false }
+    }
+    var usbNote by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                sticks = GameUsb.sticks(context)
+                android.util.Log.i("GameUsb", "sticks: ${sticks.joinToString { it.label }.ifEmpty { "none" }}")
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_MEDIA_MOUNTED)
+            addAction(android.content.Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(android.content.Intent.ACTION_MEDIA_EJECT)
+            addAction(android.content.Intent.ACTION_MEDIA_REMOVED)
+            addDataScheme("file")
+        }
+        runCatching { androidx.core.content.ContextCompat.registerReceiver(context, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED) }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    fun stickDone(label: String, found: List<GameUsb.Found>?, result: Pair<Int, Int>?) {
+        usbNote = when {
+            found == null -> "The box couldn't open it. Send them from a phone or computer instead."
+            found.isEmpty() -> "No games on it"
+            result == null -> null
+            result.first > 0 && result.second > 0 -> "${result.first} added from $label, ${result.second} already here"
+            result.first > 0 -> if (result.first == 1) "1 game added from $label" else "${result.first} games added from $label"
+            result.second > 0 -> "Everything on it is already in Games"
+            else -> "No games the box plays on it"
+        }
+        usbBusy = null
+        android.util.Log.i("GameUsb", "done: ${usbNote ?: ""}")
+    }
+    fun readStick(label: String, look: () -> List<GameUsb.Found>?) {
+        usbBusy = label
+        usbNote = null
+        android.util.Log.i("GameUsb", "reading $label")
+        // (on a thread of its own with the box kept awake, so closing the sheet or the box going
+        // to sleep half way never leaves a stick half read and the library unread; function
+        // critic 4)
+        val app = context.applicationContext
+        Thread({
+            val lock = app.getSystemService(android.os.PowerManager::class.java)
+                ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "neon:usb-games")
+                ?.apply { setReferenceCounted(false); acquire(3 * 60 * 60_000L) }
+            var found: List<GameUsb.Found>? = null
+            var result: Pair<Int, Int>? = null
+            try {
+                found = runCatching { look() }.getOrNull()
+                result = found?.takeIf { it.isNotEmpty() }?.let { f -> GameUsb.import(app, f) { rows -> main.post { usbRows = rows } } }
+            } finally {
+                if (result != null && result.first > 0) RetroLibrary.dropped(app)
+                runCatching { lock?.release() }
+            }
+            val f = found
+            val r = result
+            main.post { stickDone(label, f, r) }
+        }, "usb-games").start()
+    }
+    // How many games the box has had sent, read again as each one lands
+    val done = arrivals.count { it.done } + usbRows.count { it.done }
+    LaunchedEffect(done) {
+        onBox = withContext(Dispatchers.IO) { GameDrop.playable(GameDrop.list(context)).size }
+    }
+    // (said once drawn, for the CI: round 39's shot came while two of three rows were still to draw)
+    LaunchedEffect(arrivals.size, done) {
+        if (arrivals.isNotEmpty()) { withFrameNanos { }; android.util.Log.i("GameDrop", "sheet: ${arrivals.size} arriving, $done in") }
+    }
+    val askStick = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+        val tree = res.data?.data
+        if (res.resultCode == android.app.Activity.RESULT_OK && tree != null) {
+            GameUsb.keepGrant(context, tree)
+            readStick(sticks.firstOrNull { it.uuid != null && it.uuid.equals(GameUsb.treeVolume(tree), ignoreCase = true) }?.label ?: "the USB stick") { GameUsb.scan(context, tree) }
+        } else android.util.Log.i("GameUsb", "not let in")
+    }
+    fun fromStick(stick: GameUsb.Stick) {
+        if (usbBusy != null) return
+        if (GameUsb.demo) { android.util.Log.i("GameUsb", "reading ${stick.label} (demo)"); return }
+        val tree = GameUsb.granted(context, stick)
+        val ask = if (tree == null) GameUsb.askIntent(context, stick) else null
+        when {
+            tree != null -> readStick(stick.label) { GameUsb.scan(context, tree) }
+            ask != null -> runCatching { askStick.launch(ask) }.onFailure { readStick(stick.label) { GameUsb.scanAsRoot() } }
+            else -> readStick(stick.label) { GameUsb.scanAsRoot() }
+        }
+    }
+
+    VeilsHome()
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
+    ) {
+        val doneButton = remember { FocusRequester() }
+        var inFocus by remember { mutableStateOf(false) }
+        FocusOnceShown(doneButton) { inFocus }
+        val view = androidx.compose.ui.platform.LocalView.current
+        val blur = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+        DisposableEffect(view) {
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            window?.setDimAmount(0f)
+            blurBehind(window, blur)
+            onDispose { }
+        }
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
+                val night = Color(0xFF050A1A)
+                drawRect(
+                    Brush.horizontalGradient(
+                        0f to night.copy(alpha = 0.52f + more),
+                        0.06f to night.copy(alpha = 0.64f + more),
+                        0.5f to night.copy(alpha = 0.66f + more),
+                        0.94f to night.copy(alpha = 0.6f + more),
+                        1f to night.copy(alpha = 0.46f + more)
+                    )
+                )
+            }
+        ) {
+            // (Done inside the TV's title-safe edge, 5 % from the foot; whole-OS round 54)
+            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 32.dp)) {
+                BasicText("Add games", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
+                Spacer(Modifier.height(6.dp))
+                BasicText(
+                    "Send them from your phone or computer, or a USB stick. Each goes to its console in Games, with its box art.",
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                )
+                Spacer(Modifier.height(24.dp))
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    // Where to send them from: the code for a phone, the address for a computer
+                    Column(Modifier.width(400.dp)) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(
+                                Modifier.size(148.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (qr != null) Image(qr.asImageBitmap(), "Code for the page", modifier = Modifier.fillMaxSize())
+                                else if (!noNetwork) LookingDot()
+                            }
+                            Spacer(Modifier.width(20.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Step(1, "Scan the code, or open the address below")
+                                Step(2, "Drop your games on the page, a\u00A0whole folder if you like")
+                                Step(3, "Play them here as they arrive")
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        BasicText("ON A COMPUTER", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        Spacer(Modifier.height(4.dp))
+                        BasicText(
+                            when {
+                                noNetwork -> "Connect the box to your network first"
+                                address != null -> address!!.removePrefix("http://")
+                                else -> "Starting…"
+                            },
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 20.sp, color = Color.White)
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        BasicText("FROM A USB STICK", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        Spacer(Modifier.height(6.dp))
+                        val stick = sticks.firstOrNull()
+                        when {
+                            usbBusy != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                LookingDot()
+                                Spacer(Modifier.width(10.dp))
+                                BasicText("Reading $usbBusy", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            stick != null -> SheetButton("Add the games on ${stick.label}") { fromStick(stick) }
+                            else -> BasicText("Plug one in with games on it", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft))
+                        }
+                        usbNote?.let {
+                            Spacer(Modifier.height(6.dp))
+                            BasicText(it, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint), maxLines = 2)
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        BasicText(
+                            "NES, SNES, N64, Game Boy, GBA, DS, Mega Drive, PlayStation, PSP, arcade and more. A PlayStation's BIOS goes where RetroArch looks for it.",
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint, lineHeight = 17.sp)
+                        )
+                    }
+                    Spacer(Modifier.width(44.dp))
+                    // What has come and is coming
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BasicText("ARRIVING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                            Spacer(Modifier.width(10.dp))
+                            if (address != null && usbBusy == null && arrivals.none { !it.done && it.problem == null }) LookingDot()
+                            Spacer(Modifier.weight(1f))
+                            // (games and a console's BIOS counted apart: round 42 read "2 games" over
+                            // three rows, one of them a BIOS)
+                            val bios = (arrivals + usbRows).count { it.done && it.console == GameDrop.BIOS_FOLDER }
+                            if (onBox > 0) BasicText(
+                                (if (onBox == 1) "1 game on the box" else "$onBox games on the box") + (if (bios > 0) " · $bios BIOS" else ""),
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint)
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        val shownRows = arrivals + usbRows
+                        if (shownRows.isEmpty()) {
+                            BasicText(
+                                if (opened) "The page is open. Drop a game on it." else "Waiting for the first game",
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                shownRows.takeLast(5).reversed().forEach { a -> ArrivalRow(a) }
+                            }
+                        }
+                        if (!retroArch) {
+                            Spacer(Modifier.height(16.dp))
+                            BasicText(
+                                "RetroArch plays them: get it from the store, and the games here are ready in it",
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Warm)
+                            )
+                        }
+                    }
+                }
+                // Done at the sheet's foot, on its keyline, as every other sheet has it, standing
+                // for Back's "Close" too (round 46: it stood under the right column, round 43 read
+                // Done and "Back Close" as two ways out)
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.focusRequester(doneButton).onFocusChanged { inFocus = it.hasFocus }) {
+                    SheetButton("Done", primary = true) { onClose() }
+                }
+            }
+        }
+    }
+}
+
+/** Whether RetroArch is on the box, for the sheet's word on what plays the games. */
+private object OsGamesRetro {
+    fun installed(context: android.content.Context): Boolean =
+        com.lumera.app.os.OsGames.demo || com.lumera.app.os.OsGames.services.first { it.name == "RetroArch" }.packages.any { p ->
+            runCatching { context.packageManager.getPackageInfo(p, 0) }.isSuccess
+        }
+}
+
+/** A numbered step: the one quiet glass disc every sheet uses ([OsStep]). */
+@Composable
+private fun Step(n: Int, text: String) = OsStep(n, text)
+
+/** One file: its name, its console once known, and how far it has come. */
+@Composable
+private fun ArrivalRow(a: GameDropServer.Arrival) {
+    val part = if (a.total > 0) (a.got.toFloat() / a.total).coerceIn(0f, 1f) else 0f
+    val shown by animateFloatAsState(part, tween(240), label = "ArrivalPart")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                // (a BIOS by what it is for: round 43 read the raw "scph5501")
+                (if (a.console == GameDrop.BIOS_FOLDER) GameDrop.biosName(a.name) else null)
+                    ?: RetroLibrary.shortName(a.name.substringBeforeLast('.')),
+                style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            a.console?.let { c ->
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.clip(RoundedCornerShape(50)).background(Cyan.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                    BasicText(c.uppercase(), style = TextStyle(fontFamily = OutfitFamily, fontSize = 10.sp, letterSpacing = 0.8.sp, color = Cyan))
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            BasicText(
+                // (a BIOS isn't a game: it is in place for its console, not "in Games")
+                a.problem ?: if (a.done) (if (a.console == GameDrop.BIOS_FOLDER) "Installed" else "In Games") else "${(part * 100).toInt()}%",
+                style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (a.problem != null) Warm else if (a.done) Good else Faint)
+            )
+        }
+        if (!a.done && a.problem == null) {
+            Spacer(Modifier.height(7.dp))
+            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
+                val r = CornerRadius(size.height / 2)
+                drawRoundRect(Color.White.copy(alpha = 0.12f), cornerRadius = r)
+                drawRoundRect(Cyan, size = Size(size.width * shown, size.height), cornerRadius = r)
+            }
+        }
+    }
+}

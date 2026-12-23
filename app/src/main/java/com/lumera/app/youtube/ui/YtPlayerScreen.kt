@@ -1,6 +1,10 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.os.wordPool
+import com.lumera.app.ui.motion.osTrailingFade
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import com.lumera.app.os.osEn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -12,6 +16,7 @@ import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,6 +42,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +53,7 @@ import androidx.compose.material.icons.rounded.ClosedCaptionOff
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -69,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -78,6 +86,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,6 +96,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,13 +127,37 @@ import java.util.Locale
 private const val CONTROLS_HIDE_MS = 5_000L
 
 /**
+ * Neon Tokyo OS test hook (`--ei controls_hold <s>`, the CI only): the controls stay up this long
+ * after a key instead. The CI's emulator takes up to nine seconds a key, so the controls went
+ * between the presses of one step (run 407: the scrub, the settings and the browse steps).
+ */
+@Volatile internal var controlsHoldForTest = 0L
+private fun controlsHideMs() = maxOf(CONTROLS_HIDE_MS, controlsHoldForTest)
+
+/**
  * The player's side panels, as in YouTube's TV app: the gear opens [Settings], whose rows open
  * [Quality], [Speed] and [Captions]; the CC button opens [Captions] straight away.
  */
-private enum class Menu { Settings, Quality, Speed, Captions }
+private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats, More, Playlists, Description, Chapters, Comments }
+
+/** The More panel's switches (not lists): kept apart from the panels' own keys. */
+private const val MORE_DISLIKE = 100
+private const val MORE_WATCH_LATER = 101
+private const val MORE_CHAT = 102
+/** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
+private const val SET_AUTOPLAY = 103
+
+/** Neon Tokyo OS: YouTube's "stats for nerds" over the video (the gear's settings turn it on). */
+internal val statsForNerds = androidx.compose.runtime.mutableStateOf(false)
+
+/**
+ * Neon Tokyo OS test hooks (the CI): the deck put away so the stats show ("deck"), or a panel
+ * opened as its button would ("more"). Run 375's key walk to More landed on Next instead.
+ */
+internal val playerHookForTest = androidx.compose.runtime.mutableStateOf<String?>(null)
 
 /** How the player's position looks to the screen, read four times a second while controls show. */
-private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Long = 0, val playing: Boolean = false, val buffering: Boolean = false)
+private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Long = 0, val playing: Boolean = false, val buffering: Boolean = false, val behindLive: Long = 0)
 
 /**
  * The video player: full-screen picture, and over it on any key a neon control deck: title, a
@@ -129,20 +165,62 @@ private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Lon
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String, String) -> Unit) {
+fun YtPlayerScreen(
+    onBack: () -> Unit,
+    onListen: () -> Unit,
+    onChannel: (String, String) -> Unit,
+    homeRows: () -> List<com.lumera.app.youtube.YtRow> = { emptyList() },
+    /** Neon Tokyo OS: the screen in front (false while it fades out under the next one) */
+    active: Boolean = true,
+    /** Neon Tokyo OS: a sheet of the app's own over the player holds the remote (a card's menu, the party) */
+    covered: () -> Boolean = { false }
+) {
     com.lumera.app.ui.motion.FreeKeys()
     val context = LocalContext.current
+    // Neon Tokyo OS: the subtitles' size, picked under Captions (kept for the next videos)
+    var capScale by remember { androidx.compose.runtime.mutableFloatStateOf(if (com.lumera.app.os.NeonOs.active) YtSettings.get(context).captionScale else 1f) }
+    val capApplied = remember { floatArrayOf(0f) }
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
+    // Neon Tokyo OS: the next video's pictures fetched ahead, so the up-next card shows its still
+    // at once (run 395's card stood black on the emulator's slow line)
+    val nextUp = now.upNext.firstOrNull()
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(nextUp?.id) {
+        val v = nextUp ?: return@LaunchedEffect
+        delay(1_500)
+        val loader = coil.Coil.imageLoader(context.applicationContext)
+        listOfNotNull(v.wideThumb, v.thumb, "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg").filter { it.isNotBlank() }.distinct().take(3).forEach { url ->
+            loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).build())
+        }
+    }
 
-    var controls by remember { mutableStateOf(true) }
+    // (Neon Tokyo OS: a Short opens with its own words beside it rather than the controls over it)
+    var controls by remember { mutableStateOf(!(com.lumera.app.os.NeonOs.active && YtPlayback.state.value.shorts)) }
     var upNext by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: more videos to browse while this one plays on in a frame ([WatchMore])
+    val os = com.lumera.app.os.NeonOs.active
+    var browse by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: a run of Shorts starts on the Short itself, never under rows left open
+    LaunchedEffect(now.shorts) {
+        if (now.shorts && browse) { browse = false; android.util.Log.i("YtPlayer", "browse: closed for Shorts") }
+        // (and with the deck away: the Short's own words stand beside it; run 326 opened a run of
+        // Shorts from a video with its deck up, over the Short)
+        if (com.lumera.app.os.NeonOs.active && now.shorts) controls = false
+    }
+    var browseDeep by remember { mutableStateOf(false) }
+    val browseIn = remember { androidx.compose.animation.core.Animatable(0f) }
+    val deepIn = remember { androidx.compose.animation.core.Animatable(0f) }
+    val browseShown by remember { derivedStateOf { browse || browseIn.value > 0f } }
     // The panel open over the video, and whether it was reached through the gear's settings
     // (Back then steps up to them) or straight from a button (Back goes to the controls)
     var menu by remember { mutableStateOf<Menu?>(null) }
     var viaSettings by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: the panel a sub-panel came from (the gear's settings or the More panel)
+    var parentMenu by remember { mutableStateOf(Menu.Settings) }
+    val moreButton = remember { FocusRequester() }
     // The settings row the last sub-panel came from, so Back lands on it again
     var settingsRow by remember { mutableStateOf(Menu.Quality) }
+    var autoplayOn by remember { mutableStateOf(YtSettings.get(context).autoplay) }
     // Every key press: read only by the auto-hide below, never by the screen, so pressing keys
     // does not recompose the whole player
     val poke = remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -154,7 +232,23 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     var seekBubble by remember { mutableStateOf<Long?>(null) }
     var seekAt by remember { mutableLongStateOf(0L) }
     val root = remember { FocusRequester() }
+    // Neon Tokyo OS: a Short's own few buttons beside it (Like, Dislike, Comments, Channel), shown
+    // by a key in place of the long video's deck; they go on the next Short and after a quiet while
+    var shortsActs by remember { mutableStateOf(false) }
+    val shortsFirst = remember { FocusRequester() }
+    LaunchedEffect(now.video?.id, now.shorts) { if (shortsActs) { shortsActs = false; runCatching { root.requestFocus() } } }
+    LaunchedEffect(shortsActs) {
+        if (shortsActs) {
+            delay(60); runCatching { shortsFirst.requestFocus() }
+            androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
+                delay(controlsHideMs() * 2)
+                if (menu == null) { shortsActs = false; runCatching { root.requestFocus() } }
+            }
+        }
+    }
     val playButton = remember { FocusRequester() }
+    // Neon Tokyo OS: "Skip intro" while an offered SponsorBlock segment plays; the deck opens on it
+    val skipChip = remember { FocusRequester() }
     val bar = remember { FocusRequester() }
     val ccButton = remember { FocusRequester() }
     val gearButton = remember { FocusRequester() }
@@ -177,8 +271,12 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             (if (pendingSeek[0] >= 0) pendingSeek[0] else player.currentPosition).coerceAtLeast(0),
             player.duration.takeIf { it > 0 } ?: now.video?.durationMs ?: 0,
             player.bufferedPosition,
-            player.isPlaying,
-            player.playbackState == Player.STATE_BUFFERING
+            // (Neon Tokyo OS: a video loading on its way to play counts as playing: Pause on the deck,
+            // the ring round it; looks critic round 7 read Play over a loading video as paused)
+            player.isPlaying || (os && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING),
+            player.playbackState == Player.STATE_BUFFERING,
+            // (Neon Tokyo OS: how far behind a live video's edge it plays, 0 at the edge or not live)
+            if (player.isCurrentMediaItemLive) player.currentLiveOffset.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.coerceAtLeast(0) ?: 0 else 0
         )
     }
 
@@ -197,19 +295,58 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     }
     // Controls fade away a few quiet seconds after the last button while playing; paused, or with
     // a panel open, they stay until Back or a choice
-    LaunchedEffect(controls, playing, upNext, menu) {
-        if (controls && playing && !upNext && menu == null) {
+    // (Neon Tokyo OS: buffering counts as playing, so a stream that rebuffers doesn't hold the
+    // deck up for good: run 375's subtitles shot still had it after seven seconds)
+    val goingOn by remember { derivedStateOf { clock.playing || (os && clock.buffering) } }
+    LaunchedEffect(controls, goingOn, upNext, menu) {
+        if (controls && goingOn && !upNext && menu == null) {
             androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
-                delay(CONTROLS_HIDE_MS); controls = false; runCatching { root.requestFocus() }
+                delay(controlsHideMs()); controls = false; runCatching { root.requestFocus() }
             }
         }
     }
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
+    // Neon Tokyo OS: the end's countdown takes the deck's place (run 326: its card lay over the
+    // deck's buttons, both lit); Back from it brings the deck back
+    // (a count over a video still playing its last seconds takes nothing: the remote stays the
+    // player's, any key shows the deck as always, Back alone puts the count away)
+    LaunchedEffect(now.countdown != null) { if (os && now.countdown != null && now.countdown?.early != true && !browse) { controls = false; upNext = false } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
+    // Neon Tokyo OS: the player keeps the remote while it is the screen in front. Runs 422 and 435
+    // lost it for two minutes: the video played on, every arrow and OK went to the hidden feed
+    // under it (which swallows them) and only Back still worked. Whatever took the focus, it
+    // comes back here within half a second (never from a sheet of the app's own over it)
+    val holdsFocus = remember { booleanArrayOf(false) }
+    if (os) LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        delay(800)
+        while (true) {
+            delay(500)
+            if (!holdsFocus[0] && !covered()) {
+                val took = runCatching { root.requestFocus() }.isSuccess
+                android.util.Log.w("YtPlayer", "focus: the player had lost the remote, taken back (${if (took) "done" else "refused"})")
+                delay(1_500)
+            }
+        }
+    }
+    LaunchedEffect(browse) {
+        if (!browse) browseDeep = false
+        // (the screen holds the keys while the deck's buttons go and the rows' cards come, and
+        // again when a card that had them goes)
+        if (os) runCatching { root.requestFocus() }
+        val to = if (browse) 1f else 0f
+        if (com.lumera.app.os.OsAccess.still) browseIn.snapTo(to)
+        else browseIn.animateTo(to, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 260f))
+    }
+    LaunchedEffect(browseDeep) {
+        val to = if (browseDeep) 1f else 0f
+        if (com.lumera.app.os.OsAccess.still) deepIn.snapTo(to)
+        else deepIn.animateTo(to, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 300f))
+    }
     LaunchedEffect(controls) {
         // tried again until it lands: a sheet closing or the deck sliding in can swallow the first ask
         if (controls) {
-            val target = returnTo[0] ?: if (toBar[0]) bar else playButton
+            val target = returnTo[0] ?: if (toBar[0]) bar else if (os && YtPlayback.state.value.asking != null) skipChip else playButton
             repeat(15) {
                 delay(40)
                 if (deckFocus) return@repeat
@@ -221,17 +358,28 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     }
 
     fun openMenu(m: Menu, fromSettings: Boolean = false) {
-        if (m == Menu.Settings) viaSettings = false
+        if (m == Menu.Settings || m == Menu.More) { viaSettings = false; parentMenu = m }
         if (fromSettings) { viaSettings = true; settingsRow = m }
         menu = m
         controls = false
     }
     /** Closes every panel and brings the controls back, focus on the button that opened them. */
     fun closeMenu() {
-        returnTo[0] = if (menu == Menu.Captions && !viaSettings) ccButton else gearButton
+        returnTo[0] = if (menu == Menu.Captions && !viaSettings) ccButton else if (menu == Menu.More || (viaSettings && parentMenu == Menu.More)) moreButton else gearButton
         menu = null
         viaSettings = false
-        controls = true
+        // Neon Tokyo OS: on a Short, its own buttons come back, never the long video's deck
+        // (critic round 4: Back from a Short's comments laid the deck over it, the focus on the gear)
+        if (os && now.shorts) shortsActs = true else controls = true
+    }
+    LaunchedEffect(playerHookForTest.value) {
+        val hook = playerHookForTest.value ?: return@LaunchedEffect
+        playerHookForTest.value = null
+        when (hook) {
+            "deck" -> if (menu == null) { controls = false; runCatching { root.requestFocus() } }
+            "more" -> openMenu(Menu.More)
+        }
+        android.util.Log.i("YtPlayer", "test hook: $hook")
     }
 
     fun seekBy(delta: Long) {
@@ -255,6 +403,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(root)
+            .onFocusChanged { holdsFocus[0] = it.hasFocus }
             .onPreviewKeyEvent { e ->
                 poke.longValue = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -262,9 +411,56 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 // Any button first shows how far the video has come (the bar and the controls);
                 // Down from the controls opens Härnäst, and Up from Härnäst comes back to them.
                 // (Home is never ours: it always goes to the home screen.)
-                val sheet = upNext || menu != null
+                // Neon Tokyo OS: a video that ended counts down to the next: Back stays on it, the
+                // card's own buttons take the rest
+                // (while more videos are browsed the countdown is out of sight: Back puts the rows
+                // away first and the countdown shows alone, as when a video ends with nothing over
+                // it; it used to cancel the unseen countdown and lay the deck over the rows)
+                val early = now.countdown?.early == true
+                if (now.countdown != null && !early && browse && (e.key == Key.Back || e.key == Key.Escape)) {
+                    if (repeat == 0) { browse = false; controls = false; android.util.Log.i("YtPlayer", "browse: back to the video (it ended)") }
+                    return@onPreviewKeyEvent true
+                }
+                if (now.countdown != null && !browse && (e.key == Key.Back || e.key == Key.Escape) && (!early || (!controls && !upNext && menu == null))) {
+                    if (repeat == 0) { YtPlayback.cancelCountdown(); if (!early) controls = true }
+                    return@onPreviewKeyEvent true
+                }
+                if (now.countdown != null && !early && !browse) return@onPreviewKeyEvent false
+                val sheet = upNext || menu != null || browse
                 val canShow = now.problem == null
                 fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
+                // Neon Tokyo OS: a Short never gets the long video's deck: a key shows its own few
+                // buttons beside it, Up and Down still go to the Short before or after (critic
+                // round 4: OK laid the 20-second clip under Previous/Next, 4K and Up next)
+                if (os && now.shorts && canShow && !sheet && !controls) {
+                    val k = e.key
+                    val media = k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause || k == Key.MediaNext ||
+                        k == Key.MediaPrevious || k == Key.MediaFastForward || k == Key.MediaRewind
+                    val back = k == Key.Back || k == Key.Escape
+                    when {
+                        // (media keys act at once, with no deck: play/pause, the Short before or
+                        // after, and ten seconds either way)
+                        media -> {
+                            if (repeat == 0) when (k) {
+                                Key.MediaNext -> YtPlayback.nextShort(context)
+                                Key.MediaPrevious -> YtPlayback.previousShort(context)
+                                Key.MediaFastForward -> seekBy(10_000)
+                                Key.MediaRewind -> seekBy(-10_000)
+                                else -> { player.playWhenReady = !player.playWhenReady }
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                        k == Key.DirectionUp || k == Key.DirectionDown -> if (shortsActs) { shortsActs = false; runCatching { root.requestFocus() } }
+                        back && shortsActs -> { if (repeat == 0) { shortsActs = false; runCatching { root.requestFocus() } }; return@onPreviewKeyEvent true }
+                        back -> Unit
+                        // (the buttons take OK, Left and Right themselves)
+                        shortsActs -> return@onPreviewKeyEvent false
+                        else -> {
+                            if (repeat == 0) { shortsActs = true; android.util.Log.i("YtPlayer", "shorts: own buttons shown") }
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                }
                 when (e.key) {
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; if (!sheet) show(); true }
                     Key.MediaNext -> { YtPlayback.next(context); true }
@@ -277,10 +473,15 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                     // nothing over the video does Back leave it. A held Back never runs through them.
                     Key.Back, Key.Escape -> when {
                         menu != null -> {
-                            if (repeat == 0) { if (viaSettings && menu != Menu.Settings) menu = Menu.Settings else closeMenu() }
+                            // (Neon Tokyo OS: from a comment's replies, back to the comments first)
+                            if (repeat == 0) {
+                                if (os && menu == Menu.Comments && commentThread.value != null) { commentThread.value = null; android.util.Log.i("YtPlayer", "comment replies: back to the comments") }
+                                else if (viaSettings && menu != parentMenu) menu = parentMenu else closeMenu()
+                            }
                             true
                         }
                         upNext -> { if (repeat == 0) { upNext = false; controls = true }; true }
+                        browse -> { if (repeat == 0) { browse = false; controls = true; android.util.Log.i("YtPlayer", "browse: back to the video") }; true }
                         // (still loading, Back leaves at once: nothing there yet to put away)
                         controls && canShow && !now.loading -> { if (repeat == 0) { controls = false; runCatching { root.requestFocus() } }; true }
                         seekBubble != null -> { if (repeat == 0) seekBubble = null; true }
@@ -293,18 +494,41 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                         true
                     }
                     Key.DirectionUp -> when {
+                        // Neon Tokyo OS: Shorts go by Up and Down, as on YouTube's TV app (the one
+                        // place a key acts at once: the Short's own words stand beside it already)
+                        os && now.shorts && !sheet && !controls && canShow -> { if (repeat == 0) YtPlayback.previousShort(context); true }
                         upNext -> { upNext = false; controls = true; true }
+                        // from the first row of more videos, the video is the whole screen again
+                        browse -> {
+                            if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) {
+                                browse = false; controls = true
+                                android.util.Log.i("YtPlayer", "browse: back to the video")
+                            }
+                            true
+                        }
                         !controls && !sheet -> { show(); true }
                         else -> false
                     }
                     Key.DirectionDown -> when {
                         sheet -> false
+                        os && now.shorts && !controls && canShow -> { if (repeat == 0) YtPlayback.nextShort(context); true }
+                        // Neon Tokyo OS: on a video that can't play, Down past its buttons goes on to
+                        // more videos to pick another (the controls aren't there to show; Down did
+                        // nothing at all on the problem page)
+                        os && !canShow -> {
+                            if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) {
+                                browse = true; controls = false
+                                android.util.Log.i("YtPlayer", "browse: more videos while it plays (from the problem page)")
+                            }
+                            true
+                        }
                         !controls -> { show(); true }
                         // controls up but focus lost somewhere: back on the play button first
                         !deckFocus -> { runCatching { playButton.requestFocus() }; true }
                         // from the bottom row of the controls, Härnäst
                         !focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) -> {
-                            if (now.upNext.isNotEmpty()) { upNext = true; controls = false }
+                            if (os) { browse = true; controls = false; android.util.Log.i("YtPlayer", "browse: more videos while it plays") }
+                            else if (now.upNext.isNotEmpty()) { upNext = true; controls = false }
                             true
                         }
                         else -> true
@@ -321,12 +545,41 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             }
             .focusable()
     ) {
+        // (Neon Tokyo OS: the video's own colours round its frame while browsing)
+        if (os && browseShown) WatchMoreBackdrop(now.video) { browseIn.value }
+        // Neon Tokyo OS: a subtitle too long for one line breaks near its middle, two even lines,
+        // never a long line over one lone word (looks critic round 8). The player's own view hands
+        // the words over first; this listener, added after it, hands them over again re-broken.
+        // (only words that come as one line: two lines as sent stay as they are, as auto-captions
+        // roll a line up at a time)
+        val subRef = remember { arrayOfNulls<androidx.media3.ui.SubtitleView>(1) }
+        if (os) androidx.compose.runtime.DisposableEffect(player) {
+            val l = object : androidx.media3.common.Player.Listener {
+                override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                    val sv = subRef[0] ?: return
+                    val room = sv.width - sv.paddingLeft - sv.paddingRight
+                    val px = androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * (capApplied[0].takeIf { it > 0f } ?: 1f) * sv.height
+                    if (room <= 0 || px <= 0f || cueGroup.cues.isEmpty()) return
+                    val fits = (room / (0.48f * px)).toInt()
+                    var changed = false
+                    val cues = cueGroup.cues.map { c ->
+                        val t = c.text?.toString() ?: return@map c
+                        val b = balancedLine(t, fits)
+                        if (b == t) c else { changed = true; c.buildUpon().setText(b).build() }
+                    }
+                    if (changed) sv.setCues(cues)
+                }
+            }
+            player.addListener(l)
+            onDispose { player.removeListener(l) }
+        }
         AndroidView(
             factory = { ctx ->
                 // From a layout with only the picture and the subtitles: building media3's own
                 // controls (never shown here) cost a good part of every video's opening
                 (android.view.LayoutInflater.from(ctx).inflate(com.lumera.app.R.layout.yt_player_view, null) as PlayerView).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    subRef[0] = subtitleView
                     // Subtitles as on YouTube's TV app: white on a soft dark box, in the mode's own type
                     subtitleView?.apply {
                         setStyle(androidx.media3.ui.CaptionStyleCompat(
@@ -342,21 +595,83 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 }
             },
             onRelease = { it.player = null },
-            modifier = Modifier.fillMaxSize()
+            // Neon Tokyo OS: with the deck up the subtitles stand over its buttons, white and clear
+            // of the bar, as YouTube's TV app lifts them (critic round 4: they sank under the Up next
+            // hint at the frame's very edge, greyed by the bar's shade)
+            // (run 375: a bottom padding did nothing for subtitles that carry their own place, as
+            // YouTube's do: the subtitles' layer itself is lifted)
+            update = { v ->
+                if (os) v.subtitleView?.let { sv ->
+                    val short = now.shorts
+                    // (a Short's words sized to its narrow upright picture: looks critic round 6 found
+                    // three lines of the full size covering most of it)
+                    val size = capScale * (if (short) 0.62f else 1f)
+                    if (capApplied[0] != size) {
+                        capApplied[0] = size
+                        sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * size)
+                    }
+                    // (the screen's own height before the view is laid out: right after the corner
+                    // video grew, both were 0 and the words sat at the frame's foot, on the Up next
+                    // chip; looks critic round 8)
+                    val h = sv.height.takeIf { it > 0 } ?: v.height.takeIf { it > 0 } ?: v.resources.displayMetrics.heightPixels
+                    // (on a Short the words stay over the upright video, clear of its line at the
+                    // foot: run 381's ran out over the dark either side and over the line)
+                    val side = if (short && v.width > 0 && v.height > 0) ((v.width - v.height * 9f / 16f) / 2f).toInt().coerceAtLeast(0) + v.height / 40 else 0
+                    // (with a panel or the up-next card at the right, the words stand in the picture
+                    // left of it; under a tall panel, the description or the comments, they rest:
+                    // run 395's ran on under the panels and the card, cut off)
+                    val dp = v.resources.displayMetrics.density
+                    val tall = menu == Menu.Description || menu == Menu.Comments
+                    val panelW = when {
+                        menu != null && menu != Menu.Stats && !tall -> 436f
+                        // (only while the card shows: put away under the deck, it left the words
+                        // standing left over an empty right; whole-OS critic round 54, m-93)
+                        now.countdown != null && !browseShown && !(now.countdown?.early == true && (controls || upNext || menu != null)) ->
+                            if (now.countdown?.early == true) 386f else 476f
+                        // (a live video's chat at the right is a panel too: looks critic round 8
+                        // found the words running under its last messages)
+                        now.chatKey != null && liveChatOn.value && !browseShown -> 320f + 40f
+                        else -> 0f
+                    }
+                    // (and never nearer the screen's edges than the OS's keylines: run 414's words,
+                    // moved left of the quality panel, ran from the very edge of the screen)
+                    val keyline = if (short) 0 else (56f * dp).toInt()
+                    val left = side + keyline
+                    val right = side + keyline + (panelW * dp).toInt()
+                    if (sv.paddingLeft != left || sv.paddingRight != right) sv.setPadding(left, sv.paddingTop, right, sv.paddingBottom)
+                    val seen = if (tall) 0f else 1f
+                    if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
+                    // (at rest too, a little off the screen's edge, inside the title-safe line: looks
+                    // critic round 5 found them flush on the bottom edge)
+                    // (and over the "Skip intro" pill at the foot while it shows: looks critic round 9
+                    // found the pill on the words' line, m-85)
+                    val pill = now.asking != null && !controls && menu == null && !browseShown
+                    val lift = if (controls && !browseShown) -0.40f * h else if (pill) -0.14f * h else if (short) -0.06f * h else -0.05f * h
+                    if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
+                }
+            },
+            modifier = Modifier.fillMaxSize().then(
+                if (os) Modifier.graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) } else Modifier
+            )
         )
 
         // Loading: the video's own picture, dim, with the neon ring running over it
         val waiting = now.loading || startBuffering
         AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(420))) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                // (Neon Tokyo OS: the picture plainly there, round 28 read the waiting player as
+                // ~90 % dark under the controls' own scrims)
+                val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
                 now.video?.let { v ->
-                    AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.35f })
+                    AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (osWait) 0.78f else 0.35f })
                 }
-                Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0xCC000000)))))
-                NeonSpinner(size = 72.dp)
+                Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, if (osWait) Color(0x73000000) else Color(0xCC000000)))))
+                // OS: with the controls up the ring goes round Play, never a second one in the middle
+                if (!(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) NeonSpinner(size = 72.dp)
             }
         }
-        if (!waiting && buffering) NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
+        // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
+        if (!waiting && buffering && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
 
         // Seek bubble when skipping with the D-pad and no controls showing
         AnimatedVisibility(
@@ -370,7 +685,40 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             }
         }
 
-        SkipToast(now, Modifier.align(Alignment.TopEnd).padding(36.dp))
+        // (Neon Tokyo OS: under the clock while the deck shows; m-85 had it over the time)
+        // (Neon Tokyo OS: at the left, where the ask and the deck's Undo skip stand, in the same two
+        // words as Now Playing's; away while the deck, which has Undo skip, or a panel shows: looks
+        // critic round 8 found it top right with the deck's chip bottom left, and over the comments)
+        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp), hidden = controls || menu != null || browseShown, shortWords = true, fromStart = true)
+        else SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = 36.dp, bottom = 36.dp, top = 36.dp))
+        // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
+        // "Skip intro" first in focus; OK there skips it)
+        // (at the left, where the deck's own "Skip intro" chip stands once a key shows it, so the
+        // offer stays in one place: looks critic round 7 found it at the right, then at the left)
+        if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp))
+
+        // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
+        val chat = now.chatKey
+        if (os && chat != null && liveChatOn.value && !browseShown && menu == null) {
+            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views)
+        }
+
+        // Neon Tokyo OS: a Short's own words beside it while the controls are away
+        if (os && now.shorts && !controls && !browseShown && menu == null && now.problem == null && now.countdown == null) ShortsInfo(
+            now, player,
+            acts = if (!shortsActs) null else ShortsActs(
+                shortsFirst,
+                onComments = if (now.commentsKey != null) ({ shortsActs = false; openMenu(Menu.Comments) }) else null,
+                onChannel = now.channelId?.let { id -> { onChannel(id, now.channel) } }
+            )
+        )
+
+        // Neon Tokyo OS: the stats sit at the top left while the controls are away (the title is there with them)
+        AnimatedVisibility(
+            os && statsForNerds.value && !controls && !browseShown && menu == null,
+            enter = fadeIn(tween(160)), exit = fadeOut(tween(200)),
+            modifier = Modifier.align(Alignment.TopStart)
+        ) { StatsForNerds() }
 
         AnimatedVisibility(
             controls && now.problem == null,
@@ -379,20 +727,64 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             modifier = Modifier.onFocusChanged { deckFocus = it.hasFocus }
         ) {
             ControlDeck(
-                now, { clock }, playing, playButton, bar, ccButton, gearButton,
+                now, { clock }, playing, playButton, bar, ccButton, gearButton, skipChip = skipChip,
+                buffering = buffering || (waiting && now.problem == null),
                 onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
-                onUpNext = { upNext = true; controls = false },
+                onUpNext = { if (os) browse = true else upNext = true; controls = false },
                 onCaptions = { openMenu(Menu.Captions) },
-                onSettings = { openMenu(Menu.Settings) }
+                onSettings = { openMenu(Menu.Settings) },
+                moreButton = moreButton,
+                onMore = { openMenu(Menu.More) }
             )
         }
 
         // The side panels slide in from the right; a sub-panel replaces the settings in place
         SidePanel(menu == Menu.Settings) {
-            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow) { openMenu(it, fromSettings = true) }
+            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow, autoplay = autoplayOn) { key ->
+                // (Neon Tokyo OS: Autoplay is a switch that stays open, as YouTube's TV app has it in
+                // the player: function critic round 8 found it only in the app's own settings; off,
+                // a next video already counting down is called off with it)
+                if (key == SET_AUTOPLAY) {
+                    autoplayOn = !autoplayOn
+                    YtSettings.get(context).autoplay = autoplayOn
+                    android.util.Log.i("YtPlayer", "settings: autoplay ${if (autoplayOn) "on" else "off"}")
+                    if (!autoplayOn) YtPlayback.cancelCountdown()
+                    return@SettingsSheet
+                }
+                val m = Menu.values()[key]
+                // (the stats are a switch, not a list: on or off, and back to the video)
+                if (m == Menu.Stats) { statsForNerds.value = !statsForNerds.value; settingsRow = Menu.Stats; closeMenu() }
+                else openMenu(m, fromSettings = true)
+            }
+        }
+        SidePanel(menu == Menu.More) {
+            MoreSheet(now, active = menu == Menu.More, current = settingsRow) { key ->
+                when (key) {
+                    MORE_DISLIKE -> YtPlayback.toggleDislike()
+                    MORE_WATCH_LATER -> YtPlayback.toggleWatchLater()
+                    // (a switch: on or off, and back to the video, as the stats are)
+                    MORE_CHAT -> { liveChatOn.value = !liveChatOn.value; YtSettings.get(context).liveChat = liveChatOn.value; closeMenu() }
+                    else -> openMenu(Menu.values()[key], fromSettings = true)
+                }
+            }
+        }
+        SidePanel(menu == Menu.Playlists && now.video != null) {
+            now.video?.let { v -> PlaylistsSheet(v.id, active = menu == Menu.Playlists, back = viaSettings) { id, on -> if (id == "WL") YtPlayback.markWatchLater(on) } }
+        }
+        SidePanel(menu == Menu.Description) {
+            DescriptionPanel(now, active = menu == Menu.Description, back = viaSettings)
+        }
+        SidePanel(menu == Menu.Chapters && now.chapters.isNotEmpty()) {
+            ChaptersSheet(now, { player.currentPosition }, active = menu == Menu.Chapters, back = viaSettings) { ms -> player.seekTo(ms); closeMenu() }
+        }
+        SidePanel(menu == Menu.Comments && now.commentsKey != null) {
+            now.commentsKey?.let { k -> CommentsPanel(k, active = menu == Menu.Comments, back = viaSettings) }
+        }
+        SidePanel(menu == Menu.Audio && now.audioTracks.size > 1) {
+            AudioSheet(now, active = menu == Menu.Audio, back = viaSettings) { tag -> YtPlayback.pickAudio(tag); closeMenu() }
         }
         SidePanel(menu == Menu.Quality && now.qualities.isNotEmpty()) {
             QualitySheet(now, active = menu == Menu.Quality, back = viaSettings) { h -> YtPlayback.pickQuality(h); closeMenu() }
@@ -401,7 +793,15 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             SpeedSheet(now.speed, active = menu == Menu.Speed, back = viaSettings) { v -> YtPlayback.setSpeed(v); closeMenu() }
         }
         SidePanel(menu == Menu.Captions && now.captions.isNotEmpty()) {
-            CaptionSheet(now.captions, now.caption, active = menu == Menu.Captions, back = viaSettings) { i -> YtPlayback.selectCaption(context, i); closeMenu() }
+            CaptionSheet(now.captions, now.caption, active = menu == Menu.Captions, back = viaSettings, scale = capScale) { i ->
+                // (Neon Tokyo OS: the size row steps through the sizes and leaves the panel open, so
+                // the words behind it show each size as it is picked)
+                if (i == CAPTION_SIZE_KEY) {
+                    capScale = CAPTION_SCALES.getOrElse(CAPTION_SCALES.indexOfFirst { it.first == capScale } + 1) { CAPTION_SCALES.first() }.first
+                    YtSettings.get(context).captionScale = capScale
+                    android.util.Log.i("NeonYouTube", "caption size ${captionScaleLabel(capScale)}")
+                } else { YtPlayback.selectCaption(context, i); closeMenu() }
+            }
         }
 
         AnimatedVisibility(
@@ -412,12 +812,38 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         ) {
             UpNextShelf(now.upNext) { v ->
                 upNext = false
-                if (now.songMode) YtPlayback.playInMode(context, v, now.upNext.dropWhile { it != v }.drop(1))
+                // (OS: only the songs queued by hand after it stay queued; YouTube's own suggestions come again with it)
+                if (now.songMode) YtPlayback.playInMode(context, v, if (os) now.upNext.take(now.queued).drop(now.upNext.indexOf(v) + 1) else now.upNext.dropWhile { it != v }.drop(1))
                 else YtPlayback.play(context, v, emptyList(), false)
             }
         }
 
-        now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
+        if (os && browseShown) {
+            WatchMore(
+                now, homeRows,
+                pos = { player.currentPosition },
+                dur = { player.duration.takeIf { it > 0 } ?: 0L },
+                shown = { browseIn.value },
+                deep = deepIn,
+                onDeep = { browseDeep = it },
+                onPick = { v, rest ->
+                    browse = false
+                    controls = false
+                    android.util.Log.i("YtPlayer", "browse: picked ${v.id}")
+                    if (now.songMode) YtPlayback.playInMode(context, v, rest)
+                    else YtPlayback.play(context, v, emptyList(), false)
+                }
+            )
+        }
+
+        // Neon Tokyo OS: the video ended; what comes next counts down at the bottom right
+        now.countdown?.let { c ->
+            // (over a video still playing, the count steps aside while the deck or a panel is up)
+            if (os && !browseShown && !(c.early && (controls || upNext || menu != null))) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
+        }
+
+        // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
+        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
     }
 }
 
@@ -441,86 +867,282 @@ private fun ControlDeck(
     bar: FocusRequester,
     ccButton: FocusRequester,
     gearButton: FocusRequester,
+    buffering: Boolean = false,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onListen: () -> Unit,
     onChannel: () -> Unit,
     onUpNext: () -> Unit,
     onCaptions: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    moreButton: FocusRequester? = null,
+    onMore: (() -> Unit)? = null,
+    skipChip: FocusRequester? = null
 ) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
+        // OS: a deeper night under the title, so its grey line reads over a bright picture too
+        // (round 22: still faint over a light picture; deeper for longer, in Neon Tokyo OS)
+        // (round 27: the two nights met in the middle and the picture sat under ~85 % black; now the
+        // top is at most 0.62, the middle of the picture 0.15 or less, the night deepest at the foot)
+        // (round 35: the title sat on a video's own big lettering: a little deeper under the words
+        // themselves, still clear by the picture's middle)
+        // (deeper in the OS since round 37: the title's line stood at luma 105 over a bright video)
+        // (lighter again in the OS, 2026-12-19: Adrian found the player too dark and wanted more
+        // of the video seen; the words carry their own soft shadow instead)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.verticalGradient(0f to Color(0x6B000000), 0.5f to Color(0x2E000000), 1f to Color.Transparent)))
+        else if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color(0xEB000000), 0.45f to Color(0xB3000000), 1f to Color.Transparent)))
+        else Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
+        // (OS: the night reaches the buttons' row, so they and the times hold over a bright picture,
+        // round 18's m-37)
+        // (round 37: Subscribe and the buttons stood on video of luma 108: the night reaches higher)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(230.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0x24000000), 1f to Color(0x8C000000))))
+        else Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
+        // Neon Tokyo OS: a soft pool of night only where the words are, under the title and channel
+        // at the top left and the time at the foot, so the middle of the picture stays clear
+        // (round 39: the channel's line sat on the video's own grey lettering)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxSize().drawBehind {
+            val c1 = androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.07f)
+            // (round 40: still too light, "RICK" read through the channel line: deeper where the
+            // words are, the picture's middle as clear as before)
+            // (round 41: the lettering still read through: deeper where the words are, and flat, an
+            // ellipse along the lines of words rather than a disc, so the picture under it shows)
+            val r1 = size.width * 0.4f
+            scale(1f, 0.5f, pivot = c1) {
+                // (round 47: lighter, the words' own pool now carries them)
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.45f to Color.Black.copy(alpha = 0.3f), 0.78f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
+            }
+            // (round 48: "0:00" and the line's dot stood on the poster's "4K" before the video
+            // played: wider along the line and deeper while the still waits)
+            val waitingNow = now.loading || clock().pos < 1000
+            val c2 = androidx.compose.ui.geometry.Offset(size.width * 0.1f, size.height * 0.92f)
+            val r2 = size.width * (if (waitingNow) 0.3f else 0.22f)
+            val k2 = if (waitingNow) 0.84f else 0.66f
+            scale(1f, if (waitingNow) 0.42f else 0.55f, pivot = c2) {
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = k2), 0.5f to Color.Black.copy(alpha = k2 * 0.48f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
+            }
+            // (round 50: while the still waits a poster's lettering still read through the
+            // channel's picture, its name and "0:00": a tighter pool right under each, gone once
+            // the video itself plays, so the playing picture is as clear as before)
+            if (waitingNow) {
+                val c3 = androidx.compose.ui.geometry.Offset(size.width * 0.07f, size.height * 0.875f)
+                val r3 = size.width * 0.13f
+                scale(1f, 0.6f, pivot = c3) {
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.72f), 0.5f to Color.Black.copy(alpha = 0.4f), 1f to Color.Transparent, center = c3, radius = r3), r3, c3)
+                }
+                val c4 = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.13f)
+                val r4 = size.width * 0.2f
+                scale(1f, 0.55f, pivot = c4) {
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.7f), 0.5f to Color.Black.copy(alpha = 0.38f), 1f to Color.Transparent, center = c4, radius = r4), r4, c4)
+                }
+            }
+        })
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
         // every frame the seek bar moves)
-        Row(Modifier.padding(start = Yt.Gutter, top = 40.dp, end = Yt.Gutter), verticalAlignment = Alignment.CenterVertically) {
+        // (Neon Tokyo OS: the title, its mark and the clock on the OS's keylines, as the deck below
+        // is; round 37 found them 22 px outside the seek line at both ends)
+        val edge = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter
+        Row(Modifier.padding(start = edge, top = 40.dp, end = edge), verticalAlignment = Alignment.CenterVertically) {
+            val os = com.lumera.app.ui.motion.NeonMotion.enabled
             if (now.channelAvatar != null) {
                 AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
                 Spacer(Modifier.width(16.dp))
+            } else if (os) {
+                // Neon Tokyo OS: while the video's page loads, quiet shapes stand where its words will
+                // be; the channel's picture keeps its place until it comes, so the title never
+                // jumps over when it does (round 22: 85 px)
+                val breath = loadingBreath()
+                // Once the channel's name is there, its initial on its colour holds the place, so the
+                // disc never reads as a hole (round 23: an empty dark disc)
+                val who = now.channel.trim()
+                Box(
+                    Modifier.size(48.dp).graphicsLayer { alpha = if (now.title.isBlank()) breath.value else 1f }.clip(CircleShape)
+                        .background(
+                            if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
+                            else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (who.isNotEmpty()) Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold))
+                }
+                Spacer(Modifier.width(16.dp))
             }
-            Column(Modifier.weight(1f)) {
-                Text(now.title, style = YtType.headline(26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val meta = listOf(now.channel, now.views, now.published).filter { it.isNotBlank() }.joinToString("  •  ")
-                Text(meta, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Neon Tokyo OS: one line for the title, and the words fade in as they arrive instead of popping
+            val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(200), label = "metaIn")
+            Box(Modifier.weight(1f)) {
+                val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
+                if (os && titleIn < 1f) {
+                    val breath = loadingBreath()
+                    Column(Modifier.graphicsLayer { alpha = (1f - titleIn) * breath.value }) {
+                        Box(Modifier.padding(top = 6.dp).width(420.dp).height(22.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.09f)))
+                        Box(Modifier.padding(top = 12.dp).width(240.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f)))
+                    }
+                }
+                // (Neon Tokyo OS, round 47: the title's end stood on the poster's own lettering
+                // before the video played, m-71: a pool shaped to the words, as deep at the last
+                // word as at the first, reaching back under the channel's picture; deeper only
+                // while the still waits, lighter once the video itself plays)
+                val pool = if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(
+                    // (round 49: deeper while the poster is up, until the video has played its
+                    // first second, a failed one too: "RICK" still read under the title)
+                    alpha = { if (now.loading || clock().pos < 1000) 0.74f else 0.4f },
+                    // (critic round 4: the right and lower edges still read as a box's: a longer
+                    // feather there, out to nothing well past the last word)
+                    padStart = 96.dp, padEnd = 132.dp, padY = 36.dp
+                ) else Modifier
+                if (!os || titleIn > 0f) Column(pool) {
+                    Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
+                    val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
+                    // the channel alone is already worth reading: dimmed only a little until the views and date come
+                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
+                }
             }
+            // Neon Tokyo OS: the title ends well clear of the clock
+            if (os) Spacer(Modifier.width(32.dp))
             WallClock()
         }
 
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
-            val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
-            chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
-            SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause)
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                // Whole seconds: the text changes once a second, not on every clock read
-                val shownPos by remember { derivedStateOf { formatDuration(clock().pos.coerceAtLeast(1)) } }
-                val shownDur by remember { derivedStateOf { formatDuration(clock().dur) } }
-                Text(shownPos, style = Yt.body(14.sp, Yt.Text))
-                Spacer(Modifier.weight(1f))
-                Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))
-            }
-            // Three groups as in YouTube's TV player: the channel at the left, play in the middle,
+        // (Neon Tokyo OS: the same 60 dp margins as the film player's controls, round 19 measured 40 here)
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter, vertical = 40.dp)) {
+            val osDeck = com.lumera.app.ui.motion.NeonMotion.enabled
+            // (Neon Tokyo OS: while the scrub picture shows, the buttons under it fade away: looks
+            // critic round 5 saw the picture over Subscribe and Play)
+            var scrubShown by remember { mutableStateOf(false) }
+            val deckAway by animateFloatAsState(if (scrubShown && osDeck) 0f else 1f, tween(160), label = "deckAway")
+            // Three groups as in YouTube's TV player (Neon Tokyo OS: above the line, as in the OS player, so
+            // the line and its times sit low on the picture): the channel at the left, play in the middle,
             // what you do with the video (and its settings) at the right
-            Box(Modifier.fillMaxWidth().padding(top = 18.dp)) {
-                Row(Modifier.align(Alignment.CenterStart), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (now.channelId != null) TextChip("Kanal") { onChannel() }
-                    if (now.channelId != null) TextChip(if (now.subscribed) "Prenumererar" else "Prenumerera", lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
+            // (OS: the focused button's name is the only thing between the buttons and the line, so
+            // the deck sits just over it: round 33 found it floating mid-picture, a band under it)
+            val deck: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().graphicsLayer { alpha = deckAway }.padding(top = if (osDeck) 0.dp else 18.dp, bottom = if (osDeck) 6.dp else 0.dp)) {
+                // Neon Tokyo OS: the channel's chips fade in when the channel is known instead of popping
+                val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
+                Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Neon Tokyo OS: while a chip of the moment shows (Skip intro, Undo skip, Go live) the
+                    // Subscribe chip steps aside: three chips ran into Previous (run 352's m-84)
+                    val behindLive by remember { derivedStateOf { clock().behindLive > 20_000 } }
+                    val extras = if (!osDeck) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive).count { it }
+                    if (now.channelId != null && extras < 2) TextChip(osEn("Kanal", "Channel")) { onChannel() }
+                    if (now.channelId != null && extras == 0) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
+                    // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
+                    if (osDeck && now.skippedFrom >= 0) TextChip("Undo skip") { YtPlayback.undoSkip() }
+                    // Neon Tokyo OS: an offered segment playing now
+                    now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) { YtPlayback.skipAsked() } }
+                    // Neon Tokyo OS: a live video watched from behind its edge goes back to it
+                    if (osDeck && now.video?.isLive == true && behindLive) TextChip("Go live", lit = true) { YtPlayback.goLive() }
                 }
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DeckButton(Icons.Rounded.SkipPrevious, "Föregående") { YtPlayback.previous(context) }
-                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playButton, onClick = onPlayPause)
-                    DeckButton(Icons.Rounded.SkipNext, "Nästa") { YtPlayback.next(context) }
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }
+                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck, onClick = onPlayPause)
+                    DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.next(context) }
                 }
-                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
-                    DeckButton(Icons.Rounded.Headphones, "Lyssna", onClick = onListen)
-                    if (now.captions.isNotEmpty()) {
+                // (Neon Tokyo OS: what you do with the video on slightly smaller discs, so a clear gap
+                // keeps them apart from Previous/Play/Next: run 375 had Like 12 px from Next)
+                val side: androidx.compose.ui.unit.Dp? = if (osDeck) 46.dp else null
+                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 12.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked, disc = side) { YtPlayback.toggleLike() }
+                    DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Listen"), disc = side, onClick = onListen)
+                    // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the
+                    // buttons beside it never shift when the video's subtitles become known
+                    val ccIn by animateFloatAsState(if (now.captions.isNotEmpty()) 1f else 0f, tween(200), label = "ccIn")
+                    // With no subtitles yet the button shows, quiet and out of reach, so the row has no hole
+                    // (laid out as the buttons are, its unseen name under it, so it sits on their line)
+                    if (osDeck && now.captions.isEmpty()) Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        // (the buttons' own dark disc and fine edge, only fainter: round 38 read a
+                        // grey wash disc as a button of another kind)
+                        Box(
+                            Modifier.size(46.dp).graphicsLayer { alpha = 0.5f }.clip(CircleShape).drawBehind {
+                                drawCircle(Color(0x99101318))
+                                drawCircle(Color.White.copy(alpha = 0.18f), size.minDimension / 2f - 0.5.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.ClosedCaptionOff, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(26.dp))
+                        }
+                        Text(
+                            osEn("Undertexter", "Captions"),
+                            style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), maxLines = 1, softWrap = false,
+                            modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = 0f }
+                        )
+                    }
+                    if (now.captions.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = if (osDeck) ccIn else 1f }) {
                         DeckButton(
                             if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
-                            if (now.caption >= 0) "Undertexter på" else "Undertexter", lit = now.caption >= 0, requester = ccButton, onClick = onCaptions
+                            if (now.caption >= 0) osEn("Undertexter på", "Captions on") else osEn("Undertexter", "Captions"), lit = now.caption >= 0, requester = ccButton, disc = side, onClick = onCaptions
                         )
                     }
                     // the gear, as on YouTube: quality, speed and subtitles; what plays now on a small badge
                     DeckButton(
-                        Icons.Rounded.Settings, "Inställningar", lit = now.qualityPick > 0 || now.speed != 1f, requester = gearButton,
-                        badge = if (now.speed != 1f) speedLabel(now.speed) else now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60") else "${it.height}" },
+                        Icons.Rounded.Settings, osEn("Inställningar", "Settings"), lit = now.qualityPick > 0 || now.speed != 1f, requester = gearButton, disc = side,
+                        badge = if (now.speed != 1f) speedLabel(now.speed) else now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60").removeSuffix(" HDR").removeSuffix("60") else "${it.height}" },
                         onClick = onSettings
                     )
+                    // Neon Tokyo OS: what else you do with the video, as YouTube's "More": thumbs
+                    // down, save, description, chapters, comments
+                    if (osDeck && onMore != null) DeckButton(Icons.Rounded.MoreHoriz, "More", lit = false /* (a lit dot under More said nothing it could explain: looks critic round 6; the menu shows what is on) */, requester = moreButton, disc = side, onClick = onMore)
                 }
-            }
+            } }
+            if (osDeck) deck()
+            val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
+            // Neon Tokyo OS: the chapter line keeps its place (empty) so the bar never moves when it arrives
+            if (osDeck && now.chapters.isNotEmpty()) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
+            else chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
+            SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause, now.storyboard) { scrubShown = it }
             // Down from the buttons opens Härnäst: a quiet hint of it under them, tappable on a phone remote
-            if (now.upNext.isNotEmpty()) {
+            // Neon Tokyo OS: the hint's line is held from the first frame and fades in, so nothing above it jumps
+            val hintIn by animateFloatAsState(if (now.upNext.isNotEmpty()) 1f else 0f, tween(200), label = "hintIn")
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Whole seconds: the text changes once a second, not on every clock read
+                // (Neon Tokyo OS: while scrubbing, the time where it will land, as the knob and the
+                // picture over it show: looks critic round 8 found 1:21 under a picture at 1:31)
+                val shownPos by remember { derivedStateOf { formatDuration((scrubTarget.longValue.takeIf { it >= 0 } ?: clock().pos).coerceAtLeast(1)) } }
+                // Neon Tokyo OS: the length's place is held ("--:--") until the video tells it
+                val shownDur by remember { derivedStateOf { clock().dur.let { if (it <= 0 && osDeck) "--:--" else formatDuration(it) } } }
+                Text(shownPos, style = Yt.body(14.sp, Yt.Text).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it })
+                Spacer(Modifier.weight(1f))
+                // Neon Tokyo OS: Up next between the times, on their line, so the buttons and the line
+                // sit as low as the film player's (critic round 32: the deck floated mid-picture over
+                // faces with a dead band under it)
+                // (the next video counting down over this one's end keeps counting here while the
+                // deck hides its card: critic round 4)
+                val earlyLeft by remember(now.countdown) {
+                    derivedStateOf { if (now.countdown?.early == true) ((clock().dur - clock().pos) / 1000L).coerceAtLeast(0L) else -1L }
+                }
+                if (osDeck) Text(
+                    // (and names what comes: critic round 4 read a count to nothing)
+                    if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
+                    style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 460.dp)
+                        .graphicsLayer { alpha = hintIn }
+                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 4.dp)
+                        .focusProperties { canFocus = false }
+                        .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now.upNext.isNotEmpty(), onClick = onUpNext)
+                )
+                if (osDeck) Spacer(Modifier.weight(1f))
+                // (Neon Tokyo OS: the length as white as the time beside it, a little quieter;
+                // round 48 read a grey "--:--" as greyed out)
+                // (Neon Tokyo OS: behind a live video's edge, by how much; whole seconds, so the
+                // words change once a second rather than at every clock read)
+                val liveLabel by remember { derivedStateOf { clock().behindLive.takeIf { it > 20_000 }?.let { "LIVE  ·  −${formatDuration(it)}" } ?: "LIVE" } }
+                Text(if (now.video?.isLive == true) liveLabel else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else if (osDeck) Color.White.copy(alpha = 0.8f) else Yt.Muted).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it })
+            }
+            if (!osDeck) deck()
+            if (now.upNext.isNotEmpty() && !osDeck) {
                 Text(
-                    "▾  Härnäst",
-                    style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
+                    osEn("▾  Härnäst", "▾  Up next"),
+                    style = if (osDeck) Yt.body(16.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium) else Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        // clear of the focused button's name above it
-                        .padding(top = 14.dp)
+                        // the capsule and its words fade in together (the glass alone showed as an empty pill)
+                        .graphicsLayer { alpha = if (osDeck) hintIn else 1f }
+                        // clear of the focused button's name above it (outside the capsule, which hugs its words)
+                        .padding(top = if (osDeck) 18.dp else 14.dp)
+                        // OS: a small glass capsule, so it reads as a way on and not a caption
+                        .then(if (osDeck) Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 5.dp) else Modifier)
                         .focusProperties { canFocus = false }
-                        .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onUpNext)
+                        .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now.upNext.isNotEmpty(), onClick = onUpNext)
                 )
             }
         }
@@ -530,9 +1152,11 @@ private fun ControlDeck(
 @Composable
 private fun WallClock() {
     var time by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
+        // Neon Tokyo OS: the clock as Home shows it
         val f = SimpleDateFormat("HH:mm", Locale.getDefault())
-        while (true) { time = f.format(Date()); delay(15_000) }
+        while (true) { time = if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context) else f.format(Date()); delay(15_000) }
     }
     Text(time, style = YtType.headline(22.sp))
 }
@@ -549,10 +1173,54 @@ private fun SeekBar(
     requester: FocusRequester,
     playButton: FocusRequester,
     onSeek: (Long) -> Unit,
-    onPlayPause: () -> Unit
+    onPlayPause: () -> Unit,
+    storyboard: com.lumera.app.youtube.YtStoryboard? = null,
+    onPreview: (Boolean) -> Unit = {}
 ) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "bar")
+    // Neon Tokyo OS: while scrubbing, the picture at the place it will land, over the knob, from
+    // YouTube's own thumbnails along the video; it goes a moment after the last press
+    var previewAt by remember { mutableLongStateOf(-1L) }
+    var previewKey by remember { mutableIntStateOf(0) }
+    var barWidth by remember { mutableIntStateOf(0) }
+    LaunchedEffect(previewKey) {
+        if (previewKey == 0) return@LaunchedEffect
+        delay(2_000)
+        previewAt = -1L
+    }
+    LaunchedEffect(focused) { if (!focused) previewAt = -1L }
+    // (Neon Tokyo OS: the time under the bar follows it too)
+    LaunchedEffect(previewAt) { if (com.lumera.app.os.NeonOs.active) scrubTarget.longValue = previewAt }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { scrubTarget.longValue = -1L } }
+    val previewing = previewAt >= 0
+    LaunchedEffect(previewing) { onPreview(previewing) }
+    fun scrub(by: Long) {
+        onSeek(by)
+        if (storyboard == null) {
+            // (run 395's scrub shot had no picture over the bar: say why when there is none)
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("YtPlayer", "scrub: no storyboard")
+            return
+        }
+        val c = clock()
+        val from = if (previewAt >= 0) previewAt else c.pos
+        previewAt = (from + by).coerceIn(0L, c.dur.coerceAtLeast(0L))
+        previewKey++
+        if (com.lumera.app.os.NeonOs.active) android.util.Log.i("YtPlayer", "scrub: picture at ${previewAt / 1000} s of ${c.dur / 1000} s, ${storyboard.at(previewAt)?.url?.let { "sheet ready" } ?: "no sheet for it"}")
+    }
+    Box(Modifier.fillMaxWidth().onSizeChanged { barWidth = it.width }) {
+    val at = previewAt
+    if (storyboard != null && at >= 0 && barWidth > 0) {
+        val dur = clock().dur.coerceAtLeast(1)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val pw = with(density) { ScrubW.roundToPx() }
+        val x = ((barWidth * (at.toFloat() / dur)).toInt() - pw / 2).coerceIn(0, (barWidth - pw).coerceAtLeast(0))
+        // (laid out at no size of its own: the bar never moves when it comes)
+        ScrubPreview(storyboard, at, Modifier.layout { m, _ ->
+            val p = m.measure(androidx.compose.ui.unit.Constraints())
+            layout(0, 0) { p.place(x, -p.height - 14.dp.roundToPx()) }
+        })
+    }
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -564,14 +1232,15 @@ private fun SeekBar(
                 val r = e.nativeKeyEvent.repeatCount
                 val step = when { r > 20 -> 60_000L; r > 8 -> 30_000L; else -> 10_000L }
                 when (e.key) {
-                    Key.DirectionLeft -> { onSeek(-step); true }
-                    Key.DirectionRight -> { onSeek(step); true }
+                    Key.DirectionLeft -> { scrub(-step); true }
+                    Key.DirectionRight -> { scrub(step); true }
                     Key.DirectionCenter, Key.Enter -> { onPlayPause(); true }
                     else -> false
                 }
             }
-            // straight down to play in the middle, not to whichever button sits closest
-            .focusProperties { down = playButton }
+            // straight to play in the middle, not to whichever button sits closest (down; in Neon
+            // Tokyo OS the buttons sit above the line, so up, and down goes on to Up next)
+            .focusProperties { if (com.lumera.app.ui.motion.NeonMotion.enabled) up = playButton else down = playButton }
             .focusable()
     ) {
         // The clock is read while drawing: the bar moves without recomposing anything
@@ -582,22 +1251,105 @@ private fun SeekBar(
         val r = CornerRadius(h / 2)
         drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, h), r)
         drawRoundRect(Color.White.copy(alpha = 0.32f), Offset(0f, y), Size(size.width * (c.buffered.toFloat() / dur).coerceIn(0f, 1f), h), r)
-        val played = size.width * (c.pos.toFloat() / dur).coerceIn(0f, 1f)
+        // (Neon Tokyo OS: while scrubbing, the knob stands where the picture over it is, not where
+        // the player has got to yet)
+        val shownAt = if (com.lumera.app.os.NeonOs.active && previewAt >= 0) previewAt else c.pos
+        val played = size.width * (shownAt.toFloat() / dur).coerceIn(0f, 1f)
         // what has played glows like neon, deep red at the start, brighter where it is now
-        drawRoundRect(Yt.Glow, Offset(0f, y - h * 0.6f), Size(played, h * 2.2f), CornerRadius(h * 1.1f), alpha = 0.16f)
-        drawRoundRect(Brush.horizontalGradient(listOf(Yt.GlowDeep, Yt.Glow), endX = played.coerceAtLeast(1f)), Offset(0f, y), Size(played, h), r)
+        drawRoundRect(Yt.RedGlow, Offset(0f, y - h * 0.6f), Size(played, h * 2.2f), CornerRadius(h * 1.1f), alpha = 0.16f)
+        drawRoundRect(Brush.horizontalGradient(listOf(Yt.RedDeep, Yt.RedGlow), endX = played.coerceAtLeast(1f)), Offset(0f, y), Size(played, h), r)
+        // (on the track only: SponsorBlock's times can run past the video's end, and run 395's green
+        // ran out past the bar to the screen's edge)
         segments.forEach { s ->
-            val x0 = size.width * (s.startMs.toFloat() / dur)
-            val x1 = size.width * (s.endMs.toFloat() / dur)
-            drawRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f), h))
+            if (s.startMs >= dur) return@forEach
+            val x0 = (size.width * (s.startMs.toFloat() / dur)).coerceIn(0f, size.width)
+            val x1 = (size.width * (s.endMs.toFloat() / dur)).coerceIn(0f, size.width)
+            if (com.lumera.app.os.NeonOs.active) {
+                // Neon Tokyo OS: a skipped part is a thin green band under the line, and a tint on
+                // the line only where it is still to play: the played part stays YouTube's red
+                // (looks critic round 8 found the green repainting the played bar)
+                val band = 2.dp.toPx()
+                drawRoundRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y + h + 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f).coerceAtMost(size.width - x0), band), CornerRadius(band / 2))
+                val from = maxOf(x0, played)
+                if (x1 > from) drawRect(Yt.Sponsor.copy(alpha = 0.45f), Offset(from, y), Size(x1 - from, h))
+            } else drawRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f).coerceAtMost(size.width - x0), h))
         }
         chapters.drop(1).forEach { c ->
             val x = size.width * (c.startMs.toFloat() / dur)
             drawRect(Color.Black, Offset(x - 1.5f, y - 1f), Size(3f, h + 2f))
         }
         val knob = (6 + 5 * lit).dp.toPx()
-        drawCircle(Yt.Glow, knob * 2.1f, Offset(played, size.height / 2), alpha = 0.18f + 0.12f * lit)
+        drawCircle(Yt.RedGlow, knob * 2.1f, Offset(played, size.height / 2), alpha = 0.18f + 0.12f * lit)
         drawCircle(Yt.GlowCore, knob, Offset(played, size.height / 2))
+    }
+    }
+}
+
+/**
+ * Neon Tokyo OS: one subtitle line too long for [fits] characters, broken at the space nearest its
+ * middle (two even lines), or as it was: lines as sent, ones that fit, and ones longer than two.
+ */
+internal fun balancedLine(text: String, fits: Int): String {
+    if (fits < 12 || '\n' in text) return text
+    val flat = text.trim()
+    if (flat.length <= fits || flat.length > fits * 2) return text
+    val mid = flat.length / 2
+    var best = -1
+    for (i in flat.indices) if (flat[i] == ' ' && (best < 0 || kotlin.math.abs(i - mid) < kotlin.math.abs(best - mid))) best = i
+    // (a break that leaves a line still too long is no better than the view's own)
+    if (best <= 0 || best > fits || flat.length - best - 1 > fits) return text
+    return flat.substring(0, best) + "\n" + flat.substring(best + 1)
+}
+
+/** Neon Tokyo OS: where a scrub will land while its picture shows (-1: none), for the time under the bar. */
+private val scrubTarget = androidx.compose.runtime.mutableLongStateOf(-1L)
+
+private val ScrubW = 256.dp
+private val ScrubH = 144.dp
+
+/**
+ * The picture at [atMs] from YouTube's storyboard, in a small frame with the time under it, as
+ * YouTube's own seek bar shows it. A sheet still on its way keeps the last picture up.
+ */
+@Composable
+private fun ScrubPreview(board: com.lumera.app.youtube.YtStoryboard, atMs: Long, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val spot = remember(atMs) { board.at(atMs) }
+    var sheet by remember { mutableStateOf<Pair<String, androidx.compose.ui.graphics.ImageBitmap>?>(null) }
+    // (the last picture drawn, kept outside the state so drawing it never asks for another pass)
+    val last = remember { arrayOfNulls<Pair<androidx.compose.ui.graphics.ImageBitmap, com.lumera.app.youtube.YtStoryboard.Spot>>(1) }
+    LaunchedEffect(spot?.url) {
+        val url = spot?.url ?: return@LaunchedEffect
+        if (sheet?.first == url) return@LaunchedEffect
+        val result = runCatching {
+            coil.Coil.imageLoader(context).execute(coil.request.ImageRequest.Builder(context).data(url).allowHardware(false).build())
+        }.getOrNull()
+        val bitmap = (result?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@LaunchedEffect
+        sheet = url to bitmap.asImageBitmap()
+    }
+    val s = sheet
+    val pic = if (spot != null && s != null && s.first == spot.url && spot.x + spot.w <= s.second.width && spot.y + spot.h <= s.second.height) {
+        (s.second to spot).also { last[0] = it }
+    } else last[0]
+    Column(modifier.width(ScrubW), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(ScrubW, ScrubH)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.Black)
+                .border(2.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
+        ) {
+            if (pic != null) Canvas(Modifier.fillMaxSize().padding(2.dp)) {
+                drawImage(
+                    pic.first,
+                    srcOffset = androidx.compose.ui.unit.IntOffset(pic.second.x, pic.second.y),
+                    srcSize = androidx.compose.ui.unit.IntSize(pic.second.w, pic.second.h),
+                    dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(formatDuration(atMs.coerceAtLeast(1)), style = Yt.body(15.sp, Yt.Text, FontWeight.Medium))
     }
 }
 
@@ -610,12 +1362,23 @@ fun DeckButton(
     requester: FocusRequester? = null,
     compact: Boolean = false,
     badge: String? = null,
+    busy: Boolean = false,
+    /** The disc's own size, where a row sets it (Now Playing's nine buttons). */
+    disc: androidx.compose.ui.unit.Dp? = null,
+    /** Neon Tokyo OS: the name always shown under the disc, small (a Short's row of buttons) */
+    named: Boolean = false,
+    /** Neon Tokyo OS: the disc's own colour at rest (Subscribe red while not subscribed) */
+    rest: Color? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "btn")
-    val size = if (compact) (if (big) 58.dp else 46.dp) else if (big) 64.dp else 52.dp
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val size = disc ?: if (compact) (if (big) 58.dp else 46.dp) else if (big) 64.dp else 52.dp
+    // Neon Tokyo OS: the button is as wide as its disc; its name (seen only while focused) hangs
+    // under it without widening it, so the deck keeps one even pitch (critic round 4: names as wide
+    // as "Captions on" spread the right group unevenly until Like ran into Next)
+    val os = com.lumera.app.os.NeonOs.active
+    Column(if (os) Modifier.width(size) else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
       Box {
         Box(
             Modifier
@@ -629,7 +1392,14 @@ fun DeckButton(
                     }
                 }
                 .clip(CircleShape)
-                .drawBehind { drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.GlowCore, f)) }
+                .drawBehind {
+                    // (in the OS a dark disc with a fine light edge at rest, so it stands out on a
+                    // bright video as well as on a dark one: round 37 lost the faint white one)
+                    if (com.lumera.app.os.NeonOs.active) {
+                        drawCircle(androidx.compose.ui.graphics.lerp(rest ?: Color(0x99101318), Yt.GlowCore, f))
+                        if (f < 0.99f) drawCircle(Color.White.copy(alpha = 0.18f * (1f - f)), this.size.minDimension / 2f - 0.5.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    } else drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.GlowCore, f))
+                }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
@@ -637,6 +1407,14 @@ fun DeckButton(
         ) {
             Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Glow else Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
+        // Neon Tokyo OS: a button that is on (Shuffle, Repeat, Captions, Liked) keeps a small lit
+        // dot under it while the focus is elsewhere (critic round 4: on and off looked the same)
+        if (os && lit) Box(
+            Modifier.align(Alignment.BottomCenter).offset(y = 9.dp).size(5.dp)
+                .graphicsLayer { alpha = 1f - f }.clip(CircleShape).background(Yt.Glow)
+        )
+        // Still loading: a ring round the button rather than one over the picture
+        if (busy) NeonSpinner(Modifier.align(Alignment.Center).graphicsLayer { scaleX = 1.32f; scaleY = 1.32f }, size = size)
         if (badge != null) {
             // the badge rides on the button's top right edge, outside its clip
             Text(
@@ -652,56 +1430,141 @@ fun DeckButton(
             )
         }
       }
-        Text(label, style = Yt.body(11.sp, Yt.Text), modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = f })
+        if (os && named) Text(
+            // (looks critic round 8: a Short's five round buttons stood unnamed, Subscribe read as
+            // Subscriptions; named small, always, at one size so the names never run together)
+            // (a step larger, with the row's discs a little further apart: looks critic round 9
+            // read the names at about 11 px, m-108)
+            label, style = Yt.body(11.5.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Yt.Text, f), if (focused) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, softWrap = false,
+            modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).padding(top = 10.dp)
+        ) else Text(
+            label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), maxLines = 1, softWrap = !os,
+            modifier = (if (os) Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true) else Modifier)
+                .padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = f }
+        )
     }
 }
 
 @Composable
-fun TextChip(text: String, lit: Boolean = false, onClick: () -> Unit) {
+fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "chip")
     Text(
         text,
         style = Yt.body(15.sp, if (focused) Yt.Night else Yt.Text, FontWeight.Medium),
-        modifier = Modifier
+        modifier = modifier
             .padding(bottom = 18.dp)
             .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(26.dp))
-            .background(if (focused) Yt.GlowCore else if (lit) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
+            .background(if (focused) Yt.GlowCore else if (lit) Yt.Glow.copy(alpha = 0.30f) else if (com.lumera.app.os.NeonOs.active) Color(0x99101318) else Color.White.copy(alpha = 0.12f))
+            // (in the OS a fine light edge at rest, as the buttons have)
+            .then(if (com.lumera.app.os.NeonOs.active && !focused) Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp)
     )
 }
 
+/** Neon Tokyo OS: how an offered segment is named on its chip: "Skip intro", "Skip credits". */
+internal fun askName(category: String): String = when (category) {
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTRO -> "intro"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "credits"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "recap"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "filler"
+    else -> (YtSettings.CATEGORIES[category] ?: category).lowercase()
+}
+
+/** Neon Tokyo OS: the offered segment's pill on the picture while the deck is hidden. */
+@Composable
+private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, modifier: Modifier = Modifier) {
+    var last by remember { mutableStateOf(asking) }
+    if (asking != null) last = asking
+    AnimatedVisibility(
+        asking != null, modifier = modifier,
+        enter = fadeIn(tween(200)) + slideInHorizontally(tween(320)) { -it / 3 },
+        exit = fadeOut(tween(220)) + slideOutHorizontally(tween(300)) { -it / 3 }
+    ) {
+        val a = last ?: return@AnimatedVisibility
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xE6101318))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
+                .padding(horizontal = 22.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Skip " + askName(a.category), style = Yt.body(16.sp, Color.White, FontWeight.SemiBold))
+        }
+    }
+}
+
 /** SponsorBlock's "skipped" note: slides in, says what was skipped, slides out. */
 @Composable
-fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
+fun SkipToast(
+    now: YtNowPlaying,
+    modifier: Modifier = Modifier,
+    /** Neon Tokyo OS: the short words and a smaller pill, for the gap beside Now Playing's cover */
+    compact: Boolean = false,
+    /** Neon Tokyo OS: kept away for now (the deck says it with its own Undo skip) */
+    hidden: Boolean = false,
+    /** Neon Tokyo OS: the two words ("Intro skipped") at the full size */
+    shortWords: Boolean = compact,
+    /** Neon Tokyo OS: slides in from the left, for a place at the left */
+    fromStart: Boolean = false
+) {
     var shown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(now.skipped) {
         val s = now.skipped ?: return@LaunchedEffect
         if (System.currentTimeMillis() - s.second > 3000) return@LaunchedEffect
-        shown = YtSettings.CATEGORIES[s.first] ?: s.first
+        shown = if (com.lumera.app.os.NeonOs.active) (if (shortWords) osSkippedShort(s.first) else osSkipped(s.first)) else osEn("Hoppade över ", "Skipped ") + (YtSettings.CATEGORIES[s.first] ?: s.first)
         delay(2600)
         shown = null
     }
     AnimatedVisibility(
-        shown != null, modifier = modifier,
-        enter = fadeIn(tween(160)) + slideInHorizontally(tween(320)) { it / 2 },
-        exit = fadeOut(tween(260)) + slideOutHorizontally(tween(320)) { it / 2 }
+        shown != null && !hidden, modifier = modifier,
+        enter = fadeIn(tween(160)) + slideInHorizontally(tween(320)) { if (fromStart) -it / 2 else it / 2 },
+        exit = fadeOut(tween(260)) + slideOutHorizontally(tween(320)) { if (fromStart) -it / 2 else it / 2 }
     ) {
         Row(
             Modifier
                 .clip(RoundedCornerShape(28.dp))
                 .background(Color(0xE6071A12))
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 9.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(10.dp).background(Yt.Sponsor, CircleShape))
-            Spacer(Modifier.width(12.dp))
-            Text("Hoppade över ${shown ?: ""}", style = Yt.body(16.sp, Color.White, FontWeight.Medium))
+            Box(Modifier.size(if (compact) 8.dp else 10.dp).background(Yt.Sponsor, CircleShape))
+            Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
+            Text(shown ?: "", style = Yt.body(if (compact) 14.sp else 16.sp, Color.White, FontWeight.Medium), maxLines = 1)
         }
     }
+}
+
+/** Neon Tokyo OS: what a skip says, as a sentence ("Skipped Talk in music videos" read like a song's name). */
+private fun osSkipped(category: String): String = when (category) {
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SPONSOR -> "Skipped a sponsor"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SELF_PROMO -> "Skipped self-promotion"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTERACTION -> "Skipped a like-and-subscribe"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTRO -> "Skipped the intro"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "Skipped the end credits"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "Skipped a recap"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "Skipped filler"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Skipped a non-music part"
+    else -> "Skipped a part"
+}
+
+/** Neon Tokyo OS: the same, in two words, for Now Playing (beside the cover, where a sentence won't fit). */
+private fun osSkippedShort(category: String): String = when (category) {
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SPONSOR -> "Sponsor skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SELF_PROMO -> "Promo skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTERACTION -> "Reminder skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTRO -> "Intro skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "Credits skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "Recap skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "Filler skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Non-music skipped"
+    else -> "Part skipped"
 }
 
 /** The subtitles' type, read from the app once (a font file read on every opening otherwise). */
@@ -717,7 +1580,12 @@ private fun qualityChip(now: com.lumera.app.youtube.YtNowPlaying): String {
 }
 
 /** One choice in a side panel: [key] is handed back when picked, [note] sits muted at the right. */
-private data class PickItem(val key: Int, val label: String, val note: String? = null)
+internal data class PickItem(val key: Int, val label: String, val note: String? = null, val toggle: Boolean = false)
+
+/** Neon Tokyo OS: the subtitles' sizes, times the standard one, and their names. */
+private val CAPTION_SCALES = listOf(0.8f to "Small", 1f to "Standard", 1.25f to "Large", 1.5f to "Largest")
+private const val CAPTION_SIZE_KEY = -10
+private fun captionScaleLabel(scale: Float) = CAPTION_SCALES.firstOrNull { it.first == scale }?.second ?: "Standard"
 
 /** The speeds YouTube offers, in hundredths, and how each is named. */
 private val SPEEDS = listOf(25, 50, 75, 100, 125, 150, 175, 200)
@@ -729,33 +1597,108 @@ private fun speedLabel(speed: Float): String =
  * each opening its own list. Back from a list comes back here, on the row it came from.
  */
 @Composable
-private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onOpen: (Menu) -> Unit) {
+private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, autoplay: Boolean, onOpen: (Int) -> Unit) {
     val rows = buildList {
-        if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, "Kvalitet", qualityChip(now)))
-        add(PickItem(Menu.Speed.ordinal, "Hastighet", speedLabel(now.speed)))
-        if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, "Undertexter", now.captions.getOrNull(now.caption)?.label ?: "Av"))
+        if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, osEn("Kvalitet", "Quality"), qualityChip(now)))
+        add(PickItem(Menu.Speed.ordinal, osEn("Hastighet", "Speed"), speedLabel(now.speed)))
+        if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, osEn("Undertexter", "Captions"), now.captions.getOrNull(now.caption)?.label ?: osEn("Av", "Off")))
+        // Neon Tokyo OS: YouTube's dubs (the original plays first), and the stats for nerds
+        if (now.audioTracks.size > 1) add(PickItem(Menu.Audio.ordinal, "Audio track", now.audioTracks.firstOrNull { it.tag == now.audioTrack }?.label ?: "Auto"))
+        // (videos only: songs go on by themselves, as YouTube Music's do)
+        if (com.lumera.app.os.NeonOs.active && !now.music) add(PickItem(SET_AUTOPLAY, "Autoplay", if (autoplay) "On" else "Off", toggle = true))
+        if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off"))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
-    PickSheet("INSTÄLLNINGAR", rows, start, active, dots = false, more = true) { onOpen(Menu.values()[it]) }
+    PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(it) }
+}
+
+/**
+ * Neon Tokyo OS: YouTube's "More" for the video: thumbs down (with Return YouTube Dislike's count),
+ * Watch later, a playlist, the description, the chapters and the comments.
+ */
+@Composable
+private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick: (Int) -> Unit) {
+    val signedIn = com.lumera.app.youtube.YtEngine.account.collectAsState().value != null
+    // (what opens first, what switches after: looks critic round 5 found Dislike, a switch, at the top)
+    val rows = buildList {
+        add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }))
+        if (now.chapters.isNotEmpty()) add(PickItem(Menu.Chapters.ordinal, "Chapters", "${now.chapters.size}"))
+        if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
+        if (now.chatKey != null) add(PickItem(MORE_CHAT, "Live chat", if (liveChatOn.value) "On" else "Off", toggle = true))
+        if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))
+        if (signedIn) add(PickItem(MORE_WATCH_LATER, if (now.inWatchLater == true) "In Watch later" else "Save to Watch later", if (now.inWatchLater == true) "✓" else null, toggle = true))
+        add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { "$it dislikes" }, toggle = true))
+    }
+    val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
+    PickSheet("MORE", rows, start, active, dots = false, more = true, onPick = onPick)
+}
+
+/**
+ * Neon Tokyo OS: the video's sound tracks (YouTube's dubs), the original first and marked, as
+ * YouTube's own "Audio track" list has them.
+ */
+@Composable
+private fun AudioSheet(now: YtNowPlaying, active: Boolean, back: Boolean, onPick: (String) -> Unit) {
+    val tracks = now.audioTracks
+    val items = tracks.mapIndexed { i, t -> PickItem(i, t.label, t.note) }
+    PickSheet("AUDIO TRACK", items, tracks.indexOfFirst { it.tag == now.audioTrack }.coerceAtLeast(0), active, back = back) { i -> tracks.getOrNull(i)?.let { onPick(it.tag) } }
+}
+
+/**
+ * Neon Tokyo OS: "stats for nerds", as on YouTube: what plays and how, twice a second, in a small
+ * dark box at the top left (only under its words: the video stays bright round it).
+ */
+@Composable
+private fun StatsForNerds() {
+    val context = LocalContext.current
+    var lines by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    LaunchedEffect(Unit) { while (true) { lines = YtPlayback.stats(context); delay(500) } }
+    if (lines.isEmpty()) return
+    Column(
+        Modifier
+            .padding(start = 48.dp, top = 40.dp)
+            .widthIn(max = 760.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xB3000000))
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        lines.forEach { (name, value) ->
+            Row(Modifier.padding(vertical = 1.dp)) {
+                Text(name, style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.width(112.dp))
+                Text(value, style = Yt.body(13.sp, Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 /** The playback speed: 0.25× to 2×, Normal in the middle. */
 @Composable
 private fun SpeedSheet(speed: Float, active: Boolean, back: Boolean, onPick: (Float) -> Unit) {
     val items = SPEEDS.map { PickItem(it, speedLabel(it / 100f)) }
-    PickSheet("HASTIGHET", items, kotlin.math.round(speed * 100).toInt(), active, back = back) { onPick(it / 100f) }
+    PickSheet(osEn("HASTIGHET", "SPEED"), items, kotlin.math.round(speed * 100).toInt(), active, back = back) { onPick(it / 100f) }
 }
 
 /**
  * The subtitles: "Av" first and then the video's tracks, YouTube's automatic ones marked.
  */
 @Composable
-private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolean, back: Boolean, onPick: (Int) -> Unit) {
+private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolean, back: Boolean, scale: Float = 1f, onPick: (Int) -> Unit) {
     // made tracks before automatic ones, each group by name; the keys stay the player's indexes
-    val items = remember(captions) {
-        listOf(PickItem(-1, "Av")) + captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) }
+    val items = remember(captions, scale) {
+        if (!com.lumera.app.os.NeonOs.active) return@remember listOf(PickItem(-1, osEn("Av", "Off"))) +
+            captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) }
+        // Neon Tokyo OS: the video's own tracks, then the words' size (as YouTube's TV app has under
+        // its captions' options), then YouTube's translations, the box's languages first: the size
+        // stood after a hundred translated languages (function critic round 7)
+        val own = captions.indices.filter { !captions[it].translated }.sortedWith(compareBy({ captions[it].auto }, { captions[it].label }))
+        val near = setOf(java.util.Locale.getDefault().language, "sv", "en")
+        val translations = captions.indices.filter { captions[it].translated }
+            .sortedWith(compareBy({ if (captions[it].lang.substringBefore('-') in near) 0 else 1 }, { captions[it].label }))
+        listOf(PickItem(-1, "Off")) + own.map { PickItem(it, captions[it].label) } +
+            PickItem(CAPTION_SIZE_KEY, "Text size", captionScaleLabel(scale), toggle = true) +
+            translations.map { PickItem(it, captions[it].label, "Auto-translated") }
     }
-    PickSheet("UNDERTEXTER", items, if (current in captions.indices) current else -1, active, back = back, onPick = onPick)
+    PickSheet(osEn("UNDERTEXTER", "CAPTIONS"), items, if (current in captions.indices) current else -1, active, back = back, onPick = onPick)
 }
 
 /**
@@ -764,10 +1707,10 @@ private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolea
  */
 @Composable
 private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, active: Boolean, back: Boolean, onPick: (Int) -> Unit) {
-    val items = listOf(PickItem(0, "Auto", "Bästa nätet klarar" + (now.playingQuality?.let { " · nu ${it.label}" } ?: ""))) +
+    val items = listOf(PickItem(0, "Auto", osEn("Bästa nätet klarar", "Best your network handles") + (now.playingQuality?.let { osEn(" · nu ${it.label}", " · now ${it.label}") } ?: ""))) +
         now.qualities.map { PickItem(it.height, it.label, it.note) }
     val current = if (now.qualityPick > 0) now.qualities.firstOrNull { it.height <= now.qualityPick }?.height ?: 0 else 0
-    PickSheet("VIDEOKVALITET", items, current, active, back = back, onPick = onPick)
+    PickSheet(osEn("VIDEOKVALITET", "VIDEO QUALITY"), items, current, active, back = back, onPick = onPick)
 }
 
 /**
@@ -776,7 +1719,7 @@ private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, active: Boole
  * puts a "‹" before the title (Back returns to the settings), [more] a "›" on every row.
  */
 @Composable
-private fun PickSheet(
+internal fun PickSheet(
     title: String,
     items: List<PickItem>,
     current: Int,
@@ -799,7 +1742,7 @@ private fun PickSheet(
             .width(400.dp)
             .heightIn(max = 470.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xF0141416))
+            .background((if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.94f) else Color(0xF0141416)))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(vertical = 14.dp)
     ) {
@@ -815,7 +1758,7 @@ private fun PickSheet(
 }
 
 @Composable
-private fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "pick")
     Row(
@@ -834,7 +1777,9 @@ private fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifi
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(8.dp).background(if (on) Yt.Glow else Color.Transparent, CircleShape))
+        // (the chosen one's dot goes dark on the white focus plate, where its pale glow vanished:
+        // looks critic round 9, m-75/m-77)
+        Box(Modifier.size(8.dp).background(if (on) androidx.compose.ui.graphics.lerp(Yt.Glow, Color(0xFF15171C), f) else Color.Transparent, CircleShape))
         Spacer(Modifier.width(12.dp))
         Text(
             item.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
@@ -844,7 +1789,8 @@ private fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifi
             Spacer(Modifier.width(12.dp))
             Text(it, maxLines = 1, style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), f)))
         }
-        if (more) {
+        // (a row that switches something, Dislike, has no way on: no chevron; looks critic round 5)
+        if (more && !item.toggle) {
             Spacer(Modifier.width(10.dp))
             Text("›", style = Yt.body(20.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color.Black, f), FontWeight.Medium))
         }
@@ -856,15 +1802,28 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     val first = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
+    // Neon Tokyo OS: on the OS's keylines, the night under the row reaching up behind its name
+    // (round 37: the cards' lines stood on the bright video's lavender)
+    val os = com.lumera.app.os.NeonOs.active
+    val gutter = if (os) 56.dp else Yt.Gutter
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000))))
+            .background(
+                if (os) Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0x40000000), 1f to Color(0x99000000))
+                else Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000)))
+            )
             .padding(top = 60.dp, bottom = 30.dp)
     ) {
-        Text("Härnäst", style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = Yt.Gutter, bottom = 6.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = Yt.Gutter, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Text(osEn("Härnäst", "Up next"), style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = gutter, bottom = 6.dp))
+        val shelf = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyRow(
+            state = shelf,
+            contentPadding = PaddingValues(horizontal = gutter, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = Modifier.osTrailingFade(gutter + 72.dp, clear = 14.dp) { shelf.canScrollForward }
+        ) {
             itemsIndexed(items.take(20), key = { i, v -> "${v.key}#$i" }) { i, v ->
                 YtCard(v, onClick = { onPick(v) }, onFocused = {}, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
             }
@@ -876,21 +1835,82 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
 private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNext: () -> Unit) {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(why) { runCatching { delay(60); first.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
+    // (on the chip itself, and kept there for as long as the page shows: rounds 20 and 21 found
+    // the page with no button in focus, the player's controls taking it as they left after it)
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(why) {
+        delay(60L)
+        while (true) {
+            if (!inside) runCatching { first.requestFocus() }
+            delay(if (inside) 400L else 120L)
+        }
+    }
+    // Neon Tokyo OS: the OS's own night under it (not black), a plain heading, and every button one
+    // glass until the focus lights it white (Try again first)
+    val os = com.lumera.app.os.NeonOs.active
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // Neon Tokyo OS: the video's own picture stays behind, blurred and sunk into the night, so
+        // the screen still says which video this was (round 16: a bare black page read as a crash)
+        // (a video sent from a phone comes with its id alone: its still is fetched by the id, so
+        // that page is not a flat black one either; round 52, 4k-133)
+        val thumb = (video?.thumb?.takeIf { it.isNotBlank() } ?: video?.id?.takeIf { it.length == 11 }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" })
+            ?.takeIf { os }
+        // (its colours alone, never its shapes: on a box without blur the picture's own lettering,
+        // "NEVER GONNA GIVE YOU UP", ran into the heading; round 46)
+        if (thumb != null) AsyncImage(
+            model = coil.request.ImageRequest.Builder(context).data(thumb.replace("mqdefault", "hqdefault")).size(320, 180).transformations(ColoursOnly).build(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().blur(36.dp).graphicsLayer { alpha = 0.55f }
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                if (os) Brush.radialGradient(listOf(Yt.Night.copy(alpha = if (thumb != null) 0.72f else 0.9f), Yt.Deep.copy(alpha = 0.96f))) else Brush.linearGradient(listOf(Color(0xE6000000), Color(0xE6000000)))
+            )
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
-            Text("Hoppsan", style = YtType.display(44.sp))
-            Text(why, style = Yt.body(17.sp, Yt.Muted), modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.focusRequester(first)) { TextChip("Försök igen", lit = true, onClick = onRetry) }
-                if (video != null) TextChip("Öppna i YouTube-appen") {
+            if (os && !video?.title.isNullOrBlank()) Text(
+                playerTitle(video!!.title), style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
+            )
+            Text(osEn("Hoppsan", if (os) "Can\u2019t play this video" else "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
+            // (OS: one apostrophe on the page, the curly one, as the heading has it)
+            Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.onFocusChanged { inside = it.hasFocus }) {
+                TextChip(osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
+                if (video != null) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
                     // The safety net: Google's own app plays anything ours can't
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${video.id}"))
                         .setPackage("com.google.android.youtube.tv").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { context.startActivity(intent) }
                 }
-                TextChip("Nästa video", onClick = onNext)
+                TextChip(osEn("Nästa video", "Next video"), onClick = onNext)
             }
         }
     }
+}
+
+/** Neon Tokyo OS: a slow breath for the shapes that stand in for words still loading (0.55 to 1), read in a layer. */
+@Composable
+internal fun loadingBreath(): androidx.compose.runtime.State<Float> =
+    androidx.compose.animation.core.rememberInfiniteTransition(label = "loading").animateFloat(
+        0.55f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(tween<Float>(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "breath"
+    )
+
+/**
+ * Neon Tokyo OS: the player's title without the tags in brackets that only repeat what the
+ * picture shows ("(Official Video) (4K Remaster)"), so the name of the song or film fits one line.
+ */
+private val bracketTag = Regex("""\s*[\(\[][^\)\]]*(official|video|audio|4k|hd|hq|remaster|lyric|visuali[sz]er|music video|mv)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
+
+internal fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim().ifEmpty { raw }
+    .let { if (com.lumera.app.os.NeonOs.active) hangulKeepAll(it) else it }
+
+/** Neon Tokyo OS: YouTube's "Published on Oct 25, 2009" as "25 Oct 2009", the way dates read in the OS. */
+internal fun osDate(published: String): String {
+    val bare = published.removePrefix("Published on ").removePrefix("Premiered ").trim()
+    val m = Regex("^([A-Z][a-z]{2}) (\\d{1,2}), (\\d{4})$").find(bare) ?: return bare
+    return "${m.groupValues[2]} ${m.groupValues[1]} ${m.groupValues[3]}"
 }

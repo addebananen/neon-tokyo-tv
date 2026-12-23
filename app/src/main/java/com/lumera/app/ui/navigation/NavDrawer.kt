@@ -41,6 +41,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import com.lumera.app.ui.motion.animatedWidth
@@ -73,6 +74,7 @@ fun NavDrawer(
     drawerRequesters: Map<NavDestination, FocusRequester>,
     onNavigate: (NavDestination) -> Unit,
     onClose: () -> Unit,
+    hidden: Boolean = false,
     content: @Composable () -> Unit
 ) {
     var isMenuFocused by remember { mutableStateOf(false) }
@@ -140,7 +142,7 @@ fun NavDrawer(
 
         // LAYER 3: Dynamic Expansion Shadow
         androidx.compose.animation.AnimatedVisibility(
-            visible = isMenuFocused,
+            visible = isMenuFocused && !hidden,
             enter = androidx.compose.animation.fadeIn(animationSpec = tween(300)),
             exit = androidx.compose.animation.fadeOut(animationSpec = tween(300)),
             modifier = Modifier.zIndex(1.5f).fillMaxSize()
@@ -177,6 +179,9 @@ fun NavDrawer(
                 .animatedWidth(width)
                 .fillMaxHeight()
                 .zIndex(2f)
+                // (hidden: the page stands alone; the menu stays composed, so its requesters
+                // never throw, but isn't drawn, and the page doesn't send the focus to it)
+                .graphicsLayer { alpha = if (hidden) 0f else 1f }
                 .onFocusChanged { isMenuFocused = it.hasFocus }
                 .padding(top = 30.dp, bottom = 30.dp)
         ) {
@@ -308,6 +313,9 @@ fun SidebarItem(
     val contentColor by animateColorAsState(
         targetValue = when {
             glass && isFocused -> Glass.OnFocused
+            // (Neon Tokyo OS: the page you are on in the look's own light, its disc alone was
+            // barely lighter than the rail on Ice, Ember and Sakura, critic film round 19)
+            glass && showIndicator && !isDrawerActive && com.lumera.app.os.NeonOs.active -> androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.45f)
             showIndicator -> Color.White
             else -> LocalTextMuted.current
         },
@@ -337,7 +345,8 @@ fun SidebarItem(
         label = "TextOffset"
     )
 
-    val displayText = customLabel ?: screen.label
+    // (Neon Tokyo OS: "Films", the one word the OS has for them, critic round 1)
+    val displayText = customLabel ?: if (com.lumera.app.os.NeonOs.active && screen == NavDestination.Movies) "Films" else screen.label
 
     // The glass capsule sits in from the edges, the icon staying where the narrow menu has it
     val inset = if (glass) 10.dp else 0.dp
@@ -346,16 +355,34 @@ fun SidebarItem(
             .height(50.dp)
             .fillMaxWidth()
     ) {
+        // Neon Tokyo OS: in the narrow menu the capsule is a round mark centred on the icon (it
+        // reached past it to the menu's edge, the icon sitting 13 px left of its middle), and it
+        // widens with the menu
+        val osNarrow = glass && com.lumera.app.os.NeonOs.active
+        val wide by animateFloatAsState(if (isMenuExpanded || !osNarrow) 1f else 0f, tween(300), label = "capsuleWide")
         Surface(
             onClick = { onNavigate(screen) },
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
+                .then(
+                    if (osNarrow) Modifier.layout { m, c ->
+                        val full = c.maxWidth
+                        val narrow = ((iconStartPadding + screen.iconSize / 2) * 2).roundToPx().coerceAtMost(full)
+                        val w = (narrow + (full - narrow) * wide).toInt()
+                        val placeable = m.measure(c.copy(minWidth = w, maxWidth = w))
+                        layout(w, placeable.height) { placeable.place(0, 0) }
+                    } else Modifier.fillMaxWidth()
+                )
                 .padding(horizontal = inset, vertical = if (glass) 3.dp else 0.dp)
                 .onFocusChanged { isFocused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(if (glass) CircleShape else RoundedCornerShape(12.dp)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) Glass.LIFT_SMALL else 1.0f),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
+                // Neon Tokyo OS: the page you are on keeps a faint capsule of its own, so the menu
+                // always says where you are, focus or not
+                // (22 % white, a breath of the look's colour: on the light looks the look-tinted
+                // capsule vanished into the page, critic film round 5)
+                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.4f).copy(alpha = 0.3f) else Color.Transparent,
                 focusedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 pressedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 contentColor = contentColor,

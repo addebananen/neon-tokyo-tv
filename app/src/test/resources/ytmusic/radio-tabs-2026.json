@@ -1,0 +1,58 @@
+{
+ "contents": {
+  "singleColumnMusicWatchNextResultsRenderer": {
+   "tabbedRenderer": {
+    "watchNextTabbedResultsRenderer": {
+     "tabs": [
+      {
+       "tabRenderer": {
+        "title": "Up next",
+        "trackingParams": "CBcQn7QFGAQiEwj-wO3m4ueYAxV5iX8EHYy6D2s="
+       }
+      },
+      {
+       "tabRenderer": {
+        "endpoint": {
+         "clickTrackingParams": "CBYQpLQFGAUiEwj-wO3m4ueYAxV5iX8EHYy6D2vKAQS0SuOk",
+         "browseEndpoint": {
+          "browseId": "MPLYt_wUbiMNbaE6O",
+          "browseEndpointContextSupportedConfigs": {
+           "browseEndpointContextMusicConfig": {
+            "pageType": "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+           }
+          }
+         }
+        },
+        "title": "Lyrics",
+        "trackingParams": "CBYQpLQFGAUiEwj-wO3m4ueYAxV5iX8EHYy6D2s="
+       }
+      },
+      {
+       "tabRenderer": {
+        "title": "Comments",
+        "trackingParams": "CBMQpIARGAYiEwj-wO3m4ueYAxV5iX8EHYy6D2s="
+       }
+      },
+      {
+       "tabRenderer": {
+        "endpoint": {
+         "clickTrackingParams": "CBIQlM0FGAciEwj-wO3m4ueYAxV5iX8EHYy6D2vKAQS0SuOk",
+         "browseEndpoint": {
+          "browseId": "MPTRt_wUbiMNbaE6O",
+          "browseEndpointContextSupportedConfigs": {
+           "browseEndpointContextMusicConfig": {
+            "pageType": "MUSIC_PAGE_TYPE_TRACK_RELATED"
+           }
+          }
+         }
+        },
+        "title": "Related",
+        "trackingParams": "CBIQlM0FGAciEwj-wO3m4ueYAxV5iX8EHYy6D2s="
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

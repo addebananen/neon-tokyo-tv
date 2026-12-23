@@ -1,5 +1,6 @@
 package com.lumera.app.data.update
 
+import com.lumera.app.os.NeonOs
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -38,6 +39,10 @@ sealed class UpdateState {
 }
 
 // GitHub Releases API response (only fields we need)
+/** Neon Tokyo OS releases: tag os-v<version>, APK neon-tokyo-os-<version>.apk. */
+private const val OS_TAG = "os-v"
+private const val OS_ASSET = "neon-tokyo-os"
+
 private data class GitHubRelease(
     @SerializedName("tag_name") val tagName: String,
     @SerializedName("body") val body: String?,
@@ -80,11 +85,14 @@ class AppUpdateManager @Inject constructor(
                 return
             }
 
-            val remoteVersion = release.tagName.removePrefix("v")
+            val remoteVersion = release.tagName.removePrefix("os-").removePrefix("v")
             val currentVersion = BuildConfig.VERSION_NAME
 
             if (isNewerVersion(remoteVersion, currentVersion)) {
-                val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk") }
+                // Neon Tokyo OS takes only its own APK; the Google TV app never an OS one
+                val apkAsset = release.assets.firstOrNull {
+                    it.name.endsWith(".apk") && (if (NeonOs.box) it.name.startsWith(OS_ASSET) else !it.name.startsWith(OS_ASSET))
+                }
                 if (apkAsset != null) {
                     if (!isAllowedDownloadUrl(apkAsset.downloadUrl)) {
                         _state.value = UpdateState.Error("Update URL is not from a trusted source.")
@@ -117,6 +125,12 @@ class AppUpdateManager @Inject constructor(
         _state.value = UpdateState.Downloading(0f)
         try {
             val apkFile = withContext(Dispatchers.IO) { downloadApk(apkUrl) }
+            // Neon Tokyo OS: an update that would stop a box with the module from booting is refused
+            withContext(Dispatchers.IO) { com.lumera.app.os.PrivappGuard.problem(context, apkFile) }?.let { why ->
+                apkFile.delete()
+                _state.value = UpdateState.Error(why)
+                return
+            }
             _state.value = UpdateState.ReadyToInstall(apkFile)
             installApk(apkFile)
         } catch (e: Exception) {
@@ -129,7 +143,10 @@ class AppUpdateManager @Inject constructor(
     }
 
     private fun fetchLatestRelease(): GitHubRelease? {
-        val url = "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases/latest"
+        // Neon Tokyo OS has its own channel: pre-releases tagged os-v..., which GitHub never
+        // counts as "latest", so the Google TV app (which asks for latest) never sees them
+        val url = if (NeonOs.box) "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases?per_page=30"
+        else "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases/latest"
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
@@ -142,6 +159,9 @@ class AppUpdateManager @Inject constructor(
         if (!response.isSuccessful) return null
 
         val body = response.body?.string() ?: return null
+        if (NeonOs.box) {
+            return gson.fromJson(body, Array<GitHubRelease>::class.java).firstOrNull { it.tagName.startsWith(OS_TAG) }
+        }
         return gson.fromJson(body, GitHubRelease::class.java)
     }
 

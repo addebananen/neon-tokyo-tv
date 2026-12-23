@@ -65,7 +65,9 @@ class ControlRulesTest {
         assertEquals(CcItem.Gaming, CcLayout.move(CcItem.Diagnostics, Direction.Right))
         assertNull(CcLayout.move(CcItem.Profile, Direction.Up))
         assertNull(CcLayout.move(CcItem.Settings, Direction.Right))
-        assertNull(CcLayout.move(CcItem.Screensaver, Direction.Down))
+        // (Neon Tokyo OS has a fifth row under it: AirPlay, Inputs, Bluetooth, Motion)
+        if (com.lumera.app.os.NeonOs.active) assertEquals(CcItem.AirPlay, CcLayout.move(CcItem.Screensaver, Direction.Down))
+        else assertNull(CcLayout.move(CcItem.Screensaver, Direction.Down))
     }
 
     @Test
@@ -75,7 +77,7 @@ class ControlRulesTest {
         while (frontier.isNotEmpty()) {
             frontier = frontier.flatMap { from -> Direction.entries.mapNotNull { CcLayout.move(from, it) } }.filter { seen.add(it) }
         }
-        assertEquals(CcItem.entries.toSet(), seen)
+        assertEquals(CcLayout.CELLS.map { it.item }.toSet(), seen)
     }
 
     @Test

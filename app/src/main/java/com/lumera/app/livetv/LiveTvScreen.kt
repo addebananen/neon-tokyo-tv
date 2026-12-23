@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.lumera.app.livetv
 
 import android.graphics.Bitmap
@@ -31,7 +33,32 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.RemoveDone
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.NotificationAdd
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.PlaylistRemove
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ThumbUpOffAlt
+import androidx.compose.material.icons.rounded.ThumbDownOffAlt
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +66,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,10 +76,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,7 +91,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +110,8 @@ import com.lumera.app.remote_input.ServerInfo
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osBottomFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -85,6 +119,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private const val FAVOURITES = "\u0000fav"
 private const val ALL = "\u0000all"
@@ -121,6 +156,14 @@ fun LiveTvScreen(
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var channelMenu by remember { mutableStateOf<IptvChannel?>(null) }
+    // (OS: the list the menu's channel was held in, for "Watch from the start" to play it among,
+    // and that ask, which the player answers once it is up)
+    var menuList by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
+    var startOverNext by remember { mutableStateOf(false) }
+    // (OS: "Earlier on" a channel: the channel whose past is listed, and the start of the programme
+    // chosen there, which the player plays off the archive once it is up)
+    var earlierMenu by remember { mutableStateOf<IptvChannel?>(null) }
+    var replayNext by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var listMenu by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf<IptvChannel?>(null) }
     var showHidden by remember { mutableStateOf(false) }
@@ -132,6 +175,39 @@ fun LiveTvScreen(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // After the phone adds a service the button that had the focus is gone; the list takes it
     var focusList by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: the channel in focus, whose programme the guide shows large above the rows
+    var guideFocus by remember { mutableStateOf<IptvChannel?>(null) }
+    // Neon Tokyo OS: how far past now the guide's time line starts (Right / fast forward)
+    var guideShift by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var guideEnter by remember { mutableStateOf(false) }
+    val osGuide = com.lumera.app.os.NeonOs.active
+    // OS: the groups fold away while the focus is in the guide's rows, so the time line gets
+    // their width, and unfold when it goes back to them (Left from the rows, or Back)
+    var folded by remember { mutableStateOf(false) }
+    var inGrid by remember { mutableStateOf(false) }
+    val shownGroup = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    fun toGroups() {
+        folded = false
+        // Back on the group shown; were it scrolled out of the list, the one beside the row
+        if (runCatching { shownGroup.requestFocus() }.isFailure) focusManager.moveFocus(FocusDirection.Left)
+    }
+
+    // Neon Tokyo OS: a programme the viewer asked to be reminded of, about to start, stands over
+    // the guide; OK tunes to it, Back puts it away (the channel's own player shows it there)
+    var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000)
+            clock = System.currentTimeMillis()
+            LiveReminders.sweep(clock)
+        }
+    }
+    val due = if (osGuide && playing == null) LiveReminders.due(clock) else null
+    // (whether the guide shows its hero and window now: the reminder stands in the window then)
+    var guideHeroShown by remember { mutableStateOf(false) }
+    LaunchedEffect(due) { if (due != null) android.util.Log.i("NeonLive", "reminder due: ${due.title}") }
+    var eatKeyUp by remember { mutableStateOf(-1) }
 
     LaunchedEffect(Unit) { LiveTv.load(context) }
     LaunchedEffect(Unit) {
@@ -142,13 +218,48 @@ fun LiveTvScreen(
         }
     }
 
-    BackHandler { drawerRequester.requestFocus() }
+    BackHandler {
+        // OS: Back from the guide's rows goes to the groups first, and from there to the menu
+        if (osGuide && inGrid) toGroups() else drawerRequester.requestFocus()
+    }
 
     val isTopNav = currentProfile?.navPosition == "top"
     val startPadding = if (isTopNav) 50.dp else 120.dp
-    val topPadding = if (isTopNav) 96.dp else 36.dp
+    // (OS: 28 dp, on the title-safe line, so the guide has its sixth row, critic film round 17)
+    val topPadding = if (isTopNav) 96.dp else if (osGuide) 28.dp else 36.dp
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { e ->
+                val code = e.nativeKeyEvent.keyCode
+                if (e.type == KeyEventType.KeyUp && code == eatKeyUp) {
+                    eatKeyUp = -1
+                    return@onPreviewKeyEvent true
+                }
+                val r = due ?: return@onPreviewKeyEvent false
+                if (e.type != KeyEventType.KeyDown || e.nativeKeyEvent.repeatCount != 0) return@onPreviewKeyEvent false
+                when (code) {
+                    android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        val all = (state as? LiveTv.State.Ready)?.channels.orEmpty()
+                        val at = all.indexOfFirst { it.id == r.channelId }
+                        LiveReminders.dismiss(r)
+                        eatKeyUp = code
+                        if (at >= 0) {
+                            android.util.Log.i("NeonLive", "reminder: tune ${all[at].name}")
+                            playing = all to at
+                        }
+                        true
+                    }
+                    android.view.KeyEvent.KEYCODE_BACK -> {
+                        LiveReminders.dismiss(r)
+                        eatKeyUp = code
+                        true
+                    }
+                    else -> false
+                }
+            }
+    ) {
         when (val s = state) {
             LiveTv.State.Empty -> Invite(
                 eyebrow = "LIVE TV",
@@ -166,7 +277,7 @@ fun LiveTvScreen(
                     NeonText("Tuning in the channels", style = NeonType.headline(24.sp))
                     Spacer(Modifier.height(8.dp))
                     // A big provider's list takes a while; this shows it is still coming in
-                    Text(progress?.let { "$it…" } ?: " ", color = NeonPalette.Lilac, fontSize = 15.sp)
+                    Text(progress?.let { "$it…" } ?: " ", color = if (osGuide) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac, fontSize = 15.sp)
                 }
                 // Somewhere for the focus to rest while the list loads
                 Box(Modifier.size(1.dp).focusRequester(entryRequester).focusable())
@@ -244,11 +355,24 @@ fun LiveTvScreen(
             val list = made.second
             // "No channels" only once the list for the group shown has been worked out
             val listReady = made.first == shown
+            // OS: the screen never opens on an empty page. With no favourites (or the guide asked
+            // for) coming in from the menu lands on All channels, not on Favourites
+            val entryOnAll = osGuide && (favouriteChannels.isEmpty() || guideEnter)
+            // OS: the groups fold while the focus is in the rows (read in layout and drawing only,
+            // so the screen is not composed again on every frame of it)
+            val rail = animateFloatAsState(if (osGuide && folded && list.isNotEmpty()) 0f else 1f, tween(250), label = "groups")
             val counts = index.counts
             // A channel picked on Neon Home: played at once, among the favourites when it is one
             val wanted by LiveTv.wanted.collectAsState()
             LaunchedEffect(wanted, byId) {
                 val asked = wanted ?: return@LaunchedEffect
+                // The guide itself, its first channel in focus (the CI's OS pass opens it so)
+                if (asked == LiveTv.GUIDE) {
+                    LiveTv.want(null)
+                    group = ALL
+                    guideEnter = true
+                    return@LaunchedEffect
+                }
                 if (asked.startsWith(LiveTv.MATCH_PREFIX)) {
                     // A game from Neon Home's Today row: the channel whose guide shows it, on now or
                     // soonest; with none, the hockey channels to pick from
@@ -291,58 +415,92 @@ fun LiveTvScreen(
                     .graphicsLayer { alpha = if (playing != null) 0f else 1f }
                     .padding(start = startPadding, top = topPadding, end = 48.dp)
             ) {
-                // Groups
-                Column(Modifier.width(250.dp).fillMaxHeight()) {
+                // Groups. OS: they fold to nothing while the focus is in the guide's rows; inside
+                // they keep their width and are cut and faded, so no name is squeezed on the way
+                Column(
+                    (if (osGuide) Modifier
+                        .graphicsLayer {
+                            alpha = rail.value
+                            clip = rail.value < 1f
+                        }
+                        .layout { measurable, constraints ->
+                            val full = 250.dp.roundToPx()
+                            val placeable = measurable.measure(constraints.copy(minWidth = full, maxWidth = full))
+                            // The gap to the channels folds with them
+                            layout(((full + 18.dp.roundToPx()) * rail.value).roundToInt(), placeable.height) {
+                                placeable.placeRelative(0, 0)
+                            }
+                        }
+                    else Modifier.width(250.dp)).fillMaxHeight()
+                ) {
                     NeonText("LIVE TV", style = NeonType.eyebrow(13.sp))
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if ((state as? LiveTv.State.Ready)?.refreshing == true) "Updating the channels…" else "${channels.size} channels",
-                        color = NeonPalette.Lilac,
+                        color = if (osGuide) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac,
                         fontSize = 13.sp
                     )
                     Spacer(Modifier.height(14.dp))
+                    val groupState = rememberLazyListState()
                     LazyColumn(
+                        state = groupState,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         contentPadding = PaddingValues(bottom = 40.dp, end = 12.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            // OS: scrolled, the groups melt under the count instead of being cut hard
+                            .osTopFade(30.dp, clear = 0.15f) { groupState.firstVisibleItemIndex > 0 || groupState.firstVisibleItemScrollOffset > 0 }
+                            .then(if (osGuide) Modifier.onFocusChanged { if (it.hasFocus) folded = false } else Modifier)
                     ) {
                         item(key = SEARCH) {
                             GroupItem(
-                                if (query.isBlank()) "⌕  Search channels" else "⌕  “$query”",
+                                // OS: a real search glyph at icon size before the words (the ⌕ sat small)
+                                if (osGuide) (if (query.isBlank()) "Search channels" else "“$query”")
+                                else if (query.isBlank()) "⌕  Search channels" else "⌕  “$query”",
                                 null, selected == SEARCH,
                                 onFocus = { group = SEARCH },
-                                onClick = { searching = true }
+                                onClick = { searching = true },
+                                glyph = osGuide,
+                                shownRequester = shownGroup
                             )
                         }
                         item(key = FAVOURITES) {
                             GroupItem(
                                 "★  Favourites", favouriteChannels.size, selected == FAVOURITES,
-                                modifier = Modifier.focusRequester(entryRequester),
-                                onFocus = { group = FAVOURITES }
+                                modifier = if (entryOnAll) Modifier else Modifier.focusRequester(entryRequester),
+                                onFocus = { group = FAVOURITES },
+                                shownRequester = shownGroup
                             )
                         }
                         items(lists.keys.toList(), key = { "l:$it" }) { name ->
                             GroupItem(
                                 "✦  $name", listCounts[name] ?: 0, selected == LIST + name,
                                 onFocus = { group = LIST + name },
-                                onHold = { listMenu = name }
+                                onHold = { listMenu = name },
+                                shownRequester = shownGroup
                             )
                         }
                         if (popular.size >= 2) item(key = POPULAR) {
-                            GroupItem("Popular in Sweden", popular.size, selected == POPULAR, onFocus = { group = POPULAR })
+                            GroupItem("Popular in Sweden", popular.size, selected == POPULAR, onFocus = { group = POPULAR }, shownRequester = shownGroup)
                         }
                         for (sport in SportChannels.all) {
                             val found = sports[sport.key].orEmpty()
                             if (found.isNotEmpty()) item(key = SPORT + sport.key) {
-                                GroupItem(sport.title, found.size, selected == SPORT + sport.key, onFocus = { group = SPORT + sport.key })
+                                GroupItem(sport.title, found.size, selected == SPORT + sport.key, onFocus = { group = SPORT + sport.key }, shownRequester = shownGroup)
                             }
                         }
                         item(key = ALL) {
-                            GroupItem("All channels", shownCount, selected == ALL, onFocus = { group = ALL })
+                            GroupItem(
+                                "All channels", shownCount, selected == ALL,
+                                modifier = if (entryOnAll) Modifier.focusRequester(entryRequester) else Modifier,
+                                onFocus = { group = ALL },
+                                shownRequester = shownGroup
+                            )
                         }
                         items(shownGroups, key = { "g:$it" }) { name ->
                             GroupItem(
                                 name, counts[name] ?: 0, selected == name,
+                                shownRequester = shownGroup,
                                 onFocus = { group = name },
                                 onHold = {
                                     LiveTv.setGroupHidden(context, profileId, name, true)
@@ -362,6 +520,7 @@ fun LiveTvScreen(
                             if (showHidden) items(hiddenGroups, key = { "h:$it" }) { name ->
                                 GroupItem(
                                     name, counts[name] ?: 0, selected == name, dim = true,
+                                    shownRequester = shownGroup,
                                     onFocus = { group = name },
                                     onHold = {
                                         LiveTv.setGroupHidden(context, profileId, name, false)
@@ -380,11 +539,13 @@ fun LiveTvScreen(
                     }
                 }
 
-                Spacer(Modifier.width(18.dp))
+                // OS: the gap folds with the groups (it is in their width above)
+                if (!osGuide) Spacer(Modifier.width(18.dp))
 
                 // Channels
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     // The heading and hint name the group whose channels are shown
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                     NeonText(
                         when {
                             shown == FAVOURITES -> "Favourites"
@@ -395,11 +556,56 @@ fun LiveTvScreen(
                             shown.startsWith(SPORT) -> SportChannels.all.first { SPORT + it.key == shown }.title
                             else -> shown
                         },
-                        style = NeonType.headline(28.sp),
+                        // OS: the group's name a size under the programme's own, which leads the page (critic round 17)
+                        style = NeonType.headline(if (osGuide) 21.sp else 28.sp),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    Text(
+                    // OS: with the groups folded away, where they are (critic round 0: the
+                    // categories, favourites and search could not be seen from the rows)
+                    if (osGuide && folded && list.isNotEmpty()) {
+                        Spacer(Modifier.width(18.dp))
+                        // (round 7: the OS's one keycap, as the banner and the film end draw keys;
+                        // moved on, one key for both ways as the live banner says it, "◀ ▶
+                        // Earlier, later": the room kept for the longer wording left a hole before
+                        // "▶ Later", critic film round 9)
+                        val words = Color.White.copy(alpha = 0.66f)
+                        if (guideShift > 0L) {
+                            com.lumera.app.os.OsKeyHint("◀ ▶", "Earlier, later", wordColor = words)
+                        } else {
+                            com.lumera.app.os.OsKeyHint("◀", "Groups, favourites, search", wordColor = words)
+                            Spacer(Modifier.width(24.dp))
+                            com.lumera.app.os.OsKeyHint("▶", "Later", wordColor = words)
+                        }
+                    }
+                    }
+                    // OS: the empty Favourites and Search pages say how to fill them in the line
+                    // below; the hint under the heading said it again
+                    val saidBelow = osGuide && list.isEmpty() && listReady &&
+                        (selected == FAVOURITES || (selected == SEARCH && query.isBlank()))
+                    val heroNow = osGuide && list.isNotEmpty()
+                    SideEffect { guideHeroShown = heroNow }
+                    if (osGuide && list.isNotEmpty()) {
+                        val hero = guideFocus?.takeIf { c -> list.any { it.id == c.id } } ?: list.first()
+                        Spacer(Modifier.height(6.dp))
+                        // what is on, and beside it the channel in focus live and silent once the
+                        // focus rests on it (only while the rows have the focus and nothing plays)
+                        Row(verticalAlignment = Alignment.Top) {
+                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
+                            Spacer(Modifier.width(20.dp))
+                            // A reminder that is due stands beside the window, the hero giving way,
+                            // and the window keeps its picture: laid over it, the reminder hid the
+                            // very channel being looked at (critic film round 19); 252 dp wide, as in
+                            // the 178 dp window its title and keys were cut (round 18)
+                            due?.let {
+                                OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true)
+                                Spacer(Modifier.width(14.dp))
+                            }
+                            OsGuidePreview(hero, active = folded && playing == null && guideFocus != null)
+                        }
+                        OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
+                    } else if (!saidBelow) Text(
                         when {
                             shown in index.groupSet -> "Hold OK on a channel to add it to a list · hold OK on a group to hide it"
                             shown.startsWith(LIST) -> "Hold OK on a channel to add or remove it · hold OK on the list to delete it"
@@ -407,7 +613,7 @@ fun LiveTvScreen(
                             shown.startsWith(SPORT) -> "Channels with a match on now come first, then the next match from the guide"
                             else -> "Hold OK on a channel to add it to Favourites or a list of your own"
                         },
-                        color = NeonPalette.Lilac.copy(alpha = 0.8f),
+                        color = if (osGuide) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac.copy(alpha = 0.8f),
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
                     )
@@ -419,7 +625,7 @@ fun LiveTvScreen(
                                 selected == SEARCH -> "No channel is called anything like that."
                                 else -> "No channels here."
                             },
-                            color = NeonPalette.Lilac,
+                            color = if (osGuide) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac,
                             fontSize = 16.sp,
                             modifier = Modifier.padding(top = 24.dp)
                         )
@@ -427,6 +633,19 @@ fun LiveTvScreen(
                     val listState = rememberLazyListState()
                     val firstRow = remember { FocusRequester() }
                     LaunchedEffect(made.first) { if (list.isNotEmpty()) listState.scrollToItem(0) }
+                    LaunchedEffect(guideEnter, made.first, list.size) {
+                        if (!guideEnter || made.first != ALL || list.isEmpty()) return@LaunchedEffect
+                        // After the menu's own focus on the screen (200 ms after it opens, on All
+                        // channels then), which would take it off the rows and unfold the groups
+                        if (osGuide) delay(320)
+                        repeat(20) {
+                            withFrameNanos { }
+                            if (runCatching { firstRow.requestFocus() }.isSuccess) {
+                                guideEnter = false
+                                return@LaunchedEffect
+                            }
+                        }
+                    }
                     // Right pressed before the list caught up with the group in focus: the list
                     // takes that group at once, and the focus goes to its first channel, never to
                     // a row of the old group that is about to go
@@ -444,44 +663,148 @@ fun LiveTvScreen(
                         }
                         enterFresh = false
                     }
-                    LazyColumn(
-                        state = listState,
-                        // Across from the groups lands on the top of the list, not on whichever row is level with the group
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusProperties {
-                                enter = {
-                                    when {
-                                        shown != selected -> {
-                                            shown = selected
-                                            enterFresh = true
-                                            FocusRequester.Cancel
+                    // OS: the row in focus stays second from the top and the guide moves under it,
+                    // as a TV guide does; rows go by whole, so none stands cut off under the time line
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val bringSpec = if (osGuide) remember(density) { with(density) { GuidePivot((6.dp + GUIDE_ROW + GUIDE_ROW_GAP + 6.dp).toPx()) } }
+                        else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+                    // Each row's own requester, for the page keys: they scroll the guide to the row a page
+                    // on and put the focus there (moving the focus a row at a time six times over lost
+                    // rows not laid out yet: the first CI run landed three rows short)
+                    val pageRequesters = remember(list) { HashMap<String, FocusRequester>() }
+                    fun pageRequester(id: String) = pageRequesters.getOrPut(id) { FocusRequester() }
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bringSpec) {
+                        LazyColumn(
+                            state = listState,
+                            // Across from the groups lands on the top of the list, not on whichever row is level with the group
+                            modifier = Modifier
+                                .weight(1f)
+                                // A row half gone under the time line fades out rather than stand cut off there
+                                // (the list's top 8 dp, its padding, kept clear once scrolled: a sliver of the row
+                                // above stood under the time line, critic film round 5)
+                                .then(if (osGuide) Modifier.osTopFade(16.dp, clear = 0.5f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
+                                // ...and the rows going on below the screen's foot melt into it
+                                .then(if (osGuide) Modifier.osBottomFade(56.dp) { listState.canScrollForward } else Modifier)
+                                .then(
+                                    if (osGuide) Modifier
+                                        .onFocusChanged {
+                                            inGrid = it.hasFocus
+                                            if (it.hasFocus) folded = true
                                         }
-                                        listState.firstVisibleItemIndex == 0 -> firstRow
-                                        else -> FocusRequester.Default
+                                        .onPreviewKeyEvent { e ->
+                                            // Back with the time line moved on brings it to now first, as a TV
+                                            // guide's does (down and up both kept, so Back leaves nothing else)
+                                            if (e.key == Key.Back && guideShift > 0L) {
+                                                if (e.type == KeyEventType.KeyUp) {
+                                                    guideShift = 0L
+                                                    android.util.Log.i("NeonGuide", "now again")
+                                                }
+                                                return@onPreviewKeyEvent true
+                                            }
+                                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                            when (e.key) {
+                                                // Neon Tokyo OS: Right moves the time line an hour later, up to twelve;
+                                                // Left back towards now first (critic round 1: no way to see what is on
+                                                // later, and the "›" cells at the rows' ends had no job). Fast forward
+                                                // and rewind go two hours at a time (critic film round 5)
+                                                Key.DirectionRight -> {
+                                                    if (guideShift < GUIDE_SHIFT_MAX) { guideShift += GUIDE_SHIFT_STEP; android.util.Log.i("NeonGuide", "later: +${guideShift / 3_600_000L} h") }
+                                                    true
+                                                }
+                                                Key.MediaFastForward -> {
+                                                    if (guideShift < GUIDE_SHIFT_MAX) {
+                                                        guideShift = (guideShift + 2 * GUIDE_SHIFT_STEP).coerceAtMost(GUIDE_SHIFT_MAX)
+                                                        android.util.Log.i("NeonGuide", "later: +${guideShift / 3_600_000L} h")
+                                                    }
+                                                    true
+                                                }
+                                                Key.MediaRewind -> { if (guideShift > 0L) guideShift = (guideShift - 2 * GUIDE_SHIFT_STEP).coerceAtLeast(0L); true }
+                                                // Channel up and down (and page keys) turn the guide a page, six
+                                                // channels, at a time
+                                                Key.ChannelDown, Key.PageDown, Key.ChannelUp, Key.PageUp -> {
+                                                    val down = e.key == Key.ChannelDown || e.key == Key.PageDown
+                                                    val at = list.indexOfFirst { it.id == guideFocus?.id }.coerceAtLeast(0)
+                                                    // (a page is the rows seen whole, so none is skipped unseen, round 6)
+                                                    val info = listState.layoutInfo
+                                                    val page = info.visibleItemsInfo.count { it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset }
+                                                        .takeIf { it > 1 } ?: GUIDE_PAGE
+                                                    val target = (if (down) at + page else at - page).coerceIn(0, list.lastIndex.coerceAtLeast(0))
+                                                    if (target != at && list.isNotEmpty()) scope.launch {
+                                                        // (second from the top, where the guide keeps the row in focus)
+                                                        listState.scrollToItem((target - 1).coerceAtLeast(0))
+                                                        withFrameNanos { }
+                                                        runCatching { pageRequester(list[target].id).requestFocus() }
+                                                        android.util.Log.i("NeonGuide", "page ${if (down) "down" else "up"}: ${list[target].name}")
+                                                    }
+                                                    true
+                                                }
+                                                // The groups are folded away beside the rows: Left goes back to them
+                                                Key.DirectionLeft -> {
+                                                    if (guideShift > 0L) { guideShift -= GUIDE_SHIFT_STEP; android.util.Log.i("NeonGuide", "earlier: +${guideShift / 3_600_000L} h") }
+                                                    else toGroups()
+                                                    true
+                                                }
+                                                // ...and the top and the end of the guide are walls, not a way into
+                                                // them (with the menu on top, Up from the first row goes to it)
+                                                Key.DirectionUp -> {
+                                                    val top = guideFocus?.id == list.firstOrNull()?.id
+                                                    if (top && isTopNav) runCatching { drawerRequester.requestFocus() }
+                                                    top
+                                                }
+                                                Key.DirectionDown -> guideFocus?.id == list.lastOrNull()?.id
+                                                else -> false
+                                            }
+                                        }
+                                    else Modifier
+                                )
+                                .focusProperties {
+                                    enter = {
+                                        when {
+                                            shown != selected -> {
+                                                shown = selected
+                                                enterFresh = true
+                                                FocusRequester.Cancel
+                                            }
+                                            listState.firstVisibleItemIndex == 0 -> firstRow
+                                            else -> FocusRequester.Default
+                                        }
                                     }
                                 }
+                                .focusGroup(),
+                            verticalArrangement = Arrangement.spacedBy(if (osGuide) GUIDE_ROW_GAP else 8.dp),
+                            contentPadding = PaddingValues(top = if (osGuide) 6.dp else 4.dp, bottom = 48.dp, start = 4.dp, end = 4.dp)
+                        ) {
+                            itemsIndexed(list, key = { _, it -> it.id }) { index, channel ->
+                                if (osGuide) OsGuideRow(
+                                    modifier = (if (index == 0) Modifier.focusRequester(firstRow) else Modifier).focusRequester(pageRequester(channel.id)),
+                                    channel = channel,
+                                    programmes = guide[channel.epgId],
+                                    now = now,
+                                    favourite = channel.id in favouriteSet,
+                                    last = channel.id == lastPlayed,
+                                    shift = guideShift,
+                                    held = due != null,
+                                    onFocus = { guideFocus = channel },
+                                    onClick = { playing = list to list.indexOf(channel) },
+                                    onHold = { channelMenu = channel; menuList = list }
+                                ) else ChannelRow(
+                                    modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
+                                    channel = channel,
+                                    programmes = guide[channel.epgId],
+                                    now = now,
+                                    favourite = channel.id in favouriteSet,
+                                    last = channel.id == lastPlayed,
+                                    onClick = { playing = list to list.indexOf(channel) },
+                                    onHold = { channelMenu = channel }
+                                )
                             }
-                            .focusGroup(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 48.dp, start = 4.dp, end = 4.dp)
-                    ) {
-                        itemsIndexed(list, key = { _, it -> it.id }) { index, channel ->
-                            ChannelRow(
-                                modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
-                                channel = channel,
-                                programmes = guide[channel.epgId],
-                                now = now,
-                                favourite = channel.id in favouriteSet,
-                                last = channel.id == lastPlayed,
-                                onClick = { playing = list to list.indexOf(channel) },
-                                onHold = { channelMenu = channel }
-                            )
                         }
                     }
                 }
             }
         }
+        // (in the guide's own window when the guide shows one; else top right)
+        if (!guideHeroShown) due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 48.dp)) }
     }
 
     playing?.let { (list, index) ->
@@ -502,8 +825,12 @@ fun LiveTvScreen(
             },
             onClose = {
                 playing = null
+                startOverNext = false
+                replayNext = 0L
                 now = System.currentTimeMillis()
-            }
+            },
+            startOver = startOverNext,
+            replayFrom = replayNext
         )
     }
 
@@ -524,10 +851,65 @@ fun LiveTvScreen(
             LiveTv.setLists(context, profileId, next)
             lists = LiveTv.lists(context, profileId)
         }
+        // Neon Tokyo OS: what comes next on it (with the guide moved later, what is on at the
+        // line's start), to be reminded of a minute before it starts
+        val remindable = remember(channel, guide, guideShift) {
+            if (!osGuide) null else {
+                val t = System.currentTimeMillis()
+                val progs = guide[channel.epgId].orEmpty()
+                val from = guideAt(t, guideShift)
+                (progs.firstOrNull { it.isOn(from) } ?: progs.filter { it.start >= from }.minByOrNull { it.start })
+                    ?.takeIf { it.start > t }
+                    ?: progs.filter { it.start > t }.minByOrNull { it.start }
+            }
+        }
+        // (OS: what is on now, from its start, where the provider keeps the channel's past)
+        val replayable = remember(channel, guide, guideShift) {
+            if (!osGuide || guideShift > 0L) null else {
+                val t = System.currentTimeMillis()
+                guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.takeIf { Catchup.canStartOver(channel, it, t) }
+            }
+        }
+        // (OS: what it showed before that its archive still keeps, a list of its own; not with the
+        // time line moved on, as "Watch from the start")
+        val earlierShows = remember(channel, guide, guideShift) {
+            if (!osGuide || guideShift > 0L) emptyList() else Catchup.earlier(channel, guide[channel.epgId], System.currentTimeMillis())
+        }
+        // (with the guide moved later the menu is about the programme its first item reminds of:
+        // titled by it, the channel and its time under it, the channel's own items below the
+        // divider; the channel over "Remind me" read as a reminder for the channel, critic film
+        // round 17)
+        val aboutLater = osGuide && guideShift > 0L && remindable != null
         ChoiceDialog(
-            title = channel.name,
+            title = if (aboutLater) remindable!!.title else channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
-                add((if (channel.id in favourites) "Remove from Favourites" else "Add to Favourites") to {
+                replayable?.let { p ->
+                    add("Watch from the start  ·  ${hhmm(p.start)} ${p.title}" to {
+                        val among = menuList.takeIf { channel in it } ?: listOf(channel)
+                        android.util.Log.i("NeonLive", "menu: watch ${channel.name} from the start")
+                        startOverNext = true
+                        playing = among to among.indexOf(channel)
+                    })
+                }
+                if (earlierShows.isNotEmpty()) {
+                    add("Earlier on ${channel.name}" to {
+                        android.util.Log.i("NeonLive", "menu: earlier on ${channel.name}, ${earlierShows.size} kept")
+                        earlierMenu = channel
+                    })
+                }
+                remindable?.let { p ->
+                    val set = LiveReminders.has(channel.id, p.start)
+                    // (with the guide moved later the menu's head names the programme, so the
+                    // item says only what it does, critic film round 9)
+                    val named = if (osGuide && guideShift > 0L) "" else "  ·  ${hhmm(p.start)} ${p.title}"
+                    add((if (set) "Cancel reminder$named" else "Remind me$named") to {
+                        LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
+                    })
+                }
+                if (isNotEmpty()) add(CHOICE_DIVIDER to {})
+                // (OS: in sentence case, as every other line of the menu, critic film round 19)
+                val favWord = if (com.lumera.app.os.NeonOs.active) "favourites" else "Favourites"
+                add((if (channel.id in favourites) "Remove from $favWord" else "Add to $favWord") to {
                     LiveTv.setFavourite(context, profileId, channel.id, channel.id !in favourites)
                     favourites = LiveTv.favourites(context, profileId)
                 })
@@ -536,7 +918,44 @@ fun LiveTvScreen(
                 }
                 add("New list with this channel" to { naming = channel })
             },
-            onDismiss = { channelMenu = null }
+            onDismiss = { channelMenu = null },
+            // (OS: the channel at the menu's head, its number, logo and what is on now)
+            // (with the guide moved later, the programme the menu's reminder is about: "On now"
+            // over "Remind me · 22:04 Overtime" named two programmes, critic film round 7)
+            subtitle = if (osGuide) {
+                val t = System.currentTimeMillis()
+                // ("Later 00:28  ·  Overtime": the time with its word, as "On now  ·  title", round 11)
+                // ("Hockey Live · 07:49 · in 1 h 34 min", in the words the guide's head, the banner
+                // and the reminder use: "Later 07:49" stood alone, critic film round 20)
+                if (aboutLater) {
+                    val at = remindable!!.start
+                    val wait = ((at - t) / 60_000L).coerceAtLeast(1)
+                    "${channel.name}  ·  ${hhmm(at)}  ·  " + (if (wait >= 60) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min")
+                }
+                else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
+            } else null,
+            logo = if (osGuide) channel.logo else null,
+            logoName = channel.name
+        )
+    }
+
+    earlierMenu?.let { channel ->
+        val t = remember(channel) { System.currentTimeMillis() }
+        val shows = remember(channel, guide) { Catchup.earlier(channel, guide[channel.epgId], t) }
+        ChoiceDialog(
+            title = "Earlier on ${channel.name}",
+            choices = shows.map { p ->
+                "${hhmm(p.start)}  ·  ${p.title}" to {
+                    val among = menuList.takeIf { channel in it } ?: listOf(channel)
+                    android.util.Log.i("NeonLive", "earlier: ${channel.name} ${hhmm(p.start)}")
+                    startOverNext = false
+                    replayNext = p.start
+                    playing = among to among.indexOf(channel)
+                }
+            },
+            onDismiss = { earlierMenu = null },
+            subtitle = "From the channel\u2019s archive",
+            logo = channel.logo
         )
     }
 
@@ -564,7 +983,8 @@ fun LiveTvScreen(
             choices = listOf<Pair<String, () -> Unit>>("Delete this list" to {
                 LiveTv.setLists(context, profileId, lists - name)
                 lists = LiveTv.lists(context, profileId)
-                if (group == LIST + name) group = FAVOURITES
+                // OS: back to where the screen opens (All channels when there are no favourites)
+                if (group == LIST + name) group = if (osGuide) null else FAVOURITES
             }),
             onDismiss = { listMenu = null }
         )
@@ -634,23 +1054,32 @@ private fun GroupItem(
     dim: Boolean = false,
     onFocus: () -> Unit = {},
     onClick: () -> Unit = {},
-    onHold: (() -> Unit)? = null
+    onHold: (() -> Unit)? = null,
+    // OS only: a search glyph before the name, and the requester the group shown answers to
+    // (Left or Back from the guide's rows comes back to it)
+    glyph: Boolean = false,
+    shownRequester: FocusRequester? = null
 ) {
     var focused by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: the OS's own focus, white glass with dark writing, and a faint capsule on the group shown
+    val os = com.lumera.app.os.NeonOs.active
     val background by animateColorAsState(
         when {
+            os && focused -> Color(0xFFF4FBFF)
+            os && selected -> Color.White.copy(alpha = 0.10f)
             focused -> NeonPalette.Magenta.copy(alpha = 0.22f)
             selected -> NeonPalette.Violet.copy(alpha = 0.55f)
             else -> Color.Transparent
         },
-        tween(160), label = "group"
+        tween(if (os && !focused) 150 else 160), label = "group"
     )
     Row(
         modifier
+            .then(if (os && selected && shownRequester != null) Modifier.focusRequester(shownRequester) else Modifier)
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(background)
-            .border(1.5.dp, if (focused) NeonPalette.Magenta else Color.Transparent, RoundedCornerShape(12.dp))
+            .border(1.5.dp, if (focused && !os) NeonPalette.Magenta else Color.Transparent, RoundedCornerShape(12.dp))
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
@@ -660,13 +1089,21 @@ private fun GroupItem(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val ink = when {
+            os && focused -> Color(0xFF0A1530)
+            os && selected -> Color.White
+            os -> Color.White.copy(alpha = if (dim) 0.45f else 0.68f)
+            focused || selected -> NeonPalette.Text
+            dim -> NeonPalette.Lilac.copy(alpha = 0.65f)
+            else -> NeonPalette.Lilac
+        }
+        if (os && glyph) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+        }
         Text(
             name,
-            color = when {
-                focused || selected -> NeonPalette.Text
-                dim -> NeonPalette.Lilac.copy(alpha = 0.65f)
-                else -> NeonPalette.Lilac
-            },
+            color = ink,
             fontSize = 16.sp,
             fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
@@ -674,7 +1111,7 @@ private fun GroupItem(
             modifier = Modifier.weight(1f)
         )
         if (count != null) {
-            Text("$count", color = if (focused) NeonPalette.Cyan else NeonPalette.Lilac.copy(alpha = 0.6f), fontSize = 13.sp)
+            Text("$count", color = if (os) (if (focused) Color(0xFF0A1530).copy(alpha = 0.6f) else Color.White.copy(alpha = 0.45f)) else if (focused) NeonPalette.Cyan else NeonPalette.Lilac.copy(alpha = 0.6f), fontSize = 13.sp)
         }
     }
 }
@@ -801,7 +1238,9 @@ internal fun Progress(value: Float, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(value.coerceIn(0f, 1f))
-                .background(Brush.horizontalGradient(listOf(NeonPalette.Magenta, NeonPalette.Cyan)))
+                // Neon Tokyo OS: cyan as the guide's own bars beside it (round 22: pink to cyan here,
+                // cyan in the cells)
+                .background(if (com.lumera.app.os.NeonOs.active) SolidColor(NeonPalette.Cyan) else Brush.horizontalGradient(listOf(NeonPalette.Magenta, NeonPalette.Cyan)))
         )
     }
 }
@@ -823,7 +1262,7 @@ private fun Invite(
             Spacer(Modifier.height(8.dp))
             NeonText(headline, style = NeonType.headline(32.sp), textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
-            Text(body, color = NeonPalette.Lilac, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+            Text(body, color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(28.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 NeonButton(action, Modifier.focusRequester(entryRequester), onAction)
@@ -960,11 +1399,85 @@ private fun qrCode(url: String, size: Int = 512): Bitmap? = runCatching {
 
 /** A short menu of choices, each closing it; Back or Cancel closes it with nothing done. */
 @Composable
-private fun ChoiceDialog(title: String, choices: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
+internal fun ChoiceDialog(
+    title: String,
+    choices: List<Pair<String, () -> Unit>>,
+    onDismiss: () -> Unit,
+    subtitle: String? = null,
+    logo: String? = null,
+    /** Whose letters stand in the tile when [logo] is blank (the channel's, not a programme's). */
+    logoName: String? = null
+) {
     val first = remember { FocusRequester() }
+    // Opened by holding OK: the rest of that press (its repeats and its release) must not choose
+    // the first line; only a key pressed afresh in here counts
+    var armed by remember { mutableStateOf(false) }
+    val guard = Modifier.onPreviewKeyEvent { e ->
+        if (armed) return@onPreviewKeyEvent false
+        val code = e.nativeKeyEvent.keyCode
+        val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER ||
+            code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+            armed = true
+            false
+        } else ok
+    }
+    // Neon Tokyo OS: the film app's own menu (hold OK on a title): a glass card, the channel at its
+    // head, left-set lines with their icons, white in focus; Back closes it, so no Cancel line
+    // (critic film round 4: pink pills and a Cancel button, unlike every other menu of the OS)
+    if (com.lumera.app.os.NeonOs.active) {
+        Dialog(onDismissRequest = onDismiss) {
+            val shape = RoundedCornerShape(26.dp)
+            Column(
+                guard
+                    .width(440.dp)
+                    .clip(shape)
+                    // (opaque: the guide's words read through at .96, critic film round 5)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
+                    .padding(20.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)) {
+                    if (logo != null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(width = 60.dp, height = 36.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f))
+                        ) {
+                            if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
+                            // (the channel's letters, as its tile in the guide: titled by a programme,
+                            // "OVE" from "Overtime" read as a channel called OVE, critic film round 19)
+                            else Text((logoName ?: title).take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                    }
+                    Column {
+                        Text(title, color = Color.White, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle != null) Text(subtitle, color = Color.White.copy(alpha = 0.6f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                // (a hairline between the programme's lines and the channel's, as the player's
+                // Picture & sound sets Technical info apart, critic film round 13)
+                choices.forEachIndexed { index, (label, action) ->
+                    if (label == CHOICE_DIVIDER) {
+                        if (index in 1 until choices.lastIndex) Box(
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f))
+                        )
+                        return@forEachIndexed
+                    }
+                    OsChoiceRow(label, if (index == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
+                    if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
+        LaunchedEffect(Unit) {
+            delay(80)
+            runCatching { first.requestFocus() }
+        }
+        return
+    }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier
+            guard
                 .width(460.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(NeonPalette.Night)
@@ -975,7 +1488,7 @@ private fun ChoiceDialog(title: String, choices: List<Pair<String, () -> Unit>>,
         ) {
             NeonText(title, style = NeonType.headline(22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            choices.forEachIndexed { index, (label, action) ->
+            choices.filter { it.first != CHOICE_DIVIDER }.forEachIndexed { index, (label, action) ->
                 NeonButton(
                     label,
                     Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(first) else Modifier),
@@ -989,6 +1502,58 @@ private fun ChoiceDialog(title: String, choices: List<Pair<String, () -> Unit>>,
     LaunchedEffect(Unit) {
         delay(80)
         runCatching { first.requestFocus() }
+    }
+}
+
+/** OS: one line of [ChoiceDialog]'s glass menu: its icon (told by what it does) and its words. */
+@Composable
+private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val lit by animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(150), label = "choiceRow")
+    val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.88f), Color(0xFF0A1726), lit)
+    val icon = when {
+        label.startsWith("Watch from the start") -> Icons.Rounded.Replay
+        label.startsWith("Earlier on ") -> Icons.Rounded.History
+        // (a programme from the archive: "18:00  ·  Morning Skate")
+        label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
+        label.startsWith("Remind me") -> Icons.Rounded.NotificationAdd
+        label.startsWith("Cancel reminder") -> Icons.Rounded.NotificationsOff
+        label == "Add to Favourites" || label == "Add to favourites" -> Icons.Rounded.StarBorder
+        label == "Remove from Favourites" || label == "Remove from favourites" -> Icons.Rounded.Star
+        label.startsWith("Add to ") -> Icons.AutoMirrored.Rounded.PlaylistAdd
+        label.startsWith("Remove from ") -> Icons.Rounded.PlaylistRemove
+        label.startsWith("New list") -> Icons.Rounded.Add
+        label.startsWith("Delete") -> Icons.Rounded.DeleteOutline
+        label.startsWith("Hide") -> Icons.Rounded.VisibilityOff
+        // (an episode's menu on a series page)
+        label == "Choose a source" -> Icons.Rounded.Tune
+        label == "Mark as watched" -> Icons.Rounded.CheckCircleOutline
+        label == "Mark as unwatched" -> Icons.Rounded.RemoveDone
+        label == "Mark watched up to here" -> Icons.Rounded.DoneAll
+        label.startsWith("Show") -> Icons.Rounded.Visibility
+        // (a title's rating, from its page)
+        label == "Love it" -> Icons.Rounded.FavoriteBorder
+        label == "Like it" -> Icons.Rounded.ThumbUpOffAlt
+        label == "Not for me" -> Icons.Rounded.ThumbDownOffAlt
+        label == "Remove rating" -> Icons.Rounded.Close
+        else -> null
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(androidx.compose.ui.graphics.lerp(Color.Transparent, Color(0xF2F4F9FF), lit))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .focusable(interactionSource = interaction)
+            .padding(horizontal = 12.dp)
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+        else Spacer(Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1035,3 +1600,6 @@ private fun TextDialog(title: String, initial: String, onChange: (String) -> Uni
         keyboard?.show()
     }
 }
+
+/** In [ChoiceDialog]'s choices: not a line to choose but a hairline between two groups. */
+internal const val CHOICE_DIVIDER = "\u2500"

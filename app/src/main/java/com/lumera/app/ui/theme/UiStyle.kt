@@ -1,5 +1,6 @@
 package com.lumera.app.ui.theme
 
+import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -36,7 +37,8 @@ enum class UiStyle {
     Neon, Glass;
 
     companion object {
-        fun of(themeId: String): UiStyle = if (themeId in GLASS_THEMES) Glass else Neon
+        /** Every look on Neon Tokyo OS is a glass one (Deep Blue's, in other colours). */
+        fun of(themeId: String): UiStyle = if (com.lumera.app.os.NeonOs.active || themeId in GLASS_THEMES) Glass else Neon
 
         private val GLASS_THEMES = setOf("deep_blue")
     }
@@ -129,14 +131,32 @@ fun Modifier.glassLift(
     focused: Boolean,
     shape: Shape,
     lift: Float = Glass.LIFT,
-    gloss: Boolean = true
-): Modifier = composed {
+    gloss: Boolean = true,
+    /** Grows to the right only, so a row's first card in focus stays on the page's keyline. */
+    pinLeft: Boolean = false
+): Modifier = if (com.lumera.app.ui.motion.NeonMotion.enabled) {
+    // Neon Tokyo OS: cards and posters tip, catch the light and breathe; small things only lift
+    val card = lift >= Glass.LIFT
+    composed {
+        // Cards glow in the theme's neon from underneath; small things keep a plain shadow
+        val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
+        Modifier.neonFocus(
+            focused, shape,
+            lift = if (card) com.lumera.app.ui.motion.NeonMotion.POSTER_LIFT else lift,
+            sweep = card, breathe = card,
+            glow = if (card) accent else Color.Unspecified,
+            ring = card,
+            pinLeft = pinLeft
+        )
+    }
+} else composed {
     val t by animateFloatAsState(if (focused) 1f else 0f, Glass.Motion, label = "glass_lift")
     graphicsLayer {
         val k = t.coerceIn(-0.1f, 1.15f)
         val s = 1f + (lift - 1f) * k
         scaleX = s
         scaleY = s
+        if (pinLeft) translationX = (s - 1f) * size.width / 2f
         shadowElevation = (18.dp.toPx() * t.coerceIn(0f, 1f))
         this.shape = shape
         clip = false

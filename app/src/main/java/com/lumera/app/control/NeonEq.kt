@@ -141,6 +141,9 @@ object NeonEq {
     val outputNow: EqOutput get() = output
     val presetNow: EqPreset get() = current
 
+    /** The preset in use for the output playing now, also before the overlay service has started (OS Settings). */
+    fun presetIn(c: Context): EqPreset = if (context != null) current else EqRules.preset(saved(c, output))
+
     private val sessions = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             val id = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioEffect.ERROR_BAD_VALUE)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxHeight
+import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.Glow
@@ -66,6 +68,19 @@ import com.lumera.app.ui.theme.isGlass
 @OptIn(ExperimentalTvMaterial3Api::class)
 val LocalWatchedIds = compositionLocalOf { emptySet<String>() }
 
+/**
+ * Neon Tokyo OS: the cards inside grow to the right only, their left edge where it stood (a top
+ * list's poster beside its numeral: grown from its middle it covered the "1", critic film round 11).
+ */
+/** What a title is and its year, for a poster set in type: "Series  ·  2026", "Film  ·  1999". */
+internal fun osArtCaption(type: String?, releaseInfo: String?): String? {
+    val what = when (type?.lowercase()) { "movie" -> "Film"; "series" -> "Series"; "tv" -> "Channel"; else -> null }
+    val year = releaseInfo?.let { Regex("(19|20)\\d{2}").find(it)?.value }
+    return listOfNotNull(what, year).joinToString("  ·  ").ifEmpty { null }
+}
+
+internal val LocalCardPinLeft = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun LumeraCard(
     title: String,
@@ -76,7 +91,9 @@ fun LumeraCard(
     isWatched: Boolean = false,
     hasNewEpisode: Boolean = false,
     badge: String? = null,
-    onFocused: (() -> Unit)? = null
+    onFocused: (() -> Unit)? = null,
+    /** What the title is, for a poster set in type when it has no art: "Series  ·  2026". */
+    artCaption: String? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
     // Where the card sits, so a pick can fly the poster into its page
@@ -94,7 +111,17 @@ fun LumeraCard(
             .width(140.dp)
             .aspectRatio(2f / 3f)
             .zIndex(if (isFocused) 10f else 0f)
-            .then(if (glass) Modifier.glassLift(isFocused, cardShape) else Modifier.graphicsLayer { clip = false })
+            .then(
+                when {
+                    // Neon Tokyo OS: the poster tips, catches the light and breathes (NeonMotion)
+                    // (a lift of 1.08 and a glow that keeps within a row's room: at 1.12 with a 26 dp
+                    // shadow the poster in focus reached the next row's heading and its glow was cut
+                    // square by the row, critic round 2)
+                    com.lumera.app.ui.motion.NeonMotion.enabled -> Modifier.neonFocus(isFocused, cardShape, lift = 1.08f, glow = MaterialTheme.colorScheme.primary, shadow = 14.dp, pinLeft = LocalCardPinLeft.current)
+                    glass -> Modifier.glassLift(isFocused, cardShape)
+                    else -> Modifier.graphicsLayer { clip = false }
+                }
+            )
             .onPlaced { flightAnchor.coordinates = it }
     ) {
         Surface(
@@ -113,7 +140,7 @@ fun LumeraCard(
                 focusedShape = focusedCardShape
             ),
             // On glass the card lifts by itself (glassLift), with no ring and no bloom
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1f else 1.05f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass || com.lumera.app.ui.motion.NeonMotion.enabled) 1f else 1.05f),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surface,
                 focusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -151,6 +178,8 @@ fun LumeraCard(
                 var posterLoaded by remember(posterUrl) {
                     mutableStateOf(posterUrl != null && context.imageLoader.memoryCache?.get(MemoryCache.Key(posterUrl)) != null)
                 }
+                // (a poster that will not come, its link dead, counts as none)
+                var posterFailed by remember(posterUrl) { mutableStateOf(false) }
                 if (!posterLoaded) {
                     NeonCardArt(
                         title = title,
@@ -158,6 +187,8 @@ fun LumeraCard(
                         glow = false,
                         fontSize = 15,
                         maxLines = 4,
+                        artless = posterUrl.isNullOrBlank() || posterFailed,
+                        caption = artCaption,
                         modifier = Modifier.clip(cardShape)
                     )
                 }
@@ -167,6 +198,7 @@ fun LumeraCard(
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     onSuccess = { posterLoaded = true },
+                    onError = { posterFailed = true },
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(cardShape)
@@ -218,11 +250,40 @@ fun LumeraCard(
 
                 // Smart start page label: the episode that is new, or the title's place in a top list
                 if (!badge.isNullOrBlank()) {
-                    Box(
+                    // Neon Tokyo OS: low on the left and a little see-through, off the poster's own title
+                    val os = com.lumera.app.os.NeonOs.active
+                    // The poster's foot goes to night under the chip, so the poster's own small
+                    // print (dates, credits) never runs into it
+                    if (os) Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.3f)
+                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.85f))))
+                    )
+                    // Neon Tokyo OS: a place in a top list is its number, large, on the poster's
+                    // night foot, as the TV apps' top charts write it (critic round 0: "#1" in a
+                    // small outlined chip read weakly over the poster's own small print)
+                    val rank = badge.removePrefix("#").takeIf { os && badge.startsWith("#") && it.isNotEmpty() && it.all { c -> c.isDigit() } }
+                    if (rank != null) Text(
+                        rank,
+                        color = Color.White,
+                        fontSize = 44.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                        letterSpacing = (-2).sp,
+                        lineHeight = 44.sp,
+                        style = androidx.compose.ui.text.TextStyle(
+                            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(0f, 2f), 14f)
+                        ),
+                        maxLines = 1,
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(5.dp)
-                            .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
+                            .align(Alignment.BottomStart)
+                            .padding(start = 8.dp, bottom = if (progress > 0f) 10.dp else 2.dp)
+                    ) else Box(
+                        modifier = Modifier
+                            .align(if (os) Alignment.BottomStart else Alignment.TopStart)
+                            .padding(start = 5.dp, top = 5.dp, end = 5.dp, bottom = if (os && progress > 0f) 12.dp else 5.dp)
+                                                        .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
                             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (isFocused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {

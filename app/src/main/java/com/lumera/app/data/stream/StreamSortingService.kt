@@ -24,8 +24,11 @@ class StreamSortingService @Inject constructor(
         maxSizeGb: Int = 0,
         excludedFormats: Set<String> = emptySet(),
         runtimeMinutes: Int? = null,
-        isEpisode: Boolean = false
+        isEpisode: Boolean = false,
+        anime: Boolean = false
     ): List<Stream> {
+        // Neon Tokyo OS: English speech first, then the best quality, for films, series and anime
+        val englishFirst = com.lumera.app.os.NeonOs.active
         val lowerPhrases = excludePhrases
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
@@ -52,9 +55,11 @@ class StreamSortingService @Inject constructor(
             .map { (stream, _) -> stream }
         // Smart: picture this TV can show, sound, a sensible size and a quick start, all at once
         if (sortBy == SORT_SMART) {
-            return SourceRanker.rank(kept, playbackCaps, runtimeMinutes, isEpisode, addonSortOrders).map { it.stream }
+            return SourceRanker.rank(kept, playbackCaps, runtimeMinutes, isEpisode, addonSortOrders, englishFirst, anime).map { it.stream }
         }
-        return kept.sortedWith(buildComparator(addonSortOrders, sortBy))
+        val byChoice = buildComparator(addonSortOrders, sortBy)
+        return if (englishFirst) kept.sortedWith(compareBy<Stream> { SourceRanker.speechTier(it, anime) }.then(byChoice))
+        else kept.sortedWith(byChoice)
     }
 
     private fun buildComparator(

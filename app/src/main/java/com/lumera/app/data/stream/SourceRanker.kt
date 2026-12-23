@@ -84,6 +84,50 @@ object SourceRanker {
     private val cachedPattern = Regex("""(?i)(\[(rd|ad|pm|tb|dl|ed|oc|pk|en|db)\+]|⚡|(?<![a-z])(instant|cached)(?![a-z]))""")
     private val uncachedPattern = Regex("""(?i)(\[(rd|ad|pm|tb|dl|ed|oc|pk|en|db)(\s?download|⏳)]|⏳|(?<![a-z])uncached(?![a-z]))""")
     private val swedishPattern = Regex("""(?i)((?<![a-z])(swe|swedish|svenska|nordic)(?![a-z])|🇸🇪)""")
+    // The language spoken: English (or a dual / multi audio file that has it, or an English dub
+    // of an anime) ahead of a file that speaks only another language
+    // "ENG Sub", "Multi-Subs", "Dual Subs" name subtitles, not the speech, so they don't count
+    private val englishSpeechPattern = Regex(
+        """(?i)((?<![a-z])(eng|english|dual[\s._-]?audio|dual|multi[\s._-]?audio|multi|engdub)(?![a-z])(?![\s._-]*(sub|subs|subbed|subtitle|subtitles|softsub)(?![a-z]))|🇬🇧|🇺🇸)"""
+    )
+    // A dub with no language named is taken as English (the usual meaning on anime releases)
+    private val dubPattern = Regex("""(?i)(?<![a-z])(dub|dubbed)(?![a-z])""")
+    // Subtitle languages ("SUB ITA", "ITA subs", VOSTFR, Legendado) say nothing about the speech:
+    // they are taken out before the speech is read
+    private val subtitleLanguagePatterns = listOf(
+        Regex("""(?i)(?<![a-z])(hard|soft)?subs?(bed|titles?)?[\s._:-]+[a-z]{2,10}(?![a-z])"""),
+        Regex("""(?i)(?<![a-z])[a-z]{2,10}[\s._-]+(hard|soft)?subs?(bed|titles?)?(?![a-z])"""),
+        Regex("""(?i)(?<![a-z])(vostfr|vost|vose|legendado|legendas)(?![a-z])""")
+    )
+    private val japaneseSpeechPattern = Regex("""(?i)((?<![a-z])(jpn|jap|japanese|raw|raws)(?![a-z])|🇯🇵)""")
+    private val foreignSpeechPattern = Regex(
+        """(?i)((?<![a-z])(ita|italian|fre|french|truefrench|vff|vfq|ger|german|deu|spa|spanish|latino|castellano|hindi|tamil|telugu|malayalam|rus|russian|ukr|por|portuguese|dublado|kor|korean|chi|chinese|mandarin|cantonese|tur|turkish|pol|polish|lektor|hun|cze|thai|arabic)(?![a-z])|🇮🇹|🇫🇷|🇩🇪|🇪🇸|🇲🇽|🇮🇳|🇷🇺|🇺🇦|🇵🇹|🇧🇷|🇰🇷|🇨🇳|🇹🇷|🇵🇱)"""
+    )
+
+    /** An anime by its id (Kitsu, MyAnimeList, AniList, AniDB catalogs), its type or its genres. */
+    fun looksAnime(id: String?, type: String? = null, genres: List<String>? = null): Boolean {
+        val lower = id.orEmpty().lowercase()
+        if (lower.startsWith("kitsu:") || lower.startsWith("mal:") || lower.startsWith("anilist:") || lower.startsWith("anidb:")) return true
+        if (type.equals("anime", ignoreCase = true)) return true
+        return genres.orEmpty().any { it.equals("anime", ignoreCase = true) }
+    }
+
+    /** Where a source's speech puts it: 0 English, 1 an anime's original, 2 another language only. */
+    fun speechTier(stream: Stream, anime: Boolean): Int {
+        val text = subtitleLanguagePatterns.fold(StreamParser.combinedText(stream)) { t, p -> p.replace(t, " ") }
+        val foreign = foreignSpeechPattern.containsMatchIn(text)
+        return when {
+            englishSpeechPattern.containsMatchIn(text) -> 0
+            dubPattern.containsMatchIn(text) && !foreign -> 0
+            foreign -> 2
+            // An anime with no language named is almost always the Japanese original: after the
+            // English dubs, before a dub into some other language
+            anime -> 1
+            japaneseSpeechPattern.containsMatchIn(text) -> 2
+            // A film with no language named speaks its own, English for nearly all of them
+            else -> 0
+        }
+    }
 
     fun features(stream: Stream): SourceFeatures {
         val info = StreamParser.parse(stream)
@@ -205,20 +249,28 @@ object SourceRanker {
         }
     }
 
-    /** Best first. Ties keep the addon order the person set. */
+    /**
+     * Best first. Ties keep the addon order the person set. With [englishFirst], English speech
+     * comes before everything else and the quality ranks within it ([anime]: an English dub or a
+     * dual audio release first, then the unmarked ones, then those in another language only).
+     */
     fun rank(
         streams: List<Stream>,
         caps: PlaybackCaps,
         runtimeMinutes: Int? = null,
         isEpisode: Boolean = false,
-        addonSortOrders: Map<String, Int> = emptyMap()
+        addonSortOrders: Map<String, Int> = emptyMap(),
+        englishFirst: Boolean = false,
+        anime: Boolean = false
     ): List<RankedSource> = streams
         .map { stream ->
             val f = features(stream)
             RankedSource(stream, score(f, caps, runtimeMinutes, isEpisode), f)
         }
         .sortedWith(
-            compareByDescending<RankedSource> { it.score }
+            // A camera copy goes last whatever it speaks
+            compareBy<RankedSource> { if (englishFirst) (if (it.features.quality == StreamQuality.CAM) 3 else speechTier(it.stream, anime)) else 0 }
+                .thenByDescending { it.score }
                 .thenBy { addonSortOrders[it.stream.addonTransportUrl] ?: Int.MAX_VALUE }
         )
 

@@ -1,0 +1,97 @@
+package com.lumera.app.os
+
+/**
+ * Neon Tokyo OS: a link sent from the phone (pasted into the phone remote's search, or shared to
+ * it), told apart so the box can open it where it belongs: a YouTube video in the OS's own
+ * YouTube player, a YouTube Music song in its Now Playing, a Spotify link in Spotify.
+ *
+ * Pure Kotlin, so it is tested without Android.
+ */
+sealed class SentLink {
+    /** A YouTube video, short or live stream, by its 11-character id. */
+    data class YouTube(val id: String) : SentLink()
+
+    /** A song or video from music.youtube.com, played as music. */
+    data class YouTubeMusic(val id: String) : SentLink()
+
+    /** A Spotify track, album, playlist, artist, show or episode, as Spotify's own link. */
+    data class Spotify(val url: String) : SentLink()
+
+    /**
+     * A film or series by its IMDb id ("tt0111161"), from an IMDb page or a Stremio link, opened
+     * on its page in Neon Tokyo; [type] is "movie" or "series" where the link says, else null.
+     */
+    data class Film(val id: String, val type: String?) : SentLink()
+
+    /** A video file or stream (.mp4, .mkv, .webm, .mov, .m3u8, .mpd), played in Neon Tokyo's own player. */
+    data class Media(val url: String) : SentLink()
+
+    /**
+     * Any other web page (a Netflix title, an SVT Play programme, a news clip): opened in the TV
+     * app that takes such links, else looked up by the page's title in Neon Tokyo.
+     */
+    data class Web(val url: String, val host: String) : SentLink()
+
+    companion object {
+        private val VideoId = Regex("[A-Za-z0-9_-]{11}")
+        private val ImdbId = Regex("tt\\d{7,9}")
+        private val StremioDetail = Regex("""detail/(movie|series)/(tt\d{7,9})""")
+        private val MediaEnds = setOf("mp4", "m4v", "mkv", "webm", "mov", "m3u8", "mpd")
+        /** Hosts the box reads itself: a link of theirs it can't place is searched as words, not opened as a page. */
+        private fun known(host: String) = listOf("youtube.com", "youtu.be", "youtube-nocookie.com", "imdb.com", "stremio.com", "strem.io", "spotify.com", "spotify.link")
+            .any { host == it || host.endsWith(".$it") }
+
+        /** What [text] links to, or null when it is no link the box opens itself (a search, then). */
+        fun of(text: String): SentLink? {
+            // A link pasted from a share sheet often comes with words round it ("Watch this: …")
+            val raw = Regex("""(?:https?://|spotify:|stremio:)\S+""", RegexOption.IGNORE_CASE).find(text.trim())?.value ?: return null
+            val link = raw.trimEnd('.', ',', ')', '!', '?', '"', '\u201D')
+            // Stremio's own links say the kind too: stremio:///detail/movie/tt…, web.stremio.com/#/detail/series/tt…
+            if (link.startsWith("stremio:", ignoreCase = true)) {
+                return StremioDetail.find(link)?.let { Film(it.groupValues[2], it.groupValues[1]) }
+            }
+            if (link.startsWith("spotify:", ignoreCase = true)) {
+                return if (Regex("""spotify:(track|album|playlist|artist|show|episode):[A-Za-z0-9]+""", RegexOption.IGNORE_CASE).matches(link)) Spotify(link) else null
+            }
+            val afterScheme = link.substringAfter("://")
+            val host = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':').lowercase()
+            val rest = afterScheme.removePrefix(afterScheme.substringBefore('/').substringBefore('?').substringBefore('#'))
+            val path = rest.substringBefore('?').substringBefore('#')
+            val query = rest.substringAfter('?', "").substringBefore('#')
+            fun param(name: String): String? = query.split('&').firstNotNullOfOrNull { p ->
+                val k = p.substringBefore('=')
+                if (k == name) p.substringAfter('=', "") else null
+            }
+            fun id(s: String?): String? = s?.take(11)?.takeIf { VideoId.matches(it) }
+            return when {
+                host == "youtu.be" -> id(path.trim('/').substringBefore('/'))?.let { YouTube(it) }
+                host == "music.youtube.com" -> id(param("v"))?.let { YouTubeMusic(it) }
+                host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") -> {
+                    val seg = path.trim('/').split('/')
+                    when {
+                        seg.firstOrNull() == "watch" -> id(param("v"))
+                        seg.size >= 2 && seg[0] in setOf("shorts", "live", "embed", "v") -> id(seg[1])
+                        else -> null
+                    }?.let { YouTube(it) }
+                }
+                host == "imdb.com" || host.endsWith(".imdb.com") -> {
+                    val seg = path.trim('/').split('/')
+                    if (seg.size >= 2 && seg[0] == "title" && ImdbId.matches(seg[1])) Film(seg[1], null) else null
+                }
+                host == "web.stremio.com" || host == "app.strem.io" || host == "stremio.com" || host == "www.stremio.com" ->
+                    StremioDetail.find(link)?.let { Film(it.groupValues[2], it.groupValues[1]) }
+                host == "open.spotify.com" || host == "spotify.link" -> {
+                    val seg = path.trim('/').split('/').filter { it.isNotEmpty() && !it.startsWith("intl-") }
+                    if (host == "spotify.link" && seg.isNotEmpty()) Spotify(link)
+                    else if (seg.size >= 2 && seg[0] in setOf("track", "album", "playlist", "artist", "show", "episode")) Spotify("https://open.spotify.com/${seg[0]}/${seg[1]}")
+                    else null
+                }
+                // A file or stream of its own, by the path's ending (.../film.mp4, .../master.m3u8)
+                path.substringAfterLast('/').substringAfterLast('.', "").lowercase() in MediaEnds -> Media(link)
+                // Any other page, where it is a page (http or https with a host)
+                !known(host) && host.contains('.') && link.startsWith("http", ignoreCase = true) -> Web(link, host.removePrefix("www."))
+                else -> null
+            }
+        }
+    }
+}

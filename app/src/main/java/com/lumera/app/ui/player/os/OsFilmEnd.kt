@@ -1,0 +1,276 @@
+package com.lumera.app.ui.player.os
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.data.tmdb.TmdbMetaPreview
+import com.lumera.app.ui.components.NeonPalette
+import com.lumera.app.ui.player.base.PlayerEdge
+
+/** How small the film gets in the corner while its credits roll beside what to watch next. */
+internal const val FILM_END_SCALE = 0.46f
+
+/** Where the shrunk film's top stands. */
+internal val FilmEndTop = 36.dp
+
+/**
+ * Neon Tokyo OS: a film's credits are rolling. The film steps back into the top left corner
+ * (the player scales it, [FILM_END_SCALE]) and still plays there; beside it, its title and the
+ * keys; under it, "More like this", the first poster in focus. OK opens that title's page, Back
+ * gives the credits the whole screen again (critic film round 3: Netflix's post-play).
+ */
+@Composable
+internal fun OsFilmEnd(
+    title: String,
+    items: List<TmdbMetaPreview>,
+    onOpen: (TmdbMetaPreview) -> Unit,
+    modifier: Modifier = Modifier,
+    /** What the profile thought of the film (-1, 1, 2; 0 not said), and saying it; null: no rating. */
+    rating: Int = 0,
+    onRate: ((Int) -> Unit)? = null
+) {
+    val first = remember { FocusRequester() }
+    val like = remember { FocusRequester() }
+    // The pick in focus in the row (the last one while the rating has focus)
+    var picked by remember(items) { mutableStateOf(items.firstOrNull()) }
+    // The rating in focus: the keys say what they do there, the pick below fades back
+    var rating_ by remember { mutableStateOf(false) }
+    var rateFocus by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(450)
+        runCatching { first.requestFocus() }
+        android.util.Log.i("NeonMoments", "film end shown: ${items.size} to offer")
+    }
+    Box(modifier.fillMaxSize()) {
+        // The night under the row, deepening to the foot (the film's corner stays clear above it)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color(0x99050812), 1f to Color(0xF2050812)))
+        )
+        // Beside the film: what is ending and what the viewer thought of it, then the pick in
+        // focus below (its name, facts and story, critic film round 5: the column stood half
+        // empty and "OK Open its page" under the film's own title read as that film's page)
+        Column(
+            Modifier
+                .padding(start = PlayerEdge + 442.dp + 32.dp, top = FilmEndTop + 4.dp, end = PlayerEdge)
+        ) {
+            Text(
+                "CREDITS",
+                color = NeonPalette.Cyan.copy(alpha = 0.92f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.4.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                title,
+                color = Color.White,
+                fontSize = 22.sp,
+                lineHeight = 27.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            // How was it: Up from the row (Netflix's thumbs, with a third for a favourite); it
+            // steers the profile's own rows and goes to Trakt when linked
+            if (onRate != null) {
+                Spacer(Modifier.height(10.dp))
+                OsRateButtons(
+                    modifier = Modifier.onFocusChanged { rating_ = it.hasFocus },
+                    rating = rating,
+                    onRate = onRate,
+                    wide = true,
+                    modifierOf = { key ->
+                        (if (key == 1) Modifier.focusRequester(like) else Modifier)
+                            .onFocusChanged { if (it.isFocused) rateFocus = key }
+                    }
+                )
+            }
+            // (with the rating in focus: its keys and the way back to the credits, and the pick
+            // below stays, faded, where Down goes: the column stood empty beside the film and
+            // "Back" was not said, critic film round 9)
+            if (rating_) {
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // (on the one chosen OK takes it back; on another it changes to that one,
+                    // critic film round 12: "Change rating" on the chosen pill said neither)
+                    EndKey("OK", when {
+                        rating == 0 -> "Rate it"
+                        rateFocus == rating -> "Remove rating"
+                        else -> "Change rating"
+                    })
+                    EndKey("Back", "Watch the credits")
+                }
+            }
+            picked?.let { p -> Column(Modifier.alpha(if (rating_) 0.42f else 1f)) {
+                Spacer(Modifier.height(20.dp))
+                // (a still of the pick beside its words, so the column shows where OK goes: words
+                // alone read as notes about the film just seen, critic film round 11)
+                Row(verticalAlignment = Alignment.Top) {
+                p.backdrop?.takeIf { it.isNotBlank() }?.let { still ->
+                    AsyncImage(
+                        model = still,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(144.dp)
+                            .height(81.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                    )
+                    Spacer(Modifier.width(16.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                Text(
+                    p.name,
+                    color = Color.White.copy(alpha = 0.96f),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val facts = listOfNotNull(
+                    if (p.type == "series") "Series" else "Film",
+                    p.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
+                    p.rating?.takeIf { it > 0.0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) }
+                ).joinToString("  ·  ")
+                Spacer(Modifier.height(2.dp))
+                Text(facts, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+                p.description?.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.height(5.dp))
+                    // (on a whole word, critic film round 19: "finds hi…")
+                    com.lumera.app.os.OsWholeWordText(
+                        it,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        maxLines = 2
+                    )
+                }
+                }
+                }
+                if (!rating_) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        EndKey("OK", "Open its page")
+                        EndKey("Back", "Watch the credits")
+                    }
+                }
+            } }
+        }
+        // Under it: what to watch next
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(bottom = 26.dp)
+        ) {
+            Text(
+                "More like this",
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = PlayerEdge)
+            )
+            Spacer(Modifier.height(12.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                contentPadding = PaddingValues(start = PlayerEdge, end = PlayerEdge)
+            ) {
+                itemsIndexed(items.take(10), key = { _, it -> it.tmdbId }) { i, item ->
+                    // (Up from any poster: the rating, "Like it" first)
+                    val up = if (onRate != null) Modifier.focusProperties { this.up = like } else Modifier
+                    EndPoster(item, up.then(if (i == 0) Modifier.focusRequester(first) else Modifier), onFocused = { picked = item }) { onOpen(item) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    LaunchedEffect(focused) { if (focused) onFocused() }
+    val lift by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "endPoster")
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.width(100.dp)) {
+        Box(
+            modifier
+                .size(width = 100.dp, height = 150.dp)
+                .graphicsLayer { scaleX = lift; scaleY = lift }
+                .clip(shape)
+                .background(Color(0xFF101828))
+                .border(if (focused) 2.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
+                .clickable(interactionSource = source, indication = null, onClick = onClick)
+                .focusable(interactionSource = source)
+        ) {
+            if (item.poster != null) {
+                AsyncImage(model = item.poster, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Text(
+                    item.name,
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 13.sp,
+                    maxLines = 3,
+                    modifier = Modifier.align(Alignment.Center).padding(8.dp)
+                )
+            }
+        }
+        // (no name under each poster: the one in focus is named whole in the column on the right,
+        // where a name cut to "Episo…" under it said less, critic film round 5)
+    }
+}
+
+/** A key in its chip, then the word, as every hint over the film says it. */
+@Composable
+private fun EndKey(key: String, word: String) {
+    // (round 7: the OS's one keycap)
+    com.lumera.app.os.OsKeyHint(key, word)
+}

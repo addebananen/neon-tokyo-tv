@@ -10,6 +10,7 @@ import java.net.URLEncoder
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
+import com.lumera.app.os.prefsOf
 /** The sky outside, as the home screen shows it. */
 enum class WeatherKind { Clear, Clouds, Fog, Drizzle, Rain, Snow, Storm }
 
@@ -54,15 +55,29 @@ internal object HomeWeather {
     /** How fresh the weather has to be before it is fetched again. */
     const val FRESH_MS = 30 * 60_000L
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.prefsOf(PREFS)
 
     /** The place picked in Settings, or null to go by the TV's time zone. */
     fun place(context: Context): WeatherPlace? =
         prefs(context).getString(PLACE, null)?.let { runCatching { placeFrom(JSONObject(it)) }.getOrNull() }
 
+    /** Points Deep Blue's sun at the weather's town: the one picked, else the one last fetched for. */
+    fun placeSun(context: Context) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val p = prefs(context)
+        val picked = place(context)
+        val lat = picked?.latitude ?: p.getFloat(SUN_LA, Float.NaN).toDouble()
+        val lon = picked?.longitude ?: p.getFloat(SUN_LO, Float.NaN).toDouble()
+        com.lumera.app.launcher.glass.DeepBlueTide.place(lat, lon)
+    }
+
+    private const val SUN_LA = "weather_sun_la"
+    private const val SUN_LO = "weather_sun_lo"
+
     fun setPlace(context: Context, place: WeatherPlace?) {
         prefs(context).edit().apply {
             if (place == null) remove(PLACE) else putString(PLACE, placeJson(place).toString())
+            if (place != null) putFloat(SUN_LA, place.latitude.toFloat()).putFloat(SUN_LO, place.longitude.toFloat())
             // The weather kept is for the old place
             remove(LAST)
             remove(FORECAST)
@@ -151,7 +166,9 @@ internal object HomeWeather {
         val at = System.currentTimeMillis()
         val forecast = runCatching { parse(json, place.name, at) }.getOrNull() ?: return@withContext null
         val text = JSONObject().put("json", json).put("p", place.name).put("t", at).toString()
-        prefs(context).edit().putString(FORECAST, text).apply()
+        prefs(context).edit().putString(FORECAST, text)
+            .putFloat(SUN_LA, place.latitude.toFloat()).putFloat(SUN_LO, place.longitude.toFloat()).apply()
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.DeepBlueTide.place(place.latitude, place.longitude)
         parsedKept = text to forecast
         forecast
     }

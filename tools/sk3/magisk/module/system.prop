@@ -1,0 +1,7 @@
+# Real window blur behind Neon's glass panels (SurfaceFlinger reads it at boot)
+ro.surface_flinger.supports_background_blur=1
+ro.sf.blurs_are_expensive=0
+# Disable_blurs off: blur on by default
+persist.sys.sf.disable_blurs=0
+# Marks the box as running Neon Tokyo OS (for scripts and diagnostics; the OS app is its own build)
+ro.neon.os=1

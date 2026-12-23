@@ -1,0 +1,132 @@
+package com.lumera.app.remote_input.phone
+
+import android.content.Context
+import android.util.Log
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/**
+ * Neon Tokyo OS: what the phone's Search tab shows as you type, so the phone picks and the TV
+ * opens it, the way the Apple TV Remote's search does. Three kinds, asked side by side:
+ *
+ * - the TV's apps that fit the words ([com.lumera.app.os.OneSearch], one slip forgiven);
+ * - films and series from Cinemeta's search, with a poster the phone can load (wsrv.nl's copy:
+ *   the home network may not reach the poster host itself);
+ * - YouTube's videos about the words, from the box's own YouTube engine.
+ *
+ * A pick goes back as a link through /api/search ("stremio:///detail/movie/tt…" opens the
+ * title's page, "https://youtu.be/…" plays), or as /api/open for an app, so nothing new opens
+ * anything on the TV.
+ */
+internal object PhoneFind {
+    private const val TAG = "PhoneFind"
+    private const val CINEMETA = "https://v3-cinemeta.strem.io"
+
+    fun find(context: Context, query: String): JsonObject {
+        val q = query.trim().take(120)
+        val out = JsonObject().apply { addProperty("q", q) }
+        if (q.length < 2) return out
+        val started = System.currentTimeMillis()
+        runBlocking(Dispatchers.IO) {
+            val films = async { withTimeoutOrNull(6_000) { titles(q) } }
+            val tube = async { if (q.length >= 3) withTimeoutOrNull(7_000) { videos(context, q) } else null }
+            out.add("apps", apps(context, q))
+            out.add("titles", films.await() ?: JsonArray())
+            out.add("videos", tube.await() ?: JsonArray())
+        }
+        Log.i(TAG, "\"$q\": ${out.getAsJsonArray("apps").size()} apps, ${out.getAsJsonArray("titles").size()} titles, " +
+            "${out.getAsJsonArray("videos").size()} videos in ${System.currentTimeMillis() - started} ms")
+        return out
+    }
+
+    private fun apps(context: Context, q: String): JsonArray {
+        val all = RemoteActions.apps(context).mapNotNull { it as? JsonObject }
+        return JsonArray().apply {
+            com.lumera.app.os.OneSearch.best(all, q, most = 4) { it.get("label")?.asString.orEmpty() }.forEach { add(it) }
+        }
+    }
+
+    /** Films and series taken in turn, eight at most, the ones with a poster. */
+    private suspend fun titles(q: String): JsonArray = kotlinx.coroutines.coroutineScope {
+        val films = async { search("movie", q) }
+        val series = async { search("series", q) }
+        val a = films.await()
+        val b = series.await()
+        JsonArray().apply {
+            var n = 0
+            for (i in 0 until maxOf(a.size, b.size)) {
+                if (i < a.size && n < 8) { add(a[i]); n++ }
+                if (i < b.size && n < 8) { add(b[i]); n++ }
+            }
+        }
+    }
+
+    private fun search(type: String, q: String): List<JsonObject> = runCatching {
+        val url = com.lumera.app.data.repository.CatalogUrls.catalog(
+            CINEMETA, type, "top", "search=" + URLEncoder.encode(q, "UTF-8").replace("+", "%20")
+        )
+        val metas = JSONObject(get(url)).optJSONArray("metas") ?: return@runCatching emptyList()
+        (0 until metas.length()).mapNotNull { i ->
+            val m = metas.optJSONObject(i) ?: return@mapNotNull null
+            val id = m.optString("imdb_id").ifBlank { m.optString("id") }
+            val name = m.optString("name")
+            if (!id.startsWith("tt") || name.isBlank()) return@mapNotNull null
+            JsonObject().apply {
+                addProperty("id", id)
+                addProperty("type", if (type == "series") "series" else "movie")
+                addProperty("name", name)
+                addProperty("year", m.optString("releaseInfo").ifBlank { m.optString("year") }.replace("-", "–").trimEnd('–', ' '))
+                addProperty("poster", "https://wsrv.nl/?url=" + URLEncoder.encode("images.metahub.space/poster/small/$id/img", "UTF-8") + "&w=200&output=jpg")
+                // (a Stremio link says film or series itself, so the TV opens the page at once: an
+                // IMDb link made it ask Cinemeta again, up to two calls, and the phone's 8 s ran
+                // out while the TV still opened it, or a series opened as a film; function critic)
+                addProperty("link", "stremio:///detail/${if (type == "series") "series" else "movie"}/$id")
+            }
+        }.take(8)
+    }.onFailure { Log.w(TAG, "$type: ${it.message}") }.getOrDefault(emptyList())
+
+    private suspend fun videos(context: Context, q: String): JsonArray {
+        com.lumera.app.youtube.YtEngine.init(context)
+        val rows = withTimeoutOrNull(6_500) { com.lumera.app.youtube.YtEngine.search(q).first { it.isNotEmpty() } }.orEmpty()
+        val words = q.lowercase().split(Regex("\\s+")).filter { it.length >= 3 }.ifEmpty { listOf(q.lowercase()) }
+        return JsonArray().apply {
+            rows.flatMap { it.items }
+                .filter { it.playable && !it.isShorts && !it.isUpcoming }
+                .filter { v -> (v.title + " " + v.channel).lowercase().let { hay -> words.any { it in hay } } }
+                .distinctBy { it.id }
+                .take(6)
+                .forEach { v ->
+                    add(JsonObject().apply {
+                        addProperty("id", v.id)
+                        addProperty("title", v.title)
+                        addProperty("channel", v.channel)
+                        addProperty("thumb", v.thumb)
+                        addProperty("length", if (v.isLive) "LIVE" else length(v.durationMs))
+                        addProperty("link", "https://youtu.be/${v.id}")
+                    })
+                }
+        }
+    }
+
+    private fun length(ms: Long): String {
+        if (ms <= 0) return ""
+        val s = ms / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    }
+
+    private fun get(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 4000
+        c.readTimeout = 5000
+        return try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
+    }
+}

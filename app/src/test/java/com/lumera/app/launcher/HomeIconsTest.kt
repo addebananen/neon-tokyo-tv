@@ -12,9 +12,12 @@ class HomeIconsTest {
 
     @Test
     fun aProfileFromBeforeThePacksKeepsTheNeonIcons() {
-        assertEquals(IconPack.Neon, IconPack.of(null))
-        assertEquals(IconPack.Neon, IconPack.of(""))
-        assertEquals(IconPack.Neon, IconPack.of("chrome"))
+        // (the Google TV app's own icons are the neon ones; Neon Tokyo OS starts on the apps' own)
+        val default = if (com.lumera.app.os.NeonOs.active) IconPack.Original else IconPack.Neon
+        assertEquals(default, IconPack.default)
+        assertEquals(default, IconPack.of(null))
+        assertEquals(default, IconPack.of(""))
+        assertEquals(default, IconPack.of("chrome"))
     }
 
     @Test

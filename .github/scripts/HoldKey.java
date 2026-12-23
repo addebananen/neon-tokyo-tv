@@ -41,10 +41,14 @@ public final class HoldKey {
         KeyEvent down = new KeyEvent(downAt, downAt, KeyEvent.ACTION_DOWN, code, 0, 0,
                 KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD);
         inject.invoke(manager, down, waitForFinish);
+        // Held from when the down was taken in: a busy app (the slow test emulator) can keep the
+        // down waiting longer than the whole hold, and timed from before it the key came up
+        // without a single repeat, a tap rather than a hold
+        long heldFrom = SystemClock.uptimeMillis();
         Thread.sleep(500);
         int repeat = 0;
         long now;
-        while ((now = SystemClock.uptimeMillis()) < downAt + holdMs) {
+        while ((now = SystemClock.uptimeMillis()) < heldFrom + holdMs) {
             repeat++;
             int flags = repeat == 1 ? KeyEvent.FLAG_LONG_PRESS : 0;
             inject.invoke(manager, KeyEvent.changeTimeRepeat(down, now, repeat, flags), async);

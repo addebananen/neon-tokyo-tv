@@ -93,6 +93,12 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 }
 .page.away { opacity: 0; transform: translateY(14px) scale(.985); pointer-events: none; }
 .page.scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* (on an OS box the scrolling pages reach the screen's edges, their words still on the 16 px margin,
+   so rows that scroll sideways run off the edge and a chosen chip's glow isn't cut at the margin:
+   round 53; the Google TV app's page keeps its own) */
+html.os .page.scroll { inset: 0 -16px; padding-left: 16px; padding-right: 16px; }
+/* (a long page scrolls rather than squeezing its rows: the chips were cut to half their height) */
+.page.scroll > * { flex-shrink: 0; }
 
 /* ---------- Touchpad ---------- */
 .pad {
@@ -124,6 +130,8 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
   animation: ring .5s var(--settle) forwards;
 }
 @keyframes ring { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+/* (OK held: a slower, larger ring, so a held press reads apart from a tap) */
+.pad .ring.held { width: 130px; height: 130px; margin: -65px 0 0 -65px; border-width: 3px; animation-duration: .85s; }
 .pad .chev {
   position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; color: var(--cyan);
   filter: drop-shadow(0 0 10px var(--cyan)); opacity: 0; pointer-events: none;
@@ -167,6 +175,33 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 .vol .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--magenta), var(--cyan)); box-shadow: 0 0 10px var(--magenta); transition: width .3s var(--settle); }
 .vol.muted .bar i { background: var(--muted); box-shadow: none; }
 
+/* ---------- What plays (Neon Tokyo OS) ---------- */
+.np {
+  margin: 0; padding: 10px 12px 6px; border-radius: 22px;
+  background: linear-gradient(160deg, rgba(246, 234, 255, .08), rgba(42, 15, 79, .5));
+  border: 1px solid var(--line); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.np[hidden] { display: none; }
+/* (with what plays above it the pad gives up height, so the keys and volume stay on the screen) */
+.page.with-np .pad { min-height: 110px; }
+.page.with-np .keys.labelled { row-gap: 26px; }
+.page.with-np #banner:empty { display: none; }
+.np-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.np-words b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-words small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.np-line { height: 3px; border-radius: 2px; background: rgba(246, 234, 255, .12); margin: 8px 0 4px; overflow: hidden; }
+.np-line i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--magenta), var(--cyan)); transition: width 1s linear; }
+.np.noseek .np-line { opacity: .5; }
+.np-keys { display: flex; justify-content: space-between; align-items: center; padding: 0 2px; }
+.nk { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--ink, #fff); background: transparent; border: 0; transition: transform .4s var(--pop), background .2s; }
+.nk svg { width: 22px; height: 22px; }
+.nk.big { width: 48px; height: 48px; background: rgba(246, 234, 255, .1); border: 1px solid var(--line); }
+.nk.big svg { width: 24px; height: 24px; }
+.nk:active, .nk.pressed { transform: scale(.86); transition-duration: .07s; background: rgba(246, 234, 255, .14); }
+.np.noseek .nk[data-key="back10"], .np.noseek .nk[data-key="fwd10"] { opacity: .35; }
+html.os .np { background: linear-gradient(160deg, rgba(57, 196, 255, .07), rgba(11, 22, 48, .72)); }
+html.os .np-line i { background: linear-gradient(90deg, var(--cyan), var(--pink, #FF6AD5)); }
+
 /* ---------- Tab bar ---------- */
 .tabs {
   display: flex; justify-content: space-around; padding: 6px 0 calc(var(--safe-b) + 6px); margin: 0 -16px;
@@ -208,6 +243,9 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 .list { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); text-align: left; width: 100%; }
 .row svg { color: var(--muted); width: 18px; height: 18px; }
+/* (a row's own line under its name: what to do next, as "Share my screen" says once the TV is ready) */
+.row .sub { display: block; margin-top: 3px; font-size: 13px; font-style: normal; color: var(--muted); line-height: 1.35; white-space: normal; }
+.row span.two { white-space: normal; overflow: visible; }
 .row span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row:active { background: var(--glass-hi); }
 .say { font-size: 14px; color: var(--muted); line-height: 1.5; }
@@ -311,3 +349,92 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Neon Tokyo OS: making the iPhone's "Send to TV" share shortcut */
+.share-steps { margin-top: 14px; }
+.share-steps .steps { padding: 4px 2px 8px; }
+.share-steps ol { margin: 8px 0 12px; padding-left: 20px; }
+.share-steps li { margin: 4px 0; }
+.share-steps .field input { font-size: 13px; color: var(--muted); }
+
+/* ---------- Neon Tokyo OS: the box's own night ----------
+   On a Neon Tokyo OS box the phone's pages wear the TV's look: Outfit upright, deep navy, cyan with a
+   touch of pink, as its sheets and "What should we watch?" do. (The app on a Google TV keeps its dusk.) */
+html.os {
+  --magenta: #FF6AD5; --cyan: #39C4FF;
+  --bg: #050A1A; --panel: #0A1426; --surface: #0E1C36;
+  --text: #F2F7FF; --muted: rgba(242, 247, 255, .62);
+  --glass: rgba(14, 30, 58, .62); --glass-hi: rgba(242, 247, 255, .07); --line: rgba(242, 247, 255, .14);
+}
+html.os h1, html.os h2 { font-family: 'Outfit', system-ui, sans-serif; font-style: normal; font-weight: 500; letter-spacing: 0; }
+html.os .glow {
+  background:
+    radial-gradient(45% 32% at 22% 64%, rgba(57, 196, 255, .17), transparent 70%),
+    radial-gradient(38% 30% at 82% 46%, rgba(255, 106, 213, .08), transparent 70%),
+    linear-gradient(to bottom, #050A1A 18%, #0A1A34 66%, #06112A 100%);
+}
+html.os .floor {
+  background:
+    repeating-linear-gradient(to right, rgba(57, 196, 255, .14) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(to bottom, rgba(57, 196, 255, .10) 0 1px, transparent 1px 36px);
+  opacity: .4;
+}
+html.os .key.mic { background: linear-gradient(150deg, #39C4FF, #3A7BFF 70%, #8A6BFF); box-shadow: 0 0 26px rgba(57, 196, 255, .4), 0 10px 24px rgba(0, 0, 0, .35); }
+html.os .vol .bar i { background: linear-gradient(90deg, #39C4FF, #FF6AD5); box-shadow: 0 0 10px rgba(57, 196, 255, .6); }
+html.os .tab.on svg { color: var(--cyan); filter: drop-shadow(0 0 8px rgba(57, 196, 255, .8)); }
+/* (the chips' row scrolls sideways, which clipped the chosen chip's glow to a hard box: room for it
+   above and below, taken back with the margins; the row fades where it runs on) */
+html.os .chips { padding: 18px 16px; margin: -16px -16px; -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent); }
+html.os .chip.on { color: #06101F; background: #F2F7FF; box-shadow: 0 0 18px rgba(57, 196, 255, .45); }
+html.os .pad.touching { border-color: rgba(57, 196, 255, .55); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 0 0 1px rgba(57, 196, 255, .25), 0 0 34px rgba(57, 196, 255, .26), 0 24px 60px rgba(0, 0, 0, .45); }
+html.os .pad .light { background: radial-gradient(circle, rgba(57, 196, 255, .34), rgba(255, 106, 213, .1) 45%, transparent 70%); }
+html.os .pad .edge.left, html.os .pad .edge.right { background: linear-gradient(transparent, var(--cyan), transparent); box-shadow: 0 0 16px var(--cyan); }
+html.os .key:active, html.os .key.pressed { border-color: rgba(57, 196, 255, .7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 0 22px rgba(57, 196, 255, .45); }
+html.os .tabs .mark { background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+html.os .go { background: #F2F7FF; color: #06101F; box-shadow: 0 0 18px rgba(57, 196, 255, .4); }
+html.os .app-tile .art { background: linear-gradient(150deg, #0E1C36, #0A1426); }
+html.os .app-tile:active .art { box-shadow: 0 0 0 2px var(--cyan), 0 0 24px rgba(57, 196, 255, .5); }
+html.os .sheet { background: linear-gradient(to bottom, rgba(14, 28, 54, .97), rgba(8, 16, 34, .98)); box-shadow: 0 -20px 60px rgba(0, 0, 0, .5), 0 -1px 0 rgba(57, 196, 255, .28); }
+html.os .orb::before, html.os .orb::after { background: conic-gradient(from 0deg, var(--cyan), #3A7BFF, var(--magenta), var(--cyan)); }
+html.os .logo { font-family: 'Outfit', system-ui, sans-serif; font-style: normal; font-weight: 500;
+  background: linear-gradient(100deg, #F2F7FF, var(--cyan)); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 16px rgba(57, 196, 255, .4)); }
+html.os .pad {
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(242, 247, 255, .07), transparent 60%),
+    radial-gradient(circle, rgba(242, 247, 255, .07) 1px, transparent 1.6px) 50% 50% / 22px 22px,
+    linear-gradient(160deg, rgba(14, 30, 58, .66), rgba(8, 18, 38, .74));
+}
+html.os .key { background: linear-gradient(160deg, rgba(242, 247, 255, .1), rgba(14, 30, 58, .6)); }
+html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-ui, sans-serif; font-style: normal; font-weight: 500; }
+
+/* An OS box's results as you type: apps, posters, videos (the help words step aside for them) */
+.page.finding > .say, .page.finding .share-steps, .page.finding #recent-h, .page.finding #recent { display: none; }
+.found { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.found .section { margin-top: 10px; }
+.f-apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.f-app { display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0; }
+.f-app .art { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--glass); border: 1px solid var(--line); display: grid; place-items: center; }
+.f-app .art img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.f-app .art img.in { opacity: 1; }
+.f-app .art .letter { position: absolute; font-weight: 600; font-size: 18px; color: var(--muted); }
+.f-app .art img.in + .letter { display: none; }
+.f-app .name { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-titles { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 4px; -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+.f-titles::-webkit-scrollbar { display: none; }
+.f-title { flex: 0 0 104px; display: flex; flex-direction: column; gap: 4px; text-align: left; min-width: 0; }
+.f-title .poster { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--glass); border: 1px solid var(--line); display: grid; place-items: end start; }
+.f-title .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.f-title .poster img.in { opacity: 1; }
+.f-title .poster b { padding: 8px; font-size: 12px; font-weight: 500; color: var(--muted); line-height: 1.25; }
+.f-title .poster img.in + b { display: none; }
+.f-title .name { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-title .meta, .f-video .meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-title:active .poster, .f-app:active .art, .f-video:active .thumb { transform: scale(.95); transition: transform .08s; }
+.f-video { display: flex; gap: 12px; align-items: center; padding: 6px 0; text-align: left; width: 100%; min-width: 0; }
+.f-video .thumb { position: relative; flex: 0 0 132px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--glass); }
+.f-video .thumb img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.f-video .thumb img.in { opacity: 1; }
+.f-video .thumb i { position: absolute; right: 5px; bottom: 5px; font-style: normal; font-size: 11px; padding: 1px 5px; border-radius: 5px; background: rgba(0, 0, 0, .72); color: #fff; }
+.f-video .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.f-video .name { font-size: 14px; color: var(--text); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+

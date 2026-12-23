@@ -49,6 +49,7 @@ class SeekThumbnailer(
     val version: StateFlow<Int> = _version.asStateFlow()
 
     @Volatile private var wantedBucket = -1L
+    private var saidFirst = false
     @Volatile private var running = false
     @Volatile private var closed = false
     @Volatile var broken = false
@@ -102,6 +103,11 @@ class SeekThumbnailer(
                     frames.put(bucket, bitmap)
                     _version.update { it + 1 }
                     if (DEBUG) Log.d(TAG, "Frame ${bucket * 10}s in ${SystemClock.elapsedRealtime() - started} ms")
+                    // (once a source: the CI's player pass reads it)
+                    if (!saidFirst) {
+                        saidFirst = true
+                        Log.i(TAG, "first picture ${bucket * 10}s in ${SystemClock.elapsedRealtime() - started} ms")
+                    }
                 } else if (extractor == null) {
                     break
                 } else {

@@ -98,10 +98,73 @@ fun SearchScreen(
     lastFocusedId: String? = null,
     onFocusedIdChange: (String?) -> Unit = {},
     onDiscoverClick: (MetaItem) -> Unit = onMovieClick,
-    watchedIds: Set<String> = emptySet()
+    watchedIds: Set<String> = emptySet(),
+    onPersonClick: (personId: Int, name: String) -> Unit = { _, _ -> }
 ) {
     val state by viewModel.state.collectAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    // Neon Tokyo OS: tvOS-style search (one line of letters, one list of results)
+    if (com.lumera.app.os.NeonOs.active) {
+        val isTopNavOs = currentProfile?.navPosition == "top"
+        var osContentFocused by remember { mutableStateOf(false) }
+        // Each search asked from outside starts the keys over at "a" (round 37: the focus came
+        // back to the key last used, "l", from the search before)
+        var freshKeys by remember { mutableIntStateOf(0) }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        BackHandler(enabled = !isTopNavOs || osContentFocused) {
+            val remote = com.lumera.app.remote_input.phone.RemoteSearch
+            if (remote.alone) {
+                // Asked from Home: Back goes back there (the film app's menu isn't shown)
+                remote.leftAlone(now = true)
+                android.util.Log.i("OsSearch", "back to Home")
+                runCatching {
+                    // (Home itself, by name: its Home alias is only on where the box made it Home)
+                    context.startActivity(
+                        android.content.Intent(context, com.lumera.app.launcher.NeonHomeActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            } else runCatching { drawerRequester.requestFocus() }
+        }
+        LaunchedEffect(Unit) {
+            com.lumera.app.remote_input.phone.RemoteSearch.wanted.collect { wanted ->
+                if (wanted != null) {
+                    viewModel.onQueryChange(wanted)
+                    com.lumera.app.remote_input.phone.RemoteSearch.taken(wanted)
+                    freshKeys++
+                    // Asked from Home (its search button, Y or the remote's search key): the focus
+                    // lands on the keys, not in the side menu, which a fresh start gives it first
+                    // (run 50488202118 stood on the menu's Search). Asked a few times as the page
+                    // comes up on a slow start, then left to the person
+                    repeat(4) {
+                        kotlinx.coroutines.delay(350)
+                        runCatching { entryRequester.requestFocus() }
+                    }
+                    android.util.Log.i("OsSearch", "keys in focus for a search from outside")
+                }
+            }
+        }
+        LaunchedEffect(Unit) { com.lumera.app.remote_input.phone.RemoteSearch.live.collect { viewModel.onQueryChange(it) } }
+        LaunchedEffect(state.query) { com.lumera.app.remote_input.phone.RemoteSearch.queryChanged(state.query) }
+        // (only while the search is in front: under Home it kept the phone's text, function critic)
+        com.lumera.app.remote_input.phone.WhileInFront(
+            Unit,
+            { com.lumera.app.remote_input.phone.RemoteSearch.shown(true) },
+            { com.lumera.app.remote_input.phone.RemoteSearch.shown(false) }
+        )
+        Box(Modifier.fillMaxSize().onFocusChanged { osContentFocused = it.hasFocus }) {
+            OsSearch(
+                state = state, viewModel = viewModel, entryRequester = entryRequester, drawerRequester = drawerRequester,
+                freshKeys = freshKeys,
+                isTopNav = isTopNavOs, resultsRequester = resultsRequester, discoverRequester = discoverRequester,
+                lastFocusedId = lastFocusedId, onFocusedIdChange = onFocusedIdChange,
+                onMovieClick = onMovieClick, onDiscoverClick = onDiscoverClick, watchedIds = watchedIds,
+                onPersonClick = onPersonClick
+            )
+        }
+        return
+    }
 
     // Internal Requesters
     val searchInputFocusRequester = remember { FocusRequester() }

@@ -1,6 +1,7 @@
 package com.lumera.app.youtube
 
 import android.content.Context
+import com.lumera.app.os.osEn
 import android.content.SharedPreferences
 import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment
 
@@ -11,6 +12,14 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
     var skipCategories: Set<String>
         get() = prefs.getStringSet(KEY_SKIP, DEFAULT_SKIP) ?: DEFAULT_SKIP
         set(value) = prefs.edit().putStringSet(KEY_SKIP, value).apply()
+
+    /**
+     * Neon Tokyo OS: SponsorBlock kinds that are offered rather than skipped: a "Skip intro" chip
+     * shows while one plays (intros, recaps and credits are often wanted, ads never).
+     */
+    var askCategories: Set<String>
+        get() = prefs.getStringSet(KEY_ASK, DEFAULT_ASK) ?: DEFAULT_ASK
+        set(value) = prefs.edit().putStringSet(KEY_ASK, value).apply()
 
     var sponsorBlock: Boolean
         get() = prefs.getBoolean(KEY_SB, true)
@@ -41,10 +50,30 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getString(KEY_CAPTIONS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CAPTIONS, value).apply()
 
+    /** Neon Tokyo OS: how large the subtitles are drawn, times the standard size (0.8 to 1.5). */
+    var captionScale: Float
+        get() = prefs.getFloat(KEY_CAPTION_SCALE, 1f)
+        set(value) = prefs.edit().putFloat(KEY_CAPTION_SCALE, value).apply()
+
     /** The line's speed last measured while playing (bits a second), so the next video starts at the right quality. */
     var lastBandwidth: Long
         get() = prefs.getLong(KEY_BANDWIDTH, 0L)
         set(value) = prefs.edit().putLong(KEY_BANDWIDTH, value).apply()
+
+    /** Neon Tokyo OS: loud videos and songs are turned down to YouTube's level, as YouTube itself does. */
+    var evenLoudness: Boolean
+        get() = prefs.getBoolean(KEY_LOUDNESS, true)
+        set(value) = prefs.edit().putBoolean(KEY_LOUDNESS, value).apply()
+
+    /** Neon Tokyo OS: HDR videos play in HDR when the TV shows it (off: always SDR). */
+    var hdr: Boolean
+        get() = prefs.getBoolean(KEY_HDR, true)
+        set(value) = prefs.edit().putBoolean(KEY_HDR, value).apply()
+
+    /** Neon Tokyo OS: a live video's chat shows beside it (on unless turned off, as on YouTube's TV app). */
+    var liveChat: Boolean
+        get() = prefs.getBoolean("live_chat", true)
+        set(value) = prefs.edit().putBoolean("live_chat", value).apply()
 
     /** The music player shows the song's words instead of the queue. */
     var showLyrics: Boolean
@@ -67,9 +96,13 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_HISTORY = "search_history"
         private const val MAX_HISTORY = 20
         private const val KEY_LYRICS = "show_lyrics"
+        private const val KEY_LOUDNESS = "even_loudness"
+        private const val KEY_HDR = "hdr"
         private const val KEY_BANDWIDTH = "last_bandwidth"
         private const val KEY_CAPTIONS = "captions_lang"
+        private const val KEY_CAPTION_SCALE = "captions_scale"
         private const val KEY_SKIP = "sb_skip"
+        private const val KEY_ASK = "sb_ask"
         private const val KEY_SB = "sb_on"
         private const val KEY_MAX_HEIGHT = "max_height"
         private const val KEY_AUTOPLAY = "autoplay"
@@ -83,19 +116,26 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
             SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC
         )
 
+        val DEFAULT_ASK = setOf(
+            SponsorSegment.CATEGORY_INTRO,
+            SponsorSegment.CATEGORY_OUTRO,
+            SponsorSegment.CATEGORY_PREVIEW_RECAP,
+            SponsorSegment.CATEGORY_FILLER
+        )
+
         /** Every kind SponsorBlock knows, with the Swedish name shown in settings and on the skip toast. */
         val CATEGORIES = linkedMapOf(
             SponsorSegment.CATEGORY_SPONSOR to "Sponsor",
-            SponsorSegment.CATEGORY_SELF_PROMO to "Egenreklam",
-            SponsorSegment.CATEGORY_INTERACTION to "Gilla och prenumerera",
+            SponsorSegment.CATEGORY_SELF_PROMO to osEn("Egenreklam", "Self-promotion"),
+            SponsorSegment.CATEGORY_INTERACTION to osEn("Gilla och prenumerera", "Like and subscribe"),
             SponsorSegment.CATEGORY_INTRO to "Intro",
-            SponsorSegment.CATEGORY_OUTRO to "Eftertexter",
-            SponsorSegment.CATEGORY_PREVIEW_RECAP to "Förhandstitt och repris",
-            SponsorSegment.CATEGORY_FILLER to "Utfyllnad",
-            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to "Prat i musikvideor"
+            SponsorSegment.CATEGORY_OUTRO to osEn("Eftertexter", "End credits"),
+            SponsorSegment.CATEGORY_PREVIEW_RECAP to osEn("Förhandstitt och repris", "Preview and recap"),
+            SponsorSegment.CATEGORY_FILLER to osEn("Utfyllnad", "Filler"),
+            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to osEn("Prat i musikvideor", "Talk in music videos")
         )
 
-        val QUALITIES = listOf(0 to "Bästa (upp till 4K)", 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")
+        val QUALITIES = listOf(0 to osEn("Bästa (upp till 4K)", "Best (up to 4K)"), 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")
 
         @Volatile private var instance: YtSettings? = null
         fun get(context: Context): YtSettings = instance ?: synchronized(this) {

@@ -1,6 +1,7 @@
 package com.lumera.app.ui.settings
 
 import androidx.compose.ui.graphics.graphicsLayer
+import com.lumera.app.os.osEn
 
 import android.graphics.Bitmap
 import android.widget.Toast
@@ -593,11 +594,11 @@ private fun StremioManagementDialog(
                 // Continue watching follows the account (Stremio, the phone, the web app) for one profile
                 ManagementMenuItem(
                     icon = Icons.Default.Sync,
-                    title = if (watchIsThisProfile) "Fortsätt titta synkas: på" else "Synka Fortsätt titta hit",
+                    title = if (watchIsThisProfile) osEn("Fortsätt titta synkas: på", "Continue watching syncs: on") else osEn("Synka Fortsätt titta hit", "Sync Continue watching here"),
                     subtitle = when {
-                        watchIsThisProfile -> "Den här profilen följer kontot på mobilen, webben och Stremio. Tryck för att stänga av."
-                        watchProfile != null -> "Följer nu profilen $watchProfile. Tryck för att ge den till den här profilen."
-                        else -> "Av. Tryck så följer den här profilen kontot på mobilen, webben och Stremio."
+                        watchIsThisProfile -> osEn("Den här profilen följer kontot på mobilen, webben och Stremio. Tryck för att stänga av.", "This profile follows the account on phone, web and Stremio. Press to turn off.")
+                        watchProfile != null -> osEn("Följer nu profilen $watchProfile. Tryck för att ge den till den här profilen.", "Now follows the profile $watchProfile. Press to give it to this profile.")
+                        else -> osEn("Av. Tryck så följer den här profilen kontot på mobilen, webben och Stremio.", "Off. Press and this profile follows the account on phone, web and Stremio.")
                     },
                     onClick = onToggleWatchSync
                 )

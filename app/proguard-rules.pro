@@ -7,10 +7,9 @@
 -keepattributes *Annotation*
 
 # ─── App code ───
-# Keep all app classes to prevent R8 class merging/obfuscation issues
-# with Room, Gson, and Hilt. R8 still shrinks unused code and
-# obfuscates third-party libraries.
--keep class com.lumera.app.** { *; }
+# Every app class kept whole: proguard-tv.pro (the Google TV app, as it always was);
+# Neon Tokyo OS keeps names and fields but lets R8 optimise the code (proguard-os.pro).
+# Both added by app/build.gradle.kts by edition.
 
 # ─── Projectivy wallpaper provider (AIDL interface and its Parcelables) ───
 -keep class tv.projectivy.plugin.wallpaperprovider.api.** { *; }

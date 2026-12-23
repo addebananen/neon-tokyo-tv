@@ -1,0 +1,386 @@
+{
+ "contents": {
+  "singleColumnMusicWatchNextResultsRenderer": {
+   "tabbedRenderer": {
+    "watchNextTabbedResultsRenderer": {
+     "tabs": [
+      {
+       "tabRenderer": {
+        "title": "Up next",
+        "content": {
+         "musicQueueRenderer": {
+          "content": {
+           "playlistPanelRenderer": {
+            "title": "Radio",
+            "contents": [
+             {
+              "playlistPanelVideoRenderer": {
+               "title": {
+                "runs": [
+                 {
+                  "text": "Bohemian Rhapsody"
+                 }
+                ]
+               },
+               "longBylineText": {
+                "runs": [
+                 {
+                  "text": "Queen",
+                  "navigationEndpoint": {
+                   "browseEndpoint": {
+                    "browseId": "UCiMhD4jzUqG-IgPzUmmytRQ",
+                    "browseEndpointContextSupportedConfigs": {
+                     "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                     }
+                    }
+                   }
+                  }
+                 },
+                 {
+                  "text": " \u2022 "
+                 },
+                 {
+                  "text": "A Night at the Opera"
+                 },
+                 {
+                  "text": " \u2022 "
+                 },
+                 {
+                  "text": "1975"
+                 }
+                ]
+               },
+               "shortBylineText": {
+                "runs": [
+                 {
+                  "text": "Queen",
+                  "navigationEndpoint": {
+                   "browseEndpoint": {
+                    "browseId": "UCiMhD4jzUqG-IgPzUmmytRQ",
+                    "browseEndpointContextSupportedConfigs": {
+                     "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                     }
+                    }
+                   }
+                  }
+                 }
+                ]
+               },
+               "thumbnail": {
+                "thumbnails": [
+                 {
+                  "url": "https://lh3.googleusercontent.com/x=w60-h60-l90-rj",
+                  "width": 60,
+                  "height": 60
+                 },
+                 {
+                  "url": "https://lh3.googleusercontent.com/x=w120-h120-l90-rj",
+                  "width": 120,
+                  "height": 120
+                 }
+                ]
+               },
+               "lengthText": {
+                "runs": [
+                 {
+                  "text": "5:55"
+                 }
+                ]
+               },
+               "videoId": "fJ9rUzIMcZQ",
+               "navigationEndpoint": {
+                "watchEndpoint": {
+                 "videoId": "fJ9rUzIMcZQ",
+                 "playlistId": "RDAMVMfJ9rUzIMcZQ",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                  }
+                 }
+                }
+               }
+              }
+             },
+             {
+              "playlistPanelVideoWrapperRenderer": {
+               "primaryRenderer": {
+                "playlistPanelVideoRenderer": {
+                 "title": {
+                  "runs": [
+                   {
+                    "text": "Under Pressure"
+                   }
+                  ]
+                 },
+                 "longBylineText": {
+                  "runs": [
+                   {
+                    "text": "Queen",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "UCiMhD4jzUqG-IgPzUmmytRQ",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                       }
+                      }
+                     }
+                    }
+                   },
+                   {
+                    "text": " \u2022 "
+                   },
+                   {
+                    "text": "Hot Space"
+                   },
+                   {
+                    "text": " \u2022 "
+                   },
+                   {
+                    "text": "1981"
+                   }
+                  ]
+                 },
+                 "shortBylineText": {
+                  "runs": [
+                   {
+                    "text": "Queen",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "UCiMhD4jzUqG-IgPzUmmytRQ",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 },
+                 "thumbnail": {
+                  "thumbnails": [
+                   {
+                    "url": "https://lh3.googleusercontent.com/x=w60-h60-l90-rj",
+                    "width": 60,
+                    "height": 60
+                   },
+                   {
+                    "url": "https://lh3.googleusercontent.com/x=w120-h120-l90-rj",
+                    "width": 120,
+                    "height": 120
+                   }
+                  ]
+                 },
+                 "lengthText": {
+                  "runs": [
+                   {
+                    "text": "4:08"
+                   }
+                  ]
+                 },
+                 "videoId": "a01QQZyl-_I",
+                 "navigationEndpoint": {
+                  "watchEndpoint": {
+                   "videoId": "a01QQZyl-_I",
+                   "playlistId": "RDAMVMfJ9rUzIMcZQ",
+                   "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                    }
+                   }
+                  }
+                 }
+                }
+               },
+               "counterpart": [
+                {
+                 "counterpartRenderer": {
+                  "playlistPanelVideoRenderer": {
+                   "title": {
+                    "runs": [
+                     {
+                      "text": "Under Pressure (Official Video)"
+                     }
+                    ]
+                   },
+                   "longBylineText": {
+                    "runs": [
+                     {
+                      "text": "Queen",
+                      "navigationEndpoint": {
+                       "browseEndpoint": {
+                        "browseId": "UCiMhD4jzUqG-IgPzUmmytRQ",
+                        "browseEndpointContextSupportedConfigs": {
+                         "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                         }
+                        }
+                       }
+                      }
+                     },
+                     {
+                      "text": " \u2022 "
+                     },
+                     {
+                      "text": "1.2B views"
+                     }
+                    ]
+                   },
+                   "shortBylineText": {
+                    "runs": [
+                     {
+                      "text": "Queen",
+                      "navigationEndpoint": {
+                       "browseEndpoint": {
+                        "browseId": "UCiMhD4jzUqG-IgPzUmmytRQ",
+                        "browseEndpointContextSupportedConfigs": {
+                         "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                         }
+                        }
+                       }
+                      }
+                     }
+                    ]
+                   },
+                   "thumbnail": {
+                    "thumbnails": [
+                     {
+                      "url": "https://i.ytimg.com/vi/x/hq.jpg",
+                      "width": 60,
+                      "height": 60
+                     },
+                     {
+                      "url": "https://i.ytimg.com/vi/x/hq.jpg",
+                      "width": 120,
+                      "height": 120
+                     }
+                    ]
+                   },
+                   "lengthText": {
+                    "runs": [
+                     {
+                      "text": "4:05"
+                     }
+                    ]
+                   },
+                   "videoId": "UNDERvideo1",
+                   "navigationEndpoint": {
+                    "watchEndpoint": {
+                     "videoId": "UNDERvideo1",
+                     "playlistId": "RDAMVMfJ9rUzIMcZQ",
+                     "watchEndpointMusicSupportedConfigs": {
+                      "watchEndpointMusicConfig": {
+                       "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                      }
+                     }
+                    }
+                   }
+                  }
+                 },
+                 "segmentMap": {}
+                }
+               ]
+              }
+             },
+             {
+              "playlistPanelVideoRenderer": {
+               "title": {
+                "runs": [
+                 {
+                  "text": "Take On Me"
+                 }
+                ]
+               },
+               "longBylineText": {
+                "runs": [
+                 {
+                  "text": "a-ha"
+                 },
+                 {
+                  "text": " \u2022 "
+                 },
+                 {
+                  "text": "2.1B views"
+                 }
+                ]
+               },
+               "shortBylineText": {
+                "runs": [
+                 {
+                  "text": "a-ha"
+                 }
+                ]
+               },
+               "thumbnail": {
+                "thumbnails": [
+                 {
+                  "url": "https://i.ytimg.com/vi/djV11Xbc914/hq.jpg",
+                  "width": 60,
+                  "height": 60
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/djV11Xbc914/hq.jpg",
+                  "width": 120,
+                  "height": 120
+                 }
+                ]
+               },
+               "lengthText": {
+                "runs": [
+                 {
+                  "text": "3:47"
+                 }
+                ]
+               },
+               "videoId": "djV11Xbc914",
+               "navigationEndpoint": {
+                "watchEndpoint": {
+                 "videoId": "djV11Xbc914",
+                 "playlistId": "RDAMVMfJ9rUzIMcZQ",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                 }
+                }
+               }
+              }
+             },
+             {
+              "automixPreviewVideoRenderer": {}
+             }
+            ],
+            "continuations": [
+             {
+              "nextRadioContinuationData": {
+               "continuation": "RADIO2",
+               "clickTrackingParams": "x"
+              }
+             }
+            ]
+           }
+          }
+         }
+        }
+       }
+      },
+      {
+       "tabRenderer": {
+        "title": "Lyrics",
+        "endpoint": {
+         "browseEndpoint": {
+          "browseId": "MPLYt_x"
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

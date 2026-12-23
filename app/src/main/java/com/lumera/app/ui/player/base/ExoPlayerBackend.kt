@@ -448,8 +448,13 @@ class ExoPlayerBackend(
                     val snapped = frameRateManager.snapToStandardRate(rawRate)
                     if (snapped != appliedVideoFrameRate) {
                         appliedVideoFrameRate = snapped
+                        val format = mediaLoadData.trackFormat
+                        val dolbyVision = format?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+                            format?.codecs?.let { it.startsWith("dvhe") || it.startsWith("dvh1") || it.startsWith("dav1") } == true
+                        val w = format?.width?.takeIf { it > 0 } ?: 0
+                        val h = format?.height?.takeIf { it > 0 } ?: 0
                         scope.launch(Dispatchers.Main) {
-                            frameRateManager.matchDisplayToFrameRate(snapped)
+                            frameRateManager.matchDisplayToFrameRate(snapped, dolbyVision, w, h)
                         }
                     }
                 }
@@ -706,6 +711,17 @@ class ExoPlayerBackend(
         _uiState.update { it.copy(playbackSpeed = safeSpeed) }
     }
 
+    override val canRetry: Boolean
+        get() = !released && _sourceOptions.value.any { it.id == currentSourceId && !it.url.startsWith("magnet:") }
+
+    override fun retry() {
+        if (released) return
+        val id = currentSourceId ?: return
+        val source = _sourceOptions.value.firstOrNull { it.id == id && !it.url.startsWith("magnet:") } ?: return
+        _uiState.update { it.copy(errorMessage = null, isBuffering = true) }
+        switchToSource(id, source)
+    }
+
     override fun setAudioDelay(delayMs: Long) {
         if (released) return
         val safe = delayMs.coerceIn(-AUDIO_DELAY_LIMIT_MS, AUDIO_DELAY_LIMIT_MS)
@@ -723,22 +739,36 @@ class ExoPlayerBackend(
         return ok
     }
 
+    override fun setClearVoices(on: Boolean): Boolean {
+        if (released) return false
+        _uiState.update { it.copy(clearVoices = on) }
+        if (audioSessionId <= 0) return true
+        val ok = nightAudio.voices(audioSessionId, on)
+        if (!ok && on) _uiState.update { it.copy(clearVoices = false) }
+        return ok
+    }
+
     override fun setResizeMode(mode: Int) {
         if (released) return
         _uiState.update { it.copy(resizeMode = mode.coerceIn(ResizeModes.FIT, ResizeModes.STRETCH)) }
     }
 
     override fun seekThumbnailer(): SeekThumbnailer? {
-        if (released || isTorrentStream) return null
+        if (released) return null
         val url = playingUrl ?: return null
+        // (the OS's test file is served from localhost too, which counts as a torrent's one
+        // connection below: round 45's scrub never had a picture over it)
+        val testFile = com.lumera.app.os.NeonOs.active && url == com.lumera.app.os.OsPlayerPreview.testFile
+        if (isTorrentStream && !testFile) return null
         val source = _sourceOptions.value.firstOrNull { it.id == currentSourceId }
         if (source?.singleConnection == true) return null
-        if (!PlaybackWarmup.eligible(url)) return null
+        if (!PlaybackWarmup.eligible(url) && !testFile) return null
         thumbnailer?.let { existing ->
             if (thumbnailerUrl == url) return existing.takeUnless { it.broken }
             existing.close()
         }
         val hdr = PlaybackSignal.current?.hdr != null
+        if (testFile) android.util.Log.i("SeekThumbnailer", "on for the test file")
         return SeekThumbnailer(url, mapOf("User-Agent" to PlaybackWarmup.USER_AGENT), hdr).also {
             thumbnailer = it
             thumbnailerUrl = url
@@ -1030,6 +1060,7 @@ class ExoPlayerBackend(
         audioSwitchRecoveryJob = null
 
         exoPlayer?.let { player ->
+            com.lumera.app.ui.player.os.FilmSession.close()
             player.removeListener(playerListener)
             player.removeAnalyticsListener(analyticsListener)
             player.release()
@@ -1145,7 +1176,9 @@ class ExoPlayerBackend(
                 val mediaItem = MediaItem.Builder()
                     .setUri(source.url)
                     .setMediaMetadata(
-                        MediaMetadata.Builder()
+                        // Neon Tokyo OS: the show and a picture too, for the box's Now Playing
+                        if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.player.os.FilmSession.metadata(request.title)
+                        else MediaMetadata.Builder()
                             .setTitle(request.title)
                             .setDisplayTitle(request.title)
                             .build()
@@ -1264,6 +1297,7 @@ class ExoPlayerBackend(
             player.setAudioSessionId(audioSessionId)
         }
         if (_uiState.value.nightMode && audioSessionId > 0) nightAudio.apply(audioSessionId, true)
+        if (_uiState.value.clearVoices && audioSessionId > 0) nightAudio.voices(audioSessionId, true)
         if (frameRateManager != null) {
             player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         }
@@ -1273,6 +1307,8 @@ class ExoPlayerBackend(
         PlaybackSignal.start(this) { player.videoDecoderCounters?.renderedOutputBufferCount }
         exoPlayer = player
         _playerReady.value = player
+        // Neon Tokyo OS: the box's Now Playing and media keys reach the film through its session
+        com.lumera.app.ui.player.os.FilmSession.open(appContext, player)
         updateProgressLoopState()
         return player
     }

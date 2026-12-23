@@ -50,7 +50,7 @@ class HomeProfileLooksTest {
     @Test
     fun theFocusMotionIsKeptPerStyleToo() {
         val p = adrian.copy(focus = GlassFocus.Tilt).wearing(HomeStyle.IceLake)
-        assertEquals(GlassFocus.Glow, p.focusMotion)
+        assertEquals(GlassFocus.DEFAULT, p.focusMotion)
         assertEquals(GlassFocus.Tilt, p.wearing(HomeStyle.DeepBlue).focusMotion)
     }
 

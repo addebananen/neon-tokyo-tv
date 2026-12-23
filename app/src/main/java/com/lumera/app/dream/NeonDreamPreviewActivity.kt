@@ -22,7 +22,10 @@ class NeonDreamPreviewActivity : Activity() {
         openedAt = SystemClock.uptimeMillis()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // A home style's own screensaver can be asked for by its key, as the emulator test does
-        scene = intent.getStringExtra("style")?.let { HomeDream.preview(this, it) } ?: NeonDreamStyle.view(this)
+        // ...and the OS theme picker's screensaver cards their own, before one is chosen ("dream")
+        scene = intent.getStringExtra("style")?.let { HomeDream.preview(this, it) }
+            ?: intent.getStringExtra("dream")?.let { NeonDreamStyle.view(this, it) }
+            ?: NeonDreamStyle.view(this)
         setContentView(DreamWidgetsView.wrap(this, scene))
         @Suppress("DEPRECATION")
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)

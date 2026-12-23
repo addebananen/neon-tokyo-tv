@@ -36,16 +36,25 @@ object LyricsFinder {
     /** The words for [video] (with the title and artist the player shows), or null when none are found. */
     suspend fun find(video: YtVideo, title: String, channel: String): YtLyrics? {
         synchronized(cache) { if (cache.containsKey(video.id)) return cache[video.id] }
+        var failed = 0
         val found = withContext(Dispatchers.IO) {
             val q = CoverRules.query(title.ifBlank { video.title }, channel.ifBlank { video.channel })
             val seconds = (video.durationMs / 1000).toInt()
-            val lrc = q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds) }.onFailure { Log.w(TAG, "LRCLIB: ${it.message}") }.getOrNull() }
-            lrc ?: runCatching { youtubeMusic(video.id) }.onFailure { Log.w(TAG, "YouTube Music: ${it.message}") }.getOrNull()
+            val lrc = q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds) }.onFailure { failed++; Log.w(TAG, "LRCLIB: ${it.message}") }.getOrNull() }
+            lrc ?: runCatching { youtubeMusic(video.id) }.onFailure { failed++; Log.w(TAG, "YouTube Music: ${it.message}") }.getOrNull()
         }
         Log.i(TAG, "lyrics ${video.id}: ${found?.let { "${it.lines.size} lines, synced=${it.synced}, ${it.source}" } ?: "none"}")
-        synchronized(cache) { cache[video.id] = found }
+        // (Neon Tokyo OS: a song whose look-ups both failed on the network is asked again next
+        // time, rather than kept as "no lyrics" for the rest of the visit)
+        // (and a song where either look-up failed is asked again too, with Try again offered)
+        if (found != null || failed == 0 || !com.lumera.app.os.NeonOs.active) synchronized(cache) { cache[video.id] = found }
+        lastUnreached = if (found == null && failed >= 1) video.id else null
         return found
     }
+
+    /** The song whose last look-up reached neither LRCLIB nor YouTube Music (to offer Try again). */
+    @Volatile var lastUnreached: String? = null
+        private set
 
     // --- LRCLIB ---------------------------------------------------------------------------
 
@@ -95,7 +104,15 @@ object LyricsFinder {
 
     // --- YouTube Music ----------------------------------------------------------------------
 
-    private val CONTEXT = JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", "1.20241127.01.00").put("hl", "sv").put("gl", "SE"))
+    /**
+     * The web player's client. Neon Tokyo OS: a recent version, as the web page sends (a fixed old
+     * one is refused in time), and English, the OS's language.
+     */
+    private val CONTEXT: JSONObject
+        get() = if (com.lumera.app.os.NeonOs.active) {
+            val version = "1." + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 4 * 86_400_000L)) + ".01.00"
+            JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", version).put("hl", "en").put("gl", java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "SE"))
+        } else JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", "1.20241127.01.00").put("hl", "sv").put("gl", "SE"))
 
     /** YouTube Music's lyrics tab: the song's "next" page names a lyrics page, whose shelf holds the words. */
     private fun youtubeMusic(videoId: String): YtLyrics? {
@@ -131,7 +148,12 @@ object LyricsFinder {
     // --- HTTP -----------------------------------------------------------------------------
 
     private fun get(url: String): String? =
-        http.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+        http.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r ->
+            // (Neon Tokyo OS: a server's error is a failed look-up, to try again, not "no lyrics"; only
+            // a 404 says there are none: function critic round 6)
+            if (!r.isSuccessful && r.code != 404 && com.lumera.app.os.NeonOs.active) throw java.io.IOException("HTTP ${r.code}")
+            if (r.isSuccessful) r.body?.string() else null
+        }
 
     private fun post(url: String, body: JSONObject): JSONObject? =
         http.newCall(
@@ -140,5 +162,8 @@ object LyricsFinder {
                 .header("Origin", "https://music.youtube.com")
                 .post(body.toString().toRequestBody("application/json".toMediaType()))
                 .build()
-        ).execute().use { r -> if (r.isSuccessful) r.body?.string()?.let { runCatching { JSONObject(it) }.getOrNull() } else null }
+        ).execute().use { r ->
+            if (!r.isSuccessful && com.lumera.app.os.NeonOs.active) throw java.io.IOException("HTTP ${r.code}")
+            if (r.isSuccessful) r.body?.string()?.let { runCatching { JSONObject(it) }.getOrNull() } else null
+        }
 }

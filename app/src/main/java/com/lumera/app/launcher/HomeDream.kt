@@ -264,9 +264,10 @@ private fun DreamClock(look: HomeLook) {
     val driftX = animateDpAsState((minute % 5 * 5).toInt().dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamClockX")
     val driftY = animateDpAsState((minute / 5 % 4 * 5).dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamClockY")
     val locale = Locale.getDefault()
-    val time = remember(now) { SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", locale).format(Date(now)) }
+    val time = remember(now) { if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context, now) else SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", locale).format(Date(now)) }
     val date = remember(now) {
-        SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(Date(now)).uppercase(locale)
+        (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osDate(now)
+        else SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(Date(now))).uppercase(locale)
     }
     Column(Modifier.padding(start = 58.dp, top = 34.dp).offset { IntOffset(driftX.value.roundToPx(), driftY.value.roundToPx()) }.graphicsLayer { alpha = breath }) {
         BasicText(

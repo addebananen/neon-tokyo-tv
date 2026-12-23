@@ -63,6 +63,9 @@ class NeonHomeActivity : ComponentActivity() {
     // than to the home screen for a moment first
     private var sleepCover: View? = null
     private var intro: NeonIntroView? = null
+    // Neon Tokyo OS: the film start's own neon as the TV comes on, and a key to bring its tear forward
+    private var osIntro: View? = null
+    private var osIntroSkip by mutableStateOf(false)
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -75,8 +78,57 @@ class NeonHomeActivity : ComponentActivity() {
 
     private var stoppedAt = 0L
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Neon Tokyo OS: the system's bars kept away whenever Home has the screen again (round 28:
+        // the first shot still had the emulator's status bar over the clock)
+        // Only when a bar actually shows: asked again each time a panel or sheet closed, it laid the
+        // whole of Home out again each time, and the software-drawn 4K emulator stalled ("isn't
+        // responding") at every panel from the run after
+        if (hasFocus && com.lumera.app.os.NeonOs.active) {
+            val insets = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+            val status = androidx.core.view.WindowInsetsCompat.Type.statusBars()
+            val nav = androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+            if (insets == null || insets.isVisible(status) || insets.isVisible(nav)) com.lumera.app.os.NeonOs.fullScreen(this)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        // Neon Tokyo OS: back on Home means back to the UI's 4K60, whatever a film or app left behind
+        if (com.lumera.app.os.NeonOs.active) {
+            // (and the scene on the tile in focus plays again, if it had come to rest)
+            HomeAmbient.stir()
+            // Day & night: the look for the time of day, put on as Home comes up
+            OsDayNight.follow(this)
+        }
+        // The SK3 box alone: its HDMI mode, its picture settings, Instant replay, its own
+        // screen-sharing and Cast receivers (the TCL is the screen itself, and Google TV's own
+        // Chromecast takes the phone's Cast)
+        if (com.lumera.app.os.NeonOs.box) {
+            com.lumera.app.os.HdmiModeOwner.home(this)
+            // A mode picked in the Control Center's Picture page shows at once behind it
+            com.lumera.app.os.DisplayPrefs.onChange = { runOnUiThread { com.lumera.app.os.HdmiModeOwner.home(this) } }
+            // Once per start: what the box's own picture settings hold, for box day (no root)
+            if (!PictureReport.done) {
+                PictureReport.done = true
+                val app = applicationContext
+                Thread { com.lumera.app.os.BestPicture.report(app) }.apply { isDaemon = true }.start()
+            }
+            // Instant replay back after a restart, where the box says yes to recording for good
+            // (a moment after Home is up, once per start; never a dialog from here)
+            window.decorView.postDelayed({
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) com.lumera.app.overlay.GameClips.resume(this)
+            }, 4_000L)
+            // Screen sharing on offer: phones list the box from the moment Home is up (started
+            // while Home is in front, as Android lets a service start)
+            window.decorView.postDelayed({
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) com.lumera.app.os.share.ScreenShare.ensure(this)
+                // ...and under Cast in their YouTube app (cheap when already started)
+                com.lumera.app.youtube.YtCast.start(this)
+            }, 2_500L)
+        }
+        com.lumera.app.os.NeonOs.fullScreen(this)
         // New on this TV: the Control Center asks once, with the remote, for what it still needs
         if (!preview && com.lumera.app.control.ControlSetupActivity.dueOnHome(this)) {
             window.decorView.postDelayed({
@@ -87,6 +139,11 @@ class NeonHomeActivity : ComponentActivity() {
                 }
             }, SETUP_DELAY_MS)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.lumera.app.os.DisplayPrefs.onChange = null
     }
 
     override fun onStop() {
@@ -111,6 +168,12 @@ class NeonHomeActivity : ComponentActivity() {
     private fun playWakeIntro() {
         val cover = sleepCover ?: return
         sleepCover = null
+        if (com.lumera.app.os.NeonOs.active) {
+            // (late at night it may come straight to Home: Settings › Look & feel › Late at night)
+            if (!HomeMotion.wakesNow()) { (cover.parent as? ViewGroup)?.removeView(cover); return }
+            playOsIntro(shown = { (cover.parent as? ViewGroup)?.removeView(cover) })
+            return
+        }
         if (intro == null) {
             val view = NeonIntroView(this) {
                 intro?.let { (it.parent as? ViewGroup)?.removeView(it) }
@@ -125,9 +188,91 @@ class NeonHomeActivity : ComponentActivity() {
         (cover.parent as? ViewGroup)?.removeView(cover)
     }
 
+    /**
+     * Neon Tokyo OS: the TV wakes the way a film starts. The tube sparks at the horizon, its light
+     * brings up the rainy city, "Neon Tokyo" lights in neon glass letters with a greeting for the
+     * hour under it, and the city tears open along the tube onto Home. [shown] runs once its first
+     * picture is up (the night cover can go then without Home showing for a frame).
+     */
+    private fun playOsIntro(style: String? = null, held: Float? = null, shown: () -> Unit = {}) {
+        if (osIntro != null) { shown(); return }
+        HomeMotion.load(this)
+        // ("Follows the day": the neon sign by day, the rising tide after sunset)
+        // (late at night, the calm tide where Settings asks for it; the CI's own asks stand as asked)
+        val wakeStyle = if (style == null && HomeMotion.wakeLate == "tide" && HomeMotion.lateNow()) "tide" else wakeForNow(style ?: HomeMotion.wakeStyle)
+        val tide = wakeStyle == "tide"
+        // (the old set warming up: the theme picker's "Old TV")
+        val crt = wakeStyle == "crt"
+        osIntroSkip = false
+        HomeAmbient.woken()
+        val view = androidx.compose.ui.platform.ComposeView(this)
+        // A few days of the year the TV greets the day itself, not the hour (one greeting for the
+        // wake and the welcome after it: com.lumera.app.os.OsGreeting)
+        // (to the profile it wakes on, by name, where it has one: Settings › Profiles)
+        val greeting = com.lumera.app.os.OsGreeting.say(com.lumera.app.os.OsProfilesWake.nameFor(this)).uppercase()
+        // The tide's quieter second line: the weather outside, when the Today card knows it from the last few hours
+        val outside = if (!tide) null else wakeWeatherLine(this)
+        view.setContent {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+                shown()
+            }
+            val done = {
+                if (osIntro === view) osIntro = null
+                HomeAmbient.woken()
+                android.util.Log.i("NeonHome", "os intro done")
+                // The first time the box comes up, the welcome follows the intro
+                if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.step = 0 }
+                // ...or, where the box asks as it wakes, who's watching (Settings › Profiles)
+                else if (com.lumera.app.os.OsProfilesWake.askNow(this)) HomePanelAsk.want = "profiles"
+                // off the screen once this frame is through, not from inside its own composition
+                view.post { (view.parent as? ViewGroup)?.removeView(view) }
+                Unit
+            }
+            if (crt) CrtWake(
+                tag = greeting,
+                skip = osIntroSkip,
+                night = androidx.compose.ui.graphics.Color(0xFF030B1F),
+                onDone = done,
+                held = held
+            ) else if (tide) TideWake(
+                tag = greeting,
+                skip = osIntroSkip,
+                // (the deep sea's own night the tide rises out of: the neon sign's violet-black
+                // read as another look's in round 33)
+                night = androidx.compose.ui.graphics.Color(0xFF030B1F),
+                onRing = { x, y -> com.lumera.app.launcher.glass.NeonGlass.ripple(x, y) },
+                onDone = done,
+                held = held,
+                line = outside
+            ) else com.lumera.app.ui.player.os.NeonFilmStart(
+                title = "Neon Tokyo",
+                lifted = true,
+                skip = osIntroSkip,
+                tag = greeting,
+                onDone = done,
+                // (neon@1.5: the scene at a second and a half, held; tide@0.5 is a share of the tide's)
+                held = held
+            )
+        }
+        addContentView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        osIntro = view
+        android.util.Log.i("NeonHome", "os intro: ${if (crt) "crt" else if (tide) "tide" else "neon"} $greeting")
+    }
+
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event)
+        // A key while the TV's intro plays brings its tear forward, and goes no further
+        (osIntro != null && event.keyCode != android.view.KeyEvent.KEYCODE_HOME && run {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) osIntroSkip = true
+            true
+        }) ||
+        (com.lumera.app.os.NeonOs.active && HomeAmbient.key(event)) ||
+            com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event).also { handled ->
+                // Neon Tokyo OS: an arrow that found nowhere to go bumps the tile in focus that way
+                if (!handled && com.lumera.app.os.NeonOs.active) HomeEdge.missed(event)
+            }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screen) }
@@ -136,6 +281,18 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Neon Tokyo OS: the whole screen before the first frame (not only from onResume)
+        com.lumera.app.os.NeonOs.fullScreen(this)
+        // The glass's GL setup first, on its own thread, while the rest of Home is built
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.launcher.glass.NeonGlass.wanted(this)) {
+            com.lumera.app.launcher.glass.NeonGlassRenderer.warm()
+        }
+        if (com.lumera.app.os.NeonOs.active) HomeWeather.placeSun(this)
+        if (com.lumera.app.os.NeonOs.active) warmHomeBackdrop(this)
+        if (com.lumera.app.os.NeonOs.box) com.lumera.app.os.DecoderManager.report(this)
+        // Neon Tokyo OS: how the box rests (Home's quiet, the screensaver, sleep), and its own
+        // screensaver as the system's
+        if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsRest.load(this); com.lumera.app.os.OsRest.ensure(this) }
         ContextCompat.registerReceiver(
             this,
             screen,
@@ -145,11 +302,22 @@ class NeonHomeActivity : ComponentActivity() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        preview = !intent.hasCategory(Intent.CATEGORY_HOME)
+        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = OsThemeStart.route(it) }
+        shareAsk(intent)
+        tideTest(intent)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) HomeAmbient.soon()
+        preview = !intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_PANEL)
         // Started by the first of two Home presses: the second one opens the app switcher
-        if (!preview) lastHomeAt = SystemClock.uptimeMillis()
+        if (!preview) {
+            lastHomeAt = SystemClock.uptimeMillis()
+            // (the press that brought it, as the overlay saw it go down, is this one)
+            if (com.lumera.app.os.NeonOs.active) HomePress.take(lastHomeAt)
+        }
+        // Neon Tokyo OS: started by Home over an app, it shows that app first and zooms out of it
+        if (!preview && com.lumera.app.os.NeonOs.active && AppLeave.arrive()) AppLeave.stillWindow(this)
         if (intent.hasExtra(EXTRA_SWITCHER)) {
             previewSwitcher = intent.getStringExtra(EXTRA_SWITCHER)
+            SwitcherNow.ask(intent)
             switcherOpens.intValue++
         }
         // on a real Home launch (e.g. just after the TV booted), bring the Siri Remote bridge back
@@ -164,11 +332,22 @@ class NeonHomeActivity : ComponentActivity() {
         if (preview) previewTint = intent.getStringExtra(EXTRA_TINT)?.let(IconTint::of)
         if (preview) previewTiles = tilesOf(intent)
         if (preview) previewGlass = HomeGlass.of(intent.getStringExtra(EXTRA_GLASS))
+        // The test forces NeonGlass on or off for this preview only
+        if (preview) com.lumera.app.launcher.glass.NeonGlass.previewOverride = intent.getStringExtra(EXTRA_NEON_GLASS)?.let { it == "on" }
         if (preview) previewFocus = GlassFocus.of(intent.getStringExtra(EXTRA_FOCUS))
         if (preview) previewLayout = layoutOf(intent)
         if (preview) previewWake = intent.getStringExtra(EXTRA_WAKE)
         HomeWidgets.preview(if (preview) widgetsOf(intent) else null)
         HomeToday.demo = preview && intent.getStringExtra(EXTRA_TODAY) == "demo"
+        // The CI's Top Shelf preview (Neon Tokyo OS): a few well-known films instead of the history
+        TopShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "demo"
+        MusicShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "music"
+        YtShelf.demo = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "youtube"
+        // The CI's stand-in app inside Neon Tokyo (the bass thread's Dojo registers the real one)
+        if (preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("extra") == "demo") HomeExtraApps.demo()
+        // The CI's Games tab (Neon Tokyo OS): opened on it, with two made-up controllers (the emulator has none)
+        com.lumera.app.os.OsGames.demo = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("games") == "demo"
+        if (preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("tab") == "games") HomeGamesHook.open = true
         if (preview) previewBluetooth = intent.getStringExtra(EXTRA_BLUETOOTH)
         if (preview) previewBluetoothList = intent.getStringExtra(EXTRA_BLUETOOTH_LIST)
         setContent { com.lumera.app.ui.motion.GlideScroll {
@@ -189,10 +368,101 @@ class NeonHomeActivity : ComponentActivity() {
                 previewSwitcher = previewSwitcher
             )
         }}
+        // Neon Tokyo OS: the box has just booted to Home, which opens the way the TV wakes
+        if (com.lumera.app.os.NeonOs.active && !preview && savedInstanceState == null &&
+            SystemClock.elapsedRealtime() < BOOT_INTRO_MS && HomeMotion.let { it.load(this); it.wakesNow() } &&
+            NeonIntroView.animationsOn(this)
+        ) playOsIntro()
+        // Neon Tokyo OS: the first time the box comes up to Home, the welcome (after the intro, if one plays)
+        if (com.lumera.app.os.NeonOs.active && !preview && savedInstanceState == null && OsWelcome.due(this)) {
+            if (osIntro != null) OsWelcome.afterIntro = true else OsWelcome.step = 0
+        }
+        // The CI asks for one of the welcome's steps ("off" closes it)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) OsWelcome.step = OsWelcome.stepOf(intent.getStringExtra("welcome"))
+    }
+
+    /** Deep Blue's light held at one look or hour, for the CI's pictures (Neon Tokyo OS). */
+    /**
+     * Neon Tokyo OS: the screen sharing page, which isn't open to other apps, asked for through
+     * Home (`--es share ready|music|mirror|video|connecting`: the CI's demo states, "ready" the
+     * real one).
+     */
+    private fun shareAsk(intent: Intent): Boolean {
+        if (!com.lumera.app.os.NeonOs.active || !intent.hasExtra("share")) return false
+        val demo = intent.getStringExtra("share")?.takeIf { it.isNotEmpty() && it != "ready" }
+        runCatching {
+            startActivity(Intent(this, ScreenShareActivity::class.java).apply { if (demo != null) putExtra("demo", demo) }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { android.util.Log.w("ScreenShare", "could not open", it) }
+        return true
+    }
+
+    private fun tideTest(intent: Intent): Boolean {
+        val v = intent.getStringExtra("tide") ?: return false
+        if (!com.lumera.app.os.NeonOs.active) return false
+        val tide = com.lumera.app.launcher.glass.DeepBlueTide
+        tide.test = if (v == "clock") "" else v
+        // Worked out (and logged) at once: the renderer only asks on a new film frame, and a
+        // decoder that can't play the film (the CI emulator) never brings one
+        tide.load(this)
+        tide.now(FloatArray(tide.FLOATS))
+        return true
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // Back from an app: the painting may have left the small picture cache meanwhile (the
+        // theme picker's pictures take its places), and Home's first frames would melt into black
+        if (com.lumera.app.os.NeonOs.active) warmHomeBackdrop(this)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // The CI sets Deep Blue's light to one look (no other change)
+        if (tideTest(intent)) return
+        // The CI asks Home to go quiet (no other change), with one of the clock's faces for a moment
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("clock")) QuietClock.trying = intent.getStringExtra("clock")?.takeIf { it != "chosen" }
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) { HomeAmbient.soon(); return }
+        // The CI plays the TV's wake intro over Home (no other change)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("intro")) {
+            // "now", "neon", "tide", or "tide@0.5" (the CI: that moment of it, held)
+            val ask = intent.getStringExtra("intro").orEmpty()
+            playOsIntro(
+                style = ask.substringBefore('@').takeIf { it == "tide" || it == "neon" || it == "crt" },
+                held = ask.substringAfter('@', "").toFloatOrNull()
+            )
+            return
+        }
+        // The CI asks for one of the welcome's steps, "off" closes it (no other change)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) { OsWelcome.step = OsWelcome.stepOf(intent.getStringExtra("welcome")); return }
+        // The CI sets the OS's accessibility: "still", "contrast", "both" or "off" (no other change)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("access")) {
+            val a = intent.getStringExtra("access")
+            com.lumera.app.os.OsAccess.set(this, reduceMotion = a == "still" || a == "both", moreContrast = a == "contrast" || a == "both")
+            return
+        }
+        // The CI's hooks for Bold text, the profiles and how the box wakes (Neon Tokyo OS; no other change)
+        if (com.lumera.app.os.OsCiHooks.take(this, intent)) return
+        if (shareAsk(intent)) return
+        // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
+        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = OsThemeStart.route(it); return }
+        // The CI's Games tab over a Home already running (no other change: run 157 started Home
+        // first, so only onCreate's reading of it was never reached)
+        if (com.lumera.app.os.NeonOs.active && intent.getStringExtra("tab") == "games" && !intent.hasCategory(Intent.CATEGORY_HOME)) {
+            com.lumera.app.os.OsGames.demo = intent.getStringExtra("games") == "demo"
+            HomeGamesHook.open = true
+            HomeGamesHook.padTest = intent.hasExtra("padtest")
+            HomeGamesHook.padPair = intent.hasExtra("padpair")
+            HomeGamesHook.gameOptions = intent.hasExtra("gameopts")
+            HomeGamesHook.pcOptions = intent.hasExtra("pcopts")
+            HomeGamesHook.viewCapture = intent.hasExtra("viewcapture")
+            HomeGamesHook.classic = intent.hasExtra("classic")
+            HomeGamesHook.allGames = intent.getStringExtra("allgames")
+            HomeGamesHook.gameDrop = intent.hasExtra("gamedrop")
+            // (a USB stick stand-in for Add games: the emulator has no USB)
+            com.lumera.app.os.GameUsb.demo = com.lumera.app.os.OsGames.demo
+            HomeGamesHook.pcSetup = intent.hasExtra("pcsetup")
+            return
+        }
         // Home pressed again while the home screen shows, or a preview that became the home screen
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             preview = false
@@ -208,9 +478,18 @@ class NeonHomeActivity : ComponentActivity() {
             // Timed as each press comes, not when the screen gets to it: back from an app the
             // TV is busy, and two presses could otherwise reach the screen as one
             val now = SystemClock.uptimeMillis()
-            val twice = now - lastHomeAt < BtRules.DOUBLE_HOME_MS
+            // Neon Tokyo OS: by the presses as the remote made them, when the overlay saw them
+            val pressed = if (com.lumera.app.os.NeonOs.active) HomePress.take(now) else null
+            val twice = pressed ?: (now - lastHomeAt < BtRules.DOUBLE_HOME_MS)
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("AppLeave", "Home press ${if (twice) "two" else "one"} (${if (pressed != null) "as pressed" else "${now - lastHomeAt} ms after the last"})")
             // A third press starts over rather than closing what the second opened
             lastHomeAt = if (twice) 0L else now
+            // Neon Tokyo OS: back from an app, Home's first frame is that app as it was left, which
+            // then zooms out of the screen (into its card, if this press is the first of two).
+            // Set before Home draws again, so not one frame of Home shows ahead of it
+            // (and the system's own animation left out, which played over the zoom: the second of
+            // two presses, run 50456553880, began a second transition that showed a black screen)
+            if (com.lumera.app.os.NeonOs.active && ((!twice && AppLeave.arrive()) || twice)) AppLeave.stillWindow(this)
             homePresses.intValue++
             previewSwitcher = null
             if (twice) switcherOpens.intValue++
@@ -230,6 +509,7 @@ class NeonHomeActivity : ComponentActivity() {
             previewBluetoothList = intent.getStringExtra(EXTRA_BLUETOOTH_LIST)
             if (intent.hasExtra(EXTRA_SWITCHER)) {
             previewSwitcher = intent.getStringExtra(EXTRA_SWITCHER)
+            SwitcherNow.ask(intent)
             switcherOpens.intValue++
         }
         }
@@ -251,6 +531,12 @@ class NeonHomeActivity : ComponentActivity() {
         /** The intro has played and the home screen settled before the setup card comes. */
         private const val SETUP_DELAY_MS = 4_000L
 
+        /** Home started this soon after the box came up is its first start since booting. */
+        private const val BOOT_INTRO_MS = 3 * 60_000L
+
+        /** Neon Tokyo OS: a panel of Home's to open, asked by the Control Center: inputs, bluetooth or motion. */
+        const val EXTRA_PANEL = "panel"
+
         /** The key of a [HomeStyle] to show a preview in. */
         const val EXTRA_STYLE = "style"
 
@@ -262,6 +548,9 @@ class NeonHomeActivity : ComponentActivity() {
 
         /** The key of a [HomeGlass] to show a preview in. */
         const val EXTRA_GLASS = "glass"
+
+        /** "on" or "off": NeonGlass (the film on the graphics chip under real glass) for a preview. */
+        const val EXTRA_NEON_GLASS = "neonglass"
 
         /** The key of a [GlassFocus] the liquid glass tiles of a preview play. */
         const val EXTRA_FOCUS = "focus"
@@ -291,4 +580,12 @@ class NeonHomeActivity : ComponentActivity() {
         /** Opens the app switcher at once, as Home pressed twice does. */
         const val EXTRA_SWITCHER = "switcher"
     }
+}
+
+/** Neon Tokyo OS: the box's picture settings are written down once per app start. */
+private object PictureReport { @Volatile var done = false }
+
+/** Neon Tokyo OS: the Home panel the Control Center asked for, taken by the home screen. */
+internal object HomePanelAsk {
+    var want by androidx.compose.runtime.mutableStateOf<String?>(null)
 }

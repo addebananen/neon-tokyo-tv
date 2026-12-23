@@ -7,7 +7,9 @@ import com.lumera.app.data.model.AddonEntity
 import com.lumera.app.data.model.stremio.Manifest
 import com.lumera.app.data.model.stremio.StreamSubtitle
 import com.lumera.app.data.remote.StremioApiService
+import com.lumera.app.data.subtitle.SubtitlePicker
 import com.lumera.app.domain.AddonSubtitle
+import com.lumera.app.os.NeonOs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -58,7 +60,20 @@ class SubtitleRepository @Inject constructor(
     ): List<AddonSubtitle> = withContext(Dispatchers.IO) {
         val request = buildSubtitleRequest(type, playbackId)
         val addons = dao.getAllAddons().firstOrNull()?.filter { it.isEnabled } ?: emptyList()
-        if (addons.isEmpty()) return@withContext emptyList()
+        // Neon Tokyo OS: OpenSubtitles is always asked, built in, unless the person installed it
+        val builtInOpenSubtitles = NeonOs.active && addons.none { SubtitlePicker.isOpenSubtitlesAddon(it.transportUrl) }
+        if (addons.isEmpty() && !builtInOpenSubtitles) return@withContext emptyList()
+
+        val openSubtitles = if (builtInOpenSubtitles) async {
+            fetchSubtitles(
+                addonBaseUrl = SubtitlePicker.OPEN_SUBTITLES_URL,
+                addonName = SubtitlePicker.OPEN_SUBTITLES_NAME,
+                request = request,
+                videoHash = videoHash,
+                videoSize = videoSize,
+                filename = filename
+            ).also { android.util.Log.i("Subtitles", "OpenSubtitles ${request.requestId}: ${it.size}, sv ${it.count { s -> SubtitlePicker.baseLanguage(s.lang) == "sv" }}, en ${it.count { s -> SubtitlePicker.baseLanguage(s.lang) == "en" }}") }
+        } else null
 
         val jobs = addons.map { addon ->
             async {
@@ -75,14 +90,14 @@ class SubtitleRepository @Inject constructor(
             }
         }
 
-        jobs.awaitAll()
-            .flatten()
+        val all = (openSubtitles?.await().orEmpty() + jobs.awaitAll().flatten())
             .distinctBy { subtitle ->
                 val url = subtitle.url.lowercase(Locale.ROOT)
                 val lang = subtitle.lang.orEmpty().lowercase(Locale.ROOT)
                 val addon = subtitle.addonName.lowercase(Locale.ROOT)
                 "$url|$lang|$addon"
             }
+        if (NeonOs.active) SubtitlePicker.pick(all) else all
     }
 
     private fun buildSubtitleRequest(type: String, playbackId: String): SubtitleRequest {
@@ -207,7 +222,19 @@ class SubtitleRepository @Inject constructor(
         videoSize: Long?,
         filename: String?
     ): List<AddonSubtitle> {
-        val baseUrl = addon.transportUrl.trimEnd('/')
+        val addonName = addon.nickname?.takeIf { it.isNotBlank() } ?: addon.name
+        return fetchSubtitles(addon.transportUrl, addonName, request, videoHash, videoSize, filename)
+    }
+
+    private suspend fun fetchSubtitles(
+        addonBaseUrl: String,
+        addonName: String,
+        request: SubtitleRequest,
+        videoHash: String?,
+        videoSize: Long?,
+        filename: String?
+    ): List<AddonSubtitle> {
+        val baseUrl = addonBaseUrl.trimEnd('/')
         val pathType = request.contentType
         val pathId = request.requestId
         val extraParams = buildExtraParams(videoHash, videoSize, filename)
@@ -221,9 +248,8 @@ class SubtitleRepository @Inject constructor(
             withTimeout(PER_ADDON_TIMEOUT_MS) { api.getSubtitles(subtitleUrl) }
         }.getOrNull() ?: return emptyList()
 
-        val addonName = addon.nickname?.takeIf { it.isNotBlank() } ?: addon.name
         return response.subtitles.orEmpty().mapNotNull { subtitle ->
-            subtitle?.toAddonSubtitle(addonName = addonName, addonBaseUrl = addon.transportUrl)
+            subtitle?.toAddonSubtitle(addonName = addonName, addonBaseUrl = addonBaseUrl)
         }
     }
 

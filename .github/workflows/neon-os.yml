@@ -1,0 +1,629 @@
+name: Neon Tokyo OS
+
+# Neon Tokyo OS, the Ugoos SK3 edition: its own app (com.neontokyo.os, built with -PntEdition=os)
+# and the Magisk module that makes it the whole TV. Separate from the Google TV app's Build APK
+# workflow, which it never slows down or changes.
+on:
+  workflow_dispatch:
+    inputs:
+      four_k:
+        description: "4K parts to run, comma-separated (a,b,c or a thread's own letter), or none"
+        default: a,b,c
+      motion:
+        description: "Motion parts to run, comma-separated, or none"
+        default: a,b,c
+      module:
+        description: "Build the Magisk module"
+        type: boolean
+        default: true
+      health:
+        description: "Health pass (starts, soak, leaks, idle CPU, StrictMode): yes, no, or auto (the OS and speed branches)"
+        default: auto
+  # (on a push, the head commit's message may pick the parts: "[os-ci 4k:a,t motion:none module:yes]";
+  # no tag runs every part, as before; see the plan job)
+  push:
+    # every thread's branch (2026-12-22: six threads work on the OS side by side; each run is its
+    # own, and publishes its screens to a branch of its own, see the screens job)
+    branches: ['claude/project-thread-*']
+    paths:
+      - .github/workflows/neon-os.yml
+      - .github/scripts/os-4k.sh
+      - .github/scripts/os-motion.sh
+      # (each thread's own part of the passes, in a file of its own)
+      - .github/scripts/os-4k-*.sh
+      - .github/scripts/os-motion-*.sh
+      - .github/scripts/os-health.sh
+      - app/**
+      - third_party/airplay/**
+      - tools/sk3/magisk/**
+      - tools/sk3/bootanim/**
+
+permissions:
+  contents: write
+
+concurrency:
+  group: neon-os-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION_NAME: 0.2.0-nt.${{ github.run_number }}
+
+jobs:
+  # Which parts of the 4K and motion passes this run takes, and whether it builds the module: from
+  # the dispatch's inputs, or on a push from a tag in the head commit's message, e.g.
+  # "[os-ci 4k:a,t motion:none module:yes]" (2026-12-22: seven branches push side by side, and a
+  # thread working on one part needn't take the runners for all of them). No tag: every part, and
+  # the module on the OS branch alone
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      four_k: ${{ steps.p.outputs.four_k }}
+      motion: ${{ steps.p.outputs.motion }}
+      module: ${{ steps.p.outputs.module }}
+      health: ${{ steps.p.outputs.health }}
+    steps:
+      - id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          IN_4K: ${{ inputs.four_k }}
+          IN_MOTION: ${{ inputs.motion }}
+          IN_MODULE: ${{ inputs.module }}
+          IN_HEALTH: ${{ inputs.health }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          # "a,b, t" -> ["a","b","t"]; none / empty -> []
+          tojson() {
+            local out="" p
+            for p in $(echo "$1" | tr ',' ' '); do
+              case "$p" in none|"") ;; [a-z]) out="$out${out:+,}\"$p\"" ;; *) echo "not a part: $p" >&2 ;; esac
+            done
+            echo "[$out]"
+          }
+          k=a,b,c; m=a,b,c; mod=false
+          [ "$BRANCH" = claude/project-thread-a33w5v ] && mod=true
+          # The health pass (part p): on the OS branch and the speed/bugs branch; others ask for it
+          # with health:yes in the tag (or the dispatch's input)
+          h=false
+          case "$BRANCH" in claude/project-thread-a33w5v|claude/project-thread-m8yh7o) h=true ;; esac
+          if [ "$EVENT" = workflow_dispatch ]; then
+            k="${IN_4K:-a,b,c}"; m="${IN_MOTION:-a,b,c}"; mod="${IN_MODULE:-true}"
+            case "${IN_HEALTH:-auto}" in yes|true) h=true ;; no|false) h=false ;; esac
+          else
+            tag=$(printf '%s' "$MSG" | grep -o '\[os-ci [^]]*\]' | head -n 1 | tr -d '[]' || true)
+            for w in $tag; do
+              case "$w" in
+                4k:*) k="${w#4k:}" ;;
+                motion:*) m="${w#motion:}" ;;
+                module:yes) mod=true ;;
+                module:no) mod=false ;;
+                health:yes) h=true ;;
+                health:no) h=false ;;
+              esac
+            done
+          fi
+          echo "four_k=$(tojson "$k")" >> "$GITHUB_OUTPUT"
+          echo "motion=$(tojson "$m")" >> "$GITHUB_OUTPUT"
+          echo "module=$mod" >> "$GITHUB_OUTPUT"
+          echo "health=$h" >> "$GITHUB_OUTPUT"
+          echo "4K parts: $(tojson "$k") · motion parts: $(tojson "$m") · module: $mod · health: $h" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+      TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+      SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch assrender module
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install NDK
+        run: |
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            echo "NDK download failed, retry $i"; rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+          test -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties"
+      - name: Build Siri Remote engine
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked --version 3.5.4
+          cd native/siri-remote
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
+            -o ../../app/src/main/jniLibs build --release
+          # (and Neon Tokyo's hot data paths in Rust, native/neon-jni: the IPTV guide and playlists)
+          ( cd ../neon-jni && ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
+            -o ../../app/src/main/jniLibs build --release )
+          # the emulator's own build, kept out of the box's APK: the 4K pass's bridge loads it (run
+          # 51065759676: the phone's arrows found no engine for the bridge to start with)
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t x86_64 --platform 26 \
+            -o ../../siri-x86_64 build --release
+      - name: Write local.properties
+        run: |
+          echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
+          echo "TRAKT_CLIENT_ID=${TRAKT_CLIENT_ID}" >> local.properties
+          echo "TRAKT_CLIENT_SECRET=${TRAKT_CLIENT_SECRET}" >> local.properties
+      - name: Decode signing key
+        if: env.SIGNING_KEYSTORE_BASE64 != ''
+        run: |
+          echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      # The AirPlay receiver's native build (OpenSSL, FFmpeg's two audio decoders, UxPlay) for arm64
+      # and the emulator's x86_64 takes minutes: kept between runs while its sources don't change
+      - name: AirPlay receiver's native build (kept)
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/airplay/.cxx
+            third_party/airplay/src/main/cpp/third_party
+          key: airplay-native-${{ hashFiles('third_party/airplay/fetch.sh', 'third_party/airplay/build.gradle.kts', 'third_party/airplay/src/main/cpp/**') }}
+      - name: Source order, subtitle picks and the app switcher's rules (unit tests)
+        run: ./gradlew :app:testReleaseUnitTest -PntEdition=os --tests '*SourceRankerTest' --tests '*SubtitlePickerTest' --tests '*SwitcherRulesTest' --tests '*HomeRowsTest.agesComeShort' --tests '*YtStoryboardTest' --tests '*CoverRulesTest' --tests '*OsGamesTest' --stacktrace
+      - name: Build Neon Tokyo OS APK
+        run: ./gradlew :app:assembleRelease -PntEdition=os -PntVersionCode=${{ github.run_number }}0 -PntVersionName=$VERSION_NAME --stacktrace
+      - name: Check it is the OS app
+        run: |
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          aapt="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          "$aapt" dump badging "$APK" | grep -E "^package:|^application-label:"
+          "$aapt" dump badging "$APK" | grep -q "name='com.neontokyo.os'" || { echo "not com.neontokyo.os"; exit 1; }
+          cp "$APK" "neon-tokyo-os-$VERSION_NAME.apk"
+          # the SK3's AirPlay receiver is in it
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/(libairplay_native|liboboe|libc\+\+_shared)" || { echo "no AirPlay receiver in the APK"; exit 1; }
+          # and every library it needs is in the APK or on the box (run 50660744445: it needed a
+          # libcrypto.so that wasn't, so it could never load)
+          unzip -p "$APK" lib/arm64-v8a/libairplay_native.so > /tmp/airplay_native.so
+          inapk=$(unzip -l "$APK" | sed -n 's|.*lib/arm64-v8a/\(lib[^/]*\.so\)$|\1|p')
+          for need in $(readelf -d /tmp/airplay_native.so | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p'); do
+            case "$need" in
+              libc.so|libm.so|libdl.so|liblog.so|libandroid.so|libmediandk.so|libz.so|libOpenSLES.so|libaaudio.so) ;;
+              *) echo "$inapk" | grep -qx "$need" || { echo "the AirPlay receiver needs $need, which isn't in the APK"; exit 1; } ;;
+            esac
+          done
+          echo "AirPlay receiver needs: $(readelf -d /tmp/airplay_native.so | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p' | tr '\n' ' ')"
+      # The emulator the screens are taken on is x86_64: its build of the AirPlay receiver (left out
+      # of the box's APK), for the 4K pass to put in its test APK
+      - name: AirPlay receiver for the emulator
+        run: |
+          mkdir -p airplay-x86_64
+          so=$(find third_party/airplay/build -path '*x86_64*' -name libairplay_native.so | grep -m1 stripped || true)
+          [ -n "$so" ] || so=$(find third_party/airplay/build -path '*x86_64*' -name libairplay_native.so | head -1)
+          if [ -z "$so" ]; then
+            ./gradlew :airplay:externalNativeBuildRelease -PntEdition=os --stacktrace
+            so=$(find third_party/airplay/build third_party/airplay/.cxx -path '*x86_64*' -name libairplay_native.so | head -1)
+          fi
+          test -n "$so"
+          cp "$so" airplay-x86_64/
+          cxx=$(find third_party/airplay/build -path '*x86_64*' -name 'libc++_shared.so' | head -1)
+          [ -n "$cxx" ] || cxx=$(find "$ANDROID_HOME/ndk/27.0.12077973" -path '*x86_64-linux-android*' -name 'libc++_shared.so' | head -1)
+          cp "$cxx" airplay-x86_64/
+          oboe=$(find ~/.gradle/caches -path '*x86_64*' -name liboboe.so | head -1)
+          cp "$oboe" airplay-x86_64/
+          # and the Siri Remote bridge's engine, for the phone remote's arrows through the bridge
+          cp siri-x86_64/x86_64/libneon_siri.so airplay-x86_64/
+          ls -la airplay-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+          path: neon-tokyo-os-*.apk
+          retention-days: 14
+      # R8 still renumbers lines (inlining) though names stay: the map back, for the health pass's
+      # stacks (and for a journal from the box, with the APK of the same run)
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: neon-tokyo-os-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airplay-x86_64
+          path: airplay-x86_64/*.so
+          retention-days: 3
+
+  # Every unit test the app has, run beside the build (the build itself runs only the OS's own
+  # few first, so it isn't held up), with the Siri Remote engine's: a test that fails is listed by
+  # name, and does not stop the screens
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch assrender module
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Install NDK
+        run: |
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            echo "NDK download failed, retry $i"; rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+      - name: Write local.properties
+        run: echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
+      - name: Siri Remote engine (its own tests)
+        run: cd native/siri-remote && cargo test --release --quiet 2>&1 | tail -n 15
+      - name: All of the app's unit tests (the OS edition)
+        run: ./gradlew :app:testReleaseUnitTest -PntEdition=os --continue --stacktrace || echo "UNIT_FAILED=1" >> "$GITHUB_ENV"
+      - name: What passed and what failed
+        if: always()
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          total = failed = skipped = 0
+          bad = []
+          for f in glob.glob("app/build/test-results/testReleaseUnitTest/*.xml"):
+              r = ET.parse(f).getroot()
+              total += int(r.get("tests", 0)); skipped += int(r.get("skipped", 0))
+              for c in r.iter("testcase"):
+                  if c.find("failure") is not None or c.find("error") is not None:
+                      failed += 1; bad.append(f'{c.get("classname")}.{c.get("name")}')
+          print(f"UNIT TESTS: {total} run, {failed} failed, {skipped} skipped")
+          for b in sorted(bad)[:80]: print(f"- FAILED {b}")
+          PY
+          [ -z "$UNIT_FAILED" ]
+
+  module:
+    needs: [plan, apk]
+    if: needs.plan.outputs.module == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+          path: rel
+      - name: Deep Blue boot animation (1080p and 4K)
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q pillow
+          mkdir -p out
+          for r in "1920 1080" "3840 2160"; do
+            set -- $r
+            python3 tools/sk3/bootanim/make.py app/src/main/res/raw/home_style_deepblue.mp4 \
+              app/src/main/res/font/nunito_bold.ttf "$1" "$2" "out/boot-$2.zip"
+          done
+      - name: Build module
+        run: |
+          bash tools/sk3/magisk/build.sh rel/*.apk "os-$VERSION_NAME" "${{ github.run_number }}" out/neon-tokyo-os-magisk.zip out/boot-1080.zip out/boot-2160.zip
+          unzip -l out/neon-tokyo-os-magisk.zip
+          unzip -p out/neon-tokyo-os-magisk.zip system/etc/permissions/privapp-permissions-neontokyo-os.xml
+          unzip -p out/neon-tokyo-os-magisk.zip module.prop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neon-tokyo-os-magisk
+          path: out/neon-tokyo-os-magisk.zip
+          retention-days: 14
+
+  # The OS app in the SK3's 4K UI on an emulator: screenshots to the os-4k-screens branch.
+  # In two parts side by side (Home, Today, the sea and the themes; then the quiet Home, waking,
+  # the Control Center and YouTube), each on an emulator of its own
+  four-k:
+    needs: [plan, apk]
+    if: needs.plan.outputs.four_k != '[]'
+    runs-on: ubuntu-latest
+    # (part b, with Games' new sheets, ran past 40 minutes on 2026-12-19 and lost its last logs)
+    timeout-minutes: 52
+    strategy:
+      fail-fast: false
+      matrix:
+        # Home, the film app and the theme picker; Quiet, wake, Games and the controller sheets;
+        # the Control Center, banners, the game bar, captures and YouTube (or the plan's pick)
+        part: ${{ fromJSON(needs.plan.outputs.four_k) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: airplay-x86_64
+          path: airplay-x86_64
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare test APK
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          # the AirPlay receiver alone, built for the emulator, so screen sharing answers in the pass
+          if ls airplay-x86_64/*.so > /dev/null 2>&1; then
+            mkdir -p lib/x86_64 && cp airplay-x86_64/*.so lib/x86_64/ && zip -q -0 stripped.apk lib/x86_64/*.so
+          fi
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - name: 4K pass
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          # Android 12 (API 31) as on the SK3: the Control Center's blurred glass (LiquidLens)
+          # only runs from 31, so the pass shows what the box will
+          api-level: 31
+          # Not the android-tv image: its framework caps the UI at 1920 wide (config_maxUiWidth) and
+          # forces 1920x1080 over any panel. The plain image on the 4K TV profile gives a true 4K UI.
+          target: default
+          arch: x86_64
+          profile: tv_4k
+          ram-size: 4096M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-4k.sh neon-os-test.apk os-shots ${{ matrix.part }}
+      - name: Keep this part's screenshots
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p os-shots
+          # each part's own logs under its own name, so the parts never overwrite each other's
+          for f in os-shots/*.txt; do [ -e "$f" ] && mv "$f" "${f%.txt}-${{ matrix.part }}.txt"; done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-4k-${{ matrix.part }}
+          path: os-shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # The motion pass in three parts side by side: Home's shelves, the switcher and the zoom; the
+  # film app, search, the guide and the player; YouTube and YouTube Music
+  motion:
+    needs: [plan, apk]
+    if: needs.plan.outputs.motion != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.motion) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare test APK
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          # YouTube's player script needs V8: the x86 one for the Android TV emulator
+          curl -sfL -o j2v8.aar https://repo1.maven.org/maven2/com/eclipsesource/j2v8/j2v8/6.2.1/j2v8-6.2.1.aar \
+            && unzip -q -o j2v8.aar 'jni/x86/libj2v8.so' -d j2v8 && mkdir -p lib/x86 && cp j2v8/jni/x86/libj2v8.so lib/x86/ \
+            && zip -q -0 stripped.apk lib/x86/libj2v8.so || echo "no x86 V8"
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - name: Test film for the player
+        if: matrix.part == 'b'
+        continue-on-error: true
+        run: |
+          # Six minutes of slow dusk colours with a soft tone, so the player has a picture to sit on
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p film
+          ffmpeg -hide_banner -loglevel error -f lavfi \
+            -i "gradients=s=960x540:c0=0x0b1d4d:c1=0xd6336c:c2=0xf6a35b:c3=0x1b6ca8:nb_colors=4:speed=0.012:rate=24:d=360" \
+            -f lavfi -i "sine=frequency=220:sample_rate=48000:d=360" -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p \
+            -c:a aac -b:a 64k -metadata:s:a:0 language=jpn -movflags +faststart "film/Tokyo Nights.mp4" \
+          || ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=960x540:r=24:d=360" -f lavfi -i "sine=d=360" \
+            -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -c:a aac "film/Tokyo Nights.mp4"
+          ls -la film
+      # YouTube sends no video streams to a cloud address: part c plays a stand-in instead (Adrian's
+      # Ice Lake and Deep Blue films, with a storyboard and English subtitles; yt-standin.sh)
+      - name: YouTube stand-in for the player
+        if: matrix.part == 'c'
+        continue-on-error: true
+        run: bash .github/scripts/yt-standin.sh ytstandin
+      - name: Motion pass
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          # The Android TV image at 1080p: YouTube plays there (the plain 4K image can't)
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          ram-size: 3072M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-motion.sh neon-os-test.apk os-shots ${{ matrix.part }}
+      - name: OpenSubtitles answers (what the player gets)
+        if: always() && matrix.part == 'b'
+        continue-on-error: true
+        run: |
+          mkdir -p os-shots
+          python3 - > os-shots/opensubtitles.txt <<'PY'
+          import json, urllib.request, urllib.error
+          for label, path in [("Dune (film)", "movie/tt1160419"), ("Breaking Bad S1E1", "series/tt0903747:1:1"),
+                              ("Frieren S1E1 (anime)", "series/tt22248376:1:1")]:
+              url = "https://opensubtitles-v3.strem.io/subtitles/%s.json" % path
+              try:
+                  # Asked the way the app asks (its HTTP client, OkHttp 4.12, says who it is)
+                  req = urllib.request.Request(url, headers={"User-Agent": "okhttp/4.12.0"})
+                  subs = json.load(urllib.request.urlopen(req, timeout=20)).get("subtitles", [])
+              except urllib.error.HTTPError as e:
+                  # Why it said no (a CDN page or the addon's own answer), for reading, not retrying
+                  print(label, "FAILED", e.code, e.headers.get("server"), e.read()[:160]); continue
+              except Exception as e:
+                  print(label, "FAILED", e); continue
+              sv = [s for s in subs if s.get("lang") in ("swe", "sv")]
+              en = [s for s in subs if s.get("lang") in ("eng", "en")]
+              print("%s: %d subtitles, swe %d, eng %d" % (label, len(subs), len(sv), len(en)))
+              for s in (sv[:3] + en[:3]):
+                  print("   ", s.get("lang"), s.get("id"), s.get("url", "")[:90])
+          PY
+          cat os-shots/opensubtitles.txt
+      - name: Keep this part's clips
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p os-shots
+          for f in os-shots/*.txt; do [ -e "$f" ] && [ "$(basename "$f")" != opensubtitles.txt ] && mv "$f" "${f%.txt}-${{ matrix.part }}.txt"; done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-motion-${{ matrix.part }}
+          path: os-shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # The health pass (part p, .github/scripts/os-health.sh): starts, a soak with the app's own
+  # memory/thread/file/leak numbers per round, CPU while idle and behind another app, StrictMode,
+  # freezes, crashes and ANRs. Android 12 as on the SK3, at 1080p (the box's 960x540 dp): faster
+  # than the 4K image and nothing here is about pixels. Its files go with the 4K screens (HEALTH-p.md)
+  health:
+    needs: [plan, apk]
+    if: needs.plan.outputs.health == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: airplay-x86_64
+          path: airplay-x86_64
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare test APK
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          if ls airplay-x86_64/*.so > /dev/null 2>&1; then
+            mkdir -p lib/x86_64 && cp airplay-x86_64/*.so lib/x86_64/ && zip -q -0 stripped.apk lib/x86_64/*.so
+          fi
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: neon-tokyo-os-mapping
+          path: mapping
+      - name: Health pass
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: default
+          arch: x86_64
+          profile: tv_1080p
+          ram-size: 4096M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-health.sh neon-os-test.apk os-shots
+      - name: Keep the health files
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p os-shots
+          [ -e os-shots/FAILURES.txt ] && mv os-shots/FAILURES.txt os-shots/FAILURES-p.txt
+          [ -e os-shots/HEALTH-p.md ] && cat os-shots/HEALTH-p.md >> "$GITHUB_STEP_SUMMARY"
+          true
+      - name: Stacks with the source's line numbers (R8 retrace)
+        if: always()
+        continue-on-error: true
+        run: |
+          [ -s mapping/mapping.txt ] || { echo "no mapping.txt"; exit 0; }
+          rt=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/retrace 2>/dev/null | sort -V | tail -n 1)
+          [ -n "$rt" ] || { echo "no retrace in the SDK"; exit 0; }
+          for f in os-shots/health-strict.txt os-shots/health-stalls.txt os-shots/health-stall-dumps.txt os-shots/health-journal.txt os-shots/health-crashes.txt; do
+            [ -s "$f" ] || continue
+            "$rt" mapping/mapping.txt "$f" > "${f%.txt}-retraced.txt" 2> /dev/null || rm -f "${f%.txt}-retraced.txt"
+          done
+          ls os-shots/*-retraced.txt 2> /dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-4k-p
+          path: os-shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # All the parts' screenshots and clips together on their branches, as one pass gave them before
+  screens:
+    needs: [four-k, motion, health]
+    # Publish whatever parts ran, but not when the build failed and both were skipped
+    if: always() && (needs.four-k.result != 'skipped' || needs.motion.result != 'skipped' || needs.health.result != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: os-4k-*
+          path: four-k
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: os-motion-*
+          path: motion
+          merge-multiple: true
+      - name: Publish to the os-4k-screens and os-motion-screens branches
+        run: |
+          publish() {
+            [ -d "$1" ] || return 0
+            ( cd "$1"
+              echo "run ${{ github.run_number }} · ${{ github.sha }}" > RUN.txt
+              cat FAILURES-*.txt > FAILURES.txt 2>/dev/null || true
+              git init -q -b "$2"
+              git config user.name "neon-tokyo-ci"
+              git config user.email "ci@users.noreply.github.com"
+              git add -A
+              git commit -q -m "$3, run ${{ github.run_number }}"
+              git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "$2" )
+          }
+          # The OS branch publishes to os-4k-screens / os-motion-screens; another thread's branch
+          # to the same names ending in its own (os-4k-screens-<end of its branch name>)
+          B="${{ github.ref_name }}"
+          S=""
+          [ "$B" = claude/project-thread-a33w5v ] || S="-${B##*/}"
+          S="${S#-project-thread}"
+          publish four-k "os-4k-screens$S" "Neon Tokyo OS 4K screenshots ($B)"
+          publish motion "os-motion-screens$S" "Neon Tokyo OS motion clips ($B)"

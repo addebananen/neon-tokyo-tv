@@ -15,8 +15,51 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val repository: AddonRepository
+    private val repository: AddonRepository,
+    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService
 ) : ViewModel() {
+
+    /**
+     * The best match whole, as its title page reads it: a search catalog's item is often only a
+     * name, a poster and a year, and the wide top result then had nothing to say beside "Film ·
+     * 2021" (critic film round 14). What the catalog did give is kept where the page has nothing.
+     */
+    suspend fun fuller(item: com.lumera.app.data.model.stremio.MetaItem): com.lumera.app.data.model.stremio.MetaItem {
+        val meta = runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(6_000L) { repository.resolveMetaDetails(item.type, item.id) }
+        }.getOrNull() ?: return item
+        if (meta.id != item.id && meta.name.isBlank()) return item
+        return item.copy(
+            description = item.description?.takeIf { it.isNotBlank() } ?: meta.description,
+            genres = item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
+            imdbRating = item.imdbRating?.takeIf { it.isNotBlank() } ?: meta.imdbRating,
+            runtime = item.runtime?.takeIf { it.isNotBlank() } ?: meta.runtime,
+            logo = item.logo?.takeIf { it.isNotBlank() } ?: meta.logo,
+            background = item.background?.takeIf { it.isNotBlank() } ?: meta.background
+        )
+    }
+
+    /** The people whose name fits [query] (the OS search's People line). */
+    suspend fun people(query: String): List<com.lumera.app.data.tmdb.TmdbPersonHit> = tmdbMetadata.searchPeople(query)
+
+    /**
+     * What a person a search put first is best known for, as titles to open, each with the part
+     * they played (or their job on it): the OS search's "Known for" row.
+     */
+    suspend fun knownFor(personId: Int): List<Pair<com.lumera.app.data.model.stremio.MetaItem, String?>> {
+        val person = tmdbMetadata.fetchPersonDetail(personId) ?: return emptyList()
+        return osKnownForWork(person.movieCredits + person.tvCredits, java.time.LocalDate.now().year).map { m ->
+            com.lumera.app.data.model.stremio.MetaItem(
+                id = "tmdb:${m.tmdbId}",
+                type = if (m.type == "tv") "series" else m.type,
+                name = m.name,
+                poster = m.poster,
+                background = m.backdrop,
+                description = m.description,
+                releaseInfo = m.releaseInfo
+            ) to m.role
+        }
+    }
 
     companion object {
         private const val DISCOVER_INITIAL_LIMIT = 100

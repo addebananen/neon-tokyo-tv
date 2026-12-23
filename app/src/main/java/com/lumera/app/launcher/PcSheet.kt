@@ -1,0 +1,272 @@
+package com.lumera.app.launcher
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import com.lumera.app.os.PcFinder
+
+private val Soft = Color.White.copy(alpha = 0.7f)
+private val Faint = Color.White.copy(alpha = 0.5f)
+// (the OS's one done colour, cyan, as "Connected" in pairing; games critic 4)
+private val Good = OsChosen
+private val Warm = Color(0xFFFFB86B)
+private val Moon = Color(0xFF8AB4FF)
+
+/**
+ * Neon Tokyo OS: "Play from your PC". The PC runs the game and the TV shows it, through Moonlight
+ * on the box and Apollo (or Sunshine) on the PC. On the left the once-only setup in four plain
+ * steps and the settings that suit this box; on the right the PCs found on the network, each
+ * started straight from here once Moonlight knows it ([known]: the PCs Moonlight keeps a launcher
+ * shortcut for), else Moonlight opened to pair it with the PIN it shows.
+ */
+@Composable
+internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val finder = remember { PcFinder(context.applicationContext) }
+    DisposableEffect(Unit) {
+        finder.start()
+        android.util.Log.i("PcSheet", "open")
+        onDispose { finder.stop(); android.util.Log.i("PcSheet", "closed") }
+    }
+    val moonlight = remember { com.lumera.app.os.OsGames.demo || PcFinder.moonlight(context) != null }
+    // The box on a cable or on Wi-Fi: what the box sets in Moonlight follows it
+    val cable = remember { PcFinder.boxOnCable(context) }
+    val tune = remember { com.lumera.app.os.MoonlightTune.wantedNow(context) }
+    // Moonlight set up for the box as the sheet opens (behind; the first time, or after the box
+    // changed between a cable and Wi-Fi), so the first game plays at the box's best
+    var tuned by remember { mutableStateOf(com.lumera.app.os.OsGames.demo) }
+    LaunchedEffect(moonlight) {
+        val pkg = PcFinder.moonlight(context) ?: return@LaunchedEffect
+        tuned = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.MoonlightTune.ensure(context.applicationContext, pkg) }
+    }
+
+    VeilsHome()
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
+    ) {
+        val first = remember { FocusRequester() }
+        var inFocus by remember { mutableStateOf(false) }
+        FocusOnceShown(first) { inFocus }
+        LaunchedEffect(inFocus) { if (inFocus) android.util.Log.i("PcSheet", "in focus") }
+        val view = androidx.compose.ui.platform.LocalView.current
+        val blur = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+        DisposableEffect(view) {
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            window?.setDimAmount(0f)
+            blurBehind(window, blur)
+            onDispose { }
+        }
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
+                val night = Color(0xFF050A1A)
+                drawRect(
+                    Brush.horizontalGradient(
+                        0f to night.copy(alpha = 0.52f + more),
+                        0.06f to night.copy(alpha = 0.64f + more),
+                        0.5f to night.copy(alpha = 0.66f + more),
+                        0.94f to night.copy(alpha = 0.6f + more),
+                        1f to night.copy(alpha = 0.46f + more)
+                    )
+                )
+            }
+        ) {
+            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
+                BasicText("Play from your PC", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
+                Spacer(Modifier.height(6.dp))
+                BasicText(
+                    // (two balanced lines, no word left alone on the second; games critic 4)
+                    "Your PC runs the game and the TV shows it.\nWith a cable at both ends, about 30 to 50 ms from button to screen at 4K, less at 1080p.",
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Soft)
+                )
+                Spacer(Modifier.height(24.dp))
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.width(400.dp)) {
+                        BasicText("SET UP ONCE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        Spacer(Modifier.height(10.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Step(1, "On the PC, install Apollo or Sunshine (free), with its controller driver")
+                            Step(2, "Connect the PC and the box to the router by cable")
+                            Step(3, "Choose the PC here, then type Moonlight's PIN on the PC")
+                            Step(4, "Its games show in All your games: one press plays, your controller and its motion go to the PC")
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        BasicText("SET UP BY THE BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        Spacer(Modifier.height(8.dp))
+                        // (what the box itself sets in Moonlight, for the network it is on now)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            com.lumera.app.os.MoonlightTune.tags(tune).forEach { Tag(it) }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        BasicText(
+                            when {
+                                cable == false && com.lumera.app.os.MoonlightSettings.words(tune).startsWith("1440p") -> "On fast Wi-Fi now, so 1440p keeps it smooth. A cable gives 4K 60."
+                                cable == false -> "On Wi-Fi now, so 1080p keeps it smooth. A cable gives 4K 60."
+                                tuned -> "Moonlight is set up for this box. Nothing to change there."
+                                else -> "Moonlight is set up for this box as its first game starts."
+                            },
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (cable == false) Warm else if (tuned) Good.copy(alpha = 0.85f) else Faint)
+                        )
+                    }
+                    Spacer(Modifier.width(44.dp))
+                    Column(Modifier.weight(1f).focusGroup().onFocusChanged { inFocus = it.hasFocus }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BasicText("ON YOUR NETWORK", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                            Spacer(Modifier.width(10.dp))
+                            if (finder.looking) LookingDot()
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        if (finder.found.isEmpty()) {
+                            BasicText(
+                                "Looking for PCs with Apollo or Sunshine on",
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.focusRequester(first)) {
+                                SheetButton(if (moonlight) "Open Moonlight" else "Get Moonlight", primary = true) { openMoonlight(context, moonlight) }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                finder.found.forEachIndexed { i, pc ->
+                                    androidx.compose.runtime.key(pc.address) {
+                                        PcRow(pc, paired = pc.name in known, focus = if (i == 0) first else null) {
+                                            if (!moonlight) openMoonlight(context, false)
+                                            else PcFinder.play(context, pc.name, "Desktop", known = pc.name in known)
+                                        }
+                                    }
+                                }
+                            }
+                            if (!moonlight) {
+                                Spacer(Modifier.height(14.dp))
+                                BasicText("Moonlight plays them: OK gets it from the store", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Warm))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                // (OK's own word beside Back, as every sheet with a choice says it: games critic round 3)
+                Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    SheetHint("OK", "Choose")
+                    SheetHint("Back", "Close")
+                }
+            }
+        }
+    }
+}
+
+private fun openMoonlight(context: android.content.Context, installed: Boolean) {
+    val pkg = PcFinder.moonlight(context)
+    val intent = if (installed && pkg != null) context.packageManager.getLaunchIntentForPackage(pkg)
+    else android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.limelight"))
+    android.util.Log.i("PcSheet", if (installed) "open Moonlight" else "get Moonlight")
+    intent?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+}
+
+/** A numbered step: the one quiet glass disc every sheet uses ([OsStep]). */
+@Composable
+private fun Step(n: Int, text: String) = OsStep(n, text)
+
+@Composable
+private fun Tag(text: String) {
+    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.9f)))
+    }
+}
+
+/** One PC: its name, what it runs, whether it is free, and what OK does (play, or pair once). */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun PcRow(pc: PcFinder.Pc, paired: Boolean, focus: FocusRequester?, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "PcRowLit")
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        onClick = onClick,
+        modifier = (if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused },
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (com.lumera.app.os.OsAccess.still) 1f else 1.02f, pressedScale = 0.98f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.07f), contentColor = Color.White,
+            focusedContainerColor = Color.White.copy(alpha = 0.95f), focusedContentColor = Color(0xFF0A1222),
+            pressedContainerColor = Color.White.copy(alpha = 0.85f), pressedContentColor = Color(0xFF0A1222)
+        )
+    ) {
+        // (the ink follows the plate the Surface itself draws, in the same frame: round 39's shot
+        // caught the plate lit white with the words still white on it, an animation behind)
+        val onPlate = androidx.tv.material3.LocalContentColor.current.luminance() < 0.5f || lit > 0.99f
+        val ink = if (onPlate) Color(0xFF0A1222) else Color.White
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            NeonGlyph(Glyph.Pc, if (onPlate) ink else Moon, Modifier.size(26.dp), plain = true)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                BasicText(
+                    pc.name,
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = ink),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                val about = listOfNotNull(
+                    pc.host,
+                    when (pc.state) {
+                        PcFinder.Pc.State.Ready -> "Ready"
+                        PcFinder.Pc.State.Playing -> "In ${pc.game ?: "a game"}"
+                        PcFinder.Pc.State.Seen -> null
+                    },
+                    // how far it is answers more than its address does (a PC 10 ms away is on Wi-Fi);
+                    // a PC already streaming says only what (round 40: its line ran out at the address)
+                    if (pc.state == PcFinder.Pc.State.Playing) null else pc.ms?.let { "$it ms away" } ?: pc.address
+                ).filter { it.isNotBlank() }.joinToString(" · ")
+                BasicText(about, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (onPlate) ink.copy(alpha = 0.7f) else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(12.dp))
+            BasicText(
+                if (paired) "Play" else "Pair once",
+                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (onPlate) ink else if (paired) Good else Warm)
+            )
+        }
+    }
+}

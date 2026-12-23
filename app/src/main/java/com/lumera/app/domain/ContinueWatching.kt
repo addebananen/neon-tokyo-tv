@@ -18,7 +18,9 @@ data class ContinueEntry(
     val hasNewEpisode: Boolean,
     val season: Int?,
     val episode: Int?,
-    val lastActivity: Long
+    val lastActivity: Long,
+    /** Time still to watch, in ms, when the title's real length is known (0: not known). */
+    val leftMs: Long = 0L
 )
 
 /**
@@ -77,7 +79,8 @@ fun continueWatching(
                     hasNewEpisode = false,
                     season = if (episodeId) parts[parts.lastIndex - 1].toIntOrNull() else null,
                     episode = if (episodeId) parts.last().toIntOrNull() else null,
-                    lastActivity = chosen.lastWatched
+                    lastActivity = chosen.lastWatched,
+                    leftMs = chosen.leftMs()
                 )
             )
         } else {
@@ -95,7 +98,8 @@ fun continueWatching(
                     hasNewEpisode = false,
                     season = null,
                     episode = null,
-                    lastActivity = entry.lastWatched
+                    lastActivity = entry.lastWatched,
+                    leftMs = entry.leftMs()
                 )
             )
         }
@@ -136,6 +140,10 @@ fun continueWatching(
     // Sort all items by most recent activity
     return result.sortedByDescending { it.lastActivity }
 }
+
+/** What is left of [this] to watch, or 0 when only the share watched is known. */
+private fun WatchHistoryEntity.leftMs(): Long =
+    if (isShare || duration <= 0L) 0L else (duration - position).coerceAtLeast(0L)
 
 /** The series' own id from an episode's playback id ("tt123:2:5" is "tt123"). */
 fun canonicalSeriesId(playbackId: String): String {

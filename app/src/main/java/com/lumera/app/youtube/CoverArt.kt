@@ -20,6 +20,20 @@ object CoverRules {
     private val FEAT = Regex("""\s+(feat\.?|ft\.?|featuring)\s+.*$""", RegexOption.IGNORE_CASE)
     private val CHANNEL_NOISE = Regex("""\s*(- topic|vevo|official)\s*$""", RegexOption.IGNORE_CASE)
 
+    /**
+     * A song's name (or artist) as it was already known, kept when YouTube's answer is only the
+     * upload's longer form of it ("Queen – Bohemian Rhapsody (Official Video)" for "Bohemian
+     * Rhapsody", "Queen Official" for "Queen"); otherwise the answer (round 21: the Now Playing
+     * page turned the song back into its upload's title).
+     */
+    fun keepSong(known: String, answer: String?): String {
+        val a = answer?.trim().orEmpty()
+        if (a.isEmpty()) return known
+        val k = known.trim()
+        if (k.isNotEmpty() && a.length > k.length && a.contains(k, ignoreCase = true)) return known
+        return a
+    }
+
     /** "Artist - Song (Official Video)" by "ArtistVEVO" → ("Artist", "Song"). Null when nothing usable is left. */
     fun query(title: String, channel: String): Pair<String, String>? {
         val clean = NOISE.replace(title, "").replace("|", "-").trim()
@@ -89,6 +103,14 @@ object CoverArt {
     fun known(v: YtVideo): String? = synchronized(known) { known[v.id] }?.takeIf { it != NONE }
 
     fun wanted(v: YtVideo): Boolean = v.playable && !v.isLive && v.id.isNotEmpty()
+
+    /**
+     * Neon Tokyo OS: a cover YouTube Music gave with the song (its album's square picture): kept
+     * in memory for this visit so no lookup guesses it, never over one found before.
+     */
+    fun given(id: String, url: String) {
+        synchronized(known) { if (known[id] == null || known[id] == NONE) known[id] = url }
+    }
 
     /** The cover for [v], looked up once; null when there is none (or none yet). */
     suspend fun find(v: YtVideo): String? {
@@ -175,7 +197,11 @@ object CoverArt {
                 val artistOk = foundArtist.isNotEmpty() && (foundArtist.contains(a) || a.contains(foundArtist))
                 val trackOk = foundTrack.isNotEmpty() && (foundTrack.contains(t) || t.contains(foundTrack))
                 if (artistOk && trackOk) {
-                    item.optJSONObject("album")?.optString("cover_big")?.takeIf { it.startsWith("http") }?.let { return Answer.Found(it) }
+                    // (Neon Tokyo OS: the 1000 px cover, the 500 px one is soft on a 4K screen)
+                    val album = item.optJSONObject("album")
+                    val url = (if (com.lumera.app.os.NeonOs.active) album?.optString("cover_xl")?.takeIf { it.startsWith("http") } else null)
+                        ?: album?.optString("cover_big")
+                    url?.takeIf { it.startsWith("http") }?.let { return Answer.Found(it) }
                 }
             }
             Answer.Missing

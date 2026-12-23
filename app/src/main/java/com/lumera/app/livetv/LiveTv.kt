@@ -32,6 +32,8 @@ import java.util.zip.GZIPInputStream
  * provider itself.
  */
 object LiveTv {
+    /** Asked for with [want]: open Live TV on its guide, nothing played. */
+    const val GUIDE = "\u0000guide"
 
     sealed class State {
         /** No service added yet. */
@@ -239,7 +241,10 @@ object LiveTv {
             val categories = get(XtreamApi.apiUrl(source, "get_live_categories")) { XtreamApi.readCategories(it.reader().buffered()) }
             _progress.value = "Fetching the channels"
             val streams = get(XtreamApi.apiUrl(source, "get_live_streams")) { stream ->
-                XtreamApi.readStreams(stream.reader().buffered(), categories, onProgress = { _progress.value = "${count(it)} channels so far" }) {
+                XtreamApi.readStreams(
+                    stream.reader().buffered(), categories, onProgress = { _progress.value = "${count(it)} channels so far" },
+                    catchup = { XtreamApi.timeshiftUrl(source, it) }, zone = account.zone
+                ) {
                     XtreamApi.streamUrl(source, it, format)
                 }
             }
@@ -249,7 +254,7 @@ object LiveTv {
         }
         is IptvSource.M3u -> {
             _progress.value = "Fetching the playlist"
-            val result = get(source.url) { M3uParser.parse(it.reader().buffered()) }
+            val result = get(source.url) { M3uParser.parse(it) }
             Fetched(result.channels, source.epgUrl.ifBlank { result.epgUrl })
         }
     }
