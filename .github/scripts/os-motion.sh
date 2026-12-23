@@ -726,6 +726,22 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     echo "::warning::no Add to multiview in the channel menu"
     key BACK; sleep 1
   fi
+  # Record every: OK held on the channel in focus, "Record every <what is on>" (tapped by its
+  # words): the rule is kept and each airing in the guide set; the menu again names the rule
+  # (a bare cap and the log)
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_text "Record every"; then
+    sleep 2
+    hold_keys 23 1.4; sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-record-every.png"
+    key BACK; sleep 1
+    adb logcat -d -s NeonRecord:* | tail -n 10 > "$OUT/live-record-every-log.txt"
+    grep -q "every: " "$OUT/live-record-every-log.txt" || echo "::warning::Record every kept no rule"
+  else
+    echo "::warning::no Record every in the channel menu"
+    key BACK; sleep 1
+  fi
 fi
 key BACK; sleep 1; key BACK; sleep 1
 # The one search finds the live channels too, with what is on them now, and the programmes on
