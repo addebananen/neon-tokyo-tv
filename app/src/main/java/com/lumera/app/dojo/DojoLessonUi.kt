@@ -390,8 +390,12 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
                 if (q.strings.size == 1 && s != q.strings[0]) continue
                 if (mapped.isNotEmpty() && mapped.none { it.s == s && it.f == f }) continue
                 val c = Offset(x(f), y(s))
-                drawCircle(accent, 11.dp.toPx(), c)
-                drawCircle(Color.White, 5.dp.toPx(), c)
+                // (lit, and still named: a played scale's notes kept their letters)
+                drawCircle(accent, 14.dp.toPx(), c)
+                drawCircle(Color.White.copy(alpha = 0.85f), 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                val nm = q.targets.firstOrNull { it.midi == m }?.name ?: Theory.pcName(m)
+                val tl = laid.getOrPut("p$nm") { words.measure(nm, TextStyle(color = Ink, fontSize = 13.sp, fontFamily = Heavy)) }
+                drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f))
                 if (i == l.played.lastIndex && t in 0f..0.55f) burst(c, 15.dp.toPx(), t / 0.55f, accent)
                 if (i == l.played.lastIndex && hitAt == null) hitAt = c
             }
@@ -490,7 +494,8 @@ private fun GrooveLessonUi(l: GrooveLesson) {
             }
         }
         Spacer(Modifier.weight(1f))
-        Highway(l, accent, Modifier.fillMaxWidth().height(150.dp))
+        // (the lane larger: the notes coming are what the eyes follow)
+        Highway(l, accent, Modifier.fillMaxWidth().height(184.dp))
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.underPill()) {
             Say("${l.bpm.roundToInt()} BPM", 13.sp, color = Faint, font = Digits)
@@ -531,7 +536,9 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
         val lineX = size.width * 0.22f
         val perBeat = size.width * 0.12f
         val cy = size.height / 2f
-        drawRoundRect(Color.White.copy(alpha = 0.05f), Offset(0f, cy - 34.dp.toPx()), Size(size.width, 68.dp.toPx()), CornerRadius(34.dp.toPx()))
+        // (a lane of its own, dark enough that the floor's grid never runs through the notes)
+        drawRoundRect(Night.copy(alpha = 0.6f), Offset(0f, cy - 44.dp.toPx()), Size(size.width, 88.dp.toPx()), CornerRadius(44.dp.toPx()))
+        drawRoundRect(Color.White.copy(alpha = 0.06f), Offset(0f, cy - 44.dp.toPx()), Size(size.width, 88.dp.toPx()), CornerRadius(44.dp.toPx()))
         // everything on the lane fades out towards its round ends, and nothing is drawn past them
         val fadeW = 48.dp.toPx()
         fun edge(x: Float) = ((x - 12.dp.toPx()) / fadeW).coerceIn(0f, 1f) * ((size.width - 12.dp.toPx() - x) / fadeW).coerceIn(0f, 1f)
@@ -545,11 +552,11 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
             val e = edge(x)
             if (e <= 0f) continue
             val barLine = k % 4 == 0
-            drawLine(Color.White.copy(alpha = (if (barLine) 0.3f else 0.1f) * e), Offset(x, cy - (if (barLine) 40 else 26).dp.toPx()), Offset(x, cy + (if (barLine) 40 else 26).dp.toPx()), (if (barLine) 2f else 1f).dp.toPx())
+            drawLine(Color.White.copy(alpha = (if (barLine) 0.3f else 0.1f) * e), Offset(x, cy - (if (barLine) 50 else 34).dp.toPx()), Offset(x, cy + (if (barLine) 50 else 34).dp.toPx()), (if (barLine) 2f else 1f).dp.toPx())
         }
         // the line the hits land on
-        drawLine(accent.copy(alpha = 0.3f), Offset(lineX, cy - 52.dp.toPx()), Offset(lineX, cy + 52.dp.toPx()), 10.dp.toPx(), StrokeCap.Round)
-        drawLine(Color.White, Offset(lineX, cy - 48.dp.toPx()), Offset(lineX, cy + 48.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+        drawLine(accent.copy(alpha = 0.3f), Offset(lineX, cy - 64.dp.toPx()), Offset(lineX, cy + 64.dp.toPx()), 10.dp.toPx(), StrokeCap.Round)
+        drawLine(Color.White, Offset(lineX, cy - 60.dp.toPx()), Offset(lineX, cy + 60.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
         // the hits
         for (h in l.hits) {
             val x = lineX + (h.beat - b) * perBeat
@@ -559,15 +566,15 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
             val c = Offset(x, cy)
             when {
                 j == null -> {
-                    drawCircle(accent.copy(alpha = 0.25f * e), 17.dp.toPx(), c)
-                    drawCircle(accent.copy(alpha = e), 17.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+                    drawCircle(accent.copy(alpha = 0.25f * e), 22.dp.toPx(), c)
+                    drawCircle(accent.copy(alpha = e), 22.dp.toPx(), c, style = Stroke(3.dp.toPx()))
                     val name = h.label?.takeIf { l.chart != null && it.isNotEmpty() }
                     if (name != null) {
-                        val t = laid.getOrPut(name) { words.measure(name, TextStyle(color = Color.White, fontSize = 15.sp, fontFamily = Heavy)) }
+                        val t = laid.getOrPut(name) { words.measure(name, TextStyle(color = Color.White, fontSize = 18.sp, fontFamily = Heavy)) }
                         drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f), alpha = e)
                     }
                 }
-                j == Judge.Miss -> drawCircle(Color.White.copy(alpha = 0.15f * e), 12.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                j == Judge.Miss -> drawCircle(Color.White.copy(alpha = 0.15f * e), 15.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 else -> {
                     // where it was really played (the dot), against where it should have been (the
                     // faint ring with its tick): early lands left of the ring, late right
@@ -575,10 +582,10 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
                     val at = Offset(x + off, cy)
                     val sinceBeats = b - h.beat
                     val p = (sinceBeats / 1.2f).coerceIn(0f, 1f)
-                    drawCircle(Color.White.copy(alpha = 0.22f * e), 17.dp.toPx(), c, style = Stroke(1.5f.dp.toPx()))
-                    drawLine(Color.White.copy(alpha = 0.35f * e), Offset(x, cy - 24.dp.toPx()), Offset(x, cy - 19.dp.toPx()), 1.5f.dp.toPx(), StrokeCap.Round)
-                    if (p < 1f) burst(at, 17.dp.toPx(), p, j.color.copy(alpha = e))
-                    drawCircle(j.color.copy(alpha = e), 9.dp.toPx(), at)
+                    drawCircle(Color.White.copy(alpha = 0.22f * e), 22.dp.toPx(), c, style = Stroke(1.5f.dp.toPx()))
+                    drawLine(Color.White.copy(alpha = 0.35f * e), Offset(x, cy - 30.dp.toPx()), Offset(x, cy - 24.dp.toPx()), 1.5f.dp.toPx(), StrokeCap.Round)
+                    if (p < 1f) burst(at, 22.dp.toPx(), p, j.color.copy(alpha = e))
+                    drawCircle(j.color.copy(alpha = e), 11.dp.toPx(), at)
                 }
             }
         }
@@ -633,7 +640,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     drawRoundRect(Brush.verticalGradient(listOf(Deep, Night)), cornerRadius = CornerRadius(28.dp.toPx()))
                     drawRoundRect(accent.copy(alpha = 0.6f), cornerRadius = CornerRadius(28.dp.toPx()), style = Stroke(2.dp.toPx()))
                 }
-                .padding(horizontal = 36.dp, vertical = 28.dp),
+                .padding(horizontal = 36.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Say(
@@ -645,12 +652,12 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     r.stars == 1 -> "LEVEL CLEARED"
                     else -> "KEEP GOING"
                 },
-                34.sp, font = Display, glow = if (r.stars > 0) Gold else accent
+                30.sp, font = Display, glow = if (r.stars > 0) Gold else accent
             )
             Say(lesson.level.name, 15.sp, color = Soft)
-            Spacer(Modifier.height(18.dp))
-            // three big stars
-            Box(Modifier.width(300.dp).height(90.dp).drawBehind {
+            Spacer(Modifier.height(10.dp))
+            // three big stars (the card kept inside the TV's safe area, a new belt and all)
+            Box(Modifier.width(260.dp).height(72.dp).drawBehind {
                 val rr = size.height * 0.42f
                 for (i in 0 until 3) {
                     val c = Offset(size.width / 2f + (i - 1) * size.width * 0.33f, size.height / 2f + if (i == 1) -6.dp.toPx() else 4.dp.toPx())
@@ -691,8 +698,8 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 }
                 Stat("XP", "+${xpShown.value.roundToInt()}", Gold)
             }
-            // (a new belt's moment is taller than the bar's row it takes over: room above and under)
-            Spacer(Modifier.height(if (r.beltUp) 28.dp else 16.dp))
+            // (a new belt's moment is a little taller than the bar's row it takes over)
+            Spacer(Modifier.height(if (r.beltUp) 20.dp else 14.dp))
             // the belt, its bar filling
             val belt = DojoProgress.belt()
             val next = DojoProgress.nextBelt()
@@ -724,14 +731,14 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                             scaleX = s; scaleY = s
                         }
                     ) {
-                        BeltKnot(belt.color, Modifier.size(width = 84.dp, height = 40.dp))
-                        Spacer(Modifier.width(14.dp))
+                        BeltKnot(belt.color, Modifier.size(width = 64.dp, height = 30.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column {
-                            Say("NEW BELT", 11.sp, color = Gold, font = Heavy, spacing = 2.sp)
-                            Say(belt.name, 28.sp, font = Display, color = belt.color.takeIf { it.luminanceOk() } ?: Color.White, glow = belt.color)
-                            // (what the bar would have said: the way on from here)
-                            next?.let { Say("${it.from - (r.xpFrom + r.xp)} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
+                            Say("NEW BELT", 10.sp, color = Gold, font = Heavy, spacing = 2.sp)
+                            Say(belt.name, 24.sp, font = Display, color = belt.color.takeIf { it.luminanceOk() } ?: Color.White, glow = belt.color)
                         }
+                        // (what the bar would have said: the way on from here)
+                        next?.let { Spacer(Modifier.width(14.dp)); Say("${it.from - (r.xpFrom + r.xp)} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
                     }
                 }
             }
@@ -741,7 +748,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 if (r.today >= 0) add("Today ${r.today.coerceAtMost(DojoProgress.DAILY_GOAL)} of ${DojoProgress.DAILY_GOAL}" + if (r.today >= DojoProgress.DAILY_GOAL) " ✓" else "")
                 if (r.streak > 0) add(if (r.streak == 1) "1 day in a row" else "${r.streak} days in a row")
             }
-            Spacer(Modifier.height(if (r.beltUp) 26.dp else 12.dp))
+            Spacer(Modifier.height(if (r.beltUp) 18.dp else 10.dp))
             Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) {
                 if (day.isNotEmpty()) Say(day.joinToString("  ·  "), 13.sp, color = if (r.newBest && r.stars > 0) Gold else Soft, font = Heavy)
             }
@@ -749,9 +756,9 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             val practise = remember(r) { lesson.practise }
             if (practise != null) {
                 Spacer(Modifier.height(6.dp))
-                Say(practise, 13.sp, color = Color(0xFFFF8FA8), font = Heavy)
+                Say(practise, 13.sp, color = accent, font = Heavy)
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             ResultButtons(lesson, r)
         }
     }
@@ -847,6 +854,8 @@ internal fun TunerScreen(t: Tuner) {
             val cents = if (s >= 0) t.cents else 0f
             val needle by animateFloatAsState((cents / 50f).coerceIn(-1f, 1f), spring(stiffness = 300f, dampingRatio = 0.8f), label = "DojoNeedle")
             val inTune = s >= 0 && t.inTune
+            val signWords = androidx.compose.ui.text.rememberTextMeasurer()
+            val signs = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
             Box(Modifier.width(560.dp).height(220.dp).drawBehind {
                 val c = Offset(size.width / 2f, size.height * 0.95f)
                 val r = size.height * 0.85f
@@ -863,6 +872,13 @@ internal fun TunerScreen(t: Tuner) {
                 val box = Offset(c.x - ar, c.y - ar)
                 val bs = Size(ar * 2f, ar * 2f)
                 drawArc(Color.White.copy(alpha = 0.12f), -141f, 102f, false, box, bs, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                // flat and sharp at its two ends: which way is which
+                for ((sign, deg) in listOf("♭" to -146.0, "♯" to -34.0)) {
+                    val tl = signs.getOrPut(sign) { signWords.measure(sign, TextStyle(color = Color.White.copy(alpha = 0.6f), fontSize = 20.sp, fontFamily = Heavy)) }
+                    val a = Math.toRadians(deg)
+                    val at = c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (ar + 4.dp.toPx())
+                    drawText(tl, topLeft = Offset(at.x - tl.size.width / 2f, at.y - tl.size.height / 2f))
+                }
                 if (inTune) drawArc(Mint.copy(alpha = 0.25f), -96f, 12f, false, box, bs, style = Stroke(12.dp.toPx(), cap = StrokeCap.Round))
                 drawArc(Mint.copy(alpha = if (inTune) 0.95f else 0.45f), -94f, 8f, false, box, bs, style = Stroke(5.dp.toPx(), cap = StrokeCap.Butt))
                 // the needle: only its outer part, over the ticks, so nothing crosses the note

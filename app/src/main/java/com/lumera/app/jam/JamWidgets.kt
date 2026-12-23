@@ -89,6 +89,7 @@ internal object JamWidgets {
 
     private fun statusLine(): String = when {
         // (the song's chord has its own place at the tile's right end)
+        Jam.live && Jam.problem == JamProblem.Feedback -> "Feedback · turned down"
         Jam.live -> liveWords()
         Jam.problem != null -> Jam.problem!!.title
         Jam.cardIn -> "Ready · OK to play"
@@ -198,28 +199,35 @@ private fun TodayCard(modifier: Modifier) {
             }
             Spacer(Modifier.width(11.dp))
             val chord = if (live && JamSong.enabled) JamSong.chord ?: JamSong.held else null
-            if (chord != null) {
-                // a song plays: the card becomes its chord, large, with the key (Home's chord view)
+            if (live) {
+                // one layout, chord or not (nothing jumps when a song starts): the state, then one
+                // large word (the song's chord with its key, or the mode), then a line under it
                 Column(Modifier.weight(1f)) {
                     LiveRow(level, accent, title = if (Jam.guitar) "Guitar" else "Bass")
                     Row(verticalAlignment = Alignment.Bottom) {
-                        // (a column of its own: the key stays put as the chord's name changes width)
-                        Box(Modifier.widthIn(min = 40.dp)) { ChordName(chord, 25.sp, accent, font = look.font) }
-                        Spacer(Modifier.width(6.dp))
-                        Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.sp, alpha = 0.6f) }
+                        if (chord != null) {
+                            // (a short chord keeps a little room: the key moves less as names change)
+                            Box(Modifier.widthIn(min = 30.dp)) { ChordName(chord, 25.sp, accent, font = look.font) }
+                            Spacer(Modifier.width(8.dp))
+                            Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.sp, alpha = 0.6f) }
+                        } else CardWords(Jam.current?.name ?: "", 25.sp)
                     }
+                    // (the chords before, the last one first: read from the chord now back)
                     val before = JamSong.recent
-                    CardWords(if (before.isEmpty()) "Song chords" else "Before " + before.joinToString(" · "), 10.sp, alpha = 0.6f)
+                    CardWords(
+                        when {
+                            chord != null -> if (before.isEmpty()) "Song chords" else "Before " + before.reversed().joinToString(" · ")
+                            Jam.simulated -> "Demo bass · no sound card"
+                            else -> Jam.route?.inName ?: "Sound card"
+                        },
+                        10.sp, alpha = 0.6f
+                    )
                 }
                 return@Row
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 CardWords(if (Jam.guitar) "Guitar" else "Bass", 13.sp, bold = true)
-                if (live) {
-                    Spacer(Modifier.height(2.dp))
-                    LiveRow(level, accent)
-                    CardWords(if (Jam.simulated) "Demo bass · no sound card" else (Jam.route?.inName ?: "Sound card"), 10.sp, alpha = 0.5f)
-                } else {
+                run {
                     CardWords(Jam.problem?.title ?: "Sound card ready", 11.sp, alpha = 0.75f)
                     Spacer(Modifier.height(3.dp))
                     CardWords("OK to play", 10.sp, color = accent, alpha = 0.95f)
@@ -238,9 +246,12 @@ private fun LiveRow(level: Float, accent: Color, title: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // (the card's title kept where the chord takes the card: Bass or Guitar, then its state)
         if (title != null) { CardWords(title, 11.sp, bold = true); Spacer(Modifier.width(7.dp)) }
-        Box(Modifier.size(6.dp).drawBehind { drawCircle(LiveGreen) })
+        // (the feedback guard at work: amber, said here as in the panel)
+        val guard = Jam.problem == JamProblem.Feedback
+        val c = if (guard) WarnAmber else LiveGreen
+        Box(Modifier.size(6.dp).drawBehind { drawCircle(c) })
         Spacer(Modifier.width(6.dp))
-        CardWords(JamWidgets.liveWords(), 11.sp, color = LiveGreen, alpha = 0.95f)
+        CardWords(if (guard) "Feedback · turned down" else JamWidgets.liveWords(), 11.sp, color = c, alpha = 0.95f)
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier.weight(1f).height(3.dp).drawBehind {

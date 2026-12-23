@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -103,7 +104,9 @@ internal fun SongNeck(
         fun x(f: Int) = if (f == 0) left - (if (labels) 11.dp else 4.dp).toPx() else left + (f - 0.5f) * (right - left) / frets
         fun xf(f: Int) = left + f * (right - left) / frets
         fun y(s: Int) = bottom - s * (bottom - top) / (n - 1)
-        // the wood: the frets and the nut (no inlay dots: beside the chord's notes they read as notes)
+        // the wood: a faint board under the strings (the outer strings' rings sit on it), the frets
+        // and the nut (no inlay dots: beside the chord's notes they read as notes)
+        if (labels) drawRoundRect(ink.copy(alpha = 0.06f), Offset(xf(0), top - 11.dp.toPx()), Size(right - xf(0), bottom - top + 22.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
         for (f in 0..frets) {
             val nut = f == 0
             drawLine(ink.copy(alpha = if (nut) 0.6f else 0.18f), Offset(xf(f), top - 2.dp.toPx()), Offset(xf(f), bottom + 2.dp.toPx()), if (nut) 2.5.dp.toPx() else 1.dp.toPx())
@@ -114,15 +117,15 @@ internal fun SongNeck(
         if (labels) {
             val names = if (guitar) GUITAR_NAMES else BASS_NAMES
             // (large enough to read from the sofa; the fret numbers low, clear of a root's halo)
-            for (s in 0 until n) word(names[s], 11f, ink, Offset(left - 28.dp.toPx(), y(s)), 0.72f)
-            for (f in listOf(1, 3, 5, 7)) if (f <= frets) word("$f", 11f, ink, Offset(x(f), size.height - 6.dp.toPx()), 0.62f)
+            for (s in 0 until n) word(names[s], 12f, ink, Offset(left - 28.dp.toPx(), y(s)), 0.75f)
+            for (f in listOf(1, 3, 5, 7)) if (f <= frets) word("$f", 12f, ink, Offset(x(f), size.height - 6.dp.toPx()), 0.7f)
         }
         val c = chord ?: return@Canvas
         val t = ((now - changedAt) / 420f).coerceIn(0f, 1f)
         val pop = if (t < 1f) 1f + 0.3f * kotlin.math.sin(t * Math.PI).toFloat() else 1f
         val tones = c.tones
         val gap = (bottom - top) / (n - 1)
-        val r = minOf((if (labels) (if (guitar) 7f else 9.5f) else 4.6f).dp.toPx(), gap * 0.46f)
+        val r = minOf((if (labels) (if (guitar) 8f else 11f) else 4.6f).dp.toPx(), gap * 0.46f)
         // (a ring as large as the root's dot where it is labelled: "♭3" needs the room)
         val ring = if (labels) 0.92f else 0.8f
         for (s in 0 until n) for (f in 0..frets) {
@@ -136,14 +139,14 @@ internal fun SongNeck(
                 else if (lit > 0f) drawCircle(accent.copy(alpha = 0.35f * lit * shown), r * 1.7f, at)
                 drawCircle(accent.copy(alpha = shown), r * pop, at)
                 if (lit > 0f) drawCircle(Color.White.copy(alpha = 0.85f * lit * shown), r * (if (labels) 1f else 0.45f), at)
-                if (labels && r > 4.dp.toPx()) word(c.rootName, if (guitar) 8.5f else 10.5f, if (lit > 0.5f) Ink0 else Color.White, at, shown)
+                if (labels && r > 4.dp.toPx()) word(c.rootName, if (guitar) 9f else 12f, if (lit > 0.5f) Ink0 else Color.White, at, shown)
             } else {
                 if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit * shown), r * ring, at)
                 drawCircle((if (lit > 0.5f) LiveGreenHit else ink).copy(alpha = (0.62f + 0.38f * lit) * shown), r * ring, at, style = Stroke((if (labels) 1.6f else 1.3f).dp.toPx()))
                 // (its note's name, as the panel's discs say it: on a neck a bassist reads notes,
                 // and a "3" over the fret numbers read as a fret)
                 val nm = JamSong.noteName(pc, JamSong.key)
-                if (labels && r > 4.dp.toPx()) word(nm, (if (guitar) 8f else 9.5f) - (if (nm.length > 1) 1f else 0f), if (lit > 0.5f) Ink0 else ink, at, 0.95f * shown)
+                if (labels && r > 4.dp.toPx()) word(nm, (if (guitar) 8.5f else 11.5f) - (if (nm.length > 1) 1.5f else 0f), if (lit > 0.5f) Ink0 else ink, at, 0.95f * shown)
             }
         }
     }
@@ -208,7 +211,7 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                 }
                 BasicText(
                     if (i == 0) "1" else intervalOf(chord.q, i), maxLines = 1,
-                    style = TextStyle(color = ink.copy(alpha = 0.65f), fontSize = 9.5.sp, fontFamily = Body)
+                    style = TextStyle(color = ink.copy(alpha = 0.7f), fontSize = 10.5.sp, fontFamily = Body)
                 )
             }
         }
@@ -314,20 +317,20 @@ private fun HudCard(shown: Boolean) {
             .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(122.dp)) {
+            Column(Modifier.width(132.dp)) {
                 // the key over the chord, the chord large, the ones just before it under it
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BassMark(accent, Modifier.size(14.dp), guitar = guitar, plain = true)
                     Spacer(Modifier.width(6.dp))
-                    HudWords(key?.let { "Key ${it.name}" } ?: "Listening…", 11.5.sp, Color.White.copy(alpha = 0.72f))
+                    HudWords(key?.let { "Key ${it.name}" } ?: "Listening…", 13.sp, Color.White.copy(alpha = 0.8f))
                 }
                 ChordName(chord, 40.sp, accent)
                 val before = JamSong.recent
-                // (said as the chords before, oldest first: the bare list read as the ones to come)
-                HudWords(if (before.isEmpty()) " " else "Before  " + before.joinToString(" · "), 12.sp, Color.White.copy(alpha = 0.7f))
+                // (said as the chords before, the last one first: read from the chord now back)
+                HudWords(if (before.isEmpty()) " " else "Before  " + before.reversed().joinToString(" · "), 13.sp, Color.White.copy(alpha = 0.72f))
             }
             Spacer(Modifier.width(10.dp))
-            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(250.dp, if (guitar) 110.dp else 98.dp), played = playedPc(), labels = true)
+            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(280.dp, if (guitar) 118.dp else 112.dp), played = playedPc(), labels = true)
         }
     }
 }

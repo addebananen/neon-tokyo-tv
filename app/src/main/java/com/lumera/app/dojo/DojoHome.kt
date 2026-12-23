@@ -89,7 +89,7 @@ private fun TopLine() {
             // (the demo bass playing or not yet: the same words, its dot says which)
             Jam.live -> Amber to "No sound card · lessons play as demos"
             Jam.cardIn -> Amber to "Sound card in · starting"
-            else -> Faint to "No sound card · lessons play as demos"
+            else -> Amber to "No sound card · lessons play as demos"
         }
         Box(Modifier.drawBehind { drawRoundRect(dot.copy(alpha = 0.14f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -129,10 +129,14 @@ private fun BeltLine(go: Pair<Skill, Int>?, onGo: Boolean) {
         Spacer(Modifier.weight(1f))
         // the streak: a flame and the days
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(26.dp).drawBehind { flame(if (DojoProgress.streak > 0) Amber else Faint) })
+            Box(Modifier.size(26.dp).drawBehind { flame(if (DojoProgress.streak > 0) Amber else Amber.copy(alpha = 0.45f)) })
             Spacer(Modifier.width(6.dp))
-            Column {
-                Say("${DojoProgress.streak}", 18.sp, font = Digits, color = if (DojoProgress.streak > 0) Amber else Faint)
+            // (no days yet is an invitation, not a zero)
+            if (DojoProgress.streak == 0) Column {
+                Say("Start a streak", 13.sp, font = Heavy, color = Amber)
+                Say("one lesson today", 12.sp, color = Soft)
+            } else Column {
+                Say("${DojoProgress.streak}", 18.sp, font = Digits, color = Amber)
                 Say(if (DojoProgress.streak == 1) "day in a row" else "days in a row", 12.sp, color = Soft)
             }
         }
