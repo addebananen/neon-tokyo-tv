@@ -265,9 +265,13 @@ private fun PartyLately(info: YtParty.Info) {
             )
         }
         info.recent.take(3).forEachIndexed { i, e ->
+            // (the newest in white with an amber note, not amber through: looks critic round 15)
             Text(
-                "\u266A $e",
-                style = Yt.body(14.sp, if (i == 0) Yt.Sun else Yt.Muted, FontWeight.Medium),
+                androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = if (i == 0) Yt.Sun else Yt.Muted)) { append("\u266A ") }
+                    append(e)
+                },
+                style = Yt.body(14.sp, if (i == 0) Yt.Text else Yt.Muted, FontWeight.Medium),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (i == 0) 6.dp else 3.dp)
             )
         }
