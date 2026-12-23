@@ -381,7 +381,7 @@ class YouTubeActivity : ComponentActivity() {
             }
             com.lumera.app.youtube.ui.CardAction.Album -> YtMusicApi.albumOf(video.id)?.let { model.push(YtScreen.MusicPage(it, "")) }
             com.lumera.app.youtube.ui.CardAction.MoreFrom -> {
-                val who = video.channel.trim()
+                val who = com.lumera.app.youtube.ui.channelName(video)
                 model.searchQuery.value = who
                 model.openSearch(music = video.kind == YtVideo.Kind.Music)
                 model.search(who)
@@ -552,8 +552,14 @@ class YouTubeActivity : ComponentActivity() {
      */
     private val ciBox by lazy {
         NeonOs.active && runCatching {
-            ProcessBuilder("getprop", "debug.neon.ci").start().inputStream.bufferedReader().use { it.readText().trim() } == "1"
-        }.getOrDefault(false).also { if (!it) android.util.Log.w("NeonYouTube", "a test hook was asked for on a box not marked for tests: ignored") }
+            // (read in place, no process started for it)
+            @Suppress("PrivateApi")
+            Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.neon.ci") as? String == "1"
+        }.getOrDefault(false).also {
+            if (!it) android.util.Log.w("NeonYouTube", "a test hook was asked for on a box not marked for tests: ignored")
+            // (a test box also says when the main thread stops answering, and where it was)
+            else MainStallWatch.start()
+        }
     }
 
     private fun applyIntent(intent: Intent?) {

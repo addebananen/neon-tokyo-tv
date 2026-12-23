@@ -659,6 +659,8 @@ if want c; then
 # The box is marked for the YouTube test hooks that change what plays or who is at a party (the
 # app ignores them on any other box: its YouTube screen is exported)
 adb shell setprop debug.neon.ci 1 > /dev/null 2>&1 || true
+# (a bigger log, so the YouTube steps' last checks still find what their first steps wrote)
+adb logcat -G 16M > /dev/null 2>&1 || true
 # YouTube's stand-in (yt-standin.sh, made by the workflow for this part): Adrian's Ice Lake and
 # Deep Blue films as one "video" with a storyboard and English subtitles, served on 8091 and handed
 # to the app with its first opening, so every video and song below really plays (YouTube sends a
@@ -1158,6 +1160,13 @@ adb logcat -d -s NeonYouTube:I | grep -E "gapless|stand-in for" | tail -n 6 > "$
 key BACK; sleep 1; key BACK; sleep 1
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 adb shell settings put global animator_duration_scale 0
+# (run 422: the player took no keys for minutes while its video played on, and the app's process
+# was replaced twice with no crash written: the app's own stall watch and the system's word on
+# its process are kept, and said)
+adb logcat -d -s NeonStall:W | grep -v "^-" | head -n 120 > "$OUT/yt-stalls.txt" 2>&1 || true
+if grep -q "stalled" "$OUT/yt-stalls.txt"; then echo "::warning::The YouTube app's main thread stalled $(grep -c 'stalled' "$OUT/yt-stalls.txt") times (yt-stalls.txt): $(grep -m1 -A3 'stalled' "$OUT/yt-stalls.txt" | tr '\n' ' ' | cut -c1-240)"; fi
+adb logcat -d -b events 2>/dev/null | grep -E "am_anr|am_proc_died|am_kill|am_crash" | grep "neontokyo" | tail -n 20 > "$OUT/yt-process.txt" || true
+if [ -s "$OUT/yt-process.txt" ]; then echo "::warning::The OS app's process was stopped during the YouTube steps: $(head -2 "$OUT/yt-process.txt" | tr '\n' ' ' | cut -c1-220)"; fi
 fi
 
 
