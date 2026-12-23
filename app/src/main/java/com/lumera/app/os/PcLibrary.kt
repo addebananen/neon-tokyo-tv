@@ -137,7 +137,10 @@ object PcLibrary {
             if (!own.isDirectory) continue
             val fresh = File(freshDir(context), pkg)
             val names = pcNames(File(own, "computers4.db"))
-            val uuids = (File(own, "applist").list().orEmpty() + File(fresh, "applist").list().orEmpty()).toSortedSet()
+            val uuids = sortedSetOf<String>().apply {
+                File(own, "applist").list()?.let { addAll(it) }
+                File(fresh, "applist").list()?.let { addAll(it) }
+            }
             for (uuid in uuids) {
                 val pc = names[uuid] ?: continue // a PC Moonlight no longer keeps
                 val list = File(fresh, "applist/$uuid").takeIf { it.isFile } ?: File(own, "applist/$uuid")
