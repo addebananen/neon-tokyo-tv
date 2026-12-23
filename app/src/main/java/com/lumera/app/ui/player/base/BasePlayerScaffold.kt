@@ -1752,7 +1752,11 @@ fun BasePlayerScaffold(
                     val info = skipSegmentInfo
                     val start = info?.introStartMs ?: 0L
                     val end = info?.introEndMs ?: 0L
-                    if (end > start) (liveUiState.value.positionMs - start).toFloat() / (end - start) else 0f
+                    val played = if (end > start) (liveUiState.value.positionMs - start).toFloat() / (end - start) else 0f
+                    // (OS: what is left of the intro, running down as Start over's offer does: the
+                    // same pill filling up here and running down there said two things, critic
+                    // film round 21)
+                    if (com.lumera.app.os.NeonOs.active) 1f - played.coerceIn(0f, 1f) else played
                 }
             )
         }
@@ -1932,7 +1936,7 @@ fun BasePlayerScaffold(
                 // shot showed the plain white pill, critic film round 3)
                 val previewFill = remember { androidx.compose.animation.core.Animatable(0f) }
                 LaunchedEffect(Unit) { previewFill.animateTo(1f, tween(16_000, easing = androidx.compose.animation.core.LinearEasing)) }
-                SkipIntroButton(onSkip = {}, focusRequester = previewSkip, takeFocus = !showControls, progress = { previewFill.value })
+                SkipIntroButton(onSkip = {}, focusRequester = previewSkip, takeFocus = !showControls, progress = { 1f - previewFill.value })
             }
             AnimatedVisibility(
                 visible = previewPhase == 2,
