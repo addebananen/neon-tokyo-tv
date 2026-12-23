@@ -623,7 +623,7 @@ object RemoteActions {
      * TV's notice comes up a minute before it starts, as one set in the guide. "on", "off", or
      * "none" when the guide no longer has it.
      */
-    fun remind(id: String, start: Long): String {
+    fun remind(context: Context, id: String, start: Long): String {
         val channels = when (val s = com.lumera.app.livetv.LiveTv.state.value) {
             is com.lumera.app.livetv.LiveTv.State.Ready -> s.channels
             is com.lumera.app.livetv.LiveTv.State.Failed -> s.channels
@@ -634,7 +634,10 @@ object RemoteActions {
         if (show.start <= System.currentTimeMillis()) return "none"
         val r = com.lumera.app.livetv.LiveReminders.Reminder(channel.id, channel.name, show.title, show.start)
         // (the list is Compose state the guide draws from: changed on the main thread)
-        val on = java.util.concurrent.FutureTask(java.util.concurrent.Callable { com.lumera.app.livetv.LiveReminders.toggle(r) })
+        val on = java.util.concurrent.FutureTask(java.util.concurrent.Callable {
+            com.lumera.app.livetv.LiveReminders.attach(context)
+            com.lumera.app.livetv.LiveReminders.toggle(r)
+        })
         onMain { on.run() }
         val set = runCatching { on.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
         Log.i("PhoneRemote", "reminder from the phone ${if (set) "on" else "off"}: ${show.title} on ${channel.name}")

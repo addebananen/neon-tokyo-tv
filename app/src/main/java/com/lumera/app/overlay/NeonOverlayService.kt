@@ -272,6 +272,33 @@ class NeonOverlayService : AccessibilityService() {
 
     override fun onServiceConnected() = onMain { connected() }
 
+    /** Reminders the banner has said, so each comes up once. */
+    private val remindersSaid = HashSet<String>()
+
+    /**
+     * Neon Tokyo OS: a reminder's programme about to start, said by the banner over whatever is on
+     * (a reminder set from a phone, or in the guide before leaving Live TV); while a Live TV screen
+     * shows, its own notice stands there instead. It also stays in the Control Center's notices.
+     */
+    private val reminderTick = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            val live = com.lumera.app.livetv.LiveReminders
+            live.sweep(now)
+            val r = live.dueQuietly(now)
+            if (r != null && now - live.askedAt > 8_000) {
+                val key = "${r.channelId}@${r.start}"
+                if (remindersSaid.add(key)) {
+                    val mins = ((r.start - now + 59_999) / 60_000).toInt()
+                    val title = if (r.start <= now) "Starting now" else if (mins <= 1) "Starting in a minute" else "Starting in $mins min"
+                    Log.i(TAG, "reminder banner: ${r.title} on ${r.channelName}")
+                    showBanner(BannerNote(com.lumera.app.launcher.Glyph.LiveTv, title, "${r.title} · ${r.channelName} · in Live TV"), REMINDER_BANNER_MS)
+                }
+            }
+            handler.postDelayed(this, REMINDER_TICK_MS)
+        }
+    }
+
     private fun connected() {
         probe = SignalProbe(this)
         gestures = OverlayPrefs.gestures(this)
@@ -293,6 +320,12 @@ class NeonOverlayService : AccessibilityService() {
             gameMode = GameMode(this) { showBanner(it) }
             com.lumera.app.os.OsGames.modeNow = com.lumera.app.os.OsGames.mode(this)
             listenControllers()
+        }
+        // Neon Tokyo OS: reminders for programmes kept across restarts, and said over any app
+        if (com.lumera.app.os.NeonOs.active) {
+            com.lumera.app.livetv.LiveReminders.attach(this)
+            handler.removeCallbacks(reminderTick)
+            handler.postDelayed(reminderTick, REMINDER_TICK_MS)
         }
         // The phone remote's page runs as long as this does, and steers the TV through it
         PhoneRemote.ensureRunning()
@@ -1173,6 +1206,8 @@ class NeonOverlayService : AccessibilityService() {
          * came from the phone, so a TV that changes by itself is never a mystery.
          */
         private const val PHONE_BANNER_MS = 5_000L
+        private const val REMINDER_BANNER_MS = 8_000L
+        private const val REMINDER_TICK_MS = 15_000L
 
         fun sentFromPhone(what: String) {
             if (!com.lumera.app.os.NeonOs.active) return

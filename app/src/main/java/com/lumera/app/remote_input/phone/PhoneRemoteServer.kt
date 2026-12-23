@@ -189,7 +189,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val b = body(session) ?: return bad()
                 val id = b.get("id")?.asStringOrNull()?.take(300) ?: return bad()
                 val start = runCatching { b.get("start")?.asLong }.getOrNull() ?: return bad()
-                result(onWorker("none", waitS = 5, slow = true) { RemoteActions.remind(id, start) })
+                result(onWorker("none", waitS = 5, slow = true) { RemoteActions.remind(context, id, start) })
             }
             // Neon Tokyo OS: a game picked in the phone's search plays where it plays (its PC
             // through Moonlight, RetroArch), as from the TV's own search
