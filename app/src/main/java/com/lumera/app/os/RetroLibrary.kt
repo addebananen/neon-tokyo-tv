@@ -426,6 +426,19 @@ object RetroLibrary {
     /** The emulator of its own that [console] plays in, if it has one. */
     internal fun ownEngine(console: String): String? = OWN_ENGINE[console]
 
+    /**
+     * [game]'s player (its console's libretro core) fetched again over the one RetroArch has, as
+     * the game's options ask: a nightly build that broke a console is mended in one press
+     * (function critic 8). Whether it was. Never on the main thread.
+     */
+    fun playerAgain(context: Context, game: Game): Boolean {
+        if (ownEngine(game.console.short) != null) return false
+        val ok = RetroCores.fetch(context, game.console.short, game.pkg, force = true) != null
+        forgetCores(game.pkg)
+        Log.i(TAG, "player for ${game.console.short} fetched again: $ok")
+        return ok
+    }
+
     private fun has(context: Context, pkg: String): Boolean =
         runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
 

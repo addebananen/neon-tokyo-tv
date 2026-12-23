@@ -167,6 +167,24 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
                 changed()
             }
         },
+        // (a console's player fetched again, should a build of it have broken: RetroArch's own
+        // core updater's one job, in the OS's options; function critic 8)
+        if (dolphin) null else run {
+            val getting = com.lumera.app.os.RetroCores.getting?.takeIf { it.console == game.console.short }
+            val said = playerSaid?.takeIf { it.first == game.path }?.second
+            OsSetRow("classic:player", "Get its player again", getting?.let { "${(it.fraction * 100).toInt()}%" } ?: said, kind = RowKind.Act, glyph = Glyph.Download,
+                note = "Fetches RetroArch's ${game.console.name} player again from libretro, should the game stop starting") {
+                if (getting == null) {
+                    val app = context.applicationContext
+                    Thread {
+                        val ok = runCatching { com.lumera.app.os.RetroLibrary.playerAgain(app, game) }.getOrDefault(false)
+                        playerSaid = game.path to (if (ok) "Fetched again" else "Couldn't fetch it")
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { changed() }
+                    }.start()
+                    changed()
+                }
+            }
+        },
         OsSetRow("classic:cover", "Find its cover again", null, kind = RowKind.Act, glyph = Glyph.Picture,
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
             Thread { com.lumera.app.os.RetroLibrary.findArtAgain(context.applicationContext, game) }.start()
@@ -193,6 +211,8 @@ private fun favouriteRow(context: Context, key: String, changed: () -> Unit): Os
 
 /** The classic game asked about removing and when (a second OK within [REMOVE_ASK_MS] removes it). */
 @Volatile private var removeAsked: Pair<String, Long>? = null
+/** What fetching a game's player again came to, by the game's path. */
+@Volatile private var playerSaid: Pair<String, String>? = null
 private const val REMOVE_ASK_MS = 6_000L
 
 /** The options sheet: the thing's mark large on the left, its rows on the right, Home blurred behind. */
