@@ -68,7 +68,7 @@ class GameDropServer(
             "/game" -> if (session.method == Method.POST) receive(session) else plain(Response.Status.NOT_FOUND, "Not found")
             // (asked by the page before it sends a file: one of the same name and size already here
             // isn't sent again, a 4 GB disc picked twice no longer crosses the network twice)
-            "/have" -> json(have(session.parameters["name"]?.firstOrNull().orEmpty(), session.parameters["size"]?.firstOrNull()?.toLongOrNull() ?: -1L))
+            "/have" -> json(have(session.parameters["name"]?.firstOrNull().orEmpty(), session.parameters["size"]?.firstOrNull()?.toLongOrNull() ?: -1L, session.parameters["path"]?.firstOrNull()))
             // (the box's captures and clips, to keep on the phone or the computer: function critic
             // 4 found no way to get them off the box)
             "/captures" -> json(captures())
@@ -127,12 +127,18 @@ class GameDropServer(
         return res.apply { addHeader("Content-Disposition", "attachment; filename=\"${name.replace("\"", "")}\"") }
     }
 
-    private fun have(name: String, size: Long): String {
+    private fun have(name: String, size: Long, path: String? = null): String {
         val clean = GameDrop.safeName(name)
         val same = if (clean.isBlank() || size <= 0L) null else GameDrop.list(context).firstOrNull { it.name == clean && it.bytes == size }
         // (and a file cut off before: the page goes on from the byte the box has)
         val from = if (same != null || clean.isBlank() || size <= 0L) 0L else GameDrop.partFrom(context, clean, size)
-        return JSONObject().put("have", same != null).put("console", same?.kind?.folder ?: JSONObject.NULL).put("from", from).toString()
+        // (a .7z: the console its folder says, else null and the page asks; the consoles it may be)
+        val out = JSONObject().put("have", same != null).put("console", same?.kind?.folder ?: JSONObject.NULL).put("from", from)
+        if (PackedGames.packed(clean)) {
+            out.put("packed", true).put("said", PackedGames.folderIn(path) ?: JSONObject.NULL)
+            out.put("consoles", JSONArray(PackedGames.CARTRIDGES))
+        }
+        return out.toString()
     }
 
     /**
@@ -176,6 +182,10 @@ class GameDropServer(
         val total = if (from > 0L) session.headers["x-total"]?.toLongOrNull() ?: (from + body) else body
         if (from > 0L && from + body != total) return early(plain(Response.Status.BAD_REQUEST, "The rest of the file doesn't add up"))
         val clean = GameDrop.safeName(name)
+        // (a .7z's console: chosen on the page, else said by the folder it was sent from)
+        val path = runCatching { java.net.URLDecoder.decode(session.headers["x-path"].orEmpty(), "UTF-8") }.getOrNull()
+        val console = session.headers["x-console"]?.takeIf { it.isNotBlank() }?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+            ?: PackedGames.folderIn(path)
         val i = synchronized(arrivals) {
             // (a file going on keeps its row, not one row per try)
             val was = arrivals.indexOfFirst { it.name == clean && it.total == total && !it.done }
@@ -189,7 +199,8 @@ class GameDropServer(
             progress = { got -> update(i) { it.copy(got = got) } },
             why = { problem = it },
             resumable = true,
-            from = from
+            from = from,
+            console = console
         )
         return if (kept != null) {
             update(i) { it.copy(got = total, console = kept.kind.folder, done = true) }

@@ -122,7 +122,8 @@ object GameUsb {
                         if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
                             if (depth < DEEP && !skipFolder(name)) folders.add(child to depth + 1)
                         } else if (wanted(name)) {
-                            out += Found(name, c.getLong(3), uri = DocumentsContract.buildDocumentUriUsingTree(tree, child))
+                            // (the stick's own path, "roms/snes/Mario.7z", in the document's id: a .7z's folder says its console)
+                            out += Found(name, c.getLong(3), uri = DocumentsContract.buildDocumentUriUsingTree(tree, child), path = child.substringAfter(':', "").ifBlank { null })
                         }
                     }
                 }
@@ -184,7 +185,8 @@ object GameUsb {
                 rows[at] = change(rows[at])
                 changed(rows.toList())
             }
-            val k = GameDrop.keep(context, f.name, f.bytes, input, progress = { got -> row { it.copy(got = got) } }, why = { problem = it })
+            val k = GameDrop.keep(context, f.name, f.bytes, input, progress = { got -> row { it.copy(got = got) } }, why = { problem = it },
+                console = PackedGames.folderIn(f.path))
             if (k != null) {
                 kept++
                 row { it.copy(got = f.bytes, console = k.kind.folder, done = true) }

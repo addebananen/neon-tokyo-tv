@@ -31,6 +31,8 @@ object GameDrop {
     const val MOST_BYTES = 9L * 1024 * 1024 * 1024
     /** What [keep] says of a file it can't tell as any game (a USB stick's other files are left out on it). */
     const val NOT_A_GAME = "Not a game this box plays"
+    /** What [keep] says of a .7z sent with no console said (the phone's page then asks which). */
+    const val SAY_CONSOLE = "Which console is it for?"
     /** What [keep] says of a file cut off on its way (the phone's page then sends the rest). */
     const val STOPPED = "The file stopped arriving"
     /** What [keep] says when told to go on with a file it kept no part of (the page sends it whole). */
@@ -122,7 +124,7 @@ object GameDrop {
     }
 
     /** The endings a game's page may send, for its picker (and what this box can play of them). */
-    val ENDINGS: List<String> = (BY_ENDING.keys + LOOKED_AT).sorted()
+    val ENDINGS: List<String> = (BY_ENDING.keys + LOOKED_AT + PackedGames.ENDING).sorted()
 
     /**
      * What [name] is, by its ending, else by [head] (its first 64 KB or so): a zip's first file, a
@@ -257,7 +259,9 @@ object GameDrop {
         progress: (Long) -> Unit,
         why: (String) -> Unit,
         resumable: Boolean = false,
-        from: Long = 0L
+        from: Long = 0L,
+        /** The console said for a file the box can't look into (a .7z): by its folder or the player's choice. */
+        console: String? = null
     ): Kept? {
         val clean = safeName(name)
         if (total <= 0L) { why("Nothing arrived"); return null }
@@ -273,7 +277,15 @@ object GameDrop {
             got += n
         }
         if (got < head.size) { why("The file stopped arriving"); return null }
-        val kind = kindOf(clean, head) ?: run { why(NOT_A_GAME); return null }
+        val kind = kindOf(clean, head) ?: if (PackedGames.packed(clean) && PackedGames.isSevenZip(head)) {
+            // (a .7z: kept as it is for RetroArch to open, in the console said for it; function critic 8)
+            val folder = PackedGames.folderFor(console)
+            when {
+                folder == null -> { why(SAY_CONSOLE); return null }
+                !PackedGames.playsPacked(folder) -> { why("A $folder game can't be played packed: unpack the .7z and send what's in it"); return null }
+                else -> kindOfFolder(folder) ?: run { why(NOT_A_GAME); return null }
+            }
+        } else run { why(NOT_A_GAME); return null }
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/${kind.folder}/"
         // (one of the same name sent again takes the place of the first, and of a part of it kept)
