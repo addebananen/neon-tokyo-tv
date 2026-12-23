@@ -907,7 +907,9 @@ fun LiveTvScreen(
                     })
                 }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
-                add((if (channel.id in favourites) "Remove from Favourites" else "Add to Favourites") to {
+                // (OS: in sentence case, as every other line of the menu, critic film round 19)
+                val favWord = if (com.lumera.app.os.NeonOs.active) "favourites" else "Favourites"
+                add((if (channel.id in favourites) "Remove from $favWord" else "Add to $favWord") to {
                     LiveTv.setFavourite(context, profileId, channel.id, channel.id !in favourites)
                     favourites = LiveTv.favourites(context, profileId)
                 })
@@ -1511,8 +1513,8 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
         label.startsWith("Remind me") -> Icons.Rounded.NotificationAdd
         label.startsWith("Cancel reminder") -> Icons.Rounded.NotificationsOff
-        label == "Add to Favourites" -> Icons.Rounded.StarBorder
-        label == "Remove from Favourites" -> Icons.Rounded.Star
+        label == "Add to Favourites" || label == "Add to favourites" -> Icons.Rounded.StarBorder
+        label == "Remove from Favourites" || label == "Remove from favourites" -> Icons.Rounded.Star
         label.startsWith("Add to ") -> Icons.AutoMirrored.Rounded.PlaylistAdd
         label.startsWith("Remove from ") -> Icons.Rounded.PlaylistRemove
         label.startsWith("New list") -> Icons.Rounded.Add

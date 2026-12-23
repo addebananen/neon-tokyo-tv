@@ -292,7 +292,7 @@ internal fun OsLiveBanner(
                             add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
                             add("▲ ▼" to "Change channel")
                             if (count > 1) add("◀" to "Channels")
-                            add("Hold OK" to if (favourite) "Remove from Favourites" else "Add to Favourites")
+                            add("Hold OK" to if (favourite) "Remove from favourites" else "Add to favourites")
                         }
                     }
                     keys.take(3).forEach { (key, word) -> KeyHint(key, word) }

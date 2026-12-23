@@ -781,11 +781,14 @@ private fun DetailsScreenBody(
                 if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsMoreText(
                     text = remember(currentMovie.description) { com.lumera.app.ui.components.tidySynopsis(currentMovie.description ?: "") },
                     heading = currentMovie.name,
-                    // (in the hero's order and words, "Film · Science Fiction · 2024", round 13)
+                    // (in the hero's order and words, "Film · Science Fiction · 2024", round 13, and
+                    // with its length and IMDb as the hero has them: the sheet dropped both, round 19)
                     subheading = listOfNotNull(
                         if (type == "series") "Series" else "Film",
                         currentMovie.genres?.firstOrNull()?.takeIf { it.isNotBlank() },
-                        currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
+                        currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
+                        runtimeMin?.takeIf { type != "series" && it > 0 }?.let { m -> if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" },
+                        currentMovie.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" }
                     ).joinToString("  ·  "),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)
