@@ -112,7 +112,8 @@ internal fun ChannelHeader(
                 )
             }
         )
-        Row(Modifier.padding(start = 56.dp, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (on the rows' own left line: the picture stood 16 dp right of the cards under it; looks critic round 8)
+        Row(Modifier.padding(start = Yt.Gutter, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             // (the channel's initial on its colour lies under the picture, so a channel whose
             // picture never comes shows a monogram, not a hole: looks critic round 7)
             val who = screen.title.trim()

@@ -181,6 +181,12 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                         ) {
                             items(people, key = { it.id }) { person -> GuestRow(person) }
                         }
+                        // (and how many more are under the edge: whole-OS critic round 53)
+                        val hidden by remember(people.size) { androidx.compose.runtime.derivedStateOf {
+                            val seen = list.layoutInfo.visibleItemsInfo.count { it.offset + it.size <= list.layoutInfo.viewportEndOffset }
+                            (people.size - seen).coerceAtLeast(0)
+                        } }
+                        if (os && hidden > 0) Text("+$hidden more", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 2.dp))
                     }
                 }
                 }

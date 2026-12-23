@@ -339,7 +339,7 @@ class YouTubeActivity : ComponentActivity() {
                 mini.value = false
                 miniGrowing.value = false
                 model.push(YtScreen.Player)
-            })
+            }, preferUp = top is YtScreen.Channel)
         }
     }
 
