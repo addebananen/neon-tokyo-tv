@@ -419,6 +419,45 @@ object RemoteActions {
         }
     }
 
+    /**
+     * Neon Tokyo OS: the phone asks to share its screen. An Android phone: the firmware's receiver
+     * opens, so Smart View (or the phone's Cast) lists the box at once; an iPhone, or a box with
+     * no such receiver: the TV's sharing page, which says to pick the box. Answers what to tap
+     * next on the phone, in the box's own name.
+     */
+    fun share(context: Context, android: Boolean): JsonObject {
+        val out = JsonObject()
+        com.lumera.app.os.WakeTv.fromPhone(context, "screen sharing from a phone")
+        val share = com.lumera.app.os.share.ScreenShare
+        val name = share.name(context)
+        out.addProperty("name", name)
+        if (!share.isOn(context)) {
+            return out.apply {
+                addProperty("result", "off")
+                addProperty("how", "Screen sharing is off on the TV: turn it on in Settings, under Phone & sharing")
+            }
+        }
+        if (android && com.lumera.app.os.share.RockchipWfd.open(context)) {
+            return out.apply {
+                addProperty("result", "ok")
+                addProperty("how", "Open Smart View or Cast on your phone and pick $name")
+            }
+        }
+        val page = Intent(context, com.lumera.app.launcher.NeonHomeActivity::class.java)
+            .putExtra("share", "ready")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = startOnMain(context, page)
+        Log.i(TAG, "share my screen: ${if (opened) "the TV's page is up" else "the TV's page did not open"}")
+        return out.apply {
+            addProperty("result", if (opened) "ok" else "none")
+            addProperty(
+                "how",
+                if (android) "Open Smart View or Cast on your phone and pick $name"
+                else "Open Control Center, tap Screen Mirroring and pick $name"
+            )
+        }
+    }
+
     fun open(context: Context, pkg: String): String {
         com.lumera.app.os.WakeTv.fromPhone(context, "an app opened from a phone")
         if (!PhoneRemote.neonInFront && !NeonOverlayService.running) return "service"

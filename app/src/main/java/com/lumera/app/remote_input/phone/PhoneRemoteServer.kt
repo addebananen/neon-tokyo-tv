@@ -64,6 +64,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("links", com.lumera.app.os.NeonOs.active)
                 // Neon Tokyo OS: "What should we watch?" starts from the phone too
                 addProperty("watch", com.lumera.app.os.NeonOs.active)
+                addProperty("share", com.lumera.app.os.NeonOs.active)
                 // Neon Tokyo OS: the page wears the box's own night (its TV sheets' look), not the app's dusk
                 addProperty("os", com.lumera.app.os.NeonOs.active)
                 addProperty("find", com.lumera.app.os.NeonOs.active)
@@ -123,6 +124,17 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 json(Response.Status.OK, JsonObject().apply {
                     addProperty("result", if (url != null) "ok" else "none")
                     if (url != null) addProperty("url", url)
+                })
+            }
+            // Neon Tokyo OS: "Share my screen" on the phone: the TV gets ready for this kind of
+            // phone (an Android phone's receiver opens, an iPhone's page says what to tap), so
+            // sharing needs no TV remote (function critic)
+            "share" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                val android = body(session)?.get("phone")?.asStringOrNull() == "android"
+                Log.i(TAG, "share my screen, from ${if (android) "an Android phone" else "an iPhone"}")
+                json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 6) {
+                    RemoteActions.share(context, android)
                 })
             }
             "apps" -> json(Response.Status.OK, JsonObject().apply {

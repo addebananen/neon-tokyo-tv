@@ -63,6 +63,8 @@
     // (two film cards being swiped, a heart on the front one, the back one tucked behind it: at
     // 18 px the old popcorn tub read as a bin, round 53)
     popcorn: '<path d="M10.2 5H5.6a2 2 0 00-2 2v9.6a2 2 0 002 2h3.2" transform="rotate(-9 8.3 11.8)"/><rect x="10.4" y="5.4" width="10" height="14" rx="2.2" transform="rotate(7 15.4 12.4)"/><path d="M15.4 15.4l-2.5-2.4a1.6 1.6 0 012.5-1.9 1.6 1.6 0 012.5 1.9z" fill="currentColor" stroke="none" transform="rotate(7 15.4 12.4)"/>',
+    // (a screen with the waves of a phone casting to it: "Share my screen")
+    cast: '<path d="M3.5 8V6.5a2 2 0 012-2h13a2 2 0 012 2v11a2 2 0 01-2 2H13"/><path d="M3.5 12.5a7 7 0 017 7M3.5 16a3.5 3.5 0 013.5 3.5"/><circle cx="3.9" cy="19.2" r="1" fill="currentColor" stroke="none"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;
@@ -610,8 +612,25 @@
           haptic(true);
           toast('Opening the room on the TV');
           const r = await send('watch', {});
-          if (r?.url) location.href = r.url;
+          // (the room's page offers the way back here once the film is on the TV)
+          if (r?.url) location.href = `${r.url}#back=${encodeURIComponent(location.href.split('#')[0])}`;
           else toast('The TV couldn’t open it', true);
+        });
+      }
+
+      // Neon Tokyo OS: "Share my screen": the TV gets ready for this phone (an Android phone's
+      // receiver opens on it, an iPhone's page comes up) and the phone says what to tap next
+      if (hello.share) {
+        const share = document.createElement('button');
+        share.className = 'row';
+        share.id = 'share';
+        share.innerHTML = `${svg('cast')}<span>Share my screen</span>${svg('send')}`;
+        $('#recent-h').before(share);
+        share.addEventListener('click', async () => {
+          haptic(true);
+          const r = await send('share', { phone: /android/i.test(navigator.userAgent) ? 'android' : 'iphone' });
+          if (r?.how) toast(r.how, r.result !== 'ok', 6000);
+          else toast('The TV couldn’t get ready for it', true);
         });
       }
 

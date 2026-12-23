@@ -154,6 +154,8 @@ input.name::placeholder { color: var(--faint); }
 #match .meta { color: var(--soft); font-size: 15px; margin-top: 6px; animation: fadeup .5s .28s both; }
 #match .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; width: min(100%, 340px); animation: fadeup .5s .36s both; }
 #match .done { color: var(--yes); font-size: 16px; margin-top: 22px; display: none; }
+#backBtn { margin-top: 16px; width: min(100%, 340px); text-decoration: none; display: block; text-align: center; }
+#backBtn[hidden] { display: none; }
 @keyframes rise { from { transform: translateY(30px) scale(.86); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fadeup { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -210,6 +212,7 @@ input.name::placeholder { color: var(--faint); }
     <button class="btn" id="againBtn">Keep swiping</button>
   </div>
   <div class="done" id="mDone">It's on the TV now. Enjoy!</div>
+  <a class="btn" id="backBtn" hidden>Back to the remote</a>
 </section>
 
 <script>
@@ -428,11 +431,25 @@ input.name::placeholder { color: var(--faint); }
     $("glow").classList.add("on");
     $("mActions").style.display = "";
     $("mDone").style.display = "none";
+    $("backBtn").hidden = true;
     if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
     show("match");
   }
+  // The phone remote that brought this phone here, on the same box: the way back once the film is on
+  var back = (function () {
+    var m = /[#&]back=([^&]+)/.exec(location.hash);
+    if (!m) return null;
+    try {
+      var u = new URL(decodeURIComponent(m[1]));
+      return (u.protocol === "http:" || u.protocol === "https:") && u.hostname === location.hostname ? u.href : null;
+    } catch (e) { return null; }
+  })();
+  if (back) $("backBtn").href = back;
   $("openBtn").addEventListener("click", function () {
-    post("/open", {}).then(function () { opened = true; $("mActions").style.display = "none"; $("mDone").style.display = "block"; });
+    post("/open", {}).then(function () {
+      opened = true; $("mActions").style.display = "none"; $("mDone").style.display = "block";
+      if (back) $("backBtn").hidden = false;
+    });
   });
   $("againBtn").addEventListener("click", function () { post("/again", {}).then(take); });
 
