@@ -225,6 +225,8 @@
     // Screen from the name still finds it (fc4). Only from a page in a tab, before the first key.
     function toName(hello) {
       const name = hello.local;
+      // (kept for the offline page: an address the box no longer has can still find its name)
+      if (name) try { localStorage.setItem('nt.local', name); } catch { /* private mode */ }
       if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || navigator.standalone || matchMedia('(display-mode: standalone)').matches) return;
       if (sessionStorage.getItem('nt.toname') === name) return;
       sessionStorage.setItem('nt.toname', name);
@@ -241,9 +243,26 @@
     function offline() {
       app.innerHTML = `<div class="center"><div class="logo">Neon Remote</div>
         <div class="card"><h2 style="font-size:20px">Can't reach the TV</h2>
-        <p class="say">Make sure the TV is on and that the phone is on the same Wi-Fi, then try again.</p>
+        <p class="say">Make sure the TV is on and that the phone is on the same Wi-Fi. The remote comes back by itself.</p>
         <button class="go" id="again">Try again</button></div></div>`;
       $('#again').addEventListener('click', () => location.reload());
+      // (back by itself once the box answers: the TV turned on, or the phone back on the Wi-Fi)
+      const tick = setInterval(async () => {
+        if (document.hidden) return;
+        try {
+          const r = await fetch('/api/hello', { headers: { 'X-Neon-Key': key }, cache: 'no-store' });
+          if (r.ok) { clearInterval(tick); location.reload(); }
+        } catch { /* still away */ }
+      }, 4000);
+      // (Neon Tokyo OS: a page at an address the box no longer has, after a new one from the
+      // router, finds the box by its name instead)
+      let name = null;
+      try { name = localStorage.getItem('nt.local'); } catch { /* private mode */ }
+      if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || name.split(':')[0] === location.hostname) return;
+      const probe = new Image();
+      setTimeout(() => { probe.src = ''; }, 4000);
+      probe.onload = () => { clearInterval(tick); location.replace(`http://${name}${location.pathname}#k=${encodeURIComponent(key)}`); };
+      probe.src = `http://${name}/icons/favicon-32.png?probe=${Date.now()}`;
     }
 
     // ---------- Pairing with the code ----------

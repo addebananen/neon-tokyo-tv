@@ -3,7 +3,8 @@ A stand-in for the box's phone remote server (PhoneRemoteServer), for web/test/r
 the page as the box serves it, and made-up answers for what it asks. Usage: remote-mock.py PORT [os|tv]
 ("os": the Neon Tokyo OS box, with links, the room, sharing and its own search; "tv": the Google
 TV app; "signin": an OS box with a sign-in on the TV, whose password field comes 0.5 s after Go on
-the email; "grid": an OS box with Netflix's letter grid in front, no text field). Env SHARE_STATE
+the email; "grid": an OS box with Netflix's letter grid in front, no text field; "down": an OS box
+that doesn't answer the page's first hello, as if the TV were off, and answers from then on). Env SHARE_STATE
 (default mirroring) is what the box's receiver does in the events.
 """
 import json, http.server, os, sys, threading, time
@@ -20,12 +21,15 @@ def push(state, after=0.0):
 SIGNIN=dict(name="Neon Tokyo",appLabel="Disney+",app="com.disney.disneyplus",dpad=True,own=False,field=dict(text="",hint="Email",password=False,app="Disney+"))
 PASSWORD=dict(SIGNIN,field=dict(text="",hint="Password",password=True,app="Disney+"))
 GRID=dict(name="Neon Tokyo",appLabel="Netflix",app="com.netflix.ninja",dpad=True,own=False)
+DOWN=[1 if KIND=="down" else 0]
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def send(self,code,ct,body):
         self.send_response(code); self.send_header("Content-Type",ct); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         p=self.path.split("?")[0]
+        if p=="/api/hello" and DOWN[0] and self.headers.get("X-Neon-Key"):
+            DOWN[0]-=1; return self.send(503,"text/plain",b"away")
         if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,invite=True,**(dict(local=f"neontokyo.local:{PORT}") if KIND=="os" else {})) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
         if p=="/api/invite":
             # (a real code, made by QrSvg for a made-up address, so a test can read it back)

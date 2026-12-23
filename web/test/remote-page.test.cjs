@@ -185,6 +185,23 @@ async function typing(browser, port, kind, phone) {
       await named.close();
     }
   }
+  // The TV is off as the page opens: it says so, and comes back by itself once the box answers
+  {
+    const box = await serve(++port, 'down');
+    try {
+      const context = await browser.newContext({ ...devices['iPhone 13'] });
+      const page = await context.newPage();
+      await page.goto(`http://127.0.0.1:${port}/#k=test`);
+      const said = await page.waitForSelector('#again', { timeout: 5000 }).then(() => true, () => false);
+      const back = said && await page.waitForSelector('#pad', { timeout: 9000 }).then(() => true, () => false);
+      if (!said) fail("down box, iPhone 13: the page didn't say it can't reach the TV");
+      else if (!back) fail("down box, iPhone 13: the remote didn't come back by itself once the box answered");
+      else ok('down box, iPhone 13: "Can\'t reach the TV", then the remote comes back by itself');
+      await context.close();
+    } finally {
+      box.kill();
+    }
+  }
   for (const kind of ['signin', 'grid']) {
     const box = await serve(++port, kind);
     try {
