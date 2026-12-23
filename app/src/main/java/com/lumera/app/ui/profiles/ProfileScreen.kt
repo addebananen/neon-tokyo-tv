@@ -196,6 +196,14 @@ fun WelcomeView(onStart: () -> Unit) {
 
             if (com.lumera.app.os.NeonOs.active) {
                 OsPill("Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester))
+                // (what the one way in leads to, so it reads as a short start and not a gate,
+                // critic film round 19: the welcome offered a single path and said nothing of it)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Three short steps: your name, a picture and a look",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = Color.White.copy(alpha = 0.5f)
+                )
             } else {
                 VoidButton(
                     text = "Create First Profile",
