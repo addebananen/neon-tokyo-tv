@@ -102,12 +102,16 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
     // (and the same under every still until it has come, the still fading in over it: the card
     // never shows as an empty plate, critic film round 17, where the still was slow or YouTube's
     // grey "no picture" stood in for one)
-    var stillGone by remember(video.key) { mutableStateOf(false) }
+    // (YouTube's sharp 16:9 still first, hq720, then the 4:3 one TMDB names, letterboxed and soft:
+    // that one alone read as washed out beside the page's art, critic film round 21)
+    var stillStage by remember(video.key) { mutableStateOf(0) }
+    val stillGone = stillStage >= 2 || (stillStage == 1 && video.thumbnail.isNullOrBlank())
     var stillIn by remember(video.key) { mutableStateOf(false) }
     val standIn = !stillIn
     val stillContext = androidx.compose.ui.platform.LocalContext.current
-    val stillRequest = remember(video.thumbnail) {
-        coil.request.ImageRequest.Builder(stillContext).data(video.thumbnail).crossfade(220).build()
+    val stillRequest = remember(video.key, video.thumbnail, stillStage) {
+        val url = if (stillStage == 0) "https://i.ytimg.com/vi/${video.key}/hq720.jpg" else video.thumbnail
+        coil.request.ImageRequest.Builder(stillContext).data(url).crossfade(220).build()
     }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
     val shape = RoundedCornerShape(Glass.CardCorner)
@@ -133,8 +137,28 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 model = fallback,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.5f }
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.34f }
             )
+            // Until its still has come (or with none), the card is set in type as an artless poster
+            // is: a short rule over its own name in the display face, so two cards without stills no
+            // longer show the same picture side by side (critic film round 21)
+            if (standIn) Column(
+                Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.Bottom
+            ) {
+                Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    video.name,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                    fontSize = 18.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (!stillGone) AsyncImage(
                 model = stillRequest,
                 contentDescription = video.name,
@@ -142,9 +166,9 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 onSuccess = { st ->
                     // YouTube's own grey "no picture" (120 x 90) is no still
                     val w = st.result.drawable.intrinsicWidth
-                    if (w in 1..130) stillGone = true else stillIn = true
+                    if (w in 1..130) stillStage++ else stillIn = true
                 },
-                onError = { stillGone = true },
+                onError = { stillStage++ },
                 modifier = Modifier.fillMaxSize()
             )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
@@ -153,7 +177,8 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .graphicsLayer { val l = if (standIn) 1f else lit; val s = 0.8f + 0.2f * l; scaleX = s; scaleY = s; alpha = l }
+                    // (on every card alike, the stand-in too: in focus only, critic film round 21)
+                    .graphicsLayer { val s = 0.8f + 0.2f * lit; scaleX = s; scaleY = s; alpha = lit }
                     .size(42.dp)
                     .background(Color.Black.copy(alpha = 0.35f + 0.15f * lit), CircleShape),
                 contentAlignment = Alignment.Center
