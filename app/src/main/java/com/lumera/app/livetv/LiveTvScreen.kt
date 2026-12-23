@@ -53,6 +53,10 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ThumbUpOffAlt
+import androidx.compose.material.icons.rounded.ThumbDownOffAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -1514,6 +1518,11 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label == "Mark as unwatched" -> Icons.Rounded.RemoveDone
         label == "Mark watched up to here" -> Icons.Rounded.DoneAll
         label.startsWith("Show") -> Icons.Rounded.Visibility
+        // (a title's rating, from its page)
+        label == "Love it" -> Icons.Rounded.FavoriteBorder
+        label == "Like it" -> Icons.Rounded.ThumbUpOffAlt
+        label == "Not for me" -> Icons.Rounded.ThumbDownOffAlt
+        label == "Remove rating" -> Icons.Rounded.Close
         else -> null
     }
     Row(

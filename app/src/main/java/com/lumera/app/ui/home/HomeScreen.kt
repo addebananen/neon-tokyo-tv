@@ -1533,7 +1533,10 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
     // Catalogs that send no genre or year just leave those out instead of showing placeholders
     val yearLabel = extractHomePrimaryYear(item.releaseInfo).takeIf { it != "----" }
     val valueColor = Color.White.copy(alpha = 0.92f)
-    val textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+    // (Neon Tokyo OS: the title page's facts style, so a title's facts read the same on Home and on its
+    // page; semibold 14 sp here against medium 16 sp there were two of three styles, critic film round 18)
+    val textStyle = if (os) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+        else MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
