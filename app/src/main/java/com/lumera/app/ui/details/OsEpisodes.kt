@@ -408,12 +408,15 @@ private fun OsEpisodeCard(
         )
         if (story != null && spoilerFree) {
             Spacer(Modifier.height(4.dp))
+            // (said on the card in focus only, with the way to the stories: the same line under
+            // every card read as a fault repeated, with no way out, critic film round 24)
             Text(
-                text = "Story kept back until you get here",
+                text = "Story kept back \u00B7 Hold OK to show stories",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
-                color = Color.White.copy(alpha = 0.4f + 0.12f * textLit),
+                color = Color.White.copy(alpha = 0.52f),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer { alpha = textLit }
             )
         } else if (story != null) {
             Spacer(Modifier.height(4.dp))

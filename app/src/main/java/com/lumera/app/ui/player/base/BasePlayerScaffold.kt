@@ -1,5 +1,7 @@
 package com.lumera.app.ui.player.base
 
+import com.lumera.app.ui.motion.osBottomFade
+
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -2835,13 +2837,14 @@ private fun BoxScope.OsTrackPopover(
             delay(60)
             runCatching { requesters[current].requestFocus() }
         }
-        // (the phone's code in a card of its own beside the list, their feet on one line: inside
-        // the list it grew to the screen's top edge, y 11, critic film round 23)
-        Row(verticalAlignment = Alignment.Bottom) {
+        // (the phone's code in a card of its own beside the list: inside the list it grew to the
+        // screen's top edge, y 11, critic film round 23; their tops on one line, the card's words
+        // each on one line, round 24: its top stood 47 px over the list's)
+        Row(verticalAlignment = Alignment.Top) {
         if (!audio && phoneQr != null) {
             Column(
                 modifier = Modifier
-                    .width(232.dp)
+                    .width(264.dp)
                     .background(Color(0xE8081120), RoundedCornerShape(28.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                     .padding(18.dp)
@@ -2894,12 +2897,14 @@ private fun BoxScope.OsTrackPopover(
             }
             if (!audio) {
                 // Only Off to choose: say so, so it never reads as a list still filling (round 0)
-                if (rows.size == 1 && phoneQr == null) Text(
+                // (kept, dimmed, while the code shows: the list's top jumped 35 px as it went,
+                // critic film round 24)
+                if (rows.size == 1) Text(
                     // (says where it looked: the OS asks OpenSubtitles for every film, and "found
                     // for this film" hid that a search had run, critic film round 15)
                     text = "None in the film or on OpenSubtitles",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = Color.White.copy(alpha = if (phoneQr == null) 0.5f else 0.36f),
                     modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)
                 )
                 // ...and a way to bring one: a file from the phone, by the code beside the list
@@ -5017,9 +5022,13 @@ private fun BoxScope.SelectionSidePanel(
 
             // (Neon Tokyo OS: the card as tall as its rows, not to the screen's foot, round 6)
             val osCard = com.lumera.app.os.NeonOs.active
+            // (OS: the rows below the card's foot melt out there, so it shows there are more:
+            // Sleep and Technical info stood hidden under Sound sync, critic film round 24)
+            val panelRows = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyColumn(
+                state = panelRows,
                 verticalArrangement = Arrangement.spacedBy(if (osCard) 2.dp else 10.dp),
-                modifier = if (osCard) Modifier else Modifier.fillMaxHeight()
+                modifier = if (osCard) Modifier.osBottomFade(40.dp) { panelRows.canScrollForward } else Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
                     // (OS: the focus stays in the card, now that the controls stand under it)

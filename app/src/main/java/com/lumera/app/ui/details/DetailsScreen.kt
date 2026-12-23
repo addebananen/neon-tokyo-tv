@@ -1004,7 +1004,7 @@ private fun DetailsScreenBody(
                                 val episodeWord = "S${nextOut.season} E${nextOut.episode}"
                                 val told = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id && it.what == episodeWord }
                                 ExpandableIconButton(
-                                    label = if (told) "We\u2019ll tell you" else "Tell me when $episodeWord is out",
+                                    label = if (told) "Reminder set for $episodeWord" else "Remind me when $episodeWord is out",
                                     icon = if (told) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
                                     isActive = told,
                                     onClick = {
@@ -1086,11 +1086,14 @@ private fun DetailsScreenBody(
                         if (osComingDay != null) {
                             val waiting = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id }
                             ExpandableIconButton(
-                                label = if (waiting) "We\u2019ll tell you" else "Notify me",
+                                // (the guide's words for the same thing, and one width either way:
+                                // "Notify me" grew into "We'll tell you" and pushed the row 62 px,
+                                // critic film round 24)
+                                label = if (waiting) "Reminder set" else "Remind me",
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
                                 isActive = waiting,
                                 alwaysLabel = true,
-                                modifier = Modifier.focusRequester(firstButtonFocusRequester),
+                                modifier = Modifier.focusRequester(firstButtonFocusRequester).widthIn(min = 172.dp),
                                 onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay) },
                                 onHold = {
                                     pendingPlaybackId = streamId

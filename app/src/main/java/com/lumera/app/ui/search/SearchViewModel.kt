@@ -91,7 +91,9 @@ class SearchViewModel @Inject constructor(
         val decade: com.lumera.app.ui.components.BrowseDecade = com.lumera.app.ui.components.BrowseDecade.ANY,
         val minRating: Float = 0f,
         /** Neon Tokyo OS: a search read as a wish, what was understood ("Comedy", "1990s", "Films"). */
-        val wish: List<String> = emptyList()
+        val wish: List<String> = emptyList(),
+        /** What OK on the wish's chips has left out, each to put back. */
+        val wishLeftOut: List<String> = emptyList()
     )
 
     private val _state = MutableStateFlow(SearchState())
@@ -147,6 +149,16 @@ class SearchViewModel @Inject constructor(
         searchJob = viewModelScope.launch { performSearch(query) }
     }
 
+    /** Neon Tokyo OS: a part left out of the wish put back ("+ 1990s"). */
+    fun restoreWishWord(word: String) {
+        if (word !in wishDropped) return
+        wishDropped = wishDropped - word
+        android.util.Log.i("OsSearch", "wish with $word again")
+        searchJob?.cancel()
+        val query = _state.value.query
+        searchJob = viewModelScope.launch { performSearch(query) }
+    }
+
     fun onQueryChange(newQuery: String) {
         if (newQuery != _state.value.query) wishDropped = emptySet()
         _state.value = _state.value.copy(query = newQuery)
@@ -191,7 +203,8 @@ class SearchViewModel @Inject constructor(
             _state.value = _state.value.copy(
                 results = results, movies = movies,
                 series = series, isLoading = false,
-                wish = if (wished.isNotEmpty()) wish?.words.orEmpty() else emptyList()
+                wish = if (wished.isNotEmpty()) wish?.words.orEmpty() else emptyList(),
+                wishLeftOut = if (wished.isNotEmpty()) osMoodOf(query)?.words.orEmpty().filter { it in wishDropped } else emptyList()
             )
         } catch (e: Exception) {
             _state.value = _state.value.copy(isLoading = false)

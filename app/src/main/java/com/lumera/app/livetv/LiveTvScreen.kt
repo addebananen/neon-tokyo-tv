@@ -116,6 +116,8 @@ import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
 import com.lumera.app.ui.components.NeonType
 import com.lumera.app.ui.motion.osTopFade
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import com.lumera.app.ui.motion.osBottomFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -934,16 +936,17 @@ fun LiveTvScreen(
         // divider; the channel over "Remind me" read as a reminder for the channel, critic film
         // round 17)
         val aboutLater = osGuide && guideShift > 0L && remindable != null
+        // (what is on now and what comes next, for the menu's heads and its title's line)
+        val tMenu = System.currentTimeMillis()
+        val onNowP = if (guideShift > 0L) null else guide[channel.epgId]?.firstOrNull { it.isOn(tMenu) }
+        val nextP = remindable?.takeIf { it.start != onNowP?.start }
+        val grouped = osGuide && !aboutLater && onNowP != null && nextP != null && (replayable != null || recordable)
         ChoiceDialog(
             title = if (aboutLater) remindable!!.title else channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
                 // (OS: what is on now and what comes next, each under a small head of its own, when
                 // the menu has lines about both: mixed, "Record · 15:45" stood under "Remind me ·
                 // 17:15", critic film round 23)
-                val tMenu = System.currentTimeMillis()
-                val onNowP = if (guideShift > 0L) null else guide[channel.epgId]?.firstOrNull { it.isOn(tMenu) }
-                val nextP = remindable?.takeIf { it.start != onNowP?.start }
-                val grouped = osGuide && !aboutLater && onNowP != null && nextP != null && (replayable != null || recordable)
                 fun recordLine(p: Programme, what: String) {
                     val set = LiveRecordings.has(channel.id, p.start)
                     val under = LiveRecordings.isRecording(channel.id, p.start)
@@ -985,7 +988,9 @@ fun LiveTvScreen(
                     replayable?.let { watchFromStart(it, "") }
                     if (earlierShows.isNotEmpty()) earlierLine()
                     if (recordable) { recordLine(onNowP, ""); everyLine(onNowP) }
-                    add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}  ${nextP.title}" to {})
+                    // (a dot between the time and the title, as the list and the guide's head write
+                    // it, critic film round 24)
+                    add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}  ·  ${nextP.title}" to {})
                     remindLine(nextP, "")
                     if (recordable) recordLine(nextP, "")
                 } else {
@@ -1043,6 +1048,9 @@ fun LiveTvScreen(
                     val wait = ((at - t) / 60_000L).coerceAtLeast(1)
                     "${channel.name}  ·  ${hhmm(at)}  ·  " + (if (wait >= 60) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min")
                 }
+                // (with the menu's own NOW and NEXT heads, the channel's number and group, not
+                // "On now · Football Tonight" twice over, critic film round 24)
+                else if (grouped) listOfNotNull("Channel ${channel.number}", channel.group.takeIf { it.isNotBlank() }).joinToString("  ·  ")
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null,
@@ -1626,6 +1634,16 @@ internal fun ChoiceDialog(
                 }
                 // (a hairline between the programme's lines and the channel's, as the player's
                 // Picture & sound sets Technical info apart, critic film round 13)
+                // (the lines scroll inside the card, its head pinned, the foot melting out while
+                // more lie below: twelve lines ran the card off the screen's top and foot, critic
+                // film round 24)
+                val linesScroll = androidx.compose.foundation.rememberScrollState()
+                Column(
+                    Modifier
+                        .heightIn(max = 384.dp)
+                        .osBottomFade(32.dp) { linesScroll.canScrollForward }
+                        .verticalScroll(linesScroll)
+                ) {
                 choices.forEachIndexed { index, (label, action) ->
                     if (label == CHOICE_DIVIDER) {
                         if (index in 1 until choices.lastIndex) Box(
@@ -1651,6 +1669,7 @@ internal fun ChoiceDialog(
                     }
                     OsChoiceRow(label, if (index == focusAt) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
                     if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
+                }
                 }
             }
         }

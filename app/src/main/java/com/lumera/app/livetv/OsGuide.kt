@@ -430,22 +430,23 @@ internal fun OsGuideRow(
                 }
             }
             Spacer(Modifier.width(9.dp))
-            Text(
-                channel.name + (if (favourite) "  ★" else ""),
-                color = lerp(Color.White.copy(alpha = 0.92f), if (solid) Ink else Color.White, lit),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            // (the channel watched last says so in a word: a bare cyan dot said nothing, whole-OS
-            // round 56)
-            if (last) Text(
-                "LAST",
-                color = lerp(NeonPalette.Cyan.copy(alpha = 0.85f), if (solid) Ink.copy(alpha = 0.6f) else NeonPalette.Cyan, lit),
-                fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    channel.name + (if (favourite) "  ★" else ""),
+                    color = lerp(Color.White.copy(alpha = 0.92f), if (solid) Ink else Color.White, lit),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                // (the channel watched last says so in a word under its name: a bare cyan dot said
+                // nothing, whole-OS round 56; beside the name it cut it, "Hockey … LAST", round 24)
+                if (last) Text(
+                    "LAST WATCHED",
+                    color = lerp(NeonPalette.Cyan.copy(alpha = 0.85f), if (solid) Ink.copy(alpha = 0.6f) else NeonPalette.Cyan, lit),
+                    fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         // The programmes, each a block from its start to its end, half an hour always as wide;
@@ -633,10 +634,13 @@ internal fun OsGuideRow(
                     // (a block the plate in focus stands over keeps its words where its time is,
                     // under the plate, back in sight as the focus leaves: started past the plate,
                     // "Overtime 17:45" stood at 17:58 on the ruler, critic film round 23)
+                    // (but a block left blank under it read as a programme gone, "City Lights Quiz"
+                    // vanished, round 24: its words start past the plate while it stands there,
+                    // with their own start time under them, when there is room for them)
                     val under = p !== lifted && coverTo > x0 && coverTo < x1
-                    if (under) continue
-                    val tx0 = x0
+                    val tx0 = if (under) coverTo + 12.dp else x0
                     val bw = x1 - tx0
+                    if (under && bw < 64.dp) continue
                     val back = p.start < start
                     val onNow = p.isOn(now)
                     val plate = if (p.isOn(at)) lit else 0f
@@ -873,6 +877,9 @@ private fun OsGuideTitle(
     modifier: Modifier = Modifier
 ) {
     var cut by remember(title) { mutableStateOf<String?>(null) }
+    // (the width it was cut for: a block that grew once it had settled kept "Studio: Ma…" where
+    // the whole name now fitted, critic film round 24)
+    var cutFor by remember(title) { mutableStateOf(-1) }
     Text(
         cut ?: title,
         color = color,
@@ -884,7 +891,12 @@ private fun OsGuideTitle(
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
         onTextLayout = { r ->
-            if (cut == null && r.isLineEllipsized(0)) cut = osCutTitle(title, r.getLineEnd(0, visibleEnd = true))
+            val room = r.layoutInput.constraints.maxWidth
+            if (cut != null && room != cutFor) cut = null
+            else if (cut == null && r.isLineEllipsized(0)) {
+                cut = osCutTitle(title, r.getLineEnd(0, visibleEnd = true))
+                cutFor = room
+            }
         }
     )
 }

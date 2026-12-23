@@ -582,6 +582,8 @@ internal fun OsSearch(
                         tube = if (searching) tube else emptyList(), onTube = ::openTube,
                         wish = if (searching) state.wish else emptyList(),
                         onDropWish = viewModel::dropWishWord,
+                        wishLeftOut = if (searching) state.wishLeftOut else emptyList(),
+                        onRestoreWish = viewModel::restoreWishWord,
                         entryRequester = if (searching) resultsRequester else discoverRequester,
                         lastFocusedId = lastFocusedId,
                         onFocusedIdChange = onFocusedIdChange,
@@ -1027,30 +1029,52 @@ private fun OsSearchNote(title: String, detail: String?) {
  * words, "Comedy · 1990s · Under 2 h · Films", could only be read). Up from the titles reaches it.
  */
 @Composable
-private fun OsWishHead(words: List<String>, onDrop: (String) -> Unit) {
+private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (String) -> Unit, onRestore: (String) -> Unit) {
+    // (after OK the focus stays in the chips, on the one that took the dropped one's place; it
+    // was lost with the chip, round 24)
+    val parts = words.map { it to false } + leftOut.map { it to true }
+    val requesters = remember(parts.size) { List(parts.size) { FocusRequester() } }
+    var refocus by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(words, leftOut) {
+        val at = refocus ?: return@LaunchedEffect
+        refocus = null
+        kotlinx.coroutines.delay(60)
+        runCatching { requesters[at.coerceIn(0, requesters.lastIndex)].requestFocus() }
+    }
     Column(Modifier.padding(start = 4.dp, bottom = 2.dp)) {
         Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = NeonPalette.Cyan.copy(alpha = 0.9f))
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            var inFocus by remember { mutableStateOf<String?>(null) }
-            words.forEach { word ->
-                var focused by remember(word) { mutableStateOf(false) }
-                val canDrop = words.size > 1
+            var inFocus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+            parts.forEachIndexed { index, part ->
+                val (word, out) = part
+                var focused by remember(part) { mutableStateOf(false) }
+                val canDrop = !out && words.size > 1
+                val shape = RoundedCornerShape(50)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
+                        .focusRequester(requesters[index])
                         .height(32.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.1f))
-                        .border(1.dp, if (focused) Color.Transparent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                        .clip(shape)
+                        .background(if (focused) Color(0xFFF4FBFF) else if (out) Color.Transparent else Color.White.copy(alpha = 0.1f))
+                        // (a part left out: an outline only, "+ 1990s", there to put back)
+                        .border(1.dp, if (focused) Color.Transparent else Color.White.copy(alpha = if (out) 0.3f else 0.14f), shape)
                         .onFocusChanged {
                             focused = it.isFocused
-                            if (it.isFocused) inFocus = word else if (inFocus == word) inFocus = null
+                            if (it.isFocused) inFocus = part else if (inFocus == part) inFocus = null
                         }
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (canDrop) onDrop(word) }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            if (out) { refocus = index; onRestore(word) }
+                            else if (canDrop) { refocus = index; onDrop(word) }
+                        }
                         .padding(start = 14.dp, end = if (canDrop) 10.dp else 14.dp)
                 ) {
-                    Text(word, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                    Text(
+                        if (out) "+ $word" else word,
+                        color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (out) 0.6f else 0.9f),
+                        fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false
+                    )
                     if (canDrop) {
                         Spacer(Modifier.width(6.dp))
                         androidx.compose.material3.Icon(
@@ -1062,9 +1086,10 @@ private fun OsWishHead(words: List<String>, onDrop: (String) -> Unit) {
                     }
                 }
             }
-            if (inFocus != null && words.size > 1) {
+            val shown = inFocus
+            if (shown != null && (shown.second || words.size > 1)) {
                 Spacer(Modifier.width(6.dp))
-                com.lumera.app.os.OsKeyHint("OK", "Leave it out")
+                com.lumera.app.os.OsKeyHint("OK", if (shown.second) "Put it back" else "Leave it out")
             }
         }
     }
@@ -1089,7 +1114,9 @@ private fun OsResults(
     onPerson: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit = {},
     /** What a wish was understood as, each part a chip OK leaves out. */
     wish: List<String> = emptyList(),
-    onDropWish: (String) -> Unit = {}
+    onDropWish: (String) -> Unit = {},
+    wishLeftOut: List<String> = emptyList(),
+    onRestoreWish: (String) -> Unit = {}
 ) {
     val grid = rememberLazyGridState()
     val bothKinds = remember(items) { items.map { it.type == "series" || it.type == "anime" }.distinct().size > 1 }
@@ -1163,7 +1190,7 @@ private fun OsResults(
             } }
         } else if (wish.isNotEmpty()) {
             item(key = "wish", span = { GridItemSpan(maxLineSpan) }) {
-                OsWishHead(wish, onDropWish)
+                OsWishHead(wish, wishLeftOut, onDropWish, onRestoreWish)
             }
         } else if (!title.isNullOrBlank()) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {

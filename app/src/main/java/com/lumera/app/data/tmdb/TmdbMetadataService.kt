@@ -406,7 +406,9 @@ class TmdbMetadataService @Inject constructor(
             .filter { !it.posterPath.isNullOrBlank() && (it.voteCount ?: 0) >= 500 && (it.releaseDate ?: it.firstAirDate ?: "9999") <= today }
             .sortedByDescending { it.voteCount ?: 0 }
             .take(5)
-            .mapIndexed { i, c -> c.id to 3.0 - i * 0.1 }
+            // (all five ahead of anything ranked by fit: at 3.0 down, Episode III, picked by TMDB
+            // twice over, still came before Arrival, critic film round 24)
+            .mapIndexed { i, c -> c.id to 10.0 - i * 0.1 }
             .toMap()
         made.distinctBy { it.id }.forEach { c ->
             add(

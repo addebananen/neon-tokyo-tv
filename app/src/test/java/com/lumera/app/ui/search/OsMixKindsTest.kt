@@ -6,8 +6,8 @@ import org.junit.Test
 
 class OsMixKindsTest {
 
-    private fun film(name: String) = MetaItem(id = "f:$name", type = "movie", name = name)
-    private fun show(name: String) = MetaItem(id = "s:$name", type = "series", name = name)
+    private fun film(name: String, poster: String? = "p") = MetaItem(id = "f:$name", type = "movie", name = name, poster = poster)
+    private fun show(name: String, poster: String? = "p") = MetaItem(id = "s:$name", type = "series", name = name, poster = poster)
 
     @Test
     fun twoFilmsForEachSeries() {
@@ -28,5 +28,17 @@ class OsMixKindsTest {
     fun nothingIsLost() {
         val found = listOf(show("A"), show("B"), show("C"), film("D"), MetaItem(id = "x", type = "channel", name = "E"))
         assertEquals(listOf("D", "A", "B", "C", "E"), osMixKinds(found, "zzz").map { it.name })
+    }
+
+    @Test
+    fun onlyOneOfThatNameGoesFirst() {
+        val found = listOf(film("Dune"), film("Dune: Part Two"), film("Dune", poster = null), film("Dune"), show("Dune: Prophecy"))
+        assertEquals(listOf("f:Dune", "f:Dune: Part Two", "f:Dune", "s:Dune: Prophecy", "f:Dune"), osMixKinds(found, "dune").map { it.id })
+    }
+
+    @Test
+    fun aPosterlessTitleOfThatNameIsNotCrowned() {
+        val found = listOf(film("Challengers"), show("Zendaya", poster = null))
+        assertEquals(listOf("Challengers", "Zendaya"), osMixKinds(found, "zendaya").map { it.name })
     }
 }

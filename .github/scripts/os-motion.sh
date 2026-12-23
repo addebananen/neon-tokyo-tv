@@ -321,7 +321,7 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_b
 sleep 3
 # Home's "Coming soon" (films not out yet, each with its day): walked down to, a bare cap of the
 # row with a film in focus (its place depends on the profile's own rows), then that film's page
-# with "Notify me" in Play's place, pressed once ("We'll tell you") and once more to take it back
+# with "Remind me" in Play's place, pressed once ("Reminder set") and once more to take it back
 adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
 if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
   for i in $(seq 1 10); do
@@ -330,13 +330,13 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
     if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="Out \(tomorrow\|on \|[0-9]\)'; then
       sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
       key DPAD_CENTER
-      if wait_for "Notify me" 20; then
+      if wait_for "Remind me" 20; then
         sleep 2.5; adb exec-out screencap -p > "$OUT/page-film-coming.png"
         key DPAD_CENTER; sleep 1.5
         adb exec-out screencap -p > "$OUT/page-film-coming-on.png"
         key DPAD_CENTER; sleep 0.8
         adb logcat -d -s NeonComing:I | grep "notify\|forget" | tail -n 2 >> "$OUT/coming-log.txt"
-      else echo "::warning::a Coming soon film's page showed no Notify me"; fi
+      else echo "::warning::a Coming soon film's page showed no Remind me"; fi
       key BACK; sleep 2
       break
     fi
@@ -749,13 +749,23 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     set -- $b
     adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   }
+  # (the menu's lines scroll inside its card: a line below its foot is brought up with Down,
+  # a step at a time, until it is on the screen to be tapped)
+  tap_seek() {
+    local i
+    for i in $(seq 0 12); do
+      tap_text "$1" && return 0
+      adb shell input keyevent DPAD_DOWN; sleep 0.5
+    done
+    return 1
+  }
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  if tap_text "Add to multiview"; then
+  if tap_seek "Add to multiview"; then
     sleep 1.2
     key DPAD_UP; sleep 1.5
     hold_keys 23 1.4; sleep 1.5
-    tap_text "Watch 2 in multiview" || echo "::warning::the channel menu had no Watch 2 in multiview"
+    tap_seek "Watch 2 in multiview" || echo "::warning::the channel menu had no Watch 2 in multiview"
     sleep 7
     adb exec-out screencap -p > "$OUT/live-multiview.png"
     key DPAD_RIGHT; sleep 2
@@ -779,7 +789,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # (a bare cap and the log)
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  if tap_text "Record every"; then
+  if tap_seek "Record every"; then
     sleep 2
     hold_keys 23 1.4; sleep 1.5
     adb exec-out screencap -p > "$OUT/live-record-every.png"

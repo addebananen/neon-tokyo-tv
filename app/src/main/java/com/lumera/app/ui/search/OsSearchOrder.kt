@@ -6,18 +6,21 @@ import com.lumera.app.data.model.stremio.MetaItem
  * Neon Tokyo OS: the titles a search found, films and series together. The addons answer per
  * kind, films first, so every film came before any series and "dune" filled its first row with
  * Dune Drifter and Dune Warriors while Dune: Prophecy waited below them (critic film round 23).
- * Now a title of that very name stands first, then two films for each series, each list in the
- * order its addon ranked it, the rest of the longer one after.
+ * Now the first title of that very name with a poster stands first ("Breaking Bad" over El
+ * Camino), then two films for each series, each list in the order its addon ranked it, the rest
+ * of the longer one after. Only one: every "Dune" first put a 1989 film no one knows second, and
+ * a posterless series called "Zendaya" over the actor herself (critic film round 24).
  */
 internal fun osMixKinds(found: List<MetaItem>, query: String): List<MetaItem> {
     fun plain(t: String) = t.trim().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
     val q = plain(query)
-    val (named, rest) = found.partition { q.isNotEmpty() && plain(it.name) == q }
+    val named = found.firstOrNull { q.isNotEmpty() && plain(it.name) == q && !it.poster.isNullOrBlank() }
+    val rest = if (named == null) found else found.filter { it !== named }
     val films = ArrayDeque(rest.filter { it.type == "movie" })
     val shows = ArrayDeque(rest.filter { it.type == "series" || it.type == "anime" })
     val other = rest.filter { it.type != "movie" && it.type != "series" && it.type != "anime" }
     val mixed = ArrayList<MetaItem>(found.size)
-    mixed += named
+    if (named != null) mixed += named
     while (films.isNotEmpty() || shows.isNotEmpty()) {
         repeat(2) { films.removeFirstOrNull()?.let(mixed::add) }
         shows.removeFirstOrNull()?.let(mixed::add)
