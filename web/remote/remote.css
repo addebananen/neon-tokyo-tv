@@ -316,6 +316,8 @@ html.os .np-line i { background: #39C4FF; }
 }
 .toast.on { transform: translate(-50%, 0) scale(1); opacity: 1; }
 .toast.warn { border-color: rgba(255, 196, 107, .5); }
+/* (as wide as its words: from left 50% a fixed toast only had half the screen to wrap in) */
+html.os .toast { width: max-content; background: rgba(12, 22, 44, .94); border-color: rgba(57, 196, 255, .22); }
 .banner {
   display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 18px; font-size: 14px; line-height: 1.45;
   background: rgba(255, 196, 107, .1); border: 1px solid rgba(255, 196, 107, .35); color: var(--text);
