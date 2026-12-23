@@ -784,7 +784,7 @@ internal fun NextUpCard(
                     // (the series' name, not "S2 E5" again: the line beside says it, and the corner
                     // padding even, critic film round 19)
                     // (set in type as a poster with no art is: a short rule, the name in the display
-                    // face, the episode under it, critic film round 20)
+                    // face, critic film rounds 20-21)
                     Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                         Box(
                             Modifier
@@ -803,12 +803,8 @@ internal fun NextUpCard(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!seriesName.isNullOrBlank()) Text(
-                            "S${info.seasonNumber} E${info.episodeNumber}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                            color = Color.White.copy(alpha = 0.62f),
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
+                        // (the rule and the series' name alone: "S2 E5" under it said again what the
+                        // UP NEXT line beside says, critic film round 21)
                     }
                 }
             }
