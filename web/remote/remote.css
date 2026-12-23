@@ -92,9 +92,11 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
   transition: opacity .25s var(--settle), transform .4s var(--settle);
 }
 .page.away { opacity: 0; transform: translateY(14px) scale(.985); pointer-events: none; }
-/* (the scrolling pages reach the screen's edges, their words still on the 16 px margin, so rows that
-   scroll sideways run off the edge and a chosen chip's glow isn't cut at the margin: round 53) */
-.page.scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; inset: 0 -16px; padding-left: 16px; padding-right: 16px; }
+.page.scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* (on an OS box the scrolling pages reach the screen's edges, their words still on the 16 px margin,
+   so rows that scroll sideways run off the edge and a chosen chip's glow isn't cut at the margin:
+   round 53; the Google TV app's page keeps its own) */
+html.os .page.scroll { inset: 0 -16px; padding-left: 16px; padding-right: 16px; }
 /* (a long page scrolls rather than squeezing its rows: the chips were cut to half their height) */
 .page.scroll > * { flex-shrink: 0; }
 
