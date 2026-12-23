@@ -1529,6 +1529,20 @@ code_anrs=$(awk '$4 != "-" && $5 == "app" && $6 == "code" {print $4}' "$OUT/anr.
 adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | tr -d '\r' | head -n 240 > "$OUT/exit-info.txt" || true
 adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null \
   || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null || true
+# Freezes over 5 s with the main thread in the app or in Compose (not waiting on the emulator's
+# software draw): told here, as the 4K emulator is too slow for a verdict; the health pass fails
+# on them (the speed critic, round 8: the 4K parts judged no freezes at all)
+own_stalls=$(awk '
+  function out() { if (own && !draw) print head }
+  /^[0-9-]+ [0-9:]+ .* STALL / { if (head != "") out(); head = $2 " " $5 " ms"; n = 0; draw = 0; own = 0; next }
+  /^[0-9-]+ [0-9:]+ / { if (head != "") out(); head = ""; next }
+  head != "" && n < 40 && /^ +at / {
+    n++
+    if (n <= 2 && $0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
+    if ($0 ~ /at com[.]lumera[.]|at androidx[.]compose[.]/) own = 1
+  }
+  END { if (head != "") out() }' "$OUT/journal.txt" 2>/dev/null)
+[ -n "$own_stalls" ] && echo "::warning::the main thread froze in the app or Compose (not on the draw) $(echo "$own_stalls" | grep -c .) time(s): $(echo "$own_stalls" | tr '\n' ',' | sed 's/,$//') (journal.txt)"
 if [ -s "$OUT/pids.txt" ]; then
   echo "::warning::the OS app's process ended and started again $(grep -c . "$OUT/pids.txt") time(s) ($(tr '\n' ' ' < "$OUT/pids.txt")); why: exit-info.txt"
   grep -E "reason=|description=" "$OUT/exit-info.txt" | head -n 12 | sed 's/^ */  /'
