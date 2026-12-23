@@ -1326,6 +1326,20 @@ else
   echo "find: $(echo "$r" | head -c 600)" >> "$ps"
   echo "$r" | grep -q '"titles":\[{' || echo "::warning::phone search: no films or series found for interstellar ($(adb logcat -d -s PhoneFind:I | tail -n 2 | tr '\n' ' '))"
   echo "$r" | grep -q '"link":"stremio:///detail/\(movie\|series\)/tt' || echo "::warning::phone search: a title found has no link to open it with"
+  # (fc5) the quick answer comes at once with no films, the page's script carries the app's
+  # version, and a reminder for a programme the guide doesn't have is refused, not set
+  t0=$(date +%s%N)
+  rl=$(curl -s -m 10 -H "X-Neon-Key: $k" "$R/api/find?q=interstellar&local=1")
+  ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+  echo "find quick: ${ms} ms $(echo "$rl" | head -c 200)" >> "$ps"
+  echo "$rl" | grep -q '"local":true' || echo "::warning::phone search: the quick answer (local=1) didn't say it is the quick one"
+  echo "$rl" | grep -q '"titles"' && echo "::warning::phone search: the quick answer waited for films"
+  [ "$ms" -lt 1500 ] || echo "::warning::phone search: the quick answer took ${ms} ms"
+  page=$(curl -s -m 10 "$R/")
+  echo "$page" | grep -q 'remote.js?v=1"' && echo "::warning::phone page: its script is still ?v=1, a phone keeps an old page after an update"
+  rr=$(curl -s -m 10 -X POST -H "X-Neon-Key: $k" -H 'Content-Type: application/json' -d '{"id":"no-such-channel","start":1}' "$R/api/remind")
+  echo "remind (no such programme): $rr" >> "$ps"
+  echo "$rr" | grep -q '"result":"none"' || echo "::warning::phone reminder: a programme the guide doesn't have gave $rr"
 fi
 adb forward --remove tcp:18765 > /dev/null 2>&1
 adb logcat -d -s PhoneRemote:I | tail -n 12 >> "$ps"
