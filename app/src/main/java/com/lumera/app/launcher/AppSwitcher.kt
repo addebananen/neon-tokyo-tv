@@ -157,7 +157,9 @@ internal fun AppSwitcher(
                 val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
                 when {
                     info != null -> SwitcherEntry(pkg, runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg))
-                    preview != null -> SwitcherEntry(pkg, pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() })
+                    // (a preview's app the box can't see: a known name, not the package's last word:
+                    // critic h4 read "Vending" for the Play Store)
+                    preview != null -> SwitcherEntry(pkg, PreviewNames[pkg] ?: pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() })
                     else -> null
                 }
             }
@@ -455,9 +457,10 @@ internal fun AppSwitcher(
                             transformOrigin = TransformOrigin(0.5f, (HEADER + cardH / 2) / (HEADER + cardH))
                         }
                 ) {
+                    val plays = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) }
                     CardHeader(
                         app,
-                        now = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) },
+                        now = plays,
                         // (the app being left gets its name once the switcher is open)
                         front = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) * (1f - grown()) * (if (newest && grows) shown.value * (1f - grown()) else 1f) },
                         stacked = { dState.value < -0.5f },
@@ -472,7 +475,9 @@ internal fun AppSwitcher(
                         fresh = from?.takeIf { it.key == app.packageName }?.picture,
                         // (what plays there, when the card has no picture of its own yet: critic h3
                         // saw a playing video's card as its icon on a plain slab)
-                        playing = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) }?.art,
+                        playing = plays?.art,
+                        // (and how far it has come, a thin line along the card's foot: critic h4)
+                        progress = plays?.takeIf { it.duration > 0 && it.position >= 0 }?.let { t -> { (t.positionNow().toFloat() / t.duration).coerceIn(0f, 1f) } },
                         height = cardH,
                         // (the app fading into Home is no card in focus: no lit edge till the switcher opens)
                         front = { (1f - abs(dState.value).coerceAtMost(1f)) * (if (NeonOs.active && newest && grows) shown.value else 1f) },
@@ -655,7 +660,7 @@ private fun PlayingBars(color: Color) {
  * whole screen as its app opens, when its corners and edge go.
  */
 @Composable
-private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null, side: () -> Float = { 0f }, playing: android.graphics.Bitmap? = null) {
+private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null, side: () -> Float = { 0f }, playing: android.graphics.Bitmap? = null, progress: (() -> Float)? = null) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val shotsVersion by RecentApps.shots.collectAsState()
@@ -825,6 +830,27 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
             )
             icon != null -> Image(icon, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(height * 0.3f).clip(RoundedCornerShape(18.dp)))
             else -> BasicText(app.label, style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, color = Color.White))
+        }
+        // Neon Tokyo OS: what plays in it, how far it has come: a thin line along the foot of the
+        // card in front, as tvOS's switcher shows a video's place (gone as the card grows to the app)
+        if (progress != null && NeonOs.active) {
+            val tick by produceState(0L) { while (true) { value = android.os.SystemClock.elapsedRealtime(); kotlinx.coroutines.delay(500) } }
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 16.dp)
+                    .height(4.dp)
+                    .graphicsLayer { alpha = (front() * (1f - flat())).coerceIn(0f, 1f) }
+                    .drawBehind {
+                        if (tick < 0L) return@drawBehind
+                        val r = CornerRadius(size.height / 2f)
+                        // (a soft dark bed, so it reads over a bright frame)
+                        drawRoundRect(Color.Black.copy(alpha = 0.35f), topLeft = Offset(-2.dp.toPx(), -2.dp.toPx()), size = Size(size.width + 4.dp.toPx(), size.height + 4.dp.toPx()), cornerRadius = CornerRadius(size.height))
+                        drawRoundRect(Color.White.copy(alpha = 0.28f), cornerRadius = r)
+                        drawRoundRect(Color.White, size = Size(size.width * progress(), size.height), cornerRadius = r)
+                    }
+            )
         }
     }
 }
@@ -1018,6 +1044,8 @@ private fun labelOf(context: android.content.Context, key: String): String {
     val pm = context.packageManager
     return runCatching { pm.getApplicationLabel(pm.getApplicationInfo(key, 0)).toString() }.getOrDefault(key)
 }
+
+private val PreviewNames = mapOf("com.android.vending" to "Play Store", "com.google.android.youtube.tv" to "YouTube", "com.android.chrome" to "Chrome")
 
 /** The rounding of a card's corners, gone once it has grown to the whole screen. */
 private val CORNER = 22.dp

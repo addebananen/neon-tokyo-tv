@@ -491,7 +491,10 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
     // nothing is new, so the line fits the button (it was cut at "2 min a...")
     CcItem.Notices -> com.lumera.app.os.OsNotices.list.firstOrNull()?.let { n ->
         val new = com.lumera.app.os.OsNotices.unread
-        if (new > 0) "$new new \u00b7 " + n.title else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
+        // (Neon Tokyo OS: "AirPods Pro and 2 more": "3 new · AirPods Pro" read as three from the
+        // headphones, critic h4)
+        if (new > 1 && Os) n.title + " and ${new - 1} more"
+        else if (new > 0) (if (Os) n.title else "$new new \u00b7 " + n.title) else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
     } ?: "Nothing new"
     CcItem.Extra -> CcExtra.status
     else -> null
@@ -617,11 +620,13 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
+            // (the scale first: the growing row's clip inside it, so the clip grows with the row
+            // and never cuts its round corners off: critic h4 saw them clipped square)
+            .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
             .then(
                 if (appRow) Modifier.animateContentSize(tween(200)).heightIn(min = 56.dp)
                 else Modifier.height(if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp)
             )
-            .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
             .then(if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
             .padding(start = 8.dp, end = 10.dp, top = if (appRow) 8.dp else 0.dp, bottom = if (appRow) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -690,12 +695,13 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             val small = lerp(Soft, Ink.copy(alpha = 0.65f), lit)
+            // (the time joined to the app's name, "Shell · 2 min ago", as the banner and iOS write
+            // it: critic h4 found it floating in the middle of the line)
             if (appRow) Row(verticalAlignment = Alignment.CenterVertically) {
                 val quiet = small.copy(alpha = small.alpha * 0.85f)
                 BasicText(row.eyebrow.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = quiet))
                 row.value?.let {
-                    Spacer(Modifier.weight(1f))
-                    BasicText(it, maxLines = 1, modifier = Modifier.padding(start = 8.dp), style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = quiet))
+                    BasicText(" \u00b7 $it", maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = quiet))
                 }
             }
             BasicText(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
@@ -716,6 +722,12 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             } else if (!(Os && row.key in OsValueRows)) {
                 row.detail?.let { BasicText(it, maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, lineHeight = if (Os) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
             }
+            // (an app's notice: its buttons on a line of their own under its words, so the words
+            // keep the row's whole width and do not wrap anew as it takes the focus: critic h4)
+            if (chips && appRow) {
+                Spacer(Modifier.height(7.dp))
+                NoticeChips(row.chips, model.chip, lit, start = 0.dp)
+            }
         }
         if (Os && row.key in OsValueRows && row.detail != null) {
             // tvOS writes a setting's value on the right, before the arrow (critic round 31: the
@@ -734,10 +746,13 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             Spacer(Modifier.width(8.dp))
         }
         if (chips) {
-            // A notice in focus shows its buttons where its time and arrow were: Right into them
-            // (no arrow beside them: it promised a way Right does not go, critic h2)
-            NoticeChips(row.chips, model.chip, lit)
-            Spacer(Modifier.width(4.dp))
+            // (an app's notice has them under its words, and no arrow while they show)
+            if (!appRow) {
+                // A notice in focus shows its buttons where its time and arrow were: Right into
+                // them (no arrow beside them: it promised a way Right does not go, critic h2)
+                NoticeChips(row.chips, model.chip, lit)
+                Spacer(Modifier.width(4.dp))
+            }
         } else if (row.value != null && Os && !appRow) {
             // (a choice that steps on with each press: its value as the switches' word is; a
             // notice's time, fixed at the right so a long body never pushes it out: critic h1)
@@ -759,8 +774,8 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
  * (on its white plate: a dark outline), white with dark words for the one the focus is on.
  */
 @Composable
-private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float) {
-    Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float, start: androidx.compose.ui.unit.Dp = 8.dp) {
+    Row(Modifier.padding(start = start), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         chips.forEachIndexed { i, label ->
             val on by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "CcChip")
             val grow by animateFloatAsState(if (i == at) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "CcChipGrow")

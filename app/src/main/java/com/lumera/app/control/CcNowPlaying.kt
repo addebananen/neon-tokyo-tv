@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -219,15 +220,19 @@ private fun Cover(track: Track, modifier: Modifier) {
     }
 }
 
-/** Text that runs through its box fades out at both sides instead of being cut (while [on]). */
-private fun Modifier.fadedEdges(on: () -> Boolean): Modifier = this
+/**
+ * Text that runs through its box fades out at its sides instead of being cut (while [on]): at the
+ * right while it waits, at both once it [runs] (critic h4: the waiting title's first letter faded).
+ */
+private fun Modifier.fadedEdges(runs: () -> Boolean = { true }, on: () -> Boolean): Modifier = this
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         if (!on()) return@drawWithContent
         val f = (14.dp.toPx() / size.width).coerceIn(0f, 0.3f)
+        val left = if (runs()) f else 0.0001f
         drawRect(
-            Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent),
+            Brush.horizontalGradient(0f to (if (runs()) Color.Transparent else Color.Black), left to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent),
             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
         )
     }
@@ -277,13 +282,16 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
             // the edges; one that fits is left whole)
             var boxW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             var textW by remember(track.title) { androidx.compose.runtime.mutableIntStateOf(0) }
+            // (it runs on without stopping once it starts, so its start never rests in the fade)
+            var runs by remember(track.title) { mutableStateOf(false) }
+            LaunchedEffect(focused, track.title) { runs = false; if (focused) { delay(1200); runs = true } }
             BasicText(
                 track.title, maxLines = 1, overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
                 modifier = if (focused) Modifier
                     .onSizeChanged { boxW = it.width }
-                    .fadedEdges { boxW in 1 until textW }
+                    .fadedEdges({ runs }) { boxW in 1 until textW }
                     .basicMarquee(
-                        iterations = Int.MAX_VALUE, initialDelayMillis = 1200,
+                        iterations = Int.MAX_VALUE, initialDelayMillis = 1200, repeatDelayMillis = 0,
                         spacing = androidx.compose.foundation.MarqueeSpacing(48.dp)
                     ) else Modifier,
                 onTextLayout = { textW = it.size.width },
@@ -318,8 +326,11 @@ private fun Bars(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width / 5f
         for (i in 0 until 3) {
+            // (each bar about its own height, so the three never stand level and read as a pause
+            // mark: critic h4)
             val phase = t.floatValue * (3.1f + i * 1.3f) + i * 1.7f
-            val h = size.height * (0.35f + 0.65f * (0.5f + 0.5f * kotlin.math.sin(phase)))
+            val base = floatArrayOf(0.45f, 0.8f, 0.6f)[i]
+            val h = size.height * (base + 0.2f * kotlin.math.sin(phase)).coerceIn(0.25f, 1f)
             drawRoundRect(color, topLeft = Offset(i * 2f * w, size.height - h), size = Size(w, h), cornerRadius = CornerRadius(w / 2f))
         }
     }
@@ -347,7 +358,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         val coverShape = RoundedCornerShape(if (wide) 16.dp else 18.dp)
         // (critic h1: the page ran to 25 px off the screen's foot; the cover gives the room, so the
         // page ends where every other page of the panel does)
-        val coverW = (width - 8).coerceAtMost(240)
+        // (h4: a video's page still ended 15 px under a song's: its frame 220 wide, so both end alike)
+        val coverW = (width - 8).coerceAtMost(220)
         // (critic h2: a song's page still ran 46 px longer than the front page: a smaller square)
         val coverMod = if (wide) Modifier.width(coverW.dp).height((coverW * 9f / 16f).dp) else Modifier.size(128.dp)
         // The cover's own colour as a soft light round it, as the music shelf's widget glows: a
@@ -422,7 +434,14 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         } else Spacer(Modifier.height(14.dp))
         // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
         // as the front page's tile draws it; both lead somewhere, so both end in the arrow
-        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = true, mark = { AppMark(track, Modifier.size(30.dp), plate = false) })
+        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = true, mark = { l ->
+            // (in the same glass well the Sound output row's mark has, lit or not: critic h4 saw
+            // one row lose its well in focus and the other keep it)
+            Box(
+                Modifier.size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), l)) },
+                contentAlignment = Alignment.Center
+            ) { AppMark(track, Modifier.size(22.dp), plate = false) }
+        })
         Spacer(Modifier.height(6.dp))
         val out = model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV speakers"
         NowRow(soundGlyph(model), "Sound output", out, focus == NowRules.Key.Sound, pane, chevron = true)
@@ -473,10 +492,11 @@ private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pres
             // (filled, as tvOS draws its transport: critic h3 found the outlined play a hairline
             // beside the heavier skip keys)
             NowRules.Key.Play -> SolidMark(if (playing) Mark.Pause else Mark.Play, ink, Modifier.size(21.dp).padding(start = if (playing) 0.dp else 2.dp))
-            NowRules.Key.Previous -> SolidMark(Mark.Previous, ink, Modifier.size(16.dp))
-            NowRules.Key.Next -> SolidMark(Mark.Next, ink, Modifier.size(16.dp))
-            NowRules.Key.Back -> Skip(back = true, ink, Modifier.size(24.dp))
-            NowRules.Key.Ahead -> Skip(back = false, ink, Modifier.size(24.dp))
+            // (critic h4: the skip marks were 22 % of their key, tvOS draws them near half)
+            NowRules.Key.Previous -> SolidMark(Mark.Previous, ink, Modifier.size(20.dp))
+            NowRules.Key.Next -> SolidMark(Mark.Next, ink, Modifier.size(20.dp))
+            NowRules.Key.Back -> Skip(back = true, ink, Modifier.size(26.dp))
+            NowRules.Key.Ahead -> Skip(back = false, ink, Modifier.size(26.dp))
             else -> Unit
         }
     }
@@ -488,8 +508,9 @@ private fun Skip(back: Boolean, ink: () -> Color, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val c = ink()
-            val w = size.minDimension * 0.075f
-            val r = size.minDimension * 0.42f
+            // (as heavy as the filled play beside it: critic h4 read the 10 s arcs as hairlines)
+            val w = size.minDimension * 0.11f
+            val r = size.minDimension * 0.41f
             val centre = Offset(size.width / 2f, size.height / 2f)
             // a circle open over a quarter, from the top round to the side, the head at the top
             // pointing the way it turns (Material's replay mark; mirrored for ahead)
@@ -507,7 +528,7 @@ private fun Skip(back: Boolean, ink: () -> Color, modifier: Modifier) {
         }
         BasicText(
             "10",
-            style = TextStyle(fontFamily = Body, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, color = ink(), textAlign = TextAlign.Center),
+            style = TextStyle(fontFamily = Body, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = ink(), textAlign = TextAlign.Center),
             modifier = Modifier.padding(top = 1.dp)
         )
     }
@@ -517,7 +538,7 @@ private fun Skip(back: Boolean, ink: () -> Color, modifier: Modifier) {
 @Composable
 private fun NowRow(
     glyph: Glyph, title: String, value: String?, focused: Boolean, pane: Modifier.(lit: () -> Float) -> Modifier,
-    chevron: Boolean = false, mark: (@Composable () -> Unit)? = null
+    chevron: Boolean = false, mark: (@Composable (lit: Float) -> Unit)? = null
 ) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "NowRowLit")
     val scale by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowRowScale")
@@ -530,7 +551,7 @@ private fun NowRow(
             .padding(start = 8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (mark != null) mark() else Box(
+        if (mark != null) mark(lit) else Box(
             Modifier.size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)) },
             contentAlignment = Alignment.Center
         ) { NeonGlyph(glyph, { ink }, Modifier.size(15.dp), plain = true) }

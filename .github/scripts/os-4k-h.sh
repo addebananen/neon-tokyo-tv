@@ -106,10 +106,14 @@ hkey DPAD_RIGHT
 sleep 3
 h_shot cc-notice-chips
 hkey DPAD_CENTER; sleep 3
+# (its place says "Notification cleared" with Undo while the focus stays on it; OK brings it back)
 h_shot cc-notice-cleared
+hkey DPAD_CENTER; sleep 3
+h_shot cc-notice-undone
 hoff
-adb logcat -d -s ControlCenter:I | grep "notice cleared" | tail -n 1 >> "$h_log"
+adb logcat -d -s ControlCenter:I | grep "notice cleared\|notice restored" | tail -n 2 >> "$h_log"
 grep -q "notice cleared New episode" "$h_log" || fail "notifications: Clear on a notice did not take it away"
+grep -q "notice restored New episode" "$h_log" || fail "notifications: Undo did not bring the cleared notice back"
 
 # Under the notices, each app's banners on or off: the shell's turned off, its next one comes in
 # quietly (kept in the list, no banner)
