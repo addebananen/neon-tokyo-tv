@@ -771,7 +771,8 @@ private fun AppMark(track: Track, modifier: Modifier, plate: Boolean = true) {
                 // (on its row the well round it is the drop of glass the Sound output row's mark
                 // has: no second drop inside it, h5's double ring)
                 Box(Modifier.fillMaxSize().then(if (plate) Modifier.drawBehind { drawCircle(Color(0xFF151B33)) } else Modifier), contentAlignment = Alignment.Center) {
-                    NeonGlyph(glyph, { tint }, Modifier.fillMaxSize(0.62f), plain = true)
+                    // (in a row's well as large as the Sound row's mark: h6 measured YT Music's 12 px)
+                    NeonGlyph(glyph, { tint }, Modifier.fillMaxSize(if (plate) 0.62f else 0.84f), plain = true)
                 }
             }
         }
