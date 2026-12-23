@@ -859,7 +859,10 @@ class YouTubeActivity : ComponentActivity() {
      * video stopped on its error page is asked for again, without a press.
      */
     private fun watchNetwork() {
-        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        // (the app's own: a ConnectivityManager made for this screen is kept by the class's static
+        // sInstance until another context makes one, so the screen outlived its onDestroy; the
+        // health pass's heap read, run 51347074934)
+        val cm = applicationContext.getSystemService(android.net.ConnectivityManager::class.java) ?: return
         val cb = object : android.net.ConnectivityManager.NetworkCallback() {
             // (the callback answers once at once for the network already there: that is no return)
             private var skip = cm.activeNetwork != null
@@ -883,7 +886,7 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     override fun onDestroy() = timed("onDestroy") {
-        netWatch?.let { cb -> runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        netWatch?.let { cb -> runCatching { applicationContext.getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         netWatch = null
         super.onDestroy()
         // A party ends only from its own button (or after hours of silence), never because the host

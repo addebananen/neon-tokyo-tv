@@ -140,7 +140,7 @@ class PcFinder(private val context: Context) {
         /** Whether the box itself is on a cable (true), on Wi-Fi (false), or neither is known (null). */
         fun boxOnCable(context: Context): Boolean? = runCatching {
             if (OsGames.demo) return@runCatching true
-            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val cm = context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
             val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching null
             when {
                 caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> true

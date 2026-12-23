@@ -1378,7 +1378,7 @@ private fun deviceName(context: Context): String =
     runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
 private fun ipOf(context: Context): String? = runCatching {
-    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return@runCatching null
+    val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return@runCatching null
     val props = cm.getLinkProperties(cm.activeNetwork) ?: return@runCatching null
     props.linkAddresses.map(LinkAddress::getAddress).firstOrNull { it is java.net.Inet4Address }?.hostAddress
 }.getOrNull()
