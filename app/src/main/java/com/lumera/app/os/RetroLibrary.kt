@@ -448,6 +448,9 @@ object RetroLibrary {
             remember(app, game)
             return
         }
+        // (Play pressed: a no to root given before is asked once more, since the owner may have
+        // allowed the OS in Magisk since; never on a timer, so the prompt only comes with a press)
+        if (!RootShell.possible) RootShell.askAgain()
         val own = ownEngine(game.console.short)
         if (own != null && has(app, own)) {
             kotlin.concurrent.thread(name = "retro-play") { startOwn(app, game, own) }
