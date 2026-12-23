@@ -76,4 +76,14 @@ class MoonlightSettingsTest {
         assertTrue(script.contains("chcon"))
         assertTrue(script.endsWith("echo tuned || echo failed"))
     }
+
+    @Test
+    fun fastWifiStreamsAt1440p() {
+        val fast = MoonlightSettings.wanted(cable = false, surround = 2, fastWifi = true).associate { it.key to it.value }
+        assertEquals("2560x1440", fast["list_resolution"])
+        assertEquals(50_000, fast["seekbar_bitrate_kbps"])
+        assertTrue(MoonlightSettings.words(MoonlightSettings.wanted(false, 2, true)).startsWith("1440p 60"))
+        // (on a cable the fast-Wi-Fi word changes nothing)
+        assertEquals("3840x2160", MoonlightSettings.wanted(cable = true, surround = 2, fastWifi = true).associate { it.key to it.value }["list_resolution"])
+    }
 }

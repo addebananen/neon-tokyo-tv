@@ -20,7 +20,7 @@ object MoonlightTune {
     private const val TAG = "MoonlightTune"
     private const val PREFS = "neon_os_moonlight"
 
-    private fun wanted(cable: Boolean?, surround: Int) = MoonlightSettings.wanted(cable, surround)
+    private fun wanted(cable: Boolean?, surround: Int, fastWifi: Boolean) = MoonlightSettings.wanted(cable, surround, fastWifi)
     private fun stamp(e: List<MoonlightSettings.Entry>) = MoonlightSettings.stamp(e)
     fun words(e: List<MoonlightSettings.Entry>) = MoonlightSettings.words(e)
     fun tags(e: List<MoonlightSettings.Entry>) = MoonlightSettings.tags(e)
@@ -35,7 +35,7 @@ object MoonlightTune {
     }.getOrDefault(2)
 
     /** What the box wants now (the network it is on, the sound it has). */
-    fun wantedNow(context: Context): List<MoonlightSettings.Entry> = wanted(PcFinder.boxOnCable(context), surround(context))
+    fun wantedNow(context: Context): List<MoonlightSettings.Entry> = wanted(PcFinder.boxOnCable(context), surround(context), PcFinder.fastWifi(context))
 
     /**
      * The stamp kept for [pkg]: what the box wants, and when this Moonlight was installed (one put

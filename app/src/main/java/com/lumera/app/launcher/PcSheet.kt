@@ -141,6 +141,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         Spacer(Modifier.height(6.dp))
                         BasicText(
                             when {
+                                cable == false && com.lumera.app.os.MoonlightSettings.words(tune).startsWith("1440p") -> "On fast Wi-Fi now, so 1440p keeps it smooth. A cable gives 4K 60."
                                 cable == false -> "On Wi-Fi now, so 1080p keeps it smooth. A cable gives 4K 60."
                                 tuned -> "Moonlight is set up for this box. Nothing to change there."
                                 else -> "Moonlight is set up for this box as its first game starts."
