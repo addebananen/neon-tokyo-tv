@@ -89,6 +89,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -2266,7 +2267,7 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun RecommendationRow(
     items: List<TmdbMetaPreview>,
@@ -2281,6 +2282,10 @@ private fun RecommendationRow(
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
     val density = LocalDensity.current
     val os = com.lumera.app.os.NeonOs.active
+    // (OS: Up or Down into a row not yet moved along lands on its first poster: landing on the one
+    // under the focus, the row slid it to its left edge and the first went out of sight, so
+    // "More like this" seemed to start with its second title, critic film round 24)
+    val firstCard = remember { FocusRequester() }
     // (which poster has the focus: the one line under it says what it is, and "This film" under
     // the title's own poster steps back while another's line is up, so the two never run together)
     var focusedAt by remember { mutableStateOf(-1) }
@@ -2299,7 +2304,19 @@ private fun RecommendationRow(
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
         LazyRow(
             state = rowState,
-            modifier = Modifier.osLeadingFade(clearUntil = 38.dp, opaqueAt = 44.dp, tail = 8.dp),
+            modifier = Modifier
+                .then(
+                    if (os) Modifier
+                        .focusProperties {
+                            enter = {
+                                if (rowState.firstVisibleItemIndex == 0 && rowState.firstVisibleItemScrollOffset == 0 && items.isNotEmpty()) firstCard
+                                else FocusRequester.Default
+                            }
+                        }
+                        .focusGroup()
+                    else Modifier
+                )
+                .osLeadingFade(clearUntil = 38.dp, opaqueAt = 44.dp, tail = 8.dp),
             // (OS: room round the posters for the grown one and its glow, which the row's clip
             // cut and which all but touched the heading; 22 dp apart, and a line under the one in
             // focus says what it is, critic film rounds 14 and 15)
@@ -2319,6 +2336,7 @@ private fun RecommendationRow(
                             RecommendationCard(
                                 item, accentColor,
                                 modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier)
+                                    .then(if (index == 0) Modifier.focusRequester(firstCard) else Modifier)
                                     .onFocusChanged { f -> if (f.isFocused) focusedAt = index else if (focusedAt == index) focusedAt = -1 },
                                 onClick = {
                                     val stremioType = if (item.type == "tv") "series" else item.type
