@@ -413,9 +413,16 @@ internal class GameBar(private val context: Context, private val actions: Action
             Act.Speed -> {
                 // (back to the game first: a paused RetroArch doesn't take the toggle)
                 val on = !fastNow()
-                fastAt.value = if (on) com.lumera.app.os.RetroLibrary.lastAt(context) else 0L
                 android.util.Log.i("GameBar", "classic: FAST_FORWARD")
-                close { com.lumera.app.os.RetroCommand.send("FAST_FORWARD") }
+                if (OsGames.demo) fastAt.value = if (on) com.lumera.app.os.RetroLibrary.lastAt(context) else 0L
+                // (once RetroArch plays again, and the card's word changed only once the toggle
+                // went: function critic 6)
+                close {
+                    playing()
+                    com.lumera.app.os.RetroCommand.send("FAST_FORWARD")
+                    val at = if (on) com.lumera.app.os.RetroLibrary.lastAt(context) else 0L
+                    main.post { fastAt.value = at }
+                }
             }
             Act.Disc -> {
                 // (back to the game, then the lid opened, the next disc in, the lid shut, each once
@@ -557,14 +564,17 @@ internal class GameBar(private val context: Context, private val actions: Action
             val kept = classic.value
             close {
                 playing()
-                val start = com.lumera.app.os.RetroLibrary.lastAt(context)
-                if (slotAt != start) { slotAt = start; slotNow = 0 }
-                val steps = slot - slotNow
-                repeat(kotlin.math.abs(steps)) {
-                    com.lumera.app.os.RetroCommand.send(if (steps > 0) "STATE_SLOT_PLUS" else "STATE_SLOT_MINUS")
+                // (the slot in use found again each time, never kept in memory: down to RetroArch's
+                // floor, -1, where it stops, then up to [slot]; a slot changed in RetroArch's own
+                // menu or a game it loaded itself never sends the save elsewhere; function critic 6)
+                repeat(SLOT_FLOOR_STEPS) {
+                    com.lumera.app.os.RetroCommand.send("STATE_SLOT_MINUS")
                     Thread.sleep(SLOT_STEP_MS)
                 }
-                slotNow = slot
+                repeat(slot + 1) {
+                    com.lumera.app.os.RetroCommand.send("STATE_SLOT_PLUS")
+                    Thread.sleep(SLOT_STEP_MS)
+                }
                 val since = System.currentTimeMillis()
                 com.lumera.app.os.RetroCommand.send("SAVE_STATE")
                 // (where the box can read the saves: "Saved" only once the slot's file is new,
@@ -675,12 +685,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         private const val AFTER_GONE_MS = 150L
         /** Between two steps of RetroArch's slot in use (it takes each on a frame of its own). */
         private const val SLOT_STEP_MS = 70L
-        /**
-         * The slot RetroArch saves into, for the game started at [slotAt]: the box's settings
-         * start every game at slot 0 (state_slot), and only the menu steps it.
-         */
-        @Volatile private var slotNow = 0
-        @Volatile private var slotAt = 0L
+        /** Steps down that reach RetroArch's lowest slot (-1, where it stops) from any the menu or a player chose. */
+        private const val SLOT_FLOOR_STEPS = 12
         /** How long a game app has, once Home is in front, to write what it keeps before it is ended. */
         private const val QUIT_APP_WAIT_MS = 5_000L
         /** Between the lid opening, the disc changing and the lid shutting (RetroArch takes each on its next frame). */

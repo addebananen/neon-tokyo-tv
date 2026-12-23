@@ -186,6 +186,9 @@ object RetroCommand {
         // No words of RetroArch's own over the game (its "Paused", "Saved state to slot 0"): the
         // OS's menu and banners say what happened, and a screenshot of a paused game is clean
         appendLine("video_font_enable = \"false\"")
+        // (and none of its drawn widgets either: the slot's picture as the game menu steps the slot
+        // in use, "Saved state", fast forward's mark; function critic 6)
+        appendLine("menu_enable_widgets = \"false\"")
         // The whole TV, smoothly
         appendLine("video_fullscreen = \"true\"")
         appendLine("video_vsync = \"true\"")
