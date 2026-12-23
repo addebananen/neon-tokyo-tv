@@ -614,10 +614,17 @@ private fun GameTile(
         if (retro) com.lumera.app.os.RetroLibrary.lastGame(context) ?: (if (OsGames.demo) com.lumera.app.os.RetroLibrary.demoPlaying() else null)
         else com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)
     } else null
-    val classicArt = classicGame?.let { rememberClassicArt(it) }
-    // (the card's backdrop is the game's own moment, as the game view's top: its box, cropped
-    // there, read as a box's writing and spine dots; games critic round 3)
+    // (the card's backdrop is the game's own moment, as the game view's top, not its box: a box
+    // cropped there read as a box's writing and spine dots; games critic round 3)
     val classicScene = classicGame?.let { rememberClassicScene(it) }
+    // (its box and scene fetched as the tab first shows, not only once the game view has been
+    // opened: the card stood on a drawn tile until it was focused; games critic 4)
+    androidx.compose.runtime.LaunchedEffect(classicGame?.path) {
+        val g = classicGame ?: return@LaunchedEffect
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.lumera.app.os.RetroLibrary.fetchArt(context, listOf(g)) }
+        }
+    }
     NeonTile(
         width = if (wide) BigTile.first * 2 + Gap else BigTile.first,
         height = BigTile.second,

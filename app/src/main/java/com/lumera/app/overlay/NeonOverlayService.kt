@@ -300,7 +300,24 @@ class NeonOverlayService : AccessibilityService() {
         Log.i(TAG, "Connected, chords ${if (gestures) "on" else "off"}, keys on ${if (keysOwnThread) "their own thread" else "the main thread"}")
     }
 
-    override fun onKeyEvent(event: KeyEvent): Boolean {
+    /**
+     * Neon Tokyo OS: a controller whose Guide button comes as Home (8BitDo pads in their X-input
+     * or Switch modes) is read as the Guide button while a game is in front, so it brings the game
+     * bar down as a DualSense's PS button does (held, it still goes Home); function critic 6.
+     */
+    private fun padGuide(e: KeyEvent): KeyEvent {
+        if (e.keyCode != KeyEvent.KEYCODE_HOME || !com.lumera.app.os.NeonOs.active) return e
+        // (by the device it came from, not the event's source: many pads, 8BitDo's among them,
+        // send Home from their consumer-control part as a keyboard's key; function critic 7)
+        val fromPad = (e.source and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+            com.lumera.app.os.OsGames.isPad(android.view.InputDevice.getDevice(e.deviceId))
+        if (!fromPad) return e
+        if (com.lumera.app.os.OsGames.inFront == null && gameBar?.isOpen != true) return e
+        return KeyEvent(e.downTime, e.eventTime, e.action, KeyEvent.KEYCODE_BUTTON_MODE, e.repeatCount, e.metaState, e.deviceId, e.scanCode, e.flags, e.source)
+    }
+
+    override fun onKeyEvent(raw: KeyEvent): Boolean {
+        val event = padGuide(raw)
         val began = SystemClock.uptimeMillis()
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             keyLagMs = (SystemClock.uptimeMillis() - event.eventTime).toInt().takeIf { it in 0..2_000 }

@@ -156,6 +156,15 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         // memory card or the Wii's memory; function critic 3)
         OsSetRow("classic:resume", if (dolphin) "Saves" else "Picks up where you left it", if (dolphin) "The game's own" else "On", kind = RowKind.Info, glyph = Glyph.Replay,
             note = if (dolphin) "Save in the game as you would on the console; Dolphin keeps them" else "Saved as you quit and loaded as it starts"),
+        // (how the game is drawn: its own pixels, an old TV's lines, a handheld's grid; OK steps
+        // through them, from the next start; function critic 7's flagship ask)
+        if (dolphin) null else com.lumera.app.os.RetroLibrary.picture(context, game).let { look ->
+            OsSetRow("classic:picture", "Picture", look.words, kind = RowKind.Act, glyph = Glyph.Sparkle,
+                note = look.note + " · OK for ${look.next().words}") {
+                com.lumera.app.os.RetroLibrary.setPicture(context, game, look.next())
+                changed()
+            }
+        },
         OsSetRow("classic:cover", "Find its cover again", null, kind = RowKind.Act, glyph = Glyph.Picture,
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
             Thread { com.lumera.app.os.RetroLibrary.findArtAgain(context.applicationContext, game) }.start()
