@@ -204,6 +204,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             if (demo) games.filter { it.title == "Super Mario World" || it.title == "Hades II" }.map { it.key }.toSet() else emptySet()
         }
     }
+    // (the stand-ins shown as marked in their options too)
+    LaunchedEffect(storedFavourites) { if (demo && storedFavourites.isNotEmpty()) OsGames.showFavourites(storedFavourites) }
     // (taken in as the game's options close, not while they are up: the covers don't shift under them)
     var favouriteKeys by remember(storedFavourites) { mutableStateOf(storedFavourites) }
     val favouritesNow = OsGames.favouritesNow
@@ -211,7 +213,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     val favourites = remember(games, favouriteKeys) { favouritesOf(games, favouriteKeys) }
     val shown = remember(games, shelf, lately, favourites) {
         if (shelf == Shelf.All) lately + favourites + games
-        else favourites.filter { it.shelf == shelf } + games.filter { it.shelf == shelf }
+        // (each shelf its own of the games played last and of the favourites, first; visual critic 3)
+        else lately.filter { it.shelf == shelf } + favourites.filter { it.shelf == shelf } + games.filter { it.shelf == shelf }
     }
     // (games only: a PC's desktop and Big Picture are ways in, shown last on its shelf and not
     // counted, so the count is the one the Games tab's tile gives)
@@ -378,9 +381,9 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     // (round 50: on the Classic shelf, consoles of a few games each left most of
                     // every row empty: while none fills a row they flow together under one name,
                     // the game in focus saying its console over the top)
-                    val consoles = by.filterKeys { it != FAVOURITES }
+                    val consoles = by.filterKeys { it != FAVOURITES && it != LATELY }
                     if (shelf == Shelf.Classic && consoles.size > 1 && consoles.values.all { it.size < 6 })
-                        by.filterKeys { it == FAVOURITES } + mapOf(EVERY_CLASSIC to consoles.values.flatten())
+                        by.filterKeys { it == LATELY || it == FAVOURITES } + mapOf(EVERY_CLASSIC to consoles.values.flatten())
                     else by
                 }
                 // Classic games whose box lies wide (Super Nintendo, Nintendo 64): two columns

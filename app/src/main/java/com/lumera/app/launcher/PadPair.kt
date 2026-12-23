@@ -261,18 +261,14 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             how.steps.forEachIndexed { i, s ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        Modifier.size(22.dp).background(how.brand.copy(alpha = 0.22f), CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        BasicText("${i + 1}", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-                                    }
+                                    // (the one quiet glass disc of every sheet, not the brand's colour)
+                                    StepBadge(i + 1)
                                     Spacer(Modifier.width(12.dp))
                                     BasicText(s, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.9f)))
                                 }
                             }
                             how.note?.let {
-                                BasicText(it, Modifier.padding(start = 34.dp), style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint))
+                                BasicText(it, Modifier.padding(start = 36.dp), style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint))
                             }
                         }
                     }
@@ -636,10 +632,13 @@ internal class PadFinder(private val context: Context) {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                BluetoothDevice.ACTION_FOUND -> {
+                BluetoothDevice.ACTION_FOUND, BluetoothDevice.ACTION_NAME_CHANGED, BluetoothDevice.ACTION_CLASS_CHANGED -> {
                     val d = deviceOf(i) ?: return
-                    val name = runCatching { d.name }.getOrNull() ?: i.getStringExtra(BluetoothDevice.EXTRA_NAME) ?: return
                     val cls = classOf(i) ?: runCatching { d.bluetoothClass }.getOrNull()
+                    // (a pad whose name comes a moment later, in a name-changed broadcast of its own,
+                    // is listed by its class as a Controller meanwhile; function critic 5)
+                    val said = runCatching { d.name }.getOrNull() ?: i.getStringExtra(BluetoothDevice.EXTRA_NAME)
+                    val name = said ?: near.firstOrNull { it.address == d.address }?.name ?: if (isController(null, cls)) "Controller" else return
                     if (!isController(name, cls)) return
                     if (near.none { it.address == d.address }) android.util.Log.i("PadPair", "found $name")
                     val was = near.firstOrNull { it.address == d.address }
@@ -699,6 +698,8 @@ internal class PadFinder(private val context: Context) {
         power = adapter?.isEnabled == true
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothDevice.ACTION_NAME_CHANGED)
+            addAction(BluetoothDevice.ACTION_CLASS_CHANGED)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)

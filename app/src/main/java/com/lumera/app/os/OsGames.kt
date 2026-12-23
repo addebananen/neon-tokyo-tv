@@ -87,6 +87,11 @@ object OsGames {
 
     fun isFavourite(context: Context, key: String): Boolean = key in favourites(context)
 
+    /** The CI's stand-ins, shown as marked (nothing written): the options say On for them too. */
+    fun showFavourites(keys: Set<String>) {
+        if (favouritesNow == null) favouritesNow = keys
+    }
+
     fun setFavourite(context: Context, key: String, on: Boolean) {
         val now = if (on) favourites(context) + key else favourites(context) - key
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet("favourites", now).apply()

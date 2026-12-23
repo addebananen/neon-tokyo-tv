@@ -351,16 +351,9 @@ private object OsGamesRetro {
         }
 }
 
+/** A numbered step: the one quiet glass disc every sheet uses ([OsStep]). */
 @Composable
-private fun Step(n: Int, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(22.dp).background(Cyan.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-            BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-        }
-        Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
-    }
-}
+private fun Step(n: Int, text: String) = OsStep(n, text)
 
 /** One file: its name, its console once known, and how far it has come. */
 @Composable

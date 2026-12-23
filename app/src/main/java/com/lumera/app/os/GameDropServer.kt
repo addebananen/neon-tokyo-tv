@@ -138,7 +138,7 @@ class GameDropServer(
     private fun <T> awake(block: () -> T): T {
         val power = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
-        val cpu = runCatching { power?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "NeonTokyo:GameDrop")?.apply { setReferenceCounted(false); acquire(30 * 60_000L) } }.getOrNull()
+        val cpu = runCatching { power?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "NeonTokyo:GameDrop")?.apply { setReferenceCounted(false); acquire(3 * 60 * 60_000L) } }.getOrNull()
         @Suppress("DEPRECATION")
         val net = runCatching {
             wifi?.createWifiLock(

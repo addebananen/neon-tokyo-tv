@@ -117,7 +117,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                 BasicText("Play from your PC", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "Your PC runs the game and the TV shows it. With a cable at both ends, about 20 to 40 ms from button to screen.",
+                    "Your PC runs the game and the TV shows it. With a cable at both ends, about 30 to 50 ms from button to screen at 4K, less at 1080p.",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
@@ -198,16 +198,9 @@ private fun openMoonlight(context: android.content.Context, installed: Boolean) 
     intent?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 }
 
+/** A numbered step: the one quiet glass disc every sheet uses ([OsStep]). */
 @Composable
-private fun Step(n: Int, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(22.dp).background(Moon.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-            BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-        }
-        Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
-    }
-}
+private fun Step(n: Int, text: String) = OsStep(n, text)
 
 @Composable
 private fun Tag(text: String) {

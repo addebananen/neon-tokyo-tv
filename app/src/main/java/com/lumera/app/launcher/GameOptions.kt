@@ -173,7 +173,7 @@ private fun favouriteRow(context: Context, key: String, changed: () -> Unit): Os
     val on = OsGames.isFavourite(context, key)
     return OsSetRow(
         "fav:$key", "Favourite", if (on) "On" else "Off", kind = RowKind.Toggle, on = on, glyph = Glyph.Star,
-        note = if (on) "First in All your games, under Favourites" else "Puts it first in All your games"
+        note = if (on) "In All your games under Favourites, after Continue playing" else "Puts it under Favourites in All your games, after Continue playing"
     ) {
         OsGames.setFavourite(context, key, !on)
         changed()

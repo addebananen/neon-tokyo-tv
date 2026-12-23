@@ -45,6 +45,9 @@ class GameDropTest {
         val sega = ByteArray(0x200).also { "SEGA".toByteArray().copyInto(it, 0x100) }
         assertEquals("Mega Drive", folder("Sonic.bin", sega))
         assertEquals("PlayStation", folder("Game.cue"))
+        // (a disc's audio track has no data header: its name keeps it with its disc)
+        assertEquals("PlayStation", folder("Game (Track 2).bin", ByteArray(2352)))
+        assertEquals("Mega Drive", folder("Streets of Rage 2.bin", ByteArray(0x200)))
     }
 
     @Test

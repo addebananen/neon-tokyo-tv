@@ -614,7 +614,7 @@ shot games-all-next
 # deeper; run 51128455804 stayed in them and shot the PC shelf as the Classic one)
 key DPAD_UP; sleep 1; key DPAD_UP; sleep 1; key DPAD_UP; sleep 2
 key DPAD_RIGHT; sleep 3
-key DPAD_DOWN; sleep 3
+# (one Down: the shelf opens on its own Continue playing and Favourites now, visual critic 3)
 g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"
 shot games-all-classic
 # OK held on that cover: the game's own options over the view (play, what it plays in, finding

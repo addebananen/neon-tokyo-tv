@@ -99,12 +99,15 @@ object RetroStage {
         // the game itself, or a disc's sheet with every file in its folder whose name starts as
         // the sheet's does ("Game (USA).cue" brings "Game (USA).bin" and "Game (USA) (Track 2).bin")
         val files = if (isSheet(src)) quote(src.substringBeforeLast('.')) + "*" else quote(src)
+        // (only the sheet's own: "Mario.cue" never brings "Mario Kart 64.z64" along, function critic 5)
+        val b = src.substringAfterLast('/').substringBeforeLast('.')
+        val own = if (isSheet(src)) "case \"\$(basename \"\$f\")\" in ${quote(b)}.*|${quote("$b (Track ")}*|${quote("$b (Disc ")}*) ;; *) continue;; esac; " else ""
         val settings64 = java.util.Base64.getEncoder().encodeToString(settingsText.toByteArray())
         return buildString {
             append("u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); ")
             append("mkdir -p $into $n/saves $n/system; ")
             // (copied when missing or changed in size; touched each time it plays, for the clean-up)
-            append("for f in $files; do [ -f \"\$f\" ] || continue; t=$into/\$(basename \"\$f\"); ")
+            append("for f in $files; do [ -f \"\$f\" ] || continue; $own t=$into/\$(basename \"\$f\"); ")
             append("if [ ! -f \"\$t\" ] || [ \"\$(stat -c %s \"\$f\")\" != \"\$(stat -c %s \"\$t\")\" ]; then cp \"\$f\" \"\$t.neon\" && mv \"\$t.neon\" \"\$t\"; fi; ")
             append("touch \"\$t\"; done; ")
             append("for f in ${quote(lower(bios))}/*; do [ -f \"\$f\" ] || continue; t=$n/system/\$(basename \"\$f\"); ")

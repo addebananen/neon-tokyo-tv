@@ -18,8 +18,9 @@ object MoonlightSettings {
             // (Moonlight picks AV1, then HEVC, by what the box decodes and the PC sends)
             Entry("video_format", "auto"),
             Entry("checkbox_enable_hdr", true),
-            // (no torn or doubled frames on a TV, for about a frame more than "lowest latency")
-            Entry("frame_pacing", "balanced"),
+            // (on a cable frames come evenly: Moonlight's lowest latency, a frame less than "balanced";
+            // on Wi-Fi "balanced" evens out what the air delays; function critic 5)
+            Entry("frame_pacing", if (wifi) "balanced" else "latency"),
             Entry("checkbox_multi_controller", true),
             Entry("checkbox_usb_driver", true),
             Entry("checkbox_gamepad_motion_sensors", true),
