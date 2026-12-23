@@ -127,6 +127,14 @@ import java.util.Locale
 private const val CONTROLS_HIDE_MS = 5_000L
 
 /**
+ * Neon Tokyo OS test hook (`--ei controls_hold <s>`, the CI only): the controls stay up this long
+ * after a key instead. The CI's emulator takes up to nine seconds a key, so the controls went
+ * between the presses of one step (run 407: the scrub, the settings and the browse steps).
+ */
+@Volatile internal var controlsHoldForTest = 0L
+private fun controlsHideMs() = maxOf(CONTROLS_HIDE_MS, controlsHoldForTest)
+
+/**
  * The player's side panels, as in YouTube's TV app: the gear opens [Settings], whose rows open
  * [Quality], [Speed] and [Captions]; the CC button opens [Captions] straight away.
  */
@@ -226,7 +234,7 @@ fun YtPlayerScreen(
         if (shortsActs) {
             delay(60); runCatching { shortsFirst.requestFocus() }
             androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
-                delay(CONTROLS_HIDE_MS * 2)
+                delay(controlsHideMs() * 2)
                 if (menu == null) { shortsActs = false; runCatching { root.requestFocus() } }
             }
         }
@@ -284,7 +292,7 @@ fun YtPlayerScreen(
     LaunchedEffect(controls, goingOn, upNext, menu) {
         if (controls && goingOn && !upNext && menu == null) {
             androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
-                delay(CONTROLS_HIDE_MS); controls = false; runCatching { root.requestFocus() }
+                delay(controlsHideMs()); controls = false; runCatching { root.requestFocus() }
             }
         }
     }

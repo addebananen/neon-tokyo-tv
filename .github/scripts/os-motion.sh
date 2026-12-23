@@ -713,6 +713,10 @@ else
   done
   shot yt-playing
 fi
+# The emulator takes up to nine seconds a key, longer than the controls stay up: they are held up
+# (a CI hook) from here through the settings, so one step's presses meet the same controls
+hold_controls() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei controls_hold "$1" > /dev/null 2>&1; sleep 1.5; }
+hold_controls 40
 # Scrubbing: the first press shows the bar on its line, the next two scrub on, and the picture of
 # that moment (the storyboard) stands over the bar
 key DPAD_RIGHT; sleep 1.5
@@ -733,6 +737,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-settings
   key DPAD_CENTER; sleep 1.5
   yshot yt-quality
+  hold_controls 0
   key BACK BACK; sleep 7
   yshot yt-subtitles
   # The words' size, under the subtitles' own panel: one step up (Large) shows over the video as it
@@ -805,6 +810,7 @@ sleep 3
 yshot yt-grown
 # More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
 # frame at the top right and the rows to browse come under it; further down the frame grows smaller
+hold_controls 40
 for i in 1 2 3 4 5; do
   adb logcat -d -s YtPlayer:I | grep -q "browse: more videos" && break
   key DPAD_DOWN; sleep 1.2
@@ -817,6 +823,7 @@ yshot yt-browse-deep
 key BACK; sleep 2.5
 yshot yt-browse-back
 adb logcat -d -s YtPlayer:I | grep "browse" > "$OUT/yt-browse.txt" 2>&1 || true
+hold_controls 0
 if [ ${#YTS[@]} -gt 0 ]; then
   # The video's last seconds: what comes next counts down over them as the video plays out, as
   # YouTube's end card does (OK plays it now; else it starts as the video ends)

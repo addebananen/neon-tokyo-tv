@@ -525,6 +525,12 @@ class YouTubeActivity : ComponentActivity() {
                 android.util.Log.i("NeonYouTube", "stand-in on: $url board=${board != null} subtitles=${vtt != null}")
             }
         }
+        // Neon Tokyo OS test hook: the controls held up longer between keys (`--ei controls_hold 40`, 0 = as normal)
+        if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("controls_hold") == true) {
+            com.lumera.app.youtube.ui.controlsHoldForTest = intent.getIntExtra("controls_hold", 0).coerceIn(0, 120) * 1000L
+            android.util.Log.i("NeonYouTube", "test hook: controls held ${com.lumera.app.youtube.ui.controlsHoldForTest / 1000} s")
+            intent.removeExtra("controls_hold")
+        }
         // Neon Tokyo OS test hook: the stats for nerds over the video (the CI's stats shot)
         if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("stats") == true) {
             com.lumera.app.youtube.ui.statsForNerds.value = intent.getBooleanExtra("stats", false)
