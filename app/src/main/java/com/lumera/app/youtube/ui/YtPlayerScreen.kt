@@ -1782,6 +1782,9 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, aut
 @Composable
 private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick: (Int) -> Unit) {
     val signedIn = com.lumera.app.youtube.YtEngine.account.collectAsState().value != null
+    // (whose details came, and whose were asked for and never sent: the Comments row says which)
+    val detailsFor = com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value
+    val failedFor = com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value
     // (what opens first, what switches after: looks critic round 5 found Dislike, a switch, at the top)
     val rows = buildList {
         add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }))
@@ -1789,7 +1792,12 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
         // (always named, saying why when there are none to open: looks critic round 13 found More
         // two rows long, the comments gone without a word)
-        else if (!now.shorts && now.video?.isLive != true) add(PickItem(MORE_NO_COMMENTS, "Comments", if (com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value == now.video?.id) "Turned off" else "Not loaded yet", toggle = true))
+        else if (!now.shorts && now.video?.isLive != true) add(PickItem(MORE_NO_COMMENTS, "Comments", when (now.video?.id) {
+            detailsFor -> "Turned off"
+            // (asked and not sent: OK asks again, function critic round 14)
+            failedFor -> "Didn\u2019t load · ask again"
+            else -> "Not loaded yet"
+        }, toggle = true))
         if (now.chatKey != null) add(PickItem(MORE_CHAT, "Live chat", if (liveChatOn.value) "On" else "Off", toggle = true))
         // (the link as a QR for a phone, as YouTube's own Share)
         if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))

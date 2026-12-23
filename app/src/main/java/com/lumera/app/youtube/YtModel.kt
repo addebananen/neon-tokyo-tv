@@ -473,15 +473,15 @@ class YtModel(private val scope: CoroutineScope) {
      */
     private fun exploreRows(): Flow<List<YtRow>> = flow {
         val seen = HashSet<String>()
-        // (all four asked at once, 12 s each, shown in their order as they come: one after the other
-        // a slow page held every later one back 20 s; function critic round 12. Trending stays first
-        // for the countries where YouTube still answers it)
+        // (all asked at once, 12 s each, shown in their order as they come: one after the other
+        // a slow page held every later one back 20 s; function critic round 12)
         kotlinx.coroutines.coroutineScope {
-            // (Music first and Trending last: YouTube retired its Trending page in 2025 and it gave
-            // nothing first in line, holding the rest back; function critic round 13)
+            // (Music first; no Trending: YouTube retired that page in 2025 and it gave nothing, while
+            // Live now waited on it; Live now is asked with the rest; function critic rounds 13, 14)
+            val live = async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtEngine.liveNow() } }.getOrNull() }
             val pages = listOf<Pair<String, () -> Flow<List<YtRow>>>>(
                 "Music" to { YtEngine.music() }, "Gaming" to { YtEngine.gaming() },
-                "News" to { YtEngine.news() }, "Sports" to { YtEngine.sports() }, "Trending" to { YtEngine.trending() }
+                "News" to { YtEngine.news() }, "Sports" to { YtEngine.sports() }
             ).map { (name, page) ->
                 name to async {
                     runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { page().catch { }.firstOrNull() } }
@@ -490,14 +490,15 @@ class YtModel(private val scope: CoroutineScope) {
             }
             for ((name, job) in pages) {
                 val rows = job.await()
+                // (up to three rows a page, as the pages have them: function critic round 14)
                 val kept = rows.map { r -> r.copy(items = r.items.filter { v -> v.playable && v.id !in seen }) }
-                    .filter { it.items.size >= 4 }.take(2)
+                    .filter { it.items.size >= 4 }.take(3)
                 Log.i("NeonYouTube", "explore: $name ${kept.size} rows of ${rows.size}")
                 kept.flatMap { it.items }.forEach { seen += it.id }
                 emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank()) name else "$name  \u00B7  ${r.title}") })
             }
+            live.await()?.let { emit(listOf(it)) }
         }
-        YtEngine.liveNow()?.let { emit(listOf(it)) }
     }
 
     private fun osHomeFallback(): Flow<List<YtRow>> = flow {
@@ -689,7 +690,9 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             } else null
             if (com.lumera.app.os.NeonOs.active && mood == null) launch {
-                picks = runCatching { MusicListens.picks() }.getOrNull()
+                // (the picks kept from before show at once, the fresh ones follow: function critic round 14)
+                if (picks == null) picks = runCatching { MusicListens.keptPicks() }.getOrNull()
+                picks = runCatching { MusicListens.picks() }.getOrNull() ?: picks
                 // (as loading as the tab is then: coming after the last answer, it must not set it loading again)
                 if (picks != null) publish(music.value.loading)
             }

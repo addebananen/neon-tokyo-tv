@@ -63,7 +63,8 @@ internal object MusicListens {
     /** Plays per artist (their channel name), kept on the box. */
     @Synchronized private fun plays(): MutableMap<String, Int> {
         playsCache?.let { return it }
-        val m = HashMap<String, Int>()
+        // (written as songs play, read by the picks on another thread: function critic round 14)
+        val m = java.util.concurrent.ConcurrentHashMap<String, Int>()
         runCatching {
             val o = JSONObject(app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(PLAYS, "{}") ?: "{}")
             o.keys().forEach { k -> m[k] = o.optInt(k) }
@@ -111,11 +112,16 @@ internal object MusicListens {
     suspend fun picks(): YtRow? {
         val heardAll = all()
         if (heardAll.size < ROW_AT) return null
-        // the most heard artists first (a tie goes to the one heard last), one seed song each
+        // the two most heard artists first (a tie goes to the one heard last), one seed song each,
+        // then the last two songs heard by others, so one artist heard most doesn't fill the row
+        // (function critic round 14: run 570's row came from Queen's radio alone)
         val counts = plays()
-        val seeds = heardAll.groupBy { it.channel.ifBlank { it.id } }.entries
+        val top = heardAll.groupBy { it.channel.ifBlank { it.id } }.entries
             .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { counts[it.key] ?: it.value.size }.thenBy { e -> heardAll.indexOfFirst { it.channel.ifBlank { it.id } == e.key } })
-            .take(3).map { it.value.first() }
+            .take(2).map { it.value.first() }
+        val lately = heardAll.filter { h -> top.none { it.channel.ifBlank { it.id } == h.channel.ifBlank { h.id } } }.distinctBy { it.channel.ifBlank { it.id } }.take(2)
+        val seeds = top + lately
+        if (picksRow == null) loadPicks()
         val key = seeds.joinToString(",") { it.channel.ifBlank { it.id } }
         val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L
         val heard = heardAll.map { it.id }.toSet()
@@ -168,8 +174,41 @@ internal object MusicListens {
         picksFor = key
         picksRow = row
         picksAt = System.currentTimeMillis()
+        savePicks()
         Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from $from of ${seeds.joinToString { it.channel.ifBlank { it.title }.take(24) }}")
         return row
+    }
+
+    private const val PICKS = "picks"
+
+    /**
+     * Neon Tokyo OS: the last Quick picks kept on the box, so the row shows at once after a start
+     * instead of waiting on three radios (function critic round 14).
+     */
+    private fun savePicks() {
+        val row = picksRow ?: return
+        val arr = JSONArray()
+        row.items.forEach { v -> arr.put(JSONObject().put("id", v.id).put("t", v.title).put("c", v.channel).put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs)) }
+        val o = JSONObject().put("k", picksFor.orEmpty()).put("at", picksAt).put("s", arr)
+        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(PICKS, o.toString())?.apply() }
+    }
+
+    private fun loadPicks() {
+        val o = runCatching { JSONObject(app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(PICKS, null) ?: return) }.getOrNull() ?: return
+        val arr = o.optJSONArray("s") ?: return
+        val songs = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { song(it) } }
+        if (songs.size < 6) return
+        picksRow = YtRow(osEn("Snabbval", "Quick picks"), songs, null, 0)
+        picksFor = o.optString("k")
+        picksAt = o.optLong("at")
+        Log.i("NeonYouTube", "quick picks: ${songs.size} songs kept from before")
+    }
+
+    /** The picks kept on the box, at once, before [picks] asks anything (null: none kept yet). */
+    fun keptPicks(): YtRow? {
+        if (picksRow == null) loadPicks()
+        val heard = all().map { it.id }.toSet()
+        return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }
     }
 
     /** The music tab's row of this box's own songs, or null with fewer than [ROW_AT]. */

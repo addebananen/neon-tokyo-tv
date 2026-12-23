@@ -628,7 +628,7 @@ object YtParty {
                 var answered = !NeonOs.active
                 val (music, rows) = kotlinx.coroutines.coroutineScope {
                     val yt = async { withTimeoutOrNull(10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }?.also { answered = true }.orEmpty() }
-                    val mu = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.search(q) }.getOrNull() }?.also { answered = true }.orEmpty()
+                    val mu = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.searchOrNull(q) }.getOrNull() }?.also { answered = true }.orEmpty()
                         .flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id } else emptyList()
                     if (mu.size >= 6) { yt.cancel(); mu to emptyList<YtRow>() } else mu to yt.await()
                 }

@@ -195,6 +195,8 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
                     when (e.key) {
                         Key.DirectionDown -> { scope.launch { scroll.animateScrollBy(220f) }; true }
                         Key.DirectionUp -> { scope.launch { scroll.animateScrollBy(-220f) }; true }
+                        // (Neon Tokyo OS: details YouTube didn't send are asked for again)
+                        Key.DirectionCenter, Key.Enter -> if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtPlayback.detailsFailed.value == now.video?.id && now.video != null) { com.lumera.app.youtube.YtPlayback.refreshDetails(); true } else false
                         Key.DirectionLeft, Key.DirectionRight -> true
                         else -> false
                     }
@@ -219,9 +221,14 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
             // (Neon Tokyo OS: details that never came are not "no description": they're asked for
             // again as the panel opens; looks critic round 13, m-83)
             val came = !os || com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value == now.video?.id
+            val failed = os && !came && com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value == now.video?.id
             if (os && !came) LaunchedEffect(now.video?.id) { com.lumera.app.youtube.YtPlayback.refreshDetails() }
             Text(
-                if (words.isBlank()) androidx.compose.ui.text.AnnotatedString(if (came) "This video has no description." else "The description hasn\u2019t come from YouTube yet. Asking again\u2026") else words,
+                if (words.isBlank()) androidx.compose.ui.text.AnnotatedString(when {
+                    came -> "This video has no description."
+                    failed -> "YouTube didn\u2019t send the description. OK asks again."
+                    else -> "The description hasn\u2019t come from YouTube yet. Asking again\u2026"
+                }) else words,
                 style = Yt.body(16.sp, Yt.Text).copy(lineHeight = 24.sp)
             )
             Spacer(Modifier.height(12.dp))

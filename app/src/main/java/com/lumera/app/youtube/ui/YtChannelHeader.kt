@@ -89,19 +89,23 @@ internal fun ChannelHeader(
     }
     LaunchedEffect(probe?.id) {
         val v = probe ?: return@LaunchedEffect
-        var meta = YtEngine.metadata(v)?.takeIf { it.channelId == null || it.channelId == screen.channelId }
-        for (s in spares) {
-            if (meta != null) break
-            meta = YtEngine.metadata(s)?.takeIf { it.channelId == null || it.channelId == screen.channelId }
-            if (meta != null) Log.i("NeonYouTube", "channel ${screen.title}: facts from its video ${s.id}")
+        // (the channel's own videos asked in turn until its count and picture have both come,
+        // each answer adding what it has: function critic round 14 found a first answer without a
+        // count ending the search)
+        var any = false
+        for (s in listOf(v) + spares) {
+            val meta = YtEngine.metadata(s)?.takeIf { it.channelId == null || it.channelId == screen.channelId } ?: continue
+            if (any) Log.i("NeonYouTube", "channel ${screen.title}: more facts from its video ${s.id}")
+            any = true
+            if (avatar == null) avatar = meta.authorImageUrl?.takeIf { it.isNotBlank() }
+            if (subscribers == null) subscribers = meta.subscriberCount?.takeIf { it.isNotBlank() }
+            if (subscribed == null) subscribed = meta.isSubscribed
+            if (!com.lumera.app.os.NeonOs.active || (avatar != null && subscribers != null)) break
         }
         // Only when the video is the channel's own (a "featured" row can lead with someone else's)
-        if (meta == null) return@LaunchedEffect
-        if (avatar == null) avatar = meta.authorImageUrl?.takeIf { it.isNotBlank() }
+        if (!any) return@LaunchedEffect
         avatar?.let { ChannelPictures.keep(screen.channelId, it) }
-        subscribers = meta.subscriberCount?.takeIf { it.isNotBlank() }
-        subscribed = meta.isSubscribed
-        Log.i("NeonYouTube", "channel ${screen.title}: ${subscribers ?: "no count"}, subscribed=${meta.isSubscribed}")
+        Log.i("NeonYouTube", "channel ${screen.title}: ${subscribers ?: "no count"}, subscribed=$subscribed")
     }
     val play = remember { FocusRequester() }
     LaunchedEffect(videos.isNotEmpty()) { runCatching { delay(120); play.requestFocus() } }

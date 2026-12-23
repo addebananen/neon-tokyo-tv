@@ -631,9 +631,9 @@ async function search(q) {
   const items = await ask('search', { q });
   if (seq !== searchSeq) return;
   $('results').innerHTML = '';
-  if (!items) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noAnswer)}</li>`; return; }
-  if (items === 'noanswer') {
-    $('results').innerHTML = `<li class="emptyNote">${esc(T.ytNoAnswer)} <button class="again">${esc(T.tryAgain)}</button></li>`;
+  // (neither the TV nor YouTube answering ends on a way to ask again)
+  if (!items || items === 'noanswer') {
+    $('results').innerHTML = `<li class="emptyNote">${esc(items ? T.ytNoAnswer : T.noAnswer)} <button class="again">${esc(T.tryAgain)}</button></li>`;
     $('results').querySelector('.again').onclick = () => search(q);
     return;
   }
@@ -728,7 +728,11 @@ function renderLib(sub) {
     $('libTitle').textContent = sub.title;
     // (a list asked too soon, or not answered, says so rather than showing as empty: function
     // critic round 11)
-    if (sub.note) { list.innerHTML = `<li class="emptyNote">${esc(sub.note)}</li>`; return; }
+    if (sub.note) {
+      list.innerHTML = `<li class="emptyNote">${esc(sub.note)}${sub.again ? ` <button class="again">${esc(T.tryAgain)}</button>` : ''}</li>`;
+      if (sub.again) list.querySelector('.again').onclick = sub.again;
+      return;
+    }
     if (!sub.items) { list.innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`; return; }
     if (!sub.items.length) { list.innerHTML = `<li class="emptyNote">${esc(T.emptyList)}</li>`; return; }
     shownLib = sub.items;
@@ -747,12 +751,12 @@ function renderLib(sub) {
     b.className = 'tile' + (p.liked ? ' liked' : '');
     b.style.setProperty('--i', i);
     b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}" data-name="${esc(p.t)}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
-    b.onclick = async () => {
+    b.onclick = async function open() {
       if (p.liked) { renderLib({ title: p.t, items: lib.liked }); return; }
       if (p.again) { renderLib({ title: p.t, items: lib.again }); return; }
       renderLib({ title: p.t });
       const items = await ask('list', { id: p.id });
-      if ($('libTitle').textContent === p.t) renderLib({ title: p.t, items: Array.isArray(items) ? items : [], note: items === 'slow' ? T.slowSearch : items === 'noanswer' ? T.ytNoAnswer : items == null ? T.noAnswer : null });
+      if ($('libTitle').textContent === p.t) renderLib({ title: p.t, items: Array.isArray(items) ? items : [], note: items === 'slow' ? T.slowSearch : items === 'noanswer' ? T.ytNoAnswer : items == null ? T.noAnswer : null, again: (items === 'noanswer' || items == null) ? open : null });
     };
     grid.append(b);
   });

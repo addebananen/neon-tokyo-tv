@@ -236,13 +236,24 @@ object YtMusicApi {
     }
 
     /** Music search: YouTube Music's top result and its shelves of songs, albums, artists, videos, playlists. */
-    suspend fun search(query: String): List<YtRow> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String): List<YtRow> = searchOrNull(query).orEmpty()
+
+    /**
+     * Neon Tokyo OS: [search], null when YouTube Music answered neither ask (an error, a refusal),
+     * so a phone hears "didn't answer", not "no results" (function critic round 14).
+     */
+    suspend fun searchOrNull(query: String): List<YtRow>? = withContext(Dispatchers.IO) {
         kotlinx.coroutines.coroutineScope {
             // (the mixed answer holds five songs or so: the Songs filter, asked beside it, holds about twenty)
             val songsAsk = async { post("search", "\"query\":${quote(query)},\"params\":\"$SONGS_ONLY\"") }
             val root = post("search", "\"query\":${quote(query)}")
+            val songsRoot = songsAsk.await()
+            if (root == null && songsRoot == null) {
+                Log.w(TAG, "search '$query': YouTube Music answered neither ask")
+                return@coroutineScope null
+            }
             val rows = root?.let { rowsOf(YtMusicParse.shelves(it)) }.orEmpty().toMutableList()
-            val songs = songsAsk.await()?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty()
+            val songs = songsRoot?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty()
                 .filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id }.take(24)
             val at = rows.indexOfFirst { it.title == "Songs" }
             if (songs.size > (rows.getOrNull(at)?.items?.size ?: 0)) {
