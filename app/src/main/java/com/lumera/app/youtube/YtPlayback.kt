@@ -459,6 +459,7 @@ object YtPlayback {
         // the OS health pass's leak check, run 51255076569)
         @Suppress("NAME_SHADOWING") val context = context.applicationContext
         val player = player(context)
+        if (com.lumera.app.os.NeonOs.active && lengthsWatch == null) watchLengths()
         // Neon Tokyo OS: the repeat and shuffle chosen stay on for what plays next; a playlist
         // started afresh while shuffle is on plays mixed, as YouTube Music does
         // (songs only: a video never loops or mixes because of a choice made for the music)
@@ -1921,6 +1922,31 @@ object YtPlayback {
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
         synchronized(byHand) { byHand += video.id }
         startIfStopped(context)
+    }
+
+    /**
+     * Neon Tokyo OS: songs queued without a length (a link from a phone, a card that had none) get
+     * theirs from YouTube Music's queue, a few at a time, so Up next reads as one list, every row
+     * timed: looks critic round 14 found some rows timed and others not, m-121.
+     */
+    private var lengthsWatch: Job? = null
+    private val lengthAsked = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun watchLengths() {
+        lengthsWatch = scope.launch {
+            var asked = emptyList<String>()
+            _state.collect { s ->
+                val ids = s.upNext.take(25).filter { it.durationMs <= 0 && it.kind == YtVideo.Kind.Music && it.id.length == 11 && it.id !in lengthAsked }.map { it.id }
+                if (ids.isEmpty() || ids == asked) return@collect
+                asked = ids
+                lengthAsked += ids
+                launch {
+                    delay(1_200)
+                    val got = runCatching { YtMusicApi.lengths(ids) }.getOrDefault(emptyMap())
+                    if (got.isNotEmpty()) _state.update { st -> st.copy(upNext = st.upNext.map { v -> got[v.id]?.takeIf { v.durationMs <= 0 }?.let { v.copy(durationMs = it) } ?: v }) }
+                }
+            }
+        }
     }
 
     /** Neon Tokyo OS: songs put in the queue by hand (yours, a party's guests'), not by a list played. */

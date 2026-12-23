@@ -181,6 +181,17 @@ object YtMusicApi {
     }
 
     /**
+     * Neon Tokyo OS: songs' lengths as YouTube Music's queue knows them (the web player's
+     * "get_queue", asked when songs are added to its queue), for songs queued without one.
+     */
+    suspend fun lengths(ids: List<String>): Map<String, Long> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext emptyMap()
+        val root = post("music/get_queue", "\"videoIds\":[" + ids.joinToString(",") { quote(it) } + "]") ?: return@withContext emptyMap()
+        YtMusicParse.queue(root).mapNotNull { i -> i.videoId?.takeIf { i.durationMs > 0 }?.let { it to i.durationMs } }.toMap()
+            .also { Log.i(TAG, "lengths: ${it.size} of ${ids.size} songs") }
+    }
+
+    /**
      * The songs of a list as YouTube Music plays it (an artist's shuffle or radio, a mix): its
      * "next" answer's queue, up to about fifty. Empty when it doesn't answer.
      */
