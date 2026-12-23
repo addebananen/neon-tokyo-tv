@@ -1055,6 +1055,8 @@ internal class NeonGlassRenderer private constructor() {
 
     private fun askDepth() {
         if (depthAsked) return
+        // (for the CI: when, against the glass's first frame, and whether it was the process's first)
+        Log.i(TAG, "tide depth asked (${if (firstDrawnAt == 0L) "before the first frame" else "${SystemClock.elapsedRealtime() - firstDrawnAt} ms after the first frame"}${if (bootDepthAsked) "" else ", the process's first"})")
         bootDepthAsked = true
         depthAsked = true
         val gen = depthGen
@@ -1069,7 +1071,13 @@ internal class NeonGlassRenderer private constructor() {
                     override fun run() {
                         val live = !released && depthGen == gen
                         val wait = lastStripAt + DEPTH_STRIP_GAP_MS - SystemClock.uptimeMillis()
-                        if (live && wait > 0) { handler.postDelayed(this, wait); return }
+                        // (strictly in order: a strip whose turn hasn't come waits for the one
+                        // before it. Two strips put off to the same moment could swap by a
+                        // millisecond of the handler's clock, and depthStrip dropped the early
+                        // one and every strip after it, so the depth stopped short for good and
+                        // nothing said so: run 544's health pass, no depth in two of its three
+                        // processes, the soak's one included)
+                        if (live && (wait > 0 || row0 > depthRows)) { handler.postDelayed(this, maxOf(wait, 1L)); return }
                         try {
                             if (live) {
                                 val had = depthRows

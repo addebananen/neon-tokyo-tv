@@ -258,14 +258,14 @@ if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER; sleep 4
 fi
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app showed no rows at its first start"
-# (its screen finished as Home comes over it, so a new one is made in the process that runs: a
-# real warm start, not a task brought to the front with no time of its own, the speed critic,
-# round 8. A cleared task did not do it (MainActivity is singleTask: LaunchState UNKNOWN), nor did
-# Back, which the film app's menu takes and its profile page wants twice within 700 ms (round 10):
-# Android's own "don't keep activities", on only while Home comes to the front)
-adb shell settings put global always_finish_activities 1
-start_home > /dev/null; sleep 4
-adb shell settings put global always_finish_activities 0
+# (its screen finished behind Home, so a new one is made in the process that runs: a real warm
+# start, not a task brought to the front with no time of its own, the speed critic, round 8. A
+# cleared task did not do it (MainActivity is singleTask: LaunchState UNKNOWN), nor did Back,
+# which the film app's menu takes and its profile page wants twice within 700 ms (round 10), nor
+# "don't keep activities" put by the shell, which the system reads only as it starts (run 544):
+# the health probe finishes it)
+start_home > /dev/null; sleep 3
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do finish --es screen com.lumera.app.MainActivity > /dev/null 2>&1; sleep 3
 adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -qE "Hist #[0-9]+: ActivityRecord\{[^}]*com.lumera.app.MainActivity" \
   && warn "the film app's screen was still there behind Home before its second start"
 r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
@@ -345,7 +345,7 @@ idle_windows=$(awk '/^Window: /{ w = $2 } /^Total frames rendered:/ && w != "" {
 home_idle=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 home_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
 # What the glass said while Home sat still (a size step or a restart would show here)
-adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | tr -d '\r' > "$OUT/health-glass.txt"
+adb logcat -d -s NeonGlass:I NeonGlassPerf:I DeepBlueTide:I 2>/dev/null | tr -d '\r' > "$OUT/health-glass.txt"
 home_glass=$(tail -n +"$(( ${glass0:-0} + 1 ))" "$OUT/health-glass.txt" | sed 's/.*NeonGlass[A-Za-z]*: //' | sort | uniq -c | sort -rn | head -n 3 \
   | awk '{ c = $1; $1 = ""; printf "%s%dx%s", (NR > 1 ? "; " : ""), c, $0 }')
 # Another app in front (the system's Settings): the OS app should then cost about nothing

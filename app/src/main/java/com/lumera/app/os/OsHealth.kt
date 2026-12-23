@@ -426,6 +426,17 @@ object OsHealth {
                     "sample" -> io.execute { sample(label) }
                     "strict" -> io.execute { strictSummary() }
                     "heap" -> io.execute { heap() }
+                    // (the film app's warm start in the test: its screen finished in the running
+                    // process, as Android's "don't keep activities" would; the shell's setting of
+                    // it alone is only read as the system starts, run 544 found it brought HOT)
+                    "finish" -> {
+                        val name = intent.getStringExtra("screen")
+                        val live = synchronized(activities) { activities.entries.filter { it.value == 0L }.map { it.key } }
+                        live.filter { it.javaClass.name == name && !it.isFinishing }.forEach {
+                            Log.i(TAG, "finishing $name for the test")
+                            it.finish()
+                        }
+                    }
                 }
             }
         }
