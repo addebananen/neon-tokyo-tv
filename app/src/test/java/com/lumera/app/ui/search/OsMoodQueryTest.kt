@@ -1,0 +1,49 @@
+package com.lumera.app.ui.search
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class OsMoodQueryTest {
+
+    @Test
+    fun aWishIsReadWhole() {
+        val m = osMoodOf("funny 90s films under two hours")!!
+        assertEquals(listOf("Comedy"), m.genres)
+        assertEquals("movie", m.type)
+        assertEquals(1990, m.fromYear)
+        assertEquals(1999, m.toYear)
+        assertEquals(120, m.maxMinutes)
+        assertEquals(listOf("Comedy", "1990s", "Under 2 h", "Films"), m.words)
+    }
+
+    @Test
+    fun moreWaysOfSayingIt() {
+        assertEquals(listOf("Romance", "Comedy"), osMoodOf("romantic comedies from the 80's")!!.genres)
+        assertEquals(1980, osMoodOf("romantic comedies from the 80's")!!.fromYear)
+        assertEquals("series", osMoodOf("scary series")!!.type)
+        assertEquals(listOf("Science Fiction"), osMoodOf("show me sci-fi movies")!!.genres)
+        assertEquals("movie", osMoodOf("show me sci-fi movies")!!.type)
+        assertEquals(90, osMoodOf("a thriller under 90 minutes")!!.maxMinutes)
+        assertEquals(2010, osMoodOf("2010s crime shows")!!.fromYear)
+        assertEquals(listOf("Under 1 h 40 min"), osMoodOf("something short and funny")!!.words.filter { it.startsWith("Under") })
+        assertEquals(listOf("1980s", "Films"), osMoodOf("eighties films")!!.words)
+    }
+
+    @Test
+    fun aTitleIsNoWish() {
+        assertNull(osMoodOf("dune"))
+        assertNull(osMoodOf("love actually"))
+        assertNull(osMoodOf("space jam"))
+        assertNull(osMoodOf("the office"))
+        assertNull(osMoodOf("films"))
+        assertNull(osMoodOf("90s"))
+    }
+
+    @Test
+    fun lengthWords() {
+        assertEquals("Under 2 h", osLengthWord(120))
+        assertEquals("Under 90 min", osLengthWord(90))
+        assertEquals("Under 1 h 40 min", osLengthWord(100))
+    }
+}

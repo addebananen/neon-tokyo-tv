@@ -1,0 +1,162 @@
+package com.lumera.app.ui.search
+
+/**
+ * Neon Tokyo OS: a search said or typed as a wish, not a title: "funny 90s films under two
+ * hours", "scary series", "romantic comedies from the 80s". Read into genres, a decade, a longest
+ * length and a kind, which the search then finds at TMDB (critic film round 21: Google TV takes
+ * "funny 90s films" by voice; the box only matched titles). Every word has to be one of these or
+ * a small word round them, so a title ("Dune", "Love Actually") is never taken for a wish.
+ */
+internal data class OsMood(
+    /** TMDB's genre names, as [OS_MOOD_GENRES] keys them. */
+    val genres: List<String>,
+    /** "movie", "series" or null for both. */
+    val type: String?,
+    val fromYear: Int?,
+    val toYear: Int?,
+    val maxMinutes: Int?,
+    /** What was understood, kind of story first: "Comedy", "1990s", "Under 2 h", "Films". */
+    val words: List<String>
+)
+
+/** TMDB genre ids by name: (film id, series id); a series genre TMDB folds into another uses that. */
+internal val OS_MOOD_GENRES: Map<String, Pair<Int, Int>> = mapOf(
+    "Action" to (28 to 10759),
+    "Adventure" to (12 to 10759),
+    "Animation" to (16 to 16),
+    "Comedy" to (35 to 35),
+    "Crime" to (80 to 80),
+    "Documentary" to (99 to 99),
+    "Drama" to (18 to 18),
+    "Family" to (10751 to 10751),
+    "Fantasy" to (14 to 10765),
+    "History" to (36 to 10768),
+    "Horror" to (27 to 9648),
+    "Music" to (10402 to 10402),
+    "Mystery" to (9648 to 9648),
+    "Romance" to (10749 to 18),
+    "Science Fiction" to (878 to 10765),
+    "Thriller" to (53 to 80),
+    "War" to (10752 to 10768),
+    "Western" to (37 to 37)
+)
+
+private val GENRE_WORDS: Map<String, String> = mapOf(
+    "funny" to "Comedy", "comedy" to "Comedy", "comedies" to "Comedy", "hilarious" to "Comedy", "laugh" to "Comedy",
+    "scary" to "Horror", "horror" to "Horror", "creepy" to "Horror", "spooky" to "Horror",
+    "romantic" to "Romance", "romance" to "Romance", "romances" to "Romance", "love" to "Romance",
+    "action" to "Action",
+    "adventure" to "Adventure", "adventures" to "Adventure",
+    "animated" to "Animation", "animation" to "Animation", "cartoon" to "Animation", "cartoons" to "Animation", "anime" to "Animation",
+    "crime" to "Crime", "heist" to "Crime", "gangster" to "Crime",
+    "documentary" to "Documentary", "documentaries" to "Documentary", "docs" to "Documentary",
+    "drama" to "Drama", "dramas" to "Drama", "sad" to "Drama",
+    "family" to "Family", "kids" to "Family",
+    "fantasy" to "Fantasy",
+    "historical" to "History", "history" to "History",
+    "musical" to "Music", "musicals" to "Music",
+    "mystery" to "Mystery", "mysteries" to "Mystery", "detective" to "Mystery",
+    "scifi" to "Science Fiction", "space" to "Science Fiction",
+    "thriller" to "Thriller", "thrillers" to "Thriller", "tense" to "Thriller",
+    "war" to "War",
+    "western" to "Western", "westerns" to "Western"
+)
+
+private val FILM_WORDS = setOf("film", "films", "movie", "movies")
+private val SERIES_WORDS = setOf("series", "show", "shows", "tv")
+
+private val DECADE_WORDS = mapOf(
+    "sixties" to 1960, "seventies" to 1970, "eighties" to 1980, "nineties" to 1990,
+    "noughties" to 2000, "aughts" to 2000, "twenties" to 2020
+)
+
+/** Small words round a wish: what may stand there without making it a title. */
+private val FILLER = setOf(
+    "a", "an", "the", "some", "something", "anything", "i", "im", "want", "wanna", "to", "watch", "see",
+    "with", "for", "tonight", "good", "best", "great", "top", "me", "show", "find", "from", "in", "of",
+    "and", "or", "that", "is", "are", "really", "very", "please", "like", "old", "classic", "classics",
+    "new", "recent", "fun", "light", "lighthearted", "feel", "feelgood", "about", "set", "era"
+)
+
+private val NUMBER_WORDS = mapOf(
+    "one" to 1, "an" to 1, "a" to 1, "two" to 2, "three" to 3, "ninety" to 90, "hundred" to 100
+)
+
+internal fun osMoodOf(query: String): OsMood? {
+    var q = " " + query.lowercase()
+        .replace("sci-fi", "scifi").replace("sci fi", "scifi").replace("science fiction", "scifi")
+        .replace("feel-good", "feelgood").replace("feel good", "feelgood")
+        .replace("light-hearted", "lighthearted")
+        .replace(Regex("[^a-z0-9' ]"), " ") + " "
+    q = q.replace(" show me ", " ").replace(" give me ", " ").replace(" find me ", " ")
+    var maxMinutes: Int? = null
+    var fromYear: Int? = null
+    var toYear: Int? = null
+
+    // "under two hours", "less than 90 minutes", "under 2 h", "short"
+    Regex(""" (under|less than|shorter than|at most|max) (an?|one|two|three|ninety|hundred|\d+) ?(hours?|h|minutes?|mins?|min) """).find(q)?.let { m ->
+        val n = m.groupValues[2].let { NUMBER_WORDS[it] ?: it.toIntOrNull() } ?: return@let
+        val mins = if (m.groupValues[3].startsWith("h")) n * 60 else n
+        if (mins in 30..300) {
+            maxMinutes = mins
+            q = q.replaceRange(m.range, " ")
+        }
+    }
+    Regex(""" (short|quick) """).find(q)?.let { m ->
+        if (maxMinutes == null) maxMinutes = 100
+        q = q.replaceRange(m.range, " ")
+    }
+    // "90s", "1990s", "the 80's", "nineties", "2010s"
+    Regex(""" (19|20)?(\d)0'?s """).find(q)?.let { m ->
+        val digit = m.groupValues[2].toInt()
+        val century = m.groupValues[1].ifEmpty { if (digit <= 2) "20" else "19" }
+        val decade = (century + digit + "0").toInt()
+        fromYear = decade; toYear = decade + 9
+        q = q.replaceRange(m.range, " ")
+    }
+    if (fromYear == null) DECADE_WORDS.entries.firstOrNull { q.contains(" ${it.key} ") }?.let { (w, decade) ->
+        fromYear = decade; toYear = decade + 9
+        q = q.replaceFirst(" $w ", " ")
+    }
+
+    val genres = LinkedHashSet<String>()
+    var type: String? = null
+    for (token in q.split(' ')) {
+        if (token.isEmpty()) continue
+        val genre = GENRE_WORDS[token]
+        when {
+            genre != null -> genres.add(genre)
+            token in FILM_WORDS -> if (type == null) type = "movie"
+            token in SERIES_WORDS -> if (type == null) type = "series"
+            token in FILLER -> Unit
+            else -> return null // a word that is no wish: a title, a name
+        }
+    }
+    // A wish says at least what kind of story, or a decade with films or series
+    if (genres.isEmpty() && !(fromYear != null && type != null)) return null
+    val picked = genres.toList().take(2)
+    return OsMood(
+        genres = picked,
+        type = type,
+        fromYear = fromYear,
+        toYear = toYear,
+        maxMinutes = maxMinutes,
+        words = picked.map { if (it == "Science Fiction") "Sci-fi" else it } +
+            listOfNotNull(
+                fromYear?.let { "${it}s" },
+                maxMinutes?.let(::osLengthWord),
+                when (type) { "movie" -> "Films"; "series" -> "Series"; else -> null }
+            )
+    )
+}
+
+/** "Under 2 h", "Under 90 min", "Under 1 h 40 min". */
+internal fun osLengthWord(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return "Under " + when {
+        h == 0 -> "$m min"
+        m == 0 -> "$h h"
+        else -> "$h h $m min"
+    }
+}

@@ -518,6 +518,13 @@ sleep 5
 # (no shot: the apps' line is logged; part b keeps to 50 shots, ending at 70)
 adb logcat -d -s OsSearch:I | grep "apps:" | tail -n 3 > "$OUT/search-apps.txt"
 for i in 1 2 3; do adb shell input keyevent DEL; sleep 0.3; done
+# A search said as a wish, as the mic key takes one: the best known titles that fit, under a head
+# saying what was understood ("Comedy · 1990s · Under 2 h · Films"); a bare cap
+adb shell input text "funny%s90s%sfilms%sunder%stwo%shours"; sleep 8
+adb exec-out screencap -p > "$OUT/search-wish.png"
+adb logcat -d -s OsSearch:I | grep "wish " | tail -n 2 > "$OUT/search-wish.txt"
+grep -q "titles" "$OUT/search-wish.txt" || echo "::warning::a search said as a wish found nothing"
+for i in $(seq 1 32); do adb shell input keyevent DEL; sleep 0.12; done
 key BACK; sleep 1
 # The remote's search key on Home opens this same search (the OS's own, not Google's)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1

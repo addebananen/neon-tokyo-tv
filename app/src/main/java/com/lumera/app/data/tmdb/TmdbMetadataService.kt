@@ -635,6 +635,46 @@ class TmdbMetadataService @Inject constructor(
         }
     }
 
+    /**
+     * Neon Tokyo OS: the best known titles of [genreIds] (all of them), from [fromYear] to
+     * [toYear], films no longer than [maxMinutes]: what a search said as a wish finds.
+     */
+    suspend fun discoverWish(
+        series: Boolean,
+        genreIds: List<Int>,
+        fromYear: Int?,
+        toYear: Int?,
+        maxMinutes: Int?
+    ): List<TmdbMetaPreview> = withContext(Dispatchers.IO) {
+        try {
+            val genres = genreIds.distinct().joinToString(",").ifEmpty { null }
+            val resp = if (!series) tmdbApi.discoverWishMovies(
+                apiKey = apiKey, genres = genres,
+                from = fromYear?.let { "$it-01-01" }, to = toYear?.let { "$it-12-31" },
+                maxMinutes = maxMinutes, minMinutes = if (maxMinutes != null) 60 else null
+            ).body() else tmdbApi.discoverWishTv(
+                apiKey = apiKey, genres = genres,
+                from = fromYear?.let { "$it-01-01" }, to = toYear?.let { "$it-12-31" }
+            ).body()
+            resp?.results.orEmpty().mapNotNull { r ->
+                val title = (if (series) r.name ?: r.title else r.title ?: r.name) ?: return@mapNotNull null
+                val poster = buildImageUrl(r.posterPath, "w500") ?: return@mapNotNull null
+                TmdbMetaPreview(
+                    tmdbId = r.id, type = if (series) "series" else "movie",
+                    name = title, poster = poster,
+                    backdrop = buildImageUrl(r.backdropPath, "w1280"),
+                    description = r.overview?.takeIf { it.isNotBlank() },
+                    releaseInfo = (if (series) r.firstAirDate else r.releaseDate)?.take(4),
+                    rating = r.voteAverage,
+                    votes = r.voteCount ?: 0
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to find the wish: ${e.message}")
+            emptyList()
+        }
+    }
+
     // ── Private helpers ──
 
     /** "Paul Atreides" from "Paul Atreides (voice)"; nothing for themselves or no name. */

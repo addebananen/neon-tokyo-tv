@@ -532,12 +532,14 @@ internal fun OsSearch(
                     )
                     !searching && state.isDiscoverLoading && items.isEmpty() -> OsSearchNote("Finding something to watch…", null)
                     items.isEmpty() -> OsSearchNote(
-                        "Type a title, an actor or a genre",
-                        if (canSpeak) "Or press the mic key and say it" else null
+                        "Type a title, an actor or a wish",
+                        if (canSpeak) "Or press the mic key and say it: \u201Cfunny 90s films\u201D" else "Like \u201Cfunny 90s films\u201D"
                     )
                     else -> OsResults(
                         items = items,
-                        topHit = searching,
+                        // (a search read as a wish has no one best match: its head says what was
+                        // understood, "Comedy · 1990s · Under 2 h · Films", over the titles)
+                        topHit = searching && state.wish.isEmpty(),
                         person = topPerson,
                         fullHit = fullHit,
                         known = if (topPerson != null) known else emptyList(),
@@ -547,7 +549,7 @@ internal fun OsSearch(
                             onPersonClick(p.tmdbId, p.name)
                         },
                         // "Popular films", not a bare "Popular" that only repeats the chip lit above it
-                        title = if (searching) null else listOfNotNull(
+                        title = if (searching) state.wish.takeIf { it.isNotEmpty() }?.joinToString("  \u00B7  ") else listOfNotNull(
                             state.selectedCatalog?.catalogName?.let { name ->
                                 val kind = when (state.selectedType) { "movie" -> "films"; "series" -> "series"; else -> null }
                                 if (kind == null || name.contains(kind, ignoreCase = true) || name.contains("movie", ignoreCase = true)) name else "$name $kind"
