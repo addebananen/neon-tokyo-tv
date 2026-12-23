@@ -1357,8 +1357,10 @@ object YtPlayback {
                 description = meta.description.orEmpty(),
                 liked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE,
                 disliked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_DISLIKE,
-                likeCount = meta.likeCount.orEmpty(),
-                dislikeCount = meta.dislikeCount.orEmpty().ifBlank { s.dislikeCount },
+                // (Neon Tokyo OS: YouTube's placeholders for a hidden count, "N/A" or "0", are no
+                // count at all: run 414's Short said "N/A" under its Like)
+                likeCount = meta.likeCount.orEmpty().let { if (com.lumera.app.os.NeonOs.active) realCount(it) else it },
+                dislikeCount = meta.dislikeCount.orEmpty().let { if (com.lumera.app.os.NeonOs.active) realCount(it) else it }.ifBlank { s.dislikeCount },
                 commentsKey = meta.commentsKey?.takeIf { it.isNotBlank() },
                 chatKey = meta.liveChatKey?.takeIf { it.isNotBlank() && com.lumera.app.os.NeonOs.active },
                 subscribed = meta.isSubscribed,
@@ -2317,4 +2319,11 @@ object YtPlayback {
         _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)
         dropPicture()
     }
+}
+
+/** Neon Tokyo OS: a like or dislike count as YouTube gave it, or "" when it gave a placeholder. */
+internal fun realCount(text: String): String {
+    val t = text.trim()
+    if (t.isEmpty() || t.equals("N/A", ignoreCase = true) || t == "-" || t == "0" || t.equals("null", ignoreCase = true)) return ""
+    return if (t.any { it.isDigit() }) t else ""
 }

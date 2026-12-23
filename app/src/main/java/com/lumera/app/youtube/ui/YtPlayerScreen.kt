@@ -568,8 +568,12 @@ fun YtPlayerScreen(
                         now.countdown != null -> if (now.countdown?.early == true) 386f else 476f
                         else -> 0f
                     }
-                    val right = side + (panelW * dp).toInt()
-                    if (sv.paddingLeft != side || sv.paddingRight != right) sv.setPadding(side, sv.paddingTop, right, sv.paddingBottom)
+                    // (and never nearer the screen's edges than the OS's keylines: run 414's words,
+                    // moved left of the quality panel, ran from the very edge of the screen)
+                    val keyline = if (short) 0 else (56f * dp).toInt()
+                    val left = side + keyline
+                    val right = side + keyline + (panelW * dp).toInt()
+                    if (sv.paddingLeft != left || sv.paddingRight != right) sv.setPadding(left, sv.paddingTop, right, sv.paddingBottom)
                     val seen = if (tall) 0f else 1f
                     if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks

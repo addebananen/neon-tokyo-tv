@@ -1090,19 +1090,21 @@ adb logcat -d -s NeonYouTube:I | grep -E "repeat|shuffle|card menu|radio" | tail
 # came over the brokers): the host's sheet with the night's rules and the guests, then a guest's
 # skip taking the song away at once (no votes, no reactions: Adrian 2026-12-22)
 pg() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es party_guest "'$1'" > /dev/null 2>&1; }
+# (real songs, as a phone's search finds them: invented ids had no pictures, and the queue's guest
+# rows were empty squares in every run's shot)
 pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 1
 pg '{"op":"hello","g":"gerik00002","n":"Erik","l":"en"}'
 pg '{"op":"hello","g":"gmoa000003","n":"Moa","l":"sv"}'
 # a phone that typed the code knocks in the lobby and is handed the room's secret (the QR carries it)
 pg '{"op":"knock","g":"glea000004","n":"Lea","l":"en"}'
-pg '{"op":"add","g":"gsara00001","n":"Sara","id":"9Gj47G2e1Jc","t":"Plastic Love","c":"Mariya Takeuchi"}'
-pg '{"op":"add","g":"gsara00001","n":"Sara","id":"eDdUMyG7tM0","t":"Sparkle","c":"Tatsuro Yamashita"}'
-pg '{"op":"add","g":"gerik00002","n":"Erik","id":"Q6ttKWKQx5o","t":"Mayonaka no Door","c":"Miki Matsubara"}'
+pg '{"op":"add","g":"gsara00001","n":"Sara","id":"yZR4zH9Zy34","t":"Dream On","c":"Aerosmith"}'
+pg '{"op":"add","g":"gsara00001","n":"Sara","id":"BciS5krYL80","t":"Hotel California","c":"Eagles"}'
+pg '{"op":"add","g":"gerik00002","n":"Erik","id":"ufQUxoidxkM","t":"More Than a Feeling","c":"Boston"}'
 # while the guests take turns a phone's "Play next" waits its turn; a guest takes back a song of
 # their own, and can't take back someone else's
-pg '{"op":"add","g":"gmoa000003","n":"Moa","id":"GHdj-vZQXl0","t":"Fly-Day Chinatown","c":"Yasuha","next":true}'
-pg '{"op":"unqueue","g":"gerik00002","n":"Erik","id":"9Gj47G2e1Jc"}'
-pg '{"op":"unqueue","g":"gsara00001","n":"Sara","id":"eDdUMyG7tM0"}'
+pg '{"op":"add","g":"gmoa000003","n":"Moa","id":"S-LO6dctBms","t":"Eye of the Tiger","c":"Survivor","next":true}'
+pg '{"op":"unqueue","g":"gerik00002","n":"Erik","id":"yZR4zH9Zy34"}'
+pg '{"op":"unqueue","g":"gsara00001","n":"Sara","id":"BciS5krYL80"}'
 # a guest's search finds songs (YouTube Music's), not only videos
 pg '{"op":"search","g":"gerik00002","n":"Erik","q":"plastic love","r":"r1"}'
 sleep 2
