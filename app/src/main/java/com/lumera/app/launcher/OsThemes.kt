@@ -741,17 +741,17 @@ private fun wakePicks(): List<ThemePick> {
         ThemePick(
             "wake:neon", "Neon sign", "Neon sign",
             "A spark at the horizon draws out into a tube, the rainy city comes up in its light, Neon Tokyo lights in glass letters with a greeting for the hour, and the city tears open onto Home.",
-            listOf("Neon", "Its own sound", "Three seconds"), group, wake = "neon"
+            listOf("Bright", "With sound", "Three seconds"), group, wake = "neon"
         ),
         ThemePick(
             "wake:tide", "Rising tide", "Rising tide",
             "The night holds a moment with the greeting in small letters, then opens from the middle as a ring of light spreading on water, Home coming up inside it.",
-            listOf("Calm", "Two seconds"), group, wake = "tide"
+            listOf("Calm", "Soft sound", "Two seconds"), group, wake = "tide"
         ),
         ThemePick(
             "wake:crt", "Old TV", "Old TV",
             "A point of light in the dark glass draws out into a line, the picture opens out of it bright and settles as an old set warms up, the greeting in the corner in the set's own green letters.",
-            listOf("Retro", "Its own sound", "Three seconds"), group, wake = "crt"
+            listOf("Retro", "With sound", "Three seconds"), group, wake = "crt"
         ),
         // (the wake for the hour: round t1 asked for one that knows the evening)
         ThemePick(
@@ -762,7 +762,7 @@ private fun wakePicks(): List<ThemePick> {
         ThemePick(
             "wake:off", "Straight to Home", "Straight to Home",
             "No intro at all: Home is there the moment the box wakes.",
-            listOf("Instant"), group, wake = "off"
+            listOf("Instant", "No sound"), group, wake = "off"
         )
     )
 }
