@@ -1073,7 +1073,7 @@ fun BasePlayerScaffold(
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(120))
         ) {
-            LoadingOverlay(torrentProgress = torrentProgress)
+            LoadingOverlay(torrentProgress = torrentProgress, title = if (isTrailer) null else headerInfo.primaryText)
         }
 
         AnimatedVisibility(
@@ -3101,7 +3101,7 @@ private fun PlayerErrorOverlay(
 }
 
 @Composable
-private fun LoadingOverlay(torrentProgress: TorrentProgress? = null) {
+private fun LoadingOverlay(torrentProgress: TorrentProgress? = null, title: String? = null) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -3140,6 +3140,39 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null) {
                 strokeCap = StrokeCap.Round,
                 modifier = Modifier.size(48.dp)
             )
+            // ...and after a moment what it is starting under it, then that it is slow, laid out at
+            // no size of its own so the ring never moves (critic film round 18: a bare ring)
+            var waited by remember { mutableIntStateOf(0) }
+            LaunchedEffect(Unit) {
+                delay(1_200)
+                waited = 1
+                delay(6_800)
+                waited = 2
+            }
+            val words by animateFloatAsState(if (waited > 0) 1f else 0f, tween(320), label = "loadingWords")
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .layout { m, _ ->
+                        val p = m.measure(androidx.compose.ui.unit.Constraints())
+                        layout(0, 0) { p.place(-p.width / 2, 42.dp.roundToPx()) }
+                    }
+                    .graphicsLayer { alpha = words }
+            ) {
+                if (!title.isNullOrBlank()) Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+                    color = Color.White.copy(alpha = 0.92f),
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (waited >= 2) "Taking longer than usual" else "Getting the picture ready",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = Color.White.copy(alpha = 0.62f),
+                    maxLines = 1
+                )
+            }
         } else {
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.92f),
