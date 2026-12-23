@@ -487,7 +487,7 @@ private fun NetworkStep(onNext: () -> Unit) {
                 NeonGlyph(Glyph.Sun, Faint, Modifier.size(16.dp), plain = true)
                 Spacer(Modifier.width(8.dp))
                 BasicText(
-                    "The weather and Deep Blue\u2019s sunlight follow $it. Change town in Settings \u203a General.",
+                    if (com.lumera.app.os.NeonOs.lite) "The weather and the sun\u2019s times follow $it. Change town in Settings \u203a General." else "The weather and Deep Blue\u2019s sunlight follow $it. Change town in Settings \u203a General.",
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -797,9 +797,12 @@ private fun ReadyStep(onDone: () -> Unit) {
                 Tip(listOf("Home"), "twice", "Every app you have open, side by side")
                 Tip(listOf("OK"), "held", "On an app: swap it for another, or keep holding to move it")
                 // (one press a line: round 36 still read "Y  Start" as a combination)
-                Tip(listOf("Y"), null, "On a controller: search")
-                Tip(listOf("Start"), null, "On a controller: the Control Center")
-                Tip(listOf("PS", "Guide"), null, "In a game: the game bar, for screenshots and clips of the last 30 seconds", either = true)
+                // (the controller's buttons and the game bar are the SK3's)
+                if (com.lumera.app.os.NeonOs.box) {
+                    Tip(listOf("Y"), null, "On a controller: search")
+                    Tip(listOf("Start"), null, "On a controller: the Control Center")
+                    Tip(listOf("PS", "Guide"), null, "In a game: the game bar, for screenshots and clips of the last 30 seconds", either = true)
+                }
             }
         }
         Spacer(Modifier.weight(1f))

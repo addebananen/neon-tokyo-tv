@@ -709,7 +709,7 @@ private fun rowsOf(
                 openAndroid(Settings.ACTION_DATE_SETTINGS)
             },
             OsSetRow("general:weather", "Weather & Today", HomeWeather.place(context)?.name ?: HomeWeather.zoneCity()?.takeUnless { TimeZone.getDefault().id.startsWith("Etc/") } ?: "From the time zone", glyph = Glyph.Sun,
-                note = "The town the weather and Deep Blue’s sunlight follow, the hockey team, Today’s cards") { panel("today") },
+                note = if (com.lumera.app.os.NeonOs.lite) "The town the weather and the sun’s times follow, the hockey team, Today’s cards" else "The town the weather and Deep Blue’s sunlight follow, the hockey team, Today’s cards") { panel("today") },
             run {
                 @Suppress("UNUSED_VARIABLE") val r = restTick
                 val after = com.lumera.app.os.OsRest.saverMinutes(context)
@@ -1106,15 +1106,15 @@ private fun rowsOf(
             }
         )
         OsSetPage.System -> listOf(
-            OsSetRow("system:os", "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = osTv("The version running on this box")),
+            OsSetRow("system:os", if (com.lumera.app.os.NeonOs.lite) "Neon Tokyo" else "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = osTv("The version running on this box")),
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
             OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, saved films and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
             OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Download, note = osTv("This box’s settings as one file on your phone, and back again")) { backup() },
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
             // The TCL edition: the way back to the classic Neon Tokyo (and on again from its Settings)
-            if (com.lumera.app.os.NeonOs.lite) OsSetRow("system:oslook", "Neon Tokyo OS look", "On", kind = RowKind.Toggle, on = true, glyph = Glyph.NeonTokyo,
-                note = "Off goes back to the classic Neon Tokyo on this TV. The app starts again") {
+            if (com.lumera.app.os.NeonOs.lite) OsSetRow("system:oslook", "New look", "On", kind = RowKind.Toggle, on = true, glyph = Glyph.NeonTokyo,
+                note = "The Neon Tokyo OS look. Off goes back to the classic Neon Tokyo on this TV; the app starts again") {
                 com.lumera.app.os.NeonOsSwitch.turn(context, on = false)
             } else run {
                 // Restart asks twice: OK, then OK again within four seconds (a slip of the thumb never restarts the box)

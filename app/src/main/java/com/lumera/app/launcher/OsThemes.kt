@@ -599,7 +599,7 @@ private fun filmPicks(): List<ThemePick> = com.lumera.app.ui.theme.DefaultThemes
     ThemePick("films:${it.id}", it.name, it.name, blurb, tags, if (it.category == "dark") "Calm" else "Colour", film = it.id)
 } + ThemePick(
     "films:${com.lumera.app.os.OsAppLooks.FOLLOW_DAY}", "Follows the day", "Follows the day",
-    "Pink at dawn, ice on winter days, amber at golden hour, violet at dusk and the sea's blue at night: the film app turns with the sun, as Home's sea does.",
+    if (com.lumera.app.os.NeonOs.lite) "Pink at dawn, ice on winter days, amber at golden hour, violet at dusk and the sea's blue at night: the film app turns with the sun." else "Pink at dawn, ice on winter days, amber at golden hour, violet at dusk and the sea's blue at night: the film app turns with the sun, as Home's sea does.",
     listOf("Living", "Turns with the sun"), "Living", film = com.lumera.app.os.OsAppLooks.FOLLOW_DAY
 )
 
