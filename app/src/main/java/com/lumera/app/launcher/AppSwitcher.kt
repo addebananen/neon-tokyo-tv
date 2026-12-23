@@ -596,6 +596,8 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                     SwitcherRules.nowLine(now.playing, now.title),
                     style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.68f)),
                     maxLines = 1,
+                    // (cut by the letter into one "…", not at a word with a space before it: h5)
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).graphicsLayer { alpha = front() }
                 )
