@@ -317,6 +317,9 @@ html.os .np-line i { background: #39C4FF; }
 .toast.on { transform: translate(-50%, 0) scale(1); opacity: 1; }
 .toast.warn { border-color: rgba(255, 196, 107, .5); }
 /* (as wide as its words: from left 50% a fixed toast only had half the screen to wrap in) */
+/* (the Home Screen remote's note about the name: the OS's cyan, not a warning's amber) */
+html.os .banner.name-hint { background: rgba(57, 196, 255, .08); border-color: rgba(57, 196, 255, .3); }
+html.os .banner.name-hint svg { color: var(--cyan); }
 html.os .toast { width: max-content; background: rgba(12, 22, 44, .94); border-color: rgba(57, 196, 255, .22); }
 .banner {
   display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 18px; font-size: 14px; line-height: 1.45;

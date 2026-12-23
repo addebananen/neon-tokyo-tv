@@ -217,6 +217,10 @@ async function typing(browser, port, kind, phone) {
       const page = await context.newPage();
       await page.goto(`http://127.0.0.1:${oldPort}/#k=test`);
       await page.waitForSelector('#pad', { timeout: 6000 });
+      // (a Home Screen remote at an address: it says how to make one by the name)
+      const hint = await page.waitForSelector('.banner.name-hint', { timeout: 4000 }).then(() => true, () => false);
+      if (!hint) fail('os box, iPhone 13: a Home Screen remote at an address never says to add it again by the name');
+      else ok('os box, iPhone 13: a Home Screen remote at an address says to add it again by the name');
       await page.waitForTimeout(600);
       old.kill();
       const t0 = Date.now();

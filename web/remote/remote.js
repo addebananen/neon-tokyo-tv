@@ -229,7 +229,27 @@
       const name = hello.local;
       // (kept for the offline page: an address the box no longer has can still find its name)
       if (name) try { localStorage.setItem('nt.local', name); } catch { /* private mode */ }
-      if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || navigator.standalone || matchMedia('(display-mode: standalone)').matches) return;
+      if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)) return;
+      // (a remote on the Home Screen made at the box's address can't move: it stops working if
+      // the router gives the box a new one, so it says how to make it again by the name, fc5)
+      if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) {
+        let told = 0;
+        try { told = Number(localStorage.getItem('nt.namehint') || 0); } catch { /* private mode */ }
+        if (Date.now() - told < 7 * 86_400_000) return;
+        const probe = new Image();
+        const gone = setTimeout(() => { probe.src = ''; }, 2500);
+        probe.onload = () => {
+          clearTimeout(gone);
+          if ($('#banner').innerHTML) return;
+          $('#banner').innerHTML = `<div class="banner name-hint">${svg('remote')}<div>This remote finds the TV by its address, which can change. In Safari, open <b>${esc(name)}</b> and add it to the Home Screen again: that one always finds the TV. <button id="ban-x">OK</button></div></div>`;
+          $('#ban-x').addEventListener('click', () => {
+            $('#banner').innerHTML = '';
+            try { localStorage.setItem('nt.namehint', String(Date.now())); } catch { /* private mode */ }
+          });
+        };
+        probe.src = `http://${name}/icons/favicon-32.png?probe=${Date.now()}`;
+        return;
+      }
       if (sessionStorage.getItem('nt.toname') === name) return;
       sessionStorage.setItem('nt.toname', name);
       // (asked again 10 s on when the name didn't answer at first: a phone can take a moment to
