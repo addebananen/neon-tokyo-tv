@@ -362,11 +362,15 @@ internal fun OsSearch(
                     val shown = state.results.take(OS_COLUMNS + 1).mapTo(HashSet()) { it.name.trim().lowercase() }
                     // (only titles with a poster, those that begin with the words first, and two at
                     // most: three obscure ones read as noise, critic film round 11)
+                    // (and the better known first, by their IMDb rating, the poorly rated left out:
+                    // "Dune Drifter" and "Dune Warriors" read as noise, critic film round 18)
                     if (q.isEmpty()) emptyList()
-                    else state.results.asSequence().filter { !it.poster.isNullOrBlank() }.map { it.name.trim() }
-                        .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) && it.lowercase() !in shown }
-                        .distinctBy { it.lowercase() }.take(6).toList()
-                        .sortedBy { if (it.startsWith(q, ignoreCase = true)) 0 else 1 }.take(2)
+                    else state.results.asSequence().filter { !it.poster.isNullOrBlank() }
+                        .map { it.name.trim() to it.imdbRating?.trim()?.toFloatOrNull() }
+                        .filter { (n, r) -> n.contains(q, ignoreCase = true) && !n.equals(q, ignoreCase = true) && n.lowercase() !in shown && (r == null || r >= 6f) }
+                        .distinctBy { it.first.lowercase() }.take(8).toList()
+                        .sortedWith(compareBy<Pair<String, Float?>> { if (it.first.startsWith(q, ignoreCase = true)) 0 else 1 }.thenByDescending { it.second ?: 0f })
+                        .map { it.first }.take(2)
                 }
                 // (typing, with nothing new to offer: the last searches that led somewhere instead)
                 val recentNow = state.query.isEmpty() || finishes.isEmpty()
