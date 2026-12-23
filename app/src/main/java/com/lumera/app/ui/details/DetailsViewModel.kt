@@ -54,7 +54,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
-@HiltViewModel
 /** Neon Tokyo OS: this profile keeps the stills and stories of episodes ahead of it hidden (Plex's). */
 internal object OsSpoilers {
     private const val PREFS = "neon_os_spoilers"
@@ -75,6 +74,7 @@ internal object OsSpoilers {
     }
 }
 
+@HiltViewModel
 class DetailsViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val dao: AddonDao,

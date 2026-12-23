@@ -336,16 +336,16 @@ class SeekThumbnailer(
             runCatching {
                 val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
                     .filter { info -> !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) } }
-                val android = { info: MediaCodecInfo -> info.name.startsWith("OMX.google.") || info.name.startsWith("c2.android.") }
+                val androids = { info: MediaCodecInfo -> info.name.startsWith("OMX.google.") || info.name.startsWith("c2.android.") }
                 // Android's own first; then the same codecs where the maker lists them as its own
                 // (an Android TV image declares OMX.google.* in its vendor list, so isVendor is
                 // true for them there: Scenes found no decoder at all on it, CI run 543); then any
                 // software-only one
                 val pick = if (Build.VERSION.SDK_INT >= 29) {
                     all.firstOrNull { it.isSoftwareOnly && !it.isVendor }
-                        ?: all.firstOrNull { android(it) }
+                        ?: all.firstOrNull { androids(it) }
                         ?: all.firstOrNull { it.isSoftwareOnly }
-                } else all.firstOrNull { android(it) }
+                } else all.firstOrNull { androids(it) }
                 pick?.name.also { Log.i(TAG, "decoder for $mime: ${it ?: "none"} (of ${all.joinToString { c -> c.name }})") }
             }.getOrNull()
         }
