@@ -109,15 +109,18 @@ internal object JamSong {
         } else {
             looking = false
             main.removeCallbacks(look)
-            if (handle != 0L) Jam.onEngine { JamNative.nativeSongReset(handle) }
-            clear()
+            // (the switch alone off, the bass still live: the song's key is kept for when the chords
+            // come back; run 426 said A minor after an off and on in the A minor bar)
+            val keep = !enabled && (Jam.live || demo)
+            if (handle != 0L) Jam.onEngine { JamNative.nativeSongReset(handle, keep) }
+            clear(keepKey = keep)
         }
     }
 
-    private fun clear() {
+    private fun clear(keepKey: Boolean = false) {
         val had = chord != null || key != null
         chord = null
-        key = null
+        if (!keepKey) key = null
         held = null
         recent = emptyList()
         if (had) JamWidgets.publish()

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -124,7 +125,8 @@ internal object JamWidgets {
         if (ownFlash) return
         val n = Jam.modes.size
         val key = if (mode == 9) "0" else "${mode + 1}"
-        banner(text, if (Jam.live) "Mode $key of $n · Live" else "Mode $key of $n", notice = false, holdMs = 2_200L)
+        // (live first, as every surface says it: "Live · …")
+        banner(text, if (Jam.live) "Live · mode $key of $n" else "Mode $key of $n", notice = false, holdMs = 2_200L)
     }
 
     private val ccIcon: @Composable (Color) -> Unit = { c -> BassMark(c, Modifier.size(17.dp), guitar = Jam.guitar, plain = true) }
@@ -132,6 +134,18 @@ internal object JamWidgets {
     /** The Control Center tile's right end: the song's chord over its key, while chords play. */
     private val ccChord: @Composable (Color) -> Unit = { c ->
         val ch = JamSong.chord.takeIf { JamSong.enabled && Jam.live }
+        // the level, as on Today's card: a thin bar after "Live · Warm" (the tile's filled disc is
+        // its dot)
+        if (Jam.live) {
+            val level = ((Jam.meters.outRmsDb + 48f) / 40f).coerceIn(0f, 1f)
+            Box(
+                Modifier.padding(start = 8.dp).width(34.dp).height(3.dp).drawBehind {
+                    val r = CornerRadius(size.height / 2f)
+                    drawRoundRect(c.copy(alpha = 0.2f), cornerRadius = r)
+                    drawRoundRect(c.copy(alpha = 0.9f), size = Size(size.width * level, size.height), cornerRadius = r)
+                }
+            )
+        }
         if (ch != null) {
             androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.End, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
                 ChordName(ch, 19.sp, c, ink = c, glow = false)
@@ -187,14 +201,15 @@ private fun TodayCard(modifier: Modifier) {
             if (chord != null) {
                 // a song plays: the card becomes its chord, large, with the key (Home's chord view)
                 Column(Modifier.weight(1f)) {
-                    LiveRow(level, accent)
+                    LiveRow(level, accent, title = if (Jam.guitar) "Guitar" else "Bass")
                     Row(verticalAlignment = Alignment.Bottom) {
-                        ChordName(chord, 25.sp, accent, font = look.font)
-                        Spacer(Modifier.width(8.dp))
+                        // (a column of its own: the key stays put as the chord's name changes width)
+                        Box(Modifier.widthIn(min = 40.dp)) { ChordName(chord, 25.sp, accent, font = look.font) }
+                        Spacer(Modifier.width(6.dp))
                         Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.sp, alpha = 0.6f) }
                     }
                     val before = JamSong.recent
-                    CardWords(if (before.isEmpty()) "Song chords" else before.joinToString(" · "), 10.sp, alpha = 0.5f)
+                    CardWords(if (before.isEmpty()) "Song chords" else "Before " + before.joinToString(" · "), 10.sp, alpha = 0.6f)
                 }
                 return@Row
             }
@@ -219,8 +234,10 @@ private fun TodayCard(modifier: Modifier) {
  * a green dot, "Live · Warm", and the level as a thin bar after it.
  */
 @Composable
-private fun LiveRow(level: Float, accent: Color) {
+private fun LiveRow(level: Float, accent: Color, title: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // (the card's title kept where the chord takes the card: Bass or Guitar, then its state)
+        if (title != null) { CardWords(title, 11.sp, bold = true); Spacer(Modifier.width(7.dp)) }
         Box(Modifier.size(6.dp).drawBehind { drawCircle(LiveGreen) })
         Spacer(Modifier.width(6.dp))
         CardWords(JamWidgets.liveWords(), 11.sp, color = LiveGreen, alpha = 0.95f)

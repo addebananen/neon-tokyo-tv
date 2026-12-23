@@ -87,7 +87,7 @@ internal enum class JamPage { Main, Amp, Output }
 internal enum class JamRow { Instrument, Song, Modes, Pedals, Level, Music, Bottom }
 
 /** A pedal on the main page: its switch and its colour (the music app's pedal colours). */
-internal data class JamPedal(val name: String, val on: Int, val color: Color)
+internal data class JamPedal(val name: String, val on: Int, val color: Color, val what: String = "")
 
 /** One line of a list page. */
 internal sealed class JLine(val key: String) {
@@ -125,19 +125,19 @@ private const val W = 336
 internal fun accentOf(guitar: Boolean) = if (guitar) GuitarPink else BassBlue
 
 internal fun pedalsOf(guitar: Boolean): List<JamPedal> = if (guitar) listOf(
-    JamPedal("Gate", JamP.GATE_ON, Color(0xFFC3E05B)),
-    JamPedal("Comp", JamP.COMP_ON, Color(0xFF64D2FF)),
-    JamPedal("Drive", JamP.DRIVE_ON, Color(0xFFFFB340)),
-    JamPedal("Chorus", JamP.CHORUS_ON, Color(0xFFFF7EB6)),
-    JamPedal("Delay", JamP.DELAY_ON, Color(0xFF4CD07D)),
-    JamPedal("Reverb", JamP.REVERB_ON, Color(0xFF8FB8FF)),
+    JamPedal("Gate", JamP.GATE_ON, Color(0xFFC3E05B), "silences the hum between notes"),
+    JamPedal("Comp", JamP.COMP_ON, Color(0xFF64D2FF), "evens out your attack"),
+    JamPedal("Drive", JamP.DRIVE_ON, Color(0xFFFFB340), "grit and sustain"),
+    JamPedal("Chorus", JamP.CHORUS_ON, Color(0xFFFF7EB6), "a shimmer, as two guitars"),
+    JamPedal("Delay", JamP.DELAY_ON, Color(0xFF4CD07D), "echoes of each note"),
+    JamPedal("Reverb", JamP.REVERB_ON, Color(0xFF8FB8FF), "a room round the sound"),
 ) else listOf(
-    JamPedal("Comp", JamP.COMP_ON, Color(0xFF64D2FF)),
-    JamPedal("Octave", JamP.OCT_ON, Color(0xFFFF7EB6)),
-    JamPedal("Amp", JamP.AMP_ON, Color(0xFFA296FF)),
-    JamPedal("Speaker", JamP.CAB_ON, Color(0xFFFFB340)),
-    JamPedal("Chorus", JamP.CHORUS_ON, Color(0xFFC3A6FF)),
-    JamPedal("Echo", JamP.DELAY_ON, Color(0xFF4CD07D)),
+    JamPedal("Comp", JamP.COMP_ON, Color(0xFF64D2FF), "evens out your attack"),
+    JamPedal("Octave", JamP.OCT_ON, Color(0xFFFF7EB6), "a note an octave under"),
+    JamPedal("Amp", JamP.AMP_ON, Color(0xFFA296FF), "the amp's warmth and grit"),
+    JamPedal("Speaker", JamP.CAB_ON, Color(0xFFFFB340), "a bass cabinet's tone"),
+    JamPedal("Chorus", JamP.CHORUS_ON, Color(0xFFC3A6FF), "a wide shimmer over the lows"),
+    JamPedal("Echo", JamP.DELAY_ON, Color(0xFF4CD07D), "echoes of each note"),
 )
 
 private fun dbText(v: Float): String = when {
@@ -444,6 +444,11 @@ internal object JamPanel {
         // what keeps the speakers safe first, where it is seen without scrolling
         out += JLine.Head("h-safe", "Speaker safety")
         out += JLine.Slider("ceiling", "Never louder than", { Jam.ceilingDb }, -24f, -1f, 1f, { dbText(it) }, { Jam.setCeiling(it) })
+        // what it plays on, under it (the lows it may have, and headphones' own lower cap), the one
+        // in use in sight without scrolling
+        out += JLine.Head("h-spk", "What you listen on")
+        val spk = listOf("Headphones" to "Down to 20 Hz · held lower, for your ears", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "Down to the low B, 28 Hz")
+        spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.changeSpeakers(i) } }
         out += JLine.Head("h-out", "Play through")
         val kinds = ctx?.let { JamDevices.outputs(it) } ?: listOf(OutKind.Tv)
         val now = Jam.route?.outKind ?: Jam.outPick ?: OutKind.Card
@@ -473,9 +478,6 @@ internal object JamPanel {
         out += JLine.Head("h-lvl", "Input level")
         out += JLine.Action("autolevel", if (Jam.leveling) "Listening… play your loudest" else "Set it for me", if (Jam.leveling) "5 seconds" else "Play for 5 seconds: the input finds its level") { Jam.autoLevel() }
         out += JLine.Slider("ingain", "Input", { Jam.inGainDb }, -12f, 24f, 1f, { "${if (it > 0f) "+" else ""}${it.roundToInt()} dB" }, { Jam.setInGain(it) }, 0f)
-        out += JLine.Head("h-spk", "What you listen on")
-        val spk = listOf("Headphones" to "Down to 20 Hz · never over −12 dB", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "Down to the low B, 28 Hz")
-        spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.changeSpeakers(i) } }
         return out
     }
 }
@@ -572,7 +574,10 @@ private fun MainPage() {
         val focusMode = if (JamPanel.row == JamRow.Modes) Jam.modes.getOrNull(JamPanel.col) else Jam.current
         // (a warning takes the song line's place at the same height: nothing under it moves)
         Spacer(Modifier.height(6.dp))
-        Words(focusMode?.what ?: "", 11.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+        // (the line says what has focus: a mode, or a pedal with what OK does to it)
+        val focusPedal = if (JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Pedals) pedalsOf(Jam.guitar).getOrNull(JamPanel.col) else null
+        val words = focusPedal?.let { p -> val on = Jam.on(p.on); "${p.name} · ${if (on) "on" else "off"} · ${p.what} · OK turns it ${if (on) "off" else "on"}" } ?: focusMode?.what ?: ""
+        Words(words, 11.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         Spacer(Modifier.height(10.dp))
         Pedals()
         Spacer(Modifier.height(12.dp))

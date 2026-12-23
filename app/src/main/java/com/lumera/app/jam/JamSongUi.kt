@@ -132,7 +132,7 @@ internal fun SongNeck(
             val at = Offset(x(f), y(s))
             val lit = if (pc == lastHit[0]) hit else 0f
             if (i == 0) {
-                if (labels) drawCircle(accent.copy(alpha = (0.22f + 0.3f * lit) * shown), r * (1.6f + 0.6f * lit) * pop, at)
+                if (labels) drawCircle(accent.copy(alpha = (0.22f + 0.3f * lit) * shown), r * ((if (f == 0) 1.25f else 1.6f) + 0.6f * lit) * pop, at)
                 else if (lit > 0f) drawCircle(accent.copy(alpha = 0.35f * lit * shown), r * 1.7f, at)
                 drawCircle(accent.copy(alpha = shown), r * pop, at)
                 if (lit > 0f) drawCircle(Color.White.copy(alpha = 0.85f * lit * shown), r * (if (labels) 1f else 0.45f), at)
@@ -140,8 +140,10 @@ internal fun SongNeck(
             } else {
                 if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit * shown), r * ring, at)
                 drawCircle((if (lit > 0.5f) LiveGreenHit else ink).copy(alpha = (0.62f + 0.38f * lit) * shown), r * ring, at, style = Stroke((if (labels) 1.6f else 1.3f).dp.toPx()))
-                val iv = intervalOf(c.q, i)
-                if (labels && r > 4.dp.toPx()) word(iv, (if (guitar) 8f else 9.5f) - (if (iv.length > 1) 1f else 0f), ink, at, 0.9f * shown)
+                // (its note's name, as the panel's discs say it: on a neck a bassist reads notes,
+                // and a "3" over the fret numbers read as a fret)
+                val nm = JamSong.noteName(pc, JamSong.key)
+                if (labels && r > 4.dp.toPx()) word(nm, (if (guitar) 8f else 9.5f) - (if (nm.length > 1) 1f else 0f), if (lit > 0.5f) Ink0 else ink, at, 0.95f * shown)
             }
         }
     }
@@ -164,14 +166,13 @@ internal fun ChordName(chord: SongChord?, size: TextUnit, accent: Color, modifie
     val name = chord?.name ?: "–"
     val rise = remember(name) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(name) { rise.animateTo(1f, tween(260, easing = LinearOutSlowInEasing)) }
-    // (read here, in the composition: inside the panel's glass a draw-only read stopped short,
-    // and the chord stayed grey, half risen, in runs 416's pictures)
+    // (full white from its first frame: a chord brightening from grey read as disabled, and at
+    // the 4K emulator's frame a second, ten of seventeen pictures caught it grey; it only rises)
     val k = rise.value
     BasicText(
         name, maxLines = 1, overflow = TextOverflow.Clip,
         modifier = modifier.graphicsLayer {
-            alpha = 0.6f + 0.4f * k
-            translationY = (1f - k) * size.toPx() * 0.22f
+            translationY = (1f - k) * size.toPx() * 0.12f
         },
         style = TextStyle(color = ink, fontSize = size, fontFamily = font, shadow = if (glow) Shadow(accent.copy(alpha = 0.85f), Offset.Zero, 18f) else null)
     )
@@ -313,7 +314,7 @@ private fun HudCard(shown: Boolean) {
             .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(108.dp)) {
+            Column(Modifier.width(122.dp)) {
                 // the key over the chord, the chord large, the ones just before it under it
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BassMark(accent, Modifier.size(14.dp), guitar = guitar, plain = true)
@@ -322,7 +323,8 @@ private fun HudCard(shown: Boolean) {
                 }
                 ChordName(chord, 40.sp, accent)
                 val before = JamSong.recent
-                HudWords(if (before.isEmpty()) " " else before.joinToString("  ·  "), 12.sp, Color.White.copy(alpha = 0.7f))
+                // (said as the chords before, oldest first: the bare list read as the ones to come)
+                HudWords(if (before.isEmpty()) " " else "Before  " + before.joinToString(" · "), 12.sp, Color.White.copy(alpha = 0.7f))
             }
             Spacer(Modifier.width(10.dp))
             SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(250.dp, if (guitar) 110.dp else 98.dp), played = playedPc(), labels = true)

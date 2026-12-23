@@ -23,7 +23,8 @@ internal object JamNative {
     @JvmStatic external fun nativeSongFeedShort(h: Long, data: ShortArray, n: Int, channels: Int, sampleRate: Int)
     @JvmStatic external fun nativeSongFeedFloat(h: Long, data: FloatArray, n: Int, channels: Int, sampleRate: Int)
     @JvmStatic external fun nativeSongLook(h: Long, out: FloatArray)
-    @JvmStatic external fun nativeSongReset(h: Long)
+    /** [keepKey]: only the chords' switch went off (the same song most likely goes on). */
+    @JvmStatic external fun nativeSongReset(h: Long, keepKey: Boolean)
     @JvmStatic external fun nativeSongDemo(h: Long, on: Boolean)
     @JvmStatic external fun nativePluckPitch(h: Long, onset: Long, minHz: Float, maxHz: Float, out: FloatArray)
     @JvmStatic external fun nativeLastError(h: Long): String?

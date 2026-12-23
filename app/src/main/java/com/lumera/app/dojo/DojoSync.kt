@@ -282,7 +282,8 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
             Say(
                 when {
                     ms < 12 -> "${t.label}: right on time, nothing to take out"
-                    else -> "${t.label} plays you $ms ms late · taken out of every groove"
+                    // ("the middle of the eight": the figure is their median, not their average)
+                    else -> "${t.label} plays you $ms ms late (the middle of the eight) · taken out of every groove"
                 },
                 15.sp, color = Soft, font = Heavy
             )

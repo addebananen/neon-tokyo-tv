@@ -41,7 +41,8 @@ internal fun TonePill() {
         shown.animateTo(0f, tween(280))
         if (DojoNav.tone === t) DojoNav.tone = null
     }
-    Box(Modifier.fillMaxSize().padding(bottom = 22.dp), contentAlignment = Alignment.BottomCenter) {
+    // (low, over the lesson's bottom line, which steps aside for it: clear of the neck's numbers)
+    Box(Modifier.fillMaxSize().padding(bottom = 12.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
             Modifier
                 .graphicsLayer {

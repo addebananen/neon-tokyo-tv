@@ -251,6 +251,9 @@ const HIST_LOOKS: u32 = 3;
 /// A new key only once it has won this many looks in a row (8 s): C major and A minor share
 /// their notes, and an A minor bar in a C major song must not turn the whole song's names.
 const KEY_LOOKS: u32 = 36;
+/// The first key of a song waits for this many looks in a row saying it (3 s): the very first
+/// look hears one chord, and its key was said at once.
+const FIRST_KEY_LOOKS: u32 = 14;
 
 /// The ear on the music: fed the music's samples as it plays, looked at every 220 ms.
 pub struct SongEar {
@@ -362,6 +365,15 @@ impl SongEar {
         self.in_sr / self.dec as f32
     }
 
+    /// The chords turned off for a moment: what was heard goes, the song's key stays (the same
+    /// song most likely goes on; a new one changes the key in its own time).
+    pub fn forget_chords(&mut self) {
+        let (key, prof) = (self.key, self.key_prof);
+        self.reset();
+        self.key = key;
+        self.key_prof = prof;
+    }
+
     /// Starts over (another song, the music stopped): nothing kept, the key too.
     pub fn reset(&mut self) {
         self.ring.iter_mut().for_each(|v| *v = 0.0);
@@ -451,7 +463,8 @@ impl SongEar {
         // (1.5 s with nothing but silence: no chord)
         let alive = self.quiet_looks < 7;
         if self.filled < LOOK / 2 {
-            return SongLook { alive, ..Default::default() };
+            // (the key kept over the chords off and on stays said while the ear fills again)
+            return SongLook { alive, key: self.key, ..Default::default() };
         }
         // the last LOOK samples, windowed
         for i in 0..LOOK {
@@ -476,7 +489,18 @@ impl SongEar {
         if self.key_prof.iter().sum::<f32>() > 0.05 {
             let k = detect_key(&self.key_prof);
             match self.key {
-                None => self.key = Some(k),
+                None => {
+                    if self.key_cand == Some(k) {
+                        self.key_cand_n += 1;
+                    } else {
+                        self.key_cand = Some(k);
+                        self.key_cand_n = 1;
+                    }
+                    if self.key_cand_n >= FIRST_KEY_LOOKS {
+                        self.key = Some(k);
+                        self.key_cand = None;
+                    }
+                }
                 Some(now) if now == k => self.key_cand = None,
                 Some(_) => {
                     if self.key_cand == Some(k) {
@@ -658,7 +682,7 @@ mod tests {
             }
             next += 0.22;
             let l = ear.look();
-            if t > 4.0 {
+            if t > 5.0 {
                 assert_eq!(l.key, Some(Key { root: 0, minor: false }), "key at {t}");
             }
             let Some(c) = l.chord else { continue };
@@ -672,6 +696,42 @@ mod tests {
             }
         }
         assert!(checked > 100);
+    }
+
+    #[test]
+    fn the_chords_off_and_on_keep_the_songs_key() {
+        // C, Am, F, G heard 12 s (C major), the chords off for a moment, on again in the A minor
+        // bar: the key is still C major, and the chords before start afresh
+        let sr = 48_000.0;
+        let mut demo = SongDemo::new(sr);
+        let mut ear = SongEar::new();
+        let mut buf = vec![0f32; 480];
+        let mut t = 0.0f32;
+        let mut next = 0.22f32;
+        fn run(ear: &mut SongEar, demo: &mut SongDemo, buf: &mut [f32], until: f32, t: &mut f32, next: &mut f32, check: bool) {
+            while *t < until {
+                demo.fill(buf);
+                ear.feed_f32(48_000.0, 1, buf);
+                *t += 0.01;
+                if *t < *next {
+                    continue;
+                }
+                *next += 0.22;
+                let l = ear.look();
+                if check {
+                    assert_eq!(l.key, Some(Key { root: 0, minor: false }), "key at {t}");
+                }
+            }
+        }
+        run(&mut ear, &mut demo, &mut buf, 12.0, &mut t, &mut next, false);
+        assert_eq!(ear.look().key, Some(Key { root: 0, minor: false }));
+        ear.forget_chords();
+        assert_eq!(ear.look().recent_n, 0);
+        // (off 2.6 s: the song goes on unheard, into its A minor bar)
+        for _ in 0..260 {
+            demo.fill(&mut buf);
+        }
+        run(&mut ear, &mut demo, &mut buf, 40.0, &mut t, &mut next, true);
     }
 
     #[test]

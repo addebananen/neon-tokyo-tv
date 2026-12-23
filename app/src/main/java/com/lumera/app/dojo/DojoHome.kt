@@ -255,7 +255,8 @@ private fun SkillCard(s: Skill, focused: Boolean) {
                 val ms = DojoProgress.syncMs(DojoSync.kindNow())
                 Say(if (ms != null) "${DojoSync.outLabel()} · ${DojoSync.msText(ms)}" else "Once for each output", 12.sp, color = if (ms != null) s.color else Soft, font = if (ms != null) Digits else Text)
             }
-            else if (!open) Say("Locked", 12.sp, color = Soft)
+            // (what opens it, short: the skill it waits on)
+            else if (!open) Say("Locked · after " + s.needs.joinToString(" and ") { (id, _) -> DojoData.skill(id).name }, 12.sp, color = Soft)
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).drawBehind { star(center, size.minDimension / 2f, if (stars > 0) Gold else null, if (stars > 0) Gold else Faint, 1.dp.toPx()) })
                 Spacer(Modifier.width(5.dp))

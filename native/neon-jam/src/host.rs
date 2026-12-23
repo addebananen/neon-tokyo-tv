@@ -178,8 +178,11 @@ impl Host {
         l
     }
 
-    pub fn song_reset(&self) {
-        self.song.lock().unwrap_or_else(|e| e.into_inner()).reset();
+    /// The ear starts over; [keep_key]: the chords were only off a moment, the song's key stays.
+    pub fn song_reset(&self, keep_key: bool) {
+        let mut ear = self.song.lock().unwrap_or_else(|e| e.into_inner());
+        if keep_key { ear.forget_chords() } else { ear.reset() }
+        drop(ear);
         *self.song_fed_at.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 

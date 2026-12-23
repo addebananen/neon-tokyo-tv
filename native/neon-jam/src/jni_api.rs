@@ -248,9 +248,9 @@ pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeSongLook(env: JNI
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeSongReset(_env: JNIEnv, _c: JClass, h: jlong) {
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeSongReset(_env: JNIEnv, _c: JClass, h: jlong, keep_key: jboolean) {
     if let Some(j) = jam(h) {
-        j.host.song_reset();
+        j.host.song_reset(keep_key != JNI_FALSE);
     }
 }
 

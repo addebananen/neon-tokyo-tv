@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lumera.app.jam.Jam
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -38,6 +39,8 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
         protected set
 
     abstract val accuracy: Float
+    /** What the run says to practise (the notes missed most, the bar furthest off the beat), or null. */
+    open val practise: String? get() = null
     abstract fun start()
     abstract fun tick(onsets: List<Onset>, notes: List<Heard>)
     open fun key(code: Int): Boolean = false
@@ -169,6 +172,20 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
 
     override val accuracy: Float get() = if (hits + misses == 0) 0f else hits.toFloat() / (hits + misses)
 
+    /** Each note missed, said with its place where the lesson knows it, and how often. */
+    private val missed = LinkedHashMap<String, Int>()
+
+    private fun missedNow() {
+        val tg = target ?: return
+        val sp = tg.spot
+        val k = if (sp != null && (game is Game.Fret || game is Game.Neck)) "${tg.name} on the ${Theory.STRING_NAMES[sp.s]} string" else tg.name
+        missed[k] = (missed[k] ?: 0) + 1
+    }
+
+    override val practise: String?
+        get() = missed.entries.sortedByDescending { it.value }.take(2).takeIf { it.isNotEmpty() }
+            ?.joinToString(" · ", prefix = "Practise: ") { (k, n) -> if (n > 1) "$k ×$n" else k }
+
     override fun start() {
         phase = Phase.Ready
         phaseAt = SystemClock.uptimeMillis()
@@ -211,6 +228,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
                     if (clock <= 0f) {
                         // out of time: a miss, and on to the next
                         misses++
+                        missedNow()
                         judged(Judge.Miss)
                         phase = Phase.Between
                         phaseAt = now
@@ -237,6 +255,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
             // (the note just asked for before this one, still ringing or played again: not wrong)
             if (t > 0 && Theory.pc(n.midi) == question?.targets?.getOrNull(t - 1)?.pc) return
             misses++
+            missedNow()
             missedThis = true
             wrong = n
             wrongAt = SystemClock.uptimeMillis()
@@ -334,6 +353,18 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     }
 
     val lastBeat: Float get() = 4f + bars * 4
+
+    override val practise: String?
+        get() {
+            // by bar: its notes missed, and how far its notes were off the beat on average
+            val byBar = hits.groupBy { ((it.beat - 4f) / 4f).toInt() + 1 }
+            val missedBar = byBar.maxByOrNull { (_, hs) -> hs.count { it.judge == Judge.Miss } }
+            val nMissed = missedBar?.value?.count { it.judge == Judge.Miss } ?: 0
+            if (nMissed > 0) return "Practise: bar ${missedBar!!.key} · ${if (nMissed == 1) "a note" else "$nMissed notes"} missed"
+            val off = byBar.mapValues { (_, hs) -> hs.filter { it.judge != null && it.judge != Judge.Miss }.map { it.errMs }.takeIf { it.isNotEmpty() }?.average()?.toFloat() ?: 0f }
+            val worst = off.maxByOrNull { abs(it.value) } ?: return null
+            return if (abs(worst.value) >= 15f) "Practise: bar ${worst.key} · ${abs(worst.value).roundToInt()} ms ${if (worst.value > 0) "late" else "early"}" else null
+        }
     /** Notes played where the groove has none (muted strums between the beats count too). */
     var extras by mutableIntStateOf(0)
         private set
