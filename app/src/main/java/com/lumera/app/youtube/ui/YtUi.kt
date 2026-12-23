@@ -280,6 +280,23 @@ fun YtBackground(modifier: Modifier = Modifier) {
 }
 
 /**
+ * Neon Tokyo OS: a title in Japanese, Chinese or Korean ends on three characters held together
+ * (word joiners between them), so its second line never holds one character alone (looks critic
+ * round 7: "…の" alone under a card). Other titles come back as they are.
+ */
+internal fun cjkKeepEnd(title: String): String {
+    val t = title.trimEnd()
+    if (t.length < 6) return title
+    fun cjk(c: Char) = Character.UnicodeScript.of(c.code).let {
+        it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA ||
+            it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL
+    } || c in '\u3000'..'\u303F' || c in '\uFF00'..'\uFFEF'
+    val end = t.takeLast(3)
+    if (end.any { it.isWhitespace() || it.isSurrogate() } || !end.all { cjk(it) }) return title
+    return t.dropLast(3) + end.toList().joinToString("\u2060")
+}
+
+/**
  * Neon Tokyo OS: how far a video's still must grow to fill a square without its black bars. The
  * 4:3 stills (hqdefault, sddefault, 0.jpg) carry a 16:9 picture between bars, an eighth of the
  * height each; the 16:9 ones (mqdefault, maxresdefault, hq720) have none. 1 outside the OS.
@@ -446,7 +463,7 @@ fun YtCard(
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
         Text(
-            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { com.lumera.app.launcher.keepLastWord(video.title) } else video.title,
+            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title)) } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,

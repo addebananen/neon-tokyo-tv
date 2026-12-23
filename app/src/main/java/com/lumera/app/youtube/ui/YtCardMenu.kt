@@ -237,11 +237,16 @@ fun CardMenuSheet(
                 1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.66f)
             )))
         }
-        AnimatedVisibility(
+        // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
+        // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
+        val anchor = remember(video?.key) {
+            if (com.lumera.app.os.NeonOs.active && video != null && YtCardMenu.place == YtCardMenu.Place.Card) YtFocusSpot.rect else null
+        }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.ui.layout.Layout(content = { AnimatedVisibility(
             video != null && !playlists,
             enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
-            exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 },
-            modifier = Modifier.align(Alignment.BottomEnd)
+            exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 }
         ) {
             val v = last ?: return@AnimatedVisibility
             val party by com.lumera.app.youtube.YtParty.info.collectAsState()
@@ -303,6 +308,25 @@ fun CardMenuSheet(
                     ) {
                         if (action == CardAction.SaveToPlaylist) playlists = true else onAction(v, action)
                     }
+                }
+            }
+        } }, modifier = Modifier.fillMaxSize()) { ms, c ->
+            // (a hidden AnimatedVisibility lays out nothing at all)
+            val panel = ms.firstOrNull()?.measure(c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
+            layout(c.maxWidth, c.maxHeight) {
+                val a = anchor
+                val gap = with(density) { 18.dp.toPx() }
+                val edge = with(density) { 36.dp.toPx() }
+                // (the panel carries 36 dp of air at its right and foot of its own)
+                val w = panel.width
+                val h = panel.height
+                val right = a?.let { it.right + gap }?.takeIf { it + w <= c.maxWidth }
+                val left = a?.let { it.left - gap - w + edge }?.takeIf { it >= edge }
+                val x = (right ?: left)
+                if (a == null || x == null) panel.place(c.maxWidth - w, c.maxHeight - h)
+                else {
+                    val y = (a.top - with(density) { 6.dp.toPx() }).coerceIn(edge, (c.maxHeight - h).toFloat().coerceAtLeast(edge))
+                    panel.place(x.toInt(), y.toInt())
                 }
             }
         }
