@@ -2016,7 +2016,10 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.onFocusChanged { inside = it.hasFocus }) {
                 TextChip(if (os && upcomingAt > 0L) "Check now" else osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
-                if (video != null) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
+                // (Neon Tokyo OS: offered only where Google's app is on the box: on one without it the
+                // chip did nothing at all)
+                val ytApp = remember { runCatching { context.packageManager.getPackageInfo("com.google.android.youtube.tv", 0); true }.getOrDefault(false) }
+                if (video != null && (!os || ytApp)) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
                     // The safety net: Google's own app plays anything ours can't
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${video.id}"))
                         .setPackage("com.google.android.youtube.tv").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
