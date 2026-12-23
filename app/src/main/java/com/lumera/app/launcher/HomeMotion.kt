@@ -316,12 +316,13 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, sayP
     // (a paused row half there, still well readable: round 39 measured 2.5:1 at 38 %)
     Column(Modifier.graphicsLayer { alpha = if (paused) 0.56f else 1f }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // (Neon Tokyo OS: the note under the name, as the panel's two columns are narrower)
-        if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // (a little more air between the name and its note, round 53 found the captions dense)
+        if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             PanelNote(title, look)
             // (white at three quarters and a size up: round 32 found the look's pale tint at 11 sp
             // hard to read on the blue glass)
             // (said once, on the first of the paused rows: round 35 read it three times over)
-            BasicText(if (paused && sayPaused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f)))
+            BasicText(if (paused && sayPaused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, lineHeight = 18.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f)))
         } else Row(verticalAlignment = Alignment.CenterVertically) {
             PanelNote(title, look)
             BasicText(

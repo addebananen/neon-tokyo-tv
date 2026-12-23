@@ -153,6 +153,7 @@ internal object OsDayNight {
         day = p.getString("day", null)?.takeIf { it in keys } ?: DAY
         night = p.getString("night", null)?.takeIf { it in keys } ?: NIGHT
         keepDay = p.getString("keepDay", null)
+        turnAt = p.getString("turn", null)?.takeIf { k -> turns.any { it.key == k } } ?: "sunset"
         loaded = true
     }
 
@@ -191,8 +192,34 @@ internal object OsDayNight {
         val hour = cal.get(java.util.Calendar.HOUR_OF_DAY) + cal.get(java.util.Calendar.MINUTE) / 60.0
         val tz = cal.timeZone.getOffset(millis) / 3_600_000.0
         val (rise, set) = tide.sunTimes(cal.get(java.util.Calendar.DAY_OF_YEAR), tz)
-        hour >= set + 0.35 || hour < rise - 0.75
+        hour >= eveningAt(set) || hour < rise - 0.75
     }.getOrDefault(false)
+
+    /** When the evening look comes on (Settings › Look & feel › Evening look): by the sun, or at an hour. */
+    @Volatile var turnAt = "sunset"
+        private set
+    val turns = listOf(
+        SetChoice("sunset", "At sunset", "Just after the sun goes down where the box is"),
+        SetChoice("sunset+1", "An hour after sunset", "Once the last of the light has gone"),
+        SetChoice("20", "At 20:00", "Every evening at eight, whenever the sun sets"),
+        SetChoice("21", "At 21:00", "Every evening at nine, whenever the sun sets"),
+        SetChoice("22", "At 22:00", "Every evening at ten, whenever the sun sets")
+    )
+    private fun eveningAt(set: Double): Double = when (turnAt) {
+        "sunset+1" -> set + 1.0
+        "20" -> 20.0
+        "21" -> 21.0
+        "22" -> 22.0
+        else -> set + 0.35
+    }
+
+    fun chooseTurn(context: Context, key: String) {
+        if (!com.lumera.app.os.NeonOs.active || turns.none { it.key == key }) return
+        turnAt = key
+        prefs(context).edit().putString("turn", key).apply()
+        android.util.Log.i("OsDayNight", "evening look $key")
+        follow(context)
+    }
 
     private fun phase() = if (nightNow() && !keptDay()) "night" else "day"
 
@@ -239,7 +266,7 @@ internal object OsDayNight {
         val tz = cal.timeZone.getOffset(millis) / 3_600_000.0
         val (rise, set) = DeepBlueTide.sunTimes(cal.get(java.util.Calendar.DAY_OF_YEAR), tz)
         val night = nightNow(millis)
-        val at = if (night) rise - 0.75 else set + 0.35
+        val at = if (night) rise - 0.75 else eveningAt(set)
         val hour = ((at % 24 + 24) % 24)
         val text = String.format(java.util.Locale.ROOT, "%02d:%02d", hour.toInt(), ((hour - hour.toInt()) * 60).toInt())
         if (night) "Day look from $text" else "Evening look from $text"
@@ -403,7 +430,8 @@ internal fun tabValues(context: Context, profiles: HomeProfiles, profile: HomePr
     val inUse = inUseOf(profile)
     val picks = picksOf(app, t, profile, inUse)
     val now = inUseOn(app, profile, inUse, t, picks)
-    TabValues(picks.map { SetChoice(it.key, it.label, it.blurb.typeset()) }, now.key, now.label) { key ->
+    // (the blurbs without their full stop, as every caption in Settings is written: round t3)
+    TabValues(picks.map { SetChoice(it.key, it.label, it.blurb.typeset().removeSuffix(".")) }, now.key, now.label) { key ->
         val pick = picks.firstOrNull { it.key == key } ?: return@TabValues
         putOn(app, profiles, profiles.profiles.value.firstOrNull { it.id == profile.id } ?: profile, pick)
     }

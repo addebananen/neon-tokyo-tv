@@ -156,6 +156,8 @@ internal class OsSetRow(
     val sizes: Boolean = false,
     /** A value list of colour filters: each shown as colours seen through it. */
     val tints: Boolean = false,
+    /** The title's size against the list's own (a text size's value written at that size). */
+    val titleScale: Float = 1f,
     val act: () -> Unit = {}
 )
 
@@ -389,12 +391,16 @@ internal fun OsSettingsSheet(
                                 cards = r.cards, sizes = r.sizes, tints = r.tints
                             ) { cameFromRow = null; choosingTitle = r.title; choosing = r.key }
                         }
+                        val boxScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                         val rows = if (w.choosing == null) pageRows else {
                             val of = pageRows.firstOrNull { it.key == w.choosing }
                             of?.choices.orEmpty().map { c ->
                                 OsSetRow(
                                     "choice:${of?.key}:${c.key}", c.title, null, RowKind.Choice, on = c.key == of?.chosen,
-                                    glyph = null, note = c.note ?: of?.note
+                                    glyph = null, note = c.note ?: of?.note,
+                                    // (each text size written at its size, round t3; against the box's
+                                    // own scale, so the chosen one reads as the list does)
+                                    titleScale = if (of?.sizes == true) (OsAccess.textScales.firstOrNull { it.second == c.key }?.first ?: 1f) / boxScale else 1f
                                 ) {
                                     of?.choose?.invoke(c.key)
                                     tick++
@@ -767,6 +773,11 @@ private fun rowsOf(
                     note = "The whole look it turns to as the sun goes down, until it rises" + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
                     choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.night,
                     choose = { OsDayNight.choose(context, byDay = false, key = it); changed() }) else null,
+                // (when the evening comes: by the sun, an hour later, or a fixed hour; round t3's idea)
+                if (dayNight) OsSetRow("look:turn", "Evening look", OsDayNight.turns.firstOrNull { it.key == OsDayNight.turnAt }?.title ?: "At sunset", glyph = Glyph.Timer,
+                    note = "When After sunset's look comes on; it turns back to the day look as the sun rises",
+                    choices = OsDayNight.turns, chosen = OsDayNight.turnAt,
+                    choose = { OsDayNight.chooseTurn(context, it); changed() }) else null,
                 // (for a late film or friends round: the day look stays this one evening, round t2's idea)
                 if (dayNight) run {
                     val kept = OsDayNight.keptDay()
@@ -775,6 +786,13 @@ private fun rowsOf(
                         OsDayNight.keepDayTonight(context, !kept); changed()
                     }
                 } else null,
+                // (which of the two the parts below belong to, round t3: Wallpaper "Night" under Day &
+                // night left it unclear what a change would touch)
+                if (dayNight) OsSetRow(
+                    "look:wearing", "Worn now", OsDayNight.nameOf(if (OsDayNight.nightNow() && !OsDayNight.keptDay()) OsDayNight.night else OsDayNight.day),
+                    kind = RowKind.Info, glyph = Glyph.DayNight,
+                    note = "The parts below are this look\u2019s. Choosing one keeps them as a mix of your own and turns Day & night off"
+                ) else null,
                 OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
                     note = "Deep Blue’s living sea in its lights of the day, the films, the paintings, the neon city") { themes("Wallpaper") },
                 OsSetRow("look:glass", "Glass", worn("Glass"), glyph = Glyph.Layers, note = "What Home’s tiles and the menus are made of") { themes("Glass") },
@@ -1035,7 +1053,7 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
             }
             BasicText(
                 row.title,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = ink),
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (17f * row.titleScale).sp, color = ink),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
