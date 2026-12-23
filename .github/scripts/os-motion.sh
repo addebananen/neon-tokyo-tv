@@ -1132,7 +1132,8 @@ key BACK; sleep 1.5
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'city pop'" > /dev/null 2>&1
 sleep 10
 yshot yt-search
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'lofi|Live'" > /dev/null 2>&1
+# (two chips mixed: live streams, the most watched first; function critic round 11 could pick one only)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'lofi|Live+Most viewed'" > /dev/null 2>&1
 sleep 7
 yshot yt-search-live
 adb logcat -d -s NeonYouTube:I | grep -E "search \"" | tail -n 4 > "$OUT/yt-search.txt" 2>&1 || true
