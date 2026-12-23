@@ -531,6 +531,8 @@ fun YtCard(
                     else sub.split(Regex("\\s*[•·]\\s*|\\s{2,}|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
                         // (a name once: round 34 read "Faouzia · Faouzia" under a music video)
                         .distinctBy { p -> p.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { p } }
+                        // (a bare "CC" mark is no part of the line: looks critic round 13, m-104)
+                        .filterNot { it == "CC" }
                         // (never a year, nor on music: an album's "1981" read "1981 views"; function critic round 8)
                         .mapIndexed { i, part -> if (i > 0 && video.kind == YtVideo.Kind.Video && !Regex("(19|20)\\d\\d").matches(part) && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
                         // (ages read one way, "17y ago" as "3y ago" beside it: looks critic round 12, m-102)

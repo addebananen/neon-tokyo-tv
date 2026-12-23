@@ -122,6 +122,11 @@ fun YtSearch(
     val feed = if (channel != null) model.channelResults else model.searchResults
     val results by feed.collectAsState()
     fun runSearch(q: String) { if (channel != null) model.searchChannel(channel.channelId, channel.title, q) else model.search(q) }
+    // (Neon Tokyo OS: the corner video small while results are on the page: they run under it)
+    if (com.lumera.app.os.NeonOs.active) {
+        val any = results.rows.isNotEmpty()
+        androidx.compose.runtime.DisposableEffect(any) { YtFocusSpot.keepSmall = any; onDispose { YtFocusSpot.keepSmall = false } }
+    }
 
     fun setQuery(q: String) {
         query = q
@@ -203,6 +208,9 @@ fun YtSearch(
     }
     val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
 
+    // (Neon Tokyo OS: in a channel's search every card is the channel's: its name left off them,
+    // as on its page; looks critic round 13, m-104)
+    androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides channel?.title) {
     Row(
         Modifier
             .fillMaxSize()
@@ -302,6 +310,7 @@ fun YtSearch(
                 }
             }
         }
+    }
     }
 }
 

@@ -564,21 +564,28 @@ fun YtPlayerScreen(
         // (only words that come as one line: two lines as sent stay as they are, as auto-captions
         // roll a line up at a time)
         val subRef = remember { arrayOfNulls<androidx.media3.ui.SubtitleView>(1) }
+        // (the words as sent, kept, so a panel that narrows their room breaks them again at once:
+        // looks critic round 13 found "sideways." alone on a second line beside a panel, m-82)
+        val cuesSent = remember { arrayOfNulls<List<androidx.media3.common.text.Cue>>(1) }
+        fun rebalance(sv: androidx.media3.ui.SubtitleView, sent: List<androidx.media3.common.text.Cue>, always: Boolean) {
+            val room = sv.width - sv.paddingLeft - sv.paddingRight
+            val px = androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * (capApplied[0].takeIf { it > 0f } ?: 1f) * sv.height
+            if (room <= 0 || px <= 0f || sent.isEmpty()) return
+            val fits = (room / (0.48f * px)).toInt()
+            var changed = false
+            val cues = sent.map { c ->
+                val t = c.text?.toString() ?: return@map c
+                val b = balancedLine(t, fits)
+                if (b == t) c else { changed = true; c.buildUpon().setText(b).build() }
+            }
+            if (changed || always) sv.setCues(cues)
+        }
         if (os) androidx.compose.runtime.DisposableEffect(player) {
             val l = object : androidx.media3.common.Player.Listener {
                 override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
                     val sv = subRef[0] ?: return
-                    val room = sv.width - sv.paddingLeft - sv.paddingRight
-                    val px = androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * (capApplied[0].takeIf { it > 0f } ?: 1f) * sv.height
-                    if (room <= 0 || px <= 0f || cueGroup.cues.isEmpty()) return
-                    val fits = (room / (0.48f * px)).toInt()
-                    var changed = false
-                    val cues = cueGroup.cues.map { c ->
-                        val t = c.text?.toString() ?: return@map c
-                        val b = balancedLine(t, fits)
-                        if (b == t) c else { changed = true; c.buildUpon().setText(b).build() }
-                    }
-                    if (changed) sv.setCues(cues)
+                    cuesSent[0] = cueGroup.cues
+                    rebalance(sv, cueGroup.cues, always = false)
                 }
             }
             player.addListener(l)
@@ -649,7 +656,10 @@ fun YtPlayerScreen(
                     val keyline = if (short) 0 else (56f * dp).toInt()
                     val left = side + keyline
                     val right = side + keyline + (panelW * dp).toInt()
-                    if (sv.paddingLeft != left || sv.paddingRight != right) sv.setPadding(left, sv.paddingTop, right, sv.paddingBottom)
+                    if (sv.paddingLeft != left || sv.paddingRight != right) {
+                        sv.setPadding(left, sv.paddingTop, right, sv.paddingBottom)
+                        cuesSent[0]?.let { rebalance(sv, it, always = true) }
+                    }
                     // (and never over a page that says the video can't play or is still to come:
                     // run 527's stand-in words ran through the upcoming card, m-88/m-95)
                     val seen = if (tall || now.problem != null) 0f else 1f
@@ -1479,9 +1489,11 @@ fun DeckButton(
                 .drawBehind {
                     // (in the OS a dark disc with a fine light edge at rest, so it stands out on a
                     // bright video as well as on a dark one: round 37 lost the faint white one)
+                    // (a button that is on sits on a light plate in a bright rim, readable across the
+                    // room; the dot alone under it was not: looks critic round 13, m-119)
                     if (com.lumera.app.os.NeonOs.active) {
-                        drawCircle(androidx.compose.ui.graphics.lerp(rest ?: Color(0x99101318), Yt.GlowCore, f))
-                        if (f < 0.99f) drawCircle(Color.White.copy(alpha = 0.18f * (1f - f)), this.size.minDimension / 2f - 0.5.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                        drawCircle(androidx.compose.ui.graphics.lerp(rest ?: if (lit) Color(0x4DFFFFFF) else Color(0x99101318), Yt.GlowCore, f))
+                        if (f < 0.99f) drawCircle(Color.White.copy(alpha = (if (lit) 0.55f else 0.18f) * (1f - f)), this.size.minDimension / 2f - (if (lit) 1f else 0.5f).dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke((if (lit) 2f else 1f).dp.toPx()))
                     } else drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.GlowCore, f))
                 }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
@@ -1489,7 +1501,7 @@ fun DeckButton(
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Glow else Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) (if (os) Color.White else Yt.Glow) else Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
         // Neon Tokyo OS: a button that is on (Shuffle, Repeat, Captions, Liked) keeps a small lit
         // dot under it while the focus is elsewhere (critic round 4: on and off looked the same)
@@ -2000,32 +2012,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
                 if (os) Brush.radialGradient(listOf(Yt.Night.copy(alpha = if (thumb != null) 0.72f else 0.9f), Yt.Deep.copy(alpha = 0.96f))) else Brush.linearGradient(listOf(Color(0xE6000000), Color(0xE6000000)))
             )
         )
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
-            if (os && !video?.title.isNullOrBlank()) Text(
-                playerTitle(video!!.title), style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
-            )
-            if (os && upcomingAt > 0L) {
-                // (Neon Tokyo OS: a stream still to come: when it begins, counted down, and that it
-                // plays here by itself; function critic round 9)
-                val left by androidx.compose.runtime.produceState(upcomingAt - System.currentTimeMillis(), upcomingAt) {
-                    while (true) { value = upcomingAt - System.currentTimeMillis(); delay(1_000) }
-                }
-                Text(
-                    // (near-black on the amber: the eyebrow's own grey stood pale on it, looks critic round 12)
-                    "UPCOMING", style = YtType.eyebrow(12.sp).copy(color = Color(0xFF1A1200), fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(bottom = 14.dp).clip(RoundedCornerShape(6.dp)).background(Yt.Sun).padding(horizontal = 9.dp, vertical = 3.dp)
-                )
-                Text(startsIn(left, upcomingAt), style = YtType.display(34.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text(
-                    "It plays here by itself as it begins. Stay on this page or go on browsing.", style = Yt.body(17.sp, Yt.Muted),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp)
-                )
-            } else {
-            Text(osEn("Hoppsan", if (os) "Can\u2019t play this video" else "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
-            // (OS: one apostrophe on the page, the curly one, as the heading has it)
-            Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
-            }
+        val buttons: @Composable () -> Unit = {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.onFocusChanged { inside = it.hasFocus }) {
                 TextChip(if (os && upcomingAt > 0L) "Check now" else osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
                 // (Neon Tokyo OS: offered only where Google's app is on the box: on one without it the
@@ -2039,6 +2026,46 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
                 }
                 TextChip(osEn("Nästa video", "Next video"), onClick = onNext)
             }
+        }
+        if (os && upcomingAt > 0L) {
+            // (Neon Tokyo OS: a stream still to come, as a page of its own: its picture at the left,
+            // its name as the headline, when it begins counted down under it, the buttons below, all
+            // on one left line; looks critic round 13 found the name the smallest words on an empty
+            // centred page, m-88. Function critic round 9 asked for the wait itself)
+            val left by androidx.compose.runtime.produceState(upcomingAt - System.currentTimeMillis(), upcomingAt) {
+                while (true) { value = upcomingAt - System.currentTimeMillis(); delay(1_000) }
+            }
+            Row(Modifier.width(860.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(360.dp, 203.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f))) {
+                    if (thumb != null) AsyncImage(thumb.replace("mqdefault", "hqdefault"), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                Spacer(Modifier.width(36.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        // (near-black on the amber: the eyebrow's own grey stood pale on it, looks critic round 12)
+                        "UPCOMING", style = YtType.eyebrow(12.sp).copy(color = Color(0xFF1A1200), fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.padding(bottom = 12.dp).clip(RoundedCornerShape(6.dp)).background(Yt.Sun).padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                    if (!video?.title.isNullOrBlank()) Text(
+                        playerTitle(video!!.title), style = YtType.headline(26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                    Text(startsIn(left, upcomingAt), style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), modifier = Modifier.padding(top = 10.dp))
+                    Text(
+                        "It plays here by itself as it begins. Stay on this page or go on browsing.", style = Yt.body(15.sp, Yt.Muted),
+                        modifier = Modifier.padding(top = 6.dp, bottom = 22.dp)
+                    )
+                    buttons()
+                }
+            }
+        } else Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
+            if (os && !video?.title.isNullOrBlank()) Text(
+                playerTitle(video!!.title), style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
+            )
+            Text(osEn("Hoppsan", if (os) "Can\u2019t play this video" else "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
+            // (OS: one apostrophe on the page, the curly one, as the heading has it)
+            Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
+            buttons()
         }
     }
 }

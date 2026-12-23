@@ -92,13 +92,18 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
             // (and small while the focus moves from card to card, full again after three quiet
             // seconds: looks critic round 12 found it over cards and their titles in every browse
             // shot, the channel's and search's too)
-            androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect }.collectLatest { r ->
-                // (focus off the cards, on a button or a chip: out again)
+            // (and small for as long as the focus is on the cards, not only while it moves: grown
+            // after three quiet seconds it stood over the cards and titles being read; full again
+            // only once the focus is off the cards. Search keeps it small: its results run under
+            // the corner whatever has the focus; looks critic round 13, m-89/m-91/m-104)
+            androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect to YtFocusSpot.keepSmall }.collectLatest { (r, small) ->
                 val under = r != null && r.overlaps(low)
-                if (first) { first = false; set(under); return@collectLatest }
-                if (r == null) { set(false); return@collectLatest }
+                if (first) { first = false; set(under || small); return@collectLatest }
+                if (small) { set(true); return@collectLatest }
+                // (focus off the cards, on a button or a chip: out again, after a moment, so a
+                // step across a chip row doesn't pump it)
+                if (r == null) { delay(1_200); set(false); return@collectLatest }
                 set(true)
-                if (!under) { delay(3_000); set(false) }
             }
         }
         val tuck by androidx.compose.animation.core.animateFloatAsState(if (tucked && !growing) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 320f), label = "miniTuck")
@@ -262,6 +267,8 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
  */
 internal object YtFocusSpot {
     var rect by androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    /** A screen whose own content runs under the corner (search's results) keeps the window small while it shows. */
+    var keepSmall by androidx.compose.runtime.mutableStateOf(false)
     internal var owner: Any? = null
 }
 

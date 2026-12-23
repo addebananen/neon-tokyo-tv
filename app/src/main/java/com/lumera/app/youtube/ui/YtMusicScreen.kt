@@ -989,8 +989,13 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
             .drawBehind {
                 if (f > 0.01f) {
                     val r = CornerRadius(12.dp.toPx())
-                    drawRoundRect(Color.White, cornerRadius = r, alpha = 0.16f * f)
-                    drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.75f * f, style = Stroke(2.dp.toPx()))
+                    // (Neon Tokyo OS: the white plate with dark words of the album's rows and the
+                    // menus: a grey plate in a rim here was a focus of its own; looks critic round 13, m-126)
+                    if (NeonOs.active) drawRoundRect(Color(0xFFF5F5F7), cornerRadius = r, alpha = f)
+                    else {
+                        drawRoundRect(Color.White, cornerRadius = r, alpha = 0.16f * f)
+                        drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.75f * f, style = Stroke(2.dp.toPx()))
+                    }
                 }
             }
             .clip(RoundedCornerShape(12.dp))
@@ -1006,13 +1011,13 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
             modifier = Modifier.size(44.dp).clip(if (artist) CircleShape else RoundedCornerShape(6.dp)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(com.lumera.app.launcher.keepLastWord(v.title), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(com.lumera.app.launcher.keepLastWord(v.title), style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val second = when (v.kind) {
                 YtVideo.Kind.Channel -> "Artist"
                 YtVideo.Kind.Playlist -> listOfNotNull(playlistWord(v).lowercase().replaceFirstChar { it.uppercase() }, v.channel.ifBlank { null }).joinToString("  \u00b7  ")
                 else -> v.channel
             }
-            if (second.isNotBlank()) Text(second, style = Yt.body(12.sp, Color.White.copy(alpha = 0.6f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (second.isNotBlank()) Text(second, style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -1150,7 +1155,9 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                 // order, never one flat grey: whole-OS critic round 55, m-124/127/128)
                 LyricLine(line.text, lyrics.synced, {
                     if (current < 0) (if (NeonOs.active && lyrics.synced) (if (i == 0) 0.8f else 0.45f) else 1f)
-                    else if (i == current) 1f else if (i < current) 0.32f else if (NeonOs.active) 0.45f else 0.55f
+                    // (the lines around it further back, so the sung one stands out from across the
+                    // room: looks critic round 13 read 55 % against 100 % as nearly the same, m-127)
+                    else if (i == current) 1f else if (i < current) (if (NeonOs.active) 0.26f else 0.32f) else if (NeonOs.active) 0.36f else 0.55f
                 })
             }
         }
@@ -1194,7 +1201,8 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
             .graphicsLayer {
                 alpha = shown
                 // the sung line leans in a little, from its left edge
-                val s = if (synced) 0.96f + 0.04f * ((shown - 0.55f) / 0.45f).coerceIn(0f, 1f) else 1f
+                // (Neon Tokyo OS: 7 % larger than the lines round it, not 4 %: looks critic round 13)
+                val s = if (!synced) 1f else if (NeonOs.active) 0.93f + 0.07f * ((shown - 0.36f) / 0.64f).coerceIn(0f, 1f) else 0.96f + 0.04f * ((shown - 0.55f) / 0.45f).coerceIn(0f, 1f)
                 scaleX = s; scaleY = s
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
             }
@@ -1315,8 +1323,13 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             .drawBehind {
                 if (f > 0.01f) {
                     val r = CornerRadius(12.dp.toPx())
-                    drawRoundRect(Color.White, cornerRadius = r, alpha = 0.16f * f)
-                    drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.75f * f, style = Stroke(2.dp.toPx()))
+                    // (Neon Tokyo OS: the white plate with dark words of the album's rows and the
+                    // menus: a grey plate in a rim here was a focus of its own; looks critic round 13, m-126)
+                    if (NeonOs.active) drawRoundRect(Color(0xFFF5F5F7), cornerRadius = r, alpha = f)
+                    else {
+                        drawRoundRect(Color.White, cornerRadius = r, alpha = 0.16f * f)
+                        drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.75f * f, style = Stroke(2.dp.toPx()))
+                    }
                 }
             }
             .clip(RoundedCornerShape(12.dp))
@@ -1351,7 +1364,7 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             val second = if (NeonOs.active) listOfNotNull(song?.first ?: v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  ") else ""
             // (a short last word is kept with the one before it: round 45 saw "Vol." end a line, "9" alone under it)
             val name = song?.second ?: v.title
-            Text(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(name) else name, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
+            Text(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(name) else name, style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (NeonOs.active) {
                 // (only the guest's name in the party's amber, the singer as on every row: critic round 6)
                 if (second.isNotEmpty()) Text(
@@ -1360,10 +1373,10 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
                         if (singer != null) append(singer)
                         if (by != null) {
                             if (singer != null) append("  ·  ")
-                            withStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Sun)) { append("♪ $by") }
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = androidx.compose.ui.graphics.lerp(Yt.Sun, Color(0xFF7A4E00), f))) { append("♪ $by") }
                         }
                     },
-                    style = Yt.body(12.sp, Color.White.copy(alpha = 0.6f)),
+                    style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.6f), f)),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
                 )
             } else Text(listOfNotNull(v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  "), style = Yt.body(12.sp, if (by != null) Yt.Sun else Yt.Muted), maxLines = 1)
@@ -1373,7 +1386,12 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             // kept for every row so all titles end on one line (round 43: rows with and without a
             // time ended at different places)
             Spacer(Modifier.width(16.dp))
-            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, Yt.Muted), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(56.dp))
+            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, plateInk(Yt.Muted, f)), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(56.dp))
         } else if (!NeonOs.active && v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted))
     }
 }
+
+/** Neon Tokyo OS: a row's words going dark as its white focus plate comes up ([f] 0..1); as they were elsewhere. */
+private fun plateInk(rest: Color, f: Float): Color =
+    if (!NeonOs.active || f <= 0f) rest
+    else androidx.compose.ui.graphics.lerp(rest, Color(0xFF111114).copy(alpha = 0.55f + 0.45f * rest.alpha), f)

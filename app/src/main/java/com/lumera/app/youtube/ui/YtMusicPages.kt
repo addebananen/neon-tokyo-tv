@@ -295,6 +295,9 @@ private fun ArtistPage(
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val pinScope = androidx.compose.runtime.rememberCoroutineScope()
     val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
+    // (Neon Tokyo OS: every card on an artist's page is theirs: their name left off the cards, as
+    // on a channel's page; looks critic round 13, m-117/m-118)
+    androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides page.title.takeIf { com.lumera.app.os.NeonOs.active }) {
     YtRowsPivot {
         LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "head") {
@@ -416,6 +419,7 @@ private fun ArtistPage(
                 )
             }
         }
+    }
     }
 }
 

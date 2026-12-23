@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,7 +95,15 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
     }
     // (a Short whose colour isn't known yet gets YouTube's red wash, never black flanks: looks
     // critic round 12 found m-98/99 black beside m-109's red)
-    val tone by androidx.compose.animation.animateColorAsState(toneFound?.let { Color(it) } ?: Yt.RedDeep, androidx.compose.animation.core.tween(700), label = "shortsTone")
+    // (calmed: its colour kept, its strength and brightness held down, so the sides glow rather
+    // than flood two thirds of the screen in red or brown: looks critic round 13, m-98/m-109)
+    val calm = remember(toneFound) {
+        val argb = toneFound ?: Yt.RedDeep.toArgb()
+        val hsv = FloatArray(3); android.graphics.Color.colorToHSV(argb, hsv)
+        hsv[1] = hsv[1].coerceAtMost(0.5f); hsv[2] = hsv[2].coerceAtMost(0.5f)
+        Color(android.graphics.Color.HSVToColor(hsv))
+    }
+    val tone by androidx.compose.animation.animateColorAsState(calm, androidx.compose.animation.core.tween(700), label = "shortsTone")
     BoxWithConstraints(modifier.fillMaxSize()) {
         val frame = min(maxWidth, maxHeight * aspect)
         val side = (maxWidth - frame) / 2
@@ -102,7 +111,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         if (side < 170.dp) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().drawBehind {
             val w = side.toPx()
-            val c = tone.copy(alpha = 0.30f)
+            val c = tone.copy(alpha = 0.26f)
             // (strongest by the video's edges and low down, out to night at the screen's edges)
             drawRect(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 1f to c, startX = 0f, endX = w),

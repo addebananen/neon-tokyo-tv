@@ -127,7 +127,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     Spacer(Modifier.height(28.dp))
                     // A fine line for where the song is, read while drawing
                     Box(
-                        Modifier.fillMaxWidth(0.8f).height(3.dp).drawBehind {
+                        // (Neon Tokyo OS: out to the page's right line, where the party's card ends
+                        // too, so the two line up: looks critic round 13, m-129)
+                        Modifier.fillMaxWidth(if (com.lumera.app.os.NeonOs.active) 1f else 0.8f).height(3.dp).drawBehind {
                             val d = dur()
                             val f = if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f
                             drawRect(Color.White.copy(alpha = 0.18f))
@@ -148,7 +150,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         .align(Alignment.BottomEnd)
                         // (lower, clear of the song's line above it: run 548 had the card 9 px under
                         // the progress line's end; still inside the title-safe edge)
-                        .padding(end = 64.dp, bottom = 30.dp)
+                        .padding(end = if (com.lumera.app.os.NeonOs.active) 96.dp else 64.dp, bottom = 30.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(Color.Black.copy(alpha = 0.36f))
                         .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),

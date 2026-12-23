@@ -389,11 +389,15 @@ fun CardMenuSheet(
                     val shape = if (round) CircleShape else RoundedCornerShape(if (cover != null) 10.dp else 12.dp)
                     // (beside its card, the card itself is the picture: the header names it alone;
                     // looks critic round 8 found the same still twice side by side)
+                    // (Neon Tokyo OS, in Now Playing's queue: square whatever the song wears, its
+                    // video's still cropped to the middle, so the header keeps one shape and the
+                    // title one place; looks critic round 13, m-123/m-124)
+                    val squareHere = com.lumera.app.os.NeonOs.active && paneWidth != null
                     if (anchor == null) {
                         AsyncImage(
                             cover ?: if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.width(if (round) 64.dp else if (cover != null) 64.dp else 112.dp)
-                                .aspectRatio(if (round || cover != null) 1f else 16f / 9f).clip(shape).background(Color08)
+                            modifier = Modifier.width(if (round || cover != null || squareHere) 64.dp else 112.dp)
+                                .aspectRatio(if (round || cover != null || squareHere) 1f else 16f / 9f).clip(if (squareHere && !round) RoundedCornerShape(10.dp) else shape).background(Color08)
                         )
                         Spacer(Modifier.width(14.dp))
                     }

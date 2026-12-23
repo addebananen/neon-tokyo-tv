@@ -956,7 +956,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
             // (the head stays whole while its buttons have the focus: the rows' pivot would lift
             // Play all to the top line and cut the picture and the name off; run 326)
             val channelList = rememberLazyListState()
-            YtRowsPivot { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            // (the focused row's cards lower down, so its name sits below the top fade, read whole:
+            // at 48 dp "Videos · Oldest" stood half faded, looks critic round 13, m-103)
+            YtRowsPivot(at = 100.dp) { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
                 // (Neon Tokyo OS: what scrolls up fades out under the screen's top, never cut
                 // through: whole-OS critic round 55 found the sort chips sliced at y 0, m-100)
                 modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytTopFade { channelList.canScrollBackward } else Modifier) {
