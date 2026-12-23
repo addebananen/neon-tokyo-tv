@@ -409,9 +409,17 @@ fun YtCard(
             // album among search results) shows whole, on a dim copy of itself, not cut to 16:9
             val squareArt = com.lumera.app.os.NeonOs.active && !square && !vertical && !channel &&
                 (cover ?: video.thumb)?.contains("googleusercontent.com") == true
-            if (squareArt) AsyncImage(
-                model = request, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.3f }
+            // (as a wash of its own colours, the picture shrunk to a few pixels and grown back soft,
+            // asked for once the picture itself has come, from the disk: the dim copy of it read
+            // as stretched art at the sides; whole-OS critic round 54)
+            var artCame by remember(request.data) { mutableStateOf(false) }
+            val wash = remember(request.data, artCame) {
+                if (!squareArt || !artCame) null else ImageRequest.Builder(context).data(request.data).size(10, 10)
+                    .precision(coil.size.Precision.EXACT).crossfade(240).build()
+            }
+            if (wash != null) AsyncImage(
+                model = wash, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.62f }
             )
             // (Neon Tokyo OS: a video's 4:3 still in a square sleeve zooms past its black bars, as the
             // record's sleeve does: looks critic round 7 found letterboxed squares in the music shelves)
@@ -422,6 +430,7 @@ fun YtCard(
                 model = request,
                 contentDescription = null,
                 onError = { if (!broken && fallback != null && request.data != fallback) broken = true },
+                onSuccess = { if (squareArt) artCame = true },
                 contentScale = if (squareArt) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
