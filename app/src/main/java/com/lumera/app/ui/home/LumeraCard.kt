@@ -178,6 +178,8 @@ fun LumeraCard(
                 var posterLoaded by remember(posterUrl) {
                     mutableStateOf(posterUrl != null && context.imageLoader.memoryCache?.get(MemoryCache.Key(posterUrl)) != null)
                 }
+                // (a poster that will not come, its link dead, counts as none)
+                var posterFailed by remember(posterUrl) { mutableStateOf(false) }
                 if (!posterLoaded) {
                     NeonCardArt(
                         title = title,
@@ -185,7 +187,7 @@ fun LumeraCard(
                         glow = false,
                         fontSize = 15,
                         maxLines = 4,
-                        artless = posterUrl.isNullOrBlank(),
+                        artless = posterUrl.isNullOrBlank() || posterFailed,
                         caption = artCaption,
                         modifier = Modifier.clip(cardShape)
                     )
@@ -196,6 +198,7 @@ fun LumeraCard(
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     onSuccess = { posterLoaded = true },
+                    onError = { posterFailed = true },
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(cardShape)
