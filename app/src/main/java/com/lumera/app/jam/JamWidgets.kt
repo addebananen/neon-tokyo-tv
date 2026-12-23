@@ -89,7 +89,7 @@ internal object JamWidgets {
 
     private fun statusLine(): String = when {
         // (the song's chord has its own place at the tile's right end)
-        Jam.live && Jam.problem == JamProblem.Feedback -> "Feedback · turned down"
+        Jam.live && Jam.problem == JamProblem.Feedback -> "Feedback caught"
         Jam.live -> liveWords()
         Jam.problem != null -> Jam.problem!!.title
         Jam.cardIn -> "Ready · OK to play"
@@ -251,7 +251,10 @@ private fun LiveRow(level: Float, accent: Color, title: String? = null) {
         val c = if (guard) WarnAmber else LiveGreen
         Box(Modifier.size(6.dp).drawBehind { drawCircle(c) })
         Spacer(Modifier.width(6.dp))
-        CardWords(if (guard) "Feedback · turned down" else JamWidgets.liveWords(), 11.sp, color = c, alpha = 0.95f)
+        // (the panel's own title for it, short enough to stay whole beside "Bass"; the level bar
+        // gives its room while the guard holds the sound down)
+        CardWords(if (guard) "Feedback caught" else JamWidgets.liveWords(), 11.sp, color = c, alpha = 0.95f)
+        if (guard) return@Row
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier.weight(1f).height(3.dp).drawBehind {

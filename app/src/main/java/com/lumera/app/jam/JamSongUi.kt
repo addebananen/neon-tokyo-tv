@@ -95,7 +95,8 @@ internal fun SongNeck(
             drawText(l, topLeft = Offset(at.x - l.size.width / 2f, at.y - l.size.height / 2f), alpha = alpha)
         }
         // (with labels: the strings' names, then the open strings' marks before the nut, apart)
-        val left = (if (labels) 34.dp else 10.dp).toPx()
+        // (room for the string's name clear of an open string's ring at the nut)
+        val left = (if (labels) 40.dp else 10.dp).toPx()
         val right = size.width - 6.dp.toPx()
         // (a short neck keeps its strings apart: less room above and below; labels need a row)
         val edge = minOf(7.dp.toPx(), size.height * 0.13f)
@@ -117,7 +118,7 @@ internal fun SongNeck(
         if (labels) {
             val names = if (guitar) GUITAR_NAMES else BASS_NAMES
             // (large enough to read from the sofa; the fret numbers low, clear of a root's halo)
-            for (s in 0 until n) word(names[s], 12f, ink, Offset(left - 28.dp.toPx(), y(s)), 0.75f)
+            for (s in 0 until n) word(names[s], 12f, ink, Offset(left - 34.dp.toPx(), y(s)), 0.75f)
             for (f in listOf(1, 3, 5, 7)) if (f <= frets) word("$f", 12f, ink, Offset(x(f), size.height - 6.dp.toPx()), 0.7f)
         }
         val c = chord ?: return@Canvas
