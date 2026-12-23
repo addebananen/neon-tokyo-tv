@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 
 /**
  * Neon Tokyo's YouTube: the tabs, and on top of them the player, the music screen, channels and
@@ -74,6 +75,7 @@ class YouTubeActivity : ComponentActivity() {
         com.lumera.app.os.OsSounds.init(this)
         com.lumera.app.os.OsAppLooks.load(this)
         MusicListens.init(this)
+        LocalResume.init(this)
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         com.lumera.app.os.NeonOs.fullScreen(this)
@@ -86,8 +88,12 @@ class YouTubeActivity : ComponentActivity() {
         YtPlayback.warm()
         CoverArt.init(this)
         model = YtModel(lifecycleScope)
+        // (Neon Tokyo OS: a phone that stops casting closes the video it sent: back to the page
+        // that was open, or out of YouTube if the cast opened it; the phone function critic)
+        openedByCast = savedInstanceState == null && intent?.getBooleanExtra("fromPhone", false) == true && intent?.hasExtra(EXTRA_VIDEO) == true
         applyIntent(intent)
         if (NeonOs.active) watchNetwork()
+        if (NeonOs.active) lifecycleScope.launch { YtCast.stopped.collect { id -> castStopped(id) } }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -105,7 +111,11 @@ class YouTubeActivity : ComponentActivity() {
                     // Leaving a video stops it; leaving the music screen keeps the music going.
                     // Neon Tokyo OS: a video that plays shrinks into the corner and plays on.
                     if (!s.music) {
-                        if (NeonOs.active && s.video != null && s.problem == null) mini.value = true
+                        // (a Short is let go of, as YouTube's TV app does: in the corner it looped on
+                        // for ever, one Short over and over; function critic round 9, m-98)
+                        // (and a live stream still to come waits there, its wait going on: Back
+                        // stopped it; function critic round 10)
+                        if (NeonOs.active && s.video != null && (s.problem == null || s.upcomingAt > 0L) && !s.shorts) mini.value = true
                         else YtPlayback.leaveVideo()
                     }
                     model.refreshResume()
@@ -225,7 +235,12 @@ class YouTubeActivity : ComponentActivity() {
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
                             YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
-                            is YtScreen.ChannelSearch -> com.lumera.app.youtube.ui.YtSearch(model, open, channel = screen)
+                            // (on the night the channel's page stands on, not the window's bare purple:
+                            // looks critic round 10, m-101)
+                            is YtScreen.ChannelSearch -> Box(Modifier.fillMaxSize()) {
+                                com.lumera.app.youtube.ui.YtBackground()
+                                com.lumera.app.youtube.ui.YtSearch(model, open, channel = screen)
+                            }
                             is YtScreen.MusicPage -> com.lumera.app.youtube.ui.YtMusicPageScreen(
                                 model, screen, open,
                                 onPlay = { songs, shuffle -> playAll(songs, shuffle) },
@@ -327,6 +342,29 @@ class YouTubeActivity : ComponentActivity() {
         model.push(YtScreen.Player)
     }
 
+    /** Neon Tokyo OS: the video a phone cast here (null once anything else was opened). */
+    private var castVideo: String? = null
+    /** Neon Tokyo OS: this screen was opened by a phone's cast, over whatever the TV showed. */
+    private var openedByCast = false
+
+    private fun castStopped(id: String) {
+        val cast = castVideo
+        // (a cast is a session: after the phone's queue has gone on to its next video, Stop still
+        // closes what plays, as long as that phone is still linked; function critic round 11)
+        if (cast == null || YtPlayback.state.value.video?.id != id) return
+        if (cast != id && YtCast.phone.value == null) return
+        castVideo = null
+        val alone = openedByCast && model.stack.value.all { it == YtScreen.Player }
+        android.util.Log.i("NeonYouTube", "cast: the phone stopped $id, the video closes" + if (alone) " and YouTube with it" else "")
+        mini.value = false
+        miniGrowing.value = false
+        YtPlayback.leaveVideo()
+        if (alone) { finish(); return }
+        model.popTo { it == YtScreen.Player }
+        model.refreshResume()
+        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+    }
+
     /** The corner video, in its own scope so what plays is read only here (OS app only). */
     @androidx.compose.runtime.Composable
     private fun MiniCorner(top: YtScreen?) {
@@ -347,7 +385,10 @@ class YouTubeActivity : ComponentActivity() {
 
     /** The corner video back to the whole screen (Up from the top of a page, or picked again). */
     private fun growMini() {
-        if (mini.value && !miniGrowing.value) miniGrowing.value = true
+        if (mini.value && !miniGrowing.value) {
+            miniGrowing.value = true
+            if (NeonOs.active) android.util.Log.i("YtPlayer", "mini: grows back into the player")
+        }
     }
 
     /** Closes the corner video: it stops, as leaving a video does. */
@@ -381,11 +422,12 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.Listen -> openCard(video, null, true)
             com.lumera.app.youtube.ui.CardAction.PlayNext -> {
                 YtPlayback.enqueue(this, video, next = true)
-                model.toast("Plays next")
+                // (Neon Tokyo OS: with nothing playing, it starts: said so)
+                model.toast(if (NeonOs.active && YtPlayback.state.value.video?.id == video.id) "Playing" else "Plays next")
             }
             com.lumera.app.youtube.ui.CardAction.AddToQueue -> {
                 YtPlayback.enqueue(this, video, next = false)
-                model.toast("Added to queue  ·  #${YtPlayback.state.value.queued}")
+                model.toast(if (NeonOs.active && YtPlayback.state.value.video?.id == video.id) "Playing" else "Added to queue  ·  #${YtPlayback.state.value.queued}")
             }
             com.lumera.app.youtube.ui.CardAction.WatchLater -> lifecycleScope.launch {
                 val ok = YtEngine.keepIn("WL", video.id, true)
@@ -409,9 +451,10 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast(if (ok) "Got it: fewer videos like this" else "YouTube didn't take it, try again")
             }
             com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {
+                // (signed out, said at once, before any ask of YouTube that can only fail)
                 model.toast(when {
-                    YtEngine.savePlaylist(video) -> "Saved to your library"
                     com.lumera.app.os.NeonOs.active && YtEngine.account.value == null -> "Sign in to save to your library"
+                    YtEngine.savePlaylist(video) -> "Saved to your library"
                     else -> "YouTube didn't save it, try again"
                 })
             }
@@ -476,12 +519,15 @@ class YouTubeActivity : ComponentActivity() {
                     val idle = s.video == null || (YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED && s.upNext.isEmpty())
                     if (idle) some.forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = false) }
                     else some.asReversed().forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = true) }
-                    model.toast("${some.size} songs play next")
+                    // (with nothing playing they start: said so; function critic round 10)
+                    model.toast(if (idle) "Playing ${page.title.ifBlank { video.title }}" else "${some.size} songs play next")
                 }
                 com.lumera.app.youtube.ui.CardAction.PageAddToQueue -> {
                     val some = songs.take(50)
+                    val s = YtPlayback.state.value
+                    val idle = s.video == null || (YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED && s.upNext.isEmpty())
                     some.forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = false) }
-                    model.toast("${some.size} songs added to the queue")
+                    model.toast(if (idle) "Playing ${page.title.ifBlank { video.title }}" else "${some.size} songs added to the queue")
                 }
                 else -> {
                     val radio = page.radioId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }.orEmpty()
@@ -677,7 +723,7 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("stats")
         }
         // Neon Tokyo OS test hook: a player panel opened as its button would (`--es player_menu more`)
-        if (intent?.hasExtra("player_menu") == true && ciBox) intent.getStringExtra("player_menu")?.takeIf { it == "more" }?.let {
+        if (intent?.hasExtra("player_menu") == true && ciBox) intent.getStringExtra("player_menu")?.takeIf { it == "more" || it == "share" }?.let {
             // (only to a player in front: run 435's hook waited for one and opened More minutes later)
             if (model.stack.value.lastOrNull() == YtScreen.Player) com.lumera.app.youtube.ui.playerHookForTest.value = it
             else android.util.Log.w("NeonYouTube", "test hook: $it left, no player in front (${model.stack.value.lastOrNull()?.javaClass?.simpleName})")
@@ -691,6 +737,17 @@ class YouTubeActivity : ComponentActivity() {
             YtPlayback.offerForTest(it)
             // (once: the intent read again on a return offered it again; function critic round 5)
             intent.removeExtra("sb_ask")
+        }
+        // Neon Tokyo OS: a channel's link sent from a phone opens its page ("UC…|name")
+        if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("open_channel") == true) intent.getStringExtra("open_channel")?.split('|', limit = 2)?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
+            model.push(YtScreen.Channel(id, name))
+            intent.removeExtra("open_channel")
+        }
+        // Neon Tokyo OS, for CI: the video playing shown as an upcoming live stream (`--ei upcoming_in <min>`)
+        if (intent?.hasExtra("upcoming_in") == true && ciBox) {
+            if (model.stack.value.lastOrNull() != YtScreen.Player && YtPlayback.state.value.video != null) growMini()
+            YtPlayback.upcomingForTest(intent.getIntExtra("upcoming_in", 90).coerceIn(1, 60 * 24 * 3))
+            intent.removeExtra("upcoming_in")
         }
         // Neon Tokyo OS, for CI: a channel's page ("id|name")
         if (intent?.hasExtra("yt_channel") == true && ciBox) intent.getStringExtra("yt_channel")?.split('|')?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
@@ -745,6 +802,7 @@ class YouTubeActivity : ComponentActivity() {
         when (intent?.getStringExtra(EXTRA_TAB)) {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search
+            "explore" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Explore
         }
         // Neon Tokyo OS test hook: a search with a filter (`--es yt_search "city pop|Live"`)
         if (intent?.hasExtra("yt_search") == true && ciBox) intent.getStringExtra("yt_search")?.split('|')?.let { parts ->
@@ -771,6 +829,7 @@ class YouTubeActivity : ComponentActivity() {
             return bare.copy(title = title, channel = intent?.getStringExtra("channel").orEmpty())
         }
         intent?.getStringExtra(EXTRA_VIDEO)?.let { id ->
+            castVideo = if (intent?.getBooleanExtra("fromPhone", false) == true) id else null
             // Neon Tokyo OS: a video from a phone's YouTube app plays on in the phone's own queue
             val list = intent?.getStringExtra("list")?.takeIf { com.lumera.app.os.NeonOs.active && it.isNotBlank() }
             val video = if (list != null) known(id).copy(playlistId = list, playlistIndex = intent?.getIntExtra("index", -1) ?: -1) else known(id)
@@ -781,9 +840,16 @@ class YouTubeActivity : ComponentActivity() {
         // played with its chat: a fixed id stops being live when its stream is restarted
         if (intent?.hasExtra("live_search") == true && ciBox) intent.getStringExtra("live_search")?.takeIf { it.isNotBlank() }?.let { words ->
             lifecycleScope.launch {
-                val rows = kotlinx.coroutines.withTimeoutOrNull(15_000) {
-                    YtEngine.search(words, com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_LIVE).firstOrNull { list -> list.any { r -> r.items.isNotEmpty() } }
-                }.orEmpty()
+                // (the search asked apart, and waited for 15 s at most: runs 493 and 517 never logged
+                // here at all, the wait held by a search that never let go)
+                android.util.Log.i("NeonYouTube", "live search \"$words\": asking")
+                val asked = lifecycleScope.async {
+                    runCatching {
+                        YtEngine.search(words, com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_LIVE).firstOrNull { list -> list.any { r -> r.items.isNotEmpty() } }
+                    }.onFailure { android.util.Log.w("NeonYouTube", "live search failed", it) }.getOrNull().orEmpty()
+                }
+                val rows = kotlinx.coroutines.withTimeoutOrNull(15_000) { asked.await() }.orEmpty()
+                asked.cancel()
                 var live = rows.flatMap { it.items }.filter { it.playable }
                 // (the search sent nothing in run 369, while Home's Live now row had 8 streams:
                 // then a stream from that row, so the chat is still seen)

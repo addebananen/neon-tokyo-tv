@@ -43,8 +43,8 @@ import com.lumera.app.ui.components.NeonPalette
 private class RateChoice(val key: Int, val word: String, val on: ImageVector, val off: ImageVector)
 
 private val choices = listOf(
-    RateChoice(-1, "Not for me", Icons.Rounded.ThumbDown, Icons.Outlined.ThumbDown),
-    RateChoice(1, "Like it", Icons.Rounded.ThumbUp, Icons.Outlined.ThumbUp),
+    RateChoice(-1, "Not for me", Icons.Rounded.ThumbDown, OsThumbs.DownOpen),
+    RateChoice(1, "Like it", Icons.Rounded.ThumbUp, OsThumbs.UpOpen),
     RateChoice(2, "Love it", Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder)
 )
 

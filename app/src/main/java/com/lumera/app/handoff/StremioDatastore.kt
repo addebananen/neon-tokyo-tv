@@ -21,7 +21,7 @@ class StremioDatastore @Inject constructor() {
     /** The account signed out elsewhere or the key is no longer good. */
     class AuthException(message: String) : IOException(message)
 
-    private val client = OkHttpClient.Builder()
+    private val client = com.lumera.app.os.OsNet.builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)

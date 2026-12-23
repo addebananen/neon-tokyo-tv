@@ -69,7 +69,8 @@ sample() {
 field() { echo "$2" | tr ' ' '\n' | sed -n "s/^$1=//p" | head -n 1; }
 # A screen kept alive after it was destroyed: the app's heap, and who holds it (Shark, LeakCanary's
 # heap analyser, on the runner); the dump itself is deleted after, it is large
-heap_leaks() {
+# The app's heap, written by the app (the probe's "do heap") and pulled to $OUT/neon.hprof
+heap_pull() {
   local n0 i f="/sdcard/Android/data/$PKG/files/health/heap.hprof"
   n0=$(hlog | grep -c "heap written ")
   adb shell am broadcast -a com.neontokyo.os.HEALTH --es do heap > /dev/null 2>&1
@@ -77,14 +78,34 @@ heap_leaks() {
   adb pull "$f" "$OUT/neon.hprof" > /dev/null 2>&1 \
     || adb exec-out su 0 cat "/data/media/0/Android/data/$PKG/files/health/heap.hprof" > "$OUT/neon.hprof" 2>/dev/null || true
   adb shell rm -f "$f" > /dev/null 2>&1; adb shell su 0 rm -f "/data/media/0/Android/data/$PKG/files/health/heap.hprof" > /dev/null 2>&1 || true
-  if [ ! -s "$OUT/neon.hprof" ]; then warn "no heap dump to find the kept screen in"; return 0; fi
-  local shark=/tmp/shark/shark-cli-2.14/bin/shark-cli
-  if [ ! -x "$shark" ]; then
-    mkdir -p /tmp/shark
-    curl -sSL -o /tmp/shark/shark.zip https://github.com/square/leakcanary/releases/download/v2.14/shark-cli-2.14.zip \
-      && unzip -q -o /tmp/shark/shark.zip -d /tmp/shark
+}
+SHARK_HOME=/tmp/shark/shark-cli-2.14
+shark_fetch() {
+  [ -x "$SHARK_HOME/bin/shark-cli" ] && return 0
+  mkdir -p /tmp/shark
+  curl -sSL -o /tmp/shark/shark.zip https://github.com/square/leakcanary/releases/download/v2.14/shark-cli-2.14.zip \
+    && unzip -q -o /tmp/shark/shark.zip -d /tmp/shark
+  [ -x "$SHARK_HOME/bin/shark-cli" ]
+}
+# The bitmaps the app holds at the end of the soak, of 4 MB and more, with what holds each
+# (HeapBitmaps.java on Shark's jars: the speed critic, round 10, saw 119.6 MB of them at 1080p,
+# four bigger than the screen, and none said whose)
+heap_bitmaps() {
+  heap_pull
+  if [ ! -s "$OUT/neon.hprof" ]; then warn "no heap dump to list the bitmaps of"; return 0; fi
+  if shark_fetch && mkdir -p /tmp/heapbitmaps \
+    && javac -nowarn -cp "$SHARK_HOME/lib/*" -d /tmp/heapbitmaps "$(dirname "$0")/HeapBitmaps.java" > /dev/null 2>&1; then
+    timeout 600 java -cp "$SHARK_HOME/lib/*:/tmp/heapbitmaps" HeapBitmaps "$OUT/neon.hprof" 4 2>&1 | grep -v "^Picked up" > "$OUT/health-bitmaps.txt" || true
+  else
+    warn "the bitmap list could not be made (Shark or javac missing)"
   fi
-  if [ -x "$shark" ]; then
+  rm -f "$OUT/neon.hprof"
+}
+heap_leaks() {
+  heap_pull
+  if [ ! -s "$OUT/neon.hprof" ]; then warn "no heap dump to find the kept screen in"; return 0; fi
+  local shark=$SHARK_HOME/bin/shark-cli
+  if shark_fetch; then
     timeout 900 "$shark" --hprof "$OUT/neon.hprof" analyze > "$OUT/health-leaks.txt" 2>&1 || true
   else
     warn "Shark could not be fetched: the heap dump was not looked at"
@@ -239,18 +260,26 @@ if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER; sleep 4
 fi
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app showed no rows at its first start"
-start_home > /dev/null; sleep 4
-# (its task cleared, so a new screen of it is made in the process that runs: a real warm start,
-# not a task brought to the front with no time of its own, the speed critic, round 8)
-r=$(adb shell am start -W -f 0x10008000 -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
+# (its screen finished behind Home, so a new one is made in the process that runs: a real warm
+# start, not a task brought to the front with no time of its own, the speed critic, round 8. A
+# cleared task did not do it (MainActivity is singleTask: LaunchState UNKNOWN), nor did Back,
+# which the film app's menu takes and its profile page wants twice within 700 ms (round 10), nor
+# "don't keep activities" put by the shell, which the system reads only as it starts (run 544):
+# the health probe finishes it)
+start_home > /dev/null; sleep 3
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do finish --es screen com.lumera.app.MainActivity > /dev/null 2>&1; sleep 3
+adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -qE "Hist #[0-9]+: ActivityRecord\{[^}]*com.lumera.app.MainActivity" \
+  && warn "the film app's screen was still there behind Home before its second start"
+r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
 echo "$r" > "$OUT/health-start-films-again.txt"
-echo "$r" | grep -q "LaunchState: UNKNOWN" && warn "the film app's second start was not a launch ($(echo "$r" | grep -m1 Warning))"
+films_state=$(echo "$r" | sed -n 's/^LaunchState: \([A-Z]*\).*/\1/p' | head -n 1)
+[ "$films_state" = "WARM" ] || warn "the film app's second start was ${films_state:-not told} (WARM wanted: its screen made again in the running process)"
 # (a task only brought to the front reports no TotalTime: then its WaitTime, so marked)
 [ -n "$films_warm" ] || films_warm=$(echo "$r" | sed -n 's/^WaitTime: \(.*\)/\1 (brought to the front)/p' | head -n 1)
 sleep 6
 r=$(adb shell am start -W -n "$YT_ACT" 2>/dev/null | tr -d '\r'); yt_first=$(total "$r")
 sleep 8
-md "- Film app first start: ${films_first:-?} · again (in memory): ${films_warm:-?} · YouTube first start: ${yt_first:-?}"
+md "- Film app first start: ${films_first:-?} · again (in memory, ${films_state:-?}): ${films_warm:-?} · YouTube first start: ${yt_first:-?}"
 md ""
 
 # --- 2. Soak ----------------------------------------------------------------------------------------
@@ -301,11 +330,20 @@ for i in $(seq 1 "$CYCLES"); do
   fi
 done
 
+heap_bitmaps
+
 # --- 3. Idle ----------------------------------------------------------------------------------------
 start_home > /dev/null; sleep 25
 thread_ticks > "$OUT/idle-t0.txt"; glass0=$(adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | wc -l)
+# (and the frames hwui drew meanwhile, by window: run 507's RenderThread took 1.6% of a core with
+# main at 0.3%, round 9's 0.3%: whether Home still draws frames when nothing moves, and which
+# window does, the speed critic, round 10)
+adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+adb shell dumpsys gfxinfo "$PKG" 2>/dev/null | tr -d '\r' > "$OUT/health-idle-gfx.txt"
 thread_ticks > "$OUT/idle-t1.txt"
+idle_frames=$(sed -n 's/^Total frames rendered: *//p' "$OUT/health-idle-gfx.txt" | head -n 1)
+idle_windows=$(awk '/^Window: /{ w = $2 } /^Total frames rendered:/ && w != "" { n = $NF; if (n > 0) { sub(/.*\//, "", w); printf "%s%s %d", (c++ ? ", " : ""), w, n } }' "$OUT/health-idle-gfx.txt")
 home_idle=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 home_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
 # On the Google TV app Home plays Deep Blue on the video plane (SurfaceView, the TV's own
@@ -319,7 +357,7 @@ if [ -n "$LITE" ]; then
   echo "idle: Home settled ${home_all}% of a core, of it the Home film's decode ${home_video}%, the interface ${home_idle}%"
 fi
 # What the glass said while Home sat still (a size step or a restart would show here)
-adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | tr -d '\r' > "$OUT/health-glass.txt"
+adb logcat -d -s NeonGlass:I NeonGlassPerf:I DeepBlueTide:I 2>/dev/null | tr -d '\r' > "$OUT/health-glass.txt"
 home_glass=$(tail -n +"$(( ${glass0:-0} + 1 ))" "$OUT/health-glass.txt" | sed 's/.*NeonGlass[A-Za-z]*: //' | sort | uniq -c | sort -rn | head -n 3 \
   | awk '{ c = $1; $1 = ""; printf "%s%dx%s", (NR > 1 ? "; " : ""), c, $0 }')
 # Another app in front (the system's Settings): the OS app should then cost about nothing
@@ -379,6 +417,23 @@ if [ "${dumped:-0}" -gt 0 ]; then
         /^"/ { p = ($0 ~ /^"(main|RenderThread|NeonGlass|hwuiTask[0-9]*|GLThread[^"]*)"/); n = 0 }
         p && n < 45 { print; n++ }'; } >> "$OUT/health-stall-dumps.txt"
   done
+fi
+# What RenderThread was doing in each of those dumps (main waits on it in every boot freeze):
+# Skia building a shader program (GrGLProgramBuilder, glLinkProgram, glCreateShader: the box pays
+# that once per install, its shader cache keeps them, the emulator's GL every process), a texture
+# upload, a buffer from the screen, or the draw itself (the speed critic, round 9: the boot
+# freezes were first put on the depth's upload, the dumps had shaders in all four)
+stall_kinds=""
+if [ -s "$OUT/health-stall-dumps.txt" ]; then
+  stall_kinds=$(awk '
+    function out() { if (dump != "") { k = shader ? "shader compile" : (upload ? "texture upload" : (deq ? "waiting for a buffer" : (draw ? "drawing" : "other"))); print k } }
+    /^=== / { out(); dump = $2; rt = 0; shader = 0; upload = 0; deq = 0; draw = 0; next }
+    /^"/ { rt = ($0 ~ /^"RenderThread"/); next }
+    rt && /GrGLProgramBuilder|glLinkProgram|glCreateShader|glCompileShader|CompileAndAttachShader/ { shader = 1 }
+    rt && /glTexSubImage2D|glTexImage2D|uploadTexture|uploadBitmap/ { upload = 1 }
+    rt && /dequeueBuffer/ { deq = 1 }
+    rt && /CanvasContext::draw/ { draw = 1 }
+    END { out() }' "$OUT/health-stall-dumps.txt" | sort | uniq -c | sed 's/^ *\([0-9]*\) \(.*\)/\2 \1/' | paste -sd ',' | sed 's/,/, /g')
 fi
 kinds=$(grep -c "^.*NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" || true)
 # (exceptions the OS's long-lived scopes caught instead of crashing: OsHealth.guard)
@@ -513,6 +568,9 @@ md ""
 md "- Home settled: ${home_idle}% · behind another app: ${behind}% (threads then: $threads_behind)"
 [ -n "$home_video" ] && md "- Google TV app: the interface ${home_idle}% of ${home_all}%; the rest, ${home_video}%, is the Home film on the video plane (the emulator decodes it in software, the TV in its own chip)"
 md "- Home settled, by thread: ${home_top:-none}"
+md "- Frames drawn by the app's windows in that minute: ${idle_frames:-?}${idle_windows:+ (by window: $idle_windows)}"
+md "- Bitmaps held at the end of the soak: $(head -n 1 "$OUT/health-bitmaps.txt" 2>/dev/null || echo "not read")"
+[ -s "$OUT/health-bitmaps.txt" ] && tail -n +2 "$OUT/health-bitmaps.txt" | head -n 6 | sed 's/^ */  - /' | while IFS= read -r l; do md "$l"; done
 md "- Behind another app, by thread: ${behind_top:-none}"
 md "- The glass meanwhile: ${home_glass:-said nothing}"
 awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}% of a core behind another app (it should be about nothing)"
@@ -529,7 +587,7 @@ md "- Half size, stretched: $tide_note"
 md ""
 md "## Problems"
 md ""
-md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (in its own code: $(echo "${anrs_code:-}" | grep -c .), waiting on the emulator's draw or idle: ${anrs_draw:-0}; all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
+md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (in its own code: $(echo "${anrs_code:-}" | grep -c .), waiting on the emulator's draw or idle: ${anrs_draw:-0}; all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls${stall_kinds:+ (RenderThread in the dumps: $stall_kinds)} · StrictMode kinds: $kinds"
 [ "${caught:-0}" -gt 0 ] && fail "the OS caught $caught exception(s) that would have crashed it: $(grep -m 3 "NeonHealth: CAUGHT in " "$OUT/health-log.txt" | sed 's/.*NeonHealth: //' | tr '\n' ' ')"
 [ "${crashes:-0}" -gt 0 ] && fail "the OS app crashed $crashes time(s): $(grep -A3 "Process: $PKG," "$OUT/health-crashes.txt" | head -4 | tr '\n' ' ')"
 [ -n "${stalls_code:-}" ] && fail "the main thread froze in the OS app's own code: $(echo "$stalls_code" | head -n 3 | tr '\n' ' ')(where: health-stalls.txt)"

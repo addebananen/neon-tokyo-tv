@@ -19,11 +19,22 @@ object OneSearch {
     internal fun words(text: String): List<String> =
         Normalizer.normalize(text, Normalizer.Form.NFD).replace(marks, "").lowercase().split(gaps).filter { it.isNotEmpty() }
 
+    // (a name's words folded once, not again on every letter typed: thousands of games and
+    // channels, each through the Normalizer per letter, the speed critic, round 9)
+    private val folded = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    private fun wordsOf(name: String): List<String> {
+        folded[name]?.let { return it }
+        if (folded.size > 16_384) folded.clear()
+        return words(name).also { folded[name] = it }
+    }
+
     /** How well [name] fits [query]: 0 best, 1 next, 2 with a slip, null not at all. Under two letters nothing fits. */
-    fun fit(name: String, query: String): Int? {
-        val q = words(query)
+    fun fit(name: String, query: String): Int? = fitWords(name, words(query))
+
+    private fun fitWords(name: String, q: List<String>): Int? {
         if (q.joinToString("").length < 2) return null
-        val n = words(name)
+        val n = wordsOf(name)
         if (n.isEmpty()) return null
         val whole = n.joinToString(" ")
         val typed = q.joinToString(" ")
@@ -65,11 +76,21 @@ object OneSearch {
         return d[a.length][b.length]
     }
 
-    /** The items that fit [query], best first (a shorter name first among equals), at most [most]. */
-    fun <T> best(items: List<T>, query: String, most: Int, name: (T) -> String): List<T> =
-        items.mapNotNull { item -> fit(name(item), query)?.let { it to item } }
-            .sortedWith(compareBy({ it.first }, { name(it.second).length }))
+    /**
+     * The items that fit [query], best first (a shorter name first among equals), at most [most].
+     * [alive] is asked every 256 items: false (a newer letter typed) ends it with nothing, so
+     * quick typing on the phone does not stack up whole passes on the CPU.
+     */
+    fun <T> best(items: List<T>, query: String, most: Int, alive: () -> Boolean = { true }, name: (T) -> String): List<T> {
+        val q = words(query)
+        val hits = ArrayList<Pair<Int, T>>()
+        for ((i, item) in items.withIndex()) {
+            if (i and 255 == 255 && !alive()) return emptyList()
+            fitWords(name(item), q)?.let { hits += it to item }
+        }
+        return hits.sortedWith(compareBy({ it.first }, { name(it.second).length }))
             .map { it.second }
             .distinctBy { name(it).lowercase() }
             .take(most)
+    }
 }

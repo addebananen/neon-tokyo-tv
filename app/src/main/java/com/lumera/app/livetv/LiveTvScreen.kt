@@ -40,6 +40,9 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.History
@@ -49,6 +52,8 @@ import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
@@ -111,6 +116,8 @@ import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
 import com.lumera.app.ui.components.NeonType
 import com.lumera.app.ui.motion.osTopFade
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import com.lumera.app.ui.motion.osBottomFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -142,9 +149,24 @@ private const val GROUP_SETTLE_MS = 180L
 fun LiveTvScreen(
     currentProfile: ProfileEntity?,
     entryRequester: FocusRequester,
-    drawerRequester: FocusRequester
+    drawerRequester: FocusRequester,
+    /** Neon Tokyo OS on the box: plays a recording (its file's address) in the film player. */
+    onPlayRecording: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    // Neon Tokyo OS on the box: recordings kept to its storage (and those set for later going again)
+    val recordable = com.lumera.app.BuildConfig.NEON_OS && onPlayRecording != null
+    LaunchedEffect(recordable) { if (recordable) LiveRecordings.init(context) }
+    // (a followed programme's coming airings set as each guide comes in)
+    val followGuide by LiveTv.guide.collectAsState()
+    val followState by LiveTv.state.collectAsState()
+    LaunchedEffect(recordable, followGuide, followState) {
+        if (!recordable || followGuide.isEmpty()) return@LaunchedEffect
+        val ready = followState as? LiveTv.State.Ready ?: return@LaunchedEffect
+        withContext(Dispatchers.Default) { LiveRecordings.keepFollowed(context, ready.index.channels, followGuide) }
+    }
+    var recordingsOpen by remember { mutableStateOf(false) }
+    var recordingMenu by remember { mutableStateOf<LiveRecordings.Recording?>(null) }
     val scope = rememberCoroutineScope()
     val profileId = currentProfile?.id ?: 0
     val state by LiveTv.state.collectAsState()
@@ -156,6 +178,10 @@ fun LiveTvScreen(
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var channelMenu by remember { mutableStateOf<IptvChannel?>(null) }
+    // Neon Tokyo OS (the box): the channels picked for a multiview, and whether it is up
+    val multiviewable = com.lumera.app.BuildConfig.NEON_OS
+    var multiPicks by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
+    var multiOpen by remember { mutableStateOf(false) }
     // (OS: the list the menu's channel was held in, for "Watch from the start" to play it among,
     // and that ask, which the player answers once it is up)
     var menuList by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
@@ -472,6 +498,13 @@ fun LiveTvScreen(
                                 shownRequester = shownGroup
                             )
                         }
+                        // (the box's recordings: OK opens them, the channels beside stay as they are)
+                        if (recordable && LiveRecordings.list.isNotEmpty()) item(key = "recordings") {
+                            GroupItem(
+                                "●  Recordings", LiveRecordings.list.size, false,
+                                onClick = { recordingsOpen = true }
+                            )
+                        }
                         items(lists.keys.toList(), key = { "l:$it" }) { name ->
                             GroupItem(
                                 "✦  $name", listCounts[name] ?: 0, selected == LIST + name,
@@ -592,7 +625,7 @@ fun LiveTvScreen(
                         // what is on, and beside it the channel in focus live and silent once the
                         // focus rests on it (only while the rows have the focus and nothing plays)
                         Row(verticalAlignment = Alignment.Top) {
-                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
+                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift, narrow = due != null)
                             Spacer(Modifier.width(20.dp))
                             // A reminder that is due stands beside the window, the hero giving way,
                             // and the window keeps its picture: laid over it, the reminder hid the
@@ -602,7 +635,7 @@ fun LiveTvScreen(
                                 OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true)
                                 Spacer(Modifier.width(14.dp))
                             }
-                            OsGuidePreview(hero, active = folded && playing == null && guideFocus != null)
+                            OsGuidePreview(hero, active = folded && playing == null && !multiOpen && guideFocus != null)
                         }
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
                     } else if (!saidBelow) Text(
@@ -834,6 +867,29 @@ fun LiveTvScreen(
         )
     }
 
+    if (multiOpen && multiPicks.size >= 2 && playing == null) {
+        OsMultiview(
+            channels = multiPicks,
+            guide = guide,
+            onFull = { c ->
+                multiOpen = false
+                playing = multiPicks to multiPicks.indexOf(c).coerceAtLeast(0)
+            },
+            onClose = { multiOpen = false },
+            // (any channel to swap in for a picture, the profile's favourites first)
+            others = remember(state, favourites) {
+                val every = when (val s = state) {
+                    is LiveTv.State.Ready -> s.index.channels
+                    is LiveTv.State.Failed -> s.index.channels
+                    else -> emptyList()
+                }
+                val loved = favourites.toSet()
+                every.filter { it.id in loved } + every.filter { it.id !in loved }
+            },
+            onSwap = { at, c -> multiPicks = multiPicks.toMutableList().also { if (at in it.indices) it[at] = c } }
+        )
+    }
+
     if (searching) {
         TextDialog(
             title = "Search channels",
@@ -880,33 +936,93 @@ fun LiveTvScreen(
         // divider; the channel over "Remind me" read as a reminder for the channel, critic film
         // round 17)
         val aboutLater = osGuide && guideShift > 0L && remindable != null
+        // (what is on now and what comes next, for the menu's heads and its title's line)
+        val tMenu = System.currentTimeMillis()
+        val onNowP = if (guideShift > 0L) null else guide[channel.epgId]?.firstOrNull { it.isOn(tMenu) }
+        val nextP = remindable?.takeIf { it.start != onNowP?.start }
+        val grouped = osGuide && !aboutLater && onNowP != null && nextP != null && (replayable != null || recordable)
         ChoiceDialog(
             title = if (aboutLater) remindable!!.title else channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
-                replayable?.let { p ->
-                    add("Watch from the start  ·  ${hhmm(p.start)} ${p.title}" to {
+                // (OS: what is on now and what comes next, each under a small head of its own, when
+                // the menu has lines about both: mixed, "Record · 15:45" stood under "Remind me ·
+                // 17:15", critic film round 23)
+                fun recordLine(p: Programme, what: String) {
+                    val set = LiveRecordings.has(channel.id, p.start)
+                    val under = LiveRecordings.isRecording(channel.id, p.start)
+                    add((if (under) "Stop recording$what" else if (set) "Cancel recording$what" else "Record$what") to {
+                        if (set) LiveRecordings.cancel(LiveRecordings.idOf(channel.id, p.start))
+                        else if (!LiveRecordings.record(context, channel, p)) android.util.Log.i("NeonRecord", "not set: ${p.title} (no room or already kept)")
+                        Unit
+                    })
+                }
+                fun everyLine(p: Programme) {
+                    if (LiveRecordings.follows(channel.id, p.title)) add("Stop recording every \u201C${p.title}\u201D" to {
+                        LiveRecordings.unfollow(channel.id, p.title)
+                    }) else add("Record every \u201C${p.title}\u201D" to {
+                        LiveRecordings.follow(context, channel, p.title, guide[channel.epgId])
+                    })
+                }
+                fun watchFromStart(p: Programme, what: String) {
+                    add("Watch from the start$what" to {
                         val among = menuList.takeIf { channel in it } ?: listOf(channel)
                         android.util.Log.i("NeonLive", "menu: watch ${channel.name} from the start")
                         startOverNext = true
                         playing = among to among.indexOf(channel)
                     })
                 }
-                if (earlierShows.isNotEmpty()) {
+                fun earlierLine() {
                     add("Earlier on ${channel.name}" to {
                         android.util.Log.i("NeonLive", "menu: earlier on ${channel.name}, ${earlierShows.size} kept")
                         earlierMenu = channel
                     })
                 }
-                remindable?.let { p ->
+                fun remindLine(p: Programme, named: String) {
                     val set = LiveReminders.has(channel.id, p.start)
-                    // (with the guide moved later the menu's head names the programme, so the
-                    // item says only what it does, critic film round 9)
-                    val named = if (osGuide && guideShift > 0L) "" else "  ·  ${hhmm(p.start)} ${p.title}"
                     add((if (set) "Cancel reminder$named" else "Remind me$named") to {
                         LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
                     })
                 }
+                if (grouped) {
+                    add("${CHOICE_HEAD}Now  ·  ${onNowP!!.title}" to {})
+                    replayable?.let { watchFromStart(it, "") }
+                    if (earlierShows.isNotEmpty()) earlierLine()
+                    if (recordable) { recordLine(onNowP, ""); everyLine(onNowP) }
+                    // (a dot between the time and the title, as the list and the guide's head write
+                    // it, critic film round 24)
+                    add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}  ·  ${nextP.title}" to {})
+                    remindLine(nextP, "")
+                    if (recordable) recordLine(nextP, "")
+                } else {
+                replayable?.let { watchFromStart(it, "  ·  ${hhmm(it.start)} ${it.title}") }
+                if (earlierShows.isNotEmpty()) earlierLine()
+                remindable?.let { p ->
+                    // (with the guide moved later the menu's head names the programme, so the
+                    // item says only what it does, critic film round 9)
+                    remindLine(p, if (osGuide && guideShift > 0L) "" else "  ·  ${hhmm(p.start)} ${p.title}")
+                }
+                // (OS on the box: what is on now, and the programme the reminder is about, kept to
+                // the box from its start to its end, critic film rounds 19-21)
+                if (recordable) {
+                    listOfNotNull(onNowP, remindable).distinctBy { it.start }.forEach { p -> recordLine(p, "  ·  ${hhmm(p.start)} ${p.title}") }
+                    // Every time it is on, from now on (YouTube TV's series recording, critic film round 22)
+                    (onNowP ?: remindable)?.let { everyLine(it) }
+                }
+                }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
+                // (OS on the box: up to four channels at once, as sport is watched, critic film
+                // round 21: "Add to multiview", then "Watch 2 in multiview")
+                if (multiviewable) {
+                    val inIt = multiPicks.any { it.id == channel.id }
+                    if (inIt) add("Remove from multiview" to { multiPicks = multiPicks.filterNot { it.id == channel.id } })
+                    else if (multiPicks.size < MULTIVIEW_MAX) add("Add to multiview" to {
+                        multiPicks = multiPicks + channel
+                        android.util.Log.i("NeonLive", "multiview: ${channel.name} added (${multiPicks.size})")
+                        Unit
+                    })
+                    val withIt = if (inIt) multiPicks else (multiPicks + channel).take(MULTIVIEW_MAX)
+                    if (withIt.size >= 2) add("Watch ${withIt.size} in multiview" to { multiPicks = withIt; multiOpen = true })
+                }
                 // (OS: in sentence case, as every other line of the menu, critic film round 19)
                 val favWord = if (com.lumera.app.os.NeonOs.active) "favourites" else "Favourites"
                 add((if (channel.id in favourites) "Remove from $favWord" else "Add to $favWord") to {
@@ -932,10 +1048,67 @@ fun LiveTvScreen(
                     val wait = ((at - t) / 60_000L).coerceAtLeast(1)
                     "${channel.name}  ·  ${hhmm(at)}  ·  " + (if (wait >= 60) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min")
                 }
+                // (with the menu's own NOW and NEXT heads, the channel's number and group, not
+                // "On now · Football Tonight" twice over, critic film round 24)
+                else if (grouped) listOfNotNull("Channel ${channel.number}", channel.group.takeIf { it.isNotBlank() }).joinToString("  ·  ")
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null,
             logoName = channel.name
+        )
+    }
+
+    if (recordingsOpen) {
+        val all = LiveRecordings.list
+        val day = remember { java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH) }
+        ChoiceDialog(
+            title = "Recordings",
+            subtitle = listOfNotNull(
+                "${all.size} kept on this box",
+                LiveRecordings.rules.size.takeIf { it > 0 }?.let { if (it == 1) "1 programme every time" else "$it programmes every time" },
+                LiveRecordings.freeGb()?.let { "$it GB free" }
+            ).joinToString("  ·  "),
+            choices = all.map { r ->
+                val state = when (r.state) {
+                    LiveRecordings.RECORDING -> "recording now"
+                    LiveRecordings.SCHEDULED -> if (LiveRecordings.follows(r.channelId, r.title)) "set, every time" else "set"
+                    LiveRecordings.FAILED -> "not kept"
+                    else -> "${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min"
+                }
+                "${r.title}  ·  ${day.format(java.util.Date(r.start))} ${hhmm(r.start)}  ·  $state" to { recordingMenu = r }
+            },
+            onDismiss = { recordingsOpen = false }
+        )
+    }
+
+    recordingMenu?.let { r ->
+        val day = remember { java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ENGLISH) }
+        ChoiceDialog(
+            title = r.title,
+            subtitle = listOfNotNull(
+                r.channelName,
+                "${day.format(java.util.Date(r.start))}, ${hhmm(r.start)} – ${hhmm(r.stop)}",
+                r.problem
+            ).joinToString("  ·  "),
+            choices = buildList<Pair<String, () -> Unit>> {
+                val kept = java.io.File(r.file).length() > 0
+                if (kept && (r.state == LiveRecordings.DONE || r.state == LiveRecordings.RECORDING)) add("Play" to {
+                    android.util.Log.i("NeonRecord", "play: ${r.title}")
+                    recordingsOpen = false
+                    onPlayRecording?.invoke(android.net.Uri.fromFile(java.io.File(r.file)).toString())
+                })
+                when (r.state) {
+                    LiveRecordings.RECORDING -> add("Stop recording" to { LiveRecordings.cancel(r.id) })
+                    LiveRecordings.SCHEDULED -> add((if (LiveRecordings.follows(r.channelId, r.title)) "Skip this one" else "Cancel recording") to { LiveRecordings.cancel(r.id) })
+                    else -> add("Delete recording" to { LiveRecordings.delete(r.id) })
+                }
+                if (LiveRecordings.follows(r.channelId, r.title)) add("Stop recording every \u201C${r.title}\u201D" to {
+                    LiveRecordings.unfollow(r.channelId, r.title)
+                })
+            },
+            // (back to the list, which the choice closed; Play keeps it closed)
+            onDismiss = { recordingMenu = null; recordingsOpen = LiveRecordings.list.isNotEmpty() },
+            logoName = r.channelName
         )
     }
 
@@ -1232,8 +1405,8 @@ private fun ChannelRow(
 }
 
 @Composable
-internal fun Progress(value: Float, modifier: Modifier = Modifier) {
-    Box(modifier.height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.12f))) {
+internal fun Progress(value: Float, modifier: Modifier = Modifier, track: Float = 0.12f) {
+    Box(modifier.height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = track))) {
         Box(
             Modifier
                 .fillMaxHeight()
@@ -1406,9 +1579,13 @@ internal fun ChoiceDialog(
     subtitle: String? = null,
     logo: String? = null,
     /** Whose letters stand in the tile when [logo] is blank (the channel's, not a programme's). */
-    logoName: String? = null
+    logoName: String? = null,
+    /** The line the focus starts on (the Rate menu starts on "Like it", critic film round 21). */
+    focusIndex: Int = 0
 ) {
     val first = remember { FocusRequester() }
+    val focusAt = focusIndex.takeIf { it in choices.indices && choices[it].first != CHOICE_DIVIDER && !choices[it].first.startsWith(CHOICE_HEAD) }
+        ?: choices.indexOfFirst { it.first != CHOICE_DIVIDER && !it.first.startsWith(CHOICE_HEAD) }.coerceAtLeast(0)
     // Opened by holding OK: the rest of that press (its repeats and its release) must not choose
     // the first line; only a key pressed afresh in here counts
     var armed by remember { mutableStateOf(false) }
@@ -1446,7 +1623,7 @@ internal fun ChoiceDialog(
                             if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
                             // (the channel's letters, as its tile in the guide: titled by a programme,
                             // "OVE" from "Overtime" read as a channel called OVE, critic film round 19)
-                            else Text((logoName ?: title).take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            else Text(logoName?.let { osChannelLetters(it) } ?: title.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.width(14.dp))
                     }
@@ -1457,6 +1634,16 @@ internal fun ChoiceDialog(
                 }
                 // (a hairline between the programme's lines and the channel's, as the player's
                 // Picture & sound sets Technical info apart, critic film round 13)
+                // (the lines scroll inside the card, its head pinned, the foot melting out while
+                // more lie below: twelve lines ran the card off the screen's top and foot, critic
+                // film round 24)
+                val linesScroll = androidx.compose.foundation.rememberScrollState()
+                Column(
+                    Modifier
+                        .heightIn(max = 384.dp)
+                        .osBottomFade(32.dp) { linesScroll.canScrollForward }
+                        .verticalScroll(linesScroll)
+                ) {
                 choices.forEachIndexed { index, (label, action) ->
                     if (label == CHOICE_DIVIDER) {
                         if (index in 1 until choices.lastIndex) Box(
@@ -1464,8 +1651,25 @@ internal fun ChoiceDialog(
                         )
                         return@forEachIndexed
                     }
-                    OsChoiceRow(label, if (index == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
+                    // (a small head over the lines about one programme: "NOW · SHL STUDIO", critic
+                    // film round 23: the lines for two programmes were mixed)
+                    if (label.startsWith(CHOICE_HEAD)) {
+                        Text(
+                            label.removePrefix(CHOICE_HEAD).uppercase(),
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.2.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 6.dp)
+                        )
+                        return@forEachIndexed
+                    }
+                    OsChoiceRow(label, if (index == focusAt) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
                     if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
+                }
                 }
             }
         }
@@ -1488,7 +1692,7 @@ internal fun ChoiceDialog(
         ) {
             NeonText(title, style = NeonType.headline(22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            choices.filter { it.first != CHOICE_DIVIDER }.forEachIndexed { index, (label, action) ->
+            choices.filter { it.first != CHOICE_DIVIDER && !it.first.startsWith(CHOICE_HEAD) }.forEachIndexed { index, (label, action) ->
                 NeonButton(
                     label,
                     Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(first) else Modifier),
@@ -1514,6 +1718,9 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.88f), Color(0xFF0A1726), lit)
     val icon = when {
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
+        // (the multiview's own line had none: it stood as words alone among icons, round 23)
+        label.startsWith("Watch ") && label.endsWith(" in multiview") -> Icons.Rounded.GridView
+        label.startsWith("Skip this one") -> Icons.Rounded.SkipNext
         label.startsWith("Earlier on ") -> Icons.Rounded.History
         // (a programme from the archive: "18:00  ·  Morning Skate")
         label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
@@ -1534,9 +1741,13 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.startsWith("Show") -> Icons.Rounded.Visibility
         // (a title's rating, from its page)
         label == "Love it" -> Icons.Rounded.FavoriteBorder
-        label == "Like it" -> Icons.Rounded.ThumbUpOffAlt
-        label == "Not for me" -> Icons.Rounded.ThumbDownOffAlt
+        label == "Like it" -> com.lumera.app.ui.player.os.OsThumbs.UpOpen
+        label == "Not for me" -> com.lumera.app.ui.player.os.OsThumbs.DownOpen
         label == "Remove rating" -> Icons.Rounded.Close
+        // (a recording's lines, OS on the box)
+        label.startsWith("Record") -> Icons.Rounded.FiberManualRecord
+        label.startsWith("Stop recording") || label.startsWith("Cancel recording") -> Icons.Rounded.Stop
+        label == "Play" -> Icons.Rounded.PlayArrow
         else -> null
     }
     Row(
@@ -1550,7 +1761,10 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
             .focusable(interactionSource = interaction)
             .padding(horizontal = 12.dp)
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+        // (recording in the red of LIVE: white, the dot and the square read as radio buttons,
+        // critic film round 23)
+        val red = label.startsWith("Record") || label.startsWith("Stop recording")
+        if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(label, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1603,3 +1817,6 @@ private fun TextDialog(title: String, initial: String, onChange: (String) -> Uni
 
 /** In [ChoiceDialog]'s choices: not a line to choose but a hairline between two groups. */
 internal const val CHOICE_DIVIDER = "\u2500"
+
+/** In [ChoiceDialog]'s choices: a label starting with this is a small head, not a line to choose. */
+internal const val CHOICE_HEAD = "\u2063"

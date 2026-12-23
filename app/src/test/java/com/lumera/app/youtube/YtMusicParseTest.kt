@@ -187,4 +187,23 @@ class YtMusicParseTest {
         assertEquals(listOf("ddddddddddd"), YtMusicParse.continuationSongs(oldPart).map { it.videoId })
         assertEquals("OLD2", YtMusicParse.songsContinuation(oldPart))
     }
+
+    @Test
+    fun albumAndPlaylistListsFromTheButtonsOfTheNewHeader() {
+        // (the 2024 header keeps the play list and the radio in its buttons: CI's raw answers, run 493)
+        val album = YtMusicParse.page(load("album-header-2026.json"))
+        assertTrue(album.shuffleId!!.startsWith("OLAK5uy_"))
+        assertEquals("RDAMPL" + album.shuffleId, album.radioId)
+        val playlist = YtMusicParse.page(load("playlist-header-2026.json"))
+        assertTrue(playlist.shuffleId!!.startsWith("PL"))
+        assertEquals("RDAMPL" + playlist.shuffleId, playlist.radioId)
+    }
+
+    @Test
+    fun artistListsFromTheWatchEndpointsOfTheNewHeader() {
+        // (the 2026 artist header's buttons carry watchEndpoint with the list: CI's raw answer, run 517)
+        val artist = YtMusicParse.page(load("artist-header-2026.json"))
+        assertTrue(artist.shuffleId!!.startsWith("RDAO"))
+        assertTrue(artist.radioId!!.startsWith("RDEM"))
+    }
 }

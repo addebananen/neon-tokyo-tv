@@ -23,7 +23,9 @@ data class TmdbEnrichment(
     val countries: List<String>?,
     val language: String?,
     val collectionId: Int?,
-    val collectionName: String?
+    val collectionName: String?,
+    /** A series' seasons as TMDB counts them; null for a film. */
+    val seasons: Int? = null
 )
 
 /**

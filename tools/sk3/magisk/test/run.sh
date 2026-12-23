@@ -31,7 +31,7 @@ box() {
 stubs() {
   local bin="$ROOT/bin" t
   mkdir -p "$bin"
-  for t in getprop setprop pm cmd am wm dumpsys logcat su sleep chown; do
+  for t in getprop setprop pm cmd am wm dumpsys logcat su sleep chown settings; do
     cat > "$bin/$t" <<'STUB'
 #!/usr/bin/env bash
 t="$(basename "$0")"
@@ -39,13 +39,15 @@ echo "$t $*" >> "$ROOT/calls"
 case "$t $*" in
   "getprop sys.boot_completed") echo 1 ;;
   "pm path com.neontokyo.os") [ -f "$ROOT/installed" ] && echo "package:$ROOT/app.apk" || exit 1 ;;
-  "pm list packages -e") echo "package:com.ugoos.afr" ;;
+  "pm list packages -e") echo "package:com.ugoos.afr"; echo "package:com.ionitech.airscreen" ;;
   "cmd package compile"*) echo "Success" ;;
   "dumpsys activity activities") cat "$ROOT/top" 2>/dev/null ;;
   "dumpsys package com.neontokyo.os") echo "    dataDir=$ROOT/data/user/0/com.neontokyo.os" ;;
   "logcat -b crash -d") cat "$ROOT/crashes" 2>/dev/null ;;
   "logcat -b events -d") cat "$ROOT/anrs" 2>/dev/null ;;
-  "wm size") echo "Physical size: 3840x2160"; cat "$ROOT/wm-size" 2>/dev/null ;;
+  "wm size reset") rm -f "$ROOT/wm-size" ;;
+  "settings get global wifi_p2p_device_name") cat "$ROOT/p2p-name" 2>/dev/null || echo null ;;
+  "wm size") cat "$ROOT/wm-phys" 2>/dev/null || echo "Physical size: 3840x2160"; cat "$ROOT/wm-size" 2>/dev/null ;;
   "wm density") echo "Physical density: 240"; cat "$ROOT/wm-density" 2>/dev/null ;;
 esac
 exit 0
@@ -195,6 +197,51 @@ echo "Override density: 640" > "$ROOT/wm-density"
 run service.sh
 expect "already so: neither set again (each change rebuilds every screen)" bash -c "! grep -qE 'wm (size 3840x2160|density 640)' '$ROOT/calls'"
 
+echo "== 5d2. a 4K UI asked for, but the box shows a 1080p framebuffer"
+fresh ui4k-fb1080
+echo "ui4k=1" > "$ROOT/data/adb/neon-os/config"
+echo "Physical size: 1920x1080" > "$ROOT/wm-phys"
+echo "Override size: 3840x2160" > "$ROOT/wm-size"
+run service.sh
+expect "no 4K size or density 640 put on a 1080p framebuffer" bash -c "! grep -qE 'wm (size 3840x2160|density 640)' '$ROOT/calls'"
+expect "an earlier boot's 4K size taken back" bash -c "grep -q 'wm size reset' '$ROOT/calls'"
+expect "said in the log" has "$ROOT/data/adb/neon-os/log" "framebuffer is 1920x1080"
+rm -f "$ROOT/wm-phys"
+
+echo "== 5f. the box's own AirPlay as the only receiver, and back"
+fresh airplay
+echo "airplay=neon" > "$ROOT/data/adb/neon-os/config"
+run service.sh
+expect "AirScreen off (one receiver on an iPhone's list)" has "$ROOT/calls" "pm disable-user --user 0 com.ionitech.airscreen"
+expect "and remembered, to give it back" [ -f "$ROOT/data/adb/neon-os/airscreen-off" ]
+: > "$ROOT/calls"
+: > "$ROOT/data/adb/neon-os/config"
+run service.sh
+expect "switch gone: AirScreen back on" has "$ROOT/calls" "pm enable com.ionitech.airscreen"
+expect "nothing left to give back" [ ! -f "$ROOT/data/adb/neon-os/airscreen-off" ]
+
+echo "== 5h. Android phones see the box's receiver as Neon Tokyo, and back"
+fresh miracast
+echo "Android_1A2B" > "$ROOT/p2p-name"
+echo "miracast=neon" > "$ROOT/data/adb/neon-os/config"
+run service.sh
+expect "the Wi-Fi Direct name set" has "$ROOT/calls" "settings put global wifi_p2p_device_name Neon Tokyo"
+expect "the name it had read first and kept" has "$ROOT/data/adb/neon-os/p2p-name-was" "Android_1A2B"
+echo "Neon Tokyo" > "$ROOT/p2p-name"; : > "$ROOT/calls"
+run service.sh
+expect "already so: not set again" bash -c "! grep -q 'settings put' '$ROOT/calls'"
+expect "and the first name still kept" has "$ROOT/data/adb/neon-os/p2p-name-was" "Android_1A2B"
+: > "$ROOT/calls"; : > "$ROOT/data/adb/neon-os/config"
+run service.sh
+expect "line gone: the old name given back" has "$ROOT/calls" "settings put global wifi_p2p_device_name Android_1A2B"
+expect "nothing left to give back" [ ! -f "$ROOT/data/adb/neon-os/p2p-name-was" ]
+
+echo "== 5g. no Siri Remote (siri=off): the bridge still runs for the phone's keys"
+fresh nosiri
+echo "siri=off" > "$ROOT/data/adb/neon-os/config"
+run service.sh
+expect "the bridge started with no remote, for the phone's keys only" has "$ROOT/calls" "neon-siri-loop.sh com.neontokyo.os keys"
+
 echo "== 6. OS app missing"
 fresh missing
 rm -f "$ROOT/installed"
@@ -204,7 +251,8 @@ expect "no Home change, no compile" bash -c "! grep -qE 'set-home-activity|cmd p
 
 echo "== 7. the module removed"
 fresh removed
-touch "$ROOT/data/adb/neon-os/afr-off"
+touch "$ROOT/data/adb/neon-os/afr-off" "$ROOT/data/adb/neon-os/airscreen-off"
+echo "Kitchen's box" > "$ROOT/data/adb/neon-os/p2p-name-was"
 run uninstall.sh
 undo="$ROOT/data/adb/service.d/neon-os-undo.sh"
 expect "pm and wm wait for the booted system (nothing run at removal)" bash -c "! grep -qE '^(pm|wm|cmd) ' '$ROOT/calls'"
@@ -215,6 +263,8 @@ PATH="$ROOT/bin:$PATH" timeout 30 sh "$undo" > /dev/null 2>&1
 expect "screen size and density reset" bash -c "grep -q 'wm size reset' '$ROOT/calls' && grep -q 'wm density reset' '$ROOT/calls'"
 expect "an updated OS app left on /data gives the Home button back" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
 expect "Ugoos' AFR back on" has "$ROOT/calls" "pm enable com.ugoos.afr"
+expect "AirScreen back on" has "$ROOT/calls" "pm enable com.ionitech.airscreen"
+expect "the Wi-Fi Direct name given back, quote and all" has "$ROOT/calls" "settings put global wifi_p2p_device_name Kitchen's box"
 expect "the Siri loop script removed" [ ! -f "$ROOT/data/local/tmp/neon-siri-loop.sh" ]
 expect "the undo script removed itself" [ ! -f "$undo" ]
 
@@ -227,6 +277,9 @@ expect "waits longer after each quick failure, up to a minute" bash -c "grep '^s
 printf '4\n' > "$ROOT/bridge-exits"; : > "$ROOT/calls"
 run siri-loop.sh com.neontokyo.os
 expect "exit 4 (switched off in Neon's settings) ends it at once" [ "$(grep -c '^app_process' "$ROOT/calls")" = "1" ]
+printf '4\n' > "$ROOT/bridge-exits"; : > "$ROOT/calls"
+run siri-loop.sh com.neontokyo.os keys
+expect "keys mode hands the bridge its word" bash -c "grep '^app_process' '$ROOT/calls' | grep -q 'SiriBridge com.neontokyo.os keys'"
 
 echo
 if [ "$fails" -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi

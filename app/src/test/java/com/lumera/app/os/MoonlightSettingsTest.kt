@@ -17,8 +17,8 @@ class MoonlightSettingsTest {
         assertEquals("1920x1080", wifi["list_resolution"])
         assertEquals(30_000, wifi["seekbar_bitrate_kbps"])
         assertEquals("51", wifi["list_audio_config"])
-        // (not known: as a cable, the box's usual place)
-        assertEquals("3840x2160", MoonlightSettings.wanted(null, 8).first { it.key == "list_resolution" }.value)
+        // (not known: as Wi-Fi, the safe side)
+        assertEquals("1920x1080", MoonlightSettings.wanted(null, 8).first { it.key == "list_resolution" }.value)
         assertEquals("71", MoonlightSettings.wanted(null, 8).first { it.key == "list_audio_config" }.value)
     }
 

@@ -125,6 +125,23 @@ interface TmdbApiService {
         @Query("page") page: Int = 1
     ): Response<TmdbRecommendationsResponse>
 
+    // Neon Tokyo OS: titles TMDB finds like this one by their keywords and genres, for More like this
+    @GET("movie/{movie_id}/similar")
+    suspend fun getMovieSimilar(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String? = null,
+        @Query("page") page: Int = 1
+    ): Response<TmdbRecommendationsResponse>
+
+    @GET("tv/{tv_id}/similar")
+    suspend fun getTvSimilar(
+        @Path("tv_id") tvId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String? = null,
+        @Query("page") page: Int = 1
+    ): Response<TmdbRecommendationsResponse>
+
     // ── Collections ──
 
     @GET("collection/{collection_id}")
@@ -193,6 +210,47 @@ interface TmdbApiService {
         @Query("with_companies") withCompanies: String? = null,
         @Query("release_date.lte") releaseDateLte: String? = null,
         @Query("vote_count.gte") voteCountGte: Int? = null
+    ): Response<TmdbDiscoverResponse>
+
+    /** Neon Tokyo OS: films still to come out, most awaited first (Home's "Coming soon" row). */
+    @GET("discover/movie")
+    suspend fun discoverComing(
+        @Query("api_key") apiKey: String,
+        @Query("primary_release_date.gte") from: String,
+        @Query("primary_release_date.lte") to: String,
+        @Query("language") language: String? = "en-US",
+        @Query("sort_by") sortBy: String = "popularity.desc",
+        @Query("include_adult") includeAdult: Boolean = false,
+        @Query("page") page: Int = 1
+    ): Response<TmdbDiscoverResponse>
+
+    /** Neon Tokyo OS: the best known films of some genres, years and length (a search said as a wish). */
+    @GET("discover/movie")
+    suspend fun discoverWishMovies(
+        @Query("api_key") apiKey: String,
+        @Query("with_genres") genres: String?,
+        @Query("primary_release_date.gte") from: String?,
+        @Query("primary_release_date.lte") to: String?,
+        @Query("with_runtime.lte") maxMinutes: Int?,
+        @Query("with_runtime.gte") minMinutes: Int?,
+        @Query("vote_count.gte") minVotes: Int = 300,
+        @Query("sort_by") sortBy: String = "vote_count.desc",
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false,
+        @Query("page") page: Int = 1
+    ): Response<TmdbDiscoverResponse>
+
+    /** Neon Tokyo OS: the best known series of some genres and years (a search said as a wish). */
+    @GET("discover/tv")
+    suspend fun discoverWishTv(
+        @Query("api_key") apiKey: String,
+        @Query("with_genres") genres: String?,
+        @Query("first_air_date.gte") from: String?,
+        @Query("first_air_date.lte") to: String?,
+        @Query("vote_count.gte") minVotes: Int = 150,
+        @Query("sort_by") sortBy: String = "vote_count.desc",
+        @Query("language") language: String = "en-US",
+        @Query("page") page: Int = 1
     ): Response<TmdbDiscoverResponse>
 
     @GET("discover/tv")

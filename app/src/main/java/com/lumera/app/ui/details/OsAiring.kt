@@ -1,0 +1,41 @@
+package com.lumera.app.ui.details
+
+import com.lumera.app.data.model.stremio.MetaVideo
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/**
+ * Neon Tokyo OS: a series' next episode to come out, or one just out, from its own episode list,
+ * for the facts line of its page and of Home's hero ("S2 E5 on Friday", "New episode"; critic
+ * film round 21: nothing said when a running series goes on).
+ */
+internal data class OsAiring(val season: Int, val episode: Int, val line: String, val justOut: Boolean, val date: LocalDate? = null)
+
+internal fun osNextAiring(videos: List<MetaVideo>?, today: LocalDate = LocalDate.now()): OsAiring? {
+    val dated = videos.orEmpty().filter { it.season > 0 && it.episode > 0 }.mapNotNull { v ->
+        val day = v.released?.trim()?.take(10)?.takeIf { it.length == 10 } ?: return@mapNotNull null
+        runCatching { LocalDate.parse(day) }.getOrNull()?.let { v to it }
+    }
+    if (dated.isEmpty()) return null
+    val next = dated.filter { it.second.isAfter(today) }.minWithOrNull(compareBy({ it.second }, { it.first.season }, { it.first.episode }))
+    if (next != null) {
+        val (v, date) = next
+        val days = ChronoUnit.DAYS.between(today, date)
+        // (a date far off is a guess the catalogs make: said only within four months)
+        if (days > 120) return null
+        val words = when {
+            days == 1L -> "tomorrow"
+            days < 7 -> "on " + date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+            else -> "on " + date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
+        }
+        return OsAiring(v.season, v.episode, "S${v.season} E${v.episode} $words", justOut = false, date = date)
+    }
+    val recent = dated
+        .filter { ChronoUnit.DAYS.between(it.second, today) in 0..6 }
+        .maxWithOrNull(compareBy({ it.second }, { it.first.season }, { it.first.episode }))
+        ?: return null
+    return OsAiring(recent.first.season, recent.first.episode, "New episode", justOut = true)
+}

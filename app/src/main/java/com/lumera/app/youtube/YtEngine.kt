@@ -130,10 +130,128 @@ object YtEngine {
     fun trending(): Flow<List<YtRow>> = rows(content.trendingObserve)
     fun gaming(): Flow<List<YtRow>> = rows(content.gamingObserve)
     fun news(): Flow<List<YtRow>> = rows(content.newsObserve)
+    fun sports(): Flow<List<YtRow>> = rows(content.sportsObserve)
     fun live(): Flow<List<YtRow>> = rows(content.liveObserve)
     fun playlistRows(): Flow<List<YtRow>> = rows(content.playlistRowsObserve)
     fun channel(channelId: String): Flow<List<YtRow>> = rows(content.getChannelObserve(channelId))
-    fun search(query: String, options: Int = 0): Flow<List<YtRow>> = rows(if (options == 0) content.getSearchObserve(query) else content.getSearchObserve(query, options))
+    // (Neon Tokyo OS: a search waits SEARCH_S, not a page's 35 s: function critic round 11 met a
+    // search that spun 71 s before it said anything)
+    fun search(query: String, options: Int = 0): Flow<List<YtRow>> = rows(if (options == 0) content.getSearchObserve(query) else content.getSearchObserve(query, options), if (com.lumera.app.os.NeonOs.active) SEARCH_S else ROWS_S)
+    /**
+     * Neon Tokyo OS: a channel's latest uploads from its public feed (youtube.com/feeds), for a page
+     * whose browse never answers: runs 493 and 517 opened the channel on an error alone.
+     */
+    // (read straight from the feed, not through the engine's RSS service: that one checks the feed
+    // against the channel's own browse, the very call that had not answered, and timed out with
+    // it; function critic round 11)
+    suspend fun channelUploads(channelId: String): YtRow? = io {
+        runCatching {
+            val c = java.net.URL("https://www.youtube.com/feeds/videos.xml?channel_id=" + java.net.URLEncoder.encode(channelId, "UTF-8")).openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 8_000; c.readTimeout = 8_000
+            try {
+                if (c.responseCode != 200) { Log.w(TAG, "channel feed $channelId: HTTP ${c.responseCode}"); null }
+                else c.inputStream.use { feedVideos(it) }
+            } finally { c.disconnect() }
+        }.onFailure { Log.w(TAG, "channel feed $channelId failed", it) }.getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { YtRow(com.lumera.app.os.osEn("Senaste videorna", "Latest videos"), it, null, 0) }
+    }
+
+    /**
+     * Neon Tokyo OS: the feed's uploads with their lengths and live marks, which the feed does not
+     * carry: read from the channel's own uploads list ("UU…") through the newest video's watch
+     * page, a call apart from the channel page that did not answer. Each card keeps its place and
+     * its key (the row may hold the focus); one the list does not name stays as the feed had it.
+     */
+    // (function critic round 12: the feed's cards had no lengths and no LIVE mark)
+    suspend fun withUploadLengths(channelId: String, feed: YtRow): YtRow? {
+        if (!channelId.startsWith("UC")) return null
+        val newest = feed.items.firstOrNull { it.playable } ?: return null
+        val list = "UU" + channelId.drop(2)
+        val meta = kotlinx.coroutines.withTimeoutOrNull(12_000) { metadata(newest.copy(playlistId = list, playlistIndex = 0, raw = null)) } ?: return null
+        val named = meta.suggestions.orEmpty()
+            .flatMap { g -> g.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) } }
+            .filter { it.playable && it.playlistId == list }
+            .associateBy { it.id }
+        if (named.isEmpty()) return null
+        var told = 0
+        val items = feed.items.map { v ->
+            val f = named[v.id] ?: return@map v
+            if (f.durationMs <= 0L && !f.isLive && !f.isUpcoming) return@map v
+            told++
+            v.copy(durationMs = f.durationMs, isLive = f.isLive, isUpcoming = f.isUpcoming, badge = f.badge ?: v.badge)
+        }
+        Log.i("NeonYouTube", "channel $channelId: lengths for $told of ${feed.items.size} feed uploads from its list")
+        return if (told == 0) null else feed.copy(items = items)
+    }
+
+    /** Neon Tokyo OS: the videos of a channel's Atom feed, newest first (its Shorts left out). */
+    internal fun feedVideos(input: java.io.InputStream, now: Long = System.currentTimeMillis()): List<YtVideo> {
+        val p = android.util.Xml.newPullParser()
+        p.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        p.setInput(input, "UTF-8")
+        val out = mutableListOf<YtVideo>()
+        var inEntry = false; var inAuthor = false
+        var id = ""; var title = ""; var author = ""; var channel: String? = null; var link = ""; var published = ""; var thumb: String? = null; var views = -1L
+        var text = StringBuilder()
+        while (true) {
+            when (p.next()) {
+                org.xmlpull.v1.XmlPullParser.END_DOCUMENT -> break
+                org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                    text = StringBuilder()
+                    when (p.name) {
+                        "entry" -> { inEntry = true; id = ""; title = ""; author = ""; channel = null; link = ""; published = ""; thumb = null; views = -1L }
+                        "author" -> inAuthor = true
+                        "link" -> if (inEntry && p.getAttributeValue(null, "rel") == "alternate") link = p.getAttributeValue(null, "href").orEmpty()
+                        "media:thumbnail" -> if (inEntry) thumb = p.getAttributeValue(null, "url")
+                        "media:statistics" -> if (inEntry) views = p.getAttributeValue(null, "views")?.toLongOrNull() ?: -1L
+                    }
+                }
+                org.xmlpull.v1.XmlPullParser.TEXT -> text.append(p.text)
+                org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                    val t = text.toString().trim()
+                    if (inEntry) when (p.name) {
+                        "yt:videoId" -> id = t
+                        "yt:channelId" -> channel = t
+                        "title" -> if (!inAuthor) title = t
+                        "name" -> if (inAuthor) author = t
+                        "published" -> published = t
+                        "author" -> inAuthor = false
+                        "entry" -> {
+                            inEntry = false
+                            if (id.isNotEmpty() && "/shorts/" !in link) {
+                                val at = runCatching { java.time.OffsetDateTime.parse(published).toInstant().toEpochMilli() }.getOrNull()
+                                val meta = listOfNotNull(author.takeIf { it.isNotBlank() }, views.takeIf { it >= 0 }?.let { feedCount(it) + " views" }, at?.let { feedAge(now - it) }).joinToString(" \u00B7 ")
+                                out += YtVideo(id, title, meta, author, channel, thumb ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg", 0, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+                            }
+                        }
+                    }
+                    text = StringBuilder()
+                }
+            }
+        }
+        return out
+    }
+
+    private fun feedCount(n: Long): String = when {
+        n >= 1_000_000_000 -> String.format(java.util.Locale.UK, "%.1fB", n / 1e9).replace(".0B", "B")
+        n >= 1_000_000 -> String.format(java.util.Locale.UK, "%.1fM", n / 1e6).replace(".0M", "M")
+        n >= 1_000 -> String.format(java.util.Locale.UK, "%.0fK", n / 1e3)
+        else -> n.toString()
+    }
+
+    private fun feedAge(ms: Long): String {
+        val h = ms / 3_600_000L
+        return when {
+            h < 1 -> "just now"
+            h < 24 -> "${h}h ago"
+            h < 24 * 7 -> "${h / 24}d ago"
+            h < 24 * 30 -> "${h / (24 * 7)}w ago"
+            h < 24 * 365 -> "${h / (24 * 30)}mo ago"
+            else -> "${h / (24 * 365)}y ago"
+        }
+    }
+
     /** Neon Tokyo OS: what one channel has that matches [query] (its page's own search). */
     suspend fun channelSearch(channelId: String, query: String): YtRow? = group(content.getChannelSearchObserve(channelId, query))
 
@@ -142,7 +260,7 @@ object YtEngine {
      * "Oldest" chips), each with the key of its first page. Empty when YouTube offers none.
      */
     suspend fun channelSorts(channelId: String): List<Pair<String, MediaGroup>> = io {
-        runCatching { content.getChannelSortingOptionsObserve(channelId)?.awaitFirstOrNull() }
+        runCatching { content.getChannelSortingOptionsObserve(channelId)?.off()?.awaitFirstOrNull() }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "No channel sorts", it) }.getOrNull()
             .orEmpty().mapNotNull { g -> g?.title?.takeIf { it.isNotBlank() }?.let { it to g } }
     }
@@ -172,7 +290,7 @@ object YtEngine {
 
     suspend fun suggestions(text: String): List<String> = io {
         // Cancellable: each new letter typed drops the request for the one before
-        runCatching { content.getSearchTagsObserve(text).awaitFirstOrNull().orEmpty() }
+        runCatching { content.getSearchTagsObserve(text).off().awaitFirstOrNull().orEmpty() }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
     }
 
@@ -182,14 +300,14 @@ object YtEngine {
      * The streams for [videoId]. Cancellable: skipping through songs quickly drops the requests
      * of the ones passed by, instead of leaving them running to the end on IO threads.
      */
-    suspend fun formats(videoId: String): MediaItemFormatInfo = io { items.getFormatInfoObserve(videoId).awaitFirst() }
+    suspend fun formats(videoId: String): MediaItemFormatInfo = io { items.getFormatInfoObserve(videoId).off(0).awaitFirst() }
 
     suspend fun metadata(video: YtVideo): MediaItemMetadata? = io {
         runCatching {
             if (video.playlistId != null) {
-                items.getMetadataObserve(video.id, video.playlistId, video.playlistIndex, video.raw?.params).awaitFirstOrNull()
+                items.getMetadataObserve(video.id, video.playlistId, video.playlistIndex, video.raw?.params).off(METADATA_S).awaitFirstOrNull()
             } else {
-                items.getMetadataObserve(video.id).awaitFirstOrNull()
+                items.getMetadataObserve(video.id).off(METADATA_S).awaitFirstOrNull()
             }
         }.onFailure { Log.w(TAG, "No metadata for ${video.id}", it) }.getOrNull()
     }
@@ -197,7 +315,7 @@ object YtEngine {
     suspend fun sponsorSegments(videoId: String, categories: Set<String>): List<YtSegment> = io {
         if (categories.isEmpty()) return@io emptyList()
         runCatching {
-            items.getSponsorSegmentsObserve(videoId, categories).awaitFirstOrNull().orEmpty()
+            items.getSponsorSegmentsObserve(videoId, categories).off(20).awaitFirstOrNull().orEmpty()
                 .map { YtSegment(it.startMs, it.endMs, it.category.orEmpty()) }
                 .filter { it.endMs > it.startMs }
         }.onFailure { Log.w(TAG, "SponsorBlock unreachable for $videoId", it) }.getOrDefault(emptyList())
@@ -205,7 +323,7 @@ object YtEngine {
 
     /** Tells YouTube how far into [videoId] the account got, so history and resume match the YouTube app. */
     suspend fun saveProgress(videoId: String, positionSec: Float) = io {
-        runCatching { items.updateHistoryPositionObserve(videoId, positionSec).blockingSubscribe() }
+        runCatching { items.updateHistoryPositionObserve(videoId, positionSec).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "History not saved", it) }
     }
 
@@ -219,31 +337,31 @@ object YtEngine {
 
     /** True when YouTube took it (signed out, or no answer: false). */
     suspend fun like(video: YtVideo, on: Boolean): Boolean = io {
-        runCatching { (if (on) items.setLikeObserve(actionItem(video)) else items.removeLikeObserve(actionItem(video))).blockingSubscribe() }
+        runCatching { (if (on) items.setLikeObserve(actionItem(video)) else items.removeLikeObserve(actionItem(video))).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "Like ${video.id} not taken", it) }.isSuccess
     }
 
     /** True when YouTube took it. */
     suspend fun subscribe(channelId: String, on: Boolean): Boolean = io {
-        runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).blockingSubscribe() }
+        runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "Subscribe $channelId not taken", it) }.isSuccess
     }
 
     /** Neon Tokyo OS: a thumbs down (or taken back); a like and a dislike never stand together. True when YouTube took it. */
     suspend fun dislike(video: YtVideo, on: Boolean): Boolean = io {
-        runCatching { (if (on) items.setDislikeObserve(actionItem(video)) else items.removeDislikeObserve(actionItem(video))).blockingSubscribe() }
+        runCatching { (if (on) items.setDislikeObserve(actionItem(video)) else items.removeDislikeObserve(actionItem(video))).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "Dislike ${video.id} not taken", it) }.isSuccess
     }
 
     /** Neon Tokyo OS: the dislikes YouTube no longer shows, counted by Return YouTube Dislike (null: unknown). */
     suspend fun dislikes(videoId: String): String? = io {
-        runCatching { items.getDislikeDataObserve(videoId).awaitFirstOrNull()?.dislikeCount?.takeIf { it.isNotBlank() } }
+        runCatching { items.getDislikeDataObserve(videoId).off(20).awaitFirstOrNull()?.dislikeCount?.takeIf { it.isNotBlank() } }
             .onFailure { Log.w(TAG, "No dislike count for $videoId", it) }.getOrNull()
     }
 
     /** The account's playlists, each marked if [videoId] is in it (Watch later first, as YouTube lists them). */
     suspend fun playlistsFor(videoId: String): List<YtPlaylistSlot> = io {
-        runCatching { items.getPlaylistsInfoObserve(videoId).awaitFirstOrNull().orEmpty() }
+        runCatching { items.getPlaylistsInfoObserve(videoId).off().awaitFirstOrNull().orEmpty() }
             .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrDefault(emptyList())
             .mapNotNull { p -> p.playlistId?.let { YtPlaylistSlot(it, p.title.orEmpty(), p.isSelected) } }
     }
@@ -251,13 +369,13 @@ object YtEngine {
     /** Puts [videoId] in the playlist [playlistId] ("WL": Watch later), or takes it out. True when YouTube took it. */
     suspend fun keepIn(playlistId: String, videoId: String, on: Boolean): Boolean = io {
         runCatching {
-            (if (on) items.addToPlaylistObserve(playlistId, videoId) else items.removeFromPlaylistObserve(playlistId, videoId)).blockingSubscribe()
+            (if (on) items.addToPlaylistObserve(playlistId, videoId) else items.removeFromPlaylistObserve(playlistId, videoId)).act().blockingSubscribe()
         }.onFailure { Log.w(TAG, "Playlist $playlistId not changed", it) }.isSuccess
     }
 
     /** Saves a whole playlist to the account's library. */
     suspend fun savePlaylist(item: YtVideo): Boolean {
-        item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).blockingSubscribe() }.isSuccess } }
+        item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).act().blockingSubscribe() }.isSuccess } }
         // Neon Tokyo OS: a YouTube Music card carries no engine item (function critic round 8: Save
         // always failed on them): its list's own id is saved, an album's being the list its Play
         // button plays (OLAK5uy_…), read from the album's page
@@ -265,7 +383,7 @@ object YtEngine {
         var id = (item.playlistId ?: item.id).removePrefix("VL")
         if (id.startsWith("MPREb_")) id = YtMusicApi.page(id)?.shuffleId?.removePrefix("VL") ?: return false
         if (id.isBlank() || id.startsWith("UC")) return false
-        val ok = io { runCatching { items.savePlaylistObserve(id).blockingSubscribe() }.isSuccess }
+        val ok = io { runCatching { items.savePlaylistObserve(id).act().blockingSubscribe() }.isSuccess }
         Log.i("NeonYouTube", "save to library: $id ${if (ok) "saved" else "refused"}")
         return ok
     }
@@ -273,12 +391,12 @@ object YtEngine {
     /** "Not interested": YouTube shows fewer like it. False when the card carries no way to say so. */
     suspend fun notInterested(item: YtVideo): Boolean = io {
         val token = item.raw?.feedbackToken ?: return@io false
-        runCatching { items.markAsNotInterestedObserve(token).blockingSubscribe() }.isSuccess
+        runCatching { items.markAsNotInterestedObserve(token).act().blockingSubscribe() }.isSuccess
     }
 
     /** A page of a video's comments ([key] from its metadata, then each page's next key). */
     suspend fun comments(key: String): YtCommentPage? = io {
-        runCatching { manager.commentsService.getCommentsObserve(key).awaitFirstOrNull() }
+        runCatching { manager.commentsService.getCommentsObserve(key).off().awaitFirstOrNull() }
             .onFailure { Log.w(TAG, "No comments", it) }.getOrNull()
             ?.let { g ->
                 YtCommentPage(
@@ -301,7 +419,13 @@ object YtEngine {
 
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 
-    private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.asFlow()
+    /** When a list last went unanswered past ROWS_S: an empty answer then is "no answer", not "no results". */
+    @Volatile var noAnswerAt = 0L
+        private set
+
+    private fun rows(source: Observable<List<MediaGroup>>, seconds: Long = ROWS_S): Flow<List<YtRow>> = source.off(seconds).asFlow()
+        // (a source that went quiet past ROWS_S ends as if it had no more, never as a crash)
+        .catch { e -> if (e is java.util.concurrent.TimeoutException) { noAnswerAt = System.currentTimeMillis(); Log.w(TAG, "rows: no answer in $seconds s") } else throw e }
         .map { groups ->
             val kept = groups.mapNotNull { YtRow.from(it) }
             if (kept.size < groups.size) Log.i("NeonYouTube", "chunk groups=${groups.size} kept=${kept.size} items=${groups.sumOf { it?.mediaItems?.size ?: 0 }}")
@@ -310,10 +434,35 @@ object YtEngine {
         .flowOn(Dispatchers.IO)
 
     private suspend fun group(source: Observable<MediaGroup>): YtRow? = io {
-        runCatching { source.awaitFirstOrNull() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "Group failed", it) }.getOrNull()?.let { YtRow.from(it) }
+        runCatching { source.off(ROWS_S).awaitFirstOrNull() }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            if (it is java.util.concurrent.TimeoutException) noAnswerAt = System.currentTimeMillis()
+            Log.w(TAG, "Group failed", it)
+        }.getOrNull()?.let { YtRow.from(it) }
     }
 
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    /**
+     * The engine's requests do their network work as they are subscribed to: subscribed on the
+     * coroutine's own thread, a cancel or a withTimeout round them waited for the blocking call to
+     * end (function critic round 9: a 15 s guard round a channel or a live search never let go).
+     * Subscribed on Rx's IO threads instead, the coroutine lets go at once, and past [seconds] with
+     * no answer the request fails (null for the callers that take one).
+     */
+    private fun <T : Any> Observable<T>.off(seconds: Long = 30): Observable<T> =
+        subscribeOn(io.reactivex.schedulers.Schedulers.io()).let { if (seconds > 0) it.timeout(seconds, java.util.concurrent.TimeUnit.SECONDS) else it }
+
+    /** Neon Tokyo OS: an action (a like, a save, a subscribe) gives up past [ACTION_S] with no answer. */
+    private fun <T : Any> Observable<T>.act(): Observable<T> = if (com.lumera.app.os.NeonOs.active) off(ACTION_S) else this
+
+    private const val METADATA_S = 25L
+    private const val ROWS_S = 35L
+    private const val SEARCH_S = 20L
+    /** How long a list is waited for before it counts as unanswered. */
+    const val ROWS_MS = ROWS_S * 1000L
+    /** A like, a save, a subscribe: past this with no answer it failed (function critic round 10). */
+    private const val ACTION_S = 15L
 }
 
 sealed interface SignInStep {

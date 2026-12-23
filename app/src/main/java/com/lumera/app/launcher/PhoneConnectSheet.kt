@@ -173,10 +173,13 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         Spacer(Modifier.height(20.dp))
                         BasicText("OR TYPE ON THE PHONE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(4.dp))
+                        // (the box's name when it answers to one, neontokyo.local: nothing to read off the TV)
+                        val byName = if (url != null) PhoneRemote.nameAddress() else null
                         Row(verticalAlignment = Alignment.Bottom) {
                             BasicText(
                                 when {
                                     offline -> osTv("Connect the box to your network first")
+                                    byName != null -> byName
                                     url != null -> url!!.substringBefore("/#").removePrefix("http://")
                                     else -> "Starting…"
                                 },
@@ -188,6 +191,10 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                                 Spacer(Modifier.width(6.dp))
                                 BasicText(pin, style = TextStyle(fontFamily = OutfitFamily, fontSize = 20.sp, letterSpacing = 3.sp, color = Cyan))
                             }
+                        }
+                        if (byName != null) {
+                            Spacer(Modifier.height(2.dp))
+                            BasicText("or " + url!!.substringBefore("/#").removePrefix("http://"), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint))
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {

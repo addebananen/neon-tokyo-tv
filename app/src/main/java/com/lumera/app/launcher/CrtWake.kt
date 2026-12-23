@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.runtime.DisposableEffect
@@ -186,31 +187,40 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         val rr = minOf(halfH, h * 0.11f)
         drawRoundRect(Color(0xFFF2F7FF).copy(alpha = glare), Offset(0f, top), Size(w, tall), CornerRadius(rr * 1.5f, rr))
     }
+    // The opening's own shape, its ends rounded as the tube's face is: the set's lines, its darker
+    // edges and the two rails are drawn inside it only (round t4: the lines and the dark edges ran
+    // as a box past the rounded ends, black slabs against the night either side)
+    val rrOpen = minOf(halfH, h * 0.11f)
+    val rxOpen = minOf(rrOpen * 1.5f, halfW)
+    val opening = Path().apply { addRoundRect(RoundRect(cx - halfW, top, cx + halfW, top + tall, CornerRadius(rxOpen, rrOpen))) }
     // the opening's two bright edges while it moves
-    // (only along the straight of the opening, ending where its rounded corners begin: round t3
-    // read the rails running edge to edge past the band's round ends as a rectangle)
+    // (only along the straight of the opening, fading out where its rounded corners begin: round
+    // t3 read rails running edge to edge as a rectangle, round t4 their square ends standing a
+    // little outside the band; now a fine line on the edge and a soft one inside it)
     if (open < 1f) {
         val edge = (1f - open) * 0.9f
-        val band = 10f * unit
-        val rr = minOf(halfH, h * 0.11f)
-        val rx = minOf(rr * 1.5f, halfW)
-        val from = cx - halfW + rx
-        val run = (halfW - rx) * 2f
-        if (run > 1f) for (y in floatArrayOf(top, cy + halfH)) drawRect(
-            Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.5f to Color(0xFFEAF4FF).copy(alpha = edge),
-                1f to Color.Transparent,
-                startY = y - band,
-                endY = y + band
-            ),
-            Offset(from, y - band),
-            Size(run, band * 2f)
-        )
+        val from = cx - halfW + rxOpen
+        val run = (halfW - rxOpen) * 2f
+        if (run > 1f) {
+            val fade = (minOf(24f * unit, run / 2f) / run).coerceIn(0.001f, 0.5f)
+            val bright = Color(0xFFEAF4FF)
+            val rail = Brush.horizontalGradient(
+                0f to bright.copy(alpha = 0f), fade to bright, (1f - fade) to bright, 1f to bright.copy(alpha = 0f),
+                startX = from, endX = from + run
+            )
+            val fine = 1.4f * unit
+            val soft = 8f * unit
+            clipPath(opening) {
+                drawRect(rail, Offset(from, top), Size(run, fine), alpha = edge)
+                drawRect(rail, Offset(from, top), Size(run, soft), alpha = edge * 0.28f)
+                drawRect(rail, Offset(from, top + tall - fine), Size(run, fine), alpha = edge)
+                drawRect(rail, Offset(from, top + tall - soft), Size(run, soft), alpha = edge * 0.28f)
+            }
+        }
     }
     // The set's lines, and its corners darker, both gone once it has warmed
     val lines = (1f - settle) * 0.3f
-    if (lines > 0.01f) {
+    if (lines > 0.01f) clipPath(opening) {
         val step = 3f * unit
         val dark = Color.Black.copy(alpha = lines)
         var y = top
@@ -222,7 +232,7 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
     // dark towards the edges, and the tube's rounded corners black (round t1: the corners did not read)
     val corners = 1f - smooth(settle)
     if (corners > 0.01f) {
-        drawRect(
+        clipPath(opening) { drawRect(
             Brush.radialGradient(
                 0f to Color.Transparent,
                 0.5f to Color.Transparent,
@@ -233,7 +243,7 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
             ),
             Offset(0f, top),
             Size(w, tall)
-        )
+        ) }
         val r = h * 0.11f
         val tube = Path().apply {
             fillType = PathFillType.EvenOdd

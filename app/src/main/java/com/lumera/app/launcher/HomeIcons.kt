@@ -217,7 +217,9 @@ internal fun BoxScope.GlassFace(
     val filter = remember(tint, brand) { tint.filter(brand) }
     // Neon Tokyo OS: an app's own icon on liquid glass is drawn larger and gets a liquid glass
     // flare of its own (a light along its top edge, a bright rim, a sheen as the focus lands)
-    val osGlassIcon = com.lumera.app.os.NeonOs.active && look.glassMode == HomeGlass.Liquid
+    // (on Soft glass too, which has liquid glass's rim: round t4 read Still Water's own icon, drawn
+    // small there, as the one icon of the row that had shrunk)
+    val osGlassIcon = com.lumera.app.os.NeonOs.active && (look.glassMode == HomeGlass.Liquid || look.glassMode == HomeGlass.Soft)
     // The sign takes the app's full colour in focus (a washed mix read as faded on the frost)
     val toBrand = 1f
     val ink = { lerp(Color.White.copy(alpha = 0.94f), brand, if (look.brandInFocus) lit() * toBrand else 0f) }

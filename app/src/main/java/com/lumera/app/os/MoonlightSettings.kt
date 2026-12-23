@@ -8,9 +8,11 @@ object MoonlightSettings {
     /** One of Moonlight's settings: its key and its value (String, Boolean or Int, as Moonlight keeps it). */
     data class Entry(val key: String, val value: Any)
 
-    /** What the box sets: [cable] true/null = 4K 60 at 80 Mbps, false = 1080p 60 at 30 Mbps on Wi-Fi; [surround] = the HDMI output's channels. */
+    /** What the box sets: [cable] true = 4K 60 at 80 Mbps, false or not known = 1080p 60 at 30 Mbps as on Wi-Fi; [surround] = the HDMI output's channels. */
     fun wanted(cable: Boolean?, surround: Int, fastWifi: Boolean = false, hdr: Boolean = true): List<Entry> {
-        val wifi = cable == false
+        // (a network not known is taken as Wi-Fi: 4K 80 Mbps over a link that can't carry it
+        // stutters, 1080p over a cable only looks softer; function critic 8)
+        val wifi = cable != true
         // (Wi-Fi 5/6 on 5 GHz with a fast link carries 1440p 60 at 50 Mbps; slower Wi-Fi stays at
         // 1080p 30 Mbps; function critic 6)
         val fast = wifi && fastWifi

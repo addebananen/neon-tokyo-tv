@@ -544,13 +544,42 @@ internal fun AppSwitcher(
  * The app's icon over its card, and its name over the card in front. [near] is how near the card
  * is to the front, leaving out its growing to the whole screen as it opens.
  */
+/**
+ * One line of [text] cut by the letter into one "…" where it has to be, its box only as wide as its
+ * letters: Compose's own cut keeps the box as wide as the room, so what follows it stood a gap away.
+ */
+@Composable
+private fun FittedLine(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val max = constraints.maxWidth
+        val shown = remember(text, style, max) {
+            fun width(s: String) = measurer.measure(s, style = style, softWrap = false, maxLines = 1).size.width
+            if (max == androidx.compose.ui.unit.Constraints.Infinity || width(text) <= max) text else {
+                var lo = 0
+                var hi = text.length
+                while (lo < hi) {
+                    val mid = (lo + hi + 1) / 2
+                    if (width(text.take(mid).trimEnd() + "\u2026") <= max) lo = mid else hi = mid - 1
+                }
+                text.take(lo).trimEnd() + "\u2026"
+            }
+        }
+        BasicText(shown, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+    }
+}
+
 @Composable
 private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }, side: () -> Float = { 0f }) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val art = remember(app.packageName) { artOf(context, app.packageName) }
+    // (whether the load is over: an app whose icon will not load shows its initial, not an empty
+    // slot, as Play Store on the emulator does: critic h6)
+    var tried by remember(art) { mutableStateOf(art == null) }
     val icon by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, false) }, art) {
         if (value == null && art != null) value = AppArt.load(context, art, banner = false)
+        tried = true
     }
     // Neon Tokyo OS: the card in front has its own icon and its name over its left edge. The cards
     // beside it show none there: their own face carries the app's icon in the strip that is seen
@@ -571,9 +600,17 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                 val ownMark = app.packageName == RecentApps.NEON_YOUTUBE && art == null
                 // (an app inside Neon Tokyo, the Dojo: its own icon)
                 val extra = HomeExtraApps.of(app.packageName)
-                val shownIcon by animateFloatAsState(if (icon != null || ownMark || extra != null) 1f else 0f, tween(200), label = "switcherIcon")
+                // (an app the box has no icon of at all: its initial, as its card shows it, not an
+                // empty slot beside its name: critic h5)
+                val letter = icon == null && tried && !ownMark && extra == null
+                val shownIcon by animateFloatAsState(if (icon != null || ownMark || extra != null || letter) 1f else 0f, tween(200), label = "switcherIcon")
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }.background(if (ownMark) Color(0xFF1C0D12) else Color.White.copy(alpha = 0.12f)))
                 icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }) }
+                if (letter) BasicText(
+                    app.label.take(1).uppercase(),
+                    modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = shownIcon },
+                    style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = Color.White)
+                )
                 if (ownMark) NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.fillMaxSize().padding(9.dp), plain = true)
                 if (extra != null) ExtraIcon(extra, 40.dp, Modifier.graphicsLayer { alpha = shownIcon })
             }
@@ -592,15 +629,34 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                     if (now.playing) PlayingBars(Color.White.copy(alpha = 0.8f)) else NeonGlyph(Glyph.Pause, Color.White.copy(alpha = 0.7f), Modifier.fillMaxSize(), plain = true)
                 }
                 Spacer(Modifier.width(9.dp))
-                BasicText(
+                val nowStyle = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.68f))
+                // (Neon Tokyo OS: cut to the width its letters take, so what it has left follows
+                // right after the "…": h6 measured a 15 px gap there)
+                if (com.lumera.app.os.NeonOs.active) FittedLine(
+                    SwitcherRules.nowLine(now.playing, now.title), nowStyle,
+                    Modifier.weight(1f, fill = false).graphicsLayer { alpha = front() }
+                ) else BasicText(
                     SwitcherRules.nowLine(now.playing, now.title),
-                    style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.68f)),
+                    style = nowStyle,
                     maxLines = 1,
                     // (cut by the letter into one "…", not at a word with a space before it: h5)
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).graphicsLayer { alpha = front() }
                 )
+                // (how long it has left, never cut with the title: a film's or a long video's)
+                val left by produceState(SwitcherRules.left(now.duration, now.positionNow()), now) {
+                    while (true) { delay(15_000L); value = SwitcherRules.left(now.duration, now.positionNow()) }
+                }
+                if (com.lumera.app.os.NeonOs.active) left?.let {
+                    BasicText(
+                        " \u00b7 $it",
+                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.68f)),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.graphicsLayer { alpha = front() }
+                    )
+                }
             }
         }
         return

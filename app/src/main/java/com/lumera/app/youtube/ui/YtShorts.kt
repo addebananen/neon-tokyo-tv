@@ -92,7 +92,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
     val toneFound by androidx.compose.runtime.produceState(com.lumera.app.ui.details.PosterColor.cached(thumb), thumb) {
         value = runCatching { com.lumera.app.ui.details.PosterColor.of(context.applicationContext, thumb) }.getOrNull()
     }
-    val tone by androidx.compose.animation.animateColorAsState(toneFound?.let { Color(it) } ?: Color.Black, androidx.compose.animation.core.tween(700), label = "shortsTone")
+    // (a Short whose colour isn't known yet gets YouTube's red wash, never black flanks: looks
+    // critic round 12 found m-98/99 black beside m-109's red)
+    val tone by androidx.compose.animation.animateColorAsState(toneFound?.let { Color(it) } ?: Yt.RedDeep, androidx.compose.animation.core.tween(700), label = "shortsTone")
     BoxWithConstraints(modifier.fillMaxSize()) {
         val frame = min(maxWidth, maxHeight * aspect)
         val side = (maxWidth - frame) / 2
@@ -149,16 +151,27 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             // (after a while with nothing, it says so rather than keep the bars: critic round 4)
             var gaveUp by remember(now.video?.id) { mutableStateOf(false) }
             // (and asks again by itself, twice: critic round 5 found no way to try again)
+            // (saying so while it asks, and only "couldn't" once the last ask came back empty: looks
+            // critic round 10 read the failure on screen while the asks were still going)
+            var asking by remember(now.video?.id) { mutableStateOf(false) }
             LaunchedEffect(now.video?.id) {
-                delay(6_000)
+                // (asked again already at 2 s, as a name from the small answer comes quickly)
+                delay(2_000)
+                if (YtPlayback.state.value.let { it.title.isBlank() && it.channel.isBlank() }) YtPlayback.refreshDetails()
+                delay(4_000)
                 if (YtPlayback.state.value.let { it.title.isNotBlank() || it.channel.isNotBlank() }) return@LaunchedEffect
                 gaveUp = true
+                asking = true
                 YtPlayback.refreshDetails()
                 delay(14_000)
                 YtPlayback.refreshDetails()
+                delay(10_000)
+                asking = false
             }
             if (title.isBlank() && channel.isBlank() && gaveUp) {
-                Text("Couldn\u2019t load this Short\u2019s details", style = Yt.body(15.sp, Yt.Muted), maxLines = 2)
+                Text(if (asking) "Asking YouTube again for this Short\u2019s details \u2026" else "Couldn\u2019t load this Short\u2019s details",
+                    style = Yt.body(15.sp, Yt.Muted), maxLines = 2)
+                if (!asking) Text("Down plays the next Short", style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.7f)), modifier = Modifier.padding(top = 6.dp))
             } else if (title.isBlank() && channel.isBlank()) {
                 Box(Modifier.width(column * 0.5f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.1f)))
                 Box(Modifier.padding(top = 16.dp).width(column * 0.9f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
@@ -186,8 +199,14 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             // found no way to subscribe from a Short, round 6 found the chip by the name out of reach;
             // five buttons sit a little closer, on smaller discs, to fit beside the video)
             val subscribe = acts != null && now.channelId != null
-            val disc = if (subscribe) 42.dp else null
-            if (acts != null) Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (subscribe) 13.dp else 16.dp), modifier = Modifier.padding(top = 18.dp)) {
+            val disc = if (subscribe) 38.dp else null
+            // (five named buttons spread over the column's whole width, a little into the gap beside
+            // the video, so the names keep apart: looks critic round 10 found "Comments" and
+            // "Subscribe" 4 px apart and the last disc past the title-safe edge, m-107)
+            if (acts != null) Row(
+                horizontalArrangement = if (subscribe) androidx.compose.foundation.layout.Arrangement.SpaceBetween else androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(top = 18.dp).then(if (subscribe) Modifier.offset(x = (-14).dp).then(Modifier.width(column)) else Modifier)
+            ) {
                 DeckButton(
                     if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
                     now.likeCount.ifBlank { if (now.liked) "Liked" else "Like" }, lit = now.liked, compact = true, requester = acts.first, disc = disc, named = true
@@ -307,8 +326,11 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 Text(
                     androidx.compose.ui.text.buildAnnotatedString {
                         pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.66f), fontWeight = FontWeight.SemiBold))
-                        append(line.author); append("  "); pop()
-                        append(line.text)
+                        // (the name kept left to right and the message on its own direction, so an
+                        // Arabic or Hebrew line no longer carries the @name to its far end: looks
+                        // critic round 12, m-100)
+                        append("\u2066" + line.author + "\u2069"); append("  "); pop()
+                        append("\u2068" + line.text + "\u2069")
                     },
                     style = Yt.body(13.sp, Yt.Text), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis
                 )

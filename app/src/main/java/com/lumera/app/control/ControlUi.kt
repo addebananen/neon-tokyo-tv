@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -54,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -542,6 +544,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Picture -> "Picture"
                     CcPage.Modes -> "Resolution"
                     CcPage.Notices -> "Notifications"
+                    CcPage.Queue -> "Up next"
                     CcPage.Main, CcPage.Playing -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
@@ -559,7 +562,10 @@ private fun ListPage(model: CcModel, page: CcPage) {
             state = list,
             // Neon Tokyo OS: room for a whole page of settings (Picture's last row ended on the
             // fade), the panel's foot still well clear of the screen's
-            modifier = Modifier.fillMaxWidth().heightIn(max = if (Os) 400.dp else 320.dp)
+            // (Neon Tokyo OS: 6 dp wider than the page on each side, so the rows at rest span the
+            // front page's tiles and the one in focus grows past them as a tile does, not clipped
+            // by the fade's layer: h5 measured rows 831-1183 against tiles 825-1187)
+            modifier = (if (Os) Modifier.requiredWidth((LIST_W + 12).dp) else Modifier.fillMaxWidth()).heightIn(max = if (Os) 400.dp else 320.dp)
                 // Rows that go on below the panel's foot fade out there instead of being cut
                 .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                 .drawWithContent {
@@ -589,7 +595,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
 private fun HeaderRow(row: CcRow) {
     BasicText(
         osTv(row.title),
-        modifier = Modifier.padding(start = 12.dp, top = if (Os) 10.dp else 6.dp, bottom = if (Os) 2.dp else 1.dp),
+        modifier = Modifier.padding(start = if (Os) 14.dp else 12.dp, top = if (Os) 10.dp else 6.dp, bottom = if (Os) 2.dp else 1.dp),
         style = TextStyle(
             fontFamily = Body, fontSize = if (row.kind == CcRow.Kind.Note) 10.sp else if (Os) 10.sp else 9.sp,
             fontWeight = if (Os && row.kind != CcRow.Kind.Note) FontWeight.SemiBold else null,
@@ -604,7 +610,10 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     // (Neon Tokyo OS: with the focus on one of a notice's buttons, the button is lit, not the row)
     val chips = Os && focused && row.chips.isNotEmpty()
     val onChip = chips && model.chip >= 0
-    val lit by animateFloatAsState(if (focused && !onChip) 1f else 0f, tween(120), label = "CcRowLit")
+    // (Undo's row stays glass in focus and its button lights, as a notice's buttons do: h6 saw a
+    // white row round a grey pill, the button that OK presses the one thing not lit)
+    val undoRow = Os && (row.key == "notice-undo" || row.key == "notice-undo-all") && row.value != null
+    val lit by animateFloatAsState(if (focused && !onChip && !undoRow) 1f else 0f, tween(120), label = "CcRowLit")
     // Neon Tokyo OS: an app's notice: its name and time on a small line over the title, its words
     // under it, all of them while it has the focus (the row grows to hold them: critic h3)
     val appRow = Os && row.eyebrow != null
@@ -623,7 +632,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp)
+            .padding(horizontal = if (Os) 6.dp else 4.dp)
             // (the scale first: the growing row's clip inside it, so the clip grows with the row
             // and never cuts its round corners off: critic h4 saw them clipped square)
             .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
@@ -646,9 +655,16 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             Spacer(Modifier.width(6.dp))
         } else if (row.profile != null) {
             ProfileFace(row.profile, Modifier.size(28.dp), letterSize = 13.sp)
+        } else if (Os && row.art != null) {
+            // A song's own cover, a small rounded square, as a music app's queue shows it (h6)
+            val art: android.graphics.Bitmap = row.art
+            val cover = remember(art) { art.asImageBitmap() }
+            androidx.compose.foundation.Image(cover, null, Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         } else if (Os && row.pkg != null) {
             // Another app's notice: that app's own icon, as a phone's notification centre shows it
-            AppIconDisc(row.pkg)
+            // (by its first lines, where it stays as the row grows to all its words: h6 saw it
+            // centred on the whole grown row, away from the name it belongs to)
+            AppIconDisc(row.pkg, if (appRow) Modifier.align(Alignment.Top).padding(top = 5.dp) else Modifier)
         } else {
             val glyph = row.glyph ?: when (row.kind) {
                 CcRow.Kind.Tv -> Glyph.TvScreen
@@ -678,8 +694,10 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 }
             } else if (Os) {
                 // A grey drop of glass, the mark turning dark with the row in focus
+                // (a box's own notice: by its first lines too, as an app's: h7 saw the AirPods
+                // notice's mark centred on the whole grown row)
                 Box(
-                    Modifier.size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)) },
+                    (if (appRow) Modifier.align(Alignment.Top).padding(top = 5.dp) else Modifier).size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)) },
                     contentAlignment = Alignment.Center
                 ) {
                     if (row.kind == CcRow.Kind.Wifi && row.bars != null) Bars(row.bars, ink)
@@ -703,10 +721,10 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             // it: critic h4 found it floating in the middle of the line)
             if (appRow) Row(verticalAlignment = Alignment.CenterVertically) {
                 val quiet = small.copy(alpha = small.alpha * 0.85f)
-                BasicText(row.eyebrow.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = quiet))
+                BasicText(row.eyebrow.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = TextStyle(fontFamily = Body, fontSize = 11.sp, color = quiet))
                 row.value?.let {
                     // ("now", as the banner says it: h5 read "now" there and "Just now" here)
-                    BasicText(" \u00b7 " + (if (it == "Just now") "now" else it), maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = quiet))
+                    BasicText(" \u00b7 " + (if (it == "Just now") "now" else it), maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 11.sp, color = quiet))
                 }
             }
             BasicText(if (appRow) row.title else osTv(row.title), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
@@ -715,17 +733,17 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 BasicText(
                     listOfNotNull(row.detail?.let(::osTv), "${row.battery}%").joinToString(if (Os) " · " else "  ·  "),
                     maxLines = 1,
-                    style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = small)
+                    style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = small)
                 )
             } else if (row.battery != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(if (Os) "${row.battery}%" else "${row.battery} %", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small))
+                    BasicText(if (Os) "${row.battery}%" else "${row.battery} %", style = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 9.sp, color = small))
                     Spacer(Modifier.width(4.dp))
                     Battery(row.battery, small)
-                    row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + osTv(it), style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
+                    row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + osTv(it), style = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 9.sp, color = small)) }
                 }
             } else if (!(Os && row.key in OsValueRows)) {
-                row.detail?.let { BasicText(if (appRow) it else osTv(it), maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, lineHeight = if (Os) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
+                row.detail?.let { BasicText(if (appRow) it else osTv(it), maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 9.sp, lineHeight = if (Os) 14.5.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
             }
             // (an app's notice: its buttons on a line of their own under its words, so the words
             // keep the row's whole width and do not wrap anew as it takes the focus: critic h4)
@@ -750,9 +768,9 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (Os && row.key == "notice-undo" && row.value != null) {
+        if (undoRow && row.value != null) {
             // (Undo is a button, drawn as the notices' Clear is, not a word in the times' grey: h5)
-            NoticeChips(listOf(row.value), -1, lit)
+            NoticeChips(listOf(row.value), if (focused) 0 else -1, lit)
             Spacer(Modifier.width(4.dp))
         } else if (chips) {
             // (an app's notice has them under its words, and no arrow while they show)
@@ -797,12 +815,13 @@ private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float, start: andr
                         val idle = lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.10f), rowLit)
                         drawRect(lerp(idle, Color.White.copy(alpha = 0.96f), on))
                     }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    // (h6: the buttons' words read smaller than the notice's; 12 sp on a 24 dp capsule)
+                    .padding(horizontal = 11.dp, vertical = 5.5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 BasicText(
                     label, maxLines = 1,
-                    style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = lerp(lerp(Color.White, Ink, rowLit), Ink, on))
+                    style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(lerp(Color.White, Ink, rowLit), Ink, on))
                 )
             }
         }
@@ -811,13 +830,13 @@ private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float, start: andr
 
 /** [pkg]'s own icon in the row's 30 dp disc, read off the main thread; a bell until it comes. */
 @Composable
-private fun AppIconDisc(pkg: String) {
+private fun AppIconDisc(pkg: String, modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pkg) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.OsBanners.appIcon(context, pkg) }
     }
     // (a circle, as the banner draws the same icon: critic h1)
-    Box(Modifier.size(30.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+    Box(modifier.size(30.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
         val i = icon
         if (i != null) androidx.compose.foundation.Image(i, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         else NeonGlyph(Glyph.Bell, Color.White.copy(alpha = 0.7f), Modifier.size(17.dp), plain = true)

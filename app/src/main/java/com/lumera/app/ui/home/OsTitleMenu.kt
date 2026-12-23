@@ -122,6 +122,7 @@ internal fun OsTitleMenuSheet(
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 320f)) }
     LaunchedEffect(Unit) { android.util.Log.i("TitleMenu", "open ${item.id}") }
+    com.lumera.app.ui.navigation.OsRailDim.While()
 
     Box(
         Modifier

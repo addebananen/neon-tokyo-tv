@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import com.lumera.app.ui.motion.osLeadingFade
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +40,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
@@ -189,7 +192,11 @@ internal fun OsSearch(
         val q = state.query
         val list = games
         gameHits = if (list.isEmpty() || q.isBlank()) emptyList()
-        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.os.OneSearch.best(list, q, most = 4) { it.title } }
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            // (given up as soon as a newer letter restarts this, the speed critic, round 9)
+            val job = coroutineContext[kotlinx.coroutines.Job]
+            com.lumera.app.os.OneSearch.best(list, q, most = 4, alive = { job?.isActive != false }) { it.title }
+        }
     }
     LaunchedEffect(gameHits) { if (gameHits.isNotEmpty()) android.util.Log.i("OsSearch", "games: ${gameHits.joinToString { it.title }}") }
     // ...and what YouTube has for it, asked once the typing pauses
@@ -237,7 +244,8 @@ internal fun OsSearch(
         if (q.length < 2 || channels.isEmpty()) { channelHits = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(120)
         channelHits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            com.lumera.app.os.OneSearch.best(channels, q, most = 4) { it.name }
+            val job = coroutineContext[kotlinx.coroutines.Job]
+            com.lumera.app.os.OneSearch.best(channels, q, most = 4, alive = { job?.isActive != false }) { it.name }
         }
         if (channelHits.isNotEmpty()) android.util.Log.i("OsSearch", "channels: ${channelHits.joinToString { it.name }}")
     }
@@ -315,14 +323,23 @@ internal fun OsSearch(
             // presses away, and the results are one press to the right
             Column(Modifier.width(KEYS_WIDTH)) {
                 // With a cyan caret after the words, as the name step has
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // (a long wish keeps its newest words in sight, the caret against the last letter,
+                // its start melting away at the left: cut at the end, "funny 90s films und..." hid
+                // what was just typed, critic film round 23)
+                val fieldScroll = androidx.compose.foundation.rememberScrollState()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    // (the fade first, so it stays on the field's left edge as the words scroll under it)
+                    modifier = Modifier
+                        .then(if (fieldScroll.maxValue > 0) Modifier.osLeadingFade(clearUntil = 0.dp, opaqueAt = 28.dp) else Modifier)
+                        .horizontalScroll(fieldScroll, enabled = false, reverseScrolling = true)
+                ) {
                     Text(
                         text = state.query.ifEmpty { "Search" },
                         fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
                         color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        softWrap = false
                     )
                     if (state.query.isNotEmpty()) Box(Modifier.padding(start = 3.dp).width(2.dp).height(30.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
                 }
@@ -365,7 +382,8 @@ internal fun OsSearch(
                 }
                 // Under the keys, never an empty corner: the last searches that led somewhere while
                 // nothing is typed, and the titles that finish what is typed after (OK takes one)
-                val recents = remember(state.query.isEmpty()) { RecentSearches.list(context) }
+                var forgot by remember { mutableStateOf(0) }
+                val recents = remember(state.query.isEmpty(), forgot) { RecentSearches.list(context) }
                 val finishes = remember(state.query, state.results) {
                     val q = state.query.trim()
                     // (not the names the best match and the first row of posters already show:
@@ -394,7 +412,17 @@ internal fun OsSearch(
                         modifier = Modifier.padding(bottom = 4.dp)
                     )
                     words.forEach { w ->
-                        OsWordRow(w, recent = recentNow) {
+                        OsWordRow(
+                            w,
+                            recent = recentNow,
+                            // (held, a past search is forgotten, as Netflix's and the Apple TV's are)
+                            onHold = if (recentNow) ({
+                                android.util.Log.i("OsSearch", "forgot the search $w")
+                                RecentSearches.remove(context, w)
+                                forgot += 1
+                                Unit
+                            }) else null
+                        ) {
                             android.util.Log.i("OsSearch", "search for $w")
                             viewModel.onQueryChange(w)
                         }
@@ -446,7 +474,16 @@ internal fun OsSearch(
                     }
                     Spacer(Modifier.height(10.dp))
                 }
-                if (showHits.isNotEmpty()) {
+                // (what is on now on a channel the Live TV line already lists is said there, with
+                // its channel, so On TV leaves it out: the two lines showed the same programme,
+                // whole-OS round 54)
+                val listed = remember(channelHits) { channelHits.map { it.id }.toSet() }
+                val tvHits = remember(showHits, listed) {
+                    val t = System.currentTimeMillis()
+                    showHits.filterNot { (c, p) -> c.id in listed && p.isOn(t) }
+                }
+                if (tvHits.isNotEmpty()) {
+                    val showHits = tvHits
                     var reminded by remember(showHits) {
                         mutableStateOf(showHits.filter { (c, p) -> com.lumera.app.livetv.LiveReminders.has(c.id, p.start) }.map { (c, p) -> c.id + "@" + p.start }.toSet())
                     }
@@ -533,12 +570,14 @@ internal fun OsSearch(
                     )
                     !searching && state.isDiscoverLoading && items.isEmpty() -> OsSearchNote("Finding something to watch…", null)
                     items.isEmpty() -> OsSearchNote(
-                        "Type a title, an actor or a genre",
-                        if (canSpeak) "Or press the mic key and say it" else null
+                        "Type a title, an actor or a wish",
+                        if (canSpeak) "Or press the mic key and say it: \u201Cfunny 90s films\u201D" else "Like \u201Cfunny 90s films\u201D"
                     )
                     else -> OsResults(
                         items = items,
-                        topHit = searching,
+                        // (a search read as a wish has no one best match: its head says what was
+                        // understood, "Comedy · 1990s · Under 2 h · Films", over the titles)
+                        topHit = searching && state.wish.isEmpty(),
                         person = topPerson,
                         fullHit = fullHit,
                         known = if (topPerson != null) known else emptyList(),
@@ -548,7 +587,7 @@ internal fun OsSearch(
                             onPersonClick(p.tmdbId, p.name)
                         },
                         // "Popular films", not a bare "Popular" that only repeats the chip lit above it
-                        title = if (searching) null else listOfNotNull(
+                        title = if (searching) state.wish.takeIf { it.isNotEmpty() }?.joinToString("  \u00B7  ") else listOfNotNull(
                             state.selectedCatalog?.catalogName?.let { name ->
                                 val kind = when (state.selectedType) { "movie" -> "films"; "series" -> "series"; else -> null }
                                 if (kind == null || name.contains(kind, ignoreCase = true) || name.contains("movie", ignoreCase = true)) name else "$name $kind"
@@ -556,6 +595,10 @@ internal fun OsSearch(
                             state.selectedGenre
                         ).joinToString(" · "),
                         tube = if (searching) tube else emptyList(), onTube = ::openTube,
+                        wish = if (searching) state.wish else emptyList(),
+                        onDropWish = viewModel::dropWishWord,
+                        wishLeftOut = if (searching) state.wishLeftOut else emptyList(),
+                        onRestoreWish = viewModel::restoreWishWord,
                         entryRequester = if (searching) resultsRequester else discoverRequester,
                         lastFocusedId = lastFocusedId,
                         onFocusedIdChange = onFocusedIdChange,
@@ -598,7 +641,7 @@ private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier, label: S
             KEY_DELETE -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = ink, modifier = Modifier.size(18.dp))
             KEY_SPACE -> Text("space", color = ink, fontSize = 13.sp)
             KEY_PAGE -> Text(label ?: "&123", color = ink, fontSize = 13.sp)
-            else -> Text(key, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            else -> Text(label ?: key, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -738,11 +781,13 @@ private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: 
 @Composable
 private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (com.lumera.app.launcher.AnyGame) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-        Text("GAMES", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+        // (one heading style with People, Live TV and On TV below it: round 56 saw small caps here alone)
+        Text("Games", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(14.dp))
         // (a row that scrolls with the focus and runs on to the screen's edge: a chip that didn't fit
-        // was cut mid-word at the page's margin, round 52)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
+        // was cut mid-word at the page's margin, round 52; it melts out there, round 56)
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp).hitRowFade(row)) {
             itemsIndexed(games) { i, g ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
@@ -778,9 +823,12 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
 @Composable
 private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Boolean) -> Unit, onOpen: (T) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-        Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        // (every line's pills start at one x, whatever its label: "Live TV" and "On TV" set them
+        // 10 px apart, whole-OS round 56)
+        Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp))
         Spacer(Modifier.width(14.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp).hitRowFade(row)) {
             itemsIndexed(hits) { i, hit ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
@@ -833,7 +881,13 @@ private fun OsChannelHits(
                 modifier = Modifier.size(width = 34.dp, height = 22.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF0B1426))
             ) {
                 if (c.logo.isNotBlank()) AsyncImage(model = c.logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(2.dp))
-                else Text(c.name.take(1).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                // (the guide's own letters, "N24", "NOR", set on the tile's middle: one "N" sat 6 px
+                // low, whole-OS round 56)
+                else Text(
+                    com.lumera.app.livetv.osChannelLetters(c.name),
+                    color = Color.White.copy(alpha = 0.8f), fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    style = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
+                )
             }
             Spacer(Modifier.width(8.dp))
             Text(c.name, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
@@ -865,7 +919,13 @@ private fun OsProgrammeHits(
                 modifier = Modifier.size(width = 34.dp, height = 22.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF0B1426))
             ) {
                 if (c.logo.isNotBlank()) AsyncImage(model = c.logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(2.dp))
-                else Text(c.name.take(1).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                // (the guide's own letters, "N24", "NOR", set on the tile's middle: one "N" sat 6 px
+                // low, whole-OS round 56)
+                else Text(
+                    com.lumera.app.livetv.osChannelLetters(c.name),
+                    color = Color.White.copy(alpha = 0.8f), fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    style = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
+                )
             }
             Spacer(Modifier.width(8.dp))
             val onNow = p.start <= now
@@ -909,16 +969,7 @@ internal fun osProgrammeHits(
         for (p in shows) if (p.stop > now && p.start < until && p.title.contains(first, ignoreCase = true)) pool.add(c to p)
     }
     pool.sortBy { it.second.start }
-    val byTitle = com.lumera.app.os.OneSearch.best(pool, query, most) { it.second.title }
-    // (and a channel whose name fits, by what it has on now: "hockey" finds SHL Studio on Hockey
-    // Live as well as the programmes called hockey, critic film round 19)
-    val byChannel = channels
-        .filter { com.lumera.app.os.OneSearch.fit(it.name, query) != null }
-        .mapNotNull { c -> guide[c.epgId]?.firstOrNull { it.isOn(now) }?.let { c to it } }
-    return (byChannel + byTitle)
-        .distinctBy { it.second.title.lowercase() }
-        .take(most)
-        .sortedBy { it.second.start }
+    return com.lumera.app.os.OneSearch.best(pool, query, most) { it.second.title }.sortedBy { it.second.start }
 }
 
 /** YouTube's videos for the search: "On YouTube" over one row of pictures, each opening in Neon YouTube. */
@@ -990,6 +1041,78 @@ private fun OsSearchNote(title: String, detail: String?) {
     }
 }
 
+/**
+ * What a wish was understood as, over its titles: "UNDERSTOOD AS", then each part as a chip, so a
+ * misread can be put right: OK on a chip searches again without it (critic film round 23: plain
+ * words, "Comedy · 1990s · Under 2 h · Films", could only be read). Up from the titles reaches it.
+ */
+@Composable
+private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (String) -> Unit, onRestore: (String) -> Unit) {
+    // (after OK the focus stays in the chips, on the one that took the dropped one's place; it
+    // was lost with the chip, round 24)
+    val parts = words.map { it to false } + leftOut.map { it to true }
+    val requesters = remember(parts.size) { List(parts.size) { FocusRequester() } }
+    var refocus by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(words, leftOut) {
+        val at = refocus ?: return@LaunchedEffect
+        refocus = null
+        kotlinx.coroutines.delay(60)
+        runCatching { requesters[at.coerceIn(0, requesters.lastIndex)].requestFocus() }
+    }
+    Column(Modifier.padding(start = 4.dp, bottom = 2.dp)) {
+        Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = NeonPalette.Cyan.copy(alpha = 0.9f))
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            var inFocus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+            parts.forEachIndexed { index, part ->
+                val (word, out) = part
+                var focused by remember(part) { mutableStateOf(false) }
+                val canDrop = !out && words.size > 1
+                val shape = RoundedCornerShape(50)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .focusRequester(requesters[index])
+                        .height(32.dp)
+                        .clip(shape)
+                        .background(if (focused) Color(0xFFF4FBFF) else if (out) Color.Transparent else Color.White.copy(alpha = 0.1f))
+                        // (a part left out: an outline only, "+ 1990s", there to put back)
+                        .border(1.dp, if (focused) Color.Transparent else Color.White.copy(alpha = if (out) 0.3f else 0.14f), shape)
+                        .onFocusChanged {
+                            focused = it.isFocused
+                            if (it.isFocused) inFocus = part else if (inFocus == part) inFocus = null
+                        }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            if (out) { refocus = index; onRestore(word) }
+                            else if (canDrop) { refocus = index; onDrop(word) }
+                        }
+                        .padding(start = 14.dp, end = if (canDrop) 10.dp else 14.dp)
+                ) {
+                    Text(
+                        if (out) "+ $word" else word,
+                        color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (out) 0.6f else 0.9f),
+                        fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false
+                    )
+                    if (canDrop) {
+                        Spacer(Modifier.width(6.dp))
+                        androidx.compose.material3.Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Leave out $word",
+                            tint = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.45f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+            val shown = inFocus
+            if (shown != null && (shown.second || words.size > 1)) {
+                Spacer(Modifier.width(6.dp))
+                com.lumera.app.os.OsKeyHint("OK", if (shown.second) "Put it back" else "Leave it out")
+            }
+        }
+    }
+}
+
 @Composable
 private fun OsResults(
     items: List<MetaItem>,
@@ -1006,9 +1129,15 @@ private fun OsResults(
     person: com.lumera.app.data.tmdb.TmdbPersonHit? = null,
     fullHit: MetaItem? = null,
     known: List<Pair<MetaItem, String?>> = emptyList(),
-    onPerson: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit = {}
+    onPerson: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit = {},
+    /** What a wish was understood as, each part a chip OK leaves out. */
+    wish: List<String> = emptyList(),
+    onDropWish: (String) -> Unit = {},
+    wishLeftOut: List<String> = emptyList(),
+    onRestoreWish: (String) -> Unit = {}
 ) {
     val grid = rememberLazyGridState()
+    val bothKinds = remember(items) { items.map { it.type == "series" || it.type == "anime" }.distinct().size > 1 }
     // (a person who is the best match stands first, and every title is a poster under them:
     // first a row of what they are known for, then the titles with their name in them)
     val hit = if (topHit && person == null) fullHit?.takeIf { it.id == items.first().id } ?: items.first() else null
@@ -1077,6 +1206,10 @@ private fun OsResults(
                         .onFocusChanged { if (it.isFocused) onFocusedIdChange(hit.id) }
                 )
             } }
+        } else if (wish.isNotEmpty()) {
+            item(key = "wish", span = { GridItemSpan(maxLineSpan) }) {
+                OsWishHead(wish, wishLeftOut, onDropWish, onRestoreWish)
+            }
         } else if (!title.isNullOrBlank()) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
                 Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1092,7 +1225,7 @@ private fun OsResults(
         }
         itemsIndexed(firstRow, key = { i, m -> "${m.id}#$i" }) { i, m ->
             val index = lead + if (hit != null) i + 1 else i
-            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick)
+            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick, kindShown = bothKinds)
         }
         if (tube.isNotEmpty()) {
             item(key = "youtube", span = { GridItemSpan(maxLineSpan) }) {
@@ -1104,7 +1237,7 @@ private fun OsResults(
         }
         itemsIndexed(more, key = { i, m -> "${m.id}#${i + OS_COLUMNS}" }) { i, m ->
             val index = lead + (if (hit != null) i + 1 else i) + OS_COLUMNS
-            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick)
+            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick, kindShown = bothKinds)
         }
     }
 }
@@ -1133,7 +1266,9 @@ private fun OsPosterCell(
     /** In a person's "Known for" row: who they played in it, or their job on it. */
     part: String? = null,
     /** The name as the row writes it, when shorter than the title's own. */
-    shownName: String? = null
+    shownName: String? = null,
+    /** False when every title here is of one kind (a Films chip, a wish for series): the caption leaves the kind out. */
+    kindShown: Boolean = true
 ) {
     val name = shownName ?: m.name
     var focused by remember { mutableStateOf(false) }
@@ -1175,7 +1310,10 @@ private fun OsPosterCell(
             // (in a person's row, their part in it, "Rue · 2019", as their page captions it)
             // (the year first in a person's row, so a long part never cuts it, "2019 · Rue Bennett")
             // (a long part by its first name, "2019 · Rue", so it never ends in "Rue Be…", round 13)
-            (if (part != null) listOfNotNull(year, osShortPart(part, year)) else listOfNotNull(if (m.type == "series") "Series" else "Film", year)).joinToString(" · "),
+            // (the kind only where the titles are of both: "Film · 2021" under every poster of a
+            // Films search said nothing, critic film round 23)
+            (if (part != null) listOfNotNull(year, osShortPart(part, year))
+            else listOfNotNull((if (m.type == "series" || m.type == "anime") "Series" else "Film").takeIf { kindShown || year == null }, year)).joinToString(" · "),
             overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
             color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
@@ -1203,8 +1341,17 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
-        AsyncImage(
-            model = item.background ?: item.poster,
+        val topArt = item.background ?: item.poster
+        if (topArt.isNullOrBlank()) {
+            // (no picture: the night with a soft glow at the right, as a person's card has, not
+            // a flat plate that read as one still to load, whole-OS round 56)
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Brush.horizontalGradient(0f to Color(0xFF0A1530), 1f to Color(0xFF0E2140)))
+                    .background(Brush.radialGradient(listOf(NeonPalette.Cyan.copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f), radius = 900f))
+            )
+        } else AsyncImage(
+            model = topArt,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -1218,21 +1365,42 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                 Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0x66050B1E))
             )
         )
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 28.dp).width(420.dp)) {
+        // (the label at the same spot as a person's top result, 28 dp in and 18 dp down: it stood
+        // top left on a film and beside the photo on a person, critic film round 20)
+        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(420.dp)) {
             Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
-            Spacer(Modifier.height(10.dp))
-            if (!item.logo.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.logo,
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart,
-                    modifier = Modifier.height(64.dp).width(300.dp)
-                )
-            } else {
-                Text(item.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // (8, 6 and 6 dp between the lines: at 10, 10 and 8 the story's second line ran into
+            // the card's foot, whole-OS round 56, 4k-145)
+            Spacer(Modifier.height(8.dp))
+            // (the name stands until the logo has come, and stays if it never does: a logo that
+            // failed to load left the top result with no title at all, whole-OS round 54)
+            var logoShown by remember(item.logo) { mutableStateOf(false) }
+            var logoFailed by remember(item.logo) { mutableStateOf(item.logo.isNullOrBlank()) }
+            // (as tall as the logo whether the name or the logo shows, so nothing under it moves
+            // when one gives way to the other: the name stood 18 px higher and the story took a
+            // line more, whole-OS round 56; a name on two lines steps down a size to fit)
+            Box(Modifier.height(64.dp), contentAlignment = Alignment.CenterStart) {
+                if (!logoShown) {
+                    var nameSize by remember(item.name) { mutableStateOf(30f) }
+                    Text(
+                        item.name, fontFamily = GlassFamily, fontSize = nameSize.sp, lineHeight = (nameSize + 2f).sp, fontWeight = FontWeight.Bold, color = Color.White,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { r -> if (r.lineCount > 1 && nameSize > 23f) nameSize = 23f }
+                    )
+                }
+                if (!logoFailed) {
+                    AsyncImage(
+                        model = item.logo,
+                        contentDescription = item.name,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        onSuccess = { logoShown = true },
+                        onError = { logoFailed = true },
+                        modifier = Modifier.height(64.dp).width(300.dp).graphicsLayer { alpha = if (logoShown) 1f else 0f }
+                    )
+                }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             val kind = when (item.type) { "movie" -> "Film"; "series" -> "Series"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
             // (in the title page's order and words, and the IMDb badge, the length and a line of
             // the story: "Dune / Film · 2021" alone left a wide card thin, critic film round 13)
@@ -1257,7 +1425,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                 }
             }
             item.description?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 // (on a whole word with the dots after it, critic film round 19: "after a …")
                 com.lumera.app.os.OsWholeWordText(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
             }
@@ -1317,22 +1485,24 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 )
             )
         }
-        Row(Modifier.align(Alignment.CenterStart).padding(start = 24.dp, end = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (the label where a film's top result has it, over the photo, not beside it)
+        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp)) {
+        Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
                 model = person.photo,
                 contentDescription = person.name,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
                 modifier = Modifier
-                    .size(128.dp)
+                    .size(118.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.1f))
                     .border(2.dp, Color.White.copy(alpha = if (focused) 0.9f else 0.25f), RoundedCornerShape(50))
             )
             Spacer(Modifier.width(22.dp))
             Column(Modifier.width(360.dp)) {
-                Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
-                Spacer(Modifier.height(6.dp))
                 Text(person.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 // "Actor  ·  Spider-Man, Dune, Euphoria": the work, not "Known for" and one long
@@ -1342,6 +1512,7 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 val facts = listOfNotNull(what, work)
                 Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
         }
     }
 }
@@ -1439,6 +1610,8 @@ internal fun OsNameKeys(
             else -> type(key)
         }
     }
+    // (the keys say what they type: capitals while the next letter starts a word, whole-OS round 55)
+    val upperNext = name.isEmpty() || name.endsWith(" ") || name.endsWith("-")
     // (the marks' page is shorter: its empty rows keep the last row where it is, as on search)
     val page = if (marks) NAME_MARKS else NAME_KEYS
     val grid = page.chunked(KEY_COLUMNS)
@@ -1474,7 +1647,8 @@ internal fun OsNameKeys(
                     } else {
                         OsKey(
                             key = key,
-                            label = if (key == KEY_PAGE) (if (marks) "abc" else "&123") else null,
+                            label = if (key == KEY_PAGE) (if (marks) "abc" else "&123")
+                                else if (upperNext && !marks && key.length == 1 && key[0].isLetter()) key.uppercase() else null,
                             onClick = { press(key) },
                             modifier = Modifier
                                 .weight(span)
@@ -1524,6 +1698,23 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier,
 }
 
 /** Runs [extra] past the right of its parent (into the page's margin), so a row is cut by the screen's edge. */
+/** A line of hits that runs on past the screen melts out over its last 96 dp (and in at its start once scrolled). */
+private fun Modifier.hitRowFade(row: androidx.compose.foundation.lazy.LazyListState): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = (96.dp.toPx() / size.width).coerceIn(0f, 0.5f)
+        val start = if (row.canScrollBackward) fade * 0.5f else 0f
+        val end = if (row.canScrollForward) 1f - fade else 1f
+        if (start > 0f || end < 1f) drawRect(
+            Brush.horizontalGradient(
+                0f to Color.Black.copy(alpha = if (start > 0f) 0f else 1f), start to Color.Black,
+                end to Color.Black, 1f to Color.Black.copy(alpha = if (end < 1f) 0f else 1f)
+            ),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+        )
+    }
+
 private fun Modifier.bleedEnd(extra: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
     val more = extra.roundToPx()
     val wide = if (constraints.hasBoundedWidth) constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + more) else constraints
@@ -1567,12 +1758,17 @@ internal object RecentSearches {
         val l = (listOf(q) + list(c).filterNot { it.equals(q, ignoreCase = true) }).take(5)
         prefs(c).edit().putString("recent", l.joinToString("\n")).apply()
     }
+    fun remove(c: android.content.Context, query: String) {
+        val l = list(c).filterNot { it.equals(query.trim(), ignoreCase = true) }
+        prefs(c).edit().putString("recent", l.joinToString("\n")).apply()
+    }
 }
 
 /** One word to search for under the keys: a past search (with its clock) or a title that finishes what is typed. */
 @Composable
-private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
+private fun OsWordRow(text: String, recent: Boolean, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val ink = if (focused) com.lumera.app.ui.theme.Glass.OnFocused else Color.White.copy(alpha = 0.78f)
     Row(
@@ -1586,6 +1782,17 @@ private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
             .clip(shape)
             .background(if (focused) com.lumera.app.ui.theme.Glass.PaneFocused else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
+            .then(if (onHold == null) Modifier else Modifier.onPreviewKeyEvent { e ->
+                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                if (!ok) return@onPreviewKeyEvent false
+                val n = e.nativeKeyEvent
+                when {
+                    e.type == KeyEventType.KeyDown && !held && (n.isLongPress || n.repeatCount >= 8) -> { held = true; onHold(); true }
+                    e.type == KeyEventType.KeyDown -> held
+                    e.type == KeyEventType.KeyUp && held -> { held = false; true }
+                    else -> false
+                }
+            })
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 10.dp)
     ) {
@@ -1596,7 +1803,12 @@ private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
             modifier = Modifier.size(16.dp)
         )
         Spacer(Modifier.width(10.dp))
-        Text(text, color = ink, fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = ink, fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // (in focus, a past search says how it goes away)
+        if (focused && onHold != null) {
+            Spacer(Modifier.weight(1f))
+            Text("Hold OK to forget", color = ink.copy(alpha = 0.55f), fontFamily = GlassFamily, fontSize = 12.sp, maxLines = 1, softWrap = false)
+        }
     }
 }
 
@@ -1646,7 +1858,9 @@ private fun OsPhoneTypeHint(qr: androidx.compose.ui.graphics.ImageBitmap) {
         Column {
             Text("Type on your phone", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Spacer(Modifier.height(3.dp))
-            Text("Scan with its camera, and its keyboard types here", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 2)
+            // (plain words at a set line height: "its camera, and its keyboard" read as two loose
+            // lines, critic film round 21)
+            Text("Scan with your phone\u2019s camera, then type on it", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
         }
     }
 }

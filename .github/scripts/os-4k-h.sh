@@ -29,7 +29,17 @@ h_drawn() { adb logcat -d -s ControlCenter:I | grep -c "drawn"; }
 # Until the panel says it was drawn after <count> (at most 20 s), then <s> more for the software GPU
 h_wait() { local _; for _ in $(seq 1 40); do [ "$(h_drawn)" -gt "$1" ] && break; sleep 0.5; done; sleep "${2:-8}"; glass_caught_up 20 > /dev/null || true; }
 # Plain screencaps (a uiautomator dump takes Accessibility over and drops the overlay service)
-h_shot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+# (never the system's "isn't responding" dialog: run 51263086107 caught it over the YouTube shelf;
+# the watcher answers it with Wait, so the shot waits for it to go, and takes itself again if it
+# came up meanwhile)
+h_calm() { local w; for w in $(seq 1 15); do anr_up || return 0; sleep 2; done; }
+h_shot() {
+  step=$((step + 1))
+  local f; f="$OUT/$(printf "%02d-%s" "$step" "$1").png"
+  anr_up && { h_calm; sleep 3; }
+  adb exec-out screencap -p > "$f"
+  if anr_up; then h_calm; sleep 3; adb exec-out screencap -p > "$f"; echo "step $1 (again, after the system's dialog)"; else echo "step $1"; fi
+}
 h_open() { local d0; d0=$(h_drawn); hcc "$@"; h_wait "$d0" 10; }
 
 # One opening that is not shot (the first one in part c said it was drawn yet showed Home alone)
@@ -60,7 +70,34 @@ h_shot cc-playing-sound-page
 hkey BACK; sleep 5
 h_shot cc-playing-back
 hoff
-adb logcat -d -s ControlCenter:I | grep -E "now playing|open " | tail -n 12 >> "$h_log"
+# Up from the buttons gives the time line the focus (it grows, its place gets a knob); Right
+# steps 10 s ahead each time, as tvOS's scrubber does
+h_open control:playing video
+hkey DPAD_UP; sleep 6
+h_shot cc-playing-scrub
+hkey DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 3
+h_shot cc-playing-scrubbed
+hoff
+# The app's own buttons flank the transport (YouTube Music's shuffle and like here): Right twice
+# from play/pause onto the like, OK sends it to the app (the stand-in fills its heart)
+h_open control:playing music
+hkey DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 3
+h_shot cc-playing-liked
+# Down onto the song's "Up next" line, OK: the app's queue; Down, OK: that song plays and the page
+# of what plays comes back
+hkey DPAD_LEFT DPAD_LEFT DPAD_DOWN; sleep 2
+hkey DPAD_CENTER; sleep 5
+h_shot cc-playing-queue
+hkey DPAD_DOWN DPAD_CENTER; sleep 5
+h_shot cc-playing-queued
+hoff
+# (the whole walk's lines: its last 16 alone lost the first play/pause and Sound output once the
+# merged code logged a few more lines on the way, run 51412771373)
+adb logcat -d -s ControlCenter:I | grep -E "now playing|open " | tail -n 120 >> "$h_log"
+grep -q "now playing: Scrub" "$h_log" || fail "Now Playing: Up never gave the time line the focus"
+grep -q "now playing: seek ahead" "$h_log" || fail "Now Playing: Right on the time line never stepped ahead"
+grep -q "now playing: Like" "$h_log" || fail "Now Playing: OK on the app's own like button did nothing"
+grep -q "now playing: queue Last Train to Odaiba" "$h_log" || fail "Now Playing: a song picked from Up next did not play"
 grep -q "now playing: Play" "$h_log" || fail "Now Playing: OK on play/pause did nothing"
 grep -q "now playing: Sound" "$h_log" || fail "Now Playing: OK on Sound output did nothing"
 
@@ -102,9 +139,12 @@ hkey DPAD_DOWN
 sleep 6
 # (an app's notice in focus: its app's name and time over the title, all its words under it)
 h_shot cc-notice-focused
+# (Right: Open first, as the row's arrow said; Right again onto Clear)
 hkey DPAD_RIGHT
 sleep 3
 h_shot cc-notice-chips
+hkey DPAD_RIGHT
+sleep 2
 hkey DPAD_CENTER; sleep 3
 # (its place says "Notification cleared" with Undo while the focus stays on it; OK brings it back)
 h_shot cc-notice-cleared
@@ -132,6 +172,20 @@ adb logcat -d -s OsAppNotices:I | grep "Quiet one" | tail -n 1 >> "$h_log"
 if adb logcat -d -s OsAppNotices:I | grep "kept from com.android.shell: Quiet one" | grep -q "(banner)"; then
   fail "notifications: an app with its banners off still showed one"
 fi
+
+# Clear all can be taken back: the top of the list says what went, with Undo, the focus on it
+# (Down to the foot, the last app's switch, then Up onto Clear all)
+h_open control:notices
+hkey DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP
+sleep 2
+hkey DPAD_CENTER; sleep 4
+h_shot cc-notices-cleared-all
+hkey DPAD_CENTER; sleep 4
+h_shot cc-notices-restored-all
+hoff
+adb logcat -d -s ControlCenter:I | grep "notices cleared\|notices restored" | tail -n 2 >> "$h_log"
+grep -q "notices cleared" "$h_log" || fail "notifications: Clear all did not clear them"
+grep -q "notices restored" "$h_log" || fail "notifications: Undo did not bring back what Clear all took"
 
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 key BACK; sleep 4
@@ -180,16 +234,34 @@ sleep 16
 key DPAD_RIGHT; sleep 2; key DPAD_LEFT DPAD_LEFT
 for _ in $(seq 1 60); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] && break; sleep 0.5; done
 sleep 2
-shot yt-shelf
+h_shot yt-shelf
 # (the next title comes 7 s on, in a slow dissolve)
 yt1=$(adb logcat -d -s TopShelf:I | grep -c "showing")
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt1" ] && break; sleep 0.5; done
 sleep 2
-shot yt-shelf-next
+h_shot yt-shelf-next
 # Back onto YT Music: the home picture comes back
 key DPAD_RIGHT; sleep 4
-shot yt-shelf-gone
+h_shot yt-shelf-gone
 adb logcat -d -s TopShelf:I | grep "showing" | tail -n 4 >> "$h_log"
 [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] || echo "::warning::the YouTube tile's Top Shelf never showed a video"
+# Back onto the YouTube tile, and the remote's play key: the video its shelf shows plays in the
+# OS's own YouTube (OK on the tile still opens the app)
+yt2=$(adb logcat -d -s TopShelf:I | grep -c "showing")
+key DPAD_LEFT
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt2" ] && break; sleep 0.5; done
+sleep 2
+key MEDIA_PLAY_PAUSE; sleep 10
+# (run 534's slow emulator let one play key go unanswered, the shelf still showing: once more)
+if ! adb logcat -d -s TopShelf:I | grep -q "TopShelf: play "; then
+  echo "play key: no answer in 10 s, pressed again" >> "$h_log"
+  key MEDIA_PLAY_PAUSE; sleep 10
+fi
+h_shot yt-shelf-play
+adb logcat -d -s TopShelf:I | grep "play " | tail -n 1 >> "$h_log"
+if [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ]; then
+  adb logcat -d -s TopShelf:I | grep -q "TopShelf: play " || fail "the YouTube shelf: the play key did not play the video it showed"
+fi
+key BACK; sleep 3
 
 echo "--- Home and Control Center ---"; cat "$h_log"

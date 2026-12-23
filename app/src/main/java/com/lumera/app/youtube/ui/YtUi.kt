@@ -426,16 +426,32 @@ fun YtCard(
             // (and in an upright Shorts tile: a wide video's 4:3 still stood there with its black
             // bar across the top; looks critic round 8)
             val bars = if ((square || (vertical && com.lumera.app.os.NeonOs.active)) && !channel) barsZoom(request.data as? String) else 1f
+            // (Neon Tokyo OS: YouTube's own grey "no picture" still (120 x 90) is no picture: the
+            // video's other still is tried, then a night plate lit in the channel's colour with a
+            // white mark; whole-OS critic round 55 found the pale grey plate glaring, m-92)
+            var plate by remember(video.id) { mutableStateOf(false) }
             AsyncImage(
                 model = request,
                 contentDescription = null,
-                onError = { if (!broken && fallback != null && request.data != fallback) broken = true },
-                onSuccess = { if (squareArt) artCame = true },
+                onError = { if (!broken && fallback != null && request.data != fallback) broken = true else if (com.lumera.app.os.NeonOs.active && !channel) plate = true },
+                onSuccess = { st ->
+                    if (squareArt) artCame = true
+                    val d = st.result.drawable
+                    if (com.lumera.app.os.NeonOs.active && !channel && d.intrinsicWidth == 120 && d.intrinsicHeight == 90 && (request.data as? String)?.contains("ytimg.com") == true) {
+                        if (!broken && fallback != null && request.data != fallback) broken = true else plate = true
+                    }
+                },
                 contentScale = if (squareArt) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z }
+                    .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z; alpha = if (plate) 0f else 1f }
             )
+            if (plate) {
+                val lit = remember(video.channel, video.title) {
+                    androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Color(0xFF0A1222), 0.5f)
+                }
+                Box(Modifier.fillMaxSize().background(lit).drawBehind { ytWaiting(false, Color.White.copy(alpha = 0.92f), lit) })
+            }
             // OS ambient look: the card in focus lends the night behind its colour (after a short
             // rest, so a quick run along a row doesn't relight the screen at every card)
             if (com.lumera.app.os.NeonOs.active && YtLooks.current.ambient) {
@@ -489,13 +505,16 @@ fun YtCard(
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
         Text(
-            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))) } else video.title,
+            // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
+            // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
+            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))).replace(" - ", " -\u00A0").replace(" \u2013 ", " \u2013\u00A0").replace(" | ", " |\u00A0") } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * lift; translationY = 4.dp.toPx() * lift }
         )
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
+        val ownChannel = LocalYtOwnChannel.current
         val sub = when {
             channel -> video.subtitle
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
@@ -513,6 +532,10 @@ fun YtCard(
                         .distinctBy { p -> p.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { p } }
                         // (never a year, nor on music: an album's "1981" read "1981 views"; function critic round 8)
                         .mapIndexed { i, part -> if (i > 0 && video.kind == YtVideo.Kind.Video && !Regex("(19|20)\\d\\d").matches(part) && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
+                        // (ages read one way, "17y ago" as "3y ago" beside it: looks critic round 12, m-102)
+                        .map { part -> if (Regex("\\d+(s| min|h|d|w|mo|y)").matches(part)) "$part ago" else part }
+                        // (the channel's own name left out on its own page, where every card is its: m-102)
+                        .let { p -> if (ownChannel != null && p.size > 1) p.filterNot { it.equals(ownChannel, ignoreCase = true) } else p }
                         // a music list says what it is first, as its cover no longer does
                         .let { p -> if (square && video.kind == YtVideo.Kind.Playlist && !saysItsKind(video)) listOf(playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP")) + p else p }
                 )
@@ -567,11 +590,14 @@ private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVide
         video.durationMs > 0 -> Pill(formatDuration(video.durationMs), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
-    if (video.watchedPercent > 0) {
+    // (Neon Tokyo OS: where it was left on this box when YouTube gives no mark, as signed out)
+    val watched = if (video.watchedPercent > 0 || !com.lumera.app.os.NeonOs.active || video.durationMs <= 180_000 || video.kind != YtVideo.Kind.Video) video.watchedPercent
+        else remember(video.id) { com.lumera.app.youtube.LocalResume.get(video.id)?.let { (it * 100 / video.durationMs).toInt().coerceIn(0, 100) } ?: 0 }
+    if (watched > 0) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x59FFFFFF))) {
             Box(
                 Modifier
-                    .fillMaxWidth(video.watchedPercent / 100f)
+                    .fillMaxWidth(watched / 100f)
                     .height(3.dp)
                     .background(Yt.Red)
             )
@@ -606,6 +632,7 @@ fun YtRowView(
     vertical: Boolean = false
 ) {
     val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
+    val gutter = LocalYtGutter.current
     var focusedIndex by remember { mutableStateOf(0) }
     LaunchedEffect(row.items.size, row.canGrow) {
         snapshotFlow { focusedIndex }
@@ -618,12 +645,12 @@ fun YtRowView(
             Text(
                 row.title,
                 style = YtType.rowTitle(16.sp).copy(color = Yt.Text),
-                modifier = Modifier.padding(start = Yt.Gutter, bottom = 4.dp)
+                modifier = Modifier.padding(start = gutter, bottom = 4.dp)
             )
         }
         // The focused card glides to one place at the row's start, as in the film rows
         val density = LocalDensity.current
-        val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { Yt.Gutter.toPx() }) }
+        val pivot = remember(density, gutter) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { gutter.toPx() }) }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         LazyRow(
             state = state,
@@ -631,9 +658,9 @@ fun YtRowView(
             // In the OS, cards that have gone past the start fade out before the menu, and the
             // ones still to come melt into the right margin instead of being cut by the screen
             modifier = Modifier.focusRestorer()
-                .osLeadingFade(clearUntil = Yt.Gutter - Yt.CardGap, opaqueAt = Yt.Gutter - 5.dp)
-                .osTrailingFade(Yt.Gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
-            contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 8.dp, bottom = 8.dp),
+                .osLeadingFade(clearUntil = gutter - Yt.CardGap, opaqueAt = gutter - 5.dp)
+                .osTrailingFade(gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
+            contentPadding = PaddingValues(start = gutter, end = gutter, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {
             itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
@@ -683,7 +710,7 @@ fun SectionTitle(text: String, eyebrow: String? = null, modifier: Modifier = Mod
 
 @Composable
 fun EmptyNote(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.padding(horizontal = Yt.Gutter, vertical = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(horizontal = LocalYtGutter.current, vertical = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = Yt.body(16.sp, Yt.Muted))
     }
 }
@@ -707,8 +734,8 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
             }
     ) {
         repeat(3) { r ->
-            Box(Modifier.padding(start = Yt.Gutter, top = 6.dp, bottom = 12.dp).width(if (r == 0) 180.dp else 130.dp).height(14.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(7.dp)))
-            Row(Modifier.padding(start = Yt.Gutter, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(Yt.CardGap)) {
+            Box(Modifier.padding(start = LocalYtGutter.current, top = 6.dp, bottom = 12.dp).width(if (r == 0) 180.dp else 130.dp).height(14.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(7.dp)))
+            Row(Modifier.padding(start = LocalYtGutter.current, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(Yt.CardGap)) {
                 repeat(6) {
                     Column(Modifier.width(if (square) Yt.SquareCard else Yt.CardWidth)) {
                         Box(
@@ -725,10 +752,9 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
 }
 
 /** Neon Tokyo OS: what a YouTube card shows while its picture is on the way. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean, mark: Color = Color.White.copy(alpha = 0.1f), cut: Color = Yt.Raised) {
     drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), 0f, size.height * 0.7f))
     val c = center
-    val mark = Color.White.copy(alpha = 0.1f)
     if (channel) {
         val r = size.minDimension
         drawCircle(mark, radius = r * 0.13f, center = androidx.compose.ui.geometry.Offset(c.x, c.y - r * 0.08f))
@@ -754,7 +780,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: 
         lineTo(c.x - t * 0.8f, c.y + t)
         close()
     }
-    drawPath(play, Yt.Raised)
+    drawPath(play, cut)
 }
 
 /**
@@ -926,3 +952,14 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
         }
     }
 }
+
+/**
+ * The left keyline of rows and words, [Yt.Gutter] beside the menu. Neon Tokyo OS: a page of its
+ * own (a channel, an album) gives [YtPageGutter], Home's keyline (73 px at 1080p): whole-OS critic
+ * round 55 found 54 px there, under Home's 73 and the film app's 64.
+ */
+internal val LocalYtGutter = androidx.compose.runtime.staticCompositionLocalOf { Yt.Gutter }
+
+/** Neon Tokyo OS: the channel whose own page this is (its name is left off its cards there). */
+internal val LocalYtOwnChannel = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+internal val YtPageGutter = 55.dp
