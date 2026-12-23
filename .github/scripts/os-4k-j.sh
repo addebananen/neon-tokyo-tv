@@ -60,17 +60,21 @@ b_drawn() { adb logcat -d -s OsBanner:I | grep -c "drawn"; }
 # before a shot took longer than that on the 4K emulator: run 401 drew it and shot Home alone)
 b_wait() {
   local b0=$1
-  for _ in $(seq 1 60); do [ "$(b_drawn)" -gt "$b0" ] && break; sleep 0.25; done
+  for _ in $(seq 1 120); do [ "$(b_drawn)" -gt "$b0" ] && break; sleep 0.25; done
+  # (the 4K emulator puts a frame on the screen seconds after it is drawn: the Home & Control
+  # Center part shoots its banners 5 s after "drawn", and catches them)
+  sleep 5
   [ -n "${2:-}" ] && j_shot "$2"
   # (what the banner did, for the record: shown, drawn, waiting its turn, or a failure)
   { echo "=== $(date +%T)"; adb logcat -d -s OsBanner:* JamWidgets:* OverlayWindow:* | tail -n 12; } >> "$OUT/jam-banner.txt"
   [ "$(b_drawn)" -gt "$b0" ] || echo "::warning::a bass banner was never drawn"
 }
 b0=$(b_drawn)
-# (the banners hold 12 s for these pictures: reading the log took longer than their 2-3 s)
-jam --ei bannerhold 12000 --es mode bass:2 --es jam sim
+# (the banners hold 25 s for these pictures: reading the log took longer than their 2-3 s)
+jam --ei bannerhold 25000 --es mode bass:2 --es jam sim
 b_wait "$b0" jam-banner-live
-sleep 10
+# (until the long-held banner has gone again)
+sleep 20
 # (plain screencaps all through: a uiautomator dump would drop the overlay service)
 j_shot jam-home-today
 # The song's chords (the music app's chord view): a demo song (C Am F G, 2 s each) in the ear YouTube's
