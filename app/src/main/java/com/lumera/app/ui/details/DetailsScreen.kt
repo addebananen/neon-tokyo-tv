@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.ThumbDown
@@ -955,7 +956,8 @@ private fun DetailsScreenBody(
                         if (seriesTrailer != null) {
                             ExpandableIconButton(
                                 label = "Trailer",
-                                icon = Icons.Default.Videocam,
+                                // (OS: an outline as the check and bookmark beside it, critic film round 21)
+                                icon = if (com.lumera.app.os.NeonOs.active) Icons.Outlined.Videocam else Icons.Default.Videocam,
                                 onClick = { onTrailerClick(seriesTrailer.key, seriesTrailer.name) }
                             )
                         }
@@ -1036,7 +1038,8 @@ private fun DetailsScreenBody(
                         if (movieTrailer != null) {
                             ExpandableIconButton(
                                 label = "Trailer",
-                                icon = Icons.Default.Videocam,
+                                // (OS: an outline as the check and bookmark beside it, critic film round 21)
+                                icon = if (com.lumera.app.os.NeonOs.active) Icons.Outlined.Videocam else Icons.Default.Videocam,
                                 onClick = { onTrailerClick(movieTrailer.key, movieTrailer.name) }
                             )
                         }
