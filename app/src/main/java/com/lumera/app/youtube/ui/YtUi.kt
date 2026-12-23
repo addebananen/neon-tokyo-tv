@@ -590,11 +590,14 @@ private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVide
         video.durationMs > 0 -> Pill(formatDuration(video.durationMs), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
-    if (video.watchedPercent > 0) {
+    // (Neon Tokyo OS: where it was left on this box when YouTube gives no mark, as signed out)
+    val watched = if (video.watchedPercent > 0 || !com.lumera.app.os.NeonOs.active || video.durationMs <= 180_000 || video.kind != YtVideo.Kind.Video) video.watchedPercent
+        else remember(video.id) { com.lumera.app.youtube.LocalResume.get(video.id)?.let { (it * 100 / video.durationMs).toInt().coerceIn(0, 100) } ?: 0 }
+    if (watched > 0) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x59FFFFFF))) {
             Box(
                 Modifier
-                    .fillMaxWidth(video.watchedPercent / 100f)
+                    .fillMaxWidth(watched / 100f)
                     .height(3.dp)
                     .background(Yt.Red)
             )

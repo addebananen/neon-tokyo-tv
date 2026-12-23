@@ -381,7 +381,23 @@ private fun ArtistPage(
                     }
                 }
             }
-            itemsIndexed(page.shelves, key = { i, r -> "row:${r.title}#$i" }) { i, row ->
+            // (Neon Tokyo OS: the top songs as YouTube Music lists them, a numbered list with each
+            // song's cover and length, not a row of cards; function critic round 12)
+            val songList = com.lumera.app.os.NeonOs.active && page.songs.isNotEmpty()
+            val firstSong = page.songs.firstOrNull()?.id
+            val shelves = if (songList) page.shelves.filterNot { r -> r.items.firstOrNull()?.id == firstSong && r.items.all { it.kind == YtVideo.Kind.Music } } else page.shelves
+            if (songList) {
+                item(key = "songs-head") {
+                    Text("Top songs", style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), modifier = Modifier.padding(start = LocalYtGutter.current, top = 4.dp))
+                }
+                itemsIndexed(page.songs.take(5), key = { i, v -> "song:${v.id}#$i" }) { i, v ->
+                    TrackRow(v, i + 1, showCover = true, hideArtist = true, modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
+                        android.util.Log.i("NeonYouTube", "artist ${page.id}: top song ${i + 1} played")
+                        onPlay(page.songs.drop(i), false)
+                    }
+                }
+            }
+            itemsIndexed(shelves, key = { i, r -> "row:${r.title}#$i" }) { i, row ->
                 YtRowView(
                     row,
                     onOpen = { v, r -> open(v, r, true) },

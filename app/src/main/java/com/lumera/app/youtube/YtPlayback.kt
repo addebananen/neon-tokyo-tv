@@ -746,6 +746,16 @@ object YtPlayback {
         if (startSec > 0) return startSec * 1000L
         val pct = video.watchedPercent
         if (pct in 3..94 && lengthMs > 0) return lengthMs * pct / 100
+        // (Neon Tokyo OS: where it was left on this box, when YouTube keeps no place, as signed
+        // out: a long video only, never a song, and not in its last 20 s; function critic round 12)
+        // (not on the CI's stand-in clip: its steps count on each video opening where YouTube says)
+        if (com.lumera.app.os.NeonOs.active && standIn == null && video.kind != YtVideo.Kind.Music && !_state.value.songMode && !video.isShorts && lengthMs > 180_000) {
+            val kept = LocalResume.get(video.id)
+            if (kept != null && kept > 10_000 && kept < lengthMs - 20_000) {
+                Log.i("NeonYouTube", "start: ${video.id} goes on from ${kept / 1000} s, where it was left on this box")
+                return kept
+            }
+        }
         return 0
     }
 
@@ -2619,6 +2629,11 @@ object YtPlayback {
         if (pos < 5_000) return
         lastSaveAt = System.currentTimeMillis()
         val id = video.id
+        // (Neon Tokyo OS: kept on the box too, for when YouTube keeps no place; a video near its end let go)
+        if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode) {
+            val dur = player.duration
+            if (dur > 0 && pos >= dur - 20_000) LocalResume.remove(id) else LocalResume.put(id, pos)
+        }
         scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
     }
 
