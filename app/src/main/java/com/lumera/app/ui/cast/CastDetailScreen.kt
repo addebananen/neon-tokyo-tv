@@ -182,7 +182,9 @@ private fun CastDetailContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = if (osPage) 32.dp else 48.dp)
+            // (28 dp, a smaller photo and a three-line story: the filmography's year line stood below
+            // the title-safe foot, critic film round 21)
+            .padding(top = if (osPage) 28.dp else 48.dp)
     ) {
         // Hero: photo + bio side by side
         Box(modifier = Modifier.padding(start = 48.dp, end = 48.dp)) {
@@ -230,8 +232,8 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
         val osHero = com.lumera.app.os.NeonOs.active
         Box(
             modifier = Modifier
-                .width(if (osHero) 140.dp else 160.dp)
-                .height(if (osHero) 210.dp else 240.dp)
+                .width(if (osHero) 124.dp else 160.dp)
+                .height(if (osHero) 186.dp else 240.dp)
                 .clip(photoShape)
                 .background(Color.White.copy(0.08f))
                 .border(1.dp, Color.White.copy(0.1f), photoShape)
@@ -294,7 +296,7 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
                     subheading = birthInfo.takeIf { b -> b.isNotEmpty() },
                     style = MaterialTheme.typography.bodyMedium,
                     color = textColor.copy(alpha = 0.8f),
-                    maxLines = 4,
+                    maxLines = 3,
                     // (about seventy letters a line, as the title page's story: across the whole
                     // page it ran 110, critic film round 12)
                     modifier = Modifier.widthIn(max = 540.dp)
