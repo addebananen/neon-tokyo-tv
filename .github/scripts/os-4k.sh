@@ -60,12 +60,15 @@ glass_caught_up() {
   echo "::warning::the glass never caught up with its panes"
   return 1
 }
-quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
+# (a quick run of keys waits out the dialog once, before it starts: a check per key would slow it)
+anr_wait() { if anr_up; then for _ in $(seq 1 12); do sleep 2; anr_up || break; done; sleep 3; fi; }
+quick() { anr_wait; for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
 hold_keys() {
+  anr_wait
   if ! adb shell ls /data/local/tmp/holdkey.dex >/dev/null 2>&1; then
     local sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" build tools
     build=$(mktemp -d)

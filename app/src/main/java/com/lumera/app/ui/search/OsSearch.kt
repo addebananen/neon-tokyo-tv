@@ -176,7 +176,15 @@ internal fun OsSearch(
             }.getOrDefault(emptyList())
         }
     }
-    val gameHits = remember(games, state.query) { com.lumera.app.os.OneSearch.best(games, state.query, most = 4) { it.title } }
+    // (matched off the main thread: every game's name is folded and weighed at each letter, tens
+    // of ms with a big library of classics, the speed critic, round 8)
+    var gameHits by remember { mutableStateOf(emptyList<com.lumera.app.launcher.AnyGame>()) }
+    LaunchedEffect(games, state.query) {
+        val q = state.query
+        val list = games
+        gameHits = if (list.isEmpty() || q.isBlank()) emptyList()
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.os.OneSearch.best(list, q, most = 4) { it.title } }
+    }
     LaunchedEffect(gameHits) { if (gameHits.isNotEmpty()) android.util.Log.i("OsSearch", "games: ${gameHits.joinToString { it.title }}") }
     // ...and what YouTube has for it, asked once the typing pauses
     var tube by remember { mutableStateOf(emptyList<com.lumera.app.youtube.YtVideo>()) }

@@ -391,15 +391,25 @@ class NeonOverlayService : AccessibilityService() {
         if (theirs) {
             val wait: Long
             val taken: Long
+            var late = false
             if (com.lumera.app.os.NeonOs.active) {
-                val left = KEY_BUDGET_MS - (SystemClock.uptimeMillis() - began)
-                wait = minOf(MAIN_WAIT_MS, left).coerceAtLeast(KEY_MIN_WAIT_MS)
+                // (counted from the press itself, not from when this thread got to it: a repeat
+                // queued behind a slow press had its 500 ms running already, the speed critic,
+                // round 8; a clock that makes no sense falls back to the arrival here)
+                val now = SystemClock.uptimeMillis()
+                val since = (now - event.eventTime).takeIf { it in 0..2_000 } ?: (now - began)
+                val left = KEY_BUDGET_MS - since
+                late = left < KEY_LATE_MS
+                wait = minOf(MAIN_WAIT_MS, left - KEY_MIN_WAIT_MS).coerceAtLeast(KEY_MIN_WAIT_MS)
                 taken = (left - wait).coerceIn(KEY_MIN_WAIT_MS, TAKEN_WAIT_MS)
             } else {
                 wait = MAIN_WAIT_MS
                 taken = TAKEN_WAIT_MS
             }
-            onMainNow<Boolean?>(wait, null, taken) { panelKey(event) }?.let { return it }
+            // (too late to weigh: Android sends it on by itself in a moment, so it is not also
+            // acted on here)
+            if (late) Log.i(TAG, "key filter: ${KeyEvent.keyCodeToString(code)} came too late to weigh, it goes on")
+            else onMainNow<Boolean?>(wait, null, taken) { panelKey(event) }?.let { return it }
         }
         if (!gestures) return false
         val consume = chords.onKey(code, event.action, event.repeatCount, event.eventTime)
@@ -1086,6 +1096,8 @@ class NeonOverlayService : AccessibilityService() {
         private const val KEY_BUDGET_MS = 450L
         /** The least a press the Control Center wants still waits for the main thread (OS). */
         private const val KEY_MIN_WAIT_MS = 30L
+        /** Less left of the press's 450 ms than this and it is not weighed at all. */
+        private const val KEY_LATE_MS = 70L
         /** How long a digit waits to hear whether the app in front has a text field in focus. */
         private const val FIELD_ASK_MS = 250L
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"

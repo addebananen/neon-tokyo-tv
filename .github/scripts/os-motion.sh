@@ -30,13 +30,21 @@ shot() {
   ui_dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
 }
-key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
-quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
+# No OK while the system's "isn't responding" dialog is up (OK there pressed Close app in run
+# 51230352976); a quick run of keys or a held one waits once, before it starts (only OK is
+# checked key by key here: a dumpsys before every key would sit inside the clips' motion)
+anr_up() { timeout 10 adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; }
+anr_wait() { if anr_up; then for _ in $(seq 1 12); do sleep 2; anr_up || break; done; sleep 3; fi; }
+key() { for k in "$@"; do
+  case "$k" in DPAD_CENTER|ENTER|KEYCODE_DPAD_CENTER|KEYCODE_ENTER|23|66) anr_wait ;; esac
+  adb shell input keyevent "$k"; sleep 0.8; done; }
+quick() { anr_wait; for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
 hold_keys() {
+  anr_wait
   if ! adb shell ls /data/local/tmp/holdkey.dex >/dev/null 2>&1; then
     local sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" build tools
     build=$(mktemp -d)

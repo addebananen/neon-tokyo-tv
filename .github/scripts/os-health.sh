@@ -269,8 +269,13 @@ for i in $(seq 1 "$CYCLES"); do
     adb shell am start -n "$FILMS_ACT" > /dev/null 2>&1; sleep 6
     adb shell am start -n "$YT_ACT" > /dev/null 2>&1; sleep 6
     start_home > /dev/null; sleep 3
+    d0=$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")
     adb shell settings put system font_scale 1.15; sleep 6
     adb shell settings put system font_scale 1.0; sleep 8
+    # (sampled once the new glass has its depth in, whatever it took: round 8's 14 MB against
+    # 53 MB before was only when the sample fell, the speed critic, round 8)
+    for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")" -gt "$d0" ] && break; sleep 0.5; done
+    sleep 2
     sample rebuilt
     # (once: who keeps a destroyed screen, read from the heap)
     if [ "$(field leaked "$(tail -n 1 "$OUT/health-samples.txt")")" -gt 0 ] 2>/dev/null; then heap_leaks; fi
@@ -325,11 +330,14 @@ stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
 stalls_code=$(awk '
   function out() { if (own && !draw) print head }
   /NeonHealth: STALL/ { if (head != "") out(); head = $0; n = 0; draw = 0; own = 0; next }
-  /NeonHealth: beside it:/ { n = 9; next }
-  head != "" && n < 4 && /NeonHealth: +at / {
+  /NeonHealth: beside it:/ { n = 99; next }
+  head != "" && n < 40 && /NeonHealth: +at / {
     n++
-    if ($0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
-    if ($0 ~ /at com[.]lumera[.]/) own = 1
+    # (a wait on the draw or an idle loop at the top is the emulator; app frames or Compose itself (its
+    # layout, composition or drawing) anywhere in the first 40 lines are the app: round 8 saw 8.2 s
+    # in a Compose measure pass, with nothing of the app in the top four)
+    if (n <= 2 && $0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
+    if ($0 ~ /at com[.]lumera[.]|at androidx[.]compose[.]/) own = 1
   }
   END { if (head != "") out() }' "$OUT/health-stalls.txt" 2>/dev/null | sed 's/.*NeonHealth: //')
 # Android's own dump of every thread at the first freezes, taken while the main thread was still
@@ -431,6 +439,14 @@ if [ -n "$first" ] && [ -n "$last" ]; then
   elif [ "$djava" -gt 4 ]; then warn "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds"; fi
   if [ "$dpss" -gt 40 ]; then fail "PSS grew by $dpss MB over $((CYCLES - 2)) rounds (fails past 40 MB)"
   elif [ "$dpss" -gt 16 ]; then warn "PSS grew by $dpss MB over $((CYCLES - 2)) rounds"; fi
+  # (and after every screen was rebuilt: the new glass's depth bytes are let go once in)
+  reb=$(grep "^sample rebuilt " "$OUT/health-samples.txt" | head -n 1)
+  if [ -n "$reb" ]; then
+    drj=$(( ($(field java "$reb") - $(field java "$first")) / 1024 ))
+    md "After every screen was rebuilt: Java ${drj} MB over round 2."
+    if [ "$drj" -gt 10 ]; then fail "the Java heap stood $drj MB over round 2 after every screen was rebuilt (fails past 10 MB)"
+    elif [ "$drj" -gt 4 ]; then warn "the Java heap stood $drj MB over round 2 after every screen was rebuilt"; fi
+  fi
 else
   warn "no round 2 / round $CYCLES samples to compare"
 fi

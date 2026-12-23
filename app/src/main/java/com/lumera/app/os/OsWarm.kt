@@ -8,27 +8,39 @@ import kotlin.concurrent.thread
  * Neon Tokyo OS: the app's settings files read into memory on one background thread as the
  * process starts, so Home's first frame finds them loaded rather than reading each one from flash
  * on the main thread (a few ms each with a cold page cache at boot, a dozen of them before Home's
- * first frame). Small files only, all begun at once; nothing is changed. Then the
+ * first frame). Home's own files first, then the other small ones; nothing is changed. Then the
  * OS's interface sounds are loaded.
  */
 internal object OsWarm {
     private const val MAX_BYTES = 64 * 1024L
     private const val MAX_FILES = 80
 
+    /**
+     * What Home and the Control Center read as they first come up (the glass's choice, Home's
+     * own, the tide, sharing, games and clips, Today, the quiet clock, Quiet, rest, Cast, the
+     * looks, sound, the screensaver, notices, AirPlay's).
+     */
+    private val HOME_FIRST = listOf(
+        "ui_look", "neon_home", "deep_blue_tide", "neon_screen_share", "neon_os_games", "neon_home_today",
+        "os_quiet_clock", "neon_control", "neon_os_rest", "neon_yt_cast", "neon_os_app_looks", "neon_eq",
+        "neon_dream", "neon_os_notices", "settings",
+    )
+
     fun start(app: Context) {
         if (!NeonOs.active) return
         thread(name = "neon-prefs-warm", isDaemon = true) {
             runCatching {
-                val files = File(app.dataDir, "shared_prefs").listFiles().orEmpty()
-                    .filter { it.name.endsWith(".xml") && it.length() in 1..MAX_BYTES }
+                // Home's own files first, their reads begun together (Android reads each on a
+                // thread of its own as it is first named: a handful here), then waited for...
+                val first = HOME_FIRST.mapNotNull { n -> runCatching { app.getSharedPreferences(n, Context.MODE_PRIVATE) }.getOrNull() }
+                first.forEach { p -> runCatching { p.all } }
+                // ...then the rest, one after another on this thread (round 7's every file at
+                // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
+                File(app.dataDir, "shared_prefs").listFiles().orEmpty()
+                    .filter { it.name.endsWith(".xml") && it.length() in 1..MAX_BYTES && it.name.removeSuffix(".xml") !in HOME_FIRST }
                     .sortedByDescending { it.lastModified() }
                     .take(MAX_FILES)
-                // Every file's read begun at once (Android reads each on a thread of its own as
-                // it is first named), then waited for: one after another, Home's own files came
-                // late in the list and its main thread reached them first, 40 kinds of disk read
-                // a CI run (the speed critic, round 7)
-                val begun = files.map { f -> runCatching { app.getSharedPreferences(f.name.removeSuffix(".xml"), Context.MODE_PRIVATE) }.getOrNull() }
-                begun.forEach { p -> runCatching { p?.all } }
+                    .forEach { f -> runCatching { app.getSharedPreferences(f.name.removeSuffix(".xml"), Context.MODE_PRIVATE).all } }
             }
             // Then the OS's interface sounds (some twenty asset files opened), which Home otherwise
             // opened on its main thread just after its first frame
