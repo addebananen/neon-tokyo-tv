@@ -266,7 +266,10 @@ fun LiveTvScreen(
                 val r = due ?: return@onPreviewKeyEvent false
                 if (e.type != KeyEventType.KeyDown || e.nativeKeyEvent.repeatCount != 0) return@onPreviewKeyEvent false
                 when (code) {
-                    android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    // (Play/Pause tunes to it; OK stays with the guide's rows, as the reminder is a
+                    // notice beside them and not a focus: holding OK, it tuned the reminder's
+                    // channel when OK was meant for another, critic film round 24)
+                    android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_PLAY -> {
                         val all = (state as? LiveTv.State.Ready)?.channels.orEmpty()
                         val at = all.indexOfFirst { it.id == r.channelId }
                         LiveReminders.dismiss(r)
@@ -632,7 +635,7 @@ fun LiveTvScreen(
                             // very channel being looked at (critic film round 19); 252 dp wide, as in
                             // the 178 dp window its title and keys were cut (round 18)
                             due?.let {
-                                OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true)
+                                OsLiveReminder(it, clock, canWatch = true, Modifier.size(width = 252.dp, height = GUIDE_PREVIEW_HEIGHT), inSlot = true, playKey = true)
                                 Spacer(Modifier.width(14.dp))
                             }
                             OsGuidePreview(hero, active = folded && playing == null && !multiOpen && guideFocus != null)
@@ -816,7 +819,6 @@ fun LiveTvScreen(
                                     favourite = channel.id in favouriteSet,
                                     last = channel.id == lastPlayed,
                                     shift = guideShift,
-                                    held = due != null,
                                     onFocus = { guideFocus = channel },
                                     onClick = { playing = list to list.indexOf(channel) },
                                     onHold = { channelMenu = channel; menuList = list }
@@ -837,7 +839,7 @@ fun LiveTvScreen(
             }
         }
         // (in the guide's own window when the guide shows one; else top right)
-        if (!guideHeroShown) due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 48.dp)) }
+        if (!guideHeroShown) due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 48.dp), playKey = true) }
     }
 
     playing?.let { (list, index) ->
@@ -950,7 +952,22 @@ fun LiveTvScreen(
                 fun recordLine(p: Programme, what: String) {
                     val set = LiveRecordings.has(channel.id, p.start)
                     val under = LiveRecordings.isRecording(channel.id, p.start)
-                    add((if (under) "Stop recording$what" else if (set) "Cancel recording$what" else "Record$what") to {
+                    // (an airing the box has kept whole: it plays, as "Record" again would write over
+                    // the kept file; beside "Stop recording every" a plain "Record" read as if the
+                    // rule had passed it by, critic film round 24)
+                    val kept = if (set) null else LiveRecordings.keptOf(channel.id, p.start)
+                    if (kept != null) {
+                        add("Play the recording$what" to {
+                            android.util.Log.i("NeonRecord", "play: ${kept.title}")
+                            onPlayRecording?.invoke(android.net.Uri.fromFile(java.io.File(kept.file)).toString())
+                            Unit
+                        })
+                        return
+                    }
+                    // (one airing of a programme kept every time is skipped, as the recordings'
+                    // own menu says it: the rule stays)
+                    val skip = set && !under && LiveRecordings.follows(channel.id, p.title)
+                    add((if (under) "Stop recording$what" else if (skip) "Skip this one$what" else if (set) "Cancel recording$what" else "Record$what") to {
                         if (set) LiveRecordings.cancel(LiveRecordings.idOf(channel.id, p.start))
                         else if (!LiveRecordings.record(context, channel, p)) android.util.Log.i("NeonRecord", "not set: ${p.title} (no room or already kept)")
                         Unit
@@ -1747,7 +1764,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         // (a recording's lines, OS on the box)
         label.startsWith("Record") -> Icons.Rounded.FiberManualRecord
         label.startsWith("Stop recording") || label.startsWith("Cancel recording") -> Icons.Rounded.Stop
-        label == "Play" -> Icons.Rounded.PlayArrow
+        label == "Play" || label.startsWith("Play the recording") -> Icons.Rounded.PlayArrow
         else -> null
     }
     Row(

@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -1579,6 +1580,20 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
         yearLabel?.let {
             HomeMetaDot()
             Text(text = it, style = textStyle, color = valueColor)
+        }
+        // (Neon Tokyo OS: the age rating in its box, where and as the title page has it: the hero
+        // left it out, critic film round 24)
+        if (os) OsHomeSeasons.ages[item.id]?.takeIf { it.isNotBlank() }?.let {
+            HomeMetaDot()
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = valueColor.copy(alpha = 0.7f),
+                maxLines = 1,
+                modifier = Modifier
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            )
         }
 
         // (Neon Tokyo OS: a series says how many seasons it has where the title page does, when

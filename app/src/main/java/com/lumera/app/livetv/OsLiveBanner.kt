@@ -458,7 +458,15 @@ internal fun OsLiveDigits(
  * what and where, and the keys, on the glass of the digits' chip.
  */
 @Composable
-internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatch: Boolean, modifier: Modifier = Modifier, inSlot: Boolean = false) {
+internal fun OsLiveReminder(
+    reminder: LiveReminders.Reminder,
+    now: Long,
+    canWatch: Boolean,
+    modifier: Modifier = Modifier,
+    inSlot: Boolean = false,
+    /** Over the guide: Play/Pause tunes to it, as OK stays with the guide's rows. */
+    playKey: Boolean = false
+) {
     // (in the guide it takes the preview window's own place, filling it, so nothing of the
     // window shows round or through it, critic film round 4; over a channel it floats)
     val shape = RoundedCornerShape(if (inSlot) 12.dp else 18.dp)
@@ -469,12 +477,10 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
             // (the navy glass of the OS's menus, its rim lit from above: near-black here read as a
             // hole over the preview, critic film round 11)
             .background(if (inSlot) Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))) else Brush.verticalGradient(listOf(Night.copy(alpha = 0.86f), Night.copy(alpha = 0.86f))))
-            // (in the guide, while it holds OK, it wears the focus's white rim, so it is plain what OK
-            // will do while the grid's cell steps back: it read as half focus, critic film round 15)
-            .then(
-                if (inSlot && canWatch) Modifier.border(2.dp, Color(0xFFF4FBFF), shape)
-                else Modifier.border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
-            )
+            // (a notice, not a focus: a hairline rim, as the guide's rows keep the focus and OK; with
+            // the white rim of a focus it took OK from the grid, so an OK meant for a channel tuned
+            // the reminder's, critic film round 24)
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.08f))), shape)
             .padding(horizontal = if (inSlot) 14.dp else 22.dp, vertical = if (inSlot) 9.dp else 16.dp),
         verticalArrangement = Arrangement.Center
     ) {
@@ -497,9 +503,58 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
         // (in the guide's window the keys fit its width whole: "Dismiss" was cut to "Dismi",
         // critic film round 9)
         Row(horizontalArrangement = Arrangement.spacedBy(if (inSlot) 14.dp else 18.dp)) {
-            if (canWatch) KeyHint("OK", "Watch", column = false)
+            if (canWatch) { if (playKey) PlayPauseHint("Watch") else KeyHint("OK", "Watch", column = false) }
             KeyHint("Back", "Close", column = false)
         }
+    }
+}
+
+/**
+ * The remote's Play/Pause key as the OS's keycap draws a key (28 dp, 8 dp round, the darker lip),
+ * its mark drawn, a triangle and two bars, as no font of the box is sure to have them.
+ */
+@Composable
+private fun PlayPauseHint(word: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val shape = RoundedCornerShape(8.dp)
+        Box(
+            Modifier
+                .height(28.dp)
+                .width(42.dp)
+                .drawBehind {
+                    val r = 8.dp.toPx()
+                    drawRoundRect(
+                        Color(0xE6050912), topLeft = Offset(0f, 2.dp.toPx()), size = size,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r)
+                    )
+                }
+                .background(Color(0xFF2B3446), shape)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+                .drawWithContent {
+                    val ink = Color.White.copy(alpha = 0.92f)
+                    val h = 10.dp.toPx()
+                    val top = (size.height - h) / 2f
+                    val x0 = (size.width - 20.dp.toPx()) / 2f
+                    val tri = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(x0, top)
+                        lineTo(x0 + 8.dp.toPx(), top + h / 2f)
+                        lineTo(x0, top + h)
+                        close()
+                    }
+                    drawPath(tri, ink)
+                    val bar = androidx.compose.ui.geometry.Size(2.5.dp.toPx(), h)
+                    drawRect(ink, topLeft = Offset(x0 + 12.dp.toPx(), top), size = bar)
+                    drawRect(ink, topLeft = Offset(x0 + 17.5.dp.toPx(), top), size = bar)
+                }
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            word,
+            style = LocalTextStyle.current.merge(
+                TextStyle(fontSize = 14.sp, color = Color.White.copy(alpha = 0.72f), shadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 8f))
+            ),
+            maxLines = 1
+        )
     }
 }
 

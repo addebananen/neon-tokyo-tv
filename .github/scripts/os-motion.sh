@@ -655,7 +655,7 @@ lshot live-guide-later
 adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-log.txt"
 # OK held on the channel: its menu, first "Remind me" on what is on at the moved line's start;
 # OK sets it. (The run's long lead, nt_remind_lead, brings it up over the guide at once, as a
-# minute before its start would: OK there tunes to it, which the next steps do anyway)
+# minute before its start would: Play/Pause there tunes to it, which the next steps do anyway)
 hold_keys 23 1.4; sleep 1.5
 lshot live-guide-remind
 key DPAD_CENTER; sleep 1
@@ -664,10 +664,12 @@ lshot live-guide-reminder
 adb logcat -d -s NeonLive:* | grep "reminder" | tail -n 4 > "$OUT/live-reminder-log.txt"
 grep -q "reminder due" "$OUT/live-reminder-log.txt" || echo "::warning::A Live TV reminder never came up"
 [ -s /tmp/iptv/hockey.ts ] && { grep -q "preview: playing" "$OUT/live-preview-log.txt" || echo "::warning::The guide's live window never showed a picture"; }
-# OK plays the channel in focus: its banner over the picture (a minute of the test film as the
-# channel's stream, when the runner made one)
+# Play/Pause tunes to the reminder's channel (OK stays with the guide's rows): its banner over the
+# picture (a minute of the test film as the channel's stream, when the runner made one)
 if [ -s /tmp/iptv/hockey.ts ]; then
-  key DPAD_CENTER; sleep 6
+  key MEDIA_PLAY_PAUSE; sleep 6
+  adb logcat -d -s NeonLive:* | grep "reminder: tune" | tail -n 1 >> "$OUT/live-reminder-log.txt"
+  grep -q "reminder: tune" "$OUT/live-reminder-log.txt" || echo "::warning::Play/Pause on a due reminder never tuned its channel"
   # Right brings the banner back over the running picture; Right again looks ahead: what comes
   # next on the channel, when, and "OK Remind me"
   adb logcat -c

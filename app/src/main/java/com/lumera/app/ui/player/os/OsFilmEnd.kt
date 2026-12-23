@@ -188,8 +188,9 @@ internal fun OsFilmEnd(
                 )
                 val facts = listOfNotNull(
                     if (p.type == "series") "Series" else "Film",
-                    p.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
-                    p.rating?.takeIf { it > 0.0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) }
+                    p.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
+                    // (no "★ 7.8": TMDB's score beside the IMDb 8.0 that search and the page show for
+                    // the same film read as two ratings, critic film round 24; its page has IMDb's)
                 ).joinToString("  ·  ")
                 Spacer(Modifier.height(2.dp))
                 Text(facts, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
