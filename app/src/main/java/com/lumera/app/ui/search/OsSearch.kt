@@ -89,6 +89,7 @@ import com.lumera.app.ui.theme.GlassFamily
 import com.lumera.app.ui.components.filteredFor
 import com.lumera.app.ui.motion.neonFocus
 import com.lumera.app.ui.motion.osTrailingFade
+import com.lumera.app.ui.motion.osBottomFade
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 // The letters as the name step has them (å, ä and ö too: round 22 found them missing here), and
@@ -1004,7 +1005,10 @@ private fun OsResults(
         contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 48.dp),
         // (scrolled, what goes up fades out under the chips above, as the game view's top band does:
         // the top result was cut hard there, round 52)
+        // (and the next heading at the frame's foot melts into it: a bare "On YouTube" stood under
+        // the title-safe line, critic film round 18)
         modifier = Modifier.fillMaxSize().topFade { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0 }
+            .osBottomFade(40.dp) { grid.canScrollForward }
     ) {
         if (topHit && person != null) {
             // (in a Box: a grid gives its items a fixed width, so the card's own narrower width

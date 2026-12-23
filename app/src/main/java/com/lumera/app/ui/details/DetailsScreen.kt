@@ -2056,7 +2056,11 @@ private fun RecommendationCard(item: TmdbMetaPreview, accentColor: Color, modifi
         modifier = modifier
             .width(120.dp)
             .height(180.dp)
-            .then(if (glass) Modifier.glassLift(isFocused, cardShape) else Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+            // (OS: grown to the right from its own edge, as the page's other rows: grown from its
+            // middle its edge stood 7 dp left of the keyline and the row's pivot slid the whole
+            // row 7 dp in, so the poster and its caption sat off the heading's line, critic film
+            // rounds 17 and 18)
+            .then(if (glass) Modifier.glassLift(isFocused, cardShape, pinLeft = com.lumera.app.os.NeonOs.active) else Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
             .clip(cardShape)
             .background(Color.White.copy(0.06f))
             .border(

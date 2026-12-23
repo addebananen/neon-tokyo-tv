@@ -2,6 +2,7 @@ package com.lumera.app.ui.home
 
 import com.lumera.app.ui.motion.fadeLayer
 import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.theme.themed
 
 import androidx.activity.compose.BackHandler
@@ -635,7 +636,11 @@ fun CinematicLayout(
                             // (some 17 dp down) stays whole
                             // (8 dp, the list's own top room and a little: over 15 dp it caught the
                             // tops of the focused row's heading, critic film round 12)
-                            .osTopFade(8.dp, clear = 0f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 },
+                            .osTopFade(8.dp, clear = 0f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 }
+                            // ...and the next row's heading at the frame's foot melts into it, a hint of
+                            // more below rather than a bare heading under the title-safe line (critic
+                            // film round 18)
+                            .osBottomFade(40.dp) { verticalListState.canScrollForward },
                         contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
                         // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
                         // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)
