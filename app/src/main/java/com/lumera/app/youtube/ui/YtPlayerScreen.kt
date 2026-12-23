@@ -624,7 +624,10 @@ fun YtPlayerScreen(
                     val tall = menu == Menu.Description || menu == Menu.Comments
                     val panelW = when {
                         menu != null && menu != Menu.Stats && !tall -> 436f
-                        now.countdown != null -> if (now.countdown?.early == true) 386f else 476f
+                        // (only while the card shows: put away under the deck, it left the words
+                        // standing left over an empty right; whole-OS critic round 54, m-93)
+                        now.countdown != null && !browseShown && !(now.countdown?.early == true && (controls || upNext || menu != null)) ->
+                            if (now.countdown?.early == true) 386f else 476f
                         // (a live video's chat at the right is a panel too: looks critic round 8
                         // found the words running under its last messages)
                         now.chatKey != null && liveChatOn.value && !browseShown -> 320f + 40f
