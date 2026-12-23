@@ -1575,11 +1575,15 @@ private fun OsRateInline(rating: Int, onRate: (Int) -> Unit, onClose: (Boolean) 
         delay(40)
         runCatching { first.requestFocus() }
     }
+    // (as tall as the icon buttons it stands in for, the pills free to stand over it: taller,
+    // they lifted the whole column 3 px as they came, critic film round 23)
+    Box(Modifier.height(42.dp), contentAlignment = Alignment.Center) {
     com.lumera.app.ui.player.os.OsRateButtons(
         rating = rating,
         onRate = { key -> android.util.Log.i("NeonRatings", "rated on the page: $key"); onRate(key); close(true) },
         wide = true,
         modifier = Modifier
+            .wrapContentHeight(unbounded = true)
             .onFocusChanged { f ->
                 if (f.hasFocus) had = true
                 else if (had) close(false)
@@ -1591,6 +1595,7 @@ private fun OsRateInline(rating: Int, onRate: (Int) -> Unit, onClose: (Boolean) 
             },
         modifierOf = { key -> if (key == (if (rating == 0) 1 else rating)) Modifier.focusRequester(first) else Modifier }
     )
+    }
 }
 
 @Composable

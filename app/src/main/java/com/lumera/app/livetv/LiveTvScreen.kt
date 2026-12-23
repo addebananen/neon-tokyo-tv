@@ -924,52 +924,72 @@ fun LiveTvScreen(
         ChoiceDialog(
             title = if (aboutLater) remindable!!.title else channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
-                replayable?.let { p ->
-                    add("Watch from the start  ·  ${hhmm(p.start)} ${p.title}" to {
+                // (OS: what is on now and what comes next, each under a small head of its own, when
+                // the menu has lines about both: mixed, "Record · 15:45" stood under "Remind me ·
+                // 17:15", critic film round 23)
+                val tMenu = System.currentTimeMillis()
+                val onNowP = if (guideShift > 0L) null else guide[channel.epgId]?.firstOrNull { it.isOn(tMenu) }
+                val nextP = remindable?.takeIf { it.start != onNowP?.start }
+                val grouped = osGuide && !aboutLater && onNowP != null && nextP != null && (replayable != null || recordable)
+                fun recordLine(p: Programme, what: String) {
+                    val set = LiveRecordings.has(channel.id, p.start)
+                    val under = LiveRecordings.isRecording(channel.id, p.start)
+                    add((if (under) "Stop recording$what" else if (set) "Cancel recording$what" else "Record$what") to {
+                        if (set) LiveRecordings.cancel(LiveRecordings.idOf(channel.id, p.start))
+                        else if (!LiveRecordings.record(context, channel, p)) android.util.Log.i("NeonRecord", "not set: ${p.title} (no room or already kept)")
+                        Unit
+                    })
+                }
+                fun everyLine(p: Programme) {
+                    if (LiveRecordings.follows(channel.id, p.title)) add("Stop recording every \u201C${p.title}\u201D" to {
+                        LiveRecordings.unfollow(channel.id, p.title)
+                    }) else add("Record every \u201C${p.title}\u201D" to {
+                        LiveRecordings.follow(context, channel, p.title, guide[channel.epgId])
+                    })
+                }
+                fun watchFromStart(p: Programme, what: String) {
+                    add("Watch from the start$what" to {
                         val among = menuList.takeIf { channel in it } ?: listOf(channel)
                         android.util.Log.i("NeonLive", "menu: watch ${channel.name} from the start")
                         startOverNext = true
                         playing = among to among.indexOf(channel)
                     })
                 }
-                if (earlierShows.isNotEmpty()) {
+                fun earlierLine() {
                     add("Earlier on ${channel.name}" to {
                         android.util.Log.i("NeonLive", "menu: earlier on ${channel.name}, ${earlierShows.size} kept")
                         earlierMenu = channel
                     })
                 }
-                remindable?.let { p ->
+                fun remindLine(p: Programme, named: String) {
                     val set = LiveReminders.has(channel.id, p.start)
-                    // (with the guide moved later the menu's head names the programme, so the
-                    // item says only what it does, critic film round 9)
-                    val named = if (osGuide && guideShift > 0L) "" else "  ·  ${hhmm(p.start)} ${p.title}"
                     add((if (set) "Cancel reminder$named" else "Remind me$named") to {
                         LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
                     })
                 }
+                if (grouped) {
+                    add("${CHOICE_HEAD}Now  ·  ${onNowP!!.title}" to {})
+                    replayable?.let { watchFromStart(it, "") }
+                    if (earlierShows.isNotEmpty()) earlierLine()
+                    if (recordable) { recordLine(onNowP, ""); everyLine(onNowP) }
+                    add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}  ${nextP.title}" to {})
+                    remindLine(nextP, "")
+                    if (recordable) recordLine(nextP, "")
+                } else {
+                replayable?.let { watchFromStart(it, "  ·  ${hhmm(it.start)} ${it.title}") }
+                if (earlierShows.isNotEmpty()) earlierLine()
+                remindable?.let { p ->
+                    // (with the guide moved later the menu's head names the programme, so the
+                    // item says only what it does, critic film round 9)
+                    remindLine(p, if (osGuide && guideShift > 0L) "" else "  ·  ${hhmm(p.start)} ${p.title}")
+                }
                 // (OS on the box: what is on now, and the programme the reminder is about, kept to
                 // the box from its start to its end, critic film rounds 19-21)
                 if (recordable) {
-                    val t = System.currentTimeMillis()
-                    val onNow = if (guideShift > 0L) null else guide[channel.epgId]?.firstOrNull { it.isOn(t) }
-                    listOfNotNull(onNow, remindable).distinctBy { it.start }.forEach { p ->
-                        val set = LiveRecordings.has(channel.id, p.start)
-                        val under = LiveRecordings.isRecording(channel.id, p.start)
-                        val what = "  ·  ${hhmm(p.start)} ${p.title}"
-                        add((if (under) "Stop recording$what" else if (set) "Cancel recording$what" else "Record$what") to {
-                            if (set) LiveRecordings.cancel(LiveRecordings.idOf(channel.id, p.start))
-                            else if (!LiveRecordings.record(context, channel, p)) android.util.Log.i("NeonRecord", "not set: ${p.title} (no room or already kept)")
-                            Unit
-                        })
-                    }
+                    listOfNotNull(onNowP, remindable).distinctBy { it.start }.forEach { p -> recordLine(p, "  ·  ${hhmm(p.start)} ${p.title}") }
                     // Every time it is on, from now on (YouTube TV's series recording, critic film round 22)
-                    (onNow ?: remindable)?.let { p ->
-                        if (LiveRecordings.follows(channel.id, p.title)) add("Stop recording every \u201C${p.title}\u201D" to {
-                            LiveRecordings.unfollow(channel.id, p.title)
-                        }) else add("Record every \u201C${p.title}\u201D" to {
-                            LiveRecordings.follow(context, channel, p.title, guide[channel.epgId])
-                        })
-                    }
+                    (onNowP ?: remindable)?.let { everyLine(it) }
+                }
                 }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
                 // (OS on the box: up to four channels at once, as sport is watched, critic film
@@ -1543,7 +1563,8 @@ internal fun ChoiceDialog(
     focusIndex: Int = 0
 ) {
     val first = remember { FocusRequester() }
-    val focusAt = focusIndex.takeIf { it in choices.indices && choices[it].first != CHOICE_DIVIDER } ?: 0
+    val focusAt = focusIndex.takeIf { it in choices.indices && choices[it].first != CHOICE_DIVIDER && !choices[it].first.startsWith(CHOICE_HEAD) }
+        ?: choices.indexOfFirst { it.first != CHOICE_DIVIDER && !it.first.startsWith(CHOICE_HEAD) }.coerceAtLeast(0)
     // Opened by holding OK: the rest of that press (its repeats and its release) must not choose
     // the first line; only a key pressed afresh in here counts
     var armed by remember { mutableStateOf(false) }
@@ -1599,6 +1620,22 @@ internal fun ChoiceDialog(
                         )
                         return@forEachIndexed
                     }
+                    // (a small head over the lines about one programme: "NOW · SHL STUDIO", critic
+                    // film round 23: the lines for two programmes were mixed)
+                    if (label.startsWith(CHOICE_HEAD)) {
+                        Text(
+                            label.removePrefix(CHOICE_HEAD).uppercase(),
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.2.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 6.dp)
+                        )
+                        return@forEachIndexed
+                    }
                     OsChoiceRow(label, if (index == focusAt) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
                     if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
                 }
@@ -1623,7 +1660,7 @@ internal fun ChoiceDialog(
         ) {
             NeonText(title, style = NeonType.headline(22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            choices.filter { it.first != CHOICE_DIVIDER }.forEachIndexed { index, (label, action) ->
+            choices.filter { it.first != CHOICE_DIVIDER && !it.first.startsWith(CHOICE_HEAD) }.forEachIndexed { index, (label, action) ->
                 NeonButton(
                     label,
                     Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(first) else Modifier),
@@ -1689,7 +1726,10 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
             .focusable(interactionSource = interaction)
             .padding(horizontal = 12.dp)
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+        // (recording in the red of LIVE: white, the dot and the square read as radio buttons,
+        // critic film round 23)
+        val red = label.startsWith("Record") || label.startsWith("Stop recording")
+        if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(label, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1742,3 +1782,6 @@ private fun TextDialog(title: String, initial: String, onChange: (String) -> Uni
 
 /** In [ChoiceDialog]'s choices: not a line to choose but a hairline between two groups. */
 internal const val CHOICE_DIVIDER = "\u2500"
+
+/** In [ChoiceDialog]'s choices: a label starting with this is a small head, not a line to choose. */
+internal const val CHOICE_HEAD = "\u2063"

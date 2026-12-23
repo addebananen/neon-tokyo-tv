@@ -130,12 +130,21 @@ internal fun OsLiveBanner(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    later?.title ?: on?.title ?: channel.name,
-                    style = words(30.sp, Color.White, FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        later?.title ?: on?.title ?: channel.name,
+                        style = words(30.sp, Color.White, FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    // (OS on the box: a programme being kept, or set to be, says so beside its name)
+                    val kept = later ?: on
+                    if (com.lumera.app.BuildConfig.NEON_OS && kept != null && LiveRecordings.has(channel.id, kept.start)) {
+                        Spacer(Modifier.width(14.dp))
+                        OsRecChip(LiveRecordings.isRecording(channel.id, kept.start))
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 when {
                     // What is wrong in words, then why and the way on, quieter (critic film round 6:

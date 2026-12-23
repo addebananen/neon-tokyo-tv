@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import com.lumera.app.ui.motion.osLeadingFade
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -305,14 +307,23 @@ internal fun OsSearch(
             // presses away, and the results are one press to the right
             Column(Modifier.width(KEYS_WIDTH)) {
                 // With a cyan caret after the words, as the name step has
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // (a long wish keeps its newest words in sight, the caret against the last letter,
+                // its start melting away at the left: cut at the end, "funny 90s films und..." hid
+                // what was just typed, critic film round 23)
+                val fieldScroll = androidx.compose.foundation.rememberScrollState()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    // (the fade first, so it stays on the field's left edge as the words scroll under it)
+                    modifier = Modifier
+                        .then(if (fieldScroll.maxValue > 0) Modifier.osLeadingFade(clearUntil = 0.dp, opaqueAt = 28.dp) else Modifier)
+                        .horizontalScroll(fieldScroll, enabled = false, reverseScrolling = true)
+                ) {
                     Text(
                         text = state.query.ifEmpty { "Search" },
                         fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
                         color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        softWrap = false
                     )
                     if (state.query.isNotEmpty()) Box(Modifier.padding(start = 3.dp).width(2.dp).height(30.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
                 }

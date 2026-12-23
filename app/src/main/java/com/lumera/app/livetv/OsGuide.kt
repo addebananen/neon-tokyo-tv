@@ -3,6 +3,7 @@ package com.lumera.app.livetv
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.focusable
@@ -243,15 +244,24 @@ internal fun OsGuideHero(
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(2.dp))
-        Text(
-            on?.title ?: channel?.name ?: " ",
-            color = Color.White,
-            fontSize = 26.sp,
-            lineHeight = 29.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                on?.title ?: channel?.name ?: " ",
+                color = Color.White,
+                fontSize = 26.sp,
+                lineHeight = 29.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            // (OS on the box: the programme being kept says so, in the red of LIVE, critic film
+            // round 23: nothing on the guide's head told that SHL Studio was recording)
+            if (com.lumera.app.BuildConfig.NEON_OS && channel != null && on != null && LiveRecordings.has(channel.id, on.start)) {
+                Spacer(Modifier.width(12.dp))
+                OsRecChip(LiveRecordings.isRecording(channel.id, on.start))
+            }
+        }
         Spacer(Modifier.height(3.dp))
         // (every word in it on a 19 sp line in a 21 dp row: on the theme's 24 sp line the row's 20 dp
         // cut the g and y of "Next … City Lights Quiz" off, critic film round 22)
@@ -773,3 +783,23 @@ internal fun OsGuideRow(
         }
     }
 }
+
+
+/** "● REC" (being kept now) or "● SET" (to be kept), in the red of LIVE. */
+@Composable
+internal fun OsRecChip(now: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .border(1.dp, OsRecRed.copy(alpha = 0.55f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.size(7.dp).background(OsRecRed, androidx.compose.foundation.shape.CircleShape))
+        Spacer(Modifier.width(5.dp))
+        Text(if (now) "REC" else "SET", color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+    }
+}
+
+/** LIVE's red, for what is being recorded. */
+internal val OsRecRed = Color(0xFFFF3B5C)

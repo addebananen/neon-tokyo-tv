@@ -114,7 +114,9 @@ private fun osRankOf(badge: String?): String? =
 @Composable
 private fun OsRankSlot(rank: String?, card: @Composable () -> Unit) {
     Box(Modifier.width(ITEM_WIDTH + RANK_GUTTER)) {
-        if (rank != null) OsRankNumeral(rank, Modifier.align(androidx.compose.ui.Alignment.BottomStart))
+        // (each numeral set right in its gutter, 12 dp before its poster: set left, a narrow "1"
+        // stood 36 px off its poster and a "2" 20, critic film round 23)
+        if (rank != null) OsRankNumeral(rank, Modifier.align(androidx.compose.ui.Alignment.BottomStart).width(RANK_GUTTER - 12.dp))
         Box(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).width(ITEM_WIDTH)) {
             androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides true) { card() }
         }
@@ -148,7 +150,7 @@ private fun OsRankNumeral(rank: String, modifier: Modifier) {
             platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
         )
         val widest = (if (two) listOf("10") else (1..9).map { "$it" }).maxOf { measurer.measure(it, probe).size.width }
-        val room = with(density) { (RANK_GUTTER - 10.dp).toPx() } - stroke
+        val room = with(density) { (RANK_GUTTER - 12.dp).toPx() } - stroke
         if (widest <= room) size else size * room / widest
     }
     val style = androidx.compose.ui.text.TextStyle(
@@ -159,7 +161,7 @@ private fun OsRankNumeral(rank: String, modifier: Modifier) {
     )
     // (the line box ends some 0.22 em under the figures' foot: moved down by that, they stand on
     // the poster's foot line)
-    Box(modifier.offset(y = (fitted * 0.22f).dp)) {
+    Box(modifier.offset(y = (fitted * 0.22f).dp), contentAlignment = androidx.compose.ui.Alignment.BottomEnd) {
         Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.14f)), maxLines = 1, softWrap = false)
         Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.88f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
     }
