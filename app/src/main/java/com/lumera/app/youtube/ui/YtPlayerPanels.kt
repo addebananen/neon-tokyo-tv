@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -125,7 +126,9 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
     // (the time as the panel opened: a link that changed under the camera would never be read)
     val at = remember(id, active) { (posMs() / 1000L).toInt() }
     var fromHere by remember(id) { mutableStateOf(false) }
-    val url = "https://youtu.be/$id" + if (fromHere && at >= 5) "?t=$at" else ""
+    // (a live stream has no time to start at, and a Short opens as a Short: function critic round 13)
+    val timed = at >= 5 && now.video?.isLive != true && !now.shorts
+    val url = if (now.shorts) "https://youtube.com/shorts/$id" else "https://youtu.be/$id" + if (fromHere && timed) "?t=$at" else ""
     val qr = remember(url) { com.lumera.app.ui.profiles.qrCode(url, 360) }
     val me = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
@@ -140,7 +143,7 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
                 Text(playerTitle(now.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(url.removePrefix("https://"), style = Yt.body(16.sp, Yt.Text, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
                 Text("Point a phone\u2019s camera at the code to open the video there.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
-                if (at >= 5) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, modifier = Modifier.focusRequester(me)) {
+                if (timed) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, modifier = Modifier.focusRequester(me)) {
                     if (active) { fromHere = !fromHere; android.util.Log.i("YtPlayer", "share: start at ${if (fromHere) "$at s" else "the start"}") }
                 }
                 // (with no switch to stand on, the panel itself holds the focus, so Back still closes it)
@@ -213,8 +216,12 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
             if (facts.isNotEmpty()) Text(facts, style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
             val os = com.lumera.app.os.NeonOs.active
             val words = remember(now.description) { if (os) tidyDescription(now.description) else androidx.compose.ui.text.AnnotatedString(now.description.trim()) }
+            // (Neon Tokyo OS: details that never came are not "no description": they're asked for
+            // again as the panel opens; looks critic round 13, m-83)
+            val came = !os || com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value == now.video?.id
+            if (os && !came) LaunchedEffect(now.video?.id) { com.lumera.app.youtube.YtPlayback.refreshDetails() }
             Text(
-                if (words.isBlank()) androidx.compose.ui.text.AnnotatedString("This video has no description.") else words,
+                if (words.isBlank()) androidx.compose.ui.text.AnnotatedString(if (came) "This video has no description." else "The description hasn\u2019t come from YouTube yet. Asking again\u2026") else words,
                 style = Yt.body(16.sp, Yt.Text).copy(lineHeight = 24.sp)
             )
             Spacer(Modifier.height(12.dp))

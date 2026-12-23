@@ -957,7 +957,9 @@ class YouTubeActivity : ComponentActivity() {
             override fun onAvailable(network: android.net.Network) {
                 if (skip) { skip = false; return }
                 lifecycleScope.launch {
-                    delay(1_500)
+                    // (until the network is checked to reach the internet, up to 10 s: asked again
+                    // before it was, a song failed once more and was skipped; function critic round 13)
+                    if (com.lumera.app.os.NeonOs.active) { for (i in 0 until 10) { delay(1_000); if (YtPlayback.onlineNow()) break } } else delay(1_500)
                     if (model.refreshIfFailed(model.tab.value)) android.util.Log.i("NeonYouTube", "network back: ${model.tab.value} loads again")
                     model.networkBack.tryEmit(Unit)
                     YtPlayback.networkBack()

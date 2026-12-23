@@ -358,7 +358,7 @@ object YtPlayback {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) startTicking() else { saveNow(); keepBandwidth() }
+                if (isPlaying) { startTicking(); failedInARow = 0 } else { saveNow(); keepBandwidth() }
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -1363,6 +1363,9 @@ object YtPlayback {
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
             if (source == null) {
                 _state.update { it.copy(loading = false, problem = stoppedText(error)) }
+                // (Neon Tokyo OS: a song refused twice goes on to the next, or waits for the
+                // network, as one refused at its start does: the party's music stopped on it)
+                moveOnFromProblem(video)
                 return@launch
             }
             player.setMediaSource(source, if (video.isLive) C.TIME_UNSET else pos)
@@ -1498,8 +1501,12 @@ object YtPlayback {
         }
     }
 
+    /** Neon Tokyo OS: the video whose details (description, Up next, comments) came, by id. */
+    val detailsOf = MutableStateFlow<String?>(null)
+
     private fun applyMetadata(meta: MediaItemMetadata?) {
         meta ?: return
+        _state.value.video?.id?.let { detailsOf.value = it }
         // (Neon Tokyo OS: the channel's picture kept for its page, which may never get one itself)
         if (com.lumera.app.os.NeonOs.active) meta.channelId?.let { id -> meta.authorImageUrl?.takeIf { it.isNotBlank() }?.let { com.lumera.app.youtube.ui.ChannelPictures.keep(id, it) } }
         val suggestions = meta.suggestions.orEmpty()
@@ -1644,12 +1651,55 @@ object YtPlayback {
             if (problemMayHeal() && !online()) {
                 Log.i("NeonYouTube", "offline: ${video.id} waits for the network, the queue stays")
                 _state.update { if (it.video?.id == video.id && it.problem != null) it.copy(problem = osEn("Ingen anslutning. Det spelar vidare när den är tillbaka", "No connection. It plays on when it\u2019s back")) else it }
+                watchForNetwork(video)
+                return@launch
+            }
+            // (songs refused one after another (a bot check, an outage at YouTube's end) stop after
+            // three rather than running round the queue for ever, one every three seconds; and a
+            // refused song doesn't go round again with Repeat; function critic round 13)
+            failedInARow++
+            if (failedInARow >= 3) {
+                Log.w("NeonYouTube", "moving on stopped at ${video.id}: $failedInARow in a row couldn't play")
+                _state.update { if (it.video?.id == video.id) it.copy(problem = osEn("YouTube spelade inte de tre senaste låtarna", "YouTube refused the last three songs")) else it }
                 return@launch
             }
             Log.i("NeonYouTube", "moving on from ${video.id}: it can't play")
-            app?.let { next(it) }
+            app?.let { next(it, skipped = true) }
         }
     }
+
+    /** Neon Tokyo OS: songs in a row that couldn't play and were moved on from (reset by anything playing). */
+    @Volatile private var failedInARow = 0
+
+    private var networkWatch: Job? = null
+
+    /**
+     * Neon Tokyo OS: the player watches for the network itself while a song waits for it: the
+     * screen's callback was gone once Back had closed it (music plays on), and a Wi-Fi that stayed up
+     * while the line behind it dropped never said "available" again; function critic round 13.
+     */
+    private fun watchForNetwork(video: YtVideo) {
+        networkWatch?.cancel()
+        networkWatch = scope.launch {
+            var waited = 0L
+            while (isActive && waited < 6 * 3_600_000L) {
+                val step = if (waited < 60_000L) 5_000L else 15_000L
+                delay(step); waited += step
+                val now = _state.value
+                if (now.video?.id != video.id || now.problem == null) return@launch
+                if (!online()) continue
+                // (a moment for the network to settle, as the screen's own callback waits)
+                delay(2_000)
+                if (_state.value.video?.id != video.id || _state.value.problem == null) return@launch
+                Log.i("NeonYouTube", "network back: ${video.id} asked for again (watched by the player)")
+                app?.let { retry(it) }
+                return@launch
+            }
+        }
+    }
+
+    /** Whether the box's network reaches the internet now (validated; true when it can't be told). */
+    fun onlineNow(): Boolean = online()
 
     /** Whether the box has a network that reaches the internet now (true when it can't be told). */
     private fun online(): Boolean {
@@ -2415,7 +2465,12 @@ object YtPlayback {
     fun retry(context: Context) {
         val s = _state.value
         val v = s.video ?: return
-        Log.i("NeonYouTube", "retry ${v.id}: ${s.queued} queued by hand kept")
+        networkWatch?.cancel()
+        // (Neon Tokyo OS: from where it stopped, not from the start: a song or a short video that
+        // stopped on a dropped network began again at 0:00; function critic round 13)
+        val pos = exo?.currentPosition ?: 0L
+        if (com.lumera.app.os.NeonOs.active && !v.isLive && pos > 5_000L) startAt(v.id, pos)
+        Log.i("NeonYouTube", "retry ${v.id}: ${s.queued} queued by hand kept" + if (pos > 5_000L) ", from ${pos / 1000}s" else "")
         playInMode(context, v, s.upNext.take(s.queued))
     }
 

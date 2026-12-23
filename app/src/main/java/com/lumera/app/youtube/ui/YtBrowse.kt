@@ -904,7 +904,12 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     // (once the page's own Videos row is there, it takes the feed row's place, the first row's slot
     // and key kept: the same uploads twice, the feed's without lengths, read as a fault; function
     // critic round 12)
-    val ownVideos = if (uploads != null) state.rows.firstOrNull { it.title.contains("video", ignoreCase = true) && !com.lumera.app.youtube.HomeRows.isShorts(it) } else null
+    // (the row that holds the same uploads, by their ids, not by a name with "video" in it, which
+    // "Popular videos" or "Music videos" also has; function critic round 13)
+    val ownVideos = uploads?.let { up ->
+        val ids = up.items.map { it.id }.toHashSet()
+        state.rows.firstOrNull { r -> !com.lumera.app.youtube.HomeRows.isShorts(r) && r.items.count { it.id in ids } * 2 >= minOf(ids.size, r.items.size).coerceAtLeast(1) }
+    }
     val pageRows = when {
         uploads == null -> state.rows
         ownVideos != null -> listOf(ownVideos) + state.rows.filter { it !== ownVideos }

@@ -144,6 +144,7 @@ private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats, More
 private const val MORE_DISLIKE = 100
 private const val MORE_WATCH_LATER = 101
 private const val MORE_CHAT = 102
+private const val MORE_NO_COMMENTS = 104
 /** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
 private const val SET_AUTOPLAY = 103
 
@@ -794,6 +795,7 @@ fun YtPlayerScreen(
                     MORE_WATCH_LATER -> YtPlayback.toggleWatchLater()
                     // (a switch: on or off, and back to the video, as the stats are)
                     MORE_CHAT -> { liveChatOn.value = !liveChatOn.value; YtSettings.get(context).liveChat = liveChatOn.value; closeMenu() }
+                    MORE_NO_COMMENTS -> if (YtPlayback.detailsOf.value != now.video?.id) YtPlayback.refreshDetails()
                     else -> openMenu(Menu.values()[key], fromSettings = true)
                 }
             }
@@ -1732,6 +1734,9 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }))
         if (now.chapters.isNotEmpty()) add(PickItem(Menu.Chapters.ordinal, "Chapters", "${now.chapters.size}"))
         if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
+        // (always named, saying why when there are none to open: looks critic round 13 found More
+        // two rows long, the comments gone without a word)
+        else if (!now.shorts && now.video?.isLive != true) add(PickItem(MORE_NO_COMMENTS, "Comments", if (com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value == now.video?.id) "Turned off" else "Not loaded yet", toggle = true))
         if (now.chatKey != null) add(PickItem(MORE_CHAT, "Live chat", if (liveChatOn.value) "On" else "Off", toggle = true))
         // (the link as a QR for a phone, as YouTube's own Share)
         if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))
@@ -2054,9 +2059,9 @@ internal fun loadingBreath(): androidx.compose.runtime.State<Float> =
 private val bracketTag = Regex("""\s*[\(\[][^\)\]]*(official|video|audio|4k|hd|hq|remaster|lyric|visuali[sz]er|music video|mv)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
 
 internal fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim().ifEmpty { raw }
-    // (Neon Tokyo OS: " - " keeps to the words after it, never left hanging at a line's end:
-    // whole-OS critic round 55, m-91 "...(Part 2) -" over "Rick Astley")
-    .let { if (com.lumera.app.os.NeonOs.active) hangulKeepAll(it).replace(" - ", " -\u00A0").replace(" \u2013 ", " \u2013\u00A0") else it }
+    // (Neon Tokyo OS: " - " keeps to the words on both sides, never at a line's end or start:
+    // whole-OS critic round 55, m-91 "...(Part 2) -" over "Rick Astley"; looks critic round 13)
+    .let { if (com.lumera.app.os.NeonOs.active) titleBreaks(hangulKeepAll(it)) else it }
 
 /** Neon Tokyo OS: YouTube's "Published on Oct 25, 2009" as "25 Oct 2009", the way dates read in the OS. */
 internal fun osDate(published: String): String {

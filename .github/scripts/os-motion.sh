@@ -1185,7 +1185,7 @@ key BACK; sleep 1.5
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab explore > /dev/null 2>&1
 sleep 16
 yshot yt-explore
-adb logcat -d -s NeonYouTube:I | grep -E "explore: " | tail -n 5 > "$OUT/yt-explore.txt" 2>&1 || true
+adb logcat -d -s NeonYouTube:I | grep -E "explore: " | tail -n 6 > "$OUT/yt-explore.txt" 2>&1 || true
 # (YouTube took its Trending page away in 2025 and run 557's came back empty: any of the four counts)
 grep -qE "explore: [A-Za-z]+ [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore found no rows on any of its pages"
 
@@ -1199,7 +1199,7 @@ sleep 12
 shot ytm-home
 key DPAD_DOWN; sleep 2
 shot ytm-focus
-# YouTube Music's moods over the music tab: up to the chips, one to the right of All (Relax), OK
+# YouTube Music's moods over the music tab: up to the chips, one to the right of All (New releases), OK
 # shows that mood's shelves alone
 # (the chips come with YouTube Music's first answer: run 381's emulator had none yet at this point,
 # and the keys played a song instead; waited for here, up to 40 s)
@@ -1459,7 +1459,7 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   adb logcat -d -s NeonYouTube:I | grep -E "music rows=|quick picks" | tail -n 3 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   # (the radios the picks come from: run 563's YouTube Music answered "next" with 403 Forbidden)
   adb logcat -d -s NeonYtMusic:I NeonYtMusic:W | grep -E "radio from|next: HTTP|next failed" | tail -n 4 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
-  grep -qE "quick picks: [0-9]+ songs from the radios" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"
+  grep -qE "quick picks: [0-9]+ songs from (the radios|YouTube.s picks)" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"
   key BACK; sleep 1; key BACK; sleep 1
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"

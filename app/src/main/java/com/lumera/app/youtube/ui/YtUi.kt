@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -507,7 +508,7 @@ fun YtCard(
         Text(
             // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
             // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
-            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))).replace(" - ", " -\u00A0").replace(" \u2013 ", " \u2013\u00A0").replace(" | ", " |\u00A0") } else video.title,
+            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))).let(::titleBreaks) } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
@@ -592,7 +593,7 @@ private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVide
     }
     // (Neon Tokyo OS: where it was left on this box when YouTube gives no mark, as signed out)
     val watched = if (video.watchedPercent > 0 || !com.lumera.app.os.NeonOs.active || video.durationMs <= 180_000 || video.kind != YtVideo.Kind.Video) video.watchedPercent
-        else remember(video.id) { com.lumera.app.youtube.LocalResume.get(video.id)?.let { (it * 100 / video.durationMs).toInt().coerceIn(0, 100) } ?: 0 }
+        else com.lumera.app.youtube.LocalResume.version.collectAsState().value.let { v -> remember(video.id, v) { com.lumera.app.youtube.LocalResume.get(video.id)?.let { (it * 100 / video.durationMs).toInt().coerceIn(0, 100) } ?: 0 } }
     if (watched > 0) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x59FFFFFF))) {
             Box(
@@ -963,3 +964,13 @@ internal val LocalYtGutter = androidx.compose.runtime.staticCompositionLocalOf {
 /** Neon Tokyo OS: the channel whose own page this is (its name is left off its cards there). */
 internal val LocalYtOwnChannel = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
 internal val YtPageGutter = 55.dp
+
+/**
+ * Neon Tokyo OS: a title's spaced dashes and bars held to the words on both sides, so no line
+ * starts or ends with one: held to the word after, a line began with a blank or a dash (looks
+ * critic round 13: " Official Trailer | Netflix", "- Official Trailer"), held to the word before, a
+ * line ended with one (whole-OS critic round 55: "(Part 2) -" over "Rick Astley"). The word joiner
+ * keeps the break out of the gap between the mark and the no-break space after it.
+ */
+internal fun titleBreaks(t: String): String =
+    listOf(" - ", " \u2013 ", " \u2014 ", " | ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + "\u2060\u00A0") }

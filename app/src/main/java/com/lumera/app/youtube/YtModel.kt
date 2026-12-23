@@ -367,23 +367,32 @@ class YtModel(private val scope: CoroutineScope) {
                 // YouTube's search for the words and the channel's name starts beside it at 6 s, its
                 // videos alone: run 517's channel search spun for good, and one after the other the
                 // two took up to 50 s; function critic round 12)
+                // (the first answer with videos wins, whichever it is, and the fallback starts at
+                // once when the channel's own search comes back empty: the own search was waited for
+                // first, up to 20 s; function critic round 13)
                 kotlinx.coroutines.coroutineScope {
-                    val fallback = if (os) async {
-                        delay(6_000)
-                        kotlinx.coroutines.withTimeoutOrNull(15_000) { YtEngine.search("$title $q").firstOrNull { list -> list.any { r -> r.items.isNotEmpty() } } }.orEmpty()
-                            .flatMap { it.items }.filter { it.playable && it.channelId == channelId }.distinctBy { it.id }
-                    } else null
-                    val own = (if (os) kotlinx.coroutines.withTimeoutOrNull(20_000) { YtEngine.channelSearch(channelId, q) } else YtEngine.channelSearch(channelId, q))
-                        ?.takeIf { it.items.isNotEmpty() }
-                    if (own != null) {
-                        fallback?.cancel()
-                        Log.i("NeonYouTube", "channel search $title \"$q\": ${own.items.size}")
-                        emit(listOf(if (own.title.isBlank()) own.copy(title = osEn("På $title", "On $title")) else own))
-                        return@coroutineScope
+                    val first = kotlinx.coroutines.CompletableDeferred<YtRow?>()
+                    val lock = Any()
+                    var pending = if (os) 2 else 1
+                    fun done(r: YtRow?) { synchronized(lock) { pending--; if (r != null) first.complete(r) else if (pending == 0) first.complete(null); Unit } }
+                    val goNow = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    val ownJob = launch {
+                        val own = (if (os) kotlinx.coroutines.withTimeoutOrNull(20_000) { YtEngine.channelSearch(channelId, q) } else YtEngine.channelSearch(channelId, q))
+                            ?.takeIf { it.items.isNotEmpty() }
+                        Log.i("NeonYouTube", "channel search $title \"$q\": ${own?.items?.size ?: 0}")
+                        if (own == null) goNow.complete(Unit)
+                        done(own?.let { if (it.title.isBlank()) it.copy(title = osEn("På $title", "On $title")) else it })
                     }
-                    val hits = fallback?.await().orEmpty()
-                    if (fallback != null) Log.i("NeonYouTube", "channel search $title \"$q\": ${hits.size} (from YouTube's search)")
-                    if (hits.isNotEmpty()) emit(listOf(YtRow(osEn("På $title", "On $title"), hits, null, 0)))
+                    val fallbackJob = if (os) launch {
+                        kotlinx.coroutines.withTimeoutOrNull(6_000) { goNow.await() }
+                        val hits = kotlinx.coroutines.withTimeoutOrNull(15_000) { YtEngine.search("$title $q").firstOrNull { list -> list.any { r -> r.items.isNotEmpty() } } }.orEmpty()
+                            .flatMap { it.items }.filter { it.playable && it.channelId == channelId }.distinctBy { it.id }
+                        Log.i("NeonYouTube", "channel search $title \"$q\": ${hits.size} (from YouTube's search)")
+                        done(hits.takeIf { it.isNotEmpty() }?.let { YtRow(osEn("På $title", "On $title"), it, null, 0) })
+                    } else null
+                    val row = first.await()
+                    ownJob.cancel(); fallbackJob?.cancel()
+                    if (row != null) emit(listOf(row))
                 }
             }
         }
@@ -468,9 +477,11 @@ class YtModel(private val scope: CoroutineScope) {
         // a slow page held every later one back 20 s; function critic round 12. Trending stays first
         // for the countries where YouTube still answers it)
         kotlinx.coroutines.coroutineScope {
+            // (Music first and Trending last: YouTube retired its Trending page in 2025 and it gave
+            // nothing first in line, holding the rest back; function critic round 13)
             val pages = listOf<Pair<String, () -> Flow<List<YtRow>>>>(
-                "Trending" to { YtEngine.trending() }, "Gaming" to { YtEngine.gaming() },
-                "News" to { YtEngine.news() }, "Sports" to { YtEngine.sports() }
+                "Music" to { YtEngine.music() }, "Gaming" to { YtEngine.gaming() },
+                "News" to { YtEngine.news() }, "Sports" to { YtEngine.sports() }, "Trending" to { YtEngine.trending() }
             ).map { (name, page) ->
                 name to async {
                     runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { page().catch { }.firstOrNull() } }
@@ -480,7 +491,7 @@ class YtModel(private val scope: CoroutineScope) {
             for ((name, job) in pages) {
                 val rows = job.await()
                 val kept = rows.map { r -> r.copy(items = r.items.filter { v -> v.playable && v.id !in seen }) }
-                    .filter { it.items.size >= 4 }.take(3)
+                    .filter { it.items.size >= 4 }.take(2)
                 Log.i("NeonYouTube", "explore: $name ${kept.size} rows of ${rows.size}")
                 kept.flatMap { it.items }.forEach { seen += it.id }
                 emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank()) name else "$name  \u00B7  ${r.title}") })

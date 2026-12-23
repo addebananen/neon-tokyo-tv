@@ -238,7 +238,9 @@ object YtMusicParse {
         val fixed = r.arr("fixedColumns")?.firstOrNull()?.obj()?.obj("musicResponsiveListItemFixedColumnRenderer")?.get("text")?.let { text(it) }.orEmpty()
         // (search rows put the time last on the second line: "Song • Queen • A Night at the Opera • 5:55")
         val time = fixed.takeIf { TIME.matches(it.trim()) } ?: rest.map { it.first.trim() }.lastOrNull { TIME.matches(it) }
-        val words = rest.map { it.first }.joinToString("").trim()
+        // (each column its own part: an artist's top songs give the artist, the plays and the album
+        // in columns of their own, which ran together as "Queen2.7B playsA Night At The Opera")
+        val words = columns.drop(1).map { c -> runs(c).joinToString("") { it.first }.trim() }.filter { it.isNotEmpty() }.joinToString(" \u2022 ")
         val type = typeOf(pageType, videoId, nav ?: findFirst(r) { key, _ -> key == "watchEndpoint" }?.let { JsonObject().apply { add("watchEndpoint", it) } }, rest.firstOrNull()?.first)
         if (title.isBlank() || (videoId == null && browseId == null)) return null
         val (artist, artistId) = artistOf(rest)

@@ -29,7 +29,11 @@ object YtMusicApi {
     private val JSON = "application/json".toMediaType()
 
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
+            // (Neon Tokyo OS: a whole ask ends by 12 s: the callers' own time limits can't cut a
+            // blocking call short, and a party phone's search ran past its 20 s; function critic round 13)
+            .apply { if (com.lumera.app.os.NeonOs.active) callTimeout(12, TimeUnit.SECONDS) }
+            .build()
     }
 
     /** The web client's version: a recent date, as the web page itself sends (a fixed old one is refused in time). */
@@ -97,7 +101,9 @@ object YtMusicApi {
         val first = post("browse", "\"browseId\":\"FEmusic_home\"" + (mood?.let { ",\"params\":${quote(it.params)}" } ?: "")) ?: return@withContext emptyList()
         // (the chips are handed over with the first part: the rest of the home can take a while)
         if (mood == null) YtMusicParse.moods(first).takeIf { it.isNotEmpty() }?.let { found ->
-            val all = if (com.lumera.app.os.NeonOs.active) found + PAGE_CHIPS.filter { p -> found.none { it.name.equals(p.name, true) } } else found
+            // (New releases and Charts first, next to All: after YouTube Music's ten moods they
+            // were eleven presses away; function critic round 13)
+            val all = if (com.lumera.app.os.NeonOs.active) PAGE_CHIPS.filter { p -> found.none { it.name.equals(p.name, true) } } + found else found
             moods = all
             onMoods?.invoke(all)
         }

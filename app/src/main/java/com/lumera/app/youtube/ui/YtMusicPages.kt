@@ -391,9 +391,17 @@ private fun ArtistPage(
                     Text("Top songs", style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), modifier = Modifier.padding(start = LocalYtGutter.current, top = 4.dp))
                 }
                 itemsIndexed(page.songs.take(5), key = { i, v -> "song:${v.id}#$i" }) { i, v ->
-                    TrackRow(v, i + 1, showCover = true, hideArtist = true, modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
+                    TrackRow(v, i + 1, showCover = true, hideArtist = true, numbered = true, modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
                         android.util.Log.i("NeonYouTube", "artist ${page.id}: top song ${i + 1} played")
                         onPlay(page.songs.drop(i), false)
+                    }
+                }
+                // (the list ends in a way to all of them, as YouTube Music's "Show all")
+                val every = page.allSongsId
+                if (every != null) item(key = "songs-all") {
+                    TrackLink("Show all songs", modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
+                        android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $every (from the list)")
+                        model.push(com.lumera.app.youtube.YtScreen.MusicPage(every, page.title))
                     }
                 }
             }
@@ -420,7 +428,7 @@ private fun squareFor(row: YtRow): Boolean {
 
 /** One song in an album's or a playlist's list: its number (or cover), name, singer, time. */
 @Composable
-private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, onClick: () -> Unit) {
+private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, numbered: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
     Row(
@@ -449,6 +457,9 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // (Neon Tokyo OS: a numbered list with covers shows both, the number first: function critic
+        // round 13 found the artist's top songs a list with no numbers)
+        if (numbered && showCover) { Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(24.dp)); Spacer(Modifier.width(14.dp)) }
         if (showCover) AsyncImage(
             v.thumb, null, contentScale = ContentScale.Crop,
             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.06f))
@@ -456,10 +467,37 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (v.channel.isNotBlank() && !hideArtist) Text(v.channel, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // (on the artist's own page: what YouTube Music says under it there, the plays and the
+            // album, with the artist's name left out)
+            val second = if (hideArtist && numbered) v.subtitle.split(" \u2022 ").map { it.trim() }.filter { it.isNotEmpty() && !it.equals(v.channel, true) }.joinToString("  \u00B7  ") else v.channel.takeIf { !hideArtist }.orEmpty()
+            if (second.isNotBlank()) Text(second, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.width(16.dp))
-        Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+        // (no empty column where YouTube Music gives no length)
+        if (v.durationMs > 0 || !numbered) {
+            Spacer(Modifier.width(16.dp))
+            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+        }
+    }
+}
+
+/** Neon Tokyo OS: a list's last row that leads on ("Show all songs"), focused as its song rows are. */
+@Composable
+private fun TrackLink(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "trackLink")
+    Row(
+        modifier
+            .fillMaxWidth()
+            .drawBehind { if (f > 0.01f) drawRoundRect(Color(0xFFF5F5F7), cornerRadius = CornerRadius(12.dp.toPx()), alpha = f) }
+            .clip(RoundedCornerShape(12.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Spacer(Modifier.width(38.dp))
+        Text(label, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.SemiBold), modifier = Modifier.weight(1f))
+        Text("\u203A", style = Yt.body(20.sp, ink(Yt.Muted, f), FontWeight.Medium))
     }
 }
 

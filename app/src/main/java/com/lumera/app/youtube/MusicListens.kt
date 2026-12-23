@@ -47,8 +47,29 @@ internal object MusicListens {
             arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
                 .put("th", s.thumb.orEmpty()).put("d", s.durationMs))
         }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
+        // (each play counted per artist, so "most heard" means plays, not songs: function critic round 13)
+        val counts = plays()
+        val who = v.channel.ifBlank { v.id }
+        counts[who] = (counts[who] ?: 0) + 1
+        if (counts.size > 200) counts.entries.minByOrNull { it.value }?.key?.let { counts.remove(it) }
+        val playsJson = JSONObject().apply { counts.forEach { (k, n) -> put(k, n) } }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).putString(PLAYS, playsJson.toString()).apply() }
         Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
+    }
+
+    private const val PLAYS = "plays"
+    @Volatile private var playsCache: MutableMap<String, Int>? = null
+
+    /** Plays per artist (their channel name), kept on the box. */
+    @Synchronized private fun plays(): MutableMap<String, Int> {
+        playsCache?.let { return it }
+        val m = HashMap<String, Int>()
+        runCatching {
+            val o = JSONObject(app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(PLAYS, "{}") ?: "{}")
+            o.keys().forEach { k -> m[k] = o.optInt(k) }
+        }
+        playsCache = m
+        return m
     }
 
     fun all(): List<YtVideo> {
@@ -91,13 +112,16 @@ internal object MusicListens {
         val heardAll = all()
         if (heardAll.size < ROW_AT) return null
         // the most heard artists first (a tie goes to the one heard last), one seed song each
+        val counts = plays()
         val seeds = heardAll.groupBy { it.channel.ifBlank { it.id } }.entries
-            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { it.value.size }.thenBy { e -> heardAll.indexOfFirst { it.channel.ifBlank { it.id } == e.key } })
+            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { counts[it.key] ?: it.value.size }.thenBy { e -> heardAll.indexOfFirst { it.channel.ifBlank { it.id } == e.key } })
             .take(3).map { it.value.first() }
         val key = seeds.joinToString(",") { it.channel.ifBlank { it.id } }
         val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L
-        picksRow?.let { if (picksFor == key || fresh) return it }
         val heard = heardAll.map { it.id }.toSet()
+        // (kept while the same artists lead and six hours haven't passed, the songs heard since
+        // left out; made again when either changes: function critic round 13 found it never remade)
+        picksRow?.let { r -> if (picksFor == key && fresh) { val left = r.items.filter { it.id !in heard }; if (left.size >= 6) return r.copy(items = left) } }
         val radios = kotlinx.coroutines.coroutineScope {
             seeds.map { s ->
                 async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.radio(s.id) } }.getOrNull().orEmpty() }
@@ -115,15 +139,36 @@ internal object MusicListens {
             }
             i++
         }
+        // (YouTube Music's radios refused or thin, as when it answered the CI with 403: YouTube's
+        // own picks for the same songs, music-length ones, stand in; function critic round 13)
+        var from = "the radios"
         if (out.size < 6) {
-            Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios, no row")
-            return picksRow
+            Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios, YouTube's picks asked")
+            val picks = kotlinx.coroutines.coroutineScope {
+                seeds.map { s ->
+                    async {
+                        runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtEngine.metadata(s.copy(kind = YtVideo.Kind.Video)) } }.getOrNull()
+                            ?.suggestions.orEmpty().flatMap { g -> g.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) } }
+                            .filter { it.playable && !it.isLive && !it.isShorts && it.id !in heard && it.durationMs in 60_000L..12 * 60_000L }
+                    }
+                }.awaitAll()
+            }
+            var j = 0
+            while (out.size < 20 && picks.any { j < it.size }) {
+                picks.forEach { l -> l.getOrNull(j)?.let { v -> val who = v.channel.ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                j++
+            }
+            from = "YouTube's picks"
+        }
+        if (out.size < 6) {
+            Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios and YouTube's picks, no row")
+            return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }
         }
         val row = YtRow(osEn("Snabbval", "Quick picks"), out.values.toList(), null, 0)
         picksFor = key
         picksRow = row
         picksAt = System.currentTimeMillis()
-        Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from the radios of ${seeds.joinToString { it.channel.ifBlank { it.title }.take(24) }}")
+        Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from $from of ${seeds.joinToString { it.channel.ifBlank { it.title }.take(24) }}")
         return row
     }
 

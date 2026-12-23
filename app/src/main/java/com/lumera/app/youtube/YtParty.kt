@@ -624,16 +624,18 @@ object YtParty {
                 // covers), YouTube's videos only when it has too few
                 // (both asked at once, the whole answer within about 10 s: one after the other they took up
                 // to 20 s and the phone had given up; function critic round 12)
+                // (neither answering is said as such, not as "no results": function critic round 13)
+                var answered = !NeonOs.active
                 val (music, rows) = kotlinx.coroutines.coroutineScope {
-                    val yt = async { withTimeoutOrNull(10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }.orEmpty() }
-                    val mu = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.search(q) }.getOrNull() }.orEmpty()
+                    val yt = async { withTimeoutOrNull(10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }?.also { answered = true }.orEmpty() }
+                    val mu = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.search(q) }.getOrNull() }?.also { answered = true }.orEmpty()
                         .flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id } else emptyList()
                     if (mu.size >= 6) { yt.cancel(); mu to emptyList<YtRow>() } else mu to yt.await()
                 }
                 val items = JSONArray()
                 (music + rows.flatMap { it.items }.filter { it.playable && !it.isLive }).distinctBy { it.id }.take(24).forEach { items.put(song(it)) }
-                if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music")
-                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items))
+                if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music" + if (!answered) ", YouTube didn't answer" else "")
+                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply { if (!answered && items.length() == 0) put("noanswer", true) })
             }
             "list" -> {
                 val pl = lists[m.optString("id")] ?: return

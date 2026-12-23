@@ -15,6 +15,9 @@ internal object LocalResume {
     private const val MAX = 200
 
     @Volatile private var app: Context? = null
+
+    /** Counts each change, for cards that show the place to read it again (function critic round 13). */
+    val version = kotlinx.coroutines.flow.MutableStateFlow(0)
     private val places = LinkedHashMap<String, Long>()
     private var loaded = false
 
@@ -26,11 +29,12 @@ internal object LocalResume {
         places[id] = posMs
         while (places.size > MAX) places.remove(places.keys.first())
         persist()
+        version.value++
     }
 
     @Synchronized fun remove(id: String) {
         load()
-        if (places.remove(id) != null) persist()
+        if (places.remove(id) != null) { persist(); version.value++ }
     }
 
     @Synchronized fun get(id: String): Long? {
