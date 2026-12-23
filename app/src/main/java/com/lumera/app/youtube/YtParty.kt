@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -621,9 +622,14 @@ object YtParty {
                 if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
                 // Neon Tokyo OS: songs first, as YouTube Music finds them (its own song names, singers and
                 // covers), YouTube's videos only when it has too few
-                val music = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.search(q) }.getOrNull() }.orEmpty()
-                    .flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id } else emptyList()
-                val rows = if (music.size >= 6) emptyList() else withTimeoutOrNull(12_000) { YtEngine.search(q).firstOrNull() }.orEmpty()
+                // (both asked at once, the whole answer within about 10 s: one after the other they took up
+                // to 20 s and the phone had given up; function critic round 12)
+                val (music, rows) = kotlinx.coroutines.coroutineScope {
+                    val yt = async { withTimeoutOrNull(10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }.orEmpty() }
+                    val mu = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.search(q) }.getOrNull() }.orEmpty()
+                        .flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id } else emptyList()
+                    if (mu.size >= 6) { yt.cancel(); mu to emptyList<YtRow>() } else mu to yt.await()
+                }
                 val items = JSONArray()
                 (music + rows.flatMap { it.items }.filter { it.playable && !it.isLive }).distinctBy { it.id }.take(24).forEach { items.put(song(it)) }
                 if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music")
@@ -632,10 +638,12 @@ object YtParty {
             "list" -> {
                 val pl = lists[m.optString("id")] ?: return
                 if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
-                val row = runCatching { withTimeoutOrNull(15_000) { YtEngine.open(pl) } }.getOrNull()
+                // (10 s, inside the phone's 20: a list YouTube never sent is said as no answer, not as
+                // an empty playlist; function critic round 12)
+                val row = runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()
                 val items = JSONArray()
                 row?.items?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
-                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items))
+                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply { if (row == null) put("noanswer", true) })
             }
             "unqueue" -> {
                 // Neon Tokyo OS: a guest takes back a song of their own that hasn't played yet
@@ -657,7 +665,8 @@ object YtParty {
                 // (Neon Tokyo OS: a skip for a song that has already ended skips nothing: sent as one
                 // song ended, it skipped the next; function critic round 11)
                 val forId = m.optString("id")
-                if (NeonOs.active && forId.isNotEmpty() && forId != YtPlayback.state.value.video?.id) { Log.i(TAG, "party: a skip for $forId, which no longer plays"); return }
+                // (and the guest hears so, not silence after the confirm: function critic round 12)
+                if (NeonOs.active && forId.isNotEmpty() && forId != YtPlayback.state.value.video?.id) { Log.i(TAG, "party: a skip for $forId, which no longer plays"); note(g, "ended", "Den låten hade redan tagit slut", "That song had already ended"); return }
                 // Neon Tokyo OS: with nothing after it, a skip has nowhere to go: said to the guest,
                 // not told to every phone as done (critic round 5)
                 if (NeonOs.active && YtPlayback.state.value.upNext.isEmpty()) { note(g, "nothingnext", "Inget i kön att hoppa till", "Nothing in the queue to skip to"); return }
@@ -672,7 +681,8 @@ object YtParty {
                 val gone = YtPlayback.state.value.let { st -> st.title.ifBlank { st.video?.title.orEmpty() } }.take(40)
                 event(if (NeonOs.active && gone.isNotBlank()) osEn("$name hoppade över $gone", "$name skipped $gone") else osEn("$name hoppade över", "$name skipped"))
                 Log.i("NeonYouTube", "party skip by $name")
-                YtPlayback.next(ctx)
+                // (skipped, so not put back round the queue with Repeat on: function critic round 12)
+                YtPlayback.next(ctx, skipped = true)
             }
         }
     }

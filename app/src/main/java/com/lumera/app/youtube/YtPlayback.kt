@@ -1176,7 +1176,7 @@ object YtPlayback {
         val reasonNow = f?.playabilityReason.orEmpty().lowercase()
         // (no start time given, yet YouTube or its card says it is still to come: "soon", asked
         // again each minute; function critic round 10)
-        val soon = if (f != null && f.isUnplayable && (cardSaysUpcoming || "offline" in reasonNow || "begin" in reasonNow || "premiere" in reasonNow)) START_UNKNOWN else 0L
+        val soon = if (f != null && f.isUnplayable && (cardSaysUpcoming || listOf("offline", "begin", "premiere", "scheduled", "starts", "waiting").any { it in reasonNow })) START_UNKNOWN else 0L
         val ts = f?.startTimestamp?.takeIf { it.isNotBlank() } ?: return soon
         val at = runCatching { java.time.OffsetDateTime.parse(ts).toInstant().toEpochMilli() }.getOrNull() ?: return soon
         val now = System.currentTimeMillis()
@@ -1216,6 +1216,17 @@ object YtPlayback {
                     Log.i("NeonYouTube", "upcoming ${video.id}: it began, playing")
                     retry(app)
                     return@launch
+                }
+                // (a stream YouTube no longer calls upcoming, one called off or taken down, is not
+                // waited for three hours more: its own reason shows and the wait ends; function
+                // critic round 12)
+                if (com.lumera.app.os.NeonOs.active && f != null && f.isUnplayable && startOf(f, false) == 0L) {
+                    val why = f.playabilityReason.orEmpty().trim()
+                    if (why.isNotEmpty()) {
+                        Log.i("NeonYouTube", "upcoming ${video.id}: no longer to come ($why), stopped waiting")
+                        _state.update { if (it.video?.id == video.id && it.upcomingAt > 0L) it.copy(upcomingAt = 0L, problem = shownReason(why)) else it }
+                        return@launch
+                    }
                 }
                 val now = if (com.lumera.app.os.NeonOs.active) startOf(f, true) else 0L
                 if (now > 0L && now != startsAt && (now != START_UNKNOWN || startsAt == START_UNKNOWN)) {
@@ -1613,13 +1624,32 @@ object YtPlayback {
             delay(2_500)
             val now = _state.value
             if (now.video?.id != video.id || now.problem == null) return@launch
+            // (with no network every song after it would fail the same way, and a minute's outage
+            // ran through the whole queue, the party's songs too: it waits for the network instead,
+            // and the network's return asks for this song again; function critic round 12)
+            if (problemMayHeal() && !online()) {
+                Log.i("NeonYouTube", "offline: ${video.id} waits for the network, the queue stays")
+                _state.update { if (it.video?.id == video.id && it.problem != null) it.copy(problem = osEn("Ingen anslutning. Det spelar vidare när den är tillbaka", "No connection. It plays on when it\u2019s back")) else it }
+                return@launch
+            }
             Log.i("NeonYouTube", "moving on from ${video.id}: it can't play")
             app?.let { next(it) }
         }
     }
 
-    /** Next in the queue; with [auto], only when autoplay is on. */
-    fun next(context: Context, auto: Boolean = false) {
+    /** Whether the box has a network that reaches the internet now (true when it can't be told). */
+    private fun online(): Boolean {
+        val ctx = app ?: return true
+        return runCatching {
+            val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }.getOrDefault(true)
+    }
+
+    /** Next in the queue; with [auto], only when autoplay is on; a song [skipped] (a party guest's skip) doesn't go round again with Repeat. */
+    fun next(context: Context, auto: Boolean = false, skipped: Boolean = false) {
         val s = _state.value
         // Autoplay is about YouTube's own suggestions: a queue someone made always goes on
         if (auto && s.queued == 0 && !goesOn(context, s)) return
@@ -1629,7 +1659,7 @@ object YtPlayback {
         var queue = s.upNext.drop(1).take(left)
         // Neon Tokyo OS: with repeat on for the queue, the song that ends goes round to its back
         val current = s.video
-        if (com.lumera.app.os.NeonOs.active && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
+        if (com.lumera.app.os.NeonOs.active && !skipped && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
             queue = queue + current
         }
         // Neon Tokyo OS: the radio after the songs queued by hand goes on with the next song, at

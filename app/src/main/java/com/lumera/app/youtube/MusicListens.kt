@@ -77,20 +77,26 @@ internal object MusicListens {
 
     @Volatile private var picksFor: String? = null
     @Volatile private var picksRow: YtRow? = null
+    @Volatile private var picksAt = 0L
 
     /**
      * Neon Tokyo OS: "Quick picks" of this box's own, as YouTube Music makes them for a signed-in
-     * listener: YouTube Music's radios from the three songs heard last, taken in turn (the first of
-     * each, then the second...), songs already heard here left out. Kept until the last three
-     * change. Null with fewer than [ROW_AT] songs heard, or when the radios bring under six.
-     * (Function critic round 11: the music home had nothing chosen for the listener signed out.)
+     * listener: YouTube Music's radios from a song of each of the three artists heard most here
+     * (the newest song of each), taken in turn (the first of each, then the second...), songs
+     * already heard left out and no more than three by one artist. Made again when those artists
+     * change, and at most every six hours, not after every song. Null with fewer than [ROW_AT]
+     * songs heard, or when the radios bring under six. (Function critic rounds 11 and 12.)
      */
     suspend fun picks(): YtRow? {
         val heardAll = all()
-        val seeds = heardAll.take(3)
-        if (seeds.size < ROW_AT) return null
-        val key = seeds.joinToString(",") { it.id }
-        if (picksFor == key) picksRow?.let { return it }
+        if (heardAll.size < ROW_AT) return null
+        // the most heard artists first (a tie goes to the one heard last), one seed song each
+        val seeds = heardAll.groupBy { it.channel.ifBlank { it.id } }.entries
+            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { it.value.size }.thenBy { e -> heardAll.indexOfFirst { it.channel.ifBlank { it.id } == e.key } })
+            .take(3).map { it.value.first() }
+        val key = seeds.joinToString(",") { it.channel.ifBlank { it.id } }
+        val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L
+        picksRow?.let { if (picksFor == key || fresh) return it }
         val heard = heardAll.map { it.id }.toSet()
         val radios = kotlinx.coroutines.coroutineScope {
             seeds.map { s ->
@@ -98,19 +104,26 @@ internal object MusicListens {
             }.awaitAll()
         }.map { l -> l.filter { it.playable && !it.isLive && !it.isShorts && it.id !in heard } }
         val out = LinkedHashMap<String, YtVideo>()
+        val perArtist = HashMap<String, Int>()
         var i = 0
         while (out.size < 20 && radios.any { i < it.size }) {
-            radios.forEach { l -> l.getOrNull(i)?.let { v -> if (out.size < 20) out.putIfAbsent(v.id, v) } }
+            radios.forEach { l ->
+                l.getOrNull(i)?.let { v ->
+                    val who = v.channel.ifBlank { v.id }
+                    if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 }
+                }
+            }
             i++
         }
         if (out.size < 6) {
             Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios, no row")
-            return null
+            return picksRow
         }
         val row = YtRow(osEn("Snabbval", "Quick picks"), out.values.toList(), null, 0)
         picksFor = key
         picksRow = row
-        Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from the radios of ${seeds.joinToString { it.title.take(24) }}")
+        picksAt = System.currentTimeMillis()
+        Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from the radios of ${seeds.joinToString { it.channel.ifBlank { it.title }.take(24) }}")
         return row
     }
 

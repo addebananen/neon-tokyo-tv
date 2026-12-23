@@ -898,7 +898,15 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
         android.util.Log.i("NeonYouTube", "channel ${screen.channelId}: ${up?.items?.size ?: 0} uploads from its feed")
         if (up != null) uploads = up
     }
-    val pageRows = uploads?.let { up -> listOf(up) + state.rows } ?: state.rows
+    // (once the page's own Videos row is there, it takes the feed row's place, the first row's slot
+    // and key kept: the same uploads twice, the feed's without lengths, read as a fault; function
+    // critic round 12)
+    val ownVideos = if (uploads != null) state.rows.firstOrNull { it.title.contains("video", ignoreCase = true) && !com.lumera.app.youtube.HomeRows.isShorts(it) } else null
+    val pageRows = when {
+        uploads == null -> state.rows
+        ownVideos != null -> listOf(ownVideos) + state.rows.filter { it !== ownVideos }
+        else -> listOf(uploads!!) + state.rows
+    }
     val first = remember { FocusRequester() }
     // Neon Tokyo OS: the channel's videos sorted as YouTube's own page offers (Latest, Popular,
     // Oldest): the chosen order takes the Videos row's place (function critic rounds 6 and 7)
@@ -967,7 +975,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                     pageRows.isEmpty() && state.loading -> item(key = "loading") { YtSkeletonRows() }
                     pageRows.isEmpty() && state.error != null -> item(key = "empty") { RetryNote(state.error!!) { attempt++ } }
                     pageRows.isEmpty() -> item(key = "empty") { EmptyNote("This channel is empty") }
-                    else -> itemsIndexed(shownRows, key = { i, r -> "${r.title}#$i" }) { _, row ->
+                    else -> itemsIndexed(shownRows, key = { i, r -> if (i == 0 && uploads != null) "first-videos" else "${r.title}#$i" }) { _, row ->
                         YtRowView(
                             row,
                             onOpen = { v, r -> open(v, r, false) },

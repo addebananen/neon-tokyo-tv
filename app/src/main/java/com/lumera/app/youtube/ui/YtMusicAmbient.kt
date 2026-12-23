@@ -117,7 +117,11 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         val next = l.lines.getOrNull(at + 1)?.text.orEmpty()
                         Spacer(Modifier.height(28.dp))
                         // (Neon Tokyo OS: a long line in two even halves, as in the lyrics pane: looks critic round 12, m-128)
-                        Text(line.ifBlank { "\u266A" }, style = Yt.body(26.sp, Color.White, FontWeight.SemiBold).let { if (com.lumera.app.os.NeonOs.active) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        // (and a long one smaller, on up to three lines, never cut with "…": function
+                        // critic round 12 read a sung line cut off at rest, m-129)
+                        val os = com.lumera.app.os.NeonOs.active
+                        val size = if (!os || line.length <= 70) 26.sp else if (line.length <= 110) 22.sp else 19.sp
+                        Text(line.ifBlank { "\u266A" }, style = Yt.body(size, Color.White, FontWeight.SemiBold).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = if (os) 3 else 2, overflow = TextOverflow.Ellipsis)
                         if (next.isNotBlank()) Text(next, style = Yt.body(20.sp, Color.White.copy(alpha = 0.45f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
                     Spacer(Modifier.height(28.dp))

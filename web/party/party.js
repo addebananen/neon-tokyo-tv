@@ -39,7 +39,7 @@ const WORDS = {
     notes: { slow: 'Lugn, lugn! Vänta en stund innan du lägger till fler.', paused: 'Värden har pausat nya låtar en stund', looking: 'Letar upp låten…',
       album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar i kväll',
       skipped: 'Någon hoppade precis över', unqueued: 'Borttagen ur kön', notyours: 'Bara den som lade till låten kan ta bort den',
-      nothingnext: 'Inget i kön att hoppa till', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
+      nothingnext: 'Inget i kön att hoppa till', ended: 'Den låten hade redan tagit slut', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
     yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'Om en minut' : `Om ca ${n} min`),
   },
   en: {
@@ -62,7 +62,7 @@ const WORDS = {
     notes: { slow: 'Easy! Wait a little before adding more.', paused: 'The host paused adding songs for now', looking: 'Finding the song…',
       album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs tonight',
       skipped: 'Someone just skipped', unqueued: 'Taken out of the queue', notyours: 'Only whoever added a song can take it out',
-      nothingnext: 'Nothing in the queue to skip to', playing: 'That one is playing now', already: (m) => m.pos ? `It's already in the queue, at #${m.pos}` : 'It’s already in the queue' },
+      nothingnext: 'Nothing in the queue to skip to', ended: 'That song had already ended', playing: 'That one is playing now', already: (m) => m.pos ? `It's already in the queue, at #${m.pos}` : 'It’s already in the queue' },
     yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p} in queue`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? '~1 min' : `~${n} min`),
   },
 };
@@ -562,7 +562,8 @@ function settle(id, taken) {
 }
 
 function onReply(m) {
-  if (m.op === 'results') { pending.get(m.r)?.(m.slow ? 'slow' : (m.items || [])); pending.delete(m.r); }
+  // (noanswer: the TV asked YouTube and got nothing back in time, said as such, not as an empty list)
+  if (m.op === 'results') { pending.get(m.r)?.(m.slow ? 'slow' : m.noanswer ? null : (m.items || [])); pending.delete(m.r); }
   else if (m.op === 'added') {
     toast(m.pos > 0 ? T.queuedAt(m.pos, m.t) : T.playingNow(m.t)); buzz(25);
     if (m.id) settle(m.id, true);
@@ -599,7 +600,8 @@ function ask(op, extra) {
     const r = Math.random().toString(36).slice(2, 10);
     pending.set(r, resolve);
     room?.send(op, { ...extra, r });
-    setTimeout(() => { if (pending.has(r)) { pending.delete(r); resolve(null); } }, 15000);
+    // (20 s: the TV may ask YouTube Music and YouTube before it answers; at 15 s the phone gave up first)
+    setTimeout(() => { if (pending.has(r)) { pending.delete(r); resolve(null); } }, 20000);
   });
 }
 

@@ -367,7 +367,12 @@ internal fun mixFilter(chosen: Int, bits: Int): Int {
     if (bits == 0 || chosen < 0) return bits
     if (chosen and bits == bits) return chosen and bits.inv()
     val kind = FILTER_KINDS.firstOrNull { it and bits != 0 } ?: bits
-    return (chosen and kind.inv()) or bits
+    // (channels and playlists have no date, length, feature or order YouTube filters them by: such
+    // a mix came back empty, read as "No results"; picking one clears the other, function critic
+    // round 12)
+    val lists = SO.TYPE_CHANNEL or SO.TYPE_PLAYLIST
+    if (bits and lists != 0) return bits
+    return ((chosen and lists.inv()) and kind.inv()) or bits
 }
 
 /**
