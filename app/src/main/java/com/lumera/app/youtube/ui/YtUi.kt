@@ -993,3 +993,8 @@ internal val YtPageGutter = 55.dp
  */
 internal fun titleBreaks(t: String): String =
     listOf(" - ", " \u2013 ", " \u2014 ", " | ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + "\u2060\u00A0") }
+        // (and a number kept with the word it counts, "Season 2", "Part 3", "Ep. 12", never "Season"
+        // at a line's end and "2" alone under it: looks critic round 14)
+        .replace(NUMBERED) { m -> m.groupValues[1] + "\u00A0" + m.groupValues[2] }
+
+private val NUMBERED = Regex("""\b(Season|Part|Pt\.|Episode|Ep\.|Vol\.|Volume|Chapter|Book|Act|Day|Week|Round|Game|Level|No\.)\s+(\d+)""", RegexOption.IGNORE_CASE)
