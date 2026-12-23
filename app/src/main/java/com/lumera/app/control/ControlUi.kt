@@ -572,7 +572,8 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     }
                 },
             contentPadding = PaddingValues(bottom = if (Os) 16.dp else 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            // (Neon Tokyo OS: the front page's gap between rows: h5 measured 8 px here, 13 there)
+            verticalArrangement = Arrangement.spacedBy(if (Os) 9.dp else 6.dp),
             userScrollEnabled = false
         ) {
             itemsIndexed(rows, key = { _, r -> r.key }) { i, row ->

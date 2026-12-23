@@ -155,7 +155,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         BasicText(
                             song.title,
                             modifier = Modifier.riseIn(110, key),
-                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 28.sp, lineHeight = 32.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, fontWeight = FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
+                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 28.sp, lineHeight = 32.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, fontWeight = if (os) FontWeight.Medium else FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )

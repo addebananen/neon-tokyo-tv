@@ -926,7 +926,9 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
         if (days.isNotEmpty()) {
             val low = days.minOf { it.low }
             val high = days.maxOf { it.high }.coerceAtLeast(low + 1)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // (Neon Tokyo OS: the week a little tighter, so the panel's foot stays inside the
+            // screen's safe edge: h5 found it 12 px from the bottom)
+            Column(verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 3.dp else 5.dp)) {
                 days.forEachIndexed { i, day ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // (named at the place's noon: its midnight is the day before on a clock west of it, round 19)
@@ -935,7 +937,7 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
                         // 20 % or more; a rain cloud with no chance beside it read as a ragged column
                         // and Today's rain cloud stood against the card's "Cloudy", round 47)
                         val dayKind = if (com.lumera.app.os.NeonOs.active && day.wet < 20 && (day.kind == WeatherKind.Drizzle || day.kind == WeatherKind.Rain)) WeatherKind.Clouds else day.kind
-                        if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(dayKind, true, Modifier.size(24.dp))
+                        if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(dayKind, true, Modifier.size(22.dp))
                         else NeonGlyph(HomeWeather.glyph(day.kind, true), weatherColor(day.kind, true), Modifier.size(20.dp), plain = true)
                         Words(if (day.wet >= 20) "${day.wet}%" else "", 10.sp, Modifier.width(44.dp).padding(start = 8.dp), color = Color(0xFF5EC8FF))
                         Words("${day.low}°", 13.sp, Modifier.width(36.dp), alpha = 0.6f)
