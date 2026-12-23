@@ -138,6 +138,15 @@ async function typing(browser, port, kind, phone) {
       const search = await page.$eval('.tab[data-page="search"]', (t) => t.classList.contains('on'));
       if (!kb || search) fail(`${name}: Talk over Netflix's letters went to ${search ? "the phone's Search" : 'nothing'}`);
       else ok(`${name}: Talk over Netflix's letters opens the keyboard`);
+      // its "Tap the mic on the keyboard" toast sits above the sheet, off the sheet's title
+      await page.waitForTimeout(800);
+      const gap = await page.evaluate(() => {
+        const t = document.querySelector('.toast.on'), k = document.querySelector('#kb.on');
+        return t && k ? Math.round(k.getBoundingClientRect().top - t.getBoundingClientRect().bottom) : null;
+      });
+      if (gap === null) fail(`${name}: no toast said how to talk into the keyboard`);
+      else if (gap < 0) fail(`${name}: the toast covers the keyboard sheet by ${-gap} px`);
+      else ok(`${name}: the toast sits ${gap} px above the keyboard sheet`);
     }
   } finally {
     await context.close();

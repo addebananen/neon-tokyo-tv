@@ -89,6 +89,9 @@
     if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.append(el); }
     el.textContent = text;
     el.classList.toggle('warn', warn);
+    // (over an open sheet the toast sits just above it, not on its title)
+    const sheet = $('.sheet.on');
+    el.style.bottom = sheet ? `${Math.round(innerHeight - sheet.offsetTop + 12)}px` : '';
     requestAnimationFrame(() => el.classList.add('on'));
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('on'), ms);
