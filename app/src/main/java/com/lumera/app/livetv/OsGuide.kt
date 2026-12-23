@@ -211,7 +211,15 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
 
 /** What is on now on the channel in focus, large: its name, time, how far in, what follows. */
 @Composable
-internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
+internal fun OsGuideHero(
+    channel: IptvChannel?,
+    programmes: List<Programme>?,
+    now: Long,
+    modifier: Modifier = Modifier,
+    shift: Long = 0L,
+    /** A due reminder stands beside it: "Next" is left out, as cut to a stub it said nothing. */
+    narrow: Boolean = false
+) {
     // With the line moved later, what is on at its start (the plate the row in focus lights)
     val at = guideAt(now, shift)
     val nowNext = remember(programmes, at) { programmes?.nowNext(at) }
@@ -258,12 +266,16 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
                 Spacer(Modifier.width(12.dp))
                 // (the bar gives way when the hero is narrow, beside a due reminder, never the words:
                 // "1 h 4 min left" lost its "left" and read as a length, critic film round 20)
-                Progress(on.progress(now), Modifier.weight(1f, fill = false).widthIn(max = 140.dp))
+                // (on a track you can see, as the banner's bar: the fill alone said nothing of how far
+                // in it was, critic film round 21)
+                Progress(on.progress(now), Modifier.weight(1f, fill = false).widthIn(max = 140.dp), track = 0.24f)
                 Spacer(Modifier.width(12.dp))
                 // As the Top Shelf writes it: "1 h 4 min left", "42 min left"
                 Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, softWrap = false)
             }
-            if (next != null) {
+            // (beside a due reminder only when nothing is on: there "Next 15:01 · Hock…" was cut to a
+            // stub and took the bar's room, critic film round 21)
+            if (next != null && !(narrow && on != null)) {
                 Text(
                     (if (on != null) "     " else "") + "Next ${hhmm(next.start)}  ·  ${next.title}",
                     color = Color.White.copy(alpha = 0.6f),

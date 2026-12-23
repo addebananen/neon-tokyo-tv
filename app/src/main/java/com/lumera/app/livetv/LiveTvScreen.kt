@@ -592,7 +592,7 @@ fun LiveTvScreen(
                         // what is on, and beside it the channel in focus live and silent once the
                         // focus rests on it (only while the rows have the focus and nothing plays)
                         Row(verticalAlignment = Alignment.Top) {
-                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
+                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift, narrow = due != null)
                             Spacer(Modifier.width(20.dp))
                             // A reminder that is due stands beside the window, the hero giving way,
                             // and the window keeps its picture: laid over it, the reminder hid the
@@ -1232,8 +1232,8 @@ private fun ChannelRow(
 }
 
 @Composable
-internal fun Progress(value: Float, modifier: Modifier = Modifier) {
-    Box(modifier.height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.12f))) {
+internal fun Progress(value: Float, modifier: Modifier = Modifier, track: Float = 0.12f) {
+    Box(modifier.height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = track))) {
         Box(
             Modifier
                 .fillMaxHeight()
