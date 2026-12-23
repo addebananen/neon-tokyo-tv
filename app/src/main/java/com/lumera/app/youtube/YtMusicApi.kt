@@ -50,6 +50,9 @@ object YtMusicApi {
     /** An album, playlist or artist card from YouTube Music (null: any other card). */
     fun pageOf(video: YtVideo): YtMusicParse.Type? = if (video.raw == null) pages[video.id] else null
 
+    /** Neon Tokyo OS: a page opened here is known by its kind, so its own card menu offers its songs. */
+    fun notePage(id: String, type: YtMusicParse.Type) { pages.putIfAbsent(id, type) }
+
     /** What a page id is: as its card said, else by its shape (MPRE… an album, VL… a playlist). */
     fun pageTypeOf(id: String): YtMusicParse.Type = pages[id] ?: when {
         id.startsWith("MPRE") -> YtMusicParse.Type.Album

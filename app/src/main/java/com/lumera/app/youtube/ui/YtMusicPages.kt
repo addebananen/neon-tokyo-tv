@@ -224,9 +224,23 @@ private fun AlbumPage(
                                         val signedIn = com.lumera.app.youtube.YtEngine.account.value != null
                                         val ok = signedIn && com.lumera.app.youtube.YtEngine.savePlaylist(card)
                                         busy = false
-                                        model.toast(when { ok -> "Saved to your library"; !signedIn -> "Sign in to save to your library"; else -> "YouTube didn't save it, try again" })
+                                        model.toast(when { ok -> "Saved to your library"; !signedIn -> "Sign in to save to your library"; page.shuffleId == null && page.id.startsWith("MPRE") -> "YouTube Music gives this album no list to save"; else -> "YouTube didn't save it, try again" })
                                     }
                                 }
+                            }
+                            // (Neon Tokyo OS: Play next, Add to queue and the rest from the page's own
+                            // menu, as its card's: function critic round 11 found them only on the card)
+                            if (com.lumera.app.os.NeonOs.active) TextChip("\u22EF") {
+                                com.lumera.app.youtube.YtMusicApi.notePage(page.id, page.type)
+                                YtFocusSpot.rect = null
+                                YtCardMenu.ask(
+                                    YtVideo(
+                                        id = page.id, title = page.title, subtitle = page.subtitle, channel = page.artist, channelId = page.artistId,
+                                        thumb = page.thumb, durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false,
+                                        isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = page.shuffleId, playlistIndex = 0, raw = null
+                                    ),
+                                    page = true
+                                )
                             }
                             // (Neon Tokyo OS: the album's artist, as YouTube Music's header links them:
                             // function critic round 6 found no way from an album to who made it)

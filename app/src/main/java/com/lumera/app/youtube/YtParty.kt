@@ -654,6 +654,10 @@ object YtParty {
             }
             "skip" -> {
                 if (YtPlayback.state.value.video == null) return
+                // (Neon Tokyo OS: a skip for a song that has already ended skips nothing: sent as one
+                // song ended, it skipped the next; function critic round 11)
+                val forId = m.optString("id")
+                if (NeonOs.active && forId.isNotEmpty() && forId != YtPlayback.state.value.video?.id) { Log.i(TAG, "party: a skip for $forId, which no longer plays"); return }
                 // Neon Tokyo OS: with nothing after it, a skip has nowhere to go: said to the guest,
                 // not told to every phone as done (critic round 5)
                 if (NeonOs.active && YtPlayback.state.value.upNext.isEmpty()) { note(g, "nothingnext", "Inget i kön att hoppa till", "Nothing in the queue to skip to"); return }

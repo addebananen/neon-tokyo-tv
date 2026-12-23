@@ -347,7 +347,10 @@ class YouTubeActivity : ComponentActivity() {
 
     private fun castStopped(id: String) {
         val cast = castVideo
-        if (cast == null || cast != id || YtPlayback.state.value.video?.id != id) return
+        // (a cast is a session: after the phone's queue has gone on to its next video, Stop still
+        // closes what plays, as long as that phone is still linked; function critic round 11)
+        if (cast == null || YtPlayback.state.value.video?.id != id) return
+        if (cast != id && YtCast.phone.value == null) return
         castVideo = null
         val alone = openedByCast && model.stack.value.all { it == YtScreen.Player }
         android.util.Log.i("NeonYouTube", "cast: the phone stopped $id, the video closes" + if (alone) " and YouTube with it" else "")

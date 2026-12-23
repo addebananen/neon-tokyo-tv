@@ -1039,7 +1039,8 @@ private fun ControlDeck(
                     // Neon Tokyo OS: while a chip of the moment shows (Skip intro, Undo skip, Go live) the
                     // Subscribe chip steps aside: three chips ran into Previous (run 352's m-84)
                     val behindLive by remember { derivedStateOf { clock().behindLive > 20_000 } }
-                    val extras = if (!osDeck) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive).count { it }
+                    val early = osDeck && now.countdown?.early == true
+                    val extras = if (!osDeck) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive, early).count { it }
                     if (now.channelId != null && extras < 2) TextChip(osEn("Kanal", "Channel")) { onChannel() }
                     if (now.channelId != null && extras == 0) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                     // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
@@ -1048,6 +1049,10 @@ private fun ControlDeck(
                     now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) { YtPlayback.skipAsked() } }
                     // Neon Tokyo OS: a live video watched from behind its edge goes back to it
                     if (osDeck && now.video?.isLive == true && behindLive) TextChip("Go live", lit = true) { YtPlayback.goLive() }
+                    // Neon Tokyo OS: the next video counting down over this one's end, played now
+                    // from the deck too (its card steps aside while the deck shows; function critic
+                    // round 11 found no way to it but Next)
+                    if (early) TextChip("Play next now", lit = true) { YtPlayback.playCountdown() }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }

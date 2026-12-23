@@ -490,7 +490,8 @@ $('skip').addEventListener('click', () => {
   if (!state?.np) return;
   if (!confirm(T.skipAsk(state.np.t))) return;
   // A skip that cannot go out within 10 s is dropped: it would land on a later song
-  room?.send('skip', {}, 10000); buzz(20);
+  // (and names the song it is for: one that arrives after that song has ended skips nothing)
+  room?.send('skip', { id: state.np.id }, 10000); buzz(20);
 });
 
 // ---- Rows ----
@@ -717,6 +718,9 @@ function renderLib(sub) {
   $('libBack').hidden = !sub;
   if (sub) {
     $('libTitle').textContent = sub.title;
+    // (a list asked too soon, or not answered, says so rather than showing as empty: function
+    // critic round 11)
+    if (sub.note) { list.innerHTML = `<li class="emptyNote">${esc(sub.note)}</li>`; return; }
     if (!sub.items) { list.innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`; return; }
     if (!sub.items.length) { list.innerHTML = `<li class="emptyNote">${esc(T.emptyList)}</li>`; return; }
     shownLib = sub.items;
@@ -740,7 +744,7 @@ function renderLib(sub) {
       if (p.again) { renderLib({ title: p.t, items: lib.again }); return; }
       renderLib({ title: p.t });
       const items = await ask('list', { id: p.id });
-      if ($('libTitle').textContent === p.t) renderLib({ title: p.t, items: Array.isArray(items) ? items : [] });
+      if ($('libTitle').textContent === p.t) renderLib({ title: p.t, items: Array.isArray(items) ? items : [], note: items === 'slow' ? T.slowSearch : items == null ? T.noAnswer : null });
     };
     grid.append(b);
   });

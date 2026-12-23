@@ -72,8 +72,13 @@ object YtCardMenu {
     /** Neon Tokyo OS: where Now Playing's queue pane stands (a song's menu there opens inside it). */
     var queuePane: androidx.compose.ui.geometry.Rect? = null
 
-    fun ask(video: YtVideo, from: Place = Place.Card) {
+    /** Neon Tokyo OS: the menu was asked on the page itself (its "Open" is left out). */
+    var onPage = false
+        private set
+
+    fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false) {
         place = from
+        onPage = page
         shown.value = video
         android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
     }
@@ -207,7 +212,7 @@ private fun actionsFor(
             com.lumera.app.youtube.YtMusicParse.Type.Artist -> "artist"
             else -> "playlist"
         }
-        add(CardAction.Open to "Open the $noun")
+        if (!YtCardMenu.onPage) add(CardAction.Open to "Open the $noun")
         add(CardAction.PagePlay to "Play")
         add(CardAction.PageShuffle to "Shuffle")
         // (Neon Tokyo OS: with nothing playing too, the first song then starting: function critic round 9)

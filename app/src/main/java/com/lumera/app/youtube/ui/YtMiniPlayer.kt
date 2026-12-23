@@ -216,7 +216,7 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp)) {
                             // (an upcoming stream waits here: when it starts, not "can't play")
                             androidx.compose.foundation.text.BasicText(
-                                if (now.upcomingAt > 0L) "Live soon \u00B7 plays when it starts" else "Can\u2019t play this video",
+                                if (now.upcomingAt > 0L) (if (now.upcomingAt == com.lumera.app.youtube.YtPlayback.START_UNKNOWN || now.upcomingAt < System.currentTimeMillis()) "Live soon" else "Live at " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(now.upcomingAt))) + " \u00B7 plays when it starts" else "Can\u2019t play this video",
                                 style = Yt.body(14.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
                                 maxLines = 1
                             )

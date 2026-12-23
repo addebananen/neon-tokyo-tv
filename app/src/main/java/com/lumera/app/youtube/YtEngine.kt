@@ -134,13 +134,95 @@ object YtEngine {
     fun live(): Flow<List<YtRow>> = rows(content.liveObserve)
     fun playlistRows(): Flow<List<YtRow>> = rows(content.playlistRowsObserve)
     fun channel(channelId: String): Flow<List<YtRow>> = rows(content.getChannelObserve(channelId))
-    fun search(query: String, options: Int = 0): Flow<List<YtRow>> = rows(if (options == 0) content.getSearchObserve(query) else content.getSearchObserve(query, options))
+    // (Neon Tokyo OS: a search waits SEARCH_S, not a page's 35 s: function critic round 11 met a
+    // search that spun 71 s before it said anything)
+    fun search(query: String, options: Int = 0): Flow<List<YtRow>> = rows(if (options == 0) content.getSearchObserve(query) else content.getSearchObserve(query, options), if (com.lumera.app.os.NeonOs.active) SEARCH_S else ROWS_S)
     /**
      * Neon Tokyo OS: a channel's latest uploads from its public feed (youtube.com/feeds), for a page
      * whose browse never answers: runs 493 and 517 opened the channel on an error alone.
      */
-    suspend fun channelUploads(channelId: String): YtRow? =
-        group(content.getRssFeedObserve(channelId))?.let { it.copy(title = com.lumera.app.os.osEn("Senaste videorna", "Latest videos"), items = it.items.filter { v -> v.playable }) }?.takeIf { it.items.isNotEmpty() }
+    // (read straight from the feed, not through the engine's RSS service: that one checks the feed
+    // against the channel's own browse, the very call that had not answered, and timed out with
+    // it; function critic round 11)
+    suspend fun channelUploads(channelId: String): YtRow? = io {
+        runCatching {
+            val c = java.net.URL("https://www.youtube.com/feeds/videos.xml?channel_id=" + java.net.URLEncoder.encode(channelId, "UTF-8")).openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 8_000; c.readTimeout = 8_000
+            try {
+                if (c.responseCode != 200) { Log.w(TAG, "channel feed $channelId: HTTP ${c.responseCode}"); null }
+                else c.inputStream.use { feedVideos(it) }
+            } finally { c.disconnect() }
+        }.onFailure { Log.w(TAG, "channel feed $channelId failed", it) }.getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { YtRow(com.lumera.app.os.osEn("Senaste videorna", "Latest videos"), it, null, 0) }
+    }
+
+    /** Neon Tokyo OS: the videos of a channel's Atom feed, newest first (its Shorts left out). */
+    internal fun feedVideos(input: java.io.InputStream, now: Long = System.currentTimeMillis()): List<YtVideo> {
+        val p = android.util.Xml.newPullParser()
+        p.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        p.setInput(input, "UTF-8")
+        val out = mutableListOf<YtVideo>()
+        var inEntry = false; var inAuthor = false
+        var id = ""; var title = ""; var author = ""; var channel: String? = null; var link = ""; var published = ""; var thumb: String? = null; var views = -1L
+        var text = StringBuilder()
+        while (true) {
+            when (p.next()) {
+                org.xmlpull.v1.XmlPullParser.END_DOCUMENT -> break
+                org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                    text = StringBuilder()
+                    when (p.name) {
+                        "entry" -> { inEntry = true; id = ""; title = ""; author = ""; channel = null; link = ""; published = ""; thumb = null; views = -1L }
+                        "author" -> inAuthor = true
+                        "link" -> if (inEntry && p.getAttributeValue(null, "rel") == "alternate") link = p.getAttributeValue(null, "href").orEmpty()
+                        "media:thumbnail" -> if (inEntry) thumb = p.getAttributeValue(null, "url")
+                        "media:statistics" -> if (inEntry) views = p.getAttributeValue(null, "views")?.toLongOrNull() ?: -1L
+                    }
+                }
+                org.xmlpull.v1.XmlPullParser.TEXT -> text.append(p.text)
+                org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                    val t = text.toString().trim()
+                    if (inEntry) when (p.name) {
+                        "yt:videoId" -> id = t
+                        "yt:channelId" -> channel = t
+                        "title" -> if (!inAuthor) title = t
+                        "name" -> if (inAuthor) author = t
+                        "published" -> published = t
+                        "author" -> inAuthor = false
+                        "entry" -> {
+                            inEntry = false
+                            if (id.isNotEmpty() && "/shorts/" !in link) {
+                                val at = runCatching { java.time.OffsetDateTime.parse(published).toInstant().toEpochMilli() }.getOrNull()
+                                val meta = listOfNotNull(author.takeIf { it.isNotBlank() }, views.takeIf { it >= 0 }?.let { feedCount(it) + " views" }, at?.let { feedAge(now - it) }).joinToString(" \u00B7 ")
+                                out += YtVideo(id, title, meta, author, channel, thumb ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg", 0, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+                            }
+                        }
+                    }
+                    text = StringBuilder()
+                }
+            }
+        }
+        return out
+    }
+
+    private fun feedCount(n: Long): String = when {
+        n >= 1_000_000_000 -> String.format(java.util.Locale.UK, "%.1fB", n / 1e9).replace(".0B", "B")
+        n >= 1_000_000 -> String.format(java.util.Locale.UK, "%.1fM", n / 1e6).replace(".0M", "M")
+        n >= 1_000 -> String.format(java.util.Locale.UK, "%.0fK", n / 1e3)
+        else -> n.toString()
+    }
+
+    private fun feedAge(ms: Long): String {
+        val h = ms / 3_600_000L
+        return when {
+            h < 1 -> "just now"
+            h < 24 -> "${h}h ago"
+            h < 24 * 7 -> "${h / 24}d ago"
+            h < 24 * 30 -> "${h / (24 * 7)}w ago"
+            h < 24 * 365 -> "${h / (24 * 30)}mo ago"
+            else -> "${h / (24 * 365)}y ago"
+        }
+    }
 
     /** Neon Tokyo OS: what one channel has that matches [query] (its page's own search). */
     suspend fun channelSearch(channelId: String, query: String): YtRow? = group(content.getChannelSearchObserve(channelId, query))
@@ -313,9 +395,9 @@ object YtEngine {
     @Volatile var noAnswerAt = 0L
         private set
 
-    private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.off(ROWS_S).asFlow()
+    private fun rows(source: Observable<List<MediaGroup>>, seconds: Long = ROWS_S): Flow<List<YtRow>> = source.off(seconds).asFlow()
         // (a source that went quiet past ROWS_S ends as if it had no more, never as a crash)
-        .catch { e -> if (e is java.util.concurrent.TimeoutException) { noAnswerAt = System.currentTimeMillis(); Log.w(TAG, "rows: no answer in $ROWS_S s") } else throw e }
+        .catch { e -> if (e is java.util.concurrent.TimeoutException) { noAnswerAt = System.currentTimeMillis(); Log.w(TAG, "rows: no answer in $seconds s") } else throw e }
         .map { groups ->
             val kept = groups.mapNotNull { YtRow.from(it) }
             if (kept.size < groups.size) Log.i("NeonYouTube", "chunk groups=${groups.size} kept=${kept.size} items=${groups.sumOf { it?.mediaItems?.size ?: 0 }}")
@@ -348,6 +430,9 @@ object YtEngine {
 
     private const val METADATA_S = 25L
     private const val ROWS_S = 35L
+    private const val SEARCH_S = 20L
+    /** How long a list is waited for before it counts as unanswered. */
+    const val ROWS_MS = ROWS_S * 1000L
     /** A like, a save, a subscribe: past this with no answer it failed (function critic round 10). */
     private const val ACTION_S = 15L
 }

@@ -599,6 +599,14 @@ object YtPlayback {
                 moveOnFromProblem(video)
                 return@launch
             }
+            // (Neon Tokyo OS: live by its streams, whatever the card said: one opened bare, from a
+            // phone's cast, a link or the history, showed a length and no LIVE or Go live; function
+            // critic round 11)
+            @Suppress("NAME_SHADOWING")
+            val video = if (com.lumera.app.os.NeonOs.active && formats.isLive && !video.isLive) video.copy(isLive = true, isUpcoming = false).also { lv ->
+                Log.i("NeonYouTube", "live ${lv.id}: its streams say live")
+                _state.update { if (it.video?.id == lv.id) it.copy(video = lv, segments = emptyList()) else it }
+            } else video
             // (gapless: the song already plays from the source made for it; nothing is set again)
             val source = if (continued) null else runCatching { withContext(Dispatchers.IO) { sourceFor(formats, video) } }
                 .onFailure { Log.w(TAG, "No source for ${video.id}", it) }
@@ -656,7 +664,7 @@ object YtPlayback {
             // (Neon Tokyo OS: details that didn't come are asked for again, as a Short's are: run
             // 493's video had no channel, no Up next and so no countdown; function critic round 9)
             if (details == null && com.lumera.app.os.NeonOs.active) detailsAgain(video)
-            _state.update { it.copy(segments = segments.await()) }
+            _state.update { it.copy(segments = if (video.isLive) emptyList() else segments.await()) }
         }
     }
 
@@ -1192,16 +1200,27 @@ object YtPlayback {
         startWait?.cancel()
         val app = context.applicationContext
         startWait = scope.launch {
-            val until = maxOf(at, System.currentTimeMillis()) + 3 * 3_600_000L
+            // (the start time read again at each look: "Starts soon" becomes "Starts at 18:36"
+            // once YouTube gives one, and a stream put off follows the new time; function critic
+            // round 11)
+            var startsAt = at
+            var until = maxOf(at, System.currentTimeMillis()) + 3 * 3_600_000L
             while (System.currentTimeMillis() < until) {
-                val left = at - System.currentTimeMillis()
-                delay(if (at == START_UNKNOWN) 60_000L else if (left > 5 * 60_000L) minOf(left - 4 * 60_000L, 10 * 60_000L) else 30_000L)
+                val left = startsAt - System.currentTimeMillis()
+                delay(if (startsAt == START_UNKNOWN) 60_000L else if (left > 5 * 60_000L) minOf(left - 4 * 60_000L, 10 * 60_000L) else 30_000L)
                 if (_state.value.video?.id != video.id || _state.value.upcomingAt <= 0L) return@launch
                 val f = fetchFormats(video)
                 if (f != null && !f.isUnplayable && f.containsMedia()) {
                     Log.i("NeonYouTube", "upcoming ${video.id}: it began, playing")
                     retry(app)
                     return@launch
+                }
+                val now = if (com.lumera.app.os.NeonOs.active) startOf(f, true) else 0L
+                if (now > 0L && now != startsAt && (now != START_UNKNOWN || startsAt == START_UNKNOWN)) {
+                    startsAt = now
+                    until = maxOf(until, maxOf(now, System.currentTimeMillis()) + 3 * 3_600_000L)
+                    Log.i("NeonYouTube", "upcoming ${video.id}: " + if (now == START_UNKNOWN) "starts soon" else "now starts in ${(now - System.currentTimeMillis()) / 60_000} min")
+                    _state.update { if (it.video?.id == video.id && it.upcomingAt > 0L) it.copy(upcomingAt = now) else it }
                 }
             }
             Log.i("NeonYouTube", "upcoming ${video.id}: stopped waiting")

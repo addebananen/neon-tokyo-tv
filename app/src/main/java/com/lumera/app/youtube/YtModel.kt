@@ -315,7 +315,7 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** Throws away everything, for a new account. */
     fun resetAll() {
-        listOf(home, music, library, subscriptions, searchResults).forEach { jobs[it]?.cancel(); it.value = Feed() }
+        listOf(home, music, library, subscriptions, explore, searchResults).forEach { jobs[it]?.cancel(); it.value = Feed() }
         homeExtras.value = HomeExtras()
         ensure(tab.value)
     }
@@ -500,7 +500,12 @@ class YtModel(private val scope: CoroutineScope) {
                     target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
-            if (rows.isEmpty()) {
+            // (Neon Tokyo OS: a first ask that ran out of time is said at once, not asked a second
+            // whole time in silence: function critic round 11 waited 71 s for the error; it is
+            // this ask's own time, not another list's that went unanswered meanwhile)
+            val ranOut = com.lumera.app.os.NeonOs.active && rows.isEmpty() &&
+                System.currentTimeMillis() - askedAt >= (if (target === searchResults || target === channelResults) 19_000L else YtEngine.ROWS_MS - 1_000L)
+            if (rows.isEmpty() && !ranOut) {
                 // One quiet second try before anything else: a dropped connection is the usual cause
                 delay(1_500)
                 source().catch { e -> Log.w(tag, "Feed retry failed", e) }.collect { chunk ->
@@ -519,7 +524,7 @@ class YtModel(private val scope: CoroutineScope) {
             // Nothing found: the last answer's rows must not stay up as if they were this one's
             // (Neon Tokyo OS: a list that went unanswered says so, not "no results": function
             // critic round 10 met "No results" for a search YouTube never answered)
-            val unanswered = com.lumera.app.os.NeonOs.active && YtEngine.noAnswerAt >= askedAt
+            val unanswered = ranOut || (com.lumera.app.os.NeonOs.active && YtEngine.noAnswerAt >= askedAt && System.currentTimeMillis() - askedAt >= 19_000L)
             target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (unanswered) osEn("YouTube svarade inte. Försök igen", "YouTube didn\u2019t answer. Try again") else if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else if (target === channelResults) osEn("Inget på kanalen matchar", "Nothing on this channel matches") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
             Log.i("NeonYouTube", "feed rows=${target.value.rows.size}")
         }.also { job ->

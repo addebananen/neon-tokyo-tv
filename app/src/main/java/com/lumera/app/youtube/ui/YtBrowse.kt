@@ -618,7 +618,9 @@ fun FeedScreen(
             state.rows.isEmpty() -> {
                 if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
                 if (moodsShown) MoodChips(model)
-                if (com.lumera.app.os.NeonOs.active && onSignIn != null && state.error == null) SignInNote(empty, onSignIn)
+                // (signed out, the way in comes first: the empty account tab's own note is an error
+                // too, and it stood with a Try again that could only fail again; function critic round 11)
+                if (com.lumera.app.os.NeonOs.active && onSignIn != null) SignInNote(empty, onSignIn)
                 // Neon Tokyo OS: a page that failed offers to try again (and loads by itself when the network returns)
                 else if (com.lumera.app.os.NeonOs.active && state.error != null) RetryNote(state.error!!) { model.refresh(model.tab.value) }
                 else EmptyNote(state.error ?: empty)
@@ -769,7 +771,14 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     var loading by remember(screen) { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
-    LaunchedEffect(screen) {
+    // (Neon Tokyo OS: a page that didn't come offers Try again, and loads by itself when the
+    // network comes back, as the tabs do: function critic round 11 found it a dead end)
+    var attempt by remember(screen) { mutableStateOf(0) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) {
+        model.networkBack.collect { if (row == null && !loading) attempt++ }
+    }
+    LaunchedEffect(screen, attempt) {
+        loading = true
         row = runCatching { screen.load() }.getOrNull()
         loading = false
     }
@@ -790,6 +799,7 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
             }
             when {
                 r == null && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+                r == null && com.lumera.app.os.NeonOs.active -> RetryNote("Couldn\u2019t load this right now") { attempt++ }
                 r == null -> EmptyNote(osEn("Det här gick inte att hämta just nu", "Couldn't load this right now"))
                 else -> {
                     val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2
@@ -876,15 +886,19 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     // (Neon Tokyo OS: a channel whose page is slow to come shows its latest uploads from its public
     // feed meanwhile, and keeps them if the page never comes; looks critic round 11 / function
     // critic round 10 found the channel an error page alone, two runs running)
+    // (asked at 3 s beside the page, and again with Try again; once shown it stays first and the
+    // page's own rows come in under it, never swapped out from under the focus: function critic
+    // round 11)
     var uploads by remember(screen) { mutableStateOf<YtRow?>(null) }
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) {
-        delay(8_000)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen, attempt) {
+        if (uploads != null) return@LaunchedEffect
+        delay(3_000)
         if (feed.value.rows.isNotEmpty()) return@LaunchedEffect
         val up = com.lumera.app.youtube.YtEngine.channelUploads(screen.channelId)
         android.util.Log.i("NeonYouTube", "channel ${screen.channelId}: ${up?.items?.size ?: 0} uploads from its feed")
-        uploads = up
+        if (up != null) uploads = up
     }
-    val pageRows = state.rows.ifEmpty { listOfNotNull(uploads) }
+    val pageRows = uploads?.let { up -> listOf(up) + state.rows } ?: state.rows
     val first = remember { FocusRequester() }
     // Neon Tokyo OS: the channel's videos sorted as YouTube's own page offers (Latest, Popular,
     // Oldest): the chosen order takes the Videos row's place (function critic rounds 6 and 7)
@@ -914,7 +928,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     }
     // (the sorted row in place of the channel's first Videos row, or first of all when it has none)
     val shownRows = sorted?.let { s ->
-        val at = pageRows.indexOfFirst { it.title.contains("video", ignoreCase = true) && !com.lumera.app.youtube.HomeRows.isShorts(it) }
+        val at = pageRows.indexOfFirst { it !== uploads && it.title.contains("video", ignoreCase = true) && !com.lumera.app.youtube.HomeRows.isShorts(it) }
         if (at >= 0) pageRows.toMutableList().also { it[at] = s } else listOf(s) + pageRows
     } ?: pageRows
     // Neon Tokyo OS: the channel's own header (picture, name, subscribers, Play all, Shuffle,
