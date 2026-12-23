@@ -793,6 +793,21 @@ PY
   pshot player-still-watching
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+  # A film's scenes: Down on the line opens ten stills along the film, the one playing in focus
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 3
+  adb shell input keyevent DPAD_UP; sleep 2.5
+  adb shell input keyevent DPAD_DOWN
+  moment "scenes opened" 8 || echo "::warning::Down on a film's line never opened its scenes"
+  for i in $(seq 1 25); do adb logcat -d -s NeonMoments:I | grep -q "scenes: " && break; sleep 1; done
+  sleep 1.5
+  pshot player-scenes
+  adb logcat -d -s NeonMoments:I | grep "scene" | tail -n 3 > "$OUT/scenes-log.txt"
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
   # Subtitles from a phone: the subtitle menu's "From your phone" shows its code; the runner
   # stands in for the phone and sends a file to the address the code holds (logged for the test
   # file only); the player adds it from where the film is and turns it on
