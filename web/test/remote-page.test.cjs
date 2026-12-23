@@ -92,6 +92,16 @@ async function visit(browser, port, kind, phone) {
       if (!films) fail(`${name}: the films never joined the search`); else ok(`${name}: the films join after`);
       const live = await page.$$eval('#f-live .f-live', (r) => r.length).catch(() => 0);
       if (live < 1 || await page.$eval('#f-live-h', (h) => h.hidden)) fail(`${name}: no Live TV channels in the search`); else ok(`${name}: the search shows ${live} live channels`);
+      // On TV: a programme on now tunes in, one to come sets a reminder on the TV
+      const shows = await page.$$eval('#f-shows .f-show', (r) => r.map((b) => [b.dataset.on ? 'now' : 'later', b.querySelector('.sub')?.textContent || ''])).catch(() => []);
+      if (shows.length !== 2 || shows[0][0] !== 'now' || !/On now/.test(shows[0][1]) || shows[1][0] !== 'later') fail(`${name}: On TV shows ${JSON.stringify(shows)}`);
+      else {
+        await page.click('#f-shows .f-show:not([data-on="1"])');
+        const set = await page.waitForSelector('#f-shows .f-show.set', { timeout: 3000 }).then(() => true, () => false);
+        const said = set && await page.$eval('.toast', (t) => t.textContent).catch(() => '');
+        if (!set || !/reminds you at/.test(said)) fail(`${name}: Remind me on a programme to come gave ${set ? `"${said}"` : 'no reminder'}`);
+        else ok(`${name}: On TV lists a programme on now and one to come, and Remind me sets it ("${said}")`);
+      }
     } else if (shareTab) fail(`${name}: a Share tab on the Google TV app's page`);
     else ok(`${name}: no Share tab (not an OS box)`);
     await page.click('.tab[data-page="apps"]');

@@ -48,17 +48,19 @@ class H(http.server.BaseHTTPRequestHandler):
                     for st in new: self.wfile.write(("event: state\ndata: "+json.dumps(st)+"\n\n").encode()); self.wfile.flush()
             except Exception: return
         if p=="/api/events":
-            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers(); self.wfile.write(b'event: state\ndata: {"name":"Neon Tokyo","room":true,"appLabel":"YouTube","volume":{"level":9,"max":15,"muted":false},"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","app":"YouTube Music","on":true,"duration":265000,"position":83000,"speed":1,"seek":true},"share":{"state":"'+os.environ.get("SHARE_STATE","mirroring").encode()+b'","on":true}}\n\n'); self.wfile.flush(); import time; time.sleep(60); return
+            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers(); self.wfile.write(b'event: state\ndata: {"name":"Neon Tokyo","room":true,"appLabel":"YouTube","volume":{"level":9,"max":15,"muted":false},"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","app":"YouTube Music","on":true,"duration":265000,"position":83000,"speed":1,"seek":true},"share":{"state":"'+os.environ.get("SHARE_STATE","mirroring").encode()+b'","on":true}}\n\n'); self.wfile.flush(); threading.Event().wait(60); return
         if p=="/api/apps": return self.send(200,"application/json",json.dumps(dict(apps=[dict(pkg=p,label=l) for p,l in [("com.neontokyo.youtube","YouTube"),("com.spotify.tv.android","Spotify"),("com.google.android.youtube.tvmusic","YT Music"),("com.lumera.app","Neon Tokyo"),("com.limelight","Moonlight"),("com.retroarch","RetroArch"),("com.android.vending","Play Store"),("com.plexapp.android","Plex")]])).encode())
         if p=="/api/find":
             T=[("tt1160419","movie","Dune","2021","#c8873e"),("tt15239678","movie","Dune: Part Two","2024","#b5652d"),("tt0087182","movie","Dune","1984","#6b4a8f"),("tt0142032","series","Frank Herbert's Dune","2000–","#2f6f8f"),("tt10466872","series","Dune: Prophecy","2024–","#3c3f7a")]
             V=[("a1","Dune: Part Two | Official Trailer","Warner Bros.","2:58","#d89a4a"),("a2","The Making of Dune: Part Two","Behind the scenes","14:21","#4a7ad8"),("a3","Dune explained in 10 minutes","Screen Junkies","10:02","#8a4ad8")]
             CH=[dict(id="c1",name="SVT1 HD",now="Dune: Part Two",logo="/mockimg?c=1f6fd1&w=96&h=64"),dict(id="c2",name="Dune TV",now="Desert nights"),dict(id="c3",name="SF-kanalen",logo="/missing-logo.png")]
+            NOW=int(time.time()*1000)
+            SH=[dict(id="c4",channel="Kanal 5",title="Dune",start=NOW-1800000,stop=NOW+3600000,on=True,reminded=False),dict(id="c5",channel="SVT2",title="Dune: the making of",start=NOW+7200000,stop=NOW+10800000,on=False,reminded=False)]
             G=[dict(key="pc:spice",title="Dune: Spice Wars",where="Gaming PC",pc=True),dict(key="retro:md:dune2",title="Dune II: Battle for Arrakis",where="Mega Drive",pc=False)]
             # (the box's quick answer at once; the full one as slow as Cinemeta and YouTube make it)
-            if "local=1" in self.path: return self.send(200,"application/json",json.dumps(dict(q="dune",local=True,apps=[],games=G,channels=CH)).encode())
+            if "local=1" in self.path: return self.send(200,"application/json",json.dumps(dict(q="dune",local=True,apps=[],games=G,channels=CH,shows=SH)).encode())
             threading.Event().wait(1.6)
-            body=dict(q="dune",channels=CH,apps=[],games=[dict(key="pc:spice",title="Dune: Spice Wars",where="Gaming PC",pc=True),dict(key="retro:md:dune2",title="Dune II: Battle for Arrakis",where="Mega Drive",pc=False)],titles=[dict(id=i,type=t,name=n,year=y,poster="/mockimg?c="+c[1:]+"&w=200&h=300",link="https://www.imdb.com/title/"+i+"/") for i,t,n,y,c in T],
+            body=dict(q="dune",channels=CH,shows=SH,apps=[],games=[dict(key="pc:spice",title="Dune: Spice Wars",where="Gaming PC",pc=True),dict(key="retro:md:dune2",title="Dune II: Battle for Arrakis",where="Mega Drive",pc=False)],titles=[dict(id=i,type=t,name=n,year=y,poster="/mockimg?c="+c[1:]+"&w=200&h=300",link="https://www.imdb.com/title/"+i+"/") for i,t,n,y,c in T],
                       videos=[dict(id=i,title=n,channel=ch,thumb="/mockimg?c="+c[1:]+"&w=320&h=180",length=l,link="https://youtu.be/"+i) for i,n,ch,l,c in V])
             return self.send(200,"application/json",json.dumps(body).encode())
         if p=="/mockimg":
@@ -90,5 +92,6 @@ class H(http.server.BaseHTTPRequestHandler):
             except Exception: b={}
             if os.environ.get("SHARE_OFF") and not b.get("turnOn"): return self.send(200,"application/json",json.dumps(dict(result="off",name="Neon Tokyo",how="Screen sharing is off on the TV. Tap again to turn it on")).encode())
             return self.send(200,"application/json",json.dumps(dict(result="ok",name="Neon Tokyo",how="Open Control Center, tap Screen Mirroring and pick Neon Tokyo")).encode())
+        if self.path.split("?")[0]=="/api/remind": return self.send(200,"application/json",b'{"result":"on"}')
         self.send(200,"application/json",b'{"result":"ok"}')
 http.server.ThreadingHTTPServer(("127.0.0.1",PORT),H).serve_forever()

@@ -477,6 +477,12 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .f-live .logo img { position: absolute; inset: 3px 4px; width: calc(100% - 8px); height: calc(100% - 6px); object-fit: contain; opacity: 0; transition: opacity .2s; }
 .f-live .logo img.in { opacity: 1; }
 .f-live .logo:has(img.in) svg { opacity: 0; }
+/* On TV: a programme's row, its bell or TV mark on the same small tile, "Remind me" as a pill */
+.f-show .logo { flex: none; width: 40px; height: 30px; border-radius: 7px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.f-show span.bell-mark { flex: none; font-size: 12px; padding: 5px 10px; border-radius: 999px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.f-show.set span.bell-mark { color: #06121F; background: var(--cyan); box-shadow: none; font-weight: 600; }
+.f-show.set .logo svg { color: var(--cyan); }
 
 /* "What should we watch?" open on the TV: one slim line, one tap joins (OS, above the pad) */
 .room-note { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 7px 7px 14px; border-radius: 999px; text-align: left;

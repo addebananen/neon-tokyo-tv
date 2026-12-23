@@ -618,6 +618,30 @@ object RemoteActions {
         return "ok"
     }
 
+    /**
+     * A reminder for a programme still to come, set (or taken off) from the phone's search: the
+     * TV's notice comes up a minute before it starts, as one set in the guide. "on", "off", or
+     * "none" when the guide no longer has it.
+     */
+    fun remind(id: String, start: Long): String {
+        val channels = when (val s = com.lumera.app.livetv.LiveTv.state.value) {
+            is com.lumera.app.livetv.LiveTv.State.Ready -> s.channels
+            is com.lumera.app.livetv.LiveTv.State.Failed -> s.channels
+            else -> emptyList()
+        }
+        val channel = channels.firstOrNull { it.id == id } ?: return "none"
+        val show = com.lumera.app.livetv.LiveTv.guide.value[channel.epgId]?.firstOrNull { it.start == start } ?: return "none"
+        if (show.start <= System.currentTimeMillis()) return "none"
+        val r = com.lumera.app.livetv.LiveReminders.Reminder(channel.id, channel.name, show.title, show.start)
+        // (the list is Compose state the guide draws from: changed on the main thread)
+        val on = java.util.concurrent.FutureTask(java.util.concurrent.Callable { com.lumera.app.livetv.LiveReminders.toggle(r) })
+        onMain { on.run() }
+        val set = runCatching { on.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
+        Log.i("PhoneRemote", "reminder from the phone ${if (set) "on" else "off"}: ${show.title} on ${channel.name}")
+        if (set) NeonOverlayService.sentFromPhone("Reminder: ${show.title} at ${com.lumera.app.livetv.hhmm(show.start)}")
+        return if (set) "on" else "off"
+    }
+
     fun open(context: Context, pkg: String): String {
         com.lumera.app.os.WakeTv.fromPhone(context, "an app opened from a phone")
         if (!PhoneRemote.neonInFront && !NeonOverlayService.running) return "service"

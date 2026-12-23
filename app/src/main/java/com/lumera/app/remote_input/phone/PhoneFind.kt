@@ -44,6 +44,7 @@ internal object PhoneFind {
             out.add("apps", apps(context, q))
             out.add("games", games(context, q))
             out.add("channels", channels(context, q))
+            out.add("shows", shows(q, out.getAsJsonArray("channels")))
             return out
         }
         val started = System.currentTimeMillis()
@@ -54,6 +55,7 @@ internal object PhoneFind {
             // (the games too, as the TV's own search has them: one search for everything)
             out.add("games", games(context, q))
             out.add("channels", channels(context, q))
+            out.add("shows", shows(q, out.getAsJsonArray("channels")))
             out.add("titles", films.await() ?: JsonArray())
             out.add("videos", tube.await() ?: JsonArray())
         }
@@ -97,14 +99,44 @@ internal object PhoneFind {
      * the programme on now from the guide. None while they are still being read (the next letter
      * has them). The logo is the service's own address: the phone is on the same network.
      */
+    private fun liveChannels(): List<com.lumera.app.livetv.IptvChannel> = when (val s = com.lumera.app.livetv.LiveTv.state.value) {
+        is com.lumera.app.livetv.LiveTv.State.Ready -> s.channels
+        is com.lumera.app.livetv.LiveTv.State.Failed -> s.channels
+        else -> emptyList()
+    }
+
+    /**
+     * "On TV": the programmes on now or in the next 12 hours whose name fits ("hockey", a series),
+     * four at most, as the TV's own search finds them; what is on now on a channel [listed] already
+     * says is left out. Each says its channel and times, and whether a reminder is set for it.
+     */
+    private fun shows(q: String, listed: JsonArray): JsonArray {
+        val list = liveChannels()
+        if (list.isEmpty()) return JsonArray()
+        val now = System.currentTimeMillis()
+        val ids = listed.mapNotNull { (it as? JsonObject)?.get("id")?.asString }.toSet()
+        return JsonArray().apply {
+            com.lumera.app.ui.search.osProgrammeHits(list, com.lumera.app.livetv.LiveTv.guide.value, q, now, most = 6)
+                .filterNot { (c, p) -> c.id in ids && p.isOn(now) }
+                .take(4)
+                .forEach { (c, p) ->
+                    add(JsonObject().apply {
+                        addProperty("id", c.id)
+                        addProperty("channel", c.name)
+                        addProperty("title", p.title)
+                        addProperty("start", p.start)
+                        addProperty("stop", p.stop)
+                        addProperty("on", p.isOn(now))
+                        addProperty("reminded", com.lumera.app.livetv.LiveReminders.has(c.id, p.start))
+                    })
+                }
+        }
+    }
+
     private fun channels(context: Context, q: String): JsonArray {
         val live = com.lumera.app.livetv.LiveTv
         if (live.source(context) == null) return JsonArray()
-        val list = when (val s = live.state.value) {
-            is com.lumera.app.livetv.LiveTv.State.Ready -> s.channels
-            is com.lumera.app.livetv.LiveTv.State.Failed -> s.channels
-            else -> emptyList()
-        }
+        val list = liveChannels()
         if (list.isEmpty()) {
             if (!loading) {
                 loading = true

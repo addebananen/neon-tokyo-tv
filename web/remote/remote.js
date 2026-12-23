@@ -58,6 +58,8 @@
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.5v.01"/>',
     tv: '<rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/><path d="M8 21h8"/>',
+    // (a bell: a programme still to come, "Remind me")
+    bell: '<path d="M6.2 16.5V11a5.8 5.8 0 0111.6 0v5.5l1.7 2H4.5z"/><path d="M10 21.2h4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
     // (two film cards being swiped, a heart on the front one, the back one tucked behind it: at
@@ -366,6 +368,7 @@
               <div class="section" id="f-apps-h" hidden>Apps</div><div class="f-apps" id="f-apps"></div>
               <div class="section" id="f-games-h" hidden>Games</div><div class="list" id="f-games"></div>
               <div class="section" id="f-live-h" hidden>Live TV</div><div class="list" id="f-live"></div>
+              <div class="section" id="f-shows-h" hidden>On TV</div><div class="list" id="f-shows"></div>
               <div class="section" id="f-titles-h" hidden>Films and series</div><div class="f-titles" id="f-titles"></div>
               <div class="section" id="f-videos-h" hidden>On YouTube</div><div class="list" id="f-videos"></div>
               <p class="say" id="f-none" hidden></p>
@@ -848,6 +851,11 @@
         const found = $('#found'), page = found.closest('.page');
         let findTimer = 0, asked = '';
         const wants = (kind) => where === 'smart' || (where === 'neon' && (kind === 'titles' || kind === 'live')) || (where === 'youtube' && kind === 'videos');
+        // (a programme's start, as the phone tells time: "19:00", or "Tomorrow 07:30")
+        const when = (p) => {
+          const d = new Date(p.start), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          return d.toDateString() === new Date().toDateString() ? t : `Tomorrow ${t}`;
+        };
         const fill = (r) => {
           const apps = wants('apps') ? r.apps || [] : [];
           // (the box's quick answer has no films or videos yet: what shows of them stays until the
@@ -862,6 +870,11 @@
           $('#f-live-h').hidden = !live.length;
           $('#f-live').innerHTML = live.map((c) => `<button class="row f-live" data-live="${esc(c.id)}" data-label="${esc(c.name)}"><span class="logo">${svg('tv')}${c.logo ? `<img alt="" loading="lazy" decoding="async" src="${esc(c.logo)}">` : ''}</span><span class="two">${esc(c.name)}<em class="sub">${c.now ? `Now: ${esc(c.now)}` : 'Live channel'}</em></span>${svg('send')}</button>`).join('');
           $('#f-live').querySelectorAll('img').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
+          // ("On TV": programmes on now or in the next hours whose name fits; one on now tunes in,
+          // one to come sets a reminder on the TV)
+          const shows = wants('live') ? r.shows || [] : [];
+          $('#f-shows-h').hidden = !shows.length;
+          $('#f-shows').innerHTML = shows.map((p) => `<button class="row f-show${p.reminded ? ' set' : ''}" data-live="${esc(p.id)}" data-start="${p.start}" data-on="${p.on ? 1 : ''}" data-label="${esc(p.title)}" data-when="${esc(when(p))}"><span class="logo">${svg(p.on ? 'tv' : 'bell')}</span><span class="two">${esc(p.title)}<em class="sub">${esc(p.channel)} · ${p.on ? 'On now' : esc(when(p))}</em></span>${p.on ? svg('send') : `<span class="bell-mark">${p.reminded ? 'Reminder set' : 'Remind me'}</span>`}</button>`).join('');
           $('#f-games-h').hidden = !games.length;
           $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}">${svg('gamepad')}<span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
           $('#f-apps-h').hidden = !apps.length;
@@ -910,6 +923,22 @@
           const app = e.target.closest('.f-app'); if (app) { pick(app, 'open'); return; }
           const game = e.target.closest('.f-game'); if (game) { pick(game, 'play'); return; }
           const ch = e.target.closest('.f-live'); if (ch) { pick(ch, 'live'); return; }
+          const show = e.target.closest('.f-show');
+          if (show && show.dataset.on) { pick(show, 'live'); return; }
+          if (show) {
+            haptic(true);
+            send('remind', { id: show.dataset.live, start: Number(show.dataset.start) }).then((r) => {
+              r = outcome(r);
+              const res = r?.result ?? r;
+              if (res === 'on' || res === 'off') {
+                const on = res === 'on';
+                show.classList.toggle('set', on);
+                show.querySelector('.bell-mark').textContent = on ? 'Reminder set' : 'Remind me';
+                toast(on ? `The TV reminds you at ${show.dataset.when}` : 'Reminder off');
+              } else toast('The guide no longer has it', true);
+            });
+            return;
+          }
           const b = e.target.closest('.f-title, .f-video'); if (b) pick(b, 'link');
         });
       }
