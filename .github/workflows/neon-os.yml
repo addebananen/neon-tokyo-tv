@@ -380,11 +380,9 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           force-avd-creation: true
-          # (ro.hw_timeout_multiplier: Android's own setting for hardware far slower than a device,
-          # here software drawing at 4K; the system's Watchdog restarted it three times in run 507's
-          # part a, each time its ui thread waited over a minute to draw the isn't responding
-          # dialog; the health pass keeps Android's own timeouts, as it judges the app's ANRs)
-          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -prop ro.hw_timeout_multiplier=3
+          # (os-4k.sh sets Android's own timeouts for slow hardware first, ro.hw_timeout_multiplier;
+          # the health pass keeps the plain ones, as it judges the app's ANRs)
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/os-4k.sh neon-os-test.apk os-shots ${{ matrix.part }}
       - name: Keep this part's screenshots
@@ -469,9 +467,7 @@ jobs:
           ram-size: 3072M
           disk-size: 4096M
           force-avd-creation: true
-          # (Android's own timeouts for slow hardware, as in the 4K pass: the motion pass judges
-          # how things move, not ANRs, which the health pass does with Android's own timeouts)
-          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -prop ro.hw_timeout_multiplier=3
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/os-motion.sh neon-os-test.apk os-shots ${{ matrix.part }}
       - name: OpenSubtitles answers (what the player gets)

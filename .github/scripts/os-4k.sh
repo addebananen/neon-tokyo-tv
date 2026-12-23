@@ -91,6 +91,26 @@ hold_keys() {
 record() { adb shell screenrecord --time-limit "$2" --size 1920x1080 --bit-rate 10000000 "/sdcard/$1.mp4" > /dev/null 2>&1 & REC=$!; sleep 1; }
 record_end() { adb shell pkill -INT screenrecord > /dev/null 2>&1; sleep 1; wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
 
+# Android's own timeouts for hardware far slower than a device (ro.hw_timeout_multiplier: the
+# Watchdog's minute and the 5 s a window has to take a key, times 3). This software-drawn 4K
+# emulator's system was restarted three times by its Watchdog in run 507's part a, its ui thread a
+# minute late drawing the isn't responding dialog. The emulator's -prop takes only qemu.* names,
+# so it is set as root and Android's framework started again to read it (about half a minute)
+if [ -z "$(adb shell getprop ro.hw_timeout_multiplier 2>/dev/null | tr -d '\r')" ] \
+  && adb shell su 0 setprop ro.hw_timeout_multiplier 3 > /dev/null 2>&1 \
+  && [ "$(adb shell getprop ro.hw_timeout_multiplier 2>/dev/null | tr -d '\r')" = 3 ]; then
+  s0=$(adb shell pidof system_server 2>/dev/null | tr -d '\r')
+  adb shell su 0 stop > /dev/null 2>&1; sleep 3; adb shell su 0 start > /dev/null 2>&1
+  up=""
+  for _ in $(seq 1 90); do
+    sleep 2
+    s1=$(adb shell pidof system_server 2>/dev/null | tr -d '\r')
+    [ -n "$s1" ] && [ "$s1" != "$s0" ] || continue
+    adb shell dumpsys activity activities 2>/dev/null | grep -qE "mResumedActivity|ResumedActivity:" && { up=1; break; }
+  done
+  [ -n "$up" ] || echo "::warning::Android's framework did not come back within 3 minutes after the timeout setting"
+  sleep 5
+fi
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
 # The slow software-drawn emulator now and then holds the main thread past Android's limit, and
 # the "isn't responding" dialog then stayed over every shot after it (run 145); hiding error dialogs
@@ -194,9 +214,8 @@ adb shell wm size > "$OUT/display.txt"; adb shell wm density >> "$OUT/display.tx
 adb shell cmd overlay lookup android android:integer/config_maxUiWidth > "$OUT/maxuiwidth.txt" 2>&1
 adb shell dumpsys display > "$OUT/dumpsys-display.txt" 2>&1
 cat "$OUT/display.txt"
-# Android's own timeouts on this emulator (ro.hw_timeout_multiplier, which Android has for hardware
-# far slower than a device: the workflow asks for 3, the Watchdog's minute and the 5 s a window has
-# to take a key become three times that) and the runner it runs on, for the run's speed
+# Android's own timeouts on this emulator (set at the top) and the runner it runs on, for the
+# run's speed
 tm=$(adb shell getprop ro.hw_timeout_multiplier 2>/dev/null | tr -d '\r')
 echo "Android's timeouts here: x${tm:-1} · runner: $(nproc) cores, $(lscpu 2>/dev/null | sed -n 's/^Model name: *//p' | head -n 1)" | tee "$OUT/emulator.txt"
 grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override size" "$OUT/display.txt" && grep -q "Physical size: 3840x2160" "$OUT/display.txt"; } || fail "the emulator is not 3840x2160: $(tr '\n' ' ' < "$OUT/display.txt")"
