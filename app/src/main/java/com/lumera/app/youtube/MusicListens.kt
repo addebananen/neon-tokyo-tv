@@ -3,6 +3,8 @@ package com.lumera.app.youtube
 import android.content.Context
 import android.util.Log
 import com.lumera.app.os.osEn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -71,6 +73,45 @@ internal object MusicListens {
             durationMs = o.optLong("d"), badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
             kind = YtVideo.Kind.Music, playlistId = null, playlistIndex = 0, raw = null
         )
+    }
+
+    @Volatile private var picksFor: String? = null
+    @Volatile private var picksRow: YtRow? = null
+
+    /**
+     * Neon Tokyo OS: "Quick picks" of this box's own, as YouTube Music makes them for a signed-in
+     * listener: YouTube Music's radios from the three songs heard last, taken in turn (the first of
+     * each, then the second...), songs already heard here left out. Kept until the last three
+     * change. Null with fewer than [ROW_AT] songs heard, or when the radios bring under six.
+     * (Function critic round 11: the music home had nothing chosen for the listener signed out.)
+     */
+    suspend fun picks(): YtRow? {
+        val heardAll = all()
+        val seeds = heardAll.take(3)
+        if (seeds.size < ROW_AT) return null
+        val key = seeds.joinToString(",") { it.id }
+        if (picksFor == key) picksRow?.let { return it }
+        val heard = heardAll.map { it.id }.toSet()
+        val radios = kotlinx.coroutines.coroutineScope {
+            seeds.map { s ->
+                async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.radio(s.id) } }.getOrNull().orEmpty() }
+            }.awaitAll()
+        }.map { l -> l.filter { it.playable && !it.isLive && !it.isShorts && it.id !in heard } }
+        val out = LinkedHashMap<String, YtVideo>()
+        var i = 0
+        while (out.size < 20 && radios.any { i < it.size }) {
+            radios.forEach { l -> l.getOrNull(i)?.let { v -> if (out.size < 20) out.putIfAbsent(v.id, v) } }
+            i++
+        }
+        if (out.size < 6) {
+            Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios, no row")
+            return null
+        }
+        val row = YtRow(osEn("Snabbval", "Quick picks"), out.values.toList(), null, 0)
+        picksFor = key
+        picksRow = row
+        Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from the radios of ${seeds.joinToString { it.title.take(24) }}")
+        return row
     }
 
     /** The music tab's row of this box's own songs, or null with fewer than [ROW_AT]. */

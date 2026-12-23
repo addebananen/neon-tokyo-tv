@@ -60,6 +60,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -654,6 +655,12 @@ private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modif
             }
             .background(Yt.Raised)
     ) {
+        // (under the picture, so a song with no cover at all shows a note, not a blank square:
+        // looks critic round 12, m-125; a real cover lands over it)
+        if (!loading) androidx.compose.material3.Icon(
+            Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.34f),
+            modifier = Modifier.align(Alignment.Center).fillMaxSize(0.34f)
+        )
         AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom })
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Transparent))))
         if (loading) NeonSpinner(Modifier.align(Alignment.Center))

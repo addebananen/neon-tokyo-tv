@@ -609,6 +609,8 @@ class YtModel(private val scope: CoroutineScope) {
             // your own music, and the TV app's music rows (music videos) after that
             var musicHome = emptyList<YtRow>()
             var ytmCame = false
+            // (Neon Tokyo OS: Quick picks from this box's own listening, at the top: MusicListens.picks)
+            var picks: YtRow? = null
             // (a mood picked: its shelves alone, as YouTube Music shows them under its chip)
             val mood = if (com.lumera.app.os.NeonOs.active) musicMood.value else null
             fun publish(loading: Boolean) {
@@ -617,6 +619,8 @@ class YtModel(private val scope: CoroutineScope) {
                 val all = if (mood != null) musicHome else buildList {
                     liked?.let { add(it) }
                     playlists?.let { add(it) }
+                    // (named apart from a shelf of YouTube Music's own with the same name)
+                    picks?.let { p -> add(if (musicHome.any { it.title.equals(p.title, true) }) p.copy(title = osEn("Valt åt dig", "Picked for you")) else p) }
                     // (Neon Tokyo OS: this box's own Listen again after YouTube Music's first shelf,
                     // where YouTube Music has its own: see MusicListens)
                     val again = if (com.lumera.app.os.NeonOs.active && ytmCame) MusicListens.row() else null
@@ -650,6 +654,10 @@ class YtModel(private val scope: CoroutineScope) {
                     }
                     publish(true)
                 }
+            } else null
+            val quick = if (com.lumera.app.os.NeonOs.active && mood == null) launch {
+                picks = runCatching { MusicListens.picks() }.getOrNull()
+                if (picks != null) publish(true)
             } else null
             val ytm = if (com.lumera.app.os.NeonOs.active) launch {
                 musicHome = runCatching {
@@ -685,6 +693,7 @@ class YtModel(private val scope: CoroutineScope) {
             }.onFailure { Log.w(tag, "Music failed", it) }
             own?.join()
             ytm?.join()
+            quick?.join()
             holdOff?.cancel()
             ytmCame = true
             if (mood != null && musicHome.isEmpty() && moodSwitch) return@launch

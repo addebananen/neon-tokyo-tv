@@ -173,11 +173,29 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
                 now.likeCount.takeIf { it.isNotBlank() }?.let { "$it likes" }
             ).joinToString("  ·  ")
             if (facts.isNotEmpty()) Text(facts, style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+            val os = com.lumera.app.os.NeonOs.active
+            val words = remember(now.description) { if (os) tidyDescription(now.description) else androidx.compose.ui.text.AnnotatedString(now.description.trim()) }
             Text(
-                now.description.trim().ifBlank { "This video has no description." },
+                if (words.isBlank()) androidx.compose.ui.text.AnnotatedString("This video has no description.") else words,
                 style = Yt.body(16.sp, Yt.Text).copy(lineHeight = 24.sp)
             )
             Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: a description as it reads best on a TV: runs of empty lines (and lines of only
+ * spaces) close to one empty line, and web links go quieter than the words round them, as there
+ * is nothing to click (looks critic round 12 found four empty lines in a row, m-83).
+ */
+internal fun tidyDescription(raw: String): androidx.compose.ui.text.AnnotatedString {
+    val text = raw.replace("\r\n", "\n").lines().joinToString("\n") { it.trimEnd() }
+        .replace(Regex("\n{3,}"), "\n\n").trim()
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        Regex("https?://\\S+").findAll(text).forEach { m ->
+            addStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Muted), m.range.first, m.range.last + 1)
         }
     }
 }
