@@ -552,7 +552,11 @@ class YtModel(private val scope: CoroutineScope) {
                 val all = if (mood != null) musicHome else buildList {
                     liked?.let { add(it) }
                     playlists?.let { add(it) }
-                    addAll(musicHome)
+                    // (Neon Tokyo OS: this box's own Listen again after YouTube Music's first shelf,
+                    // where YouTube Music has its own: see MusicListens)
+                    val again = if (com.lumera.app.os.NeonOs.active && ytmCame) MusicListens.row() else null
+                    if (again != null && musicHome.isNotEmpty()) { add(musicHome.first()); add(again); addAll(musicHome.drop(1)) }
+                    else { addAll(musicHome); again?.let { add(it) } }
                     // The feed's own liked row would only repeat ours
                     if (tvRows) addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
                 }

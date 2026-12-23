@@ -81,6 +81,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -207,7 +208,7 @@ fun YtSearch(
             .fillMaxSize()
             // (Neon Tokyo OS: the results end on the OS's right keyline, as the player's deck does:
             // looks critic round 8 found the grid running on to 30 dp from the edge)
-            .padding(start = 28.dp, top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) 50.dp else 24.dp)
+            .padding(start = 28.dp, top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) SEARCH_END else 24.dp)
             // A real keyboard types straight into the search
             .onPreviewKeyEvent { e ->
                 if (editing || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -359,8 +360,16 @@ private fun SearchFilters(chosen: Int, music: Boolean = false, onPick: (Int) -> 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         // (Neon Tokyo OS: the chips run out under a soft fade at the right, not a hard cut: looks
         // critic round 6; room at the end so the last chip comes out of it)
-        contentPadding = PaddingValues(start = 6.dp, end = if (com.lumera.app.os.NeonOs.active) 56.dp else 6.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)
+        contentPadding = PaddingValues(start = 6.dp, end = if (com.lumera.app.os.NeonOs.active) 56.dp + SEARCH_END else 6.dp),
+        modifier = Modifier
+            // (Neon Tokyo OS: the chips run on to the screen's very edge, past the page's own end
+            // line, and fade there: they stopped in a hard cut 50 dp short of it; whole-OS critic round 53)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.layout { m, c ->
+                val extra = SEARCH_END.roundToPx()
+                val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+                layout(c.maxWidth, p.height) { p.place(0, 0) }
+            } else Modifier.fillMaxWidth())
+            .padding(top = 4.dp, bottom = 10.dp)
             .osTrailingFade(64.dp, clear = 4.dp) { row.canScrollForward }
     ) {
         items(chips.size, key = { i -> "${if (music) "m" else "y"}$i" }) { i ->
@@ -387,6 +396,9 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
     )
 }
 private const val KEY_COUNT = 32 + 6
+
+/** Neon Tokyo OS: the search page's own end line, off the screen's right edge. */
+private val SEARCH_END = 50.dp
 
 /** What you typed, YouTube's red caret after it; becomes a real text field for the system keyboard. */
 @Composable

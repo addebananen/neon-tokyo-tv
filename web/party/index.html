@@ -40,9 +40,9 @@
   <section id="now" class="now empty">
     <div class="cover"><img id="npCover" alt=""><div class="vinyl"></div></div>
     <div class="npText">
-      <div class="eyebrow" id="npEyebrow">SPELAS NU</div>
-      <div class="npTitle" id="npTitle">Inget spelas just nu</div>
-      <div class="npArtist" id="npArtist">Lägg till den första låten!</div>
+      <div class="eyebrow" id="npEyebrow" data-t="nowPlaying">SPELAS NU</div>
+      <div class="npTitle" id="npTitle" data-t="nothing">Inget spelas just nu</div>
+      <div class="npArtist" id="npArtist" data-t="addFirst">Lägg till den första låten!</div>
       <div class="bar"><i id="npBar"></i></div>
     </div>
     <button id="skip" class="icon" aria-label="Hoppa över" data-ta="skip">⏭</button>
@@ -54,7 +54,7 @@
     <section id="pane-search" class="pane active">
       <form id="searchForm" class="searchBox" autocomplete="off">
         <input id="q" type="search" enterkeyhint="search" placeholder="Sök låt, artist eller video" data-tp="qPh">
-        <button type="submit" aria-label="Sök" data-ta="search">⌕</button>
+        <button type="submit" aria-label="Sök" data-ta="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
       </form>
       <div id="recent" class="chips"></div>
       <ul id="results" class="list"></ul>
@@ -89,10 +89,11 @@
   </div>
 
   <nav class="tabs">
-    <button data-pane="search" class="active"><b>⌕</b><span data-t="tabSearch">Sök</span></button>
-    <button data-pane="queue"><b>☰</b><span data-t="queue">Kön</span><i id="tabBadge" class="tbadge" hidden></i></button>
-    <button data-pane="lib"><b>♥</b><span data-t="fromTv">Från TV:n</span></button>
-    <button data-pane="link"><b>⤓</b><span data-t="tabLink">Länk</span></button>
+    <!-- (drawn icons: the old ⌕ ☰ ♥ ⤓ signs came out as empty boxes in some phones' fonts) -->
+    <button data-pane="search" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span data-t="tabSearch">Sök</span></button>
+    <button data-pane="queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h8"/><path d="M18 14v6l3-1.6" /></svg><span data-t="queue">Kön</span><i id="tabBadge" class="tbadge" hidden></i></button>
+    <button data-pane="lib"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span data-t="fromTv">Från TV:n</span></button>
+    <button data-pane="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span data-t="tabLink">Länk</span></button>
   </nav>
 </main>
 

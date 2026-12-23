@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.osTopFade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -135,7 +136,11 @@ private fun AlbumPage(
     val pinScope = androidx.compose.runtime.rememberCoroutineScope()
     val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
     YtRowsPivot {
-        LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(
+            state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+            // (Neon Tokyo OS: the songs scrolled up pass under a soft edge, not a hard cut at the top)
+            modifier = Modifier.osTopFade(56.dp, clear = 0.25f) { list.canScrollBackward }
+        ) {
             item(key = "head") {
                 Row(Modifier.fillMaxWidth().then(pinTop).padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
                     AsyncImage(
@@ -176,7 +181,9 @@ private fun AlbumPage(
             if (page.songs.isEmpty()) item(key = "none") { EmptyNote("No songs here that play on YouTube Music") }
             // (an album's songs carry their place on it; a playlist's are counted as they come)
             itemsIndexed(page.songs, key = { i, v -> "song:${v.id}#$i" }) { i, v ->
-                TrackRow(v, i + 1, showCover = page.type == YtMusicParse.Type.Playlist, modifier = Modifier.padding(horizontal = Yt.Gutter - 8.dp)) {
+                // (Neon Tokyo OS: the first songs fit under the cover and name, which stay in sight
+                // for them as Apple Music's albums do; run 435's third song had scrolled both away)
+                TrackRow(v, i + 1, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = Yt.Gutter - 8.dp)) {
                     open(v, songsRow, true)
                 }
             }
@@ -324,7 +331,9 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
     Row(
         modifier
             .fillMaxWidth()
-            .graphicsLayer { val s = 1f + 0.015f * f; scaleX = s; scaleY = s }
+            // (a few dp wider in focus, whatever the row's width: 1.5 % of a whole-width row moved
+            // its number and title 9 dp off the others' line; run 435's album page)
+            .graphicsLayer { val s = 1f + f * (if (com.lumera.app.os.NeonOs.active) 10.dp.toPx() / size.width.coerceAtLeast(1f) else 0.015f); scaleX = s; scaleY = s }
             // in focus a bright glass plate in a neon rim, as Up next's rows
             .drawBehind {
                 if (f > 0.01f) {

@@ -51,7 +51,7 @@ import com.lumera.app.youtube.YtPlayback
  * page brings it back to the whole screen, Back on the Home tab closes it.
  */
 @Composable
-fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
+fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = false) {
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
     val grown by rememberUpdatedState(onGrown)
@@ -80,7 +80,10 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
         val screenW = with(density) { maxWidth.toPx() }
         val screenH = with(density) { maxHeight.toPx() }
         val rise = (screenH - 2 * padPx - hPx).coerceAtLeast(0f)
-        var up by remember { androidx.compose.runtime.mutableStateOf(false) }
+        var up by remember { androidx.compose.runtime.mutableStateOf(preferUp) }
+        // (Neon Tokyo OS: a channel's page has its head's empty top corner, and its rows fill the
+        // foot: the window waits up there; whole-OS critic round 53 found it over the Videos row)
+        LaunchedEffect(preferUp) { if (preferUp && !up) { up = true; android.util.Log.i("YtPlayer", "mini: up, a page with room at the top") } }
         if (com.lumera.app.os.NeonOs.active) LaunchedEffect(wPx, hPx, screenW, screenH) {
             val room = with(density) { 10.dp.toPx() }
             val low = androidx.compose.ui.geometry.Rect(screenW - padPx - wPx - room, screenH - padPx - hPx - room, screenW, screenH)
@@ -148,6 +151,26 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
                 val now by YtPlayback.state.collectAsState()
                 val problem = now.problem
                 val v = now.video
+                // (the corner's own surface starts empty, and a paused video sends it no frame: the
+                // video's still stands in until the first frame is drawn there, never a black slab
+                // as it shrinks; looks critic round 8, shot m-88)
+                // (each video its own: the next video in the corner showed black until its frame;
+                // function critic round 8; a video already running when it came is taken as drawn)
+                var framed by remember(v?.id) { androidx.compose.runtime.mutableStateOf(false) }
+                LaunchedEffect(v?.id) { kotlinx.coroutines.delay(1_500); if (player.isPlaying) framed = true }
+                androidx.compose.runtime.DisposableEffect(player, v?.id) {
+                    val l = object : androidx.media3.common.Player.Listener {
+                        override fun onRenderedFirstFrame() { framed = true }
+                    }
+                    player.addListener(l)
+                    onDispose { player.removeListener(l) }
+                }
+                val still by androidx.compose.animation.core.animateFloatAsState(if (framed) 0f else 1f, tween(if (framed) 260 else 0), label = "miniStill")
+                if (problem == null && v != null && still > 0.01f) coil.compose.AsyncImage(
+                    v.thumb ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg", null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = still }
+                )
                 // (what plays, and the way back to it, on a pool at the window's foot: the corner
                 // had no name of its own; looks critic round 5. Only once it sits in the corner)
                 if (problem == null && v != null) Box(

@@ -67,6 +67,9 @@ object YtCardMenu {
     var place = Place.Card
         private set
 
+    /** Neon Tokyo OS: where Now Playing's More button stands on screen (its menu opens above it). */
+    var playingButton: androidx.compose.ui.geometry.Rect? = null
+
     fun ask(video: YtVideo, from: Place = Place.Card) {
         place = from
         shown.value = video
@@ -261,9 +264,14 @@ fun CardMenuSheet(
     Box(Modifier.fillMaxSize()) {
         // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
         // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
-        val anchor = remember(video?.key) {
+        val anchorNow = remember(video?.key) {
             if (com.lumera.app.os.NeonOs.active && video != null && YtCardMenu.place == YtCardMenu.Place.Card) YtFocusSpot.rect else null
         }
+        // (kept while the panel slides away: run 435's film showed it jump to the bottom corner,
+        // its picture blank, as it closed)
+        var anchorKept by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        if (video != null) anchorKept = anchorNow
+        val anchor = if (video != null) anchorNow else anchorKept
         // (beside its card: the page dims round the card, which stays lit with a ring, so the menu
         // reads as that card's: looks critic round 8 found the cards behind as bright as the menu
         // and the card itself unmarked. Over the video player only the ring: it is never dimmed)
@@ -385,7 +393,15 @@ fun CardMenuSheet(
                 val right = a?.let { it.right + gap }?.takeIf { it + w <= c.maxWidth }
                 val left = a?.let { it.left - gap - w + edge }?.takeIf { it >= edge }
                 val x = (right ?: left)
-                if (a == null || x == null) panel.place(c.maxWidth - w, c.maxHeight - h)
+                val above = YtCardMenu.playingButton.takeIf { com.lumera.app.os.NeonOs.active && a == null && YtCardMenu.place == YtCardMenu.Place.Playing }
+                if (above != null) {
+                    // (Neon Tokyo OS: Now Playing's More opens above its button, its foot clear of the
+                    // buttons' row, at the screen's right as before; a list too long to fit there
+                    // keeps a little air at the top instead)
+                    val foot = with(density) { 36.dp.toPx() }
+                    val y = (above.top - with(density) { 14.dp.toPx() } - (h - foot)).coerceAtLeast(with(density) { 20.dp.toPx() })
+                    panel.place(c.maxWidth - w, y.toInt())
+                } else if (a == null || x == null) panel.place(c.maxWidth - w, c.maxHeight - h)
                 else {
                     val y = (a.top - with(density) { 6.dp.toPx() }).coerceIn(edge, (c.maxHeight - h).toFloat().coerceAtLeast(edge))
                     panel.place(x.toInt(), y.toInt())
