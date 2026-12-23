@@ -1069,6 +1069,34 @@ try:
     else: print("related: no MPTRt tab")
 except Exception as e:
     print("related failed:", e)
+# (a playlist past its first hundred songs: the songs list's own continuation, which the app follows
+# up to four more parts; kept as playlist / playlist-next to test the parser against)
+try:
+    seen = []
+    def lists_of(o):
+        if isinstance(o, dict):
+            b = o.get("browseId")
+            if isinstance(b, str) and b.startswith("VL") and b not in seen: seen.append(b)
+            for v in o.values(): lists_of(v)
+        elif isinstance(o, list):
+            for v in o: lists_of(v)
+    for name in ("charts", "home"):
+        try:
+            with gzip.open(f"{out}/{name}.json.gz") as f: lists_of(json.load(f))
+        except Exception: pass
+    for pid in seen[:6]:
+        pl = ask("browse", {"browseId": pid}, "playlist") or {}
+        shelf = find(pl, "musicPlaylistShelfRenderer") or {}
+        items = shelf.get("contents") or []
+        last = (items[-1] if items else {}).get("continuationItemRenderer")
+        tok = ((find(last, "continuationCommand") or {}).get("token") if last else None) \
+            or (find(shelf.get("continuations") or [], "nextContinuationData") or {}).get("continuation")
+        print(f"playlist {pid}: {len(items)} entries, continuation {'yes' if tok else 'no'}")
+        if tok:
+            ask("browse", {"continuation": tok}, "playlist-next")
+            break
+except Exception as e:
+    print("playlist failed:", e)
 PYRAW
 # (with the name a song card hands over, so the page shows it rather than the loading bars)
 # (and four songs of one's own after it, so Up next is pictured as a queue: the cloud emulator often
