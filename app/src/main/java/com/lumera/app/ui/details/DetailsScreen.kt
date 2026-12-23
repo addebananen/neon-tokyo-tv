@@ -252,6 +252,13 @@ private fun DetailsScreenBody(
             com.lumera.app.ui.player.base.NowPlayingMeta.setCast(movie.id, pauseCast)
         }
     }
+    // ...and its age rating, said as the film starts (Neon Tokyo OS)
+    val pauseAge = state.tmdbEnrichment?.ageRating
+    LaunchedEffect(showMovieContent, movie, pauseAge) {
+        if (showMovieContent && movie != null && pauseAge != null) {
+            com.lumera.app.ui.player.base.NowPlayingMeta.setAge(movie.id, pauseAge)
+        }
+    }
     val sidebarState = if (isCurrentMovie) state.sidebarState else SidebarState.Closed
 
     val accentColor = MaterialTheme.colorScheme.primary

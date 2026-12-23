@@ -871,6 +871,9 @@ PY
   sleep 2
   adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
   pshot player-film
+  # (the age rating stands top left for its first seconds)
+  adb logcat -d -s NeonMoments:* | grep "advisory" | tail -n 1 >> "$OUT/player-log.txt"
+  grep -q "advisory: " "$OUT/player-log.txt" || echo "::warning::the film's start never said its age rating"
   # The emulator takes a second or two per key, longer than the controls wait while the film
   # plays: the walk through the buttons runs paused (paused, the controls stay). Controls open
   # with the focus on the line (OK plays and pauses there, as on Apple TV)

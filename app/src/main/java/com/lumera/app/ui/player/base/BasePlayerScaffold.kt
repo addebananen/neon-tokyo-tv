@@ -1955,6 +1955,29 @@ fun BasePlayerScaffold(
                 )
             }
         }
+        // Neon Tokyo OS: the age rating, top left for a few seconds as the film opens, as the
+        // Apple TV app and Netflix say it (critic film round 24); gone under anything that asks
+        // something of the viewer
+        val advisory = pauseInfo?.advisory?.takeIf { com.lumera.app.os.NeonOs.active && !isTrailer }
+        if (advisory != null) {
+            var advisoryOn by remember(playbackController) { mutableStateOf(false) }
+            LaunchedEffect(osStartEnded) {
+                if (!osStartEnded) return@LaunchedEffect
+                advisoryOn = true
+                android.util.Log.i("NeonMoments", "advisory: $advisory")
+                delay(6_000L)
+                advisoryOn = false
+            }
+            val shown = advisoryOn && !filmEndOpen && !askStillWatching && !hasError && !showPauseOverlay && !panelOpen && !scenesOpen
+            val advisoryAlpha by animateFloatAsState(if (shown) 1f else 0f, tween(if (shown) 500 else 700), label = "advisory")
+            if (advisoryAlpha > 0.01f) com.lumera.app.ui.player.os.OsAdvisory(
+                advisory,
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = PlayerEdge, top = 48.dp)
+                    .graphicsLayer { alpha = advisoryAlpha }
+            )
+        }
         // (test hook: the CI's file stands in for a third episode in a row, and the player asks)
         LaunchedEffect(osStartEnded) {
             if (!com.lumera.app.os.NeonOs.active || !osStartEnded || !com.lumera.app.os.OsPlayerPreview.stillWatching) return@LaunchedEffect

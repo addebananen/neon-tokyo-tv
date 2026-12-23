@@ -382,7 +382,8 @@ fun PlayerScreen(
                 com.lumera.app.ui.player.base.PauseCast("Yui Hara", "Mika", null)
             ) else com.lumera.app.ui.player.base.NowPlayingMeta.castFor(titleKey).take(4).map {
                 com.lumera.app.ui.player.base.PauseCast(it.name, it.character, it.photo)
-            }
+            },
+            advisory = if (ciFilm) "PG-13" else com.lumera.app.ui.player.base.NowPlayingMeta.ageFor(titleKey)
         )
     }
 

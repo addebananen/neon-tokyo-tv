@@ -118,6 +118,20 @@ object NowPlayingMeta {
         cast = members
     }
 
+    /** The title's age rating ("PG-13"), from its page's TMDB facts, for the notice at the start. */
+    @Volatile private var age: String? = null
+    @Volatile private var ageOf: String? = null
+
+    fun setAge(metaId: String, rating: String?) {
+        ageOf = metaId
+        age = rating?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun ageFor(playbackId: String): String? {
+        val m = forId(playbackId) ?: return null
+        return if (ageOf == m.id) age else null
+    }
+
     fun castFor(playbackId: String): List<com.lumera.app.data.tmdb.TmdbCastInfo> {
         val m = forId(playbackId) ?: return emptyList()
         return if (castOf == m.id) cast else emptyList()
@@ -140,7 +154,9 @@ data class PauseInfo(
     val description: String?,
     val rating: String?,
     /** The best-billed faces (Neon Tokyo OS): name, part, photo */
-    val cast: List<PauseCast> = emptyList()
+    val cast: List<PauseCast> = emptyList(),
+    /** The age rating, said for a few seconds as the film starts (Neon Tokyo OS) */
+    val advisory: String? = null
 )
 
 data class PauseCast(val name: String, val part: String?, val photo: String?)
