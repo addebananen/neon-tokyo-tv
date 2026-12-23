@@ -533,11 +533,14 @@ object GameDrop {
             // (only what can be a game or a start-up file: a manual or a picture beside the games
             // is left where it is)
             val ending = name.substringAfterLast('.', "").lowercase()
-            if (ending !in BY_ENDING && ending !in LOOKED_AT && !BIOS_NAMES.matches(name)) return@mapNotNull null
+            // (a .7z too, where its folder names a cartridge console: RetroArch opens it packed,
+            // [PackedGames])
+            if (ending !in BY_ENDING && ending !in LOOKED_AT && ending != PackedGames.ENDING && !BIOS_NAMES.matches(name)) return@mapNotNull null
             if ("$ROOT_PATH/$rel" in seen) return@mapNotNull null
             // (the nearest folder that names a console, by the OS's names or the ones other front
             // ends use, "snes", "gbc", "nds", "gc"; else the file's own ending)
             val byFolder = folders.asReversed().firstNotNullOfOrNull { folderKind(it) }
+            if (ending == PackedGames.ENDING && !PackedGames.playsPacked(byFolder?.folder)) return@mapNotNull null
             Found(rel, name, size, (at ?: 0L) * 1000L, if (BIOS_NAMES.matches(name)) BIOS else byFolder ?: BY_ENDING[ending])
         }.toList()
         // A loose disc or zip is told by its first bytes, as one sent is (one root call, at most 24
