@@ -144,6 +144,8 @@ private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats, More
 private const val MORE_DISLIKE = 100
 private const val MORE_WATCH_LATER = 101
 private const val MORE_CHAT = 102
+/** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
+private const val SET_AUTOPLAY = 103
 
 /** Neon Tokyo OS: YouTube's "stats for nerds" over the video (the gear's settings turn it on). */
 internal val statsForNerds = androidx.compose.runtime.mutableStateOf(false)
@@ -218,6 +220,7 @@ fun YtPlayerScreen(
     val moreButton = remember { FocusRequester() }
     // The settings row the last sub-panel came from, so Back lands on it again
     var settingsRow by remember { mutableStateOf(Menu.Quality) }
+    var autoplayOn by remember { mutableStateOf(YtSettings.get(context).autoplay) }
     // Every key press: read only by the auto-hide below, never by the screen, so pressing keys
     // does not recompose the whole player
     val poke = remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -737,7 +740,18 @@ fun YtPlayerScreen(
 
         // The side panels slide in from the right; a sub-panel replaces the settings in place
         SidePanel(menu == Menu.Settings) {
-            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow) { m ->
+            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow, autoplay = autoplayOn) { key ->
+                // (Neon Tokyo OS: Autoplay is a switch that stays open, as YouTube's TV app has it in
+                // the player: function critic round 8 found it only in the app's own settings; off,
+                // a next video already counting down is called off with it)
+                if (key == SET_AUTOPLAY) {
+                    autoplayOn = !autoplayOn
+                    YtSettings.get(context).autoplay = autoplayOn
+                    android.util.Log.i("YtPlayer", "settings: autoplay ${if (autoplayOn) "on" else "off"}")
+                    if (!autoplayOn) YtPlayback.cancelCountdown()
+                    return@SettingsSheet
+                }
+                val m = Menu.values()[key]
                 // (the stats are a switch, not a list: on or off, and back to the video)
                 if (m == Menu.Stats) { statsForNerds.value = !statsForNerds.value; settingsRow = Menu.Stats; closeMenu() }
                 else openMenu(m, fromSettings = true)
@@ -1580,17 +1594,19 @@ private fun speedLabel(speed: Float): String =
  * each opening its own list. Back from a list comes back here, on the row it came from.
  */
 @Composable
-private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onOpen: (Menu) -> Unit) {
+private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, autoplay: Boolean, onOpen: (Int) -> Unit) {
     val rows = buildList {
         if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, osEn("Kvalitet", "Quality"), qualityChip(now)))
         add(PickItem(Menu.Speed.ordinal, osEn("Hastighet", "Speed"), speedLabel(now.speed)))
         if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, osEn("Undertexter", "Captions"), now.captions.getOrNull(now.caption)?.label ?: osEn("Av", "Off")))
         // Neon Tokyo OS: YouTube's dubs (the original plays first), and the stats for nerds
         if (now.audioTracks.size > 1) add(PickItem(Menu.Audio.ordinal, "Audio track", now.audioTracks.firstOrNull { it.tag == now.audioTrack }?.label ?: "Auto"))
+        // (videos only: songs go on by themselves, as YouTube Music's do)
+        if (com.lumera.app.os.NeonOs.active && !now.music) add(PickItem(SET_AUTOPLAY, "Autoplay", if (autoplay) "On" else "Off", toggle = true))
         if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off"))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
-    PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(Menu.values()[it]) }
+    PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(it) }
 }
 
 /**
