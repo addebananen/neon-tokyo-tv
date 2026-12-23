@@ -610,11 +610,16 @@ object RetroLibrary {
             else gettingReady(context, game, "Allow Neon Tokyo OS in Magisk", "Magisk › Superuser · then play again", holdMs = 9_000L, glyph = com.lumera.app.launcher.Glyph.Lock)
             return false
         }
+        // (a game RetroArch reads itself, not one the box staged: the box's settings in its own data
+        // where it can't read the Download folder, so the game menu's commands and the box's keys
+        // hold for it too; function critic 5)
+        val ownData = core != null && staged == null && RootShell.possible && !readsSharedStorage(context, game.pkg) &&
+            RootShell.run(RetroStage.settingsScript(game.pkg, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg))), 10_000)?.contains("set") == true
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(game.pkg, ACTIVITY)
             putExtra("ROM", staged ?: game.path)
             if (core != null) putExtra("LIBRETRO", core)
-            putExtra("CONFIGFILE", if (staged != null) RetroStage.settings(game.pkg) else RetroCommand.settings(context, ownCfg, game.console.short) ?: ownCfg)
+            putExtra("CONFIGFILE", if (staged != null || ownData) RetroStage.settings(game.pkg) else RetroCommand.settings(context, ownCfg, game.console.short) ?: ownCfg)
             android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
                 ?.let { putExtra("IME", it) }
             putExtra("DATADIR", "/data/data/${game.pkg}")
