@@ -26,7 +26,7 @@ class OsMoodQueryTest {
         assertEquals("movie", osMoodOf("show me sci-fi movies")!!.type)
         assertEquals(90, osMoodOf("a thriller under 90 minutes")!!.maxMinutes)
         assertEquals(2010, osMoodOf("2010s crime shows")!!.fromYear)
-        assertEquals(listOf("Under 1 h 40 min"), osMoodOf("something short and funny")!!.words.filter { it.startsWith("Under") })
+        assertEquals(listOf("Under 100 min"), osMoodOf("something short and funny")!!.words.filter { it.startsWith("Under") })
         assertEquals(listOf("1980s", "Films"), osMoodOf("eighties films")!!.words)
     }
 
@@ -44,6 +44,7 @@ class OsMoodQueryTest {
     fun lengthWords() {
         assertEquals("Under 2 h", osLengthWord(120))
         assertEquals("Under 90 min", osLengthWord(90))
-        assertEquals("Under 1 h 40 min", osLengthWord(100))
+        assertEquals("Under 100 min", osLengthWord(100))
+        assertEquals("Under 2 h 30 min", osLengthWord(150))
     }
 }

@@ -150,13 +150,13 @@ internal fun osMoodOf(query: String): OsMood? {
     )
 }
 
-/** "Under 2 h", "Under 90 min", "Under 1 h 40 min". */
+/** "Under 2 h", "Under 90 min", "Under 2 h 30 min" (minutes alone up to two hours, as it is said). */
 internal fun osLengthWord(minutes: Int): String {
     val h = minutes / 60
     val m = minutes % 60
     return "Under " + when {
-        h == 0 -> "$m min"
-        m == 0 -> "$h h"
+        m == 0 && h > 0 -> "$h h"
+        minutes < 120 -> "$minutes min"
         else -> "$h h $m min"
     }
 }
