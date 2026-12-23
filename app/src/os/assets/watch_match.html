@@ -144,7 +144,10 @@ input.name::placeholder { color: var(--faint); }
 .round.small svg { width: 22px; height: 22px; stroke: var(--soft); }
 .round.small:disabled { opacity: .32; cursor: default; }
 .round.small:disabled:active { transform: none; }
-.note .invite { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--rim); }
+.note.asks { border-radius: 20px; padding: 11px 16px 12px; }
+.note .acts { display: flex; justify-content: center; gap: 10px; margin-top: 9px; }
+.note .acts .solo { margin: 0; padding: 6px 18px; font-size: 14px; }
+.note .solo.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--rim); }
 .hint { text-align: center; font-size: 12px; color: var(--faint); margin-top: 10px; }
 
 /* Match */
@@ -250,6 +253,16 @@ input.name::placeholder { color: var(--faint); }
     if (t.rating) bits.push("IMDb " + t.rating);
     return bits.map(function (b) { return "<span>" + esc(b) + "</span>"; }).join('<span class="sep">·</span>');
   }
+  // (two genres that would wrap the card's facts line keep the first: round 55 found a dot left at
+  // the end of a line, "2014 · Adventure, Drama ·")
+  // (read again whenever the cards change size: the room's note coming makes them narrower)
+  function fitMeta(c, t) {
+    var m = c && t && c.querySelector(".words .meta");
+    if (!m || !t.genres || t.genres.length < 2) return;
+    m.innerHTML = metaOf(t);
+    var lh = parseFloat(getComputedStyle(m).fontSize) * 1.3 || 20;
+    if (m.offsetHeight > lh * 1.4) m.innerHTML = metaOf({ year: t.year, genres: t.genres.slice(0, 1), type: t.type, rating: t.rating });
+  }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   // ---- Join ----
@@ -305,13 +318,17 @@ input.name::placeholder { color: var(--faint); }
     else if (joined && (s.inRoom || 0) < 2 && s.solo) { note.textContent = "Just you: your first yes is the one"; note.classList.add("on"); }
     else if (joined && (s.inRoom || 0) < 2) {
       // (alone: wait for someone, or pick for yourself)
-      note.innerHTML = (invite ? 'Waiting for someone: they scan the TV’s code, or you invite them. ' : 'Waiting for someone else: they scan the code on the TV. ') +
-        (invite ? '<button class="solo invite" id="inviteBtn">Invite</button> ' : '') + '<button class="solo" id="soloBtn">Just me</button>';
-      note.classList.add("on");
+      // (the buttons on a row of their own under the words, Invite first where the phone can send
+      // the room: round 55 found them squeezed in at the end of the words' second line)
+      note.innerHTML = (invite ? 'Waiting for someone: they scan the TV’s code, or you invite them.' : 'Waiting for someone else: they scan the code on the TV.') +
+        '<div class="acts">' + (invite ? '<button class="solo" id="inviteBtn">Invite</button>' : '') +
+        '<button class="solo' + (invite ? ' ghost' : '') + '" id="soloBtn">Just me</button></div>';
+      note.classList.add("on", "asks");
       $("soloBtn").addEventListener("click", function () { post("/solo", {}).then(take); });
       if (invite) $("inviteBtn").addEventListener("click", invite);
     }
     else note.classList.remove("on");
+    if (!(joined && (s.inRoom || 0) < 2 && !s.solo)) note.classList.remove("asks");
     if (s.v !== v && !s.loading) get("/deck").then(function (d) { takeDeck(d.v, d.deck); });
     if (s.loading && !queue.length) emptyAs("Getting the films", "");
     if (s.match && s.match.id !== matchId) showMatch(s.match);
@@ -344,6 +361,7 @@ input.name::placeholder { color: var(--faint); }
     var cw = Math.min(w, h * 2 / 3);
     st.style.setProperty("--cw", cw + "px");
     st.style.setProperty("--ch", cw * 1.5 + "px");
+    cards.forEach(function (c) { fitMeta(c, c._t); });
   }
   window.addEventListener("resize", fit);
   // (and whenever the room's note above it comes, goes or wraps: the cards shrink to the room
@@ -357,6 +375,8 @@ input.name::placeholder { color: var(--faint); }
       var c = card(t);
       if (i < a.length - 1) c.classList.add("back"); else hold(c, t);
       stage.appendChild(c);
+      c._t = t;
+      fitMeta(c, t);
       cards.push(c);
     });
     queue.slice(2, 5).forEach(function (t) { var im = new Image(); im.src = t.poster; });

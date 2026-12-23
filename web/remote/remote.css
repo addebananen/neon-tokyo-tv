@@ -97,6 +97,9 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
    so rows that scroll sideways run off the edge and a chosen chip's glow isn't cut at the margin:
    round 53; the Google TV app's page keeps its own) */
 html.os .page.scroll { inset: 0 -16px; padding-left: 16px; padding-right: 16px; }
+/* (the words melt into the tab bar instead of being cut at its edge, round 55's search captions) */
+html.os .page.scroll { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); padding-bottom: 26px; }
+html.os .share-steps { margin-top: 0; }
 /* (a long page scrolls rather than squeezing its rows: the chips were cut to half their height) */
 .page.scroll > * { flex-shrink: 0; }
 
@@ -200,7 +203,8 @@ html.os .page.scroll { inset: 0 -16px; padding-left: 16px; padding-right: 16px; 
 .nk:active, .nk.pressed { transform: scale(.86); transition-duration: .07s; background: rgba(246, 234, 255, .14); }
 .np.noseek .nk[data-key="back10"], .np.noseek .nk[data-key="fwd10"] { opacity: .35; }
 html.os .np { background: linear-gradient(160deg, rgba(57, 196, 255, .07), rgba(11, 22, 48, .72)); }
-html.os .np-line i { background: linear-gradient(90deg, var(--cyan), var(--pink, #FF6AD5)); }
+/* (one colour on the OS, its cyan, as the TV draws its bars: round 55 found pink in the bars only) */
+html.os .np-line i { background: #39C4FF; }
 
 /* ---------- Tab bar ---------- */
 .tabs {
@@ -380,7 +384,7 @@ html.os .floor {
   opacity: .4;
 }
 html.os .key.mic { background: linear-gradient(150deg, #39C4FF, #3A7BFF 70%, #8A6BFF); box-shadow: 0 0 26px rgba(57, 196, 255, .4), 0 10px 24px rgba(0, 0, 0, .35); }
-html.os .vol .bar i { background: linear-gradient(90deg, #39C4FF, #FF6AD5); box-shadow: 0 0 10px rgba(57, 196, 255, .6); }
+html.os .vol .bar i { background: #39C4FF; box-shadow: 0 0 10px rgba(57, 196, 255, .6); }
 html.os .tab.on svg { color: var(--cyan); filter: drop-shadow(0 0 8px rgba(57, 196, 255, .8)); }
 /* (the chips' row scrolls sideways, which clipped the chosen chip's glow to a hard box: room for it
    above and below, taken back with the margins; the row fades where it runs on) */
