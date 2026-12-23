@@ -848,12 +848,20 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
             }
         }
         // (OS: a channel that sends nothing in 15 s says so, with Try again, instead of grey rows for ever)
+        // (the reader is let go of, not waited for: run 493's join waited on the engine's blocking
+        // call and the grey rows stood on, Try again never came; function critic round 9. The first
+        // time it is asked again once by itself, before the error)
+        var gaveUp = false
         if (com.lumera.app.os.NeonOs.active) {
             val waited = android.os.SystemClock.uptimeMillis()
             while (reader.isActive && rows.isEmpty() && android.os.SystemClock.uptimeMillis() - waited < 15_000) delay(250)
-            if (reader.isActive && rows.isEmpty()) { reader.cancel(); android.util.Log.w("NeonYouTube", "channel ${screen.channelId}: nothing in 15 s") }
+            if (reader.isActive && rows.isEmpty()) {
+                reader.cancel(); gaveUp = true
+                android.util.Log.w("NeonYouTube", "channel ${screen.channelId}: nothing in 15 s${if (attempt == 0) ", asked again" else ""}")
+            }
         }
-        reader.join()
+        if (gaveUp && attempt == 0) { attempt++; return@LaunchedEffect }
+        if (!gaveUp) reader.join()
         feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) osEn("Kanalen gick inte att öppna", "Couldn't open the channel") else null)
     }
     val state by feed.collectAsState()
@@ -903,7 +911,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                         if (f.hasFocus) scope.launch { delay(16); channelList.animateScrollToItem(0) }
                     }) {
                         Column {
-                            ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
+                            ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, sortedRow = sorted, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
                             // (the orders under the head, quiet chips, the chosen one lit)
                             if (sorts.size > 1 && state.rows.isNotEmpty()) Row(
                                 Modifier.padding(start = Yt.Gutter, top = 4.dp, bottom = 4.dp).focusGroup(),

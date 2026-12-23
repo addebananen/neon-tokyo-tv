@@ -142,7 +142,7 @@ object YtEngine {
      * "Oldest" chips), each with the key of its first page. Empty when YouTube offers none.
      */
     suspend fun channelSorts(channelId: String): List<Pair<String, MediaGroup>> = io {
-        runCatching { content.getChannelSortingOptionsObserve(channelId)?.awaitFirstOrNull() }
+        runCatching { content.getChannelSortingOptionsObserve(channelId)?.off()?.awaitFirstOrNull() }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "No channel sorts", it) }.getOrNull()
             .orEmpty().mapNotNull { g -> g?.title?.takeIf { it.isNotBlank() }?.let { it to g } }
     }
@@ -172,7 +172,7 @@ object YtEngine {
 
     suspend fun suggestions(text: String): List<String> = io {
         // Cancellable: each new letter typed drops the request for the one before
-        runCatching { content.getSearchTagsObserve(text).awaitFirstOrNull().orEmpty() }
+        runCatching { content.getSearchTagsObserve(text).off().awaitFirstOrNull().orEmpty() }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
     }
 
@@ -182,14 +182,14 @@ object YtEngine {
      * The streams for [videoId]. Cancellable: skipping through songs quickly drops the requests
      * of the ones passed by, instead of leaving them running to the end on IO threads.
      */
-    suspend fun formats(videoId: String): MediaItemFormatInfo = io { items.getFormatInfoObserve(videoId).awaitFirst() }
+    suspend fun formats(videoId: String): MediaItemFormatInfo = io { items.getFormatInfoObserve(videoId).off(0).awaitFirst() }
 
     suspend fun metadata(video: YtVideo): MediaItemMetadata? = io {
         runCatching {
             if (video.playlistId != null) {
-                items.getMetadataObserve(video.id, video.playlistId, video.playlistIndex, video.raw?.params).awaitFirstOrNull()
+                items.getMetadataObserve(video.id, video.playlistId, video.playlistIndex, video.raw?.params).off(METADATA_S).awaitFirstOrNull()
             } else {
-                items.getMetadataObserve(video.id).awaitFirstOrNull()
+                items.getMetadataObserve(video.id).off(METADATA_S).awaitFirstOrNull()
             }
         }.onFailure { Log.w(TAG, "No metadata for ${video.id}", it) }.getOrNull()
     }
@@ -197,7 +197,7 @@ object YtEngine {
     suspend fun sponsorSegments(videoId: String, categories: Set<String>): List<YtSegment> = io {
         if (categories.isEmpty()) return@io emptyList()
         runCatching {
-            items.getSponsorSegmentsObserve(videoId, categories).awaitFirstOrNull().orEmpty()
+            items.getSponsorSegmentsObserve(videoId, categories).off(20).awaitFirstOrNull().orEmpty()
                 .map { YtSegment(it.startMs, it.endMs, it.category.orEmpty()) }
                 .filter { it.endMs > it.startMs }
         }.onFailure { Log.w(TAG, "SponsorBlock unreachable for $videoId", it) }.getOrDefault(emptyList())
@@ -237,13 +237,13 @@ object YtEngine {
 
     /** Neon Tokyo OS: the dislikes YouTube no longer shows, counted by Return YouTube Dislike (null: unknown). */
     suspend fun dislikes(videoId: String): String? = io {
-        runCatching { items.getDislikeDataObserve(videoId).awaitFirstOrNull()?.dislikeCount?.takeIf { it.isNotBlank() } }
+        runCatching { items.getDislikeDataObserve(videoId).off(20).awaitFirstOrNull()?.dislikeCount?.takeIf { it.isNotBlank() } }
             .onFailure { Log.w(TAG, "No dislike count for $videoId", it) }.getOrNull()
     }
 
     /** The account's playlists, each marked if [videoId] is in it (Watch later first, as YouTube lists them). */
     suspend fun playlistsFor(videoId: String): List<YtPlaylistSlot> = io {
-        runCatching { items.getPlaylistsInfoObserve(videoId).awaitFirstOrNull().orEmpty() }
+        runCatching { items.getPlaylistsInfoObserve(videoId).off().awaitFirstOrNull().orEmpty() }
             .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrDefault(emptyList())
             .mapNotNull { p -> p.playlistId?.let { YtPlaylistSlot(it, p.title.orEmpty(), p.isSelected) } }
     }
@@ -278,7 +278,7 @@ object YtEngine {
 
     /** A page of a video's comments ([key] from its metadata, then each page's next key). */
     suspend fun comments(key: String): YtCommentPage? = io {
-        runCatching { manager.commentsService.getCommentsObserve(key).awaitFirstOrNull() }
+        runCatching { manager.commentsService.getCommentsObserve(key).off().awaitFirstOrNull() }
             .onFailure { Log.w(TAG, "No comments", it) }.getOrNull()
             ?.let { g ->
                 YtCommentPage(
@@ -301,7 +301,9 @@ object YtEngine {
 
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 
-    private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.asFlow()
+    private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.off(ROWS_S).asFlow()
+        // (a source that went quiet past ROWS_S ends as if it had no more, never as a crash)
+        .catch { e -> if (e is java.util.concurrent.TimeoutException) Log.w(TAG, "rows: no answer in $ROWS_S s") else throw e }
         .map { groups ->
             val kept = groups.mapNotNull { YtRow.from(it) }
             if (kept.size < groups.size) Log.i("NeonYouTube", "chunk groups=${groups.size} kept=${kept.size} items=${groups.sumOf { it?.mediaItems?.size ?: 0 }}")
@@ -310,10 +312,23 @@ object YtEngine {
         .flowOn(Dispatchers.IO)
 
     private suspend fun group(source: Observable<MediaGroup>): YtRow? = io {
-        runCatching { source.awaitFirstOrNull() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "Group failed", it) }.getOrNull()?.let { YtRow.from(it) }
+        runCatching { source.off(ROWS_S).awaitFirstOrNull() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "Group failed", it) }.getOrNull()?.let { YtRow.from(it) }
     }
 
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    /**
+     * The engine's requests do their network work as they are subscribed to: subscribed on the
+     * coroutine's own thread, a cancel or a withTimeout round them waited for the blocking call to
+     * end (function critic round 9: a 15 s guard round a channel or a live search never let go).
+     * Subscribed on Rx's IO threads instead, the coroutine lets go at once, and past [seconds] with
+     * no answer the request fails (null for the callers that take one).
+     */
+    private fun <T : Any> Observable<T>.off(seconds: Long = 30): Observable<T> =
+        subscribeOn(io.reactivex.schedulers.Schedulers.io()).let { if (seconds > 0) it.timeout(seconds, java.util.concurrent.TimeUnit.SECONDS) else it }
+
+    private const val METADATA_S = 25L
+    private const val ROWS_S = 35L
 }
 
 sealed interface SignInStep {

@@ -338,7 +338,7 @@ object YtPlayback {
                     // start rather than ending at once)
                     val p = exo
                     if (com.lumera.app.os.NeonOs.active && p != null && _state.value.video?.isLive != true &&
-                        openedAt > 0L && android.os.SystemClock.uptimeMillis() - openedAt < 6_000 && p.duration != C.TIME_UNSET && p.duration > 20_000
+                        (openedAt == -1L || (openedAt > 0L && android.os.SystemClock.uptimeMillis() - openedAt < 6_000)) && p.duration != C.TIME_UNSET && p.duration > 20_000
                     ) {
                         Log.i("NeonYouTube", "start: ${_state.value.video?.id} ended as it opened, from the start")
                         openedAt = 0L
@@ -349,6 +349,7 @@ object YtPlayback {
                     onEnded()
                 }
                 if (playbackState == Player.STATE_READY) {
+                    if (openedAt == -1L) openedAt = android.os.SystemClock.uptimeMillis()
                     if (_state.value.loading) Log.i("NeonYouTube", "playing ${_state.value.video?.id} video=${exo?.videoFormat?.let { f -> "${f.sampleMimeType} ${f.height}p" }} audio=${exo?.audioFormat?.sampleMimeType}")
                     _state.update { it.copy(loading = false) }
                 }
@@ -596,7 +597,9 @@ object YtPlayback {
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
             if (source != null) player.setMediaSource(source, startMs)
-            openedAt = if (startMs > 0) android.os.SystemClock.uptimeMillis() else 0L
+            // (-1: began at a start point, not yet ready; the 6 s run from its first ready frame, so a
+            // slow load doesn't use them up: function critic round 9)
+            openedAt = if (source != null && startMs > 0) -1L else 0L
             // Music may start behind other apps (a party guest's song, the queue going on); a video waits for the screen
             if (continued) {
                 // (it plays already)
@@ -627,7 +630,11 @@ object YtPlayback {
                 )
             }
             exo?.let { applyCaptionChoice(it.currentTracks) }
-            applyMetadata(meta.await())
+            val details = meta.await()
+            applyMetadata(details)
+            // (Neon Tokyo OS: details that didn't come are asked for again, as a Short's are: run
+            // 493's video had no channel, no Up next and so no countdown; function critic round 9)
+            if (details == null && com.lumera.app.os.NeonOs.active) detailsAgain(video)
             _state.update { it.copy(segments = segments.await()) }
         }
     }
@@ -1159,7 +1166,7 @@ object YtPlayback {
         val duration = player.duration
         if (duration == C.TIME_UNSET || duration <= 0 || duration - player.currentPosition > 25_000) return
         val ctx = app ?: return
-        if (s.queued == 0 && !YtSettings.get(ctx).autoplay) return
+        if (s.queued == 0 && !goesOn(ctx, s)) return
         prefetchJob = scope.launch {
             val f = runCatching { YtEngine.formats(next.id) }.getOrNull() ?: return@launch
             if (!f.isUnplayable && f.containsMedia() && fullQuality(f)) prefetched = Prefetched(next.id, f, System.currentTimeMillis())
@@ -1486,7 +1493,7 @@ object YtPlayback {
     fun next(context: Context, auto: Boolean = false) {
         val s = _state.value
         // Autoplay is about YouTube's own suggestions: a queue someone made always goes on
-        if (auto && s.queued == 0 && !YtSettings.get(context).autoplay) return
+        if (auto && s.queued == 0 && !goesOn(context, s)) return
         val nextVideo = s.upNext.firstOrNull() ?: return
         val by = s.addedBy
         val left = (s.queued - 1).coerceAtLeast(0)
@@ -1727,6 +1734,33 @@ object YtPlayback {
         _state.update { it.copy(upNext = own, queued = own.size, addedBy = it.addedBy.filterKeys { id -> id == video.id || own.any { o -> o.id == id } }) }
         if (com.lumera.app.os.NeonOs.active) fetchMusicRadio(video)
         scope.launch { applyMetadata(YtEngine.metadata(video)) }
+    }
+
+    /**
+     * Whether what plays goes on by itself when it ends: autoplay for videos; in the OS, songs
+     * always go on (YouTube Music's radio), as the settings' Autoplay row says it is for videos
+     * (function critic round 9: turned off there, it stopped the music too).
+     */
+    private fun goesOn(context: Context, s: YtNowPlaying): Boolean =
+        YtSettings.get(context).autoplay || (com.lumera.app.os.NeonOs.active && (s.music || s.songMode))
+
+    private var detailsRetry: Job? = null
+
+    /** Neon Tokyo OS: a video's details asked for again 2, 6 and 15 s on, while it still plays. */
+    private fun detailsAgain(video: YtVideo) {
+        detailsRetry?.cancel()
+        detailsRetry = scope.launch {
+            for (wait in longArrayOf(2_000, 6_000, 15_000)) {
+                delay(wait)
+                if (_state.value.video?.id != video.id) return@launch
+                val meta = YtEngine.metadata(video) ?: continue
+                if (_state.value.video?.id != video.id) return@launch
+                applyMetadata(meta)
+                Log.i("NeonYouTube", "details of ${video.id} came on a later ask (${_state.value.upNext.size} in Up next)")
+                return@launch
+            }
+            Log.w("NeonYouTube", "details of ${video.id}: none after three more asks")
+        }
     }
 
     /** Neon Tokyo OS: the details of what plays asked for again (a Short's that never came). */
@@ -2266,6 +2300,9 @@ object YtPlayback {
         val dur = player.duration.takeIf { it > 0 } ?: v.durationMs
         if (player.currentPosition < if (dur in 1L until 60_000L) dur / 2 else 30_000L) return
         listenKept = v.id
+        // (songs only: a talk or an hour's mix heard as sound is no song to listen to again;
+        // function critic round 9)
+        if (dur > 15 * 60_000L) return
         // (the name YouTube Music gave it, not the video's channel: "ELO" vs Electric Light Orchestra)
         MusicListens.add(v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }))
     }
@@ -2282,7 +2319,7 @@ object YtPlayback {
     /** Songs heard as music, going on to the next by themselves (not one on repeat, not a video, not Shorts). */
     private fun gaplessFits(s: YtNowPlaying): Boolean =
         s.music && !s.showVideo && s.repeat != YtRepeat.One && !s.shorts && s.countdown == null &&
-            (s.queued > 0 || app?.let { YtSettings.get(it).autoplay } == true)
+            (s.queued > 0 || app?.let { goesOn(it, s) } == true)
 
     /**
      * In a song's last 20 seconds the next one (its streams fetched already) goes into the player

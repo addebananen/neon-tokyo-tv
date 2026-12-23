@@ -262,7 +262,11 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     // The album's own cover when it can be found; otherwise the middle of the video's picture
     val realCover by androidx.compose.runtime.produceState(video?.let { com.lumera.app.youtube.CoverArt.known(it) }, video?.id) {
         val v = video
-        value = if (v == null) null else com.lumera.app.youtube.CoverArt.known(v) ?: com.lumera.app.youtube.CoverArt.find(v)
+        // (the new song's own picture at once, its known cover or its video's still, while its
+        // cover is looked for: the last song's cover stood over the next one's name (run 493's
+        // m-127); function critic round 9)
+        value = v?.let { com.lumera.app.youtube.CoverArt.known(it) }
+        if (v != null && value == null) value = com.lumera.app.youtube.CoverArt.find(v)
     }
     val cover = realCover ?: video?.let { "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" }
     // Neon Tokyo OS: the cover's own colour, washed softly over the night behind everything
