@@ -105,6 +105,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import com.lumera.app.ui.motion.osTopFade
 import com.lumera.app.ui.components.TitleLogo
 import com.lumera.app.ui.motion.kenBurns
 import com.lumera.app.ui.motion.osLeadingFade
@@ -565,7 +566,12 @@ private fun DetailsScreenBody(
             CompositionLocalProvider(LocalBringIntoViewSpec provides verticalPivot) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().onFocusChanged { pageHasFocus = it.hasFocus },
+                modifier = Modifier
+                    .fillMaxSize()
+                    // (OS: scrolled past the hero, the rows melt into the screen's top instead of
+                    // leaving cut captions and posters on its edge, critic film round 16)
+                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.osTopFade(40.dp, clear = 0.15f) { listState.firstVisibleItemIndex > 0 } else Modifier)
+                    .onFocusChanged { pageHasFocus = it.hasFocus },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 0.dp),
                 verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
@@ -584,8 +590,11 @@ private fun DetailsScreenBody(
                     .fillMaxWidth()
                     // (Neon Tokyo OS: a little shorter, so what comes next, the episodes or the
                     // cast, peeks in whole at the foot rather than a heading cut in half, round 1)
-                    .height(if (com.lumera.app.os.NeonOs.active) 428.dp + osSourceRoom else 500.dp)
-                    .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = 24.dp)
+                    // (and shorter again, so the cast's faces show at the foot, not their heading
+                    // alone on the fold under a 105 px gap, critic film round 16; a 90 dp logo still
+                    // fits under the 60 dp top)
+                    .height(if (com.lumera.app.os.NeonOs.active) 382.dp + osSourceRoom else 500.dp)
+                    .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = if (com.lumera.app.os.NeonOs.active) 14.dp else 24.dp)
                     .onFocusChanged { heroHasFocus = it.hasFocus },
                 verticalArrangement = Arrangement.Bottom
             ) {
@@ -1175,7 +1184,7 @@ private fun DetailsScreenBody(
                             // (a wide picture grows further up than a poster: at 10 dp the one in
                             // focus all but touched the heading, critic film round 10)
                             Spacer(modifier = Modifier.height(18.dp))
-                            OsExtrasRow(state.tmdbExtras) { v -> onTrailerClick(v.key, v.name) }
+                            OsExtrasRow(state.tmdbExtras, backdrop = state.meta?.background) { v -> onTrailerClick(v.key, v.name) }
                         }
                     }
                 }

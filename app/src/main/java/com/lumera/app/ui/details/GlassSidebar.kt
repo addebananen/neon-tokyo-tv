@@ -118,6 +118,15 @@ fun GlassSidebarScaffold(
         modifier = modifier.fillMaxSize()
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = if (card && cardBottom != null) Alignment.BottomEnd else Alignment.CenterEnd) {
+            // (OS: a soft shadow off the sheet's edge, so it stands over the page rather than
+            // slicing its chips and story along a hard line, critic film round 16)
+            if (!card && com.lumera.app.os.NeonOs.active) Box(
+                Modifier
+                    .padding(end = panelWidth)
+                    .width(48.dp)
+                    .fillMaxHeight()
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.42f))))
+            )
             // (its right edge on the player's own edge, where the popovers end, and as tall as
             // its lines, centred, with as much air below them as above: critic film round 4)
             if (card) Column(
@@ -238,7 +247,9 @@ fun GlassSidebar(
     GlassSidebarScaffold(
         visible = isVisible,
         onDismiss = onDismiss,
-        panelWidth = 620.dp
+        panelWidth = 620.dp,
+        // (OS: the page behind further back, so the sheet is plainly the one thing to read)
+        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.55f else 0.4f
     ) {
         // A list that fills in stays the same list, rather than fading into a copy of itself
         updateTransition(state, label = "Sidebar").Crossfade(

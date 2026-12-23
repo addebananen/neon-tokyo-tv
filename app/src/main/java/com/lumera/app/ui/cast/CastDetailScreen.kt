@@ -182,14 +182,16 @@ private fun CastDetailContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = if (osPage) 40.dp else 48.dp)
+            .padding(top = if (osPage) 32.dp else 48.dp)
     ) {
         // Hero: photo + bio side by side
         Box(modifier = Modifier.padding(start = 48.dp, end = 48.dp)) {
             HeroSection(person, accentColor, textColor)
         }
 
-        Spacer(modifier = Modifier.height(if (osPage) 12.dp else 20.dp))
+        // (OS: 18 dp from the photo to the heading: at 12 "Filmography" sat on the photo's foot,
+        // critic film round 16)
+        Spacer(modifier = Modifier.height(if (osPage) 18.dp else 20.dp))
 
         // Filmography
         val allCredits = remember(person) {
@@ -366,7 +368,8 @@ private fun FilmographySection(
         }
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+    // (OS: room for the grown poster's rim under the heading: 10 px apart, critic film round 16)
+    Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 18.dp else 12.dp))
 
     val rowFocus = com.lumera.app.ui.details.rememberOsRowFocus()
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {

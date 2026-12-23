@@ -375,7 +375,7 @@ internal fun OsSearch(
                     Text(
                         if (recentNow) "RECENT" else "SEARCH FOR",
                         color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp,
-                        modifier = Modifier.padding(start = 10.dp, bottom = 4.dp)
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
                     words.forEach { w ->
                         OsWordRow(w, recent = recentNow) {
@@ -1081,7 +1081,7 @@ private fun OsResults(
 private fun OsSectionLabel(text: String) {
     // (as the page's other headings, "Popular films": grey capitals here read as a second style,
     // critic film round 6)
-    Text(text, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+    Text(text, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, modifier = Modifier.padding(top = 6.dp))
 }
 
 /**
@@ -1527,7 +1527,10 @@ private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
     val ink = if (focused) com.lumera.app.ui.theme.Glass.OnFocused else Color.White.copy(alpha = 0.78f)
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        // (its plate hangs 10 dp left of the keys' line, so the icon and word stand on it with the
+        // query and the keys: they stood 14 px in, critic film round 16)
         modifier = Modifier
+            .offset(x = (-10).dp)
             .fillMaxWidth()
             .height(32.dp)
             .clip(shape)

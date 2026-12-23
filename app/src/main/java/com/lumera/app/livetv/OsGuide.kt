@@ -104,6 +104,16 @@ internal fun guideStart(now: Long): Long {
  * Where the guide's time line starts, moved on [shift] later: on a whole or half hour in the TV's
  * own time ("from 02:30", not "from 02:25", critic film round 14); at now, as [guideStart].
  */
+/**
+ * The time the guide is about: now, or with the line moved later a little past its start, so what
+ * the focus lands on is a block that shows, never the last minutes of one that began before the
+ * line ("from 03:30" lit a 2-minute sliver of a 03:02 programme, critic film round 16).
+ */
+internal fun guideAt(now: Long, shift: Long): Long =
+    if (shift <= 0L) now else guideFrom(now, shift) + GUIDE_AT_PAST
+
+private const val GUIDE_AT_PAST = 12 * 60_000L
+
 internal fun guideFrom(now: Long, shift: Long): Long {
     if (shift <= 0L) return guideStart(now)
     val s = guideStart(now) + shift
@@ -184,7 +194,7 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
 @Composable
 internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
     // With the line moved later, what is on at its start (the plate the row in focus lights)
-    val at = if (shift > 0L) guideFrom(now, shift) else now
+    val at = guideAt(now, shift)
     val nowNext = remember(programmes, at) { programmes?.nowNext(at) }
     val on = nowNext?.now
     val next = nowNext?.next
@@ -271,7 +281,7 @@ internal fun OsGuideRow(
     val start = guideFrom(now, shift)
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
-    val at = if (shift > 0L) start else now
+    val at = guideAt(now, shift)
     val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH } }
     // The first programme, when the guide has nothing for the few minutes before it at the line's
     // start: its block reaches back to the start, so the row never opens on a hole too narrow to

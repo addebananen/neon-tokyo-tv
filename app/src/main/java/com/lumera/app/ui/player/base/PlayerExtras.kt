@@ -341,7 +341,10 @@ internal fun CinematicPauseOverlay(
                     )
                 }
                 Text(
-                    text = "${durationWords(remaining)} left  ·  Ends at $endsAt",
+                    // (OS: the controls' own words, "Ends at 02:06  −5:36": the pause screen said
+                    // "4 min left · Ends at 02:06" in the same place, critic film round 16)
+                    text = if (com.lumera.app.os.NeonOs.active) "Ends at $endsAt  \u2212${formatTime(remaining)}"
+                        else "${durationWords(remaining)} left  ·  Ends at $endsAt",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = 0.85f),
                     // (OS: at the line's right end, where the controls say how long is left,

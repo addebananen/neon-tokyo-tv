@@ -4853,7 +4853,7 @@ private fun resolveSelectedAudioLanguageKey(
 
 
 
-private fun formatTime(millis: Long): String {
+internal fun formatTime(millis: Long): String {
     if (millis <= 0L) return "0:00"
 
     val hours = TimeUnit.MILLISECONDS.toHours(millis)

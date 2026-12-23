@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -256,7 +257,9 @@ internal fun OsLiveBanner(
             // round 7: as wide as its words, it stood at another x on every banner)
             // (264 dp left the longest hint some 70 dp short of the screen's right line, the pill and
             // the digits' edge, critic film round 10)
-            Column(Modifier.width(244.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // (as tall as the clock and three keys, its keys hung from the top: the clock stood at
+            // another height for every count of keys, 144 px apart, critic film round 16)
+            Column(Modifier.width(244.dp).heightIn(min = 136.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)) {
                 // (the clock ends on the keys' right edge and "Channel 4 of 10" starts on their
                 // words' line, so the column has two straight edges; "4 of 10" alone read as a
                 // count of programmes, critic film round 14)
@@ -276,16 +279,20 @@ internal fun OsLiveBanner(
                     KeyHint("OK", if (reminded(later)) "Cancel reminder" else "Remind me")
                     KeyHint("◀ ▶", "Earlier, later")
                 } else {
-                    // (said on every banner that can: it is the one way to it)
-                    if (startOver) KeyHint("OK", "Start over")
-                    if (hints) {
-                        KeyHint("▲ ▼", "Change channel")
-                        if (count > 1) KeyHint("◀", "Channels")
-                        KeyHint("Hold OK", if (favourite) "Remove from Favourites" else "Add to Favourites")
-                        // (behind live, Right goes back to it, and the key says so; looking ahead
-                        // only works on the live picture)
-                        KeyHint("▶", if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
+                    // (said on every banner that can: it is the one way to it; then at most two more,
+                    // the likeliest first: five keys outweighed the programme, critic film round 16)
+                    val keys = buildList {
+                        if (startOver) add("OK" to "Start over")
+                        if (hints) {
+                            // (behind live, Right goes back to it, and the key says so; looking ahead
+                            // only works on the live picture)
+                            add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
+                            add("▲ ▼" to "Change channel")
+                            if (count > 1) add("◀" to "Channels")
+                            add("Hold OK" to if (favourite) "Remove from Favourites" else "Add to Favourites")
+                        }
                     }
+                    keys.take(3).forEach { (key, word) -> KeyHint(key, word) }
                 }
             }
         }

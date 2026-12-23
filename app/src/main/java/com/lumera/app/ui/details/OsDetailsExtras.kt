@@ -68,7 +68,7 @@ import com.lumera.app.ui.theme.themed
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, onPlay: (TmdbVideoInfo) -> Unit) {
+internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, backdrop: String? = null, onPlay: (TmdbVideoInfo) -> Unit) {
     val density = LocalDensity.current
     val pivot = remember(density) {
         // (the card in focus grows to the right from the keyline, so its grown edge stands on the
@@ -87,7 +87,7 @@ internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, onPlay: (TmdbVideoInfo) ->
             itemsIndexed(videos, key = { _, v -> v.key }) { i, v ->
                 // (the ones after the card in focus part for it, round 8: 264 dp grown by .12)
                 Box(Modifier.osMakeRoom(rowFocus, i, 32.dp)) {
-                    ExtraCard(v, first = i == 0, last = i == videos.lastIndex) { onPlay(v) }
+                    ExtraCard(v, first = i == 0, last = i == videos.lastIndex, fallback = backdrop) { onPlay(v) }
                 }
             }
         }
@@ -95,8 +95,12 @@ internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, onPlay: (TmdbVideoInfo) ->
 }
 
 @Composable
-private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onClick: () -> Unit) {
+private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallback: String? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    // (a video whose still YouTube no longer has shows the title's own picture, dimmed, under its
+    // play mark: an empty grey card read as one still loading, critic film round 16)
+    var stillGone by remember(video.key) { mutableStateOf(false) }
+    val standIn = stillGone && !fallback.isNullOrBlank()
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
     val shape = RoundedCornerShape(Glass.CardCorner)
     Column(Modifier.width(264.dp)) {
@@ -118,10 +122,11 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
                 .focusable()
         ) {
             AsyncImage(
-                model = video.thumbnail,
+                model = if (standIn) fallback else video.thumbnail,
                 contentDescription = video.name,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                onError = { if (!stillGone) stillGone = true },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (standIn) 0.5f else 1f }
             )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
             // A play mark on the one in focus only: these play, they don't open a page (critic
@@ -129,7 +134,7 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .graphicsLayer { val s = 0.8f + 0.2f * lit; scaleX = s; scaleY = s; alpha = lit }
+                    .graphicsLayer { val l = if (standIn) 1f else lit; val s = 0.8f + 0.2f * l; scaleX = s; scaleY = s; alpha = l }
                     .size(42.dp)
                     .background(Color.Black.copy(alpha = 0.35f + 0.15f * lit), CircleShape),
                 contentAlignment = Alignment.Center
