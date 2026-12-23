@@ -225,7 +225,7 @@ object RemoteActions {
      * The phone's text into what is up on the TV: Neon's search page, or the text field in front.
      * Answers where it went: "neon", "field", or "none" when nothing on the TV takes text.
      */
-    fun text(text: String, submit: Boolean): String {
+    fun text(text: String, submit: Boolean, fresh: Boolean = false): String {
         if (RemoteSearch.visible && PhoneRemote.neonInFront) {
             RemoteSearch.type(text)
             return "neon"
@@ -236,7 +236,7 @@ object RemoteActions {
         if (service != null && service.typeInto(text, submit)) return "field"
         // Neon Tokyo OS: an app with no text field (Netflix's letter grid): its keys, pressed by
         // the bridge as a keyboard on the box would
-        if (com.lumera.app.os.NeonOs.active && !PhoneRemote.neonInFront && com.lumera.app.os.BridgeTyping.type(text, submit)) return "keys"
+        if (com.lumera.app.os.NeonOs.active && !PhoneRemote.neonInFront && com.lumera.app.os.BridgeTyping.type(text, submit, fresh)) return "keys"
         return if (service == null) "service" else "none"
     }
 

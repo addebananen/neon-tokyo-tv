@@ -94,6 +94,45 @@ async function visit(browser, port, kind, phone) {
   }
 }
 
+// Typing journeys on an OS box (fc4): a sign-in's password field after Go on the email, and Talk
+// over an app's letter grid (Netflix) with no speech in the browser
+async function typing(browser, port, kind, phone) {
+  const name = `${kind} box, ${phone}`;
+  const context = await browser.newContext({ ...devices[phone] });
+  // (no speech here, as on the box's plain http page: Talk falls back to the keyboard)
+  await context.addInitScript(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; });
+  const page = await context.newPage();
+  try {
+    await page.goto(`http://127.0.0.1:${port}/#k=test`);
+    if (kind === 'signin') {
+      const up = await page.waitForSelector('#kb.on', { timeout: 6000 }).then(() => true, () => false);
+      if (!up) { fail(`${name}: the TV's email field opened no keyboard`); return; }
+      await page.click('#kb-in');
+      const email = await page.$eval('#kb-in', (i) => `${i.type} ${i.autocomplete}`);
+      if (email !== 'email username') fail(`${name}: the email field is "${email}", not an email with the saved name`); else ok(`${name}: the email field offers the saved name`);
+      await page.fill('#kb-in', 'adrian@example.se');
+      await page.click('#kb-go');
+      const pw = await page.waitForFunction(() => {
+        const i = document.querySelector('#kb-in');
+        return document.querySelector('#kb.on') && i.type === 'password' ? `${i.type} ${i.autocomplete} ${i.value.length}` : null;
+      }, null, { timeout: 4000 }).then((h) => h.jsonValue(), () => null);
+      if (!pw) fail(`${name}: after Go the password field opened no keyboard`);
+      else if (pw !== 'password current-password 0') fail(`${name}: the password sheet is "${pw}"`);
+      else ok(`${name}: the password field opens the keyboard with the saved password`);
+    } else {
+      await page.waitForSelector('#mic');
+      await page.waitForFunction(() => document.querySelector('#now')?.textContent.includes('Netflix'), null, { timeout: 6000 }).catch(() => {});
+      await page.click('#mic');
+      const kb = await page.waitForSelector('#kb.on', { timeout: 3000 }).then(() => true, () => false);
+      const search = await page.$eval('.tab[data-page="search"]', (t) => t.classList.contains('on'));
+      if (!kb || search) fail(`${name}: Talk over Netflix's letters went to ${search ? "the phone's Search" : 'nothing'}`);
+      else ok(`${name}: Talk over Netflix's letters opens the keyboard`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch();
   let port = 18230;
@@ -101,6 +140,14 @@ async function visit(browser, port, kind, phone) {
     const box = await serve(++port, kind);
     try {
       for (const phone of PHONES) await visit(browser, port, kind, phone);
+    } finally {
+      box.kill();
+    }
+  }
+  for (const kind of ['signin', 'grid']) {
+    const box = await serve(++port, kind);
+    try {
+      for (const phone of PHONES) await typing(browser, port, kind, phone);
     } finally {
       box.kill();
     }

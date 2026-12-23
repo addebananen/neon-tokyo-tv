@@ -22,6 +22,19 @@ object BridgeTyping {
     /** Letters, digits and space only; anything else is left out, as the bridge refuses it. */
     fun allowed(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == ' '
 
+    /**
+     * The phone's line as the app's letter grid can take it: accents dropped (Amélie -> Amelie,
+     * Mötley -> Motley, as Netflix's own grid has no é), the few letters that don't come apart
+     * written out (ß, æ, ø), and what is left that no key has, left out.
+     */
+    fun fold(text: String): String {
+        val plain = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace("ß", "ss").replace("æ", "ae").replace("Æ", "AE").replace("ø", "o").replace("Ø", "O")
+            .replace("ł", "l").replace("Ł", "L").replace("đ", "d").replace("Đ", "D")
+        return plain.filter(::allowed)
+    }
+
     /** How to turn [was] into [now]: the deletes, then the letters to add. */
     fun step(was: String, now: String): Pair<Int, String> {
         val same = was.commonPrefixWith(now).length
@@ -42,10 +55,11 @@ object BridgeTyping {
      * there is no bridge or it refused, so the phone is told nothing took it.
      */
     @Synchronized
-    fun type(text: String, submit: Boolean, now: Long = android.os.SystemClock.elapsedRealtime()): Boolean {
+    fun type(text: String, submit: Boolean, fresh: Boolean = false, now: Long = android.os.SystemClock.elapsedRealtime()): Boolean {
         if (!NeonOs.active) return false
-        val line = text.filter(::allowed).take(MAX)
-        if (now - at > FRESH_MS) typed = ""
+        val line = fold(text).take(MAX)
+        // (the phone's keyboard opened again: a new line, nothing of the last one to delete)
+        if (fresh || now - at > FRESH_MS) typed = ""
         val (deletes, add) = step(typed, line)
         val cmd = command(deletes.coerceAtMost(MAX), add, submit) ?: return true
         val ok = com.lumera.app.siri.StatusLink.ask(cmd, 4_000) == "ok"

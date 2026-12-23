@@ -94,7 +94,9 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val b = body(session) ?: return bad()
                 val text = b.get("text")?.asStringOrNull() ?: ""
                 val submit = b.get("submit")?.asBooleanOrNull() ?: false
-                result(onWorker("none") { RemoteActions.text(text.take(500), submit) })
+                // (the first line after the phone's keyboard opened: the bridge starts a new one)
+                val fresh = b.get("fresh")?.asBooleanOrNull() ?: false
+                result(onWorker("none") { RemoteActions.text(text.take(500), submit, fresh) })
             }
             "search" -> {
                 val b = body(session) ?: return bad()

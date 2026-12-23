@@ -348,6 +348,9 @@ object PhoneRemote {
         addProperty("name", name(app))
         addProperty("service", NeonOverlayService.running)
         addProperty("dpad", RemoteActions.canSteerEverywhere())
+        // (Neon's own screens in front, or another app: on an OS box Talk types into an app's
+        // letter grid when it is another app's)
+        if (com.lumera.app.os.NeonOs.active) addProperty("own", neonInFront)
         appInFront?.let { pkg ->
             addProperty("app", pkg)
             appLabel(pkg)?.let { addProperty("appLabel", it) }

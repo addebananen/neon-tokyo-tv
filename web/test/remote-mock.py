@@ -2,24 +2,47 @@
 A stand-in for the box's phone remote server (PhoneRemoteServer), for web/test/remote-page.test.cjs:
 the page as the box serves it, and made-up answers for what it asks. Usage: remote-mock.py PORT [os|tv]
 ("os": the Neon Tokyo OS box, with links, the room, sharing and its own search; "tv": the Google
-TV app). Env SHARE_STATE (default mirroring) is what the box's receiver does in the events.
+TV app; "signin": an OS box with a sign-in on the TV, whose password field comes 0.5 s after Go on
+the email; "grid": an OS box with Netflix's letter grid in front, no text field). Env SHARE_STATE
+(default mirroring) is what the box's receiver does in the events.
 """
-import json, http.server, os, sys
+import json, http.server, os, sys, threading, time
 ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "remote")
 PORT=int(sys.argv[1]) if len(sys.argv) > 1 else 8198
 KIND=sys.argv[2] if len(sys.argv) > 2 else "os"
+# (signin/grid: states pushed to the open event streams as the page posts)
+PUSH=threading.Condition(); QUEUE=[]
+def push(state, after=0.0):
+    def go():
+        time.sleep(after)
+        with PUSH: QUEUE.append(state); PUSH.notify_all()
+    threading.Thread(target=go, daemon=True).start()
+SIGNIN=dict(name="Neon Tokyo",appLabel="Disney+",app="com.disney.disneyplus",dpad=True,own=False,field=dict(text="",hint="Email",password=False,app="Disney+"))
+PASSWORD=dict(SIGNIN,field=dict(text="",hint="Password",password=True,app="Disney+"))
+GRID=dict(name="Neon Tokyo",appLabel="Netflix",app="com.netflix.ninja",dpad=True,own=False)
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def send(self,code,ct,body):
         self.send_response(code); self.send_header("Content-Type",ct); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         p=self.path.split("?")[0]
-        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,invite=True) if KIND=="os" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,invite=True) if KIND!="tv" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
         if p=="/api/invite":
             # (a real code, made by QrSvg for a made-up address, so a test can read it back)
             qr=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"invite-qr.svg")).read()
             return self.send(200,"application/json",json.dumps(dict(url="http://192.168.1.57:8765/#k=Zq3x9VbN2pLr7TfK",qr=qr)).encode())
         if p=="/api/state": return self.send(200,"application/json",b'{"name":"Neon Tokyo","app":"Home"}')
+        if p=="/api/events" and KIND in ("signin","grid"):
+            self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers()
+            seen=len(QUEUE)
+            try:
+                self.wfile.write(("event: state\ndata: "+json.dumps(SIGNIN if KIND=="signin" else GRID)+"\n\n").encode()); self.wfile.flush()
+                while True:
+                    with PUSH:
+                        PUSH.wait(timeout=1.0)
+                        new=QUEUE[seen:]; seen=len(QUEUE)
+                    for st in new: self.wfile.write(("event: state\ndata: "+json.dumps(st)+"\n\n").encode()); self.wfile.flush()
+            except Exception: return
         if p=="/api/events":
             self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers(); self.wfile.write(b'event: state\ndata: {"name":"Neon Tokyo","room":true,"appLabel":"YouTube","volume":{"level":9,"max":15,"muted":false},"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","app":"YouTube Music","on":true,"duration":265000,"position":83000,"speed":1,"seek":true},"share":{"state":"'+os.environ.get("SHARE_STATE","mirroring").encode()+b'","on":true}}\n\n'); self.wfile.flush(); import time; time.sleep(8); return
         if p=="/api/apps": return self.send(200,"application/json",json.dumps(dict(apps=[dict(pkg=p,label=l) for p,l in [("com.neontokyo.youtube","YouTube"),("com.spotify.tv.android","Spotify"),("com.google.android.youtube.tvmusic","YT Music"),("com.lumera.app","Neon Tokyo"),("com.limelight","Moonlight"),("com.retroarch","RetroArch"),("com.android.vending","Play Store"),("com.plexapp.android","Plex")]])).encode())
@@ -46,6 +69,13 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200,ct,open(f,"rb").read())
         self.send(404,"text/plain",b"no")
     def do_POST(self):
+        if self.path.split("?")[0]=="/api/text":
+            n=int(self.headers.get("Content-Length",0) or 0); raw=self.rfile.read(n) if n else b"{}"
+            try: b=json.loads(raw or b"{}")
+            except Exception: b={}
+            # (Go on the email: the TV's password field comes up half a second later)
+            if KIND=="signin" and b.get("submit"): push(PASSWORD, 0.5)
+            return self.send(200,"application/json",json.dumps(dict(result="keys" if KIND=="grid" else "field")).encode())
         if self.path.split("?")[0]=="/api/share":
             n=int(self.headers.get("Content-Length",0) or 0); raw=self.rfile.read(n) if n else b"{}"
             try: b=json.loads(raw or b"{}")

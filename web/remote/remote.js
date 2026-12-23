@@ -367,7 +367,8 @@
       // (Neon Tokyo OS: keys and letters never wait behind a search, a shared link or the room,
       // which can take seconds on the box: those go in a lane of their own, function critic fc3)
       let chain = Promise.resolve(), slowChain = Promise.resolve();
-      const SLOW = new Set(['search', 'share', 'watch']);
+      // (a game, a channel or an app being started too: Back after picking one came 4.8 s late, fc4)
+      const SLOW = new Set(['search', 'share', 'watch', 'play', 'live', 'open']);
       const send = (path, body) => {
         const run = (c) => c.then(() => api(path, body)).catch((e) => {
           if (e.message !== 'pair') toast('The TV didn’t answer', true);
@@ -482,7 +483,12 @@
         // function critic; the next field, or the same one once it has gone, opens it again)
         if (!f) kb.dismissed = null;
         const closedHere = isOs() && f && kb.dismissed === kb.keyOf(f);
-        if (f && !kb.open && !closedHere && Date.now() - kb.closedAt > 1500) kb.show(f, true);
+        // (the 1.5 s after a close hold back only the field just closed: a sign-in's password
+        // field, up 0.5 s after Go on the email, opens the sheet at once, fc4)
+        const justClosed = f && Date.now() - kb.closedAt <= 1500 && kb.closedKey === kb.keyOf(f);
+        if (f && !kb.open && !closedHere && !justClosed) kb.show(f, true);
+        // (the field changed under an open sheet, email to password: the sheet becomes the new one)
+        else if (f && kb.open && kb.shownKey !== kb.keyOf(f)) kb.show(f, kb.auto, true);
         else if (f && kb.open) kb.update(f, Date.now() - lastTyped > 1200);
         else if (!f && kb.open && kb.auto) kb.hide();
       }
@@ -543,17 +549,22 @@
       // ---------- Keyboard sheet ----------
       const scrim = $('#scrim');
       const kb = {
-        open: false, auto: false, closedAt: 0, target: 'field', timer: 0, dismissed: null,
+        open: false, auto: false, closedAt: 0, closedKey: null, shownKey: null, fresh: false, target: 'field', timer: 0, dismissed: null,
         el: $('#kb'), input: $('#kb-in'),
-        keyOf: (f) => `${f.target || 'field'}|${f.app || ''}|${f.hint || ''}`,
-        show(f, auto) {
+        keyOf: (f) => `${f.target || 'field'}|${f.app || ''}|${f.hint || ''}|${f.password ? 'p' : ''}`,
+        show(f, auto, again) {
           this.auto = !!auto;
           this.warned = false;
           this.target = f?.target || 'field';
+          this.shownKey = f ? this.keyOf(f) : null;
+          // (the first line from this opening starts a new one in an app's letter grid)
+          this.fresh = true;
+          const focused = document.activeElement === this.input;
           $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : 'Type on the TV';
-          this.input.type = f?.password ? 'password' : 'text';
-          // (a sign-in on the TV: the phone's own password store offers the password)
-          this.input.autocomplete = f?.password && isOs() ? 'current-password' : 'off';
+          // (a sign-in on the TV: the phone's own password store offers the name and the password)
+          const user = !f?.password && /mail|user|login|account|e-post|användar/i.test(f?.hint || '');
+          this.input.type = f?.password ? 'password' : user && /mail|e-post/i.test(f?.hint || '') ? 'email' : 'text';
+          this.input.autocomplete = !isOs() ? 'off' : f?.password ? 'current-password' : user ? 'username' : 'off';
           this.input.placeholder = f?.hint || (f ? '' : 'Type here, it appears on the TV');
           this.input.value = f?.text || '';
           // (Neon Tokyo OS with the bridge up: an app with no text field, Netflix's letter grid,
@@ -562,9 +573,10 @@
           $('#kb-note').textContent = f ? (this.target === 'neon' ? 'Results show on the TV as you type.' : 'Letters appear on the TV as you type.') : keysToo ? 'Letters go to the app on the TV, as from a keyboard.' : 'Pick a text field on the TV first, or use Search.';
           this.el.classList.add('on'); scrim.classList.add('on');
           this.open = true;
-          haptic();
-          // iOS only opens the keyboard from a tap; an auto-opened sheet waits for one
-          if (!auto) this.input.focus();
+          if (!again) haptic();
+          // iOS only opens the keyboard from a tap; an auto-opened sheet waits for one (a sheet
+          // that became the next field keeps the keyboard it had)
+          if (!auto || (again && focused)) this.input.focus();
         },
         update(f, take) {
           if (take && document.activeElement !== this.input) this.input.value = f.text || '';
@@ -574,15 +586,24 @@
           this.el.classList.remove('on'); scrim.classList.remove('on');
           this.open = false; this.closedAt = Date.now();
           this.dismissed = state?.field ? this.keyOf(state.field) : null;
+          this.closedKey = this.dismissed;
           this.input.blur();
         },
       };
       const typeNow = (submit) => {
         clearTimeout(kb.timer);
         lastTyped = Date.now();
-        return send('text', { text: kb.input.value, submit }).then((r) => {
+        const fresh = kb.fresh;
+        kb.fresh = false;
+        const text = kb.input.value;
+        return send('text', { text, submit, fresh }).then((r) => {
           // (on an OS box it says so at the first letter nothing took, not only after Go)
           if (r?.result === 'none' && (submit || (isOs() && !kb.warned))) { kb.warned = true; toast('Nothing on the TV takes text right now', true); }
+          // (an app's letter grid has no é or @: accents go plain, the rest is said once)
+          else if (r?.result === 'keys' && !kb.warned) {
+            const left = [...new Set([...text.normalize('NFD').replace(/\p{Mn}+/gu, '').replace(/[ßæøłđ]/gi, '')].filter((c) => !/[A-Za-z0-9 ]/.test(c)))];
+            if (left.length) { kb.warned = true; toast(`The app’s keys have no ${left.slice(0, 3).join(' ')}: left out`, true); }
+          }
           return outcome(r);
         });
       };
@@ -855,12 +876,15 @@
         done: (text) => {
           // A text field on the TV takes what was said; anything else is a command or a search
           if (state.field) { kb.show(state.field, false); kb.input.value = text; typeNow(true); kb.hide(); toast(`Typed “${text}”`); }
+          else if (isOs() && state.dpad && state.own === false) { kb.show(null, false); kb.input.value = text; typeNow(false); toast(`Typed “${text}”`); }
           else go(text, 'smart');
         },
         fallback: () => {
           // No speech in this browser: the keyboard's own dictation (the mic key) does it, in the
-          // TV's field when one is up (the phone's Search would send it to another app, round fc3)
+          // TV's field when one is up (the phone's Search would send it to another app, round fc3),
+          // and in another app's letter grid through the box's keys (Netflix's search, fc4)
           if (isOs() && state.field) { kb.dismissed = null; kb.show(state.field, false); }
+          else if (isOs() && state.dpad && state.own === false) kb.show(null, false);
           else { switchTo('search'); q.focus(); }
           toast('Tap the 🎤 on the keyboard and talk', false, 3200);
         },

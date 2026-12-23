@@ -27,6 +27,14 @@ class BridgeTypingTest {
     }
 
     @Test
+    fun accentsAreFoldedForTheAppsLetterGrid() {
+        assertEquals("Amelie", BridgeTyping.fold("Amélie"))
+        assertEquals("Motley Crue", BridgeTyping.fold("Mötley Crüe"))
+        assertEquals("Strasse aero Oresund", BridgeTyping.fold("Straße ærø Øresund"))
+        assertEquals("Dune 2", BridgeTyping.fold("Dune: 2"))
+    }
+
+    @Test
     fun onlyLettersDigitsAndSpaceAreTyped() {
         assertEquals("Dune 2", "Dune: 2!".filter(BridgeTyping::allowed).replace("  ", " "))
         assertEquals("ok", "ok\n;rm -rf".filter(BridgeTyping::allowed).take(2))
