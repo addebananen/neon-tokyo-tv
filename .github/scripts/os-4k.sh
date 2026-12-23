@@ -1289,6 +1289,8 @@ cat "$ps"
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 key BACK; sleep 3
 
+# (screen sharing and the DIAL TV are the SK3's: the Google TV app has Google's own Cast)
+if [ -z "$LITE" ]; then
 # Screen sharing, built into the box (AirPlay): the screen that says how to pick the box, the
 # receiver on offer on the network (mDNS) and answering an iPhone's first question (/info) as an
 # Apple TV does; then, with no phone in the emulator, the music, phone-screen and video screens
@@ -1387,6 +1389,7 @@ shot youtube-link-code
 adb logcat -d -s YtCast:I DialServer:I LoungeService:E | tail -n 14 >> "$yc"
 cat "$yc"
 key BACK; sleep 2
+fi
 
 # One search for everything: the films and series, the apps, the games (the demo library's PC and
 # classic games, played from the search) and what YouTube has, on one page
