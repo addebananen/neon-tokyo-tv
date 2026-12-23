@@ -184,7 +184,11 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                SheetHint("Back", "Close")
+                // (OK's own word beside Back, as every sheet with a choice says it: games critic round 3)
+                Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    SheetHint("OK", "Choose")
+                    SheetHint("Back", "Close")
+                }
             }
         }
     }

@@ -123,7 +123,8 @@ internal fun brandOf(kind: OsGames.PadKind): Color = when (kind) {
 private val Soft = Color.White.copy(alpha = 0.66f)
 private val Faint = Color.White.copy(alpha = 0.5f)
 private val Warm = Color(0xFFFFB86B)
-private val Good = Color(0xFF86FF6A)
+// (the OS's one cyan for yes and connected, not green: whole-OS round 53, games round 3)
+private val Good = OsChosen
 
 /**
  * Neon Tokyo OS: a sheet opened over another full sheet is up (pairing or the controller test
@@ -310,7 +311,11 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 // (keys told in caps as on every other sheet, round 22)
                 // (at the foot on the left, where every other sheet says its keys)
-                SheetHint("Back", "Close")
+                // (OK's own word beside Back, as every sheet with a choice says it: games critic round 3)
+                Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    SheetHint("OK", "Choose")
+                    SheetHint("Back", "Close")
+                }
             }
         }
     }
