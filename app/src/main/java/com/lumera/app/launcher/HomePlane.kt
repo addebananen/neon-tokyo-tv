@@ -65,8 +65,9 @@ internal data class PlaneMedia(val uri: Uri, val loop: Boolean, val tide: Boolea
 internal fun planeMedia(context: Context, style: HomeStyle, picture: String?): PlaneMedia? = when {
     picture != null && isVideo(picture) -> PlaneMedia(Uri.fromFile(File(picture)), loop = true)
     picture != null -> PictureStill.of(picture)?.let { PlaneMedia(Uri.fromFile(it), loop = false) }
-    // Deep Blue's own film follows the day and the year in the OS (DeepBlueTide)
-    style.video != null -> PlaneMedia(resource(context, style.video), loop = true, tide = NeonOs.active && style.key == "deepblue")
+    // Deep Blue's own film follows the day and the year on the SK3 (DeepBlueTide relights it on
+    // the GPU); on the TCL it plays as filmed, straight on the video chip
+    style.video != null -> PlaneMedia(resource(context, style.video), loop = true, tide = NeonOs.box && style.key == "deepblue")
     else -> style.still?.let { PlaneMedia(resource(context, it), loop = false) }
 }
 

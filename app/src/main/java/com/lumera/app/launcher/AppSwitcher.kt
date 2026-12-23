@@ -840,7 +840,8 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                             pic, contentDescription = null, contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize().graphicsLayer {
                                 val k = ((abs(side()) - 0.25f) / 0.5f).coerceIn(0f, 1f)
-                                renderEffect = if (k > 0.02f && android.os.Build.VERSION.SDK_INT >= 31)
+                                // (a blur that changes every frame of a swipe: the SK3 only, the TCL's Mali-G52 dropped frames on it)
+                                renderEffect = if (k > 0.02f && com.lumera.app.os.NeonOs.box && android.os.Build.VERSION.SDK_INT >= 31)
                                     androidx.compose.ui.graphics.BlurEffect(28.dp.toPx() * k, 28.dp.toPx() * k, androidx.compose.ui.graphics.TileMode.Clamp)
                                 else null
                             }

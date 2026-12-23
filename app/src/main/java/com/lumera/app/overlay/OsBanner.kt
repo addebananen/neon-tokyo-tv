@@ -1,5 +1,7 @@
 package com.lumera.app.overlay
 
+import com.lumera.app.os.osTv
+
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.content.Context
@@ -205,7 +207,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                     )
                 }
                 BasicText(
-                    note.title,
+                    if (note.app == null) osTv(note.title) else note.title,
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, color = Color.White),
                     maxLines = 1
                 )
@@ -213,7 +215,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val detail = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f))
                     BasicText(
-                        note.detail + (if (note.battery != null) "  ·  " else ""), style = detail,
+                        (if (note.app == null) osTv(note.detail) else note.detail) + (if (note.battery != null) "  ·  " else ""), style = detail,
                         maxLines = if (note.app != null) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     note.battery?.let { level ->

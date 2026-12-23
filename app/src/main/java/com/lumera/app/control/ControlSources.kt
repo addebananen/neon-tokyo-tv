@@ -18,6 +18,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
+import com.lumera.app.os.prefsOf
 
 /** How the TV reaches the internet right now. */
 data class NetInfo(
@@ -186,7 +187,7 @@ object Quiet {
     private const val PREFS = "neon_control"
     private const val KEY = "quiet"
 
-    fun on(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+    fun on(context: Context): Boolean = context.prefsOf(PREFS).getBoolean(KEY, false)
 
     fun set(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()

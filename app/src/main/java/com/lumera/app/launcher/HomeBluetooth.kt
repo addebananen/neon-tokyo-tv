@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import com.lumera.app.os.prefsOf
 
 /** What a paired device is, for the mark beside its name. */
 enum class BtKind(val glyph: Glyph) {
@@ -161,7 +162,7 @@ internal object BtRules {
 @SuppressLint("MissingPermission")
 class HomeBluetooth(private val context: Context) {
     private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
-    private val prefs = context.getSharedPreferences("neon_home_bluetooth", Context.MODE_PRIVATE)
+    private val prefs = context.prefsOf("neon_home_bluetooth")
 
     private val _devices = MutableStateFlow<List<BtDevice>>(emptyList())
     private val _nearby = MutableStateFlow<Set<String>>(emptySet())

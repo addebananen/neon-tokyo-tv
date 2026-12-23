@@ -254,7 +254,7 @@ object LiveTv {
         }
         is IptvSource.M3u -> {
             _progress.value = "Fetching the playlist"
-            val result = get(source.url) { M3uParser.parse(it.reader().buffered()) }
+            val result = get(source.url) { M3uParser.parse(it) }
             Fetched(result.channels, source.epgUrl.ifBlank { result.epgUrl })
         }
     }

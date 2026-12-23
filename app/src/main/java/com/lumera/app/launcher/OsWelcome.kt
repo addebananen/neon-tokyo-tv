@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import com.lumera.app.os.noWidow
 import android.content.Context
 import android.content.Intent
@@ -157,7 +159,12 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
     val context = LocalContext.current
     val last = WelcomeStep.entries.lastIndex
     var at by remember(start) { mutableIntStateOf(start.coerceIn(0, last)) }
-    fun go(to: Int) { at = to.coerceIn(0, last) }
+    fun go(to: Int) {
+        var t = to.coerceIn(0, last)
+        // (the TCL edition has no controllers to set up: the step is passed over either way)
+        if (com.lumera.app.os.NeonOs.lite && WelcomeStep.entries[t] == WelcomeStep.Controllers) t = (if (t >= at) t + 1 else t - 1).coerceIn(0, last)
+        at = t
+    }
     fun finish() {
         Log.i("OsWelcome", "done")
         OsWelcome.done(context)
@@ -402,7 +409,7 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             BasicText(
                 // (wider, and never one word alone on the last line: round 44 read "with." so)
-                "$greeting Set up in about a minute: the network, your controllers and phone, your name and a look to begin with.".noWidow(),
+                (if (com.lumera.app.os.NeonOs.lite) "A new look for this TV. A minute to make it yours: the network, your phone, your name and a look to begin with." else "$greeting Set up in about a minute: the network, your controllers and phone, your name and a look to begin with.").noWidow(),
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 600.dp)
             )
@@ -478,7 +485,7 @@ private fun NetworkStep(onNext: () -> Unit) {
                 NeonGlyph(Glyph.Sun, Faint, Modifier.size(16.dp), plain = true)
                 Spacer(Modifier.width(8.dp))
                 BasicText(
-                    "The weather and Deep Blue\u2019s sunlight follow $it. Change town in Settings \u203a General.",
+                    if (com.lumera.app.os.NeonOs.lite) "The weather and the sun\u2019s times follow $it. Change town in Settings \u203a General." else "The weather and Deep Blue\u2019s sunlight follow $it. Change town in Settings \u203a General.",
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -675,7 +682,7 @@ private fun PhoneStep(onNext: () -> Unit) {
             BasicText(
                 // (two lines, round t3: the last two words stood alone on a third, and the list
                 // under it pushed Continue down onto its last card)
-                "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone. iPhones and YouTube find the box by themselves.".noWidow(),
+                (if (com.lumera.app.os.NeonOs.lite) "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone." else "Scan with your phone\u2019s camera to make it a remote, a keyboard and a microphone. iPhones and YouTube find the box by themselves.").noWidow(),
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 540.dp)
             )
@@ -684,10 +691,10 @@ private fun PhoneStep(onNext: () -> Unit) {
                 PadLine(
                     Glyph.Phone, if (joined) Good else Cyan,
                     if (joined) "Your phone is the remote now" else "Remote, keyboard and voice",
-                    if (joined) "Its keyboard opens by itself when the box asks for words" else "Nothing to install: the camera opens it in the browser", null, tall = 54.dp
+                    if (joined) osTv("Its keyboard opens by itself when the box asks for words") else "Nothing to install: the camera opens it in the browser", null, tall = 54.dp
                 )
                 PadLine(Glyph.AirPlay, Color.White.copy(alpha = 0.8f), "Share a screen", "Screen Mirroring on an iPhone, Smart View on Android", null, tall = 54.dp)
-                PadLine(Glyph.YouTube, Color(0xFFFF4E45), "YouTube from the phone", "Cast in the YouTube app, then choose this box", null, tall = 54.dp)
+                PadLine(Glyph.YouTube, Color(0xFFFF4E45), "YouTube from the phone", osTv("Cast in the YouTube app, then choose this box"), null, tall = 54.dp)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -712,8 +719,8 @@ private fun PhoneStep(onNext: () -> Unit) {
                         modifier = Modifier.fillMaxSize(),
                         filterQuality = androidx.compose.ui.graphics.FilterQuality.None
                     )
-                    offline -> BasicText("Once the box is on a network, its code shows here", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
-                    else -> BasicText("Finding the box\u2019s address\u2026", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
+                    offline -> BasicText(osTv("Once the box is on a network, its code shows here"), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                    else -> BasicText(osTv("Finding the box\u2019s address\u2026"), style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
                 }
             }
         }
@@ -741,7 +748,7 @@ private fun YouStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> 
             BasicText("What should we call you?", style = TitleStyle)
             Spacer(Modifier.height(8.dp))
             BasicText(
-                "Your name on Who\u2019s watching? and in the greeting as the box wakes. Everyone can have a Home of their own: add them in Settings \u203a Profiles.".noWidow(),
+                osTv("Your name on Who\u2019s watching? and in the greeting as the box wakes. Everyone can have a Home of their own: add them in Settings \u203a Profiles.").noWidow(),
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 470.dp)
             )
@@ -788,9 +795,12 @@ private fun ReadyStep(onDone: () -> Unit) {
                 Tip(listOf("Home"), "twice", "Every app you have open, side by side")
                 Tip(listOf("OK"), "held", "On an app: swap it for another, or keep holding to move it")
                 // (one press a line: round 36 still read "Y  Start" as a combination)
-                Tip(listOf("Y"), null, "On a controller: search")
-                Tip(listOf("Start"), null, "On a controller: the Control Center")
-                Tip(listOf("PS", "Guide"), null, "In a game: the game bar, for screenshots and clips of the last 30 seconds", either = true)
+                // (the controller's buttons and the game bar are the SK3's)
+                if (com.lumera.app.os.NeonOs.box) {
+                    Tip(listOf("Y"), null, "On a controller: search")
+                    Tip(listOf("Start"), null, "On a controller: the Control Center")
+                    Tip(listOf("PS", "Guide"), null, "In a game: the game bar, for screenshots and clips of the last 30 seconds", either = true)
+                }
             }
         }
         Spacer(Modifier.weight(1f))

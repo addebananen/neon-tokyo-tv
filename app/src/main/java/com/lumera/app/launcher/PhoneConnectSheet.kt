@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -146,7 +148,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                 OsSheetTitle("Connect your phone")
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "One code, once. Then the phone is the remote and the keyboard, and keeps this box on its Home Screen. Nothing to install.",
+                    osTv("One code, once. Then the phone is the remote and the keyboard, and keeps this box on its Home Screen. Nothing to install."),
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
@@ -176,7 +178,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             BasicText(
                                 when {
-                                    offline -> "Connect the box to your network first"
+                                    offline -> osTv("Connect the box to your network first")
                                     byName != null -> byName
                                     url != null -> url!!.substringBefore("/#").removePrefix("http://")
                                     else -> "Starting…"
@@ -227,6 +229,11 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         }
                         Spacer(Modifier.height(6.dp))
                         BasicText("NO CODE NEEDED", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                        // The TCL edition: Google TV's own Chromecast takes the phone's Cast, so the
+                        // box's own receivers (screen sharing, YouTube's DIAL) are the SK3's alone
+                        if (com.lumera.app.os.NeonOs.lite) {
+                            Can(Glyph.YouTube, "Cast from your phone", "YouTube, Spotify and more: Cast in the app, then this TV")
+                        } else {
                         Can(
                             Glyph.AirPlay, "Share your screen",
                             when {
@@ -249,7 +256,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         Can(
                             Glyph.YouTube, "YouTube from the phone",
                             when {
-                                !ytCast -> "The YouTube app finds the box under Cast"
+                                !ytCast -> osTv("The YouTube app finds the box under Cast")
                                 ytPhone != null -> "$ytPhone"
                                 else -> "Cast in the YouTube app, then $name"
                             },
@@ -268,6 +275,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }

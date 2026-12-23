@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -147,9 +149,9 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                 )
                 Spacer(Modifier.height(18.dp))
                 val line = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = Color.White.copy(alpha = if (OsAccess.contrast) 0.92f else 0.78f), lineHeight = 23.sp)
-                BasicText("Download keeps this box’s settings on the phone as one file: the looks, Home, clock faces, sounds, games and accessibility.", style = line)
+                BasicText((if (com.lumera.app.os.NeonOs.lite) "Download keeps this TV’s settings on the phone as one file: the looks, Home, clock faces, sounds and accessibility." else "Download keeps this box’s settings on the phone as one file: the looks, Home, clock faces, sounds, games and accessibility."), style = line)
                 Spacer(Modifier.height(10.dp))
-                BasicText("Restore sends a file back. The box starts again after it.", style = line)
+                BasicText(osTv("Restore sends a file back. The box starts again after it."), style = line)
                 Spacer(Modifier.height(10.dp))
                 BasicText(
                     "Passwords and links to services are never in the file.",
@@ -161,7 +163,7 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                     said = said,
                     waiting = url != null && said == null,
                     text = said ?: when {
-                        failed -> "The box has no network: connect it first"
+                        failed -> osTv("The box has no network: connect it first")
                         url == null -> "Starting"
                         else -> "Waiting for your phone"
                     }

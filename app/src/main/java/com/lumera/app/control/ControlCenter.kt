@@ -1,5 +1,7 @@
 package com.lumera.app.control
 
+import com.lumera.app.os.osTv
+
 import com.lumera.app.overlay.ScreenStill
 import android.accessibilityservice.AccessibilityService
 import android.content.BroadcastReceiver
@@ -298,14 +300,14 @@ class CcModel {
         // under the name; round 42 read the row as one with no value and nowhere to go)
         val os = com.lumera.app.os.NeonOs.active
         add(CcRow("pic-upscale", "Upscale films under 4K", when (upscale) {
-            "box" -> if (os) "Its AI sharpens 720p and 1080p" else "By the box · its AI sharpens 720p and 1080p"
+            "box" -> if (os) "Its AI sharpens 720p and 1080p" else osTv("By the box · its AI sharpens 720p and 1080p")
             "tv" -> if (os) "Films go out at their own size" else "By the TV · films go out at their own size"
-            else -> if (os) "The box’s plain scaler" else "Off · the box’s plain scaler"
-        }, CcRow.Kind.Display, value = if (!os) null else when (upscale) { "box" -> "By the box"; "tv" -> "By the TV"; else -> "Off" }))
+            else -> if (os) osTv("The box’s plain scaler") else osTv("Off · the box’s plain scaler")
+        }, CcRow.Kind.Display, value = if (!os) null else when (upscale) { "box" -> osTv("By the box"); "tv" -> "By the TV"; else -> "Off" }))
         // (not "PICTURE" again under the Picture page's own name: round 21)
         add(CcRow("h:picture", "SIGNAL AND COLOUR", header = true))
         add(CcRow("pic-diag", "Signal check", modeNow?.let { "Now ${DisplayPrefs.name(it)} · HDR and frame pacing" } ?: "HDR, frame rate and frame pacing", CcRow.Kind.Pulse, opens = true))
-        add(CcRow("pic-box", "Colour and HDR output", "The box’s own picture settings", CcRow.Kind.Settings))
+        add(CcRow("pic-box", "Colour and HDR output", osTv("The box’s own picture settings"), CcRow.Kind.Settings))
     }
 
     private fun modeRows(): List<CcRow> = buildList {
@@ -974,7 +976,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 CcItem.Sleep -> show(CcPage.Sleep)
                 CcItem.Screensaver -> { closeNow(); startScreensaver() }
                 // Neon Tokyo OS: the Picture page (modes, frame rate matching, the signal check)
-                CcItem.Diagnostics -> if (NeonOs.active) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
+                CcItem.Diagnostics -> if (NeonOs.box) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
                 CcItem.Gaming -> { closeNow(); actions.hud() }
                 // Neon Tokyo OS: its own Settings over Home (Android's own are its last row)
                 CcItem.Settings -> { closeNow(); if (com.lumera.app.os.NeonOs.active) openHomePanel("settings") else start(Intent(Settings.ACTION_SETTINGS)) }
@@ -1450,7 +1452,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.lookName = if (NeonOs.active) model.profile?.let { com.lumera.app.launcher.wornLookName(service, it) } else null
         model.quiet = Quiet.on(service)
         readEq()
-        if (NeonOs.active) readDisplay()
+        if (NeonOs.box) readDisplay()
         previewDevices?.let { list ->
             model.devices = list
             model.btReady = true

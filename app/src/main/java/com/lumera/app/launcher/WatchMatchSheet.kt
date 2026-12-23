@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -226,7 +228,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             Spacer(Modifier.width(12.dp))
                             BasicText(
                                 when {
-                                    noNetwork -> "Connect the box to your network first"
+                                    noNetwork -> osTv("Connect the box to your network first")
                                     address != null -> address!!.removePrefix("http://")
                                     else -> "Starting…"
                                 },

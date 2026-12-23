@@ -5,7 +5,10 @@
 set -u
 APK="$1"
 OUT="$2"
-PKG=com.neontokyo.os
+PKG=${NT_PKG:-com.neontokyo.os}
+# The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES, no relit tide, no decoder
+# report (SK3 only), so those checks are the box's alone
+LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c
 PART="${3:-all}"
@@ -279,11 +282,11 @@ sleep 1
 shot home-top
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-home.txt"
 adb logcat -d -s NeonGlass:* PlaneSurface:* > "$OUT/neonglass.txt" 2>&1
-grep -q "NeonGlass running" "$OUT/neonglass.txt" || fail "NeonGlass did not start in the OS app"
+[ -n "$LITE" ] || grep -q "NeonGlass running" "$OUT/neonglass.txt" || fail "NeonGlass did not start in the OS app"
 grep -q "showing" "$OUT/neonglass.txt" || fail "the Deep Blue film never showed"
 # Decoder manager: the report of what the box decodes, written at the OS app's start
 adb logcat -d -s NeonDecoders:* NeonMode:* > "$OUT/decoders-log.txt" 2>&1
-grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt" || fail "no decoder report"
+[ -n "$LITE" ] || { grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt"; } || fail "no decoder report"
 
 # Home's menus: the profile sheet behind the N button (the focus is on it after home-top)
 key DPAD_CENTER
@@ -355,12 +358,23 @@ theme_walk() {
   done
   adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" || echo "::warning::the theme picker never tried $1"
 }
+if [ -n "$LITE" ]; then
+  # (the TV app lists Deep Blue once, as filmed, then Ice Lake and the paintings: a walk to
+  # Deep Blue's lights went past the end of the row and the tabs after it all shot Films, run 2)
+  theme_walk icelake 3
+  sleep 6
+  shot themes-golden
+  theme_walk dusk 4
+  sleep 7
+  shot themes-aurora
+else
 theme_walk deepblue:golden 8
 sleep 6
 shot themes-golden
 theme_walk deepblue:aurora 10
 sleep 7
 shot themes-aurora
+fi
 # The Glass tab: Up to the tabs, Right opens Glass, Down lands on the glass in use, Right tries Soft glass on Home
 key DPAD_UP DPAD_RIGHT
 sleep 4
@@ -440,7 +454,7 @@ shot themes-looks
 key BACK
 sleep 3
 adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
-grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker never tried Deep Blue at golden hour"
+[ -n "$LITE" ] || grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker never tried Deep Blue at golden hour"
 grep -q "trying glass:" "$OUT/themes.txt" || echo "::warning::the theme picker's Glass tab never tried a glass"
 grep -q "trying motion:" "$OUT/themes.txt" || echo "::warning::the theme picker's Motion tab never tried a motion"
 grep -q "trying clock:" "$OUT/themes.txt" || echo "::warning::the theme picker's Clock tab never showed a face"
@@ -451,7 +465,7 @@ grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's 
 grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
 grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
 grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
-[ "$PART" = a ] && tide_checks
+[ "$PART" = a ] && [ -z "$LITE" ] && tide_checks
 
 fi
 
@@ -1347,6 +1361,8 @@ cat "$ps"
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 key BACK; sleep 3
 
+# (screen sharing and the DIAL TV are the SK3's: the Google TV app has Google's own Cast)
+if [ -z "$LITE" ]; then
 # Screen sharing, built into the box (AirPlay): the screen that says how to pick the box, the
 # receiver on offer on the network (mDNS) and answering an iPhone's first question (/info) as an
 # Apple TV does; then, with no phone in the emulator, the music, phone-screen and video screens
@@ -1419,7 +1435,7 @@ adb logcat -d -s ScreenShare:I | tail -n 12 >> "$ss"
 # the speed critic, round 8: the stop was budgeted but never read)
 sleep 2
 st_ms=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*stop took \([0-9]*\) ms on the main thread.*/\1/p' | tail -n 1)
-echo "receiver stop on the main thread: ${st_ms:-none seen} ms" >> "$ss"
+if [ -n "$st_ms" ]; then echo "receiver stop on the main thread: $st_ms ms" >> "$ss"; else echo "receiver stop on the main thread: no stop logged (the receiver kept running)" >> "$ss"; fi
 if [ -n "$st_ms" ] && [ "$st_ms" -gt 16 ]; then echo "::warning::screen sharing: the receiver's stop held the main thread $st_ms ms (16 ms on the box)"; fi
 cat "$ss"
 key BACK; sleep 3
@@ -1453,6 +1469,7 @@ shot youtube-link-code
 adb logcat -d -s YtCast:I DialServer:I LoungeService:E | tail -n 14 >> "$yc"
 cat "$yc"
 key BACK; sleep 2
+fi
 
 # One search for everything: the films and series, the apps, the games (the demo library's PC and
 # classic games, played from the search) and what YouTube has, on one page
@@ -1717,11 +1734,11 @@ if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then).
 # The crash buffer as well as the main log: a long pass rolls an early crash out of the main one
 adb logcat -d -b crash 2>/dev/null | tr -d '\r' > "$OUT/crashes.txt" || true
-if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
-  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
+if adb logcat -d | grep -q "AndroidRuntime: Process: $PKG"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: $PKG" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
-elif grep -q "Process: com.neontokyo.os," "$OUT/crashes.txt"; then
-  grep -B1 -A20 "Process: com.neontokyo.os," "$OUT/crashes.txt" | head -40 > "$OUT/crash.txt"
+elif grep -q "Process: $PKG," "$OUT/crashes.txt"; then
+  grep -B1 -A20 "Process: $PKG," "$OUT/crashes.txt" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
 # An ANR of the OS app with its main thread in code of its own (not waiting on the emulator's
@@ -1733,6 +1750,20 @@ code_anrs=$(awk '$4 != "-" && $5 == "app" && $6 == "code" {print $4}' "$OUT/anr.
 adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | tr -d '\r' | head -n 240 > "$OUT/exit-info.txt" || true
 adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null \
   || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null || true
+# Freezes over 5 s with the main thread in the app or in Compose (not waiting on the emulator's
+# software draw): told here, as the 4K emulator is too slow for a verdict; the health pass fails
+# on them (the speed critic, round 8: the 4K parts judged no freezes at all)
+own_stalls=$(awk '
+  function out() { if (own && !draw) print head }
+  /^[0-9-]+ [0-9:]+ .* STALL / { if (head != "") out(); head = $2 " " $5 " ms"; n = 0; draw = 0; own = 0; next }
+  /^[0-9-]+ [0-9:]+ / { if (head != "") out(); head = ""; next }
+  head != "" && n < 40 && /^ +at / {
+    n++
+    if (n <= 2 && $0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
+    if ($0 ~ /at com[.]lumera[.]|at androidx[.]compose[.]/) own = 1
+  }
+  END { if (head != "") out() }' "$OUT/journal.txt" 2>/dev/null)
+[ -n "$own_stalls" ] && echo "::warning::the main thread froze in the app or Compose (not on the draw) $(echo "$own_stalls" | grep -c .) time(s): $(echo "$own_stalls" | tr '\n' ',' | sed 's/,$//') (journal.txt)"
 if [ -s "$OUT/pids.txt" ]; then
   echo "::warning::the OS app's process ended and started again $(grep -c . "$OUT/pids.txt") time(s) ($(tr '\n' ' ' < "$OUT/pids.txt")); why: exit-info.txt"
   grep -E "reason=|description=" "$OUT/exit-info.txt" | head -n 12 | sed 's/^ */  /'

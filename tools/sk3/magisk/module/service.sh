@@ -9,6 +9,33 @@ log() { echo "$(date '+%F %T') $*" >> "$state/log"; }
 until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 1; done
 sleep 5
 
+# The UI's size and density first, before Neon Home is put on the screen: set after it, the first
+# boot's first Home was rebuilt at once, a second glass and a second read of the film's depth
+# (the speed critic, round 9). The switches (ui4k=1, density=stock) are described below.
+# (only when not so already: each change rebuilds every screen, Home's included; the 4K size
+# first, so the density below reads it and finds 640 already)
+if grep -q '^ui4k=1' "$state/config" 2>/dev/null; then
+  [ "$(wm size | sed -n 's/^Override size: //p')" = "3840x2160" ] || { wm size 3840x2160 && log "ui 4K"; }
+  [ "$(wm density | sed -n 's/^Override density: //p')" = "640" ] || { wm density 640 && log "ui 4K density 640"; }
+fi
+
+# Neon is laid out for 960x540 dp, like Google TV (1080p at density 320). Ugoos ships density 240,
+# which would shrink every screen, so match the UI size: 1080p -> 320, 2160p -> 640. Use the size the
+# UI really gets: a TV framework cap (config_maxUiWidth) or a forced size shows up as "Override size",
+# and density 640 on a 1080p-capped UI would make everything twice too big.
+phys="$(wm size | sed -n 's/^Override size: //p')"
+[ -n "$phys" ] || phys="$(wm size | sed -n 's/^Physical size: //p')"
+h="${phys#*x}"
+case "$h" in
+  2160) want=640 ;;
+  1080) want=320 ;;
+  *) want="" ;;
+esac
+if [ -n "$want" ] && ! grep -q '^density=stock' "$state/config" 2>/dev/null; then
+  [ "$(wm density | sed -n 's/^Override density: //p')" = "$want" ] || { wm density "$want" && log "density $want for $phys"; }
+fi
+
+
 pkg=com.neontokyo.os
 if pm path "$pkg" > /dev/null 2>&1; then
   pm enable "$pkg/$pkg.NeonHome" > /dev/null 2>&1
@@ -104,36 +131,15 @@ esac
   case "$out" in *Success*) echo "$id" > "$state/compiled" ;; esac
 ) &
 
-# Neon is laid out for 960x540 dp, like Google TV (1080p at density 320). Ugoos ships density 240,
-# which would shrink every screen, so match the UI size: 1080p -> 320, 2160p -> 640. Use the size the
-# UI really gets: a TV framework cap (config_maxUiWidth) or a forced size shows up as "Override size",
-# and density 640 on a 1080p-capped UI would make everything twice too big.
-phys="$(wm size | sed -n 's/^Override size: //p')"
-[ -n "$phys" ] || phys="$(wm size | sed -n 's/^Physical size: //p')"
-h="${phys#*x}"
-case "$h" in
-  2160) want=640 ;;
-  1080) want=320 ;;
-  *) want="" ;;
-esac
-if [ -n "$want" ] && ! grep -q '^density=stock' "$state/config" 2>/dev/null; then
-  [ "$(wm density | sed -n 's/^Override density: //p')" = "$want" ] || { wm density "$want" && log "density $want for $phys"; }
-fi
-
 # Optional switches, one per line in /data/adb/neon-os/config (Neon's settings will write them):
-#   ui4k=1         -> 3840x2160 UI at density 640 (only once the box shows a 4K framebuffer)
-#   density=stock  -> leave Ugoos' density alone
+#   ui4k=1         -> 3840x2160 UI at density 640 (only once the box shows a 4K framebuffer; set at the top)
+#   density=stock  -> leave Ugoos' density alone (at the top)
 #   airplay=neon   -> the box's own AirPlay is the only one: the preinstalled AirScreen app off, so an
 #                     iPhone's Screen Mirroring lists one receiver and port 7000 stays free
 #   miracast=neon  -> an Android phone's Smart View lists the box's own receiver as "Neon Tokyo" (the
 #                     Wi-Fi Direct name; the name it had is read first and given back without the line)
 #   afr=neon       -> Neon owns the HDMI mode: Ugoos' AFR service off (it sticks on 24 Hz after DV);
 #                     without it Ugoos' AFR switches and Neon only takes the mode back after a film
-# (only when not so already: each change rebuilds every screen, Home's included)
-if grep -q '^ui4k=1' "$state/config" 2>/dev/null; then
-  [ "$(wm size | sed -n 's/^Override size: //p')" = "3840x2160" ] || { wm size 3840x2160 && log "ui 4K"; }
-  [ "$(wm density | sed -n 's/^Override density: //p')" = "640" ] || { wm density 640 && log "ui 4K density 640"; }
-fi
 afr=com.ugoos.afr
 if grep -q '^afr=neon' "$state/config" 2>/dev/null; then
   pm list packages -e | grep -q "package:$afr\$" && pm disable "$afr" > /dev/null 2>&1 && touch "$state/afr-off" && log "ugoos afr off, neon owns hdmi mode"

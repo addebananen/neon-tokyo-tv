@@ -1,5 +1,7 @@
 package com.lumera.app.ui.settings
 
+import com.lumera.app.os.osTv
+
 import androidx.lifecycle.repeatOnLifecycle
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -48,7 +50,7 @@ fun SiriRemoteSettings(onGoBack: () -> Unit) {
             status = SiriRemoteClient.status()
             voiceLast = voicePrefs.getString(com.lumera.app.siri.VoiceActivity.LAST, null)
             // Neon Tokyo OS starts the bridge itself at boot (Magisk module), no Shizuku
-            if (!com.lumera.app.os.NeonOs.active) selfStart = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (!com.lumera.app.os.NeonOs.box) selfStart = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 Triple(
                     com.lumera.app.siri.ShizukuBridge.isEnabled(context),
                     com.lumera.app.siri.ShizukuBridge.available(),
@@ -72,8 +74,8 @@ fun SiriRemoteSettings(onGoBack: () -> Unit) {
     SettingRow("Siri Remote") {
         Column {
             val text = when {
-                !status.running && com.lumera.app.os.NeonOs.active ->
-                    "Run the whole box with an Apple TV Siri Remote: swipe to scroll like on an Apple TV, click to pick, Power turns the TV off and on. Neon Tokyo OS starts the remote by itself when the box boots; if it is not up, restart the box."
+                !status.running && com.lumera.app.os.NeonOs.box ->
+                    osTv("Run the whole box with an Apple TV Siri Remote: swipe to scroll like on an Apple TV, click to pick, Power turns the TV off and on. Neon Tokyo OS starts the remote by itself when the box boots; if it is not up, restart the box.")
                 !status.running ->
                     "Run the whole TV with an Apple TV Siri Remote: swipe to scroll like on an Apple TV, click to pick, Power turns the TV off and on. Start it from your PC with the TV setup script's siri step, or with Shizuku below, with no PC."
                 // the module's siri=off: the bridge runs with no remote, for the phone's keys only
@@ -160,7 +162,7 @@ fun SiriRemoteSettings(onGoBack: () -> Unit) {
                     onBack = onGoBack
                 )
             }
-            if (!com.lumera.app.os.NeonOs.active) {
+            if (!com.lumera.app.os.NeonOs.box) {
             Spacer(Modifier.height(12.dp))
             val (selfOn, shizukuUp, shizukuOk) = selfStart
             Text(

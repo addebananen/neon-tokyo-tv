@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
+import com.lumera.app.os.prefsOf
 
 /**
  * Whether the home screen's glass is real (NeonGlass) and where its panes are.
@@ -48,12 +49,13 @@ object NeonGlass {
 
     fun wanted(context: Context): Boolean {
         previewOverride?.let { return it }
-        when (context.getSharedPreferences("ui_look", Context.MODE_PRIVATE).getString("neon_glass", null)) {
+        when (context.prefsOf("ui_look").getString("neon_glass", null)) {
             "on" -> return true
             "off" -> return false
         }
-        // Only on Neon Tokyo OS: on Google TV the film stays on the video chip, as it always has
-        return com.lumera.app.os.NeonOs.active
+        // Only on the SK3 box: on Google TV (the OS look on the TCL too) the film stays on the
+        // video chip, as it always has
+        return com.lumera.app.os.NeonOs.box
     }
 
     // ---- panes ----
@@ -185,6 +187,8 @@ object NeonGlass {
     private const val STILL_FRAMES = 30
 
     private var last = FloatArray(0)
+    // (the CI's panes log, written on a thread of its own; made only where that log is asked for)
+    private val panesLog by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "neon-panes-log").apply { isDaemon = true } } }
     private var loggedAt = 0L
     private var dirty = false
     // Filled every frame and copied only when the panes moved: an idle Home made a new array
@@ -274,13 +278,19 @@ object NeonGlass {
         if (dirty && now - loggedAt > 1000 && (!com.lumera.app.os.NeonOs.active || android.util.Log.isLoggable("NeonGlassPanes", android.util.Log.DEBUG))) {
             loggedAt = now
             dirty = false
-            val sb = StringBuilder("panes ${last.size / NeonGlassRenderer.PANE_FLOATS}:")
-            var i = 0
-            while (i + NeonGlassRenderer.PANE_FLOATS <= last.size) {
-                sb.append(" [${last[i].toInt()},${last[i + 1].toInt()} ${last[i + 2].toInt()}x${last[i + 3].toInt()} k${last[i + 5].toInt()}]")
-                i += NeonGlassRenderer.PANE_FLOATS
+            // (built and written off the main thread: run 454's 4K pass caught main 7.3 s here,
+            // in the log's write, the speed critic, round 9; [last] is never written again)
+            val shown = last
+            val write = Runnable {
+                val sb = StringBuilder("panes ${shown.size / NeonGlassRenderer.PANE_FLOATS}:")
+                var i = 0
+                while (i + NeonGlassRenderer.PANE_FLOATS <= shown.size) {
+                    sb.append(" [${shown[i].toInt()},${shown[i + 1].toInt()} ${shown[i + 2].toInt()}x${shown[i + 3].toInt()} k${shown[i + 5].toInt()}]")
+                    i += NeonGlassRenderer.PANE_FLOATS
+                }
+                android.util.Log.d("NeonGlassPanes", sb.toString())
             }
-            android.util.Log.d("NeonGlassPanes", sb.toString())
+            if (com.lumera.app.os.NeonOs.active) panesLog.execute(write) else write.run()
         }
         // Same panes in the same places: the old array, so the renderer sees nothing new
         return last

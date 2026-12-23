@@ -288,7 +288,9 @@ object RecentApps {
         val app = context.applicationContext
         _list.update { list -> list.orEmpty().filter { it.packageName != pkg } }
         prefs(app).edit().putString(KEY, SwitcherRules.encode(_list.value.orEmpty())).apply()
-        shotFile(app, pkg).delete()
+        // (Neon Tokyo OS: the picture's file deleted off the main thread, the speed critic, round 9)
+        if (com.lumera.app.os.NeonOs.active) thread(name = "switcher-shot-drop", isDaemon = true) { shotFile(app, pkg).delete() }
+        else shotFile(app, pkg).delete()
         cache.remove(pkg)
         shotsDropped++
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
@@ -333,7 +335,7 @@ object RecentApps {
     private val SAFE_PKG = Regex("[A-Za-z0-9_.]+")
 
     // Neon Tokyo OS: room for six of its wider pictures
-    private val cache = object : LruCache<String, ImageBitmap>((if (NeonOs.active) 24 else 8) * 1024 * 1024) {
+    private val cache = object : LruCache<String, ImageBitmap>((if (NeonOs.box) 24 else if (NeonOs.active) 12 else 8) * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }.also { com.lumera.app.os.OsMemory.keep(it) }
 
