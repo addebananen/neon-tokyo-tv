@@ -685,7 +685,12 @@ object RetroLibrary {
         val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg))
         // (the saves' copy beside the games: made by the box itself, so it is the box's to fill)
         RetroCommand.savesFolder(context)
-        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text, backup = SAVES_COPY)
+        // (a disc sheet's own named files, whatever they are called: a .cue's "track01.bin")
+        val named = if (!RetroStage.isSheet(game.path)) emptySet() else GameDrop.sheetNames(
+            game.path.substringAfterLast('/'),
+            runCatching { File(game.path).readText() }.getOrNull() ?: RootShell.run("head -c 65536 ${RootShell.quote(RetroStage.lower(game.path))}; echo", 4_000)
+        )
+        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text, backup = SAVES_COPY, named = named)
         val ok = RootShell.run(script, 180_000)?.contains("staged") == true
         Log.i(TAG, "staged ${game.name} for ${game.pkg}: $ok")
         if (!ok) return null

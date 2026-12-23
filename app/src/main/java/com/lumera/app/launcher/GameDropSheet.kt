@@ -160,7 +160,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
         Thread({
             val lock = app.getSystemService(android.os.PowerManager::class.java)
                 ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "neon:usb-games")
-                ?.apply { setReferenceCounted(false); acquire(60 * 60_000L) }
+                ?.apply { setReferenceCounted(false); acquire(3 * 60 * 60_000L) }
             var found: List<GameUsb.Found>? = null
             var result: Pair<Int, Int>? = null
             try {
