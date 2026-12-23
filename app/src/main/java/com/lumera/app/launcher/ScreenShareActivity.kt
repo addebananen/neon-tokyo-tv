@@ -244,11 +244,11 @@ private fun WaitingView(state: State, name: String, androidOnOk: Boolean = false
         )
         // (the box's name stands at the right of the heading: under it, the page ran past the
         // TV's 540 dp and the YouTube line and the key hints were cut off, round 52)
-        Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 52.dp, bottom = 30.dp)) {
+        // (no eyebrow over the title and the sheets' 40 dp top keyline, as Connect your phone and the
+        // room: sheets carry OsSheetTitle alone, the themes thread's call after round 53)
+        Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 30.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    BasicText("SCREEN SHARING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
-                    Spacer(Modifier.height(6.dp))
                     OsSheetTitle("Share your phone\u2019s screen")
                     Spacer(Modifier.height(6.dp))
                     BasicText(
