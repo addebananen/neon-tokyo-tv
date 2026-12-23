@@ -142,7 +142,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 Row(
                     Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 64.dp, bottom = 48.dp)
+                        // (lower, clear of the song's line above it: run 548 had the card 9 px under
+                        // the progress line's end; still inside the title-safe edge)
+                        .padding(end = 64.dp, bottom = 30.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(Color.Black.copy(alpha = 0.36f))
                         .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),

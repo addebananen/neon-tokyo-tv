@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import com.lumera.app.youtube.YtPlayback
+import androidx.compose.ui.text.withStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -190,9 +191,14 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                         // (the end's countdown shows here too, as it does over the whole player:
                         // function critic round 6 found the next video starting unannounced in the corner)
                         val cd = now.countdown
+                        // (the count in white, bold, the next title quieter after it: the amber of
+                        // the count stood alone among YouTube's red and white, looks critic round 12)
                         androidx.compose.foundation.text.BasicText(
-                            if (cd != null) "Up next in ${countdownLeft(cd)} s  \u00B7  ${cd.next.title}" else now.title.ifBlank { v.title },
-                            style = Yt.body(12.sp, if (cd != null) Yt.Sun else Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
+                            if (cd != null) androidx.compose.ui.text.buildAnnotatedString {
+                                withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append("Up next in ${countdownLeft(cd)} s") }
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.72f))) { append("  \u00B7  ${cd.next.title}") }
+                            } else androidx.compose.ui.text.AnnotatedString(now.title.ifBlank { v.title }),
+                            style = Yt.body(12.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                         // (the way back shown a while as the video settles in the corner, then the
