@@ -313,7 +313,16 @@ let state = null;
 let lib = null;
 let tvOnline = null;
 const pending = new Map();
-const mine = new Set(JSON.parse(store.get('np_mine', '[]')));
+// (the songs this phone put in, kept for one room only: a song added in an earlier party read as
+// yours in the next, with your × and your time on it; function critic round 10)
+const mine = new Set();
+let mineCode = '';
+function loadMine(code) {
+  if (code === mineCode) return;
+  mine.clear(); mineCode = code;
+  try { const kept = JSON.parse(store.get('np_mine', '{}')); if (kept && kept.c === code && Array.isArray(kept.ids)) kept.ids.forEach((id) => mine.add(id)); } catch (e) { /* none kept */ }
+}
+const saveMine = () => store.set('np_mine', JSON.stringify({ c: mineCode, ids: [...mine].slice(-200) }));
 
 const normal = (c) => c.toUpperCase().replace(ALPHABET, '').slice(0, 6);
 const pretty = (c) => (c.length > 3 ? c.slice(0, 3) + '-' + c.slice(3) : c);
@@ -365,6 +374,7 @@ async function join(code) {
   room?.close(); room = null; lobby?.close(); lobby = null;
   state = null; lib = null; tvOnline = null;
   store.set('np_code', code);
+  loadMine(code);
   const secret = secretFor(code);
   if (location.hash !== roomHash(code)) history.replaceState(null, '', roomHash(code));
   $('join').hidden = true; $('party').hidden = false;
@@ -556,14 +566,14 @@ function onReply(m) {
     toast(m.pos > 0 ? T.queuedAt(m.pos, m.t) : T.playingNow(m.t)); buzz(25);
     if (m.id) settle(m.id, true);
     // a song is this phone's once the TV has taken it (its × to take it back shows then)
-    if (m.id) { mine.add(m.id); store.set('np_mine', JSON.stringify([...mine].slice(-200))); renderQueue(); }
+    if (m.id) { mine.add(m.id); saveMine(); renderQueue(); }
   }
   else if (m.op === 'note') {
     const k = T.notes[m.k]; toast(typeof k === 'function' ? k(m) : k || m.text);
     // (already there: in, so ✓; held back by the host or the limit: the + comes back)
     if ((m.k === 'already' || m.k === 'playing') && m.id) settle(m.id, true);
     if (m.k === 'slow' || m.k === 'paused') [...waiting.keys()].forEach((id) => settle(id, false));
-    if (m.k === 'unqueued' && m.id) { mine.delete(m.id); store.set('np_mine', JSON.stringify([...mine])); }
+    if (m.k === 'unqueued' && m.id) { mine.delete(m.id); saveMine(); }
     if (m.k === 'notyours') document.querySelectorAll('#queue li.going').forEach((li) => { li.classList.remove('going'); li.querySelector('.rm')?.removeAttribute('disabled'); });
   }
   else if (m.op === 'removed') {
