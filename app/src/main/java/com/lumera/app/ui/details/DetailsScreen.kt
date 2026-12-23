@@ -1943,10 +1943,16 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
     val isFocused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "studioScale")
     val osGlass = com.lumera.app.os.NeonOs.active
+    // (OS: a logo that would not read in white on the tile, too thin or with no clear ground,
+    // gives way to the company's name in words, critic film rounds 14 and 15)
+    var logoUnread by remember(studio.logo) { mutableStateOf(false) }
+    // (a name in words gets a wider tile, so "Michael De Luca Productions" stands whole on its two
+    // lines: at 140 dp it read "Luca Producti…")
+    val asWords = osGlass && (studio.logo == null || logoUnread)
 
     Box(
         modifier = modifier
-            .width(140.dp)
+            .width(if (asWords) 184.dp else 140.dp)
             .height(56.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(12.dp))
@@ -1963,9 +1969,6 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             .focusable(interactionSource = interactionSource),
         contentAlignment = Alignment.Center
     ) {
-        // (OS: a logo that would not read in white on the tile, too thin or with no clear ground,
-        // gives way to the company's name in words, critic film rounds 14 and 15)
-        var logoUnread by remember(studio.logo) { mutableStateOf(false) }
         val logoContext = LocalContext.current
         if (studio.logo != null && !(osGlass && logoUnread)) {
             AsyncImage(
