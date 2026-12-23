@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -985,7 +986,12 @@ private fun GameMark(m: MenuState) {
         contentAlignment = Alignment.Center
     ) {
         val icon = m.shown.icon
-        if (icon != null) Image(icon, null, Modifier.fillMaxSize(), contentScale = if (box) ContentScale.Crop else ContentScale.Fit)
+        // (a wide box, Super Nintendo's, whole on a soft field of itself, never cut; games critic 4)
+        val wide = box && icon != null && icon.width > icon.height * 1.1f
+        if (wide && icon != null) {
+            Image(icon, null, Modifier.fillMaxSize().blur(8.dp), contentScale = ContentScale.Crop, alpha = 0.38f)
+            Image(icon, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        } else if (icon != null) Image(icon, null, Modifier.fillMaxSize(), contentScale = if (box) ContentScale.Crop else ContentScale.Fit)
         else NeonGlyph(m.classic?.let { Glyph.Arcade } ?: OsGames.serviceOf(m.shown.pkg)?.glyph ?: Glyph.Gamepad, Color.White.copy(alpha = 0.92f), Modifier.size(30.dp), plain = true)
     }
 }
