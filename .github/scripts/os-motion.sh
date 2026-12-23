@@ -379,6 +379,11 @@ open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
 shot page-film
+# (the box: at rest on Play the trailer comes in silent behind the buttons; a bare screencap)
+for i in $(seq 1 12); do adb logcat -d -s NeonFilm:I | grep -q "hero trailer" && break; sleep 1; done
+sleep 1.6
+adb exec-out screencap -p > "$OUT/page-film-motion.png"
+adb logcat -d -s NeonFilm:I | grep "hero trailer" | tail -n 2 > "$OUT/hero-motion-log.txt"
 # Up from Play: the story's "More" in focus (a soft plate behind it); OK opens the whole story on
 # glass, Back closes it, Down is Play again (bare screencaps for the critic, not numbered shots)
 key DPAD_UP; sleep 1.2
@@ -802,6 +807,54 @@ PY
   moment "still watching asked" 20 || echo "::warning::the player never asked Still watching?"
   sleep 2
   pshot player-still-watching
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
+  # A film's scenes: Down on the line opens ten stills along the film, the one playing in focus
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 3
+  adb shell input keyevent DPAD_UP; sleep 2.5
+  adb shell input keyevent DPAD_DOWN
+  moment "scenes opened" 8 || echo "::warning::Down on a film's line never opened its scenes"
+  for i in $(seq 1 25); do adb logcat -d -s NeonMoments:I | grep -q "scenes: " && break; sleep 1; done
+  sleep 1.5
+  pshot player-scenes
+  adb logcat -d -s NeonMoments:I | grep "scene" | tail -n 3 > "$OUT/scenes-log.txt"
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
+  # Subtitles from a phone: the subtitle menu's "From your phone" shows its code; the runner
+  # stands in for the phone and sends a file to the address the code holds (logged for the test
+  # file only); the player adds it from where the film is and turns it on
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 2
+  adb shell input keyevent DPAD_UP; sleep 2.5
+  adb shell input keyevent DPAD_CENTER; sleep 2
+  adb shell input keyevent DPAD_UP; sleep 1.2
+  adb shell input keyevent DPAD_RIGHT; sleep 1.5
+  adb shell input keyevent DPAD_CENTER; sleep 2.5
+  adb shell input keyevent DPAD_DOWN; sleep 1.2
+  adb shell input keyevent DPAD_CENTER
+  for i in $(seq 1 15); do adb logcat -d -s NeonSubs:I | grep -q "phone page" && break; sleep 1; done
+  sleep 1.5
+  pshot player-subtitles-phone
+  page=$(adb logcat -d -s NeonSubs:I | grep -o "phone page :[0-9]*/[a-z0-9]*" | tail -n 1 | sed 's/phone page ://')
+  if [ -n "$page" ]; then
+    printf '1\r\n00:00:00,000 --> 01:00:00,000\r\nSent from the phone, on the TV now\r\n' > /tmp/phone-sub.srt
+    adb forward tcp:18095 "tcp:${page%%/*}" > /dev/null 2>&1
+    curl -s -m 15 -X POST --data-binary @/tmp/phone-sub.srt "http://127.0.0.1:18095/${page#*/}/subtitle?name=Tokyo.Nights.en.srt" > "$OUT/phone-subs-answer.txt" 2>&1
+    adb forward --remove tcp:18095 > /dev/null 2>&1
+    for i in $(seq 1 15); do adb logcat -d -s NeonSubs:I | grep -q "phone subtitle added" && break; sleep 1; done
+    sleep 4
+    pshot player-subtitles-phone-on
+  else
+    echo "::warning::the subtitle menu never showed the phone's code"
+  fi
+  adb logcat -d -s NeonSubs:* | tail -n 8 > "$OUT/phone-subs-log.txt"
+  grep -q "phone subtitle added: true" "$OUT/phone-subs-log.txt" || echo "::warning::a subtitle file from the phone never came on"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
   # A film's credits (the hook starts the file at 5:30 of its 6:00, the end's 95 % a few seconds

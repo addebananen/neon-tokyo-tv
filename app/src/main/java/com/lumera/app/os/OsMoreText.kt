@@ -91,7 +91,13 @@ fun OsMoreText(
         append("…   ")
         // (in focus, dark on a white pill, as every key in focus: a cyan word on a faint plate
         // didn't read as focused from the sofa, critic film round 13)
-        withStyle(SpanStyle(color = if (focused) Color(0xFF0A1530) else com.lumera.app.ui.components.NeonPalette.Cyan, fontWeight = FontWeight.SemiBold)) { append("More") }
+        // (then one mark only: the plate is the focus and "More" stays the cyan word, bold, underlined
+        // in focus; a white pill inside the plate was a second focus mark, critic film round 21)
+        withStyle(SpanStyle(
+            color = com.lumera.app.ui.components.NeonPalette.Cyan,
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold,
+            textDecoration = if (focused) androidx.compose.ui.text.style.TextDecoration.Underline else null
+        )) { append("More") }
     }
     Text(
         shown,
@@ -121,23 +127,20 @@ fun OsMoreText(
                     // with a space more before it: it touched the "…" and all but reached the
                     // plate's foot, critic film round 15)
                     val px = 12.dp.toPx(); val py = 8.dp.toPx(); val pyEnd = 12.dp.toPx()
+                    // (a firmer plate with the focus rim, so it reads as focused from the sofa alone)
                     drawRoundRect(
-                        Color.White.copy(alpha = 0.18f),
+                        Color.White.copy(alpha = 0.2f),
                         topLeft = Offset(-px, -py),
                         size = Size(size.width + 2 * px, size.height + py + pyEnd),
                         cornerRadius = CornerRadius(12.dp.toPx())
                     )
-                    moreBox?.let { m ->
-                        val hx = 7.dp.toPx()
-                        val fs = if (style.fontSize.isSpecified) style.fontSize.toPx() else m.height / 1.4f
-                        val h = minOf(m.height, fs * 1.45f)
-                        drawRoundRect(
-                            Color(0xFFF4FBFF),
-                            topLeft = Offset(m.left - hx, m.center.y - h / 2f),
-                            size = Size(m.width + 2 * hx, h),
-                            cornerRadius = CornerRadius(h / 2f)
-                        )
-                    }
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.7f),
+                        topLeft = Offset(-px, -py),
+                        size = Size(size.width + 2 * px, size.height + py + pyEnd),
+                        cornerRadius = CornerRadius(12.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())
+                    )
                 }
             }
             .then(

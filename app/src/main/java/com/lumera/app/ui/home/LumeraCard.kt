@@ -72,6 +72,13 @@ val LocalWatchedIds = compositionLocalOf { emptySet<String>() }
  * Neon Tokyo OS: the cards inside grow to the right only, their left edge where it stood (a top
  * list's poster beside its numeral: grown from its middle it covered the "1", critic film round 11).
  */
+/** What a title is and its year, for a poster set in type: "Series  ·  2026", "Film  ·  1999". */
+internal fun osArtCaption(type: String?, releaseInfo: String?): String? {
+    val what = when (type?.lowercase()) { "movie" -> "Film"; "series" -> "Series"; "tv" -> "Channel"; else -> null }
+    val year = releaseInfo?.let { Regex("(19|20)\\d{2}").find(it)?.value }
+    return listOfNotNull(what, year).joinToString("  ·  ").ifEmpty { null }
+}
+
 internal val LocalCardPinLeft = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
@@ -84,7 +91,9 @@ fun LumeraCard(
     isWatched: Boolean = false,
     hasNewEpisode: Boolean = false,
     badge: String? = null,
-    onFocused: (() -> Unit)? = null
+    onFocused: (() -> Unit)? = null,
+    /** What the title is, for a poster set in type when it has no art: "Series  ·  2026". */
+    artCaption: String? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
     // Where the card sits, so a pick can fly the poster into its page
@@ -169,6 +178,8 @@ fun LumeraCard(
                 var posterLoaded by remember(posterUrl) {
                     mutableStateOf(posterUrl != null && context.imageLoader.memoryCache?.get(MemoryCache.Key(posterUrl)) != null)
                 }
+                // (a poster that will not come, its link dead, counts as none)
+                var posterFailed by remember(posterUrl) { mutableStateOf(false) }
                 if (!posterLoaded) {
                     NeonCardArt(
                         title = title,
@@ -176,6 +187,8 @@ fun LumeraCard(
                         glow = false,
                         fontSize = 15,
                         maxLines = 4,
+                        artless = posterUrl.isNullOrBlank() || posterFailed,
+                        caption = artCaption,
                         modifier = Modifier.clip(cardShape)
                     )
                 }
@@ -185,6 +198,7 @@ fun LumeraCard(
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     onSuccess = { posterLoaded = true },
+                    onError = { posterFailed = true },
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(cardShape)

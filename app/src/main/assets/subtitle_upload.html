@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#081120">
+<link rel="icon" href="data:,">
+<title>Subtitles for the TV</title>
+<style>
+:root { --night: #081120; --plate: rgba(255, 255, 255, 0.06); --line: rgba(255, 255, 255, 0.14); --text: #f4f7fb; --soft: rgba(244, 247, 251, 0.62); --cyan: #0ab4cf; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html { background: var(--night); }
+body {
+  min-height: 100vh; min-height: 100dvh; color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+  background: radial-gradient(120% 70% at 50% 0%, #13243f 0%, var(--night) 62%);
+  padding: max(28px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  display: flex; justify-content: center;
+}
+main { width: 100%; max-width: 420px; }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 1.6px; color: var(--soft); }
+h1 { font-size: 28px; font-weight: 700; line-height: 1.15; margin-top: 8px; }
+p { color: var(--soft); font-size: 15px; line-height: 1.45; margin-top: 10px; }
+.pick {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  margin-top: 26px; min-height: 150px; border-radius: 22px; border: 1.5px dashed var(--line);
+  background: var(--plate); cursor: pointer; text-align: center; padding: 18px;
+}
+.pick b { font-size: 17px; }
+.pick span { font-size: 14px; color: var(--soft); word-break: break-all; }
+input[type=file] { display: none; }
+button {
+  width: 100%; min-height: 54px; margin-top: 14px; border: none; border-radius: 27px; cursor: pointer;
+  font: inherit; font-size: 17px; font-weight: 600; color: #071018; background: #f4f7fb;
+}
+button:disabled { opacity: 0.35; }
+.state { margin-top: 18px; min-height: 22px; font-size: 15px; text-align: center; color: var(--soft); }
+.state.ok { color: var(--cyan); }
+.state.bad { color: #ff8a8a; }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">SUBTITLES</div>
+  <h1>{{TITLE}}</h1>
+  <p>Pick a subtitle file on this phone. The TV adds it and turns it on, from where the film is now.</p>
+  <label class="pick" for="file">
+    <b id="pickWord">Choose a file</b>
+    <span id="pickName">.srt, .vtt or .ass</span>
+  </label>
+  <input id="file" type="file" accept=".srt,.vtt,.ass,.ssa,text/plain,text/vtt,application/x-subrip">
+  <button id="send" disabled>Send to the TV</button>
+  <div id="state" class="state"></div>
+</main>
+<script>
+(function () {
+  var file = document.getElementById('file'), send = document.getElementById('send'), state = document.getElementById('state');
+  var chosen = null;
+  function say(text, kind) { state.textContent = text; state.className = 'state' + (kind ? ' ' + kind : ''); }
+  file.addEventListener('change', function () {
+    chosen = file.files && file.files[0] ? file.files[0] : null;
+    document.getElementById('pickWord').textContent = chosen ? 'Chosen' : 'Choose a file';
+    document.getElementById('pickName').textContent = chosen ? chosen.name : '.srt, .vtt or .ass';
+    send.disabled = !chosen;
+    say('');
+  });
+  send.addEventListener('click', function () {
+    if (!chosen) return;
+    if (chosen.size > 4 * 1024 * 1024) { say('That file is too big for subtitles.', 'bad'); return; }
+    send.disabled = true;
+    say('Sending…');
+    fetch('{{BASE}}/subtitle?name=' + encodeURIComponent(chosen.name), { method: 'POST', body: chosen })
+      .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, text: t }; }); })
+      .then(function (r) {
+        if (r.ok) say('On the TV now', 'ok');
+        else { say(r.text || 'The TV couldn\u2019t take that file.', 'bad'); send.disabled = false; }
+      })
+      .catch(function () { say('The TV isn\u2019t answering. Is the phone on the same Wi-Fi?', 'bad'); send.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>

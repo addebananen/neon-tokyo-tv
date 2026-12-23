@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -200,6 +202,19 @@ internal fun OsLiveBanner(
                                             .size(10.dp)
                                             .background(Color.White, androidx.compose.foundation.shape.CircleShape)
                                     )
+                                    // (the picture's own time over its mark, "06:12": the bar
+                                    // told how far behind, never where the playhead stood,
+                                    // critic film round 20; laid out at no size, so the line
+                                    // keeps its height)
+                                    Text(
+                                        hhmm(now - behindMs),
+                                        style = words(11.sp, Color.White.copy(alpha = 0.82f), FontWeight.Medium),
+                                        maxLines = 1,
+                                        modifier = Modifier.layout { m, _ ->
+                                            val p = m.measure(androidx.compose.ui.unit.Constraints())
+                                            layout(0, 0) { p.place((180.dp * at).roundToPx() - p.width / 2, -p.height - 7.dp.roundToPx()) }
+                                        }
+                                    )
                                 }
                             } else Progress(on.progress(now), Modifier.width(180.dp))
                             Spacer(Modifier.width(14.dp))
@@ -271,7 +286,9 @@ internal fun OsLiveBanner(
                         Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold), maxLines = 1, softWrap = false)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text("Channel $position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+                    // (with one channel there is nothing to count or change to, whole-OS round 54:
+                    // "Channel 1 of 1" and "▲ ▼ Change channel")
+                    if (count > 1) Text("Channel $position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
                 }
                 if (typed.isNotEmpty()) {
                     // (round 8: "OK Start over" stood here while a number waited for OK)
@@ -281,6 +298,9 @@ internal fun OsLiveBanner(
                     // (looking ahead, the keys say what they do there)
                     KeyHint("OK", if (reminded(later)) "Cancel reminder" else "Remind me")
                     KeyHint("◀ ▶", "Earlier, later")
+                    // (Up and Down still change channel here, and the banner says so as its others
+                    // do, critic film round 19)
+                    if (count > 1) KeyHint("▲ ▼", "Change channel")
                 } else {
                     // (said on every banner that can: it is the one way to it; then at most two more,
                     // the likeliest first: five keys outweighed the programme, critic film round 16)
@@ -290,9 +310,9 @@ internal fun OsLiveBanner(
                             // (behind live, Right goes back to it, and the key says so; looking ahead
                             // only works on the live picture)
                             add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
-                            add("▲ ▼" to "Change channel")
+                            if (count > 1) add("▲ ▼" to "Change channel")
                             if (count > 1) add("◀" to "Channels")
-                            add("Hold OK" to if (favourite) "Remove from Favourites" else "Add to Favourites")
+                            add("Hold OK" to if (favourite) "Remove from favourites" else "Add to favourites")
                         }
                     }
                     keys.take(3).forEach { (key, word) -> KeyHint(key, word) }
@@ -332,7 +352,7 @@ private fun LogoPlate(channel: IptvChannel, modifier: Modifier = Modifier) {
             AsyncImage(channel.logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.dp))
         } else {
             Text(
-                channel.name.filter { it.isLetterOrDigit() }.take(3).uppercase().ifBlank { "${channel.number}" },
+                osChannelLetters(channel.name).ifBlank { "${channel.number}" },
                 style = words(19.sp, Color.White.copy(alpha = 0.86f), FontWeight.Bold).copy(letterSpacing = 1.sp)
             )
         }
@@ -352,10 +372,25 @@ private fun KeyHint(key: String, word: String, column: Boolean = true) {
  * for the next digit, and the channel it will tune when the typing stops.
  */
 @Composable
-internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Modifier, on: String? = null) {
+internal fun OsLiveDigits(
+    typed: String,
+    name: String?,
+    modifier: Modifier = Modifier,
+    on: String? = null,
+    /** How long the typing waits before it tunes (the line under the number runs down over it). */
+    waitMs: Int = 1_500
+) {
     val shape = RoundedCornerShape(18.dp)
+    // (a line under the number that runs down while the box waits, and the key that goes at once,
+    // in the box itself: the banner's hint behind it fades, critic film round 21)
+    val drain = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(typed) {
+        drain.snapTo(1f)
+        drain.animateTo(0f, tween(waitMs, easing = androidx.compose.animation.core.LinearEasing))
+    }
     Column(
         modifier
+            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
             .clip(shape)
             .background(Night.copy(alpha = 0.82f))
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
@@ -366,6 +401,22 @@ internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Mod
             typed + if (typed.length < 4) "_" else "",
             style = words(40.sp, Color.White, FontWeight.SemiBold),
             maxLines = 1
+        )
+        androidx.compose.foundation.layout.Box(
+            Modifier
+                .padding(top = 2.dp, bottom = 6.dp)
+                .fillMaxWidth()
+                .height(2.dp)
+                .drawBehind {
+                    drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f))
+                    val w = size.width * drain.value
+                    drawRoundRect(
+                        com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+                        topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f),
+                        size = androidx.compose.ui.geometry.Size(w, size.height),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                    )
+                }
         )
         Text(
             name ?: "No channel with that number yet",
@@ -380,6 +431,10 @@ internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Mod
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 300.dp)
         )
+        if (name != null) {
+            Spacer(Modifier.height(10.dp))
+            com.lumera.app.os.OsKeyHint("OK", "Go now")
+        }
     }
 }
 
@@ -506,6 +561,23 @@ internal fun behindOf(ms: Long): String {
 }
 
 /** "1 h 4 min left", "42 min left", as the Top Shelf and the guide write it. */
+/**
+ * The letters a channel with no logo of its own wears: its name's first three ("HOC" for Hockey
+ * Live), or with a number in its name the first letter and the number ("N24" for News 24), and
+ * never letters that read as a label ("NEW" over News 24 read as a badge, whole-OS round 54).
+ */
+internal fun osChannelLetters(name: String): String {
+    val words = name.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return ""
+    val number = words.drop(1).firstOrNull { w -> w.all { it.isDigit() } }
+    if (number != null && !words.first().all { it.isDigit() }) return (words.first().take(1) + number).take(4).uppercase()
+    val three = words.joinToString("").take(3).uppercase()
+    if (three in LABEL_LETTERS && words.size > 1) return words.take(3).joinToString("") { it.take(1) }.uppercase()
+    return three
+}
+
+private val LABEL_LETTERS = setOf("NEW", "TOP", "HOT", "ADS", "OFF", "BET")
+
 internal fun leftOf(ms: Long): String {
     // (whole minutes up, so every place that says it, the banner, the digits box, the list and the
     // guide, agrees: one rounded down and one a clock tick behind said "1 h 2" and "1 h 3", round 12)
@@ -636,7 +708,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                 AsyncImage(channel.logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(5.dp))
             } else {
                 Text(
-                    channel.name.filter { it.isLetterOrDigit() }.take(3).uppercase(),
+                    osChannelLetters(channel.name),
                     style = words(12.sp, ink.copy(alpha = 0.8f), FontWeight.Bold).copy(shadow = null)
                 )
             }

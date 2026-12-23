@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,9 +102,24 @@ object NowPlayingMeta {
     /** The title's own colour, taken from its poster by the details page; null for the theme's. */
     @Volatile var accent: Int? = null
 
+    /** Who is in it (the title page's cast, best billed first), for the pause screen. */
+    @Volatile private var cast: List<com.lumera.app.data.tmdb.TmdbCastInfo> = emptyList()
+    @Volatile private var castOf: String? = null
+
     fun set(item: MetaItem, aliases: Set<String>) {
+        if (item.id != meta?.id) cast = emptyList()
         meta = item
         ids = (aliases + item.id).filter { it.isNotBlank() }.toSet()
+    }
+
+    fun setCast(metaId: String, members: List<com.lumera.app.data.tmdb.TmdbCastInfo>) {
+        castOf = metaId
+        cast = members
+    }
+
+    fun castFor(playbackId: String): List<com.lumera.app.data.tmdb.TmdbCastInfo> {
+        val m = forId(playbackId) ?: return emptyList()
+        return if (castOf == m.id) cast else emptyList()
     }
 
     fun forId(playbackId: String): MetaItem? {
@@ -121,8 +137,12 @@ data class PauseInfo(
     /** "2017 · 2 h 44 min · Sci-Fi, Drama" */
     val factsLine: String?,
     val description: String?,
-    val rating: String?
+    val rating: String?,
+    /** The best-billed faces (Neon Tokyo OS): name, part, photo */
+    val cast: List<PauseCast> = emptyList()
 )
+
+data class PauseCast(val name: String, val part: String?, val photo: String?)
 
 /** The player's remembered choices: night mode, sound sync, the stats panel, picture fit per title. */
 internal object PlayerPrefs {
@@ -186,6 +206,53 @@ fun durationWords(ms: Long): String {
  * The pause screen: after a few seconds paused, the film steps back behind a dark veil and the
  * title, a line of facts, what it is about and how much is left come up one after another.
  */
+/** One face on the pause screen: the photo in a disc (or the initials), the name, the part. */
+@Composable
+private fun PauseFace(face: PauseCast) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(88.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(60.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF1E2A3F))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+        ) {
+            val initials = face.name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+            Text(initials, color = Color.White.copy(alpha = 0.8f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            if (!face.photo.isNullOrBlank()) AsyncImage(
+                model = face.photo,
+                contentDescription = face.name,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            face.name,
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        face.part?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it.substringBefore(" / "),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
+
 @Composable
 internal fun CinematicPauseOverlay(
     info: PauseInfo,
@@ -243,7 +310,9 @@ internal fun CinematicPauseOverlay(
             color = Color.White.copy(alpha = 0.9f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 36.dp, end = 48.dp)
+                // (OS: its end on the player's keyline, where the bar and the time below end,
+                // critic film round 21: 9 px further out)
+                .padding(top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 48.dp)
                 .step(1)
         )
         Column(
@@ -312,15 +381,29 @@ internal fun CinematicPauseOverlay(
                 }
                 QualityChips(accent)
             }
-            if (!info.description.isNullOrBlank()) {
-                Text(
-                    text = info.description,
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 560.dp).step(3)
-                )
+            // (OS: the story, and beside it at the line's far end who is in it: a pause is when
+            // "who is that?" comes up, critic film rounds 18-20 asked for the cast on pause)
+            val faces = if (com.lumera.app.os.NeonOs.active) info.cast.take(4) else emptyList()
+            if (!info.description.isNullOrBlank() || faces.isNotEmpty()) Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (!info.description.isNullOrBlank()) {
+                    Text(
+                        text = info.description,
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 560.dp).step(3)
+                    )
+                }
+                if (faces.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.step(3)) {
+                        faces.forEach { PauseFace(it) }
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
             if (durationMs > 0L) {
@@ -330,6 +413,14 @@ internal fun CinematicPauseOverlay(
                         .step(4)
                         .fillMaxWidth()
                         .height(4.dp)
+                        // (OS: the playhead's dot where the film stands, as on the controls' bar: the
+                        // pause screen's bar alone had no mark, critic film round 19)
+                        .then(
+                            if (com.lumera.app.os.NeonOs.active) Modifier.drawWithContent {
+                                drawContent()
+                                drawCircle(Color.White, radius = 5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(size.width * played, size.height / 2f))
+                            } else Modifier
+                        )
                         .clip(RoundedCornerShape(2.dp))
                         .background(Color.White.copy(alpha = 0.18f))
                 ) {
@@ -665,10 +756,15 @@ internal fun NextUpCard(
             .padding(if (osCard) PaddingValues(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 20.dp) else PaddingValues(10.dp))
     ) {
         val os = com.lumera.app.os.NeonOs.active
+        // (OS: the picture as tall as the words beside it, so the card's padding is even round
+        // it: at 81 dp it stood 10 dp from the left and 23 dp from the top and foot, critic film
+        // round 19)
+        var wordsTall by remember { mutableStateOf(0.dp) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
         Box(
             Modifier
                 .width(if (os) 144.dp else 150.dp)
-                .height(if (os) 81.dp else 84.dp)
+                .height(if (os) maxOf(81.dp, wordsTall) else 84.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (os) Brush.linearGradient(listOf(Color(0xFF0B1A33), accent.copy(alpha = 0.55f).compositeOver(Color(0xFF14315C)))) else androidx.compose.ui.graphics.SolidColor(Color(0xFF1C1C22)))
         ) {
@@ -689,14 +785,29 @@ internal fun NextUpCard(
                     // own play button as a second one)
                     // (the series' name, not "S2 E5" again: the line beside says it, and the corner
                     // padding even, critic film round 19)
-                    Text(
-                        seriesName?.takeIf { it.isNotBlank() } ?: "S${info.seasonNumber} E${info.episodeNumber}",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 17.sp),
-                        color = Color.White.copy(alpha = 0.9f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
-                    )
+                    // (set in type as a poster with no art is: a short rule, the name in the display
+                    // face, critic film rounds 20-21)
+                    Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                        Box(
+                            Modifier
+                                .padding(bottom = 6.dp)
+                                .width(18.dp)
+                                .height(2.dp)
+                                .background(androidx.compose.ui.graphics.lerp(accent, Color.White, 0.3f), RoundedCornerShape(1.dp))
+                        )
+                        Text(
+                            seriesName?.takeIf { it.isNotBlank() } ?: "S${info.seasonNumber} E${info.episodeNumber}",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                                fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 19.sp
+                            ),
+                            color = Color.White.copy(alpha = 0.95f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        // (the rule and the series' name alone: "S2 E5" under it said again what the
+                        // UP NEXT line beside says, critic film round 21)
+                    }
                 }
             }
             if (!info.thumbnail.isNullOrBlank()) {
@@ -708,7 +819,12 @@ internal fun NextUpCard(
                 )
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .then(if (os) Modifier.onSizeChanged { with(density) { wordsTall = it.height.toDp() } } else Modifier),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
             if (os) Text(
                 // Neon Tokyo OS: one eyebrow line, as on the details page
                 text = "UP NEXT  ·  S${info.seasonNumber} E${info.episodeNumber}",

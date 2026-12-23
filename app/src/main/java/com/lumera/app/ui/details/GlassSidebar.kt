@@ -581,10 +581,16 @@ private fun SourcesContentBody(
                     val ordered = (startAt until tiers.size - 1).all { tiers[it] <= tiers[it + 1] }
                     if (!ordered) emptyMap() else buildMap {
                         if (startAt == 1) put(0, "Recommended")
-                        var last = -1
-                        for (i in startAt until tiers.size) {
-                            val g = if (tiers[i] == 0) 0 else 1
-                            if (g != last) { put(i, if (g == 0) "English" else "Other languages"); last = g }
+                        // (language heads only where the sources' languages differ: "English" over
+                        // a list that is all English said nothing, critic film round 20)
+                        val mixed = (startAt until tiers.size).map { if (tiers[it] == 0) 0 else 1 }.distinct().size > 1
+                        if (!mixed) { if (startAt == 1 && tiers.size > 1) put(1, "Other sources") }
+                        else {
+                            var last = -1
+                            for (i in startAt until tiers.size) {
+                                val g = if (tiers[i] == 0) 0 else 1
+                                if (g != last) { put(i, if (g == 0) "English" else "Other languages"); last = g }
+                            }
                         }
                         if (size < 2) clear()
                     }
@@ -625,7 +631,9 @@ private fun SourcesContentBody(
                                 h.uppercase(),
                                 style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold),
                                 color = Color.White.copy(alpha = 0.55f),
-                                modifier = Modifier.padding(start = 4.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 2.dp)
+                                // (OS: on the sheet's own line with its title: 4 dp in, they stood between
+                                // the title and the cards' words, critic film round 21)
+                                modifier = Modifier.padding(start = if (os) 0.dp else 4.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 2.dp)
                             )
                         }
                         RawSourceItem(

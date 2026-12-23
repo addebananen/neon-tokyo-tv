@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -210,7 +211,15 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
 
 /** What is on now on the channel in focus, large: its name, time, how far in, what follows. */
 @Composable
-internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
+internal fun OsGuideHero(
+    channel: IptvChannel?,
+    programmes: List<Programme>?,
+    now: Long,
+    modifier: Modifier = Modifier,
+    shift: Long = 0L,
+    /** A due reminder stands beside it: "Next" is left out, as cut to a stub it said nothing. */
+    narrow: Boolean = false
+) {
     // With the line moved later, what is on at its start (the plate the row in focus lights)
     val at = guideAt(now, shift)
     val nowNext = remember(programmes, at) { programmes?.nowNext(at) }
@@ -225,6 +234,9 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             channel?.let { "${it.number}  ·  ${it.name}".uppercase() } ?: " ",
             color = NeonPalette.Cyan.copy(alpha = 0.9f),
             fontSize = 13.sp,
+            // (every line at a set height, so the story's line always fits the 100 dp head: with
+            // the fonts' own line heights it was cut through, critic film round 20)
+            lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.4.sp,
             maxLines = 1,
@@ -235,13 +247,13 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             on?.title ?: channel?.name ?: " ",
             color = Color.White,
             fontSize = 26.sp,
-            lineHeight = 31.sp,
+            lineHeight = 29.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on != null && on.start > now) {
                 // later: when it starts, and how soon
                 Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
@@ -252,12 +264,18 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             } else if (on != null) {
                 Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
                 Spacer(Modifier.width(12.dp))
-                Progress(on.progress(now), Modifier.width(140.dp))
+                // (the bar gives way when the hero is narrow, beside a due reminder, never the words:
+                // "1 h 4 min left" lost its "left" and read as a length, critic film round 20)
+                // (on a track you can see, as the banner's bar: the fill alone said nothing of how far
+                // in it was, critic film round 21)
+                Progress(on.progress(now), Modifier.weight(1f, fill = false).widthIn(max = 140.dp), track = 0.24f)
                 Spacer(Modifier.width(12.dp))
                 // As the Top Shelf writes it: "1 h 4 min left", "42 min left"
-                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, softWrap = false)
             }
-            if (next != null) {
+            // (beside a due reminder only when nothing is on: there "Next 15:01 · Hock…" was cut to a
+            // stub and took the bar's room, critic film round 21)
+            if (next != null && !(narrow && on != null)) {
                 Text(
                     (if (on != null) "     " else "") + "Next ${hhmm(next.start)}  ·  ${next.title}",
                     color = Color.White.copy(alpha = 0.6f),
@@ -271,8 +289,8 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             }
         }
         on?.description?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(4.dp))
-            Text(it, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
+            Spacer(Modifier.height(5.dp))
+            Text(it, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
         }
     }
 }
@@ -298,7 +316,9 @@ internal fun OsGuideRow(
     held: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) (if (held) 0.22f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
+    // (held while a reminder is due: at .6, so where Back returns to still shows, critic film
+    // round 19: at .22 the row in focus all but went)
+    val lit by animateFloatAsState(if (focused) (if (held) 0.6f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
     val start = guideFrom(now, shift)
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
@@ -387,7 +407,7 @@ internal fun OsGuideRow(
                         modifier = Modifier.fillMaxSize().padding(3.dp)
                     )
                 } else {
-                    Text(channel.name.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(osChannelLetters(channel.name), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
             Spacer(Modifier.width(9.dp))
@@ -566,7 +586,26 @@ internal fun OsGuideRow(
                     // long it has left (a bell before that when a reminder is set); narrower, the
                     // block alone (critic film rounds 17 and 18)
                     val narrow = bw < GUIDE_NAMED
-                    if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) continue
+                    if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) {
+                        // (too narrow for a name, it still says when it starts, so it never reads
+                        // as a hole in the guide, critic film round 20)
+                        if (!back && !under && bw >= 36.dp) Text(
+                            hhmm(p.start),
+                            color = lerp(Color.White.copy(alpha = 0.55f), Ink.copy(alpha = 0.78f), plate),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .offset(x = tx0)
+                                .width(bw)
+                                .fillMaxHeight()
+                                .padding(start = 6.dp, end = 3.dp, bottom = 9.dp)
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                        continue
+                    }
                     Column(
                         Modifier
                             .offset(x = tx0)

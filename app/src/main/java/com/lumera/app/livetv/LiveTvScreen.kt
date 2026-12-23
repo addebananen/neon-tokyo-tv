@@ -592,7 +592,7 @@ fun LiveTvScreen(
                         // what is on, and beside it the channel in focus live and silent once the
                         // focus rests on it (only while the rows have the focus and nothing plays)
                         Row(verticalAlignment = Alignment.Top) {
-                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
+                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift, narrow = due != null)
                             Spacer(Modifier.width(20.dp))
                             // A reminder that is due stands beside the window, the hero giving way,
                             // and the window keeps its picture: laid over it, the reminder hid the
@@ -907,7 +907,9 @@ fun LiveTvScreen(
                     })
                 }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
-                add((if (channel.id in favourites) "Remove from Favourites" else "Add to Favourites") to {
+                // (OS: in sentence case, as every other line of the menu, critic film round 19)
+                val favWord = if (com.lumera.app.os.NeonOs.active) "favourites" else "Favourites"
+                add((if (channel.id in favourites) "Remove from $favWord" else "Add to $favWord") to {
                     LiveTv.setFavourite(context, profileId, channel.id, channel.id !in favourites)
                     favourites = LiveTv.favourites(context, profileId)
                 })
@@ -923,7 +925,13 @@ fun LiveTvScreen(
             subtitle = if (osGuide) {
                 val t = System.currentTimeMillis()
                 // ("Later 00:28  ·  Overtime": the time with its word, as "On now  ·  title", round 11)
-                if (aboutLater) "${channel.name}  ·  Later ${hhmm(remindable!!.start)}"
+                // ("Hockey Live · 07:49 · in 1 h 34 min", in the words the guide's head, the banner
+                // and the reminder use: "Later 07:49" stood alone, critic film round 20)
+                if (aboutLater) {
+                    val at = remindable!!.start
+                    val wait = ((at - t) / 60_000L).coerceAtLeast(1)
+                    "${channel.name}  ·  ${hhmm(at)}  ·  " + (if (wait >= 60) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min")
+                }
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null,
@@ -1224,8 +1232,8 @@ private fun ChannelRow(
 }
 
 @Composable
-internal fun Progress(value: Float, modifier: Modifier = Modifier) {
-    Box(modifier.height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.12f))) {
+internal fun Progress(value: Float, modifier: Modifier = Modifier, track: Float = 0.12f) {
+    Box(modifier.height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = track))) {
         Box(
             Modifier
                 .fillMaxHeight()
@@ -1398,9 +1406,12 @@ internal fun ChoiceDialog(
     subtitle: String? = null,
     logo: String? = null,
     /** Whose letters stand in the tile when [logo] is blank (the channel's, not a programme's). */
-    logoName: String? = null
+    logoName: String? = null,
+    /** The line the focus starts on (the Rate menu starts on "Like it", critic film round 21). */
+    focusIndex: Int = 0
 ) {
     val first = remember { FocusRequester() }
+    val focusAt = focusIndex.takeIf { it in choices.indices && choices[it].first != CHOICE_DIVIDER } ?: 0
     // Opened by holding OK: the rest of that press (its repeats and its release) must not choose
     // the first line; only a key pressed afresh in here counts
     var armed by remember { mutableStateOf(false) }
@@ -1438,7 +1449,7 @@ internal fun ChoiceDialog(
                             if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
                             // (the channel's letters, as its tile in the guide: titled by a programme,
                             // "OVE" from "Overtime" read as a channel called OVE, critic film round 19)
-                            else Text((logoName ?: title).take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            else Text(logoName?.let { osChannelLetters(it) } ?: title.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.width(14.dp))
                     }
@@ -1456,7 +1467,7 @@ internal fun ChoiceDialog(
                         )
                         return@forEachIndexed
                     }
-                    OsChoiceRow(label, if (index == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
+                    OsChoiceRow(label, if (index == focusAt) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
                     if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
                 }
             }
@@ -1511,8 +1522,8 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
         label.startsWith("Remind me") -> Icons.Rounded.NotificationAdd
         label.startsWith("Cancel reminder") -> Icons.Rounded.NotificationsOff
-        label == "Add to Favourites" -> Icons.Rounded.StarBorder
-        label == "Remove from Favourites" -> Icons.Rounded.Star
+        label == "Add to Favourites" || label == "Add to favourites" -> Icons.Rounded.StarBorder
+        label == "Remove from Favourites" || label == "Remove from favourites" -> Icons.Rounded.Star
         label.startsWith("Add to ") -> Icons.AutoMirrored.Rounded.PlaylistAdd
         label.startsWith("Remove from ") -> Icons.Rounded.PlaylistRemove
         label.startsWith("New list") -> Icons.Rounded.Add
@@ -1526,8 +1537,8 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.startsWith("Show") -> Icons.Rounded.Visibility
         // (a title's rating, from its page)
         label == "Love it" -> Icons.Rounded.FavoriteBorder
-        label == "Like it" -> Icons.Rounded.ThumbUpOffAlt
-        label == "Not for me" -> Icons.Rounded.ThumbDownOffAlt
+        label == "Like it" -> com.lumera.app.ui.player.os.OsThumbs.UpOpen
+        label == "Not for me" -> com.lumera.app.ui.player.os.OsThumbs.DownOpen
         label == "Remove rating" -> Icons.Rounded.Close
         else -> null
     }

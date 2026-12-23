@@ -452,9 +452,14 @@ jobs:
       - name: Test film for the player
         if: matrix.part == 'b'
         continue-on-error: true
+        # (the apt mirror once hung this step 40 minutes and the job ran out of time before a
+        # single shot: it gets 8, and the pass runs on without the film if it must)
+        timeout-minutes: 8
         run: |
           # Six minutes of slow dusk colours with a soft tone, so the player has a picture to sit on
-          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
+          # (the runner's own ffmpeg when it has one; the package list only if the install needs it)
+          command -v ffmpeg > /dev/null || timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null \
+            || { timeout 150 sudo apt-get update -qq > /dev/null; timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null; }
           mkdir -p film
           ffmpeg -hide_banner -loglevel error -f lavfi \
             -i "gradients=s=960x540:c0=0x0b1d4d:c1=0xd6336c:c2=0xf6a35b:c3=0x1b6ca8:nb_colors=4:speed=0.012:rate=24:d=360" \

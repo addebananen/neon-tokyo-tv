@@ -83,6 +83,12 @@ class SeekThumbnailer(
 
     private fun real(bucket: Long): Bitmap? = frames.get(bucket)?.takeUnless { isPlaceholder(it) }
 
+    /** The picture of [positionMs]'s own 10 s, never a neighbour's (a film's scenes strip); null while none. */
+    fun frameAt(positionMs: Long): Bitmap? = real(positionMs.coerceAtLeast(0L) / BUCKET_MS)
+
+    /** Whether [positionMs]'s 10 s has been tried, with a picture or without one. */
+    fun tried(positionMs: Long): Boolean = closed || broken || frames.get(positionMs.coerceAtLeast(0L) / BUCKET_MS) != null
+
     fun close() {
         closed = true
         runCatching {
