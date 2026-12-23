@@ -173,7 +173,9 @@ internal class GameBar(private val context: Context, private val actions: Action
             // (a game on several discs, its list of them: the disc changed as the console's lid
             // was; function critic 4)
             Act.Disc.takeIf { classic.value?.path?.endsWith(".m3u", ignoreCase = true) == true },
-            Act.Screenshot, Act.Home, Act.Quit
+            // (the last half minute kept, as for every other game while Instant replay runs;
+            // function critic 5)
+            Act.Screenshot, Act.Clip.takeIf { GameClips.recording }, Act.Home, Act.Quit
         )
         else listOfNotNull(
             Act.Resume, Act.Screenshot, Act.Clip.takeIf { GameClips.recording }, Act.Mode, Act.Switcher, Act.Home,
