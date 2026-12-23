@@ -56,7 +56,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
@@ -573,10 +573,12 @@ private fun DetailsScreenBody(
                         else -> "How was it?"
                     } + "  ·  Your rows follow what you say",
                     // (the one said is left out: picking it again would do nothing)
+                    // (in the order the title menu and the film end give them, Not for me first,
+                    // critic film round 20)
                     choices = buildList<Pair<String, () -> Unit>> {
-                        if (rated != 2) add("Love it" to { viewModel.rate(2) })
-                        if (rated != 1) add("Like it" to { viewModel.rate(1) })
                         if (rated != -1) add("Not for me" to { viewModel.rate(-1) })
+                        if (rated != 1) add("Like it" to { viewModel.rate(1) })
+                        if (rated != 2) add("Love it" to { viewModel.rate(2) })
                         if (rated != 0) add("Remove rating" to { viewModel.rate(0) })
                     },
                     onDismiss = { osRateMenu = false }
@@ -1426,7 +1428,9 @@ private fun OsRateButton(rating: Int, onClick: () -> Unit) {
             2 -> Icons.Rounded.Favorite
             1 -> Icons.Rounded.ThumbUp
             -1 -> Icons.Rounded.ThumbDown
-            else -> Icons.Outlined.ThumbUp
+            // (unrated, the open thumb the menus use: the outlined set's thumb read as filled,
+            // so as "Liked", critic film round 20)
+            else -> Icons.Rounded.ThumbUpOffAlt
         },
         isActive = rating != 0,
         // (the CI walks to it by this line)
