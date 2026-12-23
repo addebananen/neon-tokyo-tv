@@ -147,10 +147,12 @@ fi
 
 # Siri Remote: the bridge runs as the shell user from boot, no Shizuku and no PC. The loop finds
 # the APK again each time (an app update moves it) and restarts the bridge 2 s after a crash;
-# exit 3 (already running) and 4 (stopped in Neon's settings) end it. siri=off in config skips it.
+# exit 3 (already running) and 4 (stopped in Neon's settings) end it. siri=off in config starts it
+# with no remote ("keys"): no Bluetooth, only the phone's arrows and typing in every app.
 # (siri-loop.sh: waits longer after each quick failure, up to a minute, and keeps its log small)
-if pm path "$pkg" > /dev/null 2>&1 && ! grep -q '^siri=off' "$state/config" 2>/dev/null; then
+if pm path "$pkg" > /dev/null 2>&1; then
+  mode=""; grep -q '^siri=off' "$state/config" 2>/dev/null && mode="keys"
   cp "$MODDIR/siri-loop.sh" /data/local/tmp/neon-siri-loop.sh && chown 2000:2000 /data/local/tmp/neon-siri-loop.sh && chmod 755 /data/local/tmp/neon-siri-loop.sh
-  su 2000 -c "cd /data/local/tmp; setsid sh /data/local/tmp/neon-siri-loop.sh $pkg >> /data/local/tmp/neon-siri.log 2>&1 < /dev/null &" \
-    && log "siri bridge started (shell user)"
+  su 2000 -c "cd /data/local/tmp; setsid sh /data/local/tmp/neon-siri-loop.sh $pkg $mode >> /data/local/tmp/neon-siri.log 2>&1 < /dev/null &" \
+    && log "siri bridge started (shell user${mode:+, phone keys only})"
 fi

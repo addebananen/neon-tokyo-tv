@@ -56,6 +56,17 @@ async function visit(browser, port, kind, phone) {
         else ok(`${name}: Share tab says "${title}"`);
         const rows = await page.$$eval('#share-rows .row', (r) => r.length);
         if (rows < 3) fail(`${name}: the Share tab has ${rows} rows (Share my screen, the room, sending)`); else ok(`${name}: ${rows} rows on the Share tab`);
+        // "Add another phone": the TV's code on this phone, big enough for another camera
+        const inv = await page.$('#invite-open');
+        if (!inv) fail(`${name}: no "Add another phone" row`);
+        else {
+          await inv.click();
+          const qr = await page.waitForSelector('#invite-qr svg', { timeout: 5000 }).then((h) => h.boundingBox(), () => null);
+          if (!qr) fail(`${name}: "Add another phone" showed no code`);
+          else if (qr.width < 150 || qr.y + qr.height > (page.viewportSize()?.height || 9999)) fail(`${name}: the code is ${Math.round(qr.width)} px or off the screen`);
+          else ok(`${name}: another phone's code shows at ${Math.round(qr.width)} px`);
+          await inv.click();
+        }
       }
       await page.click('.tab[data-page="search"]');
       await page.fill('#q', 'dune');

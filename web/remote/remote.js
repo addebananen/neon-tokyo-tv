@@ -67,6 +67,8 @@
     gamepad: '<path d="M7.5 8h9a4.5 4.5 0 014.4 5.5l-.8 3.4a2.2 2.2 0 01-3.8.9L14.5 15h-5l-1.8 2.8a2.2 2.2 0 01-3.8-.9l-.8-3.4A4.5 4.5 0 017.5 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.2h.01M17.2 12.8h.01"/>',
     // (a screen with the waves of a phone casting to it: "Share my screen")
     cast: '<path d="M3.5 8V6.5a2 2 0 012-2h13a2 2 0 012 2v11a2 2 0 01-2 2H13"/><path d="M3.5 12.5a7 7 0 017 7M3.5 16a3.5 3.5 0 013.5 3.5"/><circle cx="3.9" cy="19.2" r="1" fill="currentColor" stroke="none"/>',
+    // (two phones, the back one tucked behind: "Add another phone")
+    phones: '<rect x="9.5" y="3" width="9" height="16" rx="2.4"/><path d="M7 6.2H6.6A2.1 2.1 0 004.5 8.3v10.6A2.1 2.1 0 006.6 21h6.2a2.1 2.1 0 002-1.6"/><path d="M13 16h2"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;
@@ -695,6 +697,30 @@
         yt.className = 'row info';
         yt.innerHTML = `${svg('tv')}<span class="two">YouTube from your phone<em class="sub">In the YouTube app tap Cast and pick ${esc(state.name || 'the TV')}. The phone becomes the remote.</em></span>`;
         $('#share-rows').append(yt);
+        // "Add another phone": this phone shows the TV's code, so the next one joins from here
+        // without the TV (as any iPhone on the Wi-Fi finds an Apple TV)
+        if (hello.invite) {
+          const inv = document.createElement('div');
+          inv.className = 'invite';
+          inv.innerHTML = `
+            <button class="row" id="invite-open" aria-expanded="false">${svg('phones')}<span>Add another phone</span>${svg('send')}</button>
+            <div class="invite-box" id="invite-box" hidden>
+              <div class="qr" id="invite-qr" role="img" aria-label="Code for another phone"></div>
+              <p class="say">Point the other phone’s camera at this code. Its remote opens, already linked to ${esc(state.name || 'the TV')}.</p>
+            </div>`;
+          $('#share-rows').append(inv);
+          $('#invite-open').addEventListener('click', async () => {
+            haptic();
+            const box = $('#invite-box');
+            box.hidden = !box.hidden;
+            $('#invite-open').setAttribute('aria-expanded', String(!box.hidden));
+            if (box.hidden || $('#invite-qr').firstChild) return;
+            let r = null;
+            try { r = await api('invite'); } catch { r = null; }
+            if (r?.qr) { $('#invite-qr').innerHTML = r.qr; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+            else { box.hidden = true; $('#invite-open').setAttribute('aria-expanded', 'false'); toast('The TV couldn’t make a code', true); }
+          });
+        }
       }
 
       // Neon Tokyo OS: "Share my screen": the TV gets ready for this phone (an Android phone's

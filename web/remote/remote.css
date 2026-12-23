@@ -459,3 +459,13 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .share-now .pill { position: relative; padding: 9px 18px; border-radius: 999px; background: var(--text); color: #0b0820; font-weight: 600; font-size: 15px; }
 .row.info { cursor: default; }
 .row.info:active { background: none; }
+
+/* "Add another phone" (OS Share tab): the TV's code on this phone, for the next one to scan */
+.invite-box { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 2px 14px; }
+.invite-box .qr { width: 188px; height: 188px; padding: 10px; border-radius: 18px; background: #fff;
+  box-shadow: 0 0 0 1px rgba(57, 196, 255, .28), 0 0 26px rgba(57, 196, 255, .16), 0 12px 28px rgba(0, 0, 0, .45); }
+.invite-box .qr svg { display: block; width: 100%; height: 100%; }
+.invite-box .say { margin: 0; max-width: 300px; text-align: center; }
+/* (the page's icon rule draws every svg as a line; the code's runs are solid) */
+.invite-box .qr svg path { fill: #0B1020; stroke: none; }
+.invite-box .qr svg rect { fill: #fff; stroke: none; }

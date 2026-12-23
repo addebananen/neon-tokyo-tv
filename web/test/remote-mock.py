@@ -14,7 +14,11 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type",ct); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         p=self.path.split("?")[0]
-        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True) if KIND=="os" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/api/hello": return self.send(200,"application/json",json.dumps(dict(name="Neon Tokyo",paired=True,pairing=False,version="x",links=True,watch=True,share=True,os=True,find=True,invite=True) if KIND=="os" else dict(name="Living room TV",paired=True,pairing=False,version="x")).encode())
+        if p=="/api/invite":
+            # (a real code, made by QrSvg for a made-up address, so a test can read it back)
+            qr=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"invite-qr.svg")).read()
+            return self.send(200,"application/json",json.dumps(dict(url="http://192.168.1.57:8765/#k=Zq3x9VbN2pLr7TfK",qr=qr)).encode())
         if p=="/api/state": return self.send(200,"application/json",b'{"name":"Neon Tokyo","app":"Home"}')
         if p=="/api/events":
             self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.end_headers(); self.wfile.write(b'event: state\ndata: {"name":"Neon Tokyo","appLabel":"YouTube","volume":{"level":9,"max":15,"muted":false},"playing":{"title":"Midnight Pretenders","artist":"Tomoko Aran","app":"YouTube Music","on":true,"duration":265000,"position":83000,"speed":1,"seek":true},"share":{"state":"'+os.environ.get("SHARE_STATE","mirroring").encode()+b'","on":true}}\n\n'); self.wfile.flush(); import time; time.sleep(8); return

@@ -206,6 +206,12 @@ run service.sh
 expect "switch gone: AirScreen back on" has "$ROOT/calls" "pm enable com.ionitech.airscreen"
 expect "nothing left to give back" [ ! -f "$ROOT/data/adb/neon-os/airscreen-off" ]
 
+echo "== 5g. no Siri Remote (siri=off): the bridge still runs for the phone's keys"
+fresh nosiri
+echo "siri=off" > "$ROOT/data/adb/neon-os/config"
+run service.sh
+expect "the bridge started with no remote, for the phone's keys only" has "$ROOT/calls" "neon-siri-loop.sh com.neontokyo.os keys"
+
 echo "== 6. OS app missing"
 fresh missing
 rm -f "$ROOT/installed"
@@ -239,6 +245,9 @@ expect "waits longer after each quick failure, up to a minute" bash -c "grep '^s
 printf '4\n' > "$ROOT/bridge-exits"; : > "$ROOT/calls"
 run siri-loop.sh com.neontokyo.os
 expect "exit 4 (switched off in Neon's settings) ends it at once" [ "$(grep -c '^app_process' "$ROOT/calls")" = "1" ]
+printf '4\n' > "$ROOT/bridge-exits"; : > "$ROOT/calls"
+run siri-loop.sh com.neontokyo.os keys
+expect "keys mode hands the bridge its word" bash -c "grep '^app_process' '$ROOT/calls' | grep -q 'SiriBridge com.neontokyo.os keys'"
 
 echo
 if [ "$fails" -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
