@@ -97,7 +97,7 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     party?.let { CodeCard(it, events = !os) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
                     // Neon Tokyo OS: what the party has been up to, in the room under the code (looks
                     // critic round 7: an empty gap stood over the buttons)
-                    if (os && party != null) PartyLately(party)
+                    if (os) party?.let { PartyLately(it) }
                     if (os) Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 18.dp)) {
                         Box(Modifier.focusRequester(done)) { TextChip("Done", lit = true, onClick = onClose) }
