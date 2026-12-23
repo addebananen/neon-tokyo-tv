@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -193,7 +195,13 @@ private fun OsMoreSheet(heading: String, subheading: String?, text: String, onCl
                         .verticalScroll(scroll)
                 )
                 Spacer(Modifier.height(18.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // (at the sheet's foot right and quieter, where a hint sits, not where a button
+                // would: at the left "Back" read as a key in focus, critic film round 14)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = 0.7f }
+                ) {
                     if (scroll.maxValue > 0) {
                         OsKeyHint("▲ ▼", "Read on")
                         Spacer(Modifier.width(24.dp))

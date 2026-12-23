@@ -385,10 +385,20 @@ fun SourcesContent(
     onSourceClick: (Stream) -> Unit,
     onBack: () -> Unit
 ) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalOsSourceTitle provides title) {
+    // (one addon for every source: named once at the head, not on each card, critic film round 14)
+    val oneAddon = remember(streams) { streams?.takeIf { it.size > 1 }?.map { osAddonOf(it) }?.distinct()?.singleOrNull() }
+    androidx.compose.runtime.CompositionLocalProvider(LocalOsSourceTitle provides title, LocalOsOneAddon provides oneAddon) {
         SourcesContentBody(title, streams, selectedStreamId, hiddenByFilters, focusRequester, onSourceClick, onBack)
     }
 }
+
+/** The addon every source of a sheet came from, when they all came from one (Neon Tokyo OS). */
+private val LocalOsOneAddon = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
+/** The addon a source came from, as its card names it. */
+private fun osAddonOf(stream: Stream): String? =
+    stream.name?.substringAfter("[", "")?.substringBefore("]")?.trim()?.takeIf { it.isNotEmpty() }
+        ?: SourceRanker.addonLabel(stream)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -470,7 +480,10 @@ private fun SourcesContentBody(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                listOfNotNull(title, streams?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 source" else "$it sources" }).joinToString("  ·  "),
+                listOfNotNull(
+                    title,
+                    streams?.size?.takeIf { it > 0 }?.let { (if (it == 1) "1 source" else "$it sources") + (LocalOsOneAddon.current?.let { a -> " from $a" } ?: "") }
+                ).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
                 color = Color.White.copy(alpha = 0.6f),
                 maxLines = 1,
@@ -1070,10 +1083,8 @@ private fun OsSourceItem(
     val chips = remember(labels, release, headline) {
         if (headline != null) labels.filter { osSourceChipOnly(it) && it.isNotBlank() } else osChipsBeside(labels, release)
     }
-    val addon = remember(stream) {
-        stream.name?.substringAfter("[", "")?.substringBefore("]")?.trim()?.takeIf { it.isNotEmpty() }
-            ?: SourceRanker.addonLabel(stream)
-    }
+    val oneAddon = LocalOsOneAddon.current
+    val addon = remember(stream, oneAddon) { osAddonOf(stream)?.takeIf { oneAddon == null } }
     Column(
         modifier
             .fillMaxWidth()

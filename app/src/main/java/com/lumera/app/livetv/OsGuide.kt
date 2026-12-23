@@ -100,6 +100,17 @@ internal fun guideStart(now: Long): Long {
     return back - Math.floorMod(back, GUIDE_STEP)
 }
 
+/**
+ * Where the guide's time line starts, moved on [shift] later: on a whole or half hour in the TV's
+ * own time ("from 02:30", not "from 02:25", critic film round 14); at now, as [guideStart].
+ */
+internal fun guideFrom(now: Long, shift: Long): Long {
+    if (shift <= 0L) return guideStart(now)
+    val s = guideStart(now) + shift
+    val zone = java.util.TimeZone.getDefault().getOffset(s)
+    return Math.floorDiv(s + zone, HALF_HOUR) * HALF_HOUR - zone
+}
+
 /** How far one press of Right moves the guide's time line, and how far it can go past now. */
 internal const val GUIDE_SHIFT_STEP = 60 * 60_000L
 
@@ -116,7 +127,7 @@ private fun guideX(time: Long, start: Long): Dp = GUIDE_HALF_HOUR * ((time - sta
 /** The half-hour marks over the time line. */
 @Composable
 internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
-    val start = guideStart(now) + shift
+    val start = guideFrom(now, shift)
     Row(modifier.fillMaxWidth().height(26.dp)) {
         Spacer(Modifier.width(GUIDE_CELL))
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -173,7 +184,7 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
 @Composable
 internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
     // With the line moved later, what is on at its start (the plate the row in focus lights)
-    val at = if (shift > 0L) guideStart(now) + shift else now
+    val at = if (shift > 0L) guideFrom(now, shift) else now
     val nowNext = remember(programmes, at) { programmes?.nowNext(at) }
     val on = nowNext?.now
     val next = nowNext?.next
@@ -257,7 +268,7 @@ internal fun OsGuideRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) (if (held) 0.22f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
-    val start = guideStart(now) + shift
+    val start = guideFrom(now, shift)
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
     val at = if (shift > 0L) start else now

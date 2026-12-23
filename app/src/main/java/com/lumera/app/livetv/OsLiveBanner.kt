@@ -257,10 +257,15 @@ internal fun OsLiveBanner(
             // (264 dp left the longest hint some 70 dp short of the screen's right line, the pill and
             // the digits' edge, critic film round 10)
             Column(Modifier.width(244.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // (the clock ends on the keys' right edge and "Channel 4 of 10" starts on their
+                // words' line, so the column has two straight edges; "4 of 10" alone read as a
+                // count of programmes, critic film round 14)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold))
-                    Spacer(Modifier.width(12.dp))
-                    Text("$position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), modifier = Modifier.padding(bottom = 2.dp))
+                    Box(Modifier.width(76.dp), contentAlignment = Alignment.BottomEnd) {
+                        Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold), maxLines = 1, softWrap = false)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("Channel $position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
                 }
                 if (typed.isNotEmpty()) {
                     // (round 8: "OK Start over" stood here while a number waited for OK)

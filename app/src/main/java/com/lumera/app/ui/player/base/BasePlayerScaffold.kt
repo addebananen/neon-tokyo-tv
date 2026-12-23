@@ -4897,7 +4897,8 @@ private fun OsSeekStack(ms: Long) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .size(112.dp)
+            // (smaller: at 112 dp it outweighed the line it speaks for, critic film round 14)
+            .size(92.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
             // (the navy glass of the player's other panels, near opaque: grey and see-through it
             // took the film's colour, critic film round 11)
@@ -4906,12 +4907,12 @@ private fun OsSeekStack(ms: Long) {
     ) {
         Icon(
             if (back) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, contentDescription = null,
-            tint = Color.White, modifier = Modifier.size(30.dp)
+            tint = Color.White, modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.height(2.dp))
         Text(
             (if (back) "\u2212" else "+") + label,
-            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+            color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             fontFamily = com.lumera.app.ui.theme.GlassFamily
         )
     }

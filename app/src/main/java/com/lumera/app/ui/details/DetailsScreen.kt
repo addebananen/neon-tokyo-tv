@@ -1460,7 +1460,8 @@ private fun ExpandableIconButton(
     val bgColor by animateColorAsState(
         targetValue = when {
             glass && isFocused -> Glass.PaneFocused
-            glass -> if (isActive) Color.White.copy(alpha = 0.24f) else Glass.Pane
+            glass -> if (isActive) Color.White.copy(alpha = 0.24f)
+                else if (alwaysLabel && com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.16f) else Glass.Pane
             isFocused -> accentColor.copy(alpha = 0.15f)
             isActive -> accentColor.copy(alpha = 0.08f)
             else -> Color.White.copy(alpha = 0.07f)
@@ -1522,7 +1523,9 @@ private fun ExpandableIconButton(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = shownLabel,
-                color = if (glass) Glass.OnFocused else accentColor,
+                // (out of focus white on its glass, as its mark: Play's word in the dark focus ink
+                // on grey glass read as a button switched off, critic film round 14)
+                color = if (glass) (if (isFocused) Glass.OnFocused else Color.White) else accentColor,
                 style = if (glass) MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 else MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 maxLines = 1,

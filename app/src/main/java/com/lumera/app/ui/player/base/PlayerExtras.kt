@@ -344,7 +344,12 @@ internal fun CinematicPauseOverlay(
                     text = "${durationWords(remaining)} left  ·  Ends at $endsAt",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.padding(top = if (com.lumera.app.os.NeonOs.active) 4.dp else 0.dp).step(5)
+                    // (OS: at the line's right end, where the controls say how long is left,
+                    // critic film round 14: the two screens put the time on opposite sides)
+                    textAlign = if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.text.style.TextAlign.End else null,
+                    modifier = Modifier
+                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.fillMaxWidth() else Modifier)
+                        .padding(top = if (com.lumera.app.os.NeonOs.active) 4.dp else 0.dp).step(5)
                 )
             }
         }

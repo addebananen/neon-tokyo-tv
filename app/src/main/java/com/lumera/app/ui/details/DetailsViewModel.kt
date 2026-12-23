@@ -777,7 +777,10 @@ class DetailsViewModel @Inject constructor(
                 BestSource(
                     labels = withContext(Dispatchers.Default) { SourceRanker.labels(SourceRanker.features(it), caps) },
                     addon = if (it.addonTransportUrl == VodLibrary.TRANSPORT) "Your IPTV service"
-                            else SourceRanker.addonLabel(it)?.takeUnless { name -> name.equals("4K", true) || name.equals("1080p", true) },
+                            // (named as the sheet of sources names it, the name in its brackets
+                            // first: "Neon CI" here and "Neon CI Sources" there, critic film round 14)
+                            else it.name?.substringAfter("[", "")?.substringBefore("]")?.trim()?.takeIf { n -> n.isNotEmpty() }
+                                ?: SourceRanker.addonLabel(it)?.takeUnless { name -> name.equals("4K", true) || name.equals("1080p", true) },
                     remembered = remembered != null,
                     count = streams.size
                 )

@@ -849,7 +849,7 @@ fun LiveTvScreen(
             if (!osGuide) null else {
                 val t = System.currentTimeMillis()
                 val progs = guide[channel.epgId].orEmpty()
-                val from = if (guideShift > 0L) guideStart(t) + guideShift else t
+                val from = if (guideShift > 0L) guideFrom(t, guideShift) else t
                 (progs.firstOrNull { it.isOn(from) } ?: progs.filter { it.start >= from }.minByOrNull { it.start })
                     ?.takeIf { it.start > t }
                     ?: progs.filter { it.start > t }.minByOrNull { it.start }

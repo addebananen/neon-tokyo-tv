@@ -1145,12 +1145,12 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp)
     Box(
-        // (a hair short of the column, so grown from its left edge it ends on the row's right
-        // line, not 19 px past it, critic film round 10)
+        // (the whole column, and in focus a rim and its glow, not grown: short of the line it read
+        // as 18 px off while typing, grown it ran past, critic film rounds 10 and 14)
         modifier = modifier
-            .fillMaxWidth(1f / 1.03f)
+            .fillMaxWidth()
             .height(190.dp)
-            .neonFocus(focused, shape, lift = 1.03f, breathe = false, pinLeft = true)
+            .neonFocus(focused, shape, lift = 1f, breathe = false, pinLeft = true)
             .clip(shape)
             .background(Color(0xFF0A1530))
             .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f), shape)
@@ -1241,12 +1241,12 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
     val shape = RoundedCornerShape(20.dp)
     Box(
         modifier
-            // (ending on the row's right line once grown, as a film's top result does)
-            .fillMaxWidth(1f / 1.03f)
+            // (the whole column, not grown in focus, as a film's top result)
+            .fillMaxWidth()
             // (as tall as a film's top result: at 150 dp the rows under it jumped while typing
             // turned a title into a name, critic film round 7)
             .height(190.dp)
-            .neonFocus(focused, shape, lift = 1.03f, breathe = false, pinLeft = true)
+            .neonFocus(focused, shape, lift = 1f, breathe = false, pinLeft = true)
             .clip(shape)
             .background(Brush.horizontalGradient(0f to Color(0xFF0E2140), 1f to Color(0xFF0A1530)))
             .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f), shape)
