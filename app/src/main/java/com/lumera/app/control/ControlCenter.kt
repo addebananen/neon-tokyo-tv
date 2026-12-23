@@ -58,7 +58,7 @@ object CcShown {
 }
 
 /** The pages of the Control Center: the buttons, and the lists some of them open. */
-enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq, Picture, Modes, Notices, Playing }
+enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq, Picture, Modes, Notices, Playing, Queue }
 
 /** A row of a list page. A [header] row only names the rows under it and never takes the focus. */
 data class CcRow(
@@ -141,7 +141,7 @@ class CcModel {
     var nowScrub by mutableStateOf(false)
     fun pressedKey(key: NowRules.Key): Long? = nowPressed?.takeIf { it.first == key }?.second
     /** The Now Playing page's controls for the track showing. */
-    val nowKeys: List<NowRules.Key> get() = track?.let { NowRules.keys(it.actions, it.duration, it.extras.size) } ?: emptyList()
+    val nowKeys: List<NowRules.Key> get() = track?.let { NowRules.keys(it.actions, it.duration, it.extras.size, it.hasQueue()) } ?: emptyList()
 
     val connected: BtDevice? get() = devices.firstOrNull { it.connected }
 
@@ -162,6 +162,10 @@ class CcModel {
             CcPage.Picture -> pictureRows()
             CcPage.Modes -> modeRows()
             CcPage.Notices -> noticeRows()
+            // Neon Tokyo OS: Now Playing's queue, what the app plays after this, in its order
+            CcPage.Queue -> track?.queue.orEmpty().map { e ->
+                CcRow("queue:${e.id}", e.title, e.artist, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Note)
+            }
         }
 
     /** Neon Tokyo OS: how many of the notices were new as their page opened. */
@@ -808,7 +812,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 return
             }
             val track = model.track
-            val transportEnd = model.nowKeys.indexOf(NowRules.Key.Open).let { if (it < 0) model.nowKeys.size else it }
+            val transportEnd = NowRules.rowEnd(model.nowKeys)
             if (dir == Direction.Up && com.lumera.app.os.NeonOs.active && model.row < transportEnd && track != null && NowRules.scrubs(track.actions, track.duration) && track.position >= 0) {
                 model.nowScrub = true
                 Log.i(TAG, "now playing: Scrub")
@@ -867,6 +871,12 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             if (audioBack == CcPage.Playing) model.row = model.nowKeys.indexOf(NowRules.Key.Sound).coerceAtLeast(0)
             return
         }
+        if (model.page == CcPage.Queue) {
+            sounds?.back()
+            show(CcPage.Playing)
+            model.row = model.nowKeys.indexOf(NowRules.Key.UpNext).takeIf { it >= 0 } ?: NowRules.first(model.nowKeys)
+            return
+        }
         if (model.page == CcPage.Modes) {
             sounds?.back()
             show(CcPage.Picture)
@@ -882,7 +892,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             CcPage.Eq -> CcItem.Audio
             CcPage.Picture, CcPage.Modes -> CcItem.Diagnostics
             CcPage.Notices -> CcItem.Notices
-            CcPage.Playing -> if (model.track != null) CcItem.NowPlaying else CcLayout.FIRST
+            CcPage.Playing, CcPage.Queue -> if (model.track != null) CcItem.NowPlaying else CcLayout.FIRST
             CcPage.Main -> model.focus
         }
         model.page = CcPage.Main
@@ -1038,6 +1048,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 }
             }
             row.key.startsWith("notice:") -> openNotice(row.key)
+            row.key.startsWith("queue:") -> nowQueue(row.key.removePrefix("queue:").toLongOrNull() ?: return)
             row.key.startsWith("mute:") -> {
                 // The switch turns in place, the list stays
                 val pkg = row.key.removePrefix("mute:")
@@ -1185,6 +1196,23 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     /** OK on the Now Playing page: the button in focus does what it says. */
+    /** Neon Tokyo OS: a title picked from the queue plays, and the page of what plays comes back. */
+    private fun nowQueue(id: Long) {
+        val track = model.track ?: return
+        val at = track.queue.indexOfFirst { it.id == id }
+        val entry = track.queue.getOrNull(at) ?: return
+        Log.i(TAG, "now playing: queue ${entry.title}")
+        val demo = demoTrack
+        if (demo != null) {
+            val rest = demo.queue.drop(at + 1)
+            setTrack(demo.copy(
+                title = entry.title, artist = entry.artist ?: demo.artist, position = 0L, positionAt = SystemClock.elapsedRealtime(),
+                queue = rest, upNext = rest.firstOrNull()?.title, extras = demo.extras.map { it.copy(on = false) }
+            ).also { demoTrack = it })
+        } else nowPlaying?.skipTo(id)
+        show(CcPage.Playing)
+    }
+
     /** Neon Tokyo OS: a step through what plays from its time line (the CI's stand-in moves too). */
     private fun nowSeek(ms: Long) {
         val demo = demoTrack
@@ -1227,6 +1255,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 audioFrom = CcPage.Playing
                 show(CcPage.Audio)
             }
+            NowRules.Key.UpNext -> show(CcPage.Queue)
             // The app's own buttons (like, shuffle): sent to it as its own remote would; the CI's
             // stand-in lights its own
             NowRules.Key.ExtraA, NowRules.Key.ExtraB -> {

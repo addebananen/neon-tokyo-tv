@@ -90,7 +90,7 @@ import androidx.compose.ui.graphics.drawscope.scale
  */
 object NowRules {
     /** What the page's controls are, left to right and then top to bottom. */
-    enum class Key { Previous, Back, Play, Ahead, Next, Open, Sound, ExtraA, ExtraB }
+    enum class Key { Previous, Back, Play, Ahead, Next, Open, Sound, ExtraA, ExtraB, UpNext }
 
     /** How far Back and Ahead step. */
     const val STEP_MS = 10_000L
@@ -124,15 +124,19 @@ object NowRules {
      * buttons ([extras] of them, two at most: like, shuffle) flank the transport, as Apple Music's
      * shuffle and repeat do; one alone stands at its right.
      */
-    fun keys(actions: Long, duration: Long, extras: Int = 0): List<Key> {
+    fun keys(actions: Long, duration: Long, extras: Int = 0, upNext: Boolean = false): List<Key> {
         val row = transport(actions, duration)
         val withExtras = when {
             extras >= 2 -> listOf(Key.ExtraA) + row + Key.ExtraB
             extras == 1 -> row + Key.ExtraB
             else -> row
         }
-        return withExtras + Key.Open + Key.Sound
+        // (Neon Tokyo OS: a song's "Up next" line under the buttons opens the app's queue)
+        return withExtras + (if (upNext) listOf(Key.UpNext) else emptyList()) + Key.Open + Key.Sound
     }
+
+    /** Where the row of buttons ends: the first of the lines under it. */
+    fun rowEnd(keys: List<Key>): Int = keys.indexOfFirst { it == Key.UpNext || it == Key.Open }.let { if (it < 0) keys.size else it }
 
     /** Which of the app's [count] buttons [key] is (ExtraB is the only one when there is one). */
     fun extraAt(key: Key, count: Int): Int? = when (key) {
@@ -161,7 +165,7 @@ object NowRules {
 
     /** The way the focus moves on the page: along the buttons, then down the two rows under them. */
     fun move(keys: List<Key>, at: Int, dir: Direction): Int? {
-        val transport = keys.indexOf(Key.Open).let { if (it < 0) keys.size else it }
+        val transport = rowEnd(keys)
         val inRow = at < transport
         return when (dir) {
             Direction.Left -> if (inRow && at > 0) at - 1 else null
@@ -210,6 +214,9 @@ internal fun nowAppName(context: Context, track: Track): String {
 }
 
 /** A video's picture is wide; a song's cover is square. */
+/** Neon Tokyo OS: a song whose app shares what comes after it: its "Up next" line opens the queue. */
+internal fun Track.hasQueue(): Boolean = queue.isNotEmpty() && !wideArt()
+
 internal fun Track.wideArt(): Boolean {
     val a = art
     if (a != null) return a.width > a.height * 1.25f
@@ -393,7 +400,7 @@ private fun shadeOf(lit: Float) = Shadow(Color.Black.copy(alpha = 0.5f * (1f - l
 internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Float) -> Modifier) {
     val track = model.track ?: return
     val context = LocalContext.current
-    val keys = remember(track.actions, track.duration, track.extras.size) { NowRules.keys(track.actions, track.duration, track.extras.size) }
+    val keys = remember(track.actions, track.duration, track.extras.size, track.queue.isEmpty(), track.art) { NowRules.keys(track.actions, track.duration, track.extras.size, track.hasQueue()) }
     val focus = keys.getOrNull(model.row)
     val pos = rememberPosition(track)
     val app = remember(track.packageName, track.tag, track.title) { nowAppName(context, track) }
@@ -493,14 +500,25 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             }
         }
         // A song's playlist: what comes after it, under the buttons (Next goes there)
-        val upNext = track.upNext
+        val upNext = track.upNext ?: track.queue.firstOrNull()?.title
         if (!wide && upNext != null) {
-            Spacer(Modifier.height(10.dp))
-            BasicText(
-                "Up next \u00b7 $upNext", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.62f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
-            )
-            Spacer(Modifier.height(9.dp))
+            // (Neon Tokyo OS: where the app shares its queue the line takes the focus, a capsule
+            // of white with an arrow, and opens the whole queue, as tvOS's Up Next does)
+            val opens = NowRules.Key.UpNext in keys
+            val on = focus == NowRules.Key.UpNext
+            val lit by animateFloatAsState(if (on) 1f else 0f, tween(120), label = "UpNextLit")
+            Spacer(Modifier.height(if (opens) 5.dp else 10.dp))
+            Box(
+                Modifier.height(if (opens) 28.dp else 14.dp).fillMaxWidth().padding(horizontal = 18.dp)
+                    .drawBehind { if (lit > 0.01f) drawRoundRect(Color.White.copy(alpha = 0.94f * lit), cornerRadius = CornerRadius(size.height / 2f)) },
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText(
+                    "Up next \u00b7 $upNext" + (if (opens) "  \u203a" else ""), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp),
+                    style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = lerp(Color.White.copy(alpha = 0.62f), Ink, lit), textAlign = TextAlign.Center, shadow = if (lit > 0.5f) null else shadeOf(0f))
+                )
+            }
+            Spacer(Modifier.height(if (opens) 4.dp else 9.dp))
         } else Spacer(Modifier.height(14.dp))
         // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
         // as the front page's tile draws it; both lead somewhere, so both end in the arrow
@@ -826,7 +844,14 @@ internal object NowDemo {
         "music", "song" -> com.lumera.app.launcher.MusicShelfDemo.track.copy(
             positionAt = SystemClock.elapsedRealtime(), actions = 16L or 32L or 512L or 256L, upNext = "Neon Rain on Shibuya",
             // (YouTube Music's own buttons, as its session offers them: shuffle and a like)
-            extras = listOf(com.lumera.app.launcher.TrackExtra("demo.shuffle", "Shuffle"), com.lumera.app.launcher.TrackExtra("demo.like", "Like"))
+            extras = listOf(com.lumera.app.launcher.TrackExtra("demo.shuffle", "Shuffle"), com.lumera.app.launcher.TrackExtra("demo.like", "Like")),
+            queue = listOf(
+                com.lumera.app.launcher.QueueEntry(1, "Neon Rain on Shibuya", "Neon Tokyo FM"),
+                com.lumera.app.launcher.QueueEntry(2, "Last Train to Odaiba", "Night Drive Club"),
+                com.lumera.app.launcher.QueueEntry(3, "Glass City Lights", "Neon Tokyo FM"),
+                com.lumera.app.launcher.QueueEntry(4, "Ginza After Hours", "Night Drive Club"),
+                com.lumera.app.launcher.QueueEntry(5, "Midnight Expressway (Reprise)", "Neon Tokyo FM")
+            )
         )
         "video", "youtube" -> Track(
             title = "Tokyo after midnight: a walk through Shinjuku in the rain",

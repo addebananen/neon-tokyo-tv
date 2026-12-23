@@ -67,6 +67,22 @@ class NowRulesTest {
     }
 
     @Test
+    fun `a song's up next line sits between the buttons and open`() {
+        val skips = 16L or 32L
+        val keys = NowRules.keys(skips, 200_000L, 0, upNext = true)
+        assertEquals(listOf(NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next, NowRules.Key.UpNext, NowRules.Key.Open, NowRules.Key.Sound), keys)
+        assertEquals(3, NowRules.rowEnd(keys))
+        assertEquals(3, NowRules.move(keys, 0, Direction.Down))
+        assertEquals(4, NowRules.move(keys, 3, Direction.Down))
+        assertEquals(1, NowRules.move(keys, 3, Direction.Up))
+        assertEquals(3, NowRules.move(keys, 4, Direction.Up))
+        assertNull(NowRules.move(keys, 3, Direction.Right))
+        // without it, Open follows the buttons as before
+        assertEquals(3, NowRules.rowEnd(NowRules.keys(skips, 200_000L)))
+        assertEquals(5, NowRules.rowEnd(NowRules.keys(skips, 200_000L, 2, upNext = true)))
+    }
+
+    @Test
     fun `the time line takes the focus only where the track can be moved`() {
         // a song or a video whose app lets it seek, rewind or fast-forward, or says nothing of what it lets
         assertTrue(NowRules.scrubs(256L, 214_000L))

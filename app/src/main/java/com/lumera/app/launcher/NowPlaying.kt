@@ -40,7 +40,9 @@ data class Track(
     /** The title after this one in the app's queue, where it shares its queue (a song's playlist). */
     val upNext: String? = null,
     /** Neon Tokyo OS: the app's own buttons (like, shuffle, repeat), its session's custom actions, two at most. */
-    val extras: List<TrackExtra> = emptyList()
+    val extras: List<TrackExtra> = emptyList(),
+    /** Neon Tokyo OS: what comes after it in the app's queue, in order (twelve at most), to pick one from. */
+    val queue: List<QueueEntry> = emptyList()
 ) {
     /** Where it is now, worked out from the last position the app gave. */
     fun positionNow(uptime: Long = android.os.SystemClock.elapsedRealtime()): Long {
@@ -56,6 +58,9 @@ data class Track(
  * CI's stand-in only, whether it is [on].
  */
 data class TrackExtra(val action: String, val name: String, val icon: android.graphics.Bitmap? = null, val on: Boolean = false)
+
+/** A title further on in the app's queue: its [id] to skip to, its [title] and who made it. */
+data class QueueEntry(val id: Long, val title: String, val artist: String? = null)
 
 /**
  * Android only tells an app what other apps play once it is a notification listener, the
@@ -126,6 +131,11 @@ class NowPlaying(context: Context) {
     /** One of the app's own buttons ([TrackExtra.action]), as its own remote would press it. */
     fun custom(action: String) {
         hub.custom(action)
+    }
+
+    /** Plays the title of the app's queue that has [id] ([QueueEntry.id]). */
+    fun skipTo(id: Long) {
+        hub.skipTo(id)
     }
 
     /** Brings the app that plays it to the front, where it shows what plays; false where it can't. */
@@ -310,7 +320,14 @@ internal class NowPlayingHub private constructor(private val context: Context) {
                 val at = q.indexOfFirst { it.queueId == state?.activeQueueItemId }
                 if (at >= 0) q.getOrNull(at + 1)?.description?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } else null
             },
-            extras = if (com.lumera.app.os.NeonOs.active) extrasOf(w.controller.packageName, state) else emptyList()
+            extras = if (com.lumera.app.os.NeonOs.active) extrasOf(w.controller.packageName, state) else emptyList(),
+            queue = if (!com.lumera.app.os.NeonOs.active) emptyList() else w.queue?.let { q ->
+                val at = q.indexOfFirst { it.queueId == state?.activeQueueItemId }
+                if (at < 0) emptyList() else q.drop(at + 1).take(12).mapNotNull { item ->
+                    val t = item.description?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    QueueEntry(item.queueId, t, item.description?.subtitle?.toString()?.trim()?.takeIf { it.isNotEmpty() })
+                }
+            }.orEmpty()
         )
         val before = _track.value
         if (before != null && same(before, next)) return
@@ -368,6 +385,10 @@ internal class NowPlayingHub private constructor(private val context: Context) {
 
     fun custom(action: String) {
         handler.post { runCatching { current?.transportControls?.sendCustomAction(action, null) } }
+    }
+
+    fun skipTo(id: Long) {
+        handler.post { runCatching { current?.transportControls?.skipToQueueItem(id) } }
     }
 
     /** The icons of the apps' own buttons, read once each (the same picture, so a report that changes nothing changes no track). */

@@ -541,6 +541,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Picture -> "Picture"
                     CcPage.Modes -> "Resolution"
                     CcPage.Notices -> "Notifications"
+                    CcPage.Queue -> "Up next"
                     CcPage.Main, CcPage.Playing -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
