@@ -49,7 +49,6 @@ import com.lumera.app.overlay.NeonOverlayService
 import com.lumera.app.overlay.OverlayWindow
 
 /** A chord's note played: green, as the tuner's in tune. */
-private val LiveGreenHit = Color(0xFF4CD07D)
 
 /** The open strings, low to high (bass: E A D G; guitar: E A D G B E). */
 private val BASS_OPEN = intArrayOf(28, 33, 38, 43)
@@ -96,13 +95,15 @@ internal fun SongNeck(
         }
         // (with labels: the strings' names, then the open strings' marks before the nut, apart)
         // (room for the string's name clear of an open string's ring at the nut)
-        val left = (if (labels) 40.dp else 10.dp).toPx()
+        val left = (if (labels) 48.dp else 10.dp).toPx()
         val right = size.width - 6.dp.toPx()
         // (a short neck keeps its strings apart: less room above and below; labels need a row)
         val edge = minOf(7.dp.toPx(), size.height * 0.13f)
         val top = edge
         val bottom = size.height - edge - (if (labels) 19.dp.toPx() else 0f)
-        fun x(f: Int) = if (f == 0) left - (if (labels) 11.dp else 4.dp).toPx() else left + (f - 0.5f) * (right - left) / frets
+        // (an open string's mark in its own column, clear of the nut: at the nut it read as the
+        // string's name, round 10)
+        fun x(f: Int) = if (f == 0) left - (if (labels) 15.dp else 4.dp).toPx() else left + (f - 0.5f) * (right - left) / frets
         fun xf(f: Int) = left + f * (right - left) / frets
         fun y(s: Int) = bottom - s * (bottom - top) / (n - 1)
         // the wood: a faint board under the strings (the outer strings' rings sit on it), the frets
@@ -113,17 +114,14 @@ internal fun SongNeck(
             drawLine(ink.copy(alpha = if (nut) 0.6f else 0.18f), Offset(xf(f), top - 2.dp.toPx()), Offset(xf(f), bottom + 2.dp.toPx()), if (nut) 2.5.dp.toPx() else 1.dp.toPx())
         }
         for (s in 0 until n) {
-            drawLine(ink.copy(alpha = 0.32f), Offset(left - (if (labels) 19.dp else 8.dp).toPx(), y(s)), Offset(right, y(s)), ((if (guitar) 1.6f else 2.2f) - s * (if (guitar) 0.18f else 0.35f)).coerceAtLeast(0.7f).dp.toPx())
+            drawLine(ink.copy(alpha = 0.32f), Offset(left - (if (labels) 28.dp else 8.dp).toPx(), y(s)), Offset(right, y(s)), ((if (guitar) 1.6f else 2.2f) - s * (if (guitar) 0.18f else 0.35f)).coerceAtLeast(0.7f).dp.toPx())
         }
         if (labels) {
             val names = if (guitar) GUITAR_NAMES else BASS_NAMES
             // (large enough to read from the sofa; the fret numbers low, clear of a root's halo)
-            // (an open string that is one of the chord's notes has its ring at the nut, named: the
-            // string's own name beside it read as "G G", so it gives way)
-            for (s in 0 until n) {
-                val ringed = chord?.tones?.contains(open[s] % 12) == true
-                word(names[s], 12f, ink, Offset(left - 34.dp.toPx(), y(s)), 0.75f * (if (ringed) 1f - shown else 1f))
-            }
+            // (every string named, always: an open string that is one of the chord's notes has an
+            // unlettered mark beside its name, the name says the note)
+            for (s in 0 until n) word(names[s], 12f, ink, Offset(left - 40.dp.toPx(), y(s)), 0.75f)
             for (f in listOf(1, 3, 5, 7)) if (f <= frets) word("$f", 12f, ink, Offset(x(f), size.height - 6.dp.toPx()), 0.7f)
         }
         val c = chord ?: return@Canvas
@@ -144,21 +142,22 @@ internal fun SongNeck(
                 if (labels) drawCircle(accent.copy(alpha = (0.22f + 0.3f * lit) * shown), r * ((if (f == 0) 1.25f else 1.6f) + 0.6f * lit) * pop, at)
                 else if (lit > 0f) drawCircle(accent.copy(alpha = 0.35f * lit * shown), r * 1.7f, at)
                 drawCircle(accent.copy(alpha = shown), r * pop, at)
-                if (lit > 0f) drawCircle(Color.White.copy(alpha = 0.85f * lit * shown), r * (if (labels) 1f else 0.45f), at)
-                if (labels && r > 4.dp.toPx()) word(c.rootName, if (guitar) 9f else 12f, if (lit > 0.5f) Ink0 else Color.White, at, shown)
+                // (played: a white ring round it, as everywhere a chord's note is played; the fill kept)
+                if (lit > 0f) drawCircle(Color.White.copy(alpha = lit * shown), r * pop + (if (labels) 3.5f else 2f).dp.toPx() * (0.8f + 0.2f * lit), at, style = Stroke((if (labels) 2.5f else 1.5f).dp.toPx()))
+                if (labels && r > 4.dp.toPx() && f > 0) word(c.rootName, if (guitar) 9f else 12f, Color.White, at, shown)
             } else {
-                if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit * shown), r * ring, at)
+                if (lit > 0f) drawCircle(Color.White.copy(alpha = lit * shown), r * ring + (if (labels) 3.5f else 2f).dp.toPx(), at, style = Stroke((if (labels) 2.5f else 1.5f).dp.toPx()))
                 // (the third, what makes it major or minor, tinted in the instrument's colour; the
                 // fifth a plain ring)
-                if (labels && i == 1 && lit < 0.5f) {
+                if (labels && i == 1) {
                     drawCircle(accent.copy(alpha = 0.3f * shown), r * ring, at)
                     drawCircle(accent.copy(alpha = shown), r * ring, at, style = Stroke(2.5.dp.toPx()))
                 }
-                if (!(labels && i == 1 && lit < 0.5f)) drawCircle((if (lit > 0.5f) LiveGreenHit else ink).copy(alpha = (0.62f + 0.38f * lit) * shown), r * ring, at, style = Stroke((if (labels) 1.6f else 1.3f).dp.toPx()))
+                else drawCircle(ink.copy(alpha = (0.62f + 0.38f * lit) * shown), r * ring, at, style = Stroke((if (labels) 1.6f else 1.3f).dp.toPx()))
                 // (its note's name, as the panel's discs say it: on a neck a bassist reads notes,
                 // and a "3" over the fret numbers read as a fret)
                 val nm = JamSong.noteName(pc, JamSong.key)
-                if (labels && r > 4.dp.toPx()) word(nm, (if (guitar) 8.5f else 11.5f) - (if (nm.length > 1) 1.5f else 0f), if (lit > 0.5f) Ink0 else ink, at, 0.95f * shown)
+                if (labels && r > 4.dp.toPx() && f > 0) word(nm, (if (guitar) 8.5f else 11.5f) - (if (nm.length > 1) 1.5f else 0f), ink, at, 0.95f * shown)
             }
         }
     }
@@ -222,13 +221,15 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                             drawCircle(accent, r - 1.25.dp.toPx(), style = Stroke(2.5.dp.toPx()))
                         }
                         else drawCircle(ink.copy(alpha = 0.7f), r - 0.8.dp.toPx(), style = Stroke(1.6.dp.toPx()))
-                        if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit), r)
+                        // (played: a white ring round it, the root's fill and the third's ring kept,
+                        // as on the corner card; a green fill wiped them out, round 10)
+                        if (lit > 0f) drawCircle(Color.White.copy(alpha = lit), r + 3.dp.toPx(), style = Stroke(2.5.dp.toPx()))
                     },
                     contentAlignment = Alignment.Center
                 ) {
                     BasicText(
                         JamSong.noteName(pc, key), maxLines = 1,
-                        style = TextStyle(color = if (i == 0 || lit > 0.5f) Ink0 else ink, fontSize = 12.sp, fontFamily = Body)
+                        style = TextStyle(color = if (i == 0) Ink0 else ink, fontSize = 12.sp, fontFamily = Body)
                     )
                 }
                 BasicText(

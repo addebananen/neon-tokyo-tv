@@ -175,7 +175,7 @@ private fun JudgePop(lesson: Lesson, modifier: Modifier, sub: String? = null) {
     }) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Say(j.word, 30.sp, color = j.color, font = Display, glow = j.color, align = TextAlign.Center)
-            if (sub != null && j != Judge.Miss && j != Judge.Wrong) Say(sub, 16.sp, color = Color.White.copy(alpha = 0.85f), font = Heavy)
+            if (sub != null && j != Judge.Miss && j != Judge.Wrong) Say(sub, 18.sp, color = Color.White.copy(alpha = 0.9f), font = Heavy)
         }
     }
 }
@@ -299,20 +299,22 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
             val ringing = listening && i == sounding
             val done = i < l.t || (i == l.t && l.phase == NoteLesson.Phase.Between)
             val next = i == l.t && l.phase == NoteLesson.Phase.Play
+            val lastDone = done && (i == l.t - 1 && l.phase != NoteLesson.Phase.Between || i == l.t && l.phase == NoteLesson.Phase.Between)
             val lit by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "DojoNoteLit")
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.size(58.dp).graphicsLayer { val s = 1f + 0.12f * lit * (1f - lit) * 4f; scaleX = s; scaleY = s }.drawBehind {
                         val r = size.minDimension / 2f
+                        // (the same signs as the neck under it, round 10: the last played full, the
+                        // older ones dim, the next a white disc, the rest an outline)
                         if (done) {
-                            drawCircle(accent.copy(alpha = 0.3f), r)
-                            drawCircle(accent, r, style = Stroke(2.5f * density))
+                            drawCircle(accent.copy(alpha = if (lastDone) 0.9f else 0.4f), r)
+                            drawCircle(accent.copy(alpha = if (lastDone) 1f else 0.5f), r, style = Stroke(2.5f * density))
                         } else if (ringing) {
                             drawCircle(accent.copy(alpha = 0.32f), r)
                             drawCircle(accent, r, style = Stroke(3f * density))
                         } else if (next) {
-                            drawCircle(Color.White.copy(alpha = 0.1f), r)
-                            drawCircle(Color.White, r, style = Stroke(2.5f * density))
+                            drawCircle(Color.White.copy(alpha = 0.92f), r)
                         } else drawCircle(Color.White.copy(alpha = 0.22f), r, style = Stroke(1.5f * density))
                     },
                     contentAlignment = Alignment.Center
@@ -321,7 +323,7 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
                         done || !hideNames -> tg.name
                         else -> "?"
                     }
-                    Say(text, 20.sp, font = Heavy, color = if (done) Color.White else if (next) Color.White else Faint)
+                    Say(text, 20.sp, font = Heavy, color = if (lastDone || (next && !done)) Ink else if (done) Color.White.copy(alpha = 0.6f) else Faint)
                 }
                 Spacer(Modifier.height(4.dp))
                 // (an ear drill's degrees would give the answer away: said once the note is played)
@@ -492,12 +494,13 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
                 if (f !in frets) continue
                 if (q.strings.size == 1 && s != q.strings[0]) continue
                 if (s != wOne) { drawCircle(Color(0xFFFF6B8B).copy(alpha = 0.4f * (1f - wt / wd)), 15.dp.toPx(), Offset(x(f), y(s)), style = Stroke(2.dp.toPx())); continue }
-                // (solid, larger: read from the sofa)
-                drawCircle(Color(0xFFE5475F).copy(alpha = 1f - wt / wd), 17.dp.toPx(), Offset(x(f), y(s)))
+                // (solid, larger: read from the sofa; full until the last third of its time, then fading)
+                val hold = ((1f - wt / wd) / 0.35f).coerceIn(0f, 1f)
+                drawCircle(Color(0xFFE5243B).copy(alpha = hold), 17.dp.toPx(), Offset(x(f), y(s)))
                 // (the note that was played, named in its ring: "that was E" said on the neck too)
                 val wn = Theory.pcName(w.midi)
                 val wl = laid.getOrPut("w$wn") { words.measure(wn, TextStyle(color = Color.White, fontSize = 14.sp, fontFamily = Heavy)) }
-                drawText(wl, topLeft = Offset(x(f) - wl.size.width / 2f, y(s) - wl.size.height / 2f), alpha = 1f - wt / wd)
+                drawText(wl, topLeft = Offset(x(f) - wl.size.width / 2f, y(s) - wl.size.height / 2f), alpha = hold)
             }
             // (played from memory: where the asked note was, shown for that moment)
             val at = l.target?.spot
@@ -583,7 +586,8 @@ private fun GrooveLessonUi(l: GrooveLesson) {
             val m = l.meanMs
             val judged = l.hits.count { it.judge != null && it.judge != Judge.Miss }
             Say(
-                if (judged < 3) "Play on the click" else if (abs(m) < 6f) "Right in the pocket" else if (m > 0) "${m.roundToInt()} ms behind the beat" else "${(-m).roundToInt()} ms ahead of the beat",
+                // (said as the average: the word at the playhead says the last hit, round 10)
+                if (judged < 3) "Play on the click" else if (abs(m) < 6f) "On average right in the pocket" else if (m > 0) "Average ${m.roundToInt()} ms late" else "Average ${(-m).roundToInt()} ms early",
                 13.sp, color = if (judged >= 3 && abs(m) < 12f) Mint else Soft, font = Heavy
             )
             if (l.leaking) {
@@ -786,12 +790,12 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     val ms = abs(lesson.meanMs).roundToInt()
                     // (and how steady: the notes' spread round that, as the engine hears it)
                     val sd = lesson.spreadMs.roundToInt()
-                    Stat(if (ms < 10) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 10) "On time" else "$ms ms", sub = if (sd > 0) "steady ±$sd ms" else null)
+                    Stat(if (ms < 10) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 10) "On time" else "$ms ms", sub = if (sd > 0) "typical spread ±$sd ms" else null)
                 }
                 Stat("XP", "+${xpShown.value.roundToInt()}", Gold)
             }
             // (a new belt's moment is a little taller than the bar's row it takes over)
-            Spacer(Modifier.height(if (r.beltUp) 20.dp else 14.dp))
+            Spacer(Modifier.height(if (r.beltUp) 36.dp else 14.dp))
             // the belt, its bar filling
             val belt = DojoProgress.belt()
             val next = DojoProgress.nextBelt()
@@ -823,14 +827,24 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                             scaleX = s; scaleY = s
                         }
                     ) {
-                        BeltKnot(belt.color, Modifier.size(width = 64.dp, height = 30.dp))
-                        Spacer(Modifier.width(12.dp))
+                        // (the belt the hero of its moment: large, its name glowing, and under it the
+                        // new way on, a bar that starts to fill, round 10)
+                        BeltKnot(belt.color, Modifier.size(width = 84.dp, height = 40.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column {
-                            Say("NEW BELT", 10.sp, color = Gold, font = Heavy, spacing = 2.sp)
-                            Say(belt.name, 24.sp, font = Display, color = belt.color.takeIf { it.luminanceOk() } ?: Color.White, glow = belt.color)
+                            Say("NEW BELT", 11.sp, color = Gold, font = Heavy, spacing = 2.sp)
+                            Say(belt.name, 30.sp, font = Display, color = belt.color.takeIf { it.luminanceOk() } ?: Color.White, glow = belt.color)
+                            next?.let { nx ->
+                                val xpTo = r.xpFrom + r.xp
+                                val f = ((xpTo - belt.from).toFloat() / (nx.from - belt.from)).coerceIn(0f, 1f) * b.coerceIn(0f, 1f)
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.width(150.dp).height(6.dp).drawBehind { bar(f, belt.color.takeIf { it.luminanceOk() } ?: Cyan) })
+                                    Spacer(Modifier.width(10.dp))
+                                    Say("${(nx.from - xpTo).coerceAtLeast(0)} XP to ${nx.name.substringBefore(" ")}", 13.sp, color = Soft, font = Heavy)
+                                }
+                            }
                         }
-                        // (what the bar would have said: the way on from here)
-                        next?.let { Spacer(Modifier.width(14.dp)); Say("${it.from - (r.xpFrom + r.xp)} XP to ${it.name.substringBefore(" ")}", 13.sp, color = Soft, font = Heavy) }
                     }
                 }
             }
@@ -840,7 +854,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 if (r.today >= 0) add("Today ${r.today.coerceAtMost(DojoProgress.DAILY_GOAL)} of ${DojoProgress.DAILY_GOAL}" + if (r.today >= DojoProgress.DAILY_GOAL) " ✓" else "")
                 if (r.streak > 0) add(if (r.streak == 1) "1 day in a row" else "${r.streak} days in a row")
             }
-            Spacer(Modifier.height(if (r.beltUp) 18.dp else 10.dp))
+            Spacer(Modifier.height(if (r.beltUp) 34.dp else 10.dp))
             Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) {
                 if (day.isNotEmpty()) Say(day.joinToString("  ·  "), 13.sp, color = if (r.newBest && r.stars > 0) Gold else Soft, font = Heavy)
             }
@@ -965,9 +979,10 @@ internal fun TunerScreen(t: Tuner) {
                 val box = Offset(c.x - ar, c.y - ar)
                 val bs = Size(ar * 2f, ar * 2f)
                 drawArc(Color.White.copy(alpha = 0.12f), -141f, 102f, false, box, bs, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-                // flat and sharp at its two ends: which way is which
-                for ((sign, deg) in listOf("♭" to -146.0, "♯" to -34.0)) {
-                    val tl = signs.getOrPut(sign) { signWords.measure(sign, TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 28.sp)) }
+                // flat and sharp at its two ends, in words: which way is which (a ♭ read as a "b"
+                // from the sofa, rounds 9 and 10)
+                for ((sign, deg) in listOf("flat" to -150.0, "sharp" to -30.0)) {
+                    val tl = signs.getOrPut(sign) { signWords.measure(sign, TextStyle(color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, fontFamily = Heavy, letterSpacing = 1.sp)) }
                     val a = Math.toRadians(deg)
                     val at = c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (ar + 4.dp.toPx())
                     drawText(tl, topLeft = Offset(at.x - tl.size.width / 2f, at.y - tl.size.height / 2f))
@@ -1035,7 +1050,8 @@ internal fun TunerScreen(t: Tuner) {
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Say(Theory.STRING_NAMES[i], 26.sp, font = Heavy, color = if (done) Mint else Color.White)
-                            Say(if (done) "✓" else "${"%.1f".format(Theory.hz(t.strings[i].toFloat()))} Hz", 12.sp, color = if (done) Mint else Soft, font = Digits)
+                            // (its pitch always, the tick beside it once tuned: every string reads the same way)
+                            Say((if (done) "✓ " else "") + "${"%.1f".format(Theory.hz(t.strings[i].toFloat()))} Hz", 12.sp, color = if (done) Mint else Soft, font = Digits)
                         }
                     }
                 }

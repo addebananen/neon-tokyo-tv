@@ -449,7 +449,7 @@ internal object JamPanel {
         // what it plays on, under it (the lows it may have, and headphones' own lower cap), the one
         // in use in sight without scrolling
         out += JLine.Head("h-spk", "What you listen on")
-        val spk = listOf("Headphones" to "Down to 20 Hz · held lower, for your ears", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "Down to the low B, 28 Hz")
+        val spk = listOf("Headphones" to "Down to 20 Hz · held lower, for your ears", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "All of it · a five-string's low B (31 Hz) too")
         spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.changeSpeakers(i) } }
         out += JLine.Head("h-out", "Play through")
         val kinds = ctx?.let { JamDevices.outputs(it) } ?: listOf(OutKind.Tv)
@@ -837,8 +837,9 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
         // (the chord the line's hero, larger than the panel's title words; its key beside it in two
         // short lines: under it, the 44 dp line had no room and cut the key off, run 445)
         Row(Modifier.width(112.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChordName(chord, if (chord.name.length > 3) 20.sp else 28.sp, accent, ink = ink, glow = !plate, tight = true)
-            Spacer(Modifier.width(7.dp))
+            // (a fixed slot: the key stays put as the chords change, round 10)
+            Box(Modifier.width(46.dp)) { ChordName(chord, if (chord.name.length > 3) 20.sp else 28.sp, accent, ink = ink, glow = !plate, tight = true) }
+            Spacer(Modifier.width(5.dp))
             JamSong.key?.let { k ->
                 Column {
                     Words("Key", 9.5.sp, ink.copy(alpha = 0.6f), shade = !plate)
@@ -875,8 +876,11 @@ private fun SongIdle(plate: Boolean) {
 private fun ChordSwitch(k: Float, plate: Boolean, accent: Color) {
     val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Words("Chords", 10.sp, ink.copy(alpha = if (plate) 0.8f else 0.5f), shade = !plate)
-        Spacer(Modifier.width(6.dp))
+        // (named only while on: off, the row itself says "Song chords · Off", round 10)
+        if (JamSong.enabled) {
+            Words("Chords", 10.sp, ink.copy(alpha = if (plate) 0.8f else 0.5f), shade = !plate)
+            Spacer(Modifier.width(6.dp))
+        }
         Box(
             Modifier.size(30.dp, 17.dp).drawBehind {
                 val r = CornerRadius(size.height / 2f)
@@ -1147,7 +1151,7 @@ private fun Bottom() {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (i == 1) {
-                        Words("Out ", 10.sp, if (lit > 0.5f) Ink.copy(alpha = 0.55f) else Faint, shade = false)
+                        Words("Output · ", 10.sp, if (lit > 0.5f) Ink.copy(alpha = 0.55f) else Faint, shade = false)
                     }
                     val ink = if (lit > 0.5f) Ink else if (primary) (if (Jam.live) Color.White else Ink) else Color.White
                     // (the button's sign before its word: ■ stops, ▶ plays)

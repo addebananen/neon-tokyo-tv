@@ -136,18 +136,8 @@ internal object JamWidgets {
     /** The Control Center tile's right end: the song's chord over its key, while chords play. */
     private val ccChord: @Composable (Color) -> Unit = { c ->
         val ch = JamSong.chord.takeIf { JamSong.enabled && Jam.live }
-        // the level, as on Today's card: a thin bar after "Live · Warm" (the tile's filled disc is
-        // its dot)
-        if (Jam.live) {
-            val level = ((Jam.meters.outRmsDb + 48f) / 40f).coerceIn(0f, 1f)
-            Box(
-                Modifier.padding(start = 8.dp).width(34.dp).height(3.dp).drawBehind {
-                    val r = CornerRadius(size.height / 2f)
-                    drawRoundRect(c.copy(alpha = 0.2f), cornerRadius = r)
-                    drawRoundRect(c.copy(alpha = 0.9f), size = Size(size.width * level, size.height), cornerRadius = r)
-                }
-            )
-        }
+        // (no level bar here: unlabelled on a small tile it said nothing, round 10; the panel and
+        // Today's card show the level)
         if (ch != null) {
             androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.End, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
                 ChordName(ch, 19.sp, c, ink = c, glow = false)
@@ -213,7 +203,8 @@ private fun TodayCard(modifier: Modifier) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         if (chord != null) {
                             // (a short chord keeps a little room: the key moves less as names change)
-                            Box(Modifier.widthIn(min = 30.dp)) { ChordName(chord, 25.sp, accent, font = look.font) }
+                            // (a fixed slot: the key stays put as the chords change, round 10)
+                            Box(Modifier.widthIn(min = 46.dp)) { ChordName(chord, 25.sp, accent, font = look.font) }
                             Spacer(Modifier.width(8.dp))
                             Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.let { "Key ${it.name}" } ?: "", 11.sp, alpha = 0.7f) }
                         } else CardWords(Jam.current?.name ?: "", 25.sp)

@@ -244,6 +244,16 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.flame(c: Color) {
     drawPath(p, c, style = Stroke(2.dp.toPx()))
 }
 
+/** A small padlock, before the words that say what opens a locked skill or level. */
+@Composable
+private fun Padlock(c: Color) {
+    Box(Modifier.size(10.dp, 12.dp).drawBehind {
+        val u = 1.dp.toPx()
+        drawArc(c, 180f, 180f, false, Offset(2f * u, 0.5f * u), Size(size.width - 4f * u, 8f * u), style = Stroke(1.5f * u))
+        drawRoundRect(c, Offset(0f, 4.5f * u), Size(size.width, size.height - 4.5f * u), CornerRadius(2f * u))
+    })
+}
+
 /** One skill: its mark, name, stars and how far, lit in its colour in focus; dim and locked until opened. */
 @Composable
 private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
@@ -255,9 +265,10 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
         Modifier
             .size(162.dp, 136.dp)
             .graphicsLayer {
-                val k = 1f + 0.07f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.55f + 0.3f * lit
-                // (the edge columns grow inwards: the last one's focus ran past the TV's safe edge, round 9)
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(when (col) { 0 -> 0.1f; 4 -> 0.9f; else -> 0.5f }, 0.5f)
+                val k = 1f + (if (col == 0 || col == 4) 0.05f else 0.07f) * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.55f + 0.3f * lit
+                // (the edge columns grow inwards, a little less: the last one's focus ran past the
+                // TV's safe edge, round 9, then touched its neighbour, round 10)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(when (col) { 0 -> 0.25f; 4 -> 0.75f; else -> 0.5f }, 0.5f)
             }
             .drawBehind {
                 val r = CornerRadius(22.dp.toPx())
@@ -283,11 +294,7 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
             // (what opens it, short: the skill it waits on)
             else if (!open) Row(verticalAlignment = Alignment.CenterVertically) {
                 // (a padlock: locked said at a glance, not only in words)
-                Box(Modifier.size(10.dp, 12.dp).drawBehind {
-                    val u = 1.dp.toPx()
-                    drawArc(Soft, 180f, 180f, false, Offset(2f * u, 0.5f * u), Size(size.width - 4f * u, 8f * u), style = Stroke(1.5f * u))
-                    drawRoundRect(Soft, Offset(0f, 4.5f * u), Size(size.width, size.height - 4.5f * u), CornerRadius(2f * u))
-                })
+                Padlock(Soft)
                 Spacer(Modifier.width(6.dp))
                 Say("Locked · after " + s.needs.joinToString(" and ") { (id, _) -> DojoData.skill(id).name }, 12.sp, color = Soft)
             }
@@ -426,8 +433,7 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
                     if (f in setOf(0, 3, 5, 7, 9, 12) || f == frets.first || f == frets.last) Say("$f", 11.sp, font = Digits, color = if (f in frets) Color.White else Faint)
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Say("Strings ${strings.sorted().joinToString(" ") { Theory.STRING_NAMES[it] }} · frets ${frets.first} to ${frets.last}", 13.sp, color = Soft, font = Heavy)
+
             }
             hits != null -> Row(verticalAlignment = Alignment.CenterVertically) {
                 // one bar: four beats, the hits on them (and between them) as the lane draws them
@@ -470,7 +476,11 @@ private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean) {
         Modifier
             .fillMaxWidth()
             .height(54.dp)
-            .graphicsLayer { val k = 1f + 0.025f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.5f + 0.3f * lit }
+            .graphicsLayer {
+                val k = 1f + 0.025f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.5f + 0.3f * lit
+                // (grows inwards from the list's right edge: it ran past the safe edge, round 10)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 0.5f)
+            }
             .drawBehind {
                 drawRoundRect(lerp(Color.White.copy(alpha = 0.06f), Color.White, lit), cornerRadius = CornerRadius(16.dp.toPx()))
                 if (stars == 3 && lit < 1f) drawRoundRect(Gold.copy(alpha = 0.5f * (1f - lit)), cornerRadius = CornerRadius(16.dp.toPx()), style = Stroke(1.5.dp.toPx()))
@@ -487,7 +497,12 @@ private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Say(lv.name, 16.sp, font = Heavy, color = ink)
-            Say(if (open) lv.goal else "Get a star in level $i first", 12.sp, color = lerp(Soft, Ink.copy(alpha = 0.6f), lit))
+            if (open) Say(lv.goal, 12.sp, color = lerp(Soft, Ink.copy(alpha = 0.6f), lit))
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                Padlock(lerp(Soft, Ink.copy(alpha = 0.6f), lit))
+                Spacer(Modifier.width(6.dp))
+                Say("Get a star in level $i first", 12.sp, color = lerp(Soft, Ink.copy(alpha = 0.6f), lit))
+            }
         }
         Stars(stars, Modifier.width(70.dp).height(18.dp), onPlate = lit)
     }

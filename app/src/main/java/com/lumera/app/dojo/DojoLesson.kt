@@ -185,7 +185,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
 
     override val practise: String?
         get() = missed.entries.sortedByDescending { it.value }.take(2).takeIf { it.isNotEmpty() }
-            ?.joinToString(" · ", prefix = "Practise: ") { (k, n) -> if (n > 1) "$k ×$n" else k }
+            ?.joinToString(" · ", prefix = "Tip · these slipped: ") { (k, n) -> if (n > 1) "$k ×$n" else k }
 
     override fun start() {
         phase = Phase.Ready
@@ -363,10 +363,10 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
             val byBar = hits.groupBy { ((it.beat - 4f) / 4f).toInt() + 1 }
             val missedBar = byBar.maxByOrNull { (_, hs) -> hs.count { it.judge == Judge.Miss } }
             val nMissed = missedBar?.value?.count { it.judge == Judge.Miss } ?: 0
-            if (nMissed > 0) return "Practise: bar ${missedBar!!.key} · ${if (nMissed == 1) "a note" else "$nMissed notes"} missed"
+            if (nMissed > 0) return "Tip · bar ${missedBar!!.key} needs another go: ${if (nMissed == 1) "a note" else "$nMissed notes"} missed"
             val off = byBar.mapValues { (_, hs) -> hs.filter { it.judge != null && it.judge != Judge.Miss }.map { it.errMs }.takeIf { it.isNotEmpty() }?.average()?.toFloat() ?: 0f }
             val worst = off.maxByOrNull { abs(it.value) } ?: return null
-            return if (abs(worst.value) >= 15f) "Practise: bar ${worst.key} · ${abs(worst.value).roundToInt()} ms ${if (worst.value > 0) "late" else "early"}" else null
+            return if (abs(worst.value) >= 15f) "Tip · bar ${worst.key} ran ${abs(worst.value).roundToInt()} ms ${if (worst.value > 0) "late" else "early"}" else null
         }
     /** Notes played where the groove has none (muted strums between the beats count too). */
     var extras by mutableIntStateOf(0)
