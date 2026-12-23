@@ -181,15 +181,32 @@ internal fun OsTitleMenuSheet(
                 val facts = listOfNotNull(
                     if (film) "Film" else "Series",
                     item.genres?.firstOrNull(),
-                    item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
-                    if (film) com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null
+                    item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
                 ).joinToString("  ·  ")
+                val length = if (film) com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null
+                // (the age rating in its box after the year, as Home's hero shows it for the same
+                // title behind this menu: the menu left it out, critic film round 25)
+                val age = OsHomeSeasons.ages[item.id]?.trim()?.takeIf { it.isNotEmpty() }
                 // (IMDb as its badge and the number, as the hero and the pause screen write it:
                 // "IMDb 8.1" in words was a third way, critic film round 11)
                 val imdb = item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(facts, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (age != null) {
+                        Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
+                        Text(
+                            age,
+                            color = Color.White.copy(alpha = 0.7f), fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier
+                                .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 0.dp)
+                        )
+                    }
+                    if (length != null) {
+                        Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
+                        Text(length, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1)
+                    }
                     if (imdb != null) {
                         if (facts.isNotEmpty()) Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
                         androidx.compose.foundation.Image(

@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.FiberSmartRecord
+import androidx.compose.material.icons.rounded.MoreTime
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.CheckCircleOutline
@@ -988,6 +990,14 @@ fun LiveTvScreen(
                         else if (!LiveRecordings.record(context, channel, p)) android.util.Log.i("NeonRecord", "not set: ${p.title} (no room or already kept)")
                         Unit
                     })
+                    // (one set or under way can go on half an hour past its end, for a match that
+                    // runs over, and end on time again, critic film round 25)
+                    if (set) {
+                        val over = LiveRecordings.runsOver(channel.id, p.start)
+                        add((if (over) "End the recording on time" else "Keep recording 30 min past the end") to {
+                            LiveRecordings.runOver(LiveRecordings.idOf(channel.id, p.start), !over)
+                        })
+                    }
                 }
                 fun everyLine(p: Programme) {
                     if (LiveRecordings.follows(channel.id, p.title)) add("Stop recording every \u201C${p.title}\u201D" to {
@@ -1787,6 +1797,8 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         // (every airing: a dot in its ring, one airing the dot alone: the two read the same,
         // critic film round 25)
         label.startsWith("Record every") -> Icons.Rounded.FiberSmartRecord
+        label == "Keep recording 30 min past the end" -> Icons.Rounded.MoreTime
+        label == "End the recording on time" -> Icons.Rounded.Schedule
         label.startsWith("Record") -> Icons.Rounded.FiberManualRecord
         label.startsWith("Stop recording") || label.startsWith("Cancel recording") -> Icons.Rounded.Stop
         label == "Play" || label.startsWith("Play the recording") -> Icons.Rounded.PlayArrow

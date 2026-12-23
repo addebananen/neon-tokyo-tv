@@ -49,7 +49,9 @@ object LiveRecordings {
         val state: String = SCHEDULED,
         val bytes: Long = 0L,
         /** Why it failed, in words ("The channel can't be kept: its stream is locked"). */
-        val problem: String? = null
+        val problem: String? = null,
+        /** How long past the programme's end it goes on (a match that runs over), in [stop] already. */
+        val over: Long = 0L
     )
 
     /** A programme kept every time it is on a channel (YouTube TV's "Record every episode"). */
@@ -69,6 +71,8 @@ object LiveRecordings {
     private const val PREFS = "neon_live_recordings"
     private const val EARLY_MS = 60_000L
     private const val LATE_MS = 60_000L
+    /** How far past its end a recording that is let run over goes on. */
+    const val OVER_MS = 30 * 60_000L
     /** Below this much free room a recording does not start (and one under way stops). */
     private const val MIN_FREE = 1_500L * 1024 * 1024
 
@@ -157,6 +161,27 @@ object LiveRecordings {
     /** The airing's recording when the box has kept it whole (its file has something in it). */
     fun keptOf(channelId: String, start: Long): Recording? =
         list.firstOrNull { it.channelId == channelId && it.start == start && it.state == DONE && File(it.file).length() > 0 }
+
+    /** Whether the recording of [start] on the channel goes on past the programme's end. */
+    fun runsOver(channelId: String, start: Long): Boolean =
+        list.any { it.channelId == channelId && it.start == start && it.over > 0L && (it.state == SCHEDULED || it.state == RECORDING) }
+
+    /**
+     * Lets a recording set or under way go on [OVER_MS] past the programme's end, or end on time
+     * again: a match runs over, and its end was cut off (critic film round 25). One under way reads
+     * its end as it goes, so it takes the change at once.
+     */
+    fun runOver(id: String, on: Boolean) {
+        update(id) {
+            when {
+                it.state != SCHEDULED && it.state != RECORDING -> it
+                on && it.over == 0L -> it.copy(stop = it.stop + OVER_MS, over = OVER_MS)
+                !on && it.over > 0L -> it.copy(stop = it.stop - it.over, over = 0L)
+                else -> it
+            }
+        }
+        Log.i(TAG, "${if (on) "runs over" else "ends on time"}: ${list.firstOrNull { it.id == id }?.title}")
+    }
 
     fun isRecording(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && it.state == RECORDING }
 
@@ -248,7 +273,8 @@ object LiveRecordings {
     }
 
     private suspend fun capture(r: Recording) {
-        val until = r.stop + LATE_MS
+        // (read as it goes: a recording let run over moves its end while it is kept)
+        val until = { (list.firstOrNull { it.id == r.id }?.stop ?: r.stop) + LATE_MS }
         update(r.id) { it.copy(state = RECORDING) }
         Log.i(TAG, "recording: ${r.title} on ${r.channelName}")
         val out = File(r.file)
@@ -256,7 +282,7 @@ object LiveRecordings {
         try {
             FileOutputStream(out, true).use { os ->
                 var failures = 0
-                while (coroutineContext.isActive && System.currentTimeMillis() < until) {
+                while (coroutineContext.isActive && System.currentTimeMillis() < until()) {
                     if ((out.parentFile?.usableSpace ?: Long.MAX_VALUE) < MIN_FREE / 3) { problem = "The box ran out of room"; break }
                     try {
                         val got = keep(r.url, os, until) { written -> update(r.id) { it.copy(bytes = it.bytes + written) } }
@@ -296,7 +322,7 @@ object LiveRecordings {
      * encrypted HLS stream that can't be kept, [Kept.WHOLE] for one of a set length read to its
      * end. [onWritten] hears how much each piece added.
      */
-    private suspend fun keep(url: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Kept {
+    private suspend fun keep(url: String, os: OutputStream, until: () -> Long, onWritten: (Long) -> Unit): Kept {
         val request = Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()
         streamHttp.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
@@ -313,7 +339,7 @@ object LiveRecordings {
             var pending = 0L
             var told = System.currentTimeMillis()
             var ended = false
-            while (coroutineContext.isActive && System.currentTimeMillis() < until) {
+            while (coroutineContext.isActive && System.currentTimeMillis() < until()) {
                 val n = input.read(buffer)
                 if (n < 0) { ended = true; break }
                 os.write(buffer, 0, n)
@@ -326,7 +352,7 @@ object LiveRecordings {
         }
     }
 
-    private suspend fun keepHls(firstUrl: String, firstText: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Boolean {
+    private suspend fun keepHls(firstUrl: String, firstText: String, os: OutputStream, until: () -> Long, onWritten: (Long) -> Unit): Boolean {
         var listUrl = firstUrl
         var text = firstText
         // a master list: the variant with the most bits
@@ -341,7 +367,7 @@ object LiveRecordings {
         }
         val seen = LinkedHashSet<String>()
         var mapDone = false
-        while (coroutineContext.isActive && System.currentTimeMillis() < until) {
+        while (coroutineContext.isActive && System.currentTimeMillis() < until()) {
             if (Regex("#EXT-X-KEY:METHOD=(?!NONE)").containsMatchIn(text)) return true
             if (!mapDone) {
                 Regex("#EXT-X-MAP:URI=\"([^\"]+)\"").find(text)?.groupValues?.get(1)?.let { onWritten(fetchTo(resolve(listUrl, it), os)) }
@@ -349,7 +375,7 @@ object LiveRecordings {
             }
             val segments = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
             for (s in segments) {
-                if (!coroutineContext.isActive || System.currentTimeMillis() >= until) break
+                if (!coroutineContext.isActive || System.currentTimeMillis() >= until()) break
                 val u = resolve(listUrl, s)
                 if (!seen.add(u)) continue
                 onWritten(fetchTo(u, os))
