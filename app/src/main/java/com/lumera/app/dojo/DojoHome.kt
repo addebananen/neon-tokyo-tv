@@ -124,7 +124,8 @@ private fun BeltLine(go: Pair<Skill, Int>?, onGo: Boolean) {
                 val p by animateFloatAsState(v, tween(900), label = "DojoHomeBelt")
                 Box(Modifier.width(132.dp).height(7.dp).drawBehind { bar(p, if ((belt.color.red + belt.color.green + belt.color.blue) / 3f > 0.25f) belt.color else Cyan) })
                 Spacer(Modifier.width(8.dp))
-                Say(if (next != null) "${DojoProgress.xp} / ${next.from} XP" else "${DojoProgress.xp} XP", 12.sp, color = Soft, font = Digits)
+                // (the way on, in words: what the next belt takes)
+                Say(if (next != null) "${(next.from - DojoProgress.xp).coerceAtLeast(0)} XP to ${next.name}" else "${DojoProgress.xp} XP", 12.sp, color = Soft, font = Heavy)
             }
         }
         Spacer(Modifier.weight(1f))
@@ -457,7 +458,8 @@ private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean) {
         Box(Modifier.size(32.dp).drawBehind {
             drawCircle(if (stars > 0) s.color.copy(alpha = if (lit > 0.5f) 1f else 0.3f) else lerp(Color.White.copy(alpha = 0.1f), Ink.copy(alpha = 0.12f), lit))
         }, contentAlignment = Alignment.Center) {
-            Say(if (open) "${i + 1}" else "–", 14.sp, font = Digits, color = if (stars > 0 && lit > 0.5f) Ink else ink, align = TextAlign.Center)
+            // (a locked level keeps its number, dimmed: "–" read as no level at all)
+            Say("${i + 1}", 14.sp, font = Digits, color = (if (stars > 0 && lit > 0.5f) Ink else ink).copy(alpha = if (open) 1f else 0.5f), align = TextAlign.Center)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

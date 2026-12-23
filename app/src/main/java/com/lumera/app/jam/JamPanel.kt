@@ -1123,20 +1123,23 @@ private fun Bottom() {
             val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "JamBottom")
             val primary = i == 2
             val tint = if (Jam.live) Color(0xFFFF5A5F) else LiveGreen
+            // (read in the composition: a draw-only read inside the glass pane may not reach the screen)
+            val litNow = lit
             Box(
                 Modifier
                     .weight(if (i == 1) 1.25f else 1f)
                     .height(36.dp)
                     .graphicsLayer { val s = 1f + 0.06f * lit; scaleX = s; scaleY = s }
                     .ccPane(RoundedCornerShape(50), { lit })
-                    .drawBehind { if (primary && lit < 1f) drawRoundRect(tint.copy(alpha = 0.22f * (1f - lit)), cornerRadius = CornerRadius(size.height / 2f)) },
+                    // (Stop a solid red with white words at rest, plain from the sofa; white in focus)
+                    .drawBehind { if (primary && litNow < 1f) drawRoundRect(tint.copy(alpha = 0.85f * (1f - litNow)), cornerRadius = CornerRadius(size.height / 2f)) },
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (i == 1) {
                         Words("Out ", 10.sp, if (lit > 0.5f) Ink.copy(alpha = 0.55f) else Faint, shade = false)
                     }
-                    Words(label, 12.sp, if (lit > 0.5f) Ink else if (primary) tint else Color.White, shade = lit < 0.5f)
+                    Words(label, 12.sp, if (lit > 0.5f) Ink else if (primary) (if (Jam.live) Color.White else Ink) else Color.White, shade = lit < 0.5f && !primary)
                 }
             }
         }

@@ -150,8 +150,11 @@ internal fun SongNeck(
                 if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit * shown), r * ring, at)
                 // (the third, what makes it major or minor, tinted in the instrument's colour; the
                 // fifth a plain ring)
-                if (labels && i == 1 && lit < 0.5f) drawCircle(accent.copy(alpha = 0.3f * shown), r * ring, at)
-                drawCircle((if (lit > 0.5f) LiveGreenHit else ink).copy(alpha = (0.62f + 0.38f * lit) * shown), r * ring, at, style = Stroke((if (labels) 1.6f else 1.3f).dp.toPx()))
+                if (labels && i == 1 && lit < 0.5f) {
+                    drawCircle(accent.copy(alpha = 0.3f * shown), r * ring, at)
+                    drawCircle(accent.copy(alpha = shown), r * ring, at, style = Stroke(2.5.dp.toPx()))
+                }
+                if (!(labels && i == 1 && lit < 0.5f)) drawCircle((if (lit > 0.5f) LiveGreenHit else ink).copy(alpha = (0.62f + 0.38f * lit) * shown), r * ring, at, style = Stroke((if (labels) 1.6f else 1.3f).dp.toPx()))
                 // (its note's name, as the panel's discs say it: on a neck a bassist reads notes,
                 // and a "3" over the fret numbers read as a fret)
                 val nm = JamSong.noteName(pc, JamSong.key)
