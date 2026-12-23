@@ -74,6 +74,8 @@ class WatchMatchServer(
     override fun stop() {
         if (ahead?.first === this) ahead = null
         address = null
+        // (the phone remote's "a room is open" goes)
+        com.lumera.app.remote_input.phone.PhoneRemote.fieldChanged()
         super.stop()
         work.shutdownNow()
         posters.shutdownNow()
@@ -464,6 +466,7 @@ class WatchMatchServer(
                     s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
                     s.choose("movie")
                     address = "http://$ip:$port/$token"
+                    com.lumera.app.remote_input.phone.PhoneRemote.fieldChanged()
                     return s to "http://$ip:$port/$token"
                 } catch (_: BindException) {
                     continue

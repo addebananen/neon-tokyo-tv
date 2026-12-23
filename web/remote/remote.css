@@ -476,3 +476,17 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .f-live .logo img { position: absolute; inset: 3px 4px; width: calc(100% - 8px); height: calc(100% - 6px); object-fit: contain; opacity: 0; transition: opacity .2s; }
 .f-live .logo img.in { opacity: 1; }
 .f-live .logo:has(img.in) svg { opacity: 0; }
+
+/* "What should we watch?" open on the TV: one slim line, one tap joins (OS, above the pad) */
+.room-note { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 7px 7px 14px; border-radius: 999px; text-align: left;
+  background: linear-gradient(160deg, rgba(57, 196, 255, .1), rgba(11, 22, 48, .72)); border: 1px solid rgba(57, 196, 255, .28);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); animation: room-in .4s var(--settle) both; }
+.room-note[hidden] { display: none; }
+.room-note > svg { width: 20px; height: 20px; color: #39C4FF; }
+.room-note .words { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-note .words b { color: var(--text); font-weight: 500; }
+.room-note .pill { padding: 7px 15px; border-radius: 999px; background: var(--text); color: #0b0820; font-weight: 600; font-size: 14px; }
+/* (with what plays too, the pad gives up a little more so the keys stay on the screen) */
+.page.with-room.with-np .pad { min-height: 80px; }
+.page.with-room { gap: 12px; }
+@keyframes room-in { from { opacity: 0; transform: translateY(-6px); } }

@@ -280,6 +280,7 @@
         <div class="pages">
           <section class="page" data-page="remote">
             <div id="banner"></div>
+            <button class="room-note" id="room-note" hidden>${svg('popcorn')}<span class="words"><b>What should we watch?</b> is open</span><b class="pill">Join</b></button>
             <div class="np" id="np" hidden>
               <div class="np-words"><b id="np-title"></b><small id="np-sub"></small></div>
               <div class="np-line"><i id="np-at"></i></div>
@@ -468,6 +469,12 @@
         }
         $$apps.mark(s.app);
         nowPlaying(s.playing);
+        // (a room open on the TV: this phone joins with one tap; it goes with the room)
+        const roomNote = $('#room-note');
+        if (roomNote) {
+          roomNote.hidden = !(hello.watch && s.room);
+          roomNote.parentElement.classList.toggle('with-room', !roomNote.hidden);
+        }
         // A text field came up on the TV: the keyboard comes up here, like an Apple TV's
         const f = s.field;
         // (on an OS box a sheet closed by hand stays closed for that field: every state the TV
@@ -675,14 +682,16 @@
         watch.id = 'watch';
         watch.innerHTML = `${svg('popcorn')}<span>What should we watch?</span>${svg('send')}`;
         if (shareTab) $('#share-rows').append(watch); else $('#recent-h').before(watch);
-        watch.addEventListener('click', async () => {
+        const joinRoom = async (open) => {
           haptic(true);
-          toast('Opening the room on the TV');
+          if (open) toast('Opening the room on the TV');
           const r = await send('watch', {});
           // (the room's page offers the way back here once the film is on the TV)
           if (r?.url) location.href = `${r.url}#back=${encodeURIComponent(location.href.split('#')[0])}`;
           else toast('The TV couldn’t open it', true);
-        });
+        };
+        watch.addEventListener('click', () => joinRoom(!state.room));
+        $('#room-note').addEventListener('click', () => joinRoom(false));
       }
 
       if (shareTab) {

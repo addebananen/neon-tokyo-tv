@@ -47,6 +47,11 @@ async function visit(browser, port, kind, phone) {
       return;
     }
     ok(`${name}: the remote draws`);
+    // (the mock's TV has a room open: an OS page offers to join it, the Google TV app's has none)
+    const roomNote = await page.waitForSelector('#room-note:not([hidden])', { timeout: 4000 }).then(() => true, () => false);
+    if (kind === 'os' && !roomNote) fail(`${name}: no "join the room" strip while a room is open`);
+    else if (kind === 'os') ok(`${name}: a room on the TV is offered to join`);
+    else if (roomNote) fail(`${name}: a "join the room" strip on the Google TV app's page`);
     const shareTab = await page.$('.tab[data-page="share"]');
     if (kind === 'os') {
       if (!shareTab) fail(`${name}: no Share tab on the OS box`);
