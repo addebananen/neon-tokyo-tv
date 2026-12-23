@@ -1810,7 +1810,9 @@ private fun CastCard(
             // read as one, critic film round 15)
             .width(if (com.lumera.app.os.NeonOs.active) 116.dp else 96.dp)
             .height(if (com.lumera.app.os.NeonOs.active) (if (twoLines) 134.dp else 119.dp) else 110.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            // (OS: only the photo grows, from its foot, so the name and role in focus keep the
+            // row's line: grown whole from its middle the name dropped 4 px, critic film round 19)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
             .focusable(interactionSource = interactionSource),
         contentAlignment = Alignment.TopCenter
@@ -1822,6 +1824,13 @@ private fun CastCard(
             Box(
                 modifier = Modifier
                     .size(72.dp)
+                    .then(
+                        if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
+                            val grown = 1f + (scale - 1f) * 1.5f
+                            scaleX = grown; scaleY = grown
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        } else Modifier
+                    )
                     .clip(CircleShape)
                     .background(Color.White.copy(0.08f))
                     .border(
