@@ -127,7 +127,11 @@ fun YtMusicPageScreen(
                 else EmptyNote("YouTube Music didn't open this page. Try again in a moment")
             }
             artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList)
-            else -> AlbumPage(model, page, first, open, onPlay, onRadio, onRadioList)
+            // (an album or playlist played from its page is kept for Listen again: function critic round 14)
+            else -> AlbumPage(model, page, first, open, { songs, shuffle ->
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.MusicListens.addPage(page)
+                onPlay(songs, shuffle)
+            }, onRadio, onRadioList)
         }
         }
     }

@@ -501,6 +501,8 @@ class YouTubeActivity : ComponentActivity() {
                 return@launch
             }
             android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}, ${songs.size} songs from its page")
+            // (played whole from its card: kept for Listen again, as from its page)
+            if (action == com.lumera.app.youtube.ui.CardAction.PagePlay || action == com.lumera.app.youtube.ui.CardAction.PageShuffle) MusicListens.addPage(page)
             when (action) {
                 com.lumera.app.youtube.ui.CardAction.PagePlay -> playAll(songs, false)
                 com.lumera.app.youtube.ui.CardAction.PageShuffle -> {

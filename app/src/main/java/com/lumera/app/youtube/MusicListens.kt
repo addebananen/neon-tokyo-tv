@@ -39,13 +39,14 @@ internal object MusicListens {
         if (!v.playable || v.isLive || v.isShorts || v.title.isBlank()) return
         val kept = v.copy(raw = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, badge = null)
         val now = (listOf(kept) + all()).distinctBy { it.id }.take(MAX)
+        heardAt[kept.id] = System.currentTimeMillis()
         cache = now
         version++
         changes.value = version
         val arr = JSONArray()
         now.forEach { s ->
             arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
-                .put("th", s.thumb.orEmpty()).put("d", s.durationMs))
+                .put("th", s.thumb.orEmpty()).put("d", s.durationMs).put("w", heardAt[s.id] ?: 0L))
         }
         // (each play counted per artist, so "most heard" means plays, not songs: function critic round 13)
         val counts = plays()
@@ -84,8 +85,12 @@ internal object MusicListens {
         return list
     }
 
+    /** When each kept song was last heard (0: kept before this was written down). */
+    private val heardAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     private fun song(o: JSONObject): YtVideo? {
         val id = o.optString("id").takeIf { it.length == 11 } ?: return null
+        o.optLong("w").takeIf { it > 0 }?.let { heardAt.putIfAbsent(id, it) }
         val title = o.optString("t").takeIf { it.isNotBlank() } ?: return null
         val channel = o.optString("c")
         return YtVideo(
@@ -211,6 +216,77 @@ internal object MusicListens {
         return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }
     }
 
-    /** The music tab's row of this box's own songs, or null with fewer than [ROW_AT]. */
-    fun row(): YtRow? = all().takeIf { it.size >= ROW_AT }?.let { YtRow(osEn("Lyssna igen", "Listen again"), it.take(20), null, 0) }
+    // ---- Albums and playlists played (function critic round 14: Listen again held songs alone) ----
+
+    private const val PAGES = "pages"
+    private const val MAX_PAGES = 12
+    private class Heard(val card: YtVideo, val at: Long, val songs: Set<String>)
+    @Volatile private var pagesCache: List<Heard>? = null
+
+    /** [page], an album or a playlist, played from its page or its card: first among the pages (once). */
+    fun addPage(page: YtMusicApi.MusicPage) {
+        val ctx = app ?: return
+        if (page.type != YtMusicParse.Type.Album && page.type != YtMusicParse.Type.Playlist) return
+        if (page.title.isBlank() || page.songs.size < 2) return
+        val card = YtVideo(
+            id = page.id, title = page.title, subtitle = page.subtitle, channel = page.artist,
+            channelId = page.artistId, thumb = page.thumb, durationMs = 0, badge = null, watchedPercent = 0,
+            isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Playlist,
+            playlistId = null, playlistIndex = -1, raw = null
+        )
+        YtMusicApi.notePage(page.id, page.type)
+        val heard = Heard(card, System.currentTimeMillis(), page.songs.take(100).map { it.id }.toSet())
+        val now = (listOf(heard) + pages()).distinctBy { it.card.id }.take(MAX_PAGES)
+        pagesCache = now
+        version++
+        changes.value = version
+        val arr = JSONArray()
+        now.forEach { h ->
+            arr.put(JSONObject().put("id", h.card.id).put("t", h.card.title).put("st", h.card.subtitle).put("c", h.card.channel)
+                .put("ci", h.card.channelId.orEmpty()).put("th", h.card.thumb.orEmpty()).put("w", h.at)
+                .put("al", YtMusicApi.pageTypeOf(h.card.id) == YtMusicParse.Type.Album).put("s", JSONArray(h.songs.toList())))
+        }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PAGES, arr.toString()).apply() }
+        Log.i("NeonYouTube", "listen again: ${page.type.name.lowercase()} ${page.title.take(40)} kept, ${now.size} pages")
+    }
+
+    private fun pages(): List<Heard> {
+        pagesCache?.let { return it }
+        val ctx = app ?: return emptyList()
+        val list = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PAGES, "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = o.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                YtMusicApi.notePage(id, if (o.optBoolean("al")) YtMusicParse.Type.Album else YtMusicParse.Type.Playlist)
+                val ids = o.optJSONArray("s")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty()
+                Heard(
+                    YtVideo(
+                        id = id, title = title, subtitle = o.optString("st"), channel = o.optString("c"),
+                        channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
+                        durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                        kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = -1, raw = null
+                    ),
+                    o.optLong("w"), ids
+                )
+            }
+        }.getOrDefault(emptyList())
+        pagesCache = list
+        return list
+    }
+
+    /**
+     * The music tab's row of this box's own: the songs heard and the albums and playlists played,
+     * newest first, a song played from a page in the row shown by the page alone; null with fewer
+     * than [ROW_AT] in it.
+     */
+    fun row(): YtRow? {
+        val songs = all()
+        val pages = pages()
+        val fromPages = pages.flatMap { it.songs }.toSet()
+        val mixed = (pages.map { it.card to it.at } + songs.filter { it.id !in fromPages }.mapIndexed { i, v -> v to (heardAt[v.id] ?: (-i).toLong()) })
+            .sortedByDescending { it.second }.map { it.first }
+        return mixed.takeIf { it.size >= ROW_AT }?.let { YtRow(osEn("Lyssna igen", "Listen again"), it.take(20), null, 0) }
+    }
 }
