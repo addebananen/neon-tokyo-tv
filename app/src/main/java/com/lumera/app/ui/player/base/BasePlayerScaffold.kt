@@ -1205,8 +1205,9 @@ fun BasePlayerScaffold(
         if (seekStackMs != 0L) stackLast = seekStackMs
         // (and where it lands, under the jump: "+10 s" alone gave no place in the film, critic film
         // round 19)
-        var stackAt by remember { mutableLongStateOf(-1L) }
-        pendingPreviewSeekPosition?.let { if (it != stackAt) stackAt = it }
+        // (the landing time only while the jump waits to be made: kept on after it, the film
+        // played on under it and the disc said 1:44 with the bar at 1:55, critic film round 20)
+        val stackAt = pendingPreviewSeekPosition ?: -1L
         AnimatedVisibility(
             visible = stackShown,
             enter = fadeIn(animationSpec = tween(120)) + scaleIn(initialScale = 0.86f, animationSpec = tween(160)),
