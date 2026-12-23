@@ -201,7 +201,8 @@ class CcModel {
                     // of them in focus (h3). The box's own: the time stands at the right
                     n.detail,
                     CcRow.Kind.Note, glyph = n.glyph, pkg = n.pkg,
-                    eyebrow = n.app?.takeIf { n.pkg != null && it != n.title },
+                    eyebrow = if (n.pkg != null) n.app?.takeIf { it != n.title }
+                        else if (com.lumera.app.os.NeonOs.active) NoticeRules.source(n.glyph) else null,
                     value = com.lumera.app.os.OsNotices.ago(n.at, now),
                     // (its app's button a TV can press, then a way to clear just this one)
                     chips = com.lumera.app.os.OsAppNotices.buttonsOf(n.key) + "Clear",

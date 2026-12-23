@@ -283,16 +283,31 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
             // the edges; one that fits is left whole)
             var boxW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             var textW by remember(track.title) { androidx.compose.runtime.mutableIntStateOf(0) }
-            // (it runs on without stopping once it starts, so its start never rests in the fade)
-            var runs by remember(track.title) { mutableStateOf(false) }
-            LaunchedEffect(focused, track.title) { runs = false; if (focused) { delay(1200); runs = true } }
+            // (as tvOS's: it waits with its start in view, runs through once, and rests with its
+            // start in view again for 2.5 s; the left edge fades only while it moves. Round 54 read
+            // a title caught mid-run, "injuku in the rain", as broken words: it now rests longer
+            // than it moves at the start of each pass, and its moving time is worked out from the
+            // marquee's own speed so the fade knows when it moves)
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val since = remember(focused, track.title) { SystemClock.uptimeMillis() }
+            // (a beat ten times a second while in focus, so the fade also turns off as the title
+            // comes to rest, when the marquee itself draws nothing new)
+            val tick = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+            LaunchedEffect(focused, track.title) { while (focused) { tick.longValue = SystemClock.uptimeMillis(); delay(100) } }
+            val runs: () -> Boolean = {
+                val gap = with(density) { 48.dp.toPx() }
+                val speed = with(density) { MarqueeSpeed.toPx() } / 1000f
+                val move = if (speed > 0f) (textW + gap) / speed else 0f
+                val t = tick.longValue - since - 1200L
+                t >= 0 && move > 0f && (t % (move + 2500f)) < move
+            }
             BasicText(
                 track.title, maxLines = 1, overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
                 modifier = if (focused) Modifier
                     .onSizeChanged { boxW = it.width }
-                    .fadedEdges({ runs }) { boxW in 1 until textW }
+                    .fadedEdges(runs) { boxW in 1 until textW }
                     .basicMarquee(
-                        iterations = Int.MAX_VALUE, initialDelayMillis = 1200, repeatDelayMillis = 0,
+                        iterations = Int.MAX_VALUE, initialDelayMillis = 1200, repeatDelayMillis = 2500, velocity = MarqueeSpeed,
                         spacing = androidx.compose.foundation.MarqueeSpacing(48.dp)
                     ) else Modifier,
                 onTextLayout = { textW = it.size.width },
@@ -312,6 +327,9 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
         if (track.playing) Bars(ink, Modifier.size(14.dp)) else NeonGlyph(Glyph.Pause, { ink }, Modifier.size(13.dp), plain = true)
     }
 }
+
+/** How fast a long title runs through the Now Playing tile. */
+private val MarqueeSpeed = 34.dp
 
 /** Three bars that rise and fall while something plays: the box's "playing" mark. */
 @Composable

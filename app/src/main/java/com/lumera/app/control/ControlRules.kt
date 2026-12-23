@@ -275,6 +275,19 @@ object NoticeRules {
             else -> To.Nowhere
         }
     }
+
+    /**
+     * Neon Tokyo OS: whose a notice of the box's own is, for the small line over its title, as an
+     * app's notice names its app ("Sound · 1 min ago" over "AirPods Pro"): one layout for both
+     * (critic h5 found the headphones' notice laid out apart from the apps').
+     */
+    fun source(glyph: com.lumera.app.launcher.Glyph): String = when (goesTo(null, glyph)) {
+        To.Sound -> "Sound"
+        To.Controllers -> "Controllers"
+        To.Captures -> "Captures"
+        To.Phone -> "Phone"
+        else -> "Neon Tokyo"
+    }
 }
 
 /**

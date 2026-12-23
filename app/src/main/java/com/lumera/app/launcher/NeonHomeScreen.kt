@@ -1037,8 +1037,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val leanX = with(LocalDensity.current) { HomeMotion.leanNow.across.dp.toPx() }
             val leanY = with(LocalDensity.current) { HomeMotion.leanNow.down.dp.toPx() }
             // Neon Tokyo OS: the tabs a little higher, so Watch & listen has air under them
-            val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.4f else 0.415f)
-            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.47f else 0.485f)
+            // (and a little higher again, so Today's cards end inside the screen's title-safe
+            // edge: round 54 found the sky card's foot at y694 of 720)
+            val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.39f else 0.415f)
+            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.455f else 0.485f)
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
             val density = LocalDensity.current

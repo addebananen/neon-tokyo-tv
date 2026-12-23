@@ -571,9 +571,17 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                 val ownMark = app.packageName == RecentApps.NEON_YOUTUBE && art == null
                 // (an app inside Neon Tokyo, the Dojo: its own icon)
                 val extra = HomeExtraApps.of(app.packageName)
-                val shownIcon by animateFloatAsState(if (icon != null || ownMark || extra != null) 1f else 0f, tween(200), label = "switcherIcon")
+                // (an app the box has no icon of at all: its initial, as its card shows it, not an
+                // empty slot beside its name: critic h5)
+                val letter = art == null && !ownMark && extra == null
+                val shownIcon by animateFloatAsState(if (icon != null || ownMark || extra != null || letter) 1f else 0f, tween(200), label = "switcherIcon")
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }.background(if (ownMark) Color(0xFF1C0D12) else Color.White.copy(alpha = 0.12f)))
                 icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }) }
+                if (letter) BasicText(
+                    app.label.take(1).uppercase(),
+                    modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = shownIcon },
+                    style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = Color.White)
+                )
                 if (ownMark) NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.fillMaxSize().padding(9.dp), plain = true)
                 if (extra != null) ExtraIcon(extra, 40.dp, Modifier.graphicsLayer { alpha = shownIcon })
             }

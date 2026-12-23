@@ -71,4 +71,12 @@ class NowRulesTest {
         assertEquals(NoticeRules.To.Phone, NoticeRules.goesTo(null, Glyph.Phone))
         assertEquals(NoticeRules.To.Nowhere, NoticeRules.goesTo(null, Glyph.Pulse))
     }
+
+    @Test
+    fun `a notice of the box's own names what it is about`() {
+        assertEquals("Sound", NoticeRules.source(Glyph.Headphones))
+        assertEquals("Controllers", NoticeRules.source(Glyph.Gamepad))
+        assertEquals("Captures", NoticeRules.source(Glyph.Picture))
+        assertEquals("Neon Tokyo", NoticeRules.source(Glyph.Pulse))
+    }
 }
