@@ -46,6 +46,7 @@ import com.lumera.app.launcher.glass.DeepBlueTide
 import com.lumera.app.launcher.glass.NeonGlass
 import com.lumera.app.launcher.glass.NeonGlassRenderer
 import com.lumera.app.os.NeonOs
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -101,11 +102,58 @@ internal class Plane {
  * stops moving while it should play, is loaded again, then given a whole new player, and in the
  * end the painting stays.
  */
-@OptIn(UnstableApi::class)
 @Composable
 internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = false, poster: Int? = null) {
     val context = LocalContext.current
-    val view = remember { PlaneView(context, glass && NeonGlass.wanted(context)) }
+    val wantGlass = remember { glass && NeonGlass.wanted(context) }
+    if (!wantGlass) {
+        PlaneFilm(plane, media, remember { PlaneView(context, null) }, poster)
+        return
+    }
+    // NeonGlass: its GL setup is waited for off the main thread, and the film comes on once it is
+    // up. Home draws meanwhile with its painting standing in and the panes smoked, as it already
+    // does until the film's first frame. (Home's composition waited for it, up to 3.5 s on the
+    // CI's software chip, "Home waited 2929 ms" in run 507, and on the box at the first start
+    // after an update, when the glass's shaders compile again: the speed critic, round 10.)
+    val made = remember { GlassMade() }
+    DisposableEffect(made) {
+        glassMaker.execute {
+            val r = NeonGlassRenderer.create()
+            mainLooper.post {
+                if (made.gone) r?.release() else made.made(r)
+            }
+        }
+        onDispose { made.gone = true }
+    }
+    if (!made.done) return
+    val view = remember(made) { PlaneView(context, made.renderer) }
+    PlaneFilm(plane, media, view, poster)
+}
+
+/** A glass being set up for one PlaneSurface: [done] once [NeonGlassRenderer.create] has answered. */
+private class GlassMade {
+    var renderer: NeonGlassRenderer? = null
+        private set
+    var done by mutableStateOf(false)
+        private set
+
+    /** Set as the PlaneSurface leaves: a glass that comes up after that is let go at once. */
+    var gone = false
+
+    fun made(r: NeonGlassRenderer?) {
+        renderer = r
+        done = true
+    }
+}
+
+// (create() waits on the glass's own GL thread, seconds at worst: a thread made for blocking waits)
+private val glassMaker by lazy { kotlinx.coroutines.Dispatchers.IO.asExecutor() }
+private val mainLooper by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlaneFilm(plane: Plane, media: PlaneMedia?, view: PlaneView, poster: Int?) {
+    val context = LocalContext.current
     // Declared before the player's effect, so it lets go after the player has (effects end in reverse)
     DisposableEffect(view) { onDispose { view.release() } }
     // The relight only once the chip shows that film, so a style switching away never flashes;
@@ -512,12 +560,13 @@ internal fun VideoShade() {
  * The SurfaceView, centred: it fills the screen when that only trims the edges a little, and
  * shows a phone's upright film whole rather than as a strip, as the video screensaver does.
  */
-private class PlaneView(context: Context, glass: Boolean) : FrameLayout(context), SurfaceHolder.Callback {
+private class PlaneView(
+    context: Context,
+    /** NeonGlass, when asked for and the graphics chip can run it; it then fits the film itself. */
+    val renderer: NeonGlassRenderer?,
+) : FrameLayout(context), SurfaceHolder.Callback {
     val surface = SurfaceView(context)
     private var aspect = 0f
-
-    /** NeonGlass, when asked for and the graphics chip can run it; it then fits the film itself. */
-    val renderer: NeonGlassRenderer? = if (glass) NeonGlassRenderer.create() else null
 
     /** Whether the surface is there to show a picture on, and how many it has had so far. */
     var live = false

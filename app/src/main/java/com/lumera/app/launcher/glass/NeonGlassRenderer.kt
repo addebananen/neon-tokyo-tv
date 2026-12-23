@@ -1401,7 +1401,10 @@ internal class NeonGlassRenderer private constructor() {
             }, EARLY_KEPT_MS)
         }
 
-        /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
+        /**
+         * A renderer with its GL thread running, or null where the chip can't do it (the old path
+         * stays). Waits up to 3.5 s for its setup: never call it on the main thread.
+         */
         fun create(): NeonGlassRenderer? {
             val startedAt = SystemClock.elapsedRealtime()
             val s = synchronized(earlyLock) { early.also { early = null } } ?: Started(NeonGlassRenderer())
@@ -1413,9 +1416,10 @@ internal class NeonGlassRenderer private constructor() {
                 r.release()
                 return null
             }
-            // (the setup's own time, which the box-day script holds to its budget, and how long Home's
-            // main thread waited for it, less when [warm] started it early)
-            Log.i(TAG, "NeonGlass running (set up in ${s.setupMs} ms, Home waited ${SystemClock.elapsedRealtime() - startedAt} ms)")
+            // (the setup's own time, which the box-day script holds to its budget, and how long the
+            // film waited for it, less when [warm] started it early: Home itself no longer does,
+            // PlaneSurface asks for it off the main thread)
+            Log.i(TAG, "NeonGlass running (set up in ${s.setupMs} ms, the film waited ${SystemClock.elapsedRealtime() - startedAt} ms, off the main thread)")
             if (com.lumera.app.os.NeonOs.active) r.handler.post { runCatching { r.prepareTide() }.onFailure { Log.w(TAG, "tide shaders failed", it) } }
             return r
         }
