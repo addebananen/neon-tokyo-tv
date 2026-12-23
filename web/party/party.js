@@ -403,6 +403,7 @@ async function join(code) {
       state = s;
       renderNow(before !== s.np?.id);
       renderQueue();
+      refreshResults();
     },
     lib: (l) => { lib = l; renderLib(); },
     reply: onReply,
@@ -481,13 +482,17 @@ $('skip').addEventListener('click', () => {
 });
 
 // ---- Rows ----
+function markOf(s) {
+  const at = (state?.q || []).filter((q) => q.m).findIndex((q) => q.id === s.id);
+  return state?.np?.id === s.id ? T.onNow : at >= 0 ? T.inQueue(at + 1) : '';
+}
 function songRow(s, i, opts = {}) {
   const li = document.createElement('li');
   li.className = 'row' + (opts.mine ? ' mine' : '');
   // (a result already playing or waiting says so, in place of a + the TV would refuse; only the
   // queue's own songs count: YouTube's next picks after them can still be added, and the TV takes them)
-  const at = opts.add ? (state?.q || []).filter((q) => q.m).findIndex((q) => q.id === s.id) : -1;
-  const there = !opts.add ? '' : state?.np?.id === s.id ? T.onNow : at >= 0 ? T.inQueue(at + 1) : '';
+  const there = opts.add ? markOf(s) : '';
+  if (opts.add) li.dataset.mark = there;
   li.style.setProperty('--i', Math.min(i, 12));
   // (your own song in the queue says when it plays in place of your own name)
   const sub = [s.c && esc(s.c), s.d && !opts.mine && fmt(s.d), s.by && !opts.mine && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).join(' · ');
@@ -604,6 +609,7 @@ async function search(q) {
   recent.splice(0, recent.length, q, ...recent.filter((x) => x !== q).slice(0, 7));
   store.set('np_recent', JSON.stringify(recent)); renderRecent();
   const seq = ++searchSeq;
+  shown = [];
   $('results').innerHTML = `<li class="emptyNote">${esc(T.searching)}</li>`;
   $('q').blur();
   const items = await ask('search', { q });
@@ -611,7 +617,26 @@ async function search(q) {
   $('results').innerHTML = '';
   if (!items) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noAnswer)}</li>`; return; }
   if (!items.length) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noHits)}</li>`; return; }
+  shown = items;
   items.forEach((s, i) => $('results').append(songRow(s, i, { add: true })));
+}
+// (the results on screen keep saying what the TV is doing with them: a song queued from another
+// phone reads "nr 2", a song that has played is offered again; only the rows that changed are
+// redrawn, without their entrance, so the list holds still: function critic round 8)
+let shown = [];
+function refreshResults() {
+  const rows = [...$('results').children];
+  if (!shown.length || rows.length !== shown.length) return;
+  shown.forEach((s, i) => {
+    const li = rows[i];
+    const now = markOf(s);
+    if ((li.dataset.mark || '') === now) return;
+    // (a + pressed a moment ago keeps its tick until the TV's queue shows the song)
+    if (!now && li.querySelector('.add.done, .add[disabled]')) return;
+    const fresh = songRow(s, i, { add: true });
+    fresh.classList.add('still');
+    li.replaceWith(fresh);
+  });
 }
 $('searchForm').addEventListener('submit', (e) => { e.preventDefault(); search($('q').value); });
 
