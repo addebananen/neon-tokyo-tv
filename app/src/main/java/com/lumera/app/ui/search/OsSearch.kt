@@ -747,11 +747,13 @@ private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: 
 @Composable
 private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (com.lumera.app.launcher.AnyGame) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-        Text("GAMES", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+        // (one heading style with People, Live TV and On TV below it: round 56 saw small caps here alone)
+        Text("Games", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(14.dp))
         // (a row that scrolls with the focus and runs on to the screen's edge: a chip that didn't fit
-        // was cut mid-word at the page's margin, round 52)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
+        // was cut mid-word at the page's margin, round 52; it melts out there, round 56)
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp).hitRowFade(row)) {
             itemsIndexed(games) { i, g ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
@@ -789,7 +791,8 @@ private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Bo
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
         Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(14.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp).hitRowFade(row)) {
             itemsIndexed(hits) { i, hit ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
@@ -1538,6 +1541,23 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier,
 }
 
 /** Runs [extra] past the right of its parent (into the page's margin), so a row is cut by the screen's edge. */
+/** A line of hits that runs on past the screen melts out over its last 96 dp (and in at its start once scrolled). */
+private fun Modifier.hitRowFade(row: androidx.compose.foundation.lazy.LazyListState): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = (96.dp.toPx() / size.width).coerceIn(0f, 0.5f)
+        val start = if (row.canScrollBackward) fade * 0.5f else 0f
+        val end = if (row.canScrollForward) 1f - fade else 1f
+        if (start > 0f || end < 1f) drawRect(
+            Brush.horizontalGradient(
+                0f to Color.Black.copy(alpha = if (start > 0f) 0f else 1f), start to Color.Black,
+                end to Color.Black, 1f to Color.Black.copy(alpha = if (end < 1f) 0f else 1f)
+            ),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+        )
+    }
+
 private fun Modifier.bleedEnd(extra: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
     val more = extra.roundToPx()
     val wide = if (constraints.hasBoundedWidth) constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + more) else constraints
