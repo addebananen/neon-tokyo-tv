@@ -603,14 +603,18 @@ internal fun OsChannelList(
 
 @Composable
 private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now: Long, chosen: Boolean, playing: Boolean, favourite: Boolean) {
-    val on = remember(programmes, now) { programmes?.nowNext(now)?.now }
+    val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
+    val on = nowNext?.now
+    // (the channel in focus says what comes next too, "Next 05:36 · Studio: Matchday", on a
+    // taller plate: the list gave only what is on now, critic film round 19)
+    val next = if (chosen) nowNext?.next else null
     val shape = RoundedCornerShape(14.dp)
     val ink = if (chosen) Color(0xFF0A1726) else Color.White
     Row(
         Modifier
             .fillMaxWidth()
             // (58 dp: seven channels show, not five, critic film round 5)
-            .height(58.dp)
+            .height(if (next != null) 76.dp else 58.dp)
             .clip(shape)
             .background(if (chosen) Color(0xF2F4F9FF) else Color.Transparent)
             .padding(horizontal = 12.dp),
@@ -692,6 +696,15 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                         Box(Modifier.fillMaxHeight().fillMaxWidth(on.progress(now)).background(if (chosen) Color(0xFF0B8FB8) else NeonPalette.Cyan))
                     }
                 }
+            }
+            if (next != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Next ${hhmm(next.start)}  ·  ${next.title}",
+                    style = words(13.sp, ink.copy(alpha = 0.62f)).copy(shadow = null),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
