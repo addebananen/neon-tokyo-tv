@@ -53,6 +53,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.ui.components.LumeraCard
+import com.lumera.app.ui.components.osArtCaption
 import com.lumera.app.ui.components.LocalWatchedIds
 import com.lumera.app.ui.components.LumeraLandscapeCard
 import com.lumera.app.ui.utils.ImagePrefetcher
@@ -524,6 +525,7 @@ private fun LinearContent(
                             isWatched = rowIndex != -1 && item.id in watchedIds,
                             hasNewEpisode = item.hasNewEpisode,
                             badge = shownBadge,
+                            artCaption = osArtCaption(item.type, item.releaseInfo),
                             onFocused = {
                                 ImagePrefetcher.prefetchAround(context, imageUrls, index)
                                 onFocused(item, uniqueKey)
@@ -752,6 +754,7 @@ private fun InfiniteGridContent(
                                 progress = item.movie.progress,
                                 isWatched = rowIndex != -1 && item.movie.id in watchedIds,
                                 badge = shownBadge,
+                                artCaption = osArtCaption(item.movie.type, item.movie.releaseInfo),
                                 onFocused = {
                                     currentFocusedIndex = scrollIndex
                                     val logicalIndex = scrollIndex % sectionSize
@@ -967,6 +970,7 @@ private fun FiniteGridContent(
                                 progress = item.movie.progress,
                                 isWatched = rowIndex != -1 && item.movie.id in watchedIds,
                                 badge = shownBadge,
+                                artCaption = osArtCaption(item.movie.type, item.movie.releaseInfo),
                                 onFocused = {
                                     ImagePrefetcher.prefetchAround(context, imageUrls, index)
                                     onFocused(item.movie, uniqueKey)
