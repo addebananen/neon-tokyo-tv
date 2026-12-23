@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -371,10 +372,25 @@ private fun KeyHint(key: String, word: String, column: Boolean = true) {
  * for the next digit, and the channel it will tune when the typing stops.
  */
 @Composable
-internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Modifier, on: String? = null) {
+internal fun OsLiveDigits(
+    typed: String,
+    name: String?,
+    modifier: Modifier = Modifier,
+    on: String? = null,
+    /** How long the typing waits before it tunes (the line under the number runs down over it). */
+    waitMs: Int = 1_500
+) {
     val shape = RoundedCornerShape(18.dp)
+    // (a line under the number that runs down while the box waits, and the key that goes at once,
+    // in the box itself: the banner's hint behind it fades, critic film round 21)
+    val drain = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(typed) {
+        drain.snapTo(1f)
+        drain.animateTo(0f, tween(waitMs, easing = androidx.compose.animation.core.LinearEasing))
+    }
     Column(
         modifier
+            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
             .clip(shape)
             .background(Night.copy(alpha = 0.82f))
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
@@ -385,6 +401,22 @@ internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Mod
             typed + if (typed.length < 4) "_" else "",
             style = words(40.sp, Color.White, FontWeight.SemiBold),
             maxLines = 1
+        )
+        androidx.compose.foundation.layout.Box(
+            Modifier
+                .padding(top = 2.dp, bottom = 6.dp)
+                .fillMaxWidth()
+                .height(2.dp)
+                .drawBehind {
+                    drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f))
+                    val w = size.width * drain.value
+                    drawRoundRect(
+                        com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+                        topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f),
+                        size = androidx.compose.ui.geometry.Size(w, size.height),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                    )
+                }
         )
         Text(
             name ?: "No channel with that number yet",
@@ -399,6 +431,10 @@ internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Mod
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 300.dp)
         )
+        if (name != null) {
+            Spacer(Modifier.height(10.dp))
+            com.lumera.app.os.OsKeyHint("OK", "Go now")
+        }
     }
 }
 
