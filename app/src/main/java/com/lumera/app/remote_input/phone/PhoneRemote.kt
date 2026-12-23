@@ -202,7 +202,7 @@ object PhoneRemote {
     fun nameAddress(): String? {
         if (!com.lumera.app.os.NeonOs.active || !com.lumera.app.os.share.LocalName.answering) return null
         val p = port.takeIf { it > 0 } ?: return null
-        return "${com.lumera.app.os.share.LocalName.NAME}:$p"
+        return "${com.lumera.app.os.share.LocalName.name}:$p"
     }
 
     /** What the QR code holds: the page, with the key after the # so it never leaves the phone. */
