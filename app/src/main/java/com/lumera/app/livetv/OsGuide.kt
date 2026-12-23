@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -570,7 +571,26 @@ internal fun OsGuideRow(
                     // long it has left (a bell before that when a reminder is set); narrower, the
                     // block alone (critic film rounds 17 and 18)
                     val narrow = bw < GUIDE_NAMED
-                    if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) continue
+                    if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) {
+                        // (too narrow for a name, it still says when it starts, so it never reads
+                        // as a hole in the guide, critic film round 20)
+                        if (!back && !under && bw >= 36.dp) Text(
+                            hhmm(p.start),
+                            color = lerp(Color.White.copy(alpha = 0.55f), Ink.copy(alpha = 0.78f), plate),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .offset(x = tx0)
+                                .width(bw)
+                                .fillMaxHeight()
+                                .padding(start = 6.dp, end = 3.dp, bottom = 9.dp)
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                        continue
+                    }
                     Column(
                         Modifier
                             .offset(x = tx0)
