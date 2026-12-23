@@ -46,6 +46,10 @@ internal fun CrtWake(
 ) {
     val clock = remember { Animatable(0f) }
     val paint = remember { crtPaint() }
+    // (the weather under the greeting, as the tide's wake says it: round t3 found the old set's
+    // greeting the only one without it)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val weather = remember { runCatching { wakeWeatherLine(context) }.getOrNull() }
     // Home's own things wait under the set's picture and come up once the greeting has gone,
     // as the tide holds them (see TideVeil)
     LaunchedEffect(Unit) {
@@ -73,7 +77,7 @@ internal fun CrtWake(
         clock.animateTo(1f, tween(240, easing = LinearEasing))
         onDone()
     }
-    Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, night, tag, paint) }
+    Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, night, tag, paint, line = weather) }
 }
 
 /** The whole wake in ms (the picture is open after a third of it; the rest is it settling). */
@@ -97,7 +101,7 @@ private fun smooth(x: Float) = x * x * (3f - 2f * x)
  * corners, and [tag] in the corner ([osd]: the letters' height as a share of the screen's).
  * Shared by the wake itself and its card in the theme picker.
  */
-internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: android.graphics.Paint?, osd: Float = 0.05f) {
+internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: android.graphics.Paint?, osd: Float = 0.05f, line: String? = null) {
     val w = size.width
     val h = size.height
     val cx = w / 2f
@@ -250,5 +254,13 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         // (alone at the top left: Home's clock comes up there only once the letters have gone)
         // (larger and further in, round t2: the letters were 16 px of 720 and hugged the corner)
         drawContext.canvas.nativeCanvas.drawText(tag, w * 0.075f, h * 0.065f + h * osd, paint)
+        // its second line, smaller, as a set's channel line has the programme under it
+        if (line != null) {
+            val big = paint.textSize
+            paint.textSize = big * 0.62f
+            paint.color = android.graphics.Color.argb((a * 200).toInt(), 156, 255, 176)
+            drawContext.canvas.nativeCanvas.drawText(line, w * 0.075f, h * 0.065f + h * osd + big * 1.1f, paint)
+            paint.textSize = big
+        }
     }
 }
