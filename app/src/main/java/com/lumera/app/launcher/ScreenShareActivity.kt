@@ -253,7 +253,7 @@ private fun WaitingView(state: State, name: String, androidOnOk: Boolean = false
                     Spacer(Modifier.height(6.dp))
                     BasicText(
                         if (state is State.Off) "Screen sharing is off. Turn it on in Settings, under Phone & sharing."
-                        else "Choose this box on your phone, the way you would any TV. Nothing to install.",
+                        else "Pick this box on your phone, as on any TV. Nothing to install.",
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft, lineHeight = 21.sp)
                     )
                 }
@@ -342,8 +342,10 @@ private fun HowCard(modifier: Modifier, glyph: Glyph, title: String, steps: List
 /** The YouTube app's own way: the box is under Cast (any phone, Pixel too), or linked with a code. */
 @Composable
 private fun YouTubeLine(name: String) {
+    // (as wide as the two cards above it: round 53 saw it stop short at two thirds)
     Row(
         Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.05f))
             .padding(horizontal = 20.dp, vertical = 12.dp),

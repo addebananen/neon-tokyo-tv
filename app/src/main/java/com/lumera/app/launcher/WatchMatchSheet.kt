@@ -254,7 +254,8 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                 .drawWithContent {
                                     drawContent()
-                                    val fade = 36.dp.toPx() / size.width
+                                    // (a long melt, so the chip cut at the column's end fades out rather than stops: round 53)
+                                    val fade = 76.dp.toPx() / size.width
                                     val start = if (moods.value > 0) fade else 0f
                                     val end = if (moods.value < moods.maxValue) 1f - fade else 1f
                                     drawRect(
@@ -318,12 +319,14 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             Spacer(Modifier.height(18.dp))
                             BasicText("CLOSEST SO FAR", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                             Spacer(Modifier.height(10.dp))
-                            // (the posters take the height that is left, two lines of words under them: at a
-                            // fixed 96 dp, three phones pushed them up over this heading, round 52)
+                            // One row a film, as the phones above it: a small poster, the whole title on one
+                            // line across the column, and how many said yes at the right (round 53: posters
+                            // side by side cut the titles after six letters and broke "said yes" in two)
                             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                                val w = ((maxHeight - 44.dp) * (2f / 3f)).coerceIn(52.dp, 96.dp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    closest.forEach { (t, yes) -> CloseCard(t, yes, inRoom, w) }
+                                val shown = closest.take(3)
+                                val rowH = ((maxHeight - 8.dp * (shown.size - 1)) / shown.size).coerceIn(40.dp, 60.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    shown.forEach { (t, yes) -> CloseRow(t, yes, inRoom, rowH) }
                                 }
                             }
                         }
@@ -397,17 +400,21 @@ private fun PlayerRow(p: WatchMatch.Player, pile: Int) {
 
 /** A film close to a match: its poster and how many said yes. */
 @Composable
-private fun CloseCard(t: WatchMatch.Title, yes: Int, of: Int, width: androidx.compose.ui.unit.Dp = 96.dp) {
-    Column(Modifier.width(width)) {
+private fun CloseRow(t: WatchMatch.Title, yes: Int, of: Int, height: androidx.compose.ui.unit.Dp) {
+    Row(
+        Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.05f)).padding(end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         AsyncImage(
             model = posterOf(t.id),
             contentDescription = t.name,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
+            modifier = Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)).background(Color.White.copy(alpha = 0.08f))
         )
-        Spacer(Modifier.height(6.dp))
-        BasicText(t.name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicText("$yes of $of said yes", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Pink.copy(alpha = 0.9f)))
+        Spacer(Modifier.width(14.dp))
+        BasicText(t.name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        BasicText("$yes of $of", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Pink.copy(alpha = 0.9f)), maxLines = 1)
     }
 }
 
