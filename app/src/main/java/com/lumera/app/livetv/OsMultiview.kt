@@ -155,7 +155,9 @@ internal fun OsMultiview(
                 true
             }
             .focusable()
-            .padding(horizontal = 40.dp, vertical = 28.dp)
+            // (on the player's 55 dp keyline, as the channel banner and the player stand: the
+            // pictures began at 58 px against their 74, critic film round 23)
+            .padding(horizontal = 55.dp, vertical = 28.dp)
     ) {
         Column(
             Modifier.fillMaxSize(),
@@ -173,7 +175,7 @@ internal fun OsMultiview(
                         if (rows == 1) {
                             // (two side by side: under each, how far it has got and what comes
                             // next, where the screen stood empty, critic film round 23)
-                            Column(Modifier.weight(1f, fill = false).width(430.dp)) {
+                            Column(Modifier.weight(1f, fill = false).width(418.dp)) {
                                 MultiviewTile(
                                     channel = channel,
                                     onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
