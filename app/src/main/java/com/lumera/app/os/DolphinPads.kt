@@ -158,13 +158,15 @@ object DolphinPads {
     /**
      * Root's lines that start Dolphin's picture settings on what the box's small GPU keeps smooth,
      * once, only where GFX.ini has no [Settings] of its own (a choice made in Dolphin stays):
-     * the console's own resolution, and shaders built behind while a stand-in draws (no stutter
-     * the first time an effect shows); function critic 7.
+     * the console's own resolution, and shaders built behind without holding the frame (mode 3,
+     * "skip drawing": an effect seen for the first time is left out for a frame or two rather
+     * than the game stuttering; ubershaders, mode 2, are too heavy for a phone-class GPU);
+     * function critics 7 and 8.
      */
     fun gfxScript(pkg: String): String = buildString {
         val ini = quote(configDir(pkg) + "/GFX.ini")
         append("g=$ini; if [ -d \"\$(dirname \"\$g\")\" ] && ! grep -q '^\\[Settings\\]' \"\$g\" 2>/dev/null; then ")
-        append("printf '\\n[Settings]\\nInternalResolution = 1\\nShaderCompilationMode = 2\\nWaitForShadersBeforeStarting = False\\n' >> \"\$g\"; ")
+        append("printf '\\n[Settings]\\nInternalResolution = 1\\nShaderCompilationMode = 3\\nWaitForShadersBeforeStarting = False\\n' >> \"\$g\"; ")
         append("chown \$(stat -c %u:%g \"\$(dirname \"\$g\")\") \"\$g\"; chmod 660 \"\$g\"; ")
         append("chcon \$(ls -Zd \"\$(dirname \"\$g\")\" | awk '{print \$1}') \"\$g\" 2>/dev/null; fi; ")
     }

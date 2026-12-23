@@ -782,11 +782,13 @@ class NeonOverlayService : AccessibilityService() {
             }
             override fun modeChanged() { gameMode?.modeChanged() }
             // (once the bar is out of the way: it leaves in 240 ms)
-            override fun capture(game: String) { handler.postDelayed({ captureGame(game) }, 420L) }
+            override fun capture(game: String, taken: () -> Unit) { handler.postDelayed({ captureGame(game, taken = taken) }, 420L) }
             // (up to the moment the bar came down, so it is never in the clip)
             override fun clip(game: String) = clipGame(game, (gameBar?.openedAt ?: SystemClock.uptimeMillis()) * 1_000L)
             override fun note(title: String, detail: String) {
-                showBanner(BannerNote(if (detail == "Couldn't save") com.lumera.app.launcher.Glyph.Cross else com.lumera.app.launcher.Glyph.Download, title, detail), holdMs = 3_000L)
+                // (a word of what didn't happen wears the cross: "Couldn't save", "No quick save yet")
+                val no = detail == "Couldn't save" || detail.startsWith("No ") || detail.startsWith("Nothing ")
+                showBanner(BannerNote(if (no) com.lumera.app.launcher.Glyph.Cross else com.lumera.app.launcher.Glyph.Download, title, detail), holdMs = 3_000L)
             }
         }).also { gameBar = it }
         // (a controller's own marks; not the virtual keyboard's, whose id is -1 like "none")
@@ -800,19 +802,21 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     /** The screen kept as a picture of [game], and a banner that says where it went (or that it couldn't be). */
-    private fun captureGame(game: String, holdMs: Long = OsBanners.SHOW_MS, waited: Long = 0L) {
+    private fun captureGame(game: String, holdMs: Long = OsBanners.SHOW_MS, waited: Long = 0L, taken: () -> Unit = {}) {
         // Never with the bar itself in the picture: taken once its window has gone and a frame
         // without it is on the screen (round 30: the CI's capture showed the bar over Home)
         if (gameBar?.gone == false && waited < 2_000L) {
             gameBar?.close()
-            handler.postDelayed({ captureGame(game, holdMs, waited + 100L) }, 100L)
+            handler.postDelayed({ captureGame(game, holdMs, waited + 100L, taken) }, 100L)
             return
         }
         if (waited > 0L && waited < 10_000L) {
-            handler.postDelayed({ captureGame(game, holdMs, 10_000L) }, 120L)
+            handler.postDelayed({ captureGame(game, holdMs, 10_000L, taken) }, 120L)
             return
         }
         GameCapture.take(this, game) { uri ->
+            // (the game held still for the picture is let go now: GameBar)
+            taken()
             if (uri == null) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself"), holdMs = holdMs)
             else withThumb(uri) { thumb ->
                 showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "Capture kept", "Games › Captures", thumb = thumb), holdMs = holdMs)

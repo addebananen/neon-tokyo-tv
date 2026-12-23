@@ -157,8 +157,10 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         OsSetRow("classic:resume", if (dolphin) "Saves" else "Picks up where you left it", if (dolphin) "The game's own" else "On", kind = RowKind.Info, glyph = Glyph.Replay,
             note = if (dolphin) "Save in the game as you would on the console; Dolphin keeps them" else "Saved as you quit and loaded as it starts"),
         // (how the game is drawn: its own pixels, an old TV's lines, a handheld's grid; OK steps
-        // through them, from the next start; function critic 7's flagship ask)
-        if (dolphin) null else com.lumera.app.os.RetroLibrary.picture(context, game).let { look ->
+        // through them, from the next start; function critic 7's flagship ask. The 2D consoles
+        // only: a 3D one's picture six times over (an N64's 640x480 at 3840x2880) is more than the
+        // box's GPU draws each frame; function critic 8)
+        if (dolphin || !com.lumera.app.os.RetroPicture.offered(game.console.short)) null else com.lumera.app.os.RetroLibrary.picture(context, game).let { look ->
             OsSetRow("classic:picture", "Picture", look.words, kind = RowKind.Act, glyph = Glyph.Sparkle,
                 note = look.note + " · OK for ${look.next().words}") {
                 com.lumera.app.os.RetroLibrary.setPicture(context, game, look.next())

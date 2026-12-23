@@ -36,6 +36,23 @@ object RetroSaves {
         }
     }
 
+    /**
+     * When [slot]'s save of [game] was made (ms), 0 for none; null where the box can't tell (no
+     * root and a folder the OS can't read). Light enough to ask again and again as a save is written.
+     */
+    fun savedAt(context: Context, game: RetroLibrary.Game, slot: Int): Long? {
+        if (OsGames.demo) return null
+        val base = RetroSaveFiles.base(game.path)
+        val folder = RetroLibrary.savesFolder(context, game)
+        if (RootShell.possible) RootShell.run(RetroSaveFiles.stampScript(folder, base, slot), 3_000)?.let { out ->
+            RetroSaveFiles.parseStamp(out)?.let { return it }
+        }
+        return runCatching {
+            val f = java.io.File(folder, RetroSaveFiles.stateName(base, slot))
+            if (f.canRead()) f.lastModified() else if (java.io.File(folder).canRead()) 0L else null
+        }.getOrNull()
+    }
+
     /** Without root, where the box lets the OS read the folder itself. */
     private fun readPlain(folder: String, base: String): List<RetroSaveFiles.Found> = runCatching {
         RetroSaveFiles.SLOTS.mapNotNull { s ->

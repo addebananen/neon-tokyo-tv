@@ -1,6 +1,7 @@
 package com.lumera.app.os
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,5 +49,25 @@ class RetroSaveFilesTest {
         assertTrue(RetroSaveFiles.whenSaid(now - 26 * 3_600_000L, now).startsWith("Yesterday "))
         assertEquals(3, RetroSaveFiles.whenSaid(now - 3 * 86_400_000L, now).substringBefore(' ').length)
         assertEquals("22 Nov", RetroSaveFiles.whenSaid(now - 30 * 86_400_000L, now))
+    }
+
+    @Test
+    fun aSaveIsAskedAfterByItsTimeAlone() {
+        val s = RetroSaveFiles.stampScript("/data/data/com.retroarch.aarch64/neon/saves", "Kirby's Adventure (USA)", 0)
+        assertTrue(s.contains("'Kirby'\\''s Adventure (USA).state'"))
+        assertFalse(s.contains("base64"))
+        assertEquals(1_766_400_001_000L, RetroSaveFiles.parseStamp("noise\nat|1766400001\n"))
+        assertEquals(0L, RetroSaveFiles.parseStamp("at|0"))
+        assertNull(RetroSaveFiles.parseStamp("refused"))
+    }
+
+    @Test
+    fun aSaveCountsFromTheSecondItWasAskedFor() {
+        val asked = 1_766_400_001_640L
+        // (the file's time keeps whole seconds: made the same second counts, the one before doesn't)
+        assertTrue(RetroSaveFiles.madeSince(1_766_400_001_000L, asked))
+        assertTrue(RetroSaveFiles.madeSince(1_766_400_003_000L, asked))
+        assertFalse(RetroSaveFiles.madeSince(1_766_400_000_000L, asked))
+        assertFalse(RetroSaveFiles.madeSince(0L, asked))
     }
 }

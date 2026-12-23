@@ -767,7 +767,8 @@ object RetroLibrary {
 
     /** The picture look chosen for [game] in its options ([RetroPicture]), Sharp until one is. */
     fun picture(context: Context, game: Game): RetroPicture.Look =
-        RetroPicture.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("picture_${game.path.hashCode().toUInt()}", null))
+        if (!RetroPicture.offered(game.console.short)) RetroPicture.Look.Sharp
+        else RetroPicture.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("picture_${game.path.hashCode().toUInt()}", null))
 
     /** Keeps [look] as [game]'s picture, from its next start. */
     fun setPicture(context: Context, game: Game, look: RetroPicture.Look) {

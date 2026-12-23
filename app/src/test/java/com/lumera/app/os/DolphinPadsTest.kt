@@ -82,6 +82,6 @@ class DolphinPadsTest {
         val script = DolphinPads.gfxScript("org.dolphinemu.dolphinemu")
         assertTrue("/files/Config/GFX.ini" in script)
         assertTrue("grep -q '^\\[Settings\\]'" in script)
-        assertTrue("ShaderCompilationMode = 2" in script)
+        assertTrue("ShaderCompilationMode = 3" in script)
     }
 }

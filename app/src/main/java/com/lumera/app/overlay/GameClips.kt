@@ -153,7 +153,7 @@ internal object GameClips {
             // (a heavy game, GameCube/Wii in Dolphin or a 3D console in RetroArch, is kept at 720p
             // 30 so the mirroring never takes the GPU the game needs; a change of weight starts
             // the recording again; function critic 7)
-            val heavy = game != null && heavyGame(game)
+            val heavy = game != null && heavyGame(context, game)
             if (game != null && replay != null && heavy != replayHeavy) stop()
             if (game != null && seconds(context) > 0 && projection != null) start(context, heavy)
             else if (game == null && !test) stop()
@@ -161,9 +161,11 @@ internal object GameClips {
     }
 
     /** Whether [pkg]'s game asks the box's GPU for much: Dolphin's, or a classic one off RetroArch's light consoles. */
-    private fun heavyGame(pkg: String): Boolean {
+    private fun heavyGame(context: Context, pkg: String): Boolean {
         if (pkg == com.lumera.app.os.RetroLibrary.DOLPHIN) return true
-        val console = com.lumera.app.os.RetroLibrary.playing(pkg)?.console?.short ?: return false
+        // (the game kept in the box's settings too, so after the OS has started again an N64 game
+        // still records light; function critic 8)
+        val console = com.lumera.app.os.RetroLibrary.playing(context, pkg)?.console?.short ?: return false
         return !com.lumera.app.os.RetroCommand.rewinds(console)
     }
 

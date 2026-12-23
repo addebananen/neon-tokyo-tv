@@ -25,6 +25,20 @@ object RetroPicture {
 
     fun of(key: String?): Look = Look.entries.firstOrNull { it.key == key } ?: Look.Sharp
 
+    /**
+     * The consoles a look is offered for: the 2D ones, a few hundred lines high, which the box
+     * shades at six times their size with ease (a SNES's 256x224 is 1536x1344). A 3D console's
+     * picture is already bigger (an N64 drawn at 640x480, a PlayStation's 640x480 modes), and six
+     * times that is more than the box's GPU draws each frame (function critic 8): those stay Sharp.
+     */
+    fun offered(console: String?): Boolean = console in TWO_D
+
+    private val TWO_D = setOf(
+        "NES", "Famicom Disk", "SNES", "Game Boy", "GB Color", "GBA", "Mega Drive", "Master System",
+        "Game Gear", "PC Engine", "Atari 2600", "Atari 7800", "Neo Geo Pocket", "Virtual Boy",
+        "WonderSwan", "WonderSwan Color", "Arcade", "Neo Geo", "Mega-CD", "32X", "DS"
+    )
+
     /** The preset RetroArch loads: the look's pass at six times the game's size, then smoothed to the screen. */
     fun preset(look: Look): String = buildString {
         appendLine("shaders = \"2\"")
