@@ -2766,7 +2766,9 @@ private fun FocusableSeekBar(
                             val x = (barW * at - pillW / 2f).coerceIn(0f, (barW - pillW).toFloat().coerceAtLeast(0f))
                             IntOffset(x.roundToInt(), -(27.dp.toPx() + 6.dp.toPx() * (1f - shown)).roundToInt())
                         }
-                        .graphicsLayer { alpha = shown }
+                        // (only once the knob has moved: at the start it said what the time on the
+                        // left already did, "1:12" twice, critic film round 20)
+                        .graphicsLayer { alpha = if (kotlin.math.abs(moved) < 1_000L) 0f else shown }
                         .background(Color(0xE60A1020), RoundedCornerShape(10.dp))
                         .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp)
