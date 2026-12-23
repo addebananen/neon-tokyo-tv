@@ -242,6 +242,13 @@ private fun DetailsScreenBody(
             com.lumera.app.ui.player.base.NowPlayingMeta.set(movie, setOf(id, streamId))
         }
     }
+    // ...and who is in it, for the pause screen's faces (Neon Tokyo OS)
+    val pauseCast = state.tmdbEnrichment?.castMembers
+    LaunchedEffect(showMovieContent, movie, pauseCast) {
+        if (showMovieContent && movie != null && pauseCast != null) {
+            com.lumera.app.ui.player.base.NowPlayingMeta.setCast(movie.id, pauseCast)
+        }
+    }
     val sidebarState = if (isCurrentMovie) state.sidebarState else SidebarState.Closed
 
     val accentColor = MaterialTheme.colorScheme.primary

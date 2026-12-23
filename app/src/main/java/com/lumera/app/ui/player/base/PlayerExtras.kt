@@ -102,9 +102,24 @@ object NowPlayingMeta {
     /** The title's own colour, taken from its poster by the details page; null for the theme's. */
     @Volatile var accent: Int? = null
 
+    /** Who is in it (the title page's cast, best billed first), for the pause screen. */
+    @Volatile private var cast: List<com.lumera.app.data.tmdb.TmdbCastInfo> = emptyList()
+    @Volatile private var castOf: String? = null
+
     fun set(item: MetaItem, aliases: Set<String>) {
+        if (item.id != meta?.id) cast = emptyList()
         meta = item
         ids = (aliases + item.id).filter { it.isNotBlank() }.toSet()
+    }
+
+    fun setCast(metaId: String, members: List<com.lumera.app.data.tmdb.TmdbCastInfo>) {
+        castOf = metaId
+        cast = members
+    }
+
+    fun castFor(playbackId: String): List<com.lumera.app.data.tmdb.TmdbCastInfo> {
+        val m = forId(playbackId) ?: return emptyList()
+        return if (castOf == m.id) cast else emptyList()
     }
 
     fun forId(playbackId: String): MetaItem? {
@@ -122,8 +137,12 @@ data class PauseInfo(
     /** "2017 · 2 h 44 min · Sci-Fi, Drama" */
     val factsLine: String?,
     val description: String?,
-    val rating: String?
+    val rating: String?,
+    /** The best-billed faces (Neon Tokyo OS): name, part, photo */
+    val cast: List<PauseCast> = emptyList()
 )
+
+data class PauseCast(val name: String, val part: String?, val photo: String?)
 
 /** The player's remembered choices: night mode, sound sync, the stats panel, picture fit per title. */
 internal object PlayerPrefs {
@@ -187,6 +206,54 @@ fun durationWords(ms: Long): String {
  * The pause screen: after a few seconds paused, the film steps back behind a dark veil and the
  * title, a line of facts, what it is about and how much is left come up one after another.
  */
+/** One face on the pause screen: the photo in a disc (or the initials), the name, the part. */
+@Composable
+private fun PauseFace(face: PauseCast) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(88.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(60.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF1E2A3F))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+        ) {
+            val initials = face.name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+            Text(initials, color = Color.White.copy(alpha = 0.8f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            if (!face.photo.isNullOrBlank()) AsyncImage(
+                model = face.photo,
+                contentDescription = face.name,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            face.name,
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        face.part?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it.substringBefore(" / "),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
+
 @Composable
 internal fun CinematicPauseOverlay(
     info: PauseInfo,
@@ -313,15 +380,29 @@ internal fun CinematicPauseOverlay(
                 }
                 QualityChips(accent)
             }
-            if (!info.description.isNullOrBlank()) {
-                Text(
-                    text = info.description,
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 560.dp).step(3)
-                )
+            // (OS: the story, and beside it at the line's far end who is in it: a pause is when
+            // "who is that?" comes up, critic film rounds 18-20 asked for the cast on pause)
+            val faces = if (com.lumera.app.os.NeonOs.active) info.cast.take(4) else emptyList()
+            if (!info.description.isNullOrBlank() || faces.isNotEmpty()) Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (!info.description.isNullOrBlank()) {
+                    Text(
+                        text = info.description,
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 560.dp).step(3)
+                    )
+                }
+                if (faces.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.step(3)) {
+                        faces.forEach { PauseFace(it) }
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
             if (durationMs > 0L) {

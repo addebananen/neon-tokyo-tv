@@ -375,7 +375,14 @@ fun PlayerScreen(
                 else listOfNotNull(year, runtime, genres).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }),
             description = episode?.overview?.takeIf { it.isNotBlank() } ?: meta?.description
                 ?: if (ciFilm) "A made-up film for the Neon Tokyo OS test: a night in Tokyo told in colour alone, from the last train to the first light over the bay." else null,
-            rating = meta?.imdbRating?.takeIf { it.isNotBlank() && it != "0" } ?: if (ciFilm) "7.4" else null
+            rating = meta?.imdbRating?.takeIf { it.isNotBlank() && it != "0" } ?: if (ciFilm) "7.4" else null,
+            cast = if (ciFilm) listOf(
+                com.lumera.app.ui.player.base.PauseCast("Aiko Mori", "Rin", null),
+                com.lumera.app.ui.player.base.PauseCast("Kenji Sato", "The driver", null),
+                com.lumera.app.ui.player.base.PauseCast("Yui Hara", "Mika", null)
+            ) else com.lumera.app.ui.player.base.NowPlayingMeta.castFor(titleKey).take(4).map {
+                com.lumera.app.ui.player.base.PauseCast(it.name, it.character, it.photo)
+            }
         )
     }
 
