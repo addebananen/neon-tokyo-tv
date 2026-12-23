@@ -218,11 +218,10 @@ private fun TodayCard(modifier: Modifier) {
                             Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.let { "Key ${it.name}" } ?: "", 11.sp, alpha = 0.7f) }
                         } else CardWords(Jam.current?.name ?: "", 25.sp)
                     }
-                    // (the chords before, the last one first: read from the chord now back)
-                    val before = JamSong.recent
+                    // (the chords in time order up to the one now, as the corner card says them)
                     CardWords(
                         when {
-                            chord != null -> if (before.isEmpty()) "Song chords" else "Before " + before.reversed().joinToString(" · ")
+                            chord != null -> songPath(chord).takeIf { it.isNotBlank() } ?: "Song chords"
                             Jam.simulated -> "Demo bass · no sound card"
                             else -> Jam.route?.inName ?: "Sound card"
                         },

@@ -216,6 +216,11 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                     Modifier.size(26.dp).drawBehind {
                         val r = size.minDimension / 2f
                         if (i == 0) drawCircle(accent, r)
+                        // (the third in the instrument's colour, as the corner card rings it)
+                        else if (i == 1) {
+                            drawCircle(accent.copy(alpha = 0.3f), r - 1.25.dp.toPx())
+                            drawCircle(accent, r - 1.25.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+                        }
                         else drawCircle(ink.copy(alpha = 0.7f), r - 0.8.dp.toPx(), style = Stroke(1.6.dp.toPx()))
                         if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit), r)
                     },
@@ -330,11 +335,11 @@ private fun HudCard(shown: Boolean) {
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
             }
             .drawBehind { drawRoundRect(HudSmoke, cornerRadius = androidx.compose.ui.geometry.CornerRadius(22.dp.toPx())) }
-            .btPanel(HudShape, sheet = true, tone = 0.66f)
+            .btPanel(HudShape, sheet = true, tone = 0.82f)
             .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(140.dp)) {
+            Column(Modifier.width(132.dp)) {
                 // the key over the chord, the chord large, the ones just before it under it
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BassMark(accent, Modifier.size(14.dp), guitar = guitar, plain = true)
@@ -343,12 +348,12 @@ private fun HudCard(shown: Boolean) {
                 }
                 // (a long name, "F♯(♭5)", set smaller: the column never clips it)
                 ChordName(chord, if ((chord?.name?.length ?: 0) > 3) 38.sp else 54.sp, accent, tight = true)
-                val before = JamSong.recent
-                // (said as the chords before, the last one first: read from the chord now back)
-                HudWords(if (before.isEmpty()) " " else "Before  " + before.reversed().joinToString(" · "), 13.sp, Color.White.copy(alpha = 0.72f))
+                // (in time order, up to the chord now: "C · Am · F → G" reads as what led here,
+                // never as chords to come; the last three)
+                HudWords(songPath(chord), 13.sp, Color.White.copy(alpha = 0.72f))
             }
             Spacer(Modifier.width(10.dp))
-            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(280.dp, if (guitar) 118.dp else 112.dp), played = playedPc(), labels = true)
+            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(244.dp, if (guitar) 108.dp else 100.dp), played = playedPc(), labels = true)
         }
     }
 }
@@ -359,6 +364,13 @@ private fun HudWords(text: String, size: TextUnit, color: Color, spaced: Boolean
         text, maxLines = 1, overflow = TextOverflow.Ellipsis,
         style = TextStyle(color = color, fontSize = size, fontFamily = Body, letterSpacing = if (spaced) 1.6.sp else 0.sp, shadow = Shadow(Color.Black.copy(alpha = 0.4f), Offset(0f, 1f), 6f))
     )
+}
+
+/** The song's last chords in time order up to the one now ("C · Am · F → G"), or a blank line. */
+internal fun songPath(chord: SongChord?): String {
+    val before = JamSong.recent.takeLast(3)
+    if (chord == null || before.isEmpty()) return " "
+    return before.joinToString(" · ") + " → " + chord.name
 }
 
 /** The pitch class of the note the bass plays now (0 = C), or null. */

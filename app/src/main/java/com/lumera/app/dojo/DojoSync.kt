@@ -289,7 +289,8 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
                 when {
                     ms < 12 -> "${t.label}: right on time, nothing to take out"
                     // ("the middle of the eight": the figure is their median, not their average)
-                    else -> "${t.label} plays you $ms ms late (median of 8 plucks) · taken out of every groove"
+                    // (a demo keeps nothing: said as what would be done)
+                    else -> "${t.label} plays you $ms ms late (median of 8 plucks) · ${if (t.demo) "would be" else ""} taken out of every groove".replace("·  ", "· ")
                 },
                 15.sp, color = Soft, font = Heavy
             )

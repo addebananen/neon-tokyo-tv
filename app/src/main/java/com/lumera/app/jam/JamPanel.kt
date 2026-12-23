@@ -115,6 +115,7 @@ internal val BassBlue = Color(0xFF39C4FF)
 internal val GuitarPink = Color(0xFFFF5FA2)
 internal val LiveGreen = Color(0xFF4CD07D)
 internal val WarnAmber = Color(0xFFFFB340)
+internal val StopRed = Color(0xFFC8102E)
 private val Ink = Color(0xFF0B0D12)
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.45f)
@@ -716,8 +717,13 @@ private fun Meter(accent: Color) {
                     // near (flat where it starts, rounded with the track where it ends)
                     val hot = place(ceil - 3f)
                     clipPath(Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, r)) }) {
-                        // (quiet at rest: only the guard's own amber is loud)
-                        drawRect(WarnAmber.copy(alpha = if (guarding) 0.6f else 0.28f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height))
+                        // (quiet at rest: a faint amber glow into the end, no block (a tan stub read as
+                        // dirt, round 9); only the guard's own amber is loud)
+                        if (guarding) drawRect(WarnAmber.copy(alpha = 0.6f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height))
+                        else {
+                            val from = size.width * minOf(hot, 0.92f)
+                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to WarnAmber.copy(alpha = 0.25f), startX = from, endX = size.width), Offset(from, 0f), Size(size.width - from, size.height))
+                        }
                     }
                     val w = size.width * level
                     // (while the feedback guard holds the sound down the bar says so, as the warning
@@ -741,7 +747,8 @@ private fun Meter(accent: Color) {
                     // (no scale under it: unlabelled ticks said nothing; the amber end and the
                     // ceiling's bar are the marks that matter)
                     // the ceiling: the track's end, marked (nothing ever goes past it)
-                    drawRect(Color.White.copy(alpha = 0.55f), Offset(size.width - 2.dp.toPx(), -3.dp.toPx()), Size(2.dp.toPx(), size.height + 6.dp.toPx()))
+                    // (a crisp amber tick, standing proud of the track)
+                    drawRect(WarnAmber, Offset(size.width - 1.5.dp.toPx(), -4.dp.toPx()), Size(1.5.dp.toPx(), size.height + 8.dp.toPx()))
                     // the peak, held for a second: a bead, never mistaken for the ceiling's bar
                     val now = System.nanoTime() / 1e9f
                     if (peak >= hold[0] || now - hold[1] > 1.2f) { hold[0] = peak; hold[1] = now }
@@ -853,7 +860,8 @@ private fun SongIdle(plate: Boolean) {
         Spacer(Modifier.width(8.dp))
         Words(
             when {
-                !JamSong.enabled -> if (plate) "Off · OK turns them on" else "Off"
+                // (the help line under the rows says what OK does: said once)
+                !JamSong.enabled -> "Off"
                 Jam.live -> "Waiting for music"
                 else -> "Shown while you play"
             },
@@ -1000,7 +1008,7 @@ private fun Pedals() {
                             // glass pane's own plate on a small circle hardly showed, run 445)
                             if (litNow > 0f) {
                                 drawCircle(Color.White.copy(alpha = litNow), size.minDimension / 2f)
-                                drawCircle(p.color.copy(alpha = litNow), size.minDimension / 2f + 3.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+                                drawCircle(p.color.copy(alpha = litNow), size.minDimension / 2f + 2.5.dp.toPx(), style = Stroke(2.5.dp.toPx()))
                             }
                             if (glowNow > 0f) {
                                 drawCircle(p.color.copy(alpha = 0.22f * glowNow * (1f - litNow)))
@@ -1012,7 +1020,8 @@ private fun Pedals() {
                             drawCircle(if (on) p.color else Color.White.copy(alpha = 0.2f), radius = 2.dp.toPx(), center = Offset(size.width / 2f, 6.5.dp.toPx()))
                         }
                 )
-                Spacer(Modifier.height(4.dp))
+                // (clear of the focus ring: it touched the name, round 9)
+                Spacer(Modifier.height(8.dp))
                 Words(p.name, 11.5.sp, if (focused) Color.White else Soft)
             }
         }
@@ -1122,7 +1131,8 @@ private fun Bottom() {
             val focused = JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Bottom && JamPanel.col == i
             val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "JamBottom")
             val primary = i == 2
-            val tint = if (Jam.live) Color(0xFFFF5A5F) else LiveGreen
+            // (one deep red for both instruments: a coral Stop sat too near the guitar's pink, round 9)
+            val tint = if (Jam.live) StopRed else LiveGreen
             // (read in the composition: a draw-only read inside the glass pane may not reach the screen)
             val litNow = lit
             Box(
@@ -1132,14 +1142,23 @@ private fun Bottom() {
                     .graphicsLayer { val s = 1f + 0.06f * lit; scaleX = s; scaleY = s }
                     .ccPane(RoundedCornerShape(50), { lit })
                     // (Stop a solid red with white words at rest, plain from the sofa; white in focus)
-                    .drawBehind { if (primary && litNow < 1f) drawRoundRect(tint.copy(alpha = 0.85f * (1f - litNow)), cornerRadius = CornerRadius(size.height / 2f)) },
+                    .drawBehind { if (primary && litNow < 1f) drawRoundRect(tint.copy(alpha = 1f - litNow), cornerRadius = CornerRadius(size.height / 2f)) },
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (i == 1) {
                         Words("Out ", 10.sp, if (lit > 0.5f) Ink.copy(alpha = 0.55f) else Faint, shade = false)
                     }
-                    Words(label, 12.sp, if (lit > 0.5f) Ink else if (primary) (if (Jam.live) Color.White else Ink) else Color.White, shade = lit < 0.5f && !primary)
+                    val ink = if (lit > 0.5f) Ink else if (primary) (if (Jam.live) Color.White else Ink) else Color.White
+                    // (the button's sign before its word: ■ stops, ▶ plays)
+                    if (primary) {
+                        Box(Modifier.size(10.dp).drawBehind {
+                            if (Jam.live) drawRoundRect(ink, Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(1.5.dp.toPx()))
+                            else drawPath(Path().apply { moveTo(1.dp.toPx(), 0f); lineTo(size.width, size.height / 2f); lineTo(1.dp.toPx(), size.height); close() }, ink)
+                        })
+                        Spacer(Modifier.width(7.dp))
+                    }
+                    Words(label, 12.sp, ink, shade = lit < 0.5f && !primary)
                 }
             }
         }

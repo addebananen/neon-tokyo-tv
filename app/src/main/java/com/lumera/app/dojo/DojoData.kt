@@ -82,7 +82,7 @@ internal object DojoData {
             "echo", "Echo the bass", "Hear a line, play it back", Color(0xFFFFB340), listOf(
                 Level("Three notes", "Steps from the root: 1, 2, 3", Game.Echo(listOf("1", "2", "3"), 3, 1), "It always starts on the root. Listen: up or down?"),
                 Level("Four in steps", "Degrees 1 to 5, a step at a time", Game.Echo(listOf("1", "2", "3", "4", "5"), 4, 1)),
-                Level("The triad", "Jumps between 1, 3, 5 and 8", Game.Echo(listOf("1", "3", "5", "8"), 4, 2)),
+                Level("Triad and octave", "Jumps between 1, 3, 5 and 8", Game.Echo(listOf("1", "3", "5", "8"), 4, 2)),
                 Level("The major scale", "Steps and small jumps", Game.Echo(listOf("1", "2", "3", "4", "5", "6", "7", "8"), 4, 2)),
                 Level("Minor rock riff", "Minor pentatonic: 1, ♭3, 4, 5, ♭7", Game.Echo(listOf("1", "b3", "4", "5", "b7", "8"), 4, 2, minor = true)),
                 Level("Five notes, any start", "It can begin anywhere in the scale", Game.Echo(listOf("1", "2", "3", "4", "5", "6", "7", "8"), 5, 2, anyStart = true)),

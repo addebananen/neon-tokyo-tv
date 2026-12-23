@@ -56,7 +56,7 @@ internal fun DojoHomeScreen() {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 skills.chunked(5).forEachIndexed { row, line ->
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        line.forEachIndexed { col, s -> SkillCard(s, row * 5 + col == focus) }
+                        line.forEachIndexed { col, s -> SkillCard(s, row * 5 + col == focus, col) }
                     }
                 }
             }
@@ -246,7 +246,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.flame(c: Color) {
 
 /** One skill: its mark, name, stars and how far, lit in its colour in focus; dim and locked until opened. */
 @Composable
-private fun SkillCard(s: Skill, focused: Boolean) {
+private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
     val open = s.id == "tune" || DojoProgress.open(s)
     val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "DojoCard")
     val stars = DojoProgress.starsOf(s)
@@ -254,7 +254,11 @@ private fun SkillCard(s: Skill, focused: Boolean) {
     Box(
         Modifier
             .size(162.dp, 136.dp)
-            .graphicsLayer { val k = 1f + 0.07f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.55f + 0.3f * lit }
+            .graphicsLayer {
+                val k = 1f + 0.07f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.55f + 0.3f * lit
+                // (the edge columns grow inwards: the last one's focus ran past the TV's safe edge, round 9)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(when (col) { 0 -> 0.1f; 4 -> 0.9f; else -> 0.5f }, 0.5f)
+            }
             .drawBehind {
                 val r = CornerRadius(22.dp.toPx())
                 if (lit > 0f) drawRoundRect(s.color.copy(alpha = 0.35f * lit), Offset(-6.dp.toPx(), -6.dp.toPx()), Size(size.width + 12.dp.toPx(), size.height + 12.dp.toPx()), CornerRadius(28.dp.toPx()))
@@ -277,7 +281,16 @@ private fun SkillCard(s: Skill, focused: Boolean) {
                 Say(if (ms != null) "${DojoSync.outLabel()} · ${DojoSync.msText(ms)}" else "Once for each output", 12.sp, color = if (ms != null) s.color else Soft, font = if (ms != null) Digits else Text)
             }
             // (what opens it, short: the skill it waits on)
-            else if (!open) Say("Locked · after " + s.needs.joinToString(" and ") { (id, _) -> DojoData.skill(id).name }, 12.sp, color = Soft)
+            else if (!open) Row(verticalAlignment = Alignment.CenterVertically) {
+                // (a padlock: locked said at a glance, not only in words)
+                Box(Modifier.size(10.dp, 12.dp).drawBehind {
+                    val u = 1.dp.toPx()
+                    drawArc(Soft, 180f, 180f, false, Offset(2f * u, 0.5f * u), Size(size.width - 4f * u, 8f * u), style = Stroke(1.5f * u))
+                    drawRoundRect(Soft, Offset(0f, 4.5f * u), Size(size.width, size.height - 4.5f * u), CornerRadius(2f * u))
+                })
+                Spacer(Modifier.width(6.dp))
+                Say("Locked · after " + s.needs.joinToString(" and ") { (id, _) -> DojoData.skill(id).name }, 12.sp, color = Soft)
+            }
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).drawBehind { star(center, size.minDimension / 2f, if (stars > 0) Gold else null, if (stars > 0) Gold else Faint, 1.dp.toPx()) })
                 Spacer(Modifier.width(5.dp))
@@ -357,7 +370,8 @@ internal fun LevelsScreen(s: Skill) {
                 // it asks of the hands, drawn)
                 val lv = s.levels.getOrNull(DojoNav.levelFocus)
                 if (s.levels.size <= 5 && lv != null) {
-                    Spacer(Modifier.weight(1f))
+                    // (right under the list: at the screen's foot it read as apart from it)
+                    Spacer(Modifier.height(10.dp))
                     LevelPreview(s, DojoNav.levelFocus, lv)
                 }
             }
@@ -390,7 +404,7 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
             else -> null
         }
         when {
-            strings != null && frets != null -> Box(Modifier.fillMaxWidth().height(70.dp).drawBehind {
+            strings != null && frets != null -> Column { Box(Modifier.fillMaxWidth().height(70.dp).drawBehind {
                 val left = 22.dp.toPx()
                 val fw = (size.width - left) / (Theory.FRETS + 1)
                 fun y(st: Int) = size.height - 8.dp.toPx() - st * (size.height - 16.dp.toPx()) / 3f
@@ -405,6 +419,15 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
                 Column(Modifier.height(70.dp).padding(vertical = 2.dp), verticalArrangement = Arrangement.SpaceBetween) {
                     for (st in 3 downTo 0) Say(Theory.STRING_NAMES[st], 11.sp, color = if (st in strings) Color.White else Faint, font = Heavy)
                 }
+            }
+            // the fret numbers under it, the level's own range brighter
+            Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 4.dp)) {
+                for (f in 0..Theory.FRETS) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (f in setOf(0, 3, 5, 7, 9, 12) || f == frets.first || f == frets.last) Say("$f", 11.sp, font = Digits, color = if (f in frets) Color.White else Faint)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Say("Strings ${strings.sorted().joinToString(" ") { Theory.STRING_NAMES[it] }} · frets ${frets.first} to ${frets.last}", 13.sp, color = Soft, font = Heavy)
             }
             hits != null -> Row(verticalAlignment = Alignment.CenterVertically) {
                 // one bar: four beats, the hits on them (and between them) as the lane draws them
