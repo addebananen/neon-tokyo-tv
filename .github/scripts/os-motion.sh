@@ -1364,6 +1364,11 @@ fi
 yshot ytm-shuffle
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
 yshot ytm-more
+# The song's Share (second from the foot, above "Clear your queue" while songs are queued by hand):
+# its link as a code for a phone, in the menu's own place (function critic round 13)
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_CENTER; sleep 2
+yshot ytm-share
+adb logcat -d -s NeonYouTube:I | grep -q "card menu: share link for" || echo "::warning::The song's Share showed no link (Now Playing's More)"
 # (counted from here: run 387's check was met by a YouTube card's menu much earlier, while this
 # Back was taken by the music tab's rows under Now Playing)
 cmb=$(adb logcat -d -s NeonYouTube:I | grep -c "card menu: closed by Back" || true)

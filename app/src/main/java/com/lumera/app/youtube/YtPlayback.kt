@@ -113,6 +113,8 @@ data class YtNowPlaying(
     val countdown: YtCountdown? = null,
     /** Neon Tokyo OS: where the last skipped segment began, so the skip can be taken back. */
     val skippedFrom: Long = -1L,
+    /** Neon Tokyo OS: the video went on from where it was left (ms), for a while after it opened, so it can start over. */
+    val resumedFrom: Long = -1L,
     /** Neon Tokyo OS: a segment playing now that is offered, not skipped ("Skip intro"). */
     val asking: YtSegment? = null,
     /** Neon Tokyo OS: the music's repeat (off, the queue round, this song) and shuffle, kept from song to song. */
@@ -630,6 +632,13 @@ object YtPlayback {
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
             if (source != null) player.setMediaSource(source, startMs)
+            // (Neon Tokyo OS: a video that goes on from where it was left says so, and offers its
+            // start, as YouTube's own player does: function critic round 13)
+            if (os && source != null && startMs > 10_000 && !resumeWasSent && !video.isLive && !music && !_state.value.songMode) {
+                _state.update { if (it.video?.id == video.id) it.copy(resumedFrom = startMs) else it }
+                Log.i("NeonYouTube", "start: ${video.id} resumed at ${startMs / 1000} s, Start over offered")
+                scope.launch { delay(60_000); _state.update { if (it.video?.id == video.id && it.resumedFrom == startMs) it.copy(resumedFrom = -1L) else it } }
+            }
             // (-1: began at a start point, not yet ready; the 6 s run from its first ready frame, so a
             // slow load doesn't use them up: function critic round 9)
             openedAt = if (source != null && startMs > 0) -1L else 0L
@@ -735,9 +744,23 @@ object YtPlayback {
     /** The next [play] of [videoId] starts at [ms] (YtCast: the phone was already that far in). */
     fun startAt(videoId: String, ms: Long) { sentStart = videoId to ms }
 
+    /** The last start came from [startAt] (a phone, a retry), not from where the video was left. */
+    private var resumeWasSent = false
+
+    /** Neon Tokyo OS: a video that went on from where it was left, from its start instead. */
+    fun startOver() {
+        val player = exo ?: return
+        val s = _state.value
+        if (s.resumedFrom < 0) return
+        player.seekTo(0)
+        _state.update { it.copy(resumedFrom = -1L) }
+        Log.i("NeonYouTube", "start over: ${s.video?.id} from the start")
+    }
+
     /** Where to start: the account's own resume point when YouTube has one, from the start when nearly done. */
     private fun resumeAt(video: YtVideo, lengthMs: Long): Long {
-        sentStart?.let { (id, ms) -> sentStart = null; if (id == video.id && !video.isLive) return ms }
+        resumeWasSent = false
+        sentStart?.let { (id, ms) -> sentStart = null; if (id == video.id && !video.isLive) { resumeWasSent = true; return ms } }
         if (video.isLive) return C.TIME_UNSET
         val startSec = video.raw?.startTimeSeconds ?: 0
         // (Neon Tokyo OS: a start point in a video's last seconds, as YouTube sends for one seen to

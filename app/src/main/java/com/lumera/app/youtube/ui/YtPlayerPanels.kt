@@ -485,7 +485,8 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Up next", style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold))
-                    Text(if (passive) "Plays when this one ends" else "Plays in $seconds s", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                    // (the ring already says the seconds: "Plays in 7 s" beside it said it twice, looks critic round 13)
+                    Text(if (passive) "Plays when this one ends" else "Starts on its own", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
                 }
             }
         } else Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))

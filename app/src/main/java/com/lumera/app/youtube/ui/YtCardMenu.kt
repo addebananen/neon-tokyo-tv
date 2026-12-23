@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -108,7 +110,9 @@ enum class CardAction {
      */
     PagePlay, PageShuffle, PagePlayNext, PageAddToQueue, PageRadio,
     /** Neon Tokyo OS: the songs queued by hand taken out at once (a party's guests' songs stay). */
-    ClearQueue
+    ClearQueue,
+    /** Neon Tokyo OS: the song's link as a QR a phone's camera opens (the menu shows it in its own place). */
+    Share
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -188,6 +192,8 @@ private fun actionsFor(
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        // (as the video player's More has it: function critic round 13 found no way to send the song to a phone)
+        if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         // (function critic round 7: no way to empty a long queue but one song at a time)
         if (com.lumera.app.os.NeonOs.active && now.queued > 0 && now.upNext.take(now.queued).any { !now.addedBy.containsKey(it.id) || !party }) add(CardAction.ClearQueue to "Clear your queue")
         return@buildList
@@ -273,6 +279,8 @@ fun CardMenuSheet(
     var last by remember { mutableStateOf(video) }
     if (video != null) last = video
     var playlists by remember(video?.key) { mutableStateOf(false) }
+    // (Neon Tokyo OS: Share shows the link's code in the menu's place of its rows)
+    var sharing by remember(video?.key) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
         // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
@@ -407,12 +415,31 @@ fun CardMenuSheet(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                actions.forEachIndexed { i, (action, label) ->
+                if (sharing) {
+                    // (a song opens in YouTube Music on the phone, a video on YouTube)
+                    val url = if (v.kind == YtVideo.Kind.Music) "https://music.youtube.com/watch?v=${v.id}" else "https://youtu.be/${v.id}"
+                    val qr = remember(url) { com.lumera.app.ui.profiles.qrCode(url, 300) }
+                    LaunchedEffect(url) { android.util.Log.i("NeonYouTube", "card menu: share link for ${v.id}") }
+                    Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).focusRequester(first).focusable(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(8.dp)) {
+                            if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the song's link", Modifier.fillMaxSize())
+                        }
+                        Spacer(Modifier.width(18.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 2)
+                            Text("Point a phone\u2019s camera at the code to open it there.", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                } else actions.forEachIndexed { i, (action, label) ->
                     PickRow(
-                        PickItem(i, label, null), on = false, more = action == CardAction.SaveToPlaylist,
+                        PickItem(i, label, null), on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share,
                         modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).padding(horizontal = 10.dp)
                     ) {
-                        if (action == CardAction.SaveToPlaylist) playlists = true else onAction(v, action)
+                        when (action) {
+                            CardAction.SaveToPlaylist -> playlists = true
+                            CardAction.Share -> sharing = true
+                            else -> onAction(v, action)
+                        }
                     }
                 }
             }

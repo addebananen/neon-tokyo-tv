@@ -81,11 +81,22 @@ internal fun ChannelHeader(
     var subscribed by remember(screen.channelId) { mutableStateOf<Boolean?>(null) }
     // (the channel's facts read from its own first video, not the sorted one: no new ask per sort)
     val probe = rows.firstOrNull { r -> r.items.count { it.playable && !it.isShorts && !it.isLive } >= 3 }?.items?.firstOrNull { it.playable } ?: rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.playable && it.channelId == screen.channelId } }
+    // (Neon Tokyo OS: two more of the channel's own videos asked when the first sends no details or
+    // is someone else's, so the head is not left without its count; function critic round 13)
+    val spares = remember(rows, probe?.id) {
+        if (!com.lumera.app.os.NeonOs.active) emptyList()
+        else rows.flatMap { it.items }.filter { it.playable && it.id != probe?.id && it.channelId == screen.channelId && !it.isLive }.distinctBy { it.id }.take(2)
+    }
     LaunchedEffect(probe?.id) {
         val v = probe ?: return@LaunchedEffect
-        val meta = YtEngine.metadata(v) ?: return@LaunchedEffect
+        var meta = YtEngine.metadata(v)?.takeIf { it.channelId == null || it.channelId == screen.channelId }
+        for (s in spares) {
+            if (meta != null) break
+            meta = YtEngine.metadata(s)?.takeIf { it.channelId == null || it.channelId == screen.channelId }
+            if (meta != null) Log.i("NeonYouTube", "channel ${screen.title}: facts from its video ${s.id}")
+        }
         // Only when the video is the channel's own (a "featured" row can lead with someone else's)
-        if (meta.channelId != null && meta.channelId != screen.channelId) return@LaunchedEffect
+        if (meta == null) return@LaunchedEffect
         if (avatar == null) avatar = meta.authorImageUrl?.takeIf { it.isNotBlank() }
         avatar?.let { ChannelPictures.keep(screen.channelId, it) }
         subscribers = meta.subscriberCount?.takeIf { it.isNotBlank() }

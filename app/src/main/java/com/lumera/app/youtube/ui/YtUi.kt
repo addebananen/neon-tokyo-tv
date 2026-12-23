@@ -516,6 +516,7 @@ fun YtCard(
         )
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
         val ownChannel = LocalYtOwnChannel.current
+        val rowWordNow = LocalYtRowWord.current
         val sub = when {
             channel -> video.subtitle
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
@@ -539,6 +540,8 @@ fun YtCard(
                         .map { part -> if (Regex("\\d+(s| min|h|d|w|mo|y)").matches(part)) "$part ago" else part }
                         // (the channel's own name left out on its own page, where every card is its: m-102)
                         .let { p -> if (ownChannel != null && p.size > 1) p.filterNot { it.equals(ownChannel, ignoreCase = true) } else p }
+                        // (the row's own kind of list, once in its name, not on every card)
+                        .let { p -> if (rowWordNow != null && p.size > 1) p.filterNot { it.equals(rowWordNow, ignoreCase = true) } else p }
                         // a music list says what it is first, as its cover no longer does
                         .let { p -> if (square && video.kind == YtVideo.Kind.Playlist && !saysItsKind(video)) listOf(playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP")) + p else p }
                 )
@@ -654,7 +657,7 @@ fun YtRowView(
         // The focused card glides to one place at the row's start, as in the film rows
         val density = LocalDensity.current
         val pivot = remember(density, gutter) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { gutter.toPx() }) }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null)) {
         LazyRow(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
@@ -965,6 +968,20 @@ internal val LocalYtGutter = androidx.compose.runtime.staticCompositionLocalOf {
 
 /** Neon Tokyo OS: the channel whose own page this is (its name is left off its cards there). */
 internal val LocalYtOwnChannel = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
+/**
+ * Neon Tokyo OS: the one kind of list a row holds, by its name ("Albums": "album"), left off its
+ * cards' lines, where every card said it again ("Album · 2019" under "Albums": looks critic round 13).
+ */
+internal val LocalYtRowWord = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
+internal fun rowWord(title: String): String? = when (title.trim().lowercase()) {
+    "albums" -> "album"
+    "singles" -> "single"
+    "eps" -> "ep"
+    "playlists", "featured on", "community playlists" -> "playlist"
+    else -> null
+}
 internal val YtPageGutter = 55.dp
 
 /**

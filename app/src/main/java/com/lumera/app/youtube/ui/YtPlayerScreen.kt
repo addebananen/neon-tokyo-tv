@@ -734,6 +734,8 @@ fun YtPlayerScreen(
         // (at the left, where the deck's own "Skip intro" chip stands once a key shows it, so the
         // offer stays in one place: looks critic round 7 found it at the right, then at the left)
         if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, { player.currentPosition }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp))
+        // (Neon Tokyo OS: where it went on from, said for a few seconds; Start over is in the controls)
+        if (os) ResumedNote(now.resumedFrom.takeIf { now.asking == null && !controls && menu == null && !browseShown && now.problem == null }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp))
 
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
@@ -1067,9 +1069,12 @@ private fun ControlDeck(
                     // Subscribe chip steps aside: three chips ran into Previous (run 352's m-84)
                     val behindLive by remember { derivedStateOf { clock().behindLive > 20_000 } }
                     val early = osDeck && now.countdown?.early == true
-                    val extras = if (!osDeck) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive, early).count { it }
+                    val extras = if (!osDeck) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive, early, now.resumedFrom > 0).count { it }
                     if (now.channelId != null && extras < 2) TextChip(osEn("Kanal", "Channel")) { onChannel() }
                     if (now.channelId != null && extras == 0) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
+                    // Neon Tokyo OS: a video that went on from where it was left, from its start
+                    // (for the first minute; function critic round 13)
+                    if (osDeck && now.resumedFrom > 0) TextChip("Start over") { YtPlayback.startOver() }
                     // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
                     if (osDeck && now.skippedFrom >= 0) TextChip("Undo skip") { YtPlayback.undoSkip() }
                     // Neon Tokyo OS: an offered segment playing now
@@ -1612,6 +1617,39 @@ private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, at: () -> Long, m
             Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text("Skip " + askName(a.category), style = Yt.body(15.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: "Resumed at 12:34" for five seconds after a video goes on from where it was left,
+ * with the way to its start (any key shows the controls, where Start over waits).
+ */
+@Composable
+private fun ResumedNote(from: Long?, modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf<Long?>(null) }
+    var said by remember { mutableStateOf(-1L) }
+    LaunchedEffect(from) {
+        val f = from?.takeIf { it > 0 && it != said } ?: run { if (from == null || from <= 0) shown = null; return@LaunchedEffect }
+        said = f
+        shown = f
+        delay(5_000)
+        shown = null
+    }
+    AnimatedVisibility(
+        shown != null, modifier = modifier,
+        enter = fadeIn(tween(200)) + slideInHorizontally(tween(320)) { -it / 3 },
+        exit = fadeOut(tween(220)) + slideOutHorizontally(tween(300)) { -it / 3 }
+    ) {
+        var last by remember { mutableStateOf(0L) }
+        shown?.let { last = it }
+        val shape = RoundedCornerShape(50)
+        Row(
+            Modifier.height(44.dp).clip(shape).background(Color(0xCC16161C)).border(1.dp, Color(0x24FFFFFF), shape).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Resumed at ${formatDuration(last)}", style = Yt.body(15.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
+            Text("  \u00B7  Start over in the controls", style = Yt.body(14.sp, Color.White.copy(alpha = 0.7f)), maxLines = 1)
         }
     }
 }
