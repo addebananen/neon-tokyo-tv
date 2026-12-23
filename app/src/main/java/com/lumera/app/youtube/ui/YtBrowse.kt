@@ -854,10 +854,12 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
         var gaveUp = false
         if (com.lumera.app.os.NeonOs.active) {
             val waited = android.os.SystemClock.uptimeMillis()
-            while (reader.isActive && rows.isEmpty() && android.os.SystemClock.uptimeMillis() - waited < 15_000) delay(250)
+            // (the ask again waits longer: a slow YouTube answered past 15 s twice in run 517)
+            val patience = if (attempt == 0) 15_000L else 30_000L
+            while (reader.isActive && rows.isEmpty() && android.os.SystemClock.uptimeMillis() - waited < patience) delay(250)
             if (reader.isActive && rows.isEmpty()) {
                 reader.cancel(); gaveUp = true
-                android.util.Log.w("NeonYouTube", "channel ${screen.channelId}: nothing in 15 s${if (attempt == 0) ", asked again" else ""}")
+                android.util.Log.w("NeonYouTube", "channel ${screen.channelId}: nothing in ${patience / 1000} s${if (attempt == 0) ", asked again" else ""}")
             }
         }
         if (gaveUp && attempt == 0) { attempt++; return@LaunchedEffect }

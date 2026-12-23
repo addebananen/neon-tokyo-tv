@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 
 /**
  * Neon Tokyo's YouTube: the tabs, and on top of them the player, the music screen, channels and
@@ -794,9 +795,16 @@ class YouTubeActivity : ComponentActivity() {
         // played with its chat: a fixed id stops being live when its stream is restarted
         if (intent?.hasExtra("live_search") == true && ciBox) intent.getStringExtra("live_search")?.takeIf { it.isNotBlank() }?.let { words ->
             lifecycleScope.launch {
-                val rows = kotlinx.coroutines.withTimeoutOrNull(15_000) {
-                    YtEngine.search(words, com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_LIVE).firstOrNull { list -> list.any { r -> r.items.isNotEmpty() } }
-                }.orEmpty()
+                // (the search asked apart, and waited for 15 s at most: runs 493 and 517 never logged
+                // here at all, the wait held by a search that never let go)
+                android.util.Log.i("NeonYouTube", "live search \"$words\": asking")
+                val asked = lifecycleScope.async {
+                    runCatching {
+                        YtEngine.search(words, com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_LIVE).firstOrNull { list -> list.any { r -> r.items.isNotEmpty() } }
+                    }.onFailure { android.util.Log.w("NeonYouTube", "live search failed", it) }.getOrNull().orEmpty()
+                }
+                val rows = kotlinx.coroutines.withTimeoutOrNull(15_000) { asked.await() }.orEmpty()
+                asked.cancel()
                 var live = rows.flatMap { it.items }.filter { it.playable }
                 // (the search sent nothing in run 369, while Home's Live now row had 8 streams:
                 // then a stream from that row, so the chat is still seen)

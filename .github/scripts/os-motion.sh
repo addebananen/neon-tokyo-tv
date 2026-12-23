@@ -1065,8 +1065,9 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat fa
 key BACK; sleep 1.5
 # A channel's page: its head (picture, name, subscribers, Play all, Shuffle, Subscribe), then its rows
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_channel "'UCuAXFkgsw1L7xaCfnd5JJOw|Rick Astley'" > /dev/null 2>&1
-# (its rows, up to 40 s: run 395's came after the shots, and its search had nothing to search)
-for i in $(seq 1 20); do
+# (its rows, up to 60 s: run 395's came after the shots, and its search had nothing to search;
+# the page asks again once after 15 s and then waits 30 s)
+for i in $(seq 1 30); do
   adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "channel Rick Astley: " && break
   sleep 2
 done
