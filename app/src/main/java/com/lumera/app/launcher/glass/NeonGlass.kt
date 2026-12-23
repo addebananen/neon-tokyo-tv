@@ -225,6 +225,10 @@ object NeonGlass {
             // so the plate matches the painted rim exactly; the box round them bounds the draw
             val cw = c.size.width.toFloat()
             val ch = c.size.height.toFloat()
+            // (clipped first: a pane scrolled out of sight (19 on the Games tab) is passed over
+            // before its four corners are worked out, the speed critic, round 8)
+            val clip = c.boundsInWindow()
+            if (clip.width <= 0f || clip.height <= 0f) continue
             val p0 = c.localToWindow(Offset.Zero)
             val p1 = c.localToWindow(Offset(cw, 0f))
             val p2 = c.localToWindow(Offset(0f, ch))
@@ -234,8 +238,6 @@ object NeonGlass {
             val w = br.x - tl.x
             val h = br.y - tl.y
             if (w <= 1f || h <= 1f) continue
-            val clip = c.boundsInWindow()
-            if (clip.width <= 0f || clip.height <= 0f) continue
             if (!keepAbove.isNaN() && tl.y + dy > keepAbove) continue
             val scale = if (cw > 0f) (p1 - p0).getDistance() / cw else 1f
             out[n++] = tl.x + dx; out[n++] = tl.y + dy; out[n++] = w; out[n++] = h

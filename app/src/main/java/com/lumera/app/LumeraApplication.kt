@@ -53,6 +53,7 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         if (com.lumera.app.os.NeonOs.active && org.acra.ACRA.isACRASenderServiceProcess()) return
         // Neon Tokyo OS: settings read in off the main thread before Home asks for them
         com.lumera.app.os.OsWarm.start(this)
+        com.lumera.app.os.OsScreen.init(this)
         startupOptimizer.warmup()
         // The phone remote's page on the home network (Settings › Phone remote)
         com.lumera.app.remote_input.phone.PhoneRemote.init(this)
