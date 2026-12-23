@@ -56,6 +56,17 @@ class NowRulesTest {
     }
 
     @Test
+    fun `clear all's undo names what it took`() {
+        assertEquals("Notification cleared", NoticeRules.clearedAll(1))
+        assertEquals("4 notifications cleared", NoticeRules.clearedAll(4))
+        assertEquals("New episode", NoticeRules.names(listOf("New episode")))
+        assertEquals("New episode and AirPods Pro", NoticeRules.names(listOf("New episode", "AirPods Pro", "New episode")))
+        assertEquals("A, B and C", NoticeRules.names(listOf("A", "B", "C")))
+        assertEquals("A, B and 3 more", NoticeRules.names(listOf("A", "B", "C", "D", "E", " ")))
+        assertEquals("", NoticeRules.names(emptyList()))
+    }
+
+    @Test
     fun `times read as a player writes them`() {
         assertEquals("3:07", NowRules.clock(187_400L))
         assertEquals("0:00", NowRules.clock(0L))

@@ -173,6 +173,9 @@ class CcModel {
      */
     var undo by mutableStateOf<Pair<com.lumera.app.os.OsNotices.Notice, Int>?>(null)
 
+    /** Neon Tokyo OS: what Clear all just took, for a few seconds: "N notifications cleared" with Undo. */
+    var undoAll by mutableStateOf<List<com.lumera.app.os.OsNotices.Notice>?>(null)
+
     /** Neon Tokyo OS: which of the focused row's [CcRow.chips] has the focus (-1: the row itself). */
     var chip by mutableStateOf(-1)
 
@@ -184,6 +187,10 @@ class CcModel {
         val all = com.lumera.app.os.OsNotices.list
         val undone = undo
         val undoRow = undone?.let { CcRow("notice-undo", "Notification cleared", it.first.title, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Replay, value = "Undo") }
+        // (Clear all can be taken back too, as one notice's Clear can: what went, named)
+        undoAll?.let { gone ->
+            add(CcRow("notice-undo-all", NoticeRules.clearedAll(gone.size), NoticeRules.names(gone.map { it.title }), CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Replay, value = "Undo"))
+        }
         if (all.isEmpty()) {
             undoRow?.let { add(it) }
             add(CcRow("notices-none", "Nothing new", "Apps, connections, batteries and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
@@ -886,6 +893,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private fun show(page: CcPage) {
         // Neon Tokyo OS: the notices new as the page opens keep their heading while it shows
         model.undo = null
+        model.undoAll = null
         if (page == CcPage.Notices) {
             model.noticesNew = com.lumera.app.os.OsNotices.unread
             com.lumera.app.os.OsNotices.seen(service)
@@ -998,10 +1006,28 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             row.key == "eq-tv" -> { closeNow(); start(Intent(Settings.ACTION_SOUND_SETTINGS)) }
             row.key == "pic-format" -> show(CcPage.Modes)
             row.key == "notices-clear" -> {
+                val gone = com.lumera.app.os.OsNotices.list
                 com.lumera.app.os.OsNotices.clear(service)
                 model.noticesNew = 0
                 model.undo = null
                 model.row = 0
+                // Neon Tokyo OS: the top says what went, with Undo, the focus on it; it stays while
+                // the focus does and goes six seconds after the focus moves on
+                if (com.lumera.app.os.NeonOs.active && gone.isNotEmpty()) {
+                    Log.i(TAG, "notices cleared ${gone.size}")
+                    model.undoAll = gone
+                    keepWhileFocused("notice-undo-all", { model.undoAll === gone }) { model.undoAll = null }
+                }
+            }
+            row.key == "notice-undo-all" -> {
+                model.undoAll?.let { gone ->
+                    Log.i(TAG, "notices restored ${gone.size}")
+                    model.undoAll = null
+                    com.lumera.app.os.OsNotices.restoreAll(service, gone)
+                    model.row = 0
+                    val sel = model.rows.map { !it.header }
+                    if (sel.getOrNull(0) == false) model.row = nextRow(sel, 0, 1)
+                }
             }
             row.key == "notices-none" -> back()
             row.key == "notice-undo" -> {
@@ -1077,6 +1103,31 @@ class ControlCenter(private val service: AccessibilityService, private val actio
      * the focus staying on the row that comes up into its place; the app's own button does what it
      * says in the app (the notice goes, as a phone's does once acted on).
      */
+    /**
+     * An Undo row's life: it stays while the focus is on [key] and goes six seconds after the focus
+     * moves on (while [still] holds); [end] takes it away, and the focus stays where it was.
+     */
+    private fun keepWhileFocused(key: String, still: () -> Boolean, end: () -> Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val expire = object : Runnable {
+            override fun run() {
+                if (!still()) return
+                if (model.rows.getOrNull(model.row)?.key == key) { main.postDelayed(this, 6_000L); return }
+                val focused = model.rows.getOrNull(model.row)?.key
+                val wasAbove = model.rows.indexOfFirst { it.key == key }.let { it in 0 until model.row }
+                end()
+                val left = model.rows.map { !it.header }
+                if (left.isNotEmpty()) {
+                    // (the row in focus keeps it, though the list above it got one shorter)
+                    val same = model.rows.indexOfFirst { it.key == focused }
+                    val at = (if (same >= 0) same else if (wasAbove) model.row - 1 else model.row).coerceIn(0, left.lastIndex)
+                    model.row = if (left[at]) at else nextRow(left, at, -1)
+                }
+            }
+        }
+        main.postDelayed(expire, 6_000L)
+    }
+
     private fun noticeChip(row: CcRow, index: Int) {
         val n = noticeOf(row.key) ?: return
         val label = row.chips.getOrNull(index) ?: return
@@ -1093,20 +1144,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             if (com.lumera.app.os.NeonOs.active && place >= 0) {
                 val gone = n to place
                 model.undo = gone
-                val main = android.os.Handler(android.os.Looper.getMainLooper())
-                val expire = object : Runnable {
-                    override fun run() {
-                        if (model.undo !== gone) return
-                        if (model.rows.getOrNull(model.row)?.key == "notice-undo") { main.postDelayed(this, 6_000L); return }
-                        model.undo = null
-                        val left = model.rows.map { !it.header }
-                        if (left.isNotEmpty()) {
-                            val at = model.row.coerceIn(0, left.lastIndex)
-                            model.row = if (left[at]) at else nextRow(left, at, -1)
-                        }
-                    }
-                }
-                main.postDelayed(expire, 6_000L)
+                keepWhileFocused("notice-undo", { model.undo === gone }) { model.undo = null }
             }
             val rows = model.rows
             val sel = rows.map { !it.header }

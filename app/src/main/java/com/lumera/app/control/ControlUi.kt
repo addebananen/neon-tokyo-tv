@@ -748,7 +748,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (Os && row.key == "notice-undo" && row.value != null) {
+        if (Os && (row.key == "notice-undo" || row.key == "notice-undo-all") && row.value != null) {
             // (Undo is a button, drawn as the notices' Clear is, not a word in the times' grey: h5)
             NoticeChips(listOf(row.value), -1, lit)
             Spacer(Modifier.width(4.dp))

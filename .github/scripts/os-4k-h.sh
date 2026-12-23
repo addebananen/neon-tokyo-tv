@@ -143,6 +143,20 @@ if adb logcat -d -s OsAppNotices:I | grep "kept from com.android.shell: Quiet on
   fail "notifications: an app with its banners off still showed one"
 fi
 
+# Clear all can be taken back: the top of the list says what went, with Undo, the focus on it
+# (Down to the foot, the last app's switch, then Up onto Clear all)
+h_open control:notices
+hkey DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP
+sleep 2
+hkey DPAD_CENTER; sleep 4
+h_shot cc-notices-cleared-all
+hkey DPAD_CENTER; sleep 4
+h_shot cc-notices-restored-all
+hoff
+adb logcat -d -s ControlCenter:I | grep "notices cleared\|notices restored" | tail -n 2 >> "$h_log"
+grep -q "notices cleared" "$h_log" || fail "notifications: Clear all did not clear them"
+grep -q "notices restored" "$h_log" || fail "notifications: Undo did not bring back what Clear all took"
+
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 key BACK; sleep 4
 
