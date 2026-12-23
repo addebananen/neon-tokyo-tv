@@ -481,7 +481,9 @@ class TmdbMetadataService @Inject constructor(
                         name = video.name ?: "Trailer",
                         key = video.key!!,
                         type = video.type ?: "Video",
-                        thumbnail = "https://img.youtube.com/vi/${video.key}/hqdefault.jpg"
+                        thumbnail = "https://img.youtube.com/vi/${video.key}/hqdefault.jpg",
+                        publishedAt = video.publishedAt,
+                        official = video.official == true
                     )
                 }
         } catch (e: Exception) {

@@ -133,7 +133,8 @@ data class TmdbVideoResult(
     @SerializedName("size") val size: Int? = null,
     @SerializedName("type") val type: String? = null,
     @SerializedName("official") val official: Boolean? = null,
-    @SerializedName("iso_639_1") val iso6391: String? = null
+    @SerializedName("iso_639_1") val iso6391: String? = null,
+    @SerializedName("published_at") val publishedAt: String? = null
 )
 
 // ── Age Ratings ──

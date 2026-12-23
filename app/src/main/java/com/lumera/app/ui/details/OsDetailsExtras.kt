@@ -162,14 +162,21 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
             }
         }
         Spacer(Modifier.height(10.dp))
-        // One line each, level along the row: the kind ("Teaser", "Clip") before the name only when
-        // the name doesn't say it already (critic film round 4: a kind's own line above pushed
-        // that one name down and onto two lines)
-        val kind = video.type.trim().lowercase().replaceFirstChar { it.uppercase() }
+        // Its name on one line, level along the row, and under it in grey what it is and when it came
+        // out ("Trailer  ·  Feb 2024"; critic film round 18: the names alone gave no kind or age and
+        // repeated the still's own title). (A kind's own line above, round 4, pushed one name down.)
         Text(
-            text = if (kind.isEmpty() || video.name.contains(video.type, ignoreCase = true)) video.name else "$kind  ·  ${video.name}",
+            text = video.name,
             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium).themed(),
             color = Color.White.copy(alpha = 0.82f + 0.18f * lit),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = osExtraLine(video.type, video.publishedAt),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp).themed(),
+            color = Color.White.copy(alpha = 0.5f + 0.2f * lit),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

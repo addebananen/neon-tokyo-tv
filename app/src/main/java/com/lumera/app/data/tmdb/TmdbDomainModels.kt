@@ -129,5 +129,9 @@ data class TmdbVideoInfo(
     val name: String,
     val key: String,
     val type: String,
-    val thumbnail: String
+    val thumbnail: String,
+    /** When it came out, as TMDB has it ("2024-02-15T17:00:13.000Z"), for the card's second line. */
+    val publishedAt: String? = null,
+    /** Put out by the studio itself. */
+    val official: Boolean = false
 )
