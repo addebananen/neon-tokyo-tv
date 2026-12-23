@@ -40,7 +40,7 @@ const WORDS = {
       album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar i kväll',
       skipped: 'Någon hoppade precis över', unqueued: 'Borttagen ur kön', notyours: 'Bara den som lade till låten kan ta bort den',
       nothingnext: 'Inget i kön att hoppa till', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
-    yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `nr ${p}`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'Om en minut' : `Om ca ${n} min`),
+    yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'Om en minut' : `Om ca ${n} min`),
   },
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
@@ -63,7 +63,7 @@ const WORDS = {
       album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs tonight',
       skipped: 'Someone just skipped', unqueued: 'Taken out of the queue', notyours: 'Only whoever added a song can take it out',
       nothingnext: 'Nothing in the queue to skip to', playing: 'That one is playing now', already: (m) => m.pos ? `It's already in the queue, at #${m.pos}` : 'It’s already in the queue' },
-    yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p}`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? 'In a minute' : `In about ${n} min`),
+    yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p} in queue`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? 'In a minute' : `In about ${n} min`),
   },
 };
 const T = WORDS[LANG];
@@ -687,15 +687,13 @@ function renderQueue() {
     let li = old.get(k);
     if (li) { old.delete(k); li.classList.add('still'); }
     else { li = songRow(s, fresh++, { mine: isMine, remove: isMine && unq }); li.dataset.k = k; }
-    const sub = li.querySelector('.s');
-    if (sub) {
-      let eta = sub.querySelector('.eta');
-      if (etas[i] == null) eta?.remove();
-      else {
-        // (first, before the artist: it is what a guest looks for on their own song)
-        if (!eta) { eta = document.createElement('span'); eta.className = 'eta'; sub.prepend(eta); }
-        eta.textContent = T.playsIn(etas[i]) + (sub.textContent.length > eta.textContent.length ? ' · ' : '');
-      }
+    // (when your own song plays, as a pill at the row's end before its ×, as the search's "nr N"
+    // stands: in the line under the name it ran into the artist; looks critic round 10)
+    let eta = li.querySelector('.eta');
+    if (etas[i] == null) eta?.remove();
+    else {
+      if (!eta) { eta = document.createElement('span'); eta.className = 'eta inq'; li.querySelector('.rm') ? li.insertBefore(eta, li.querySelector('.rm')) : li.append(eta); }
+      eta.textContent = T.playsIn(etas[i]);
     }
     ul.append(li);
   });
