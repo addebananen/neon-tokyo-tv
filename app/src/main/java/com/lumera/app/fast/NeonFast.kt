@@ -38,6 +38,7 @@ object NeonFast {
         val h = guideOpen(wanted.joinToString("\n"), from, until, detailUntil, maxPer, maxDesc, offset)
         if (h == 0L) return null
         var done = false
+        val t0 = android.os.SystemClock.elapsedRealtime()
         try {
             val buf = ByteArray(CHUNK)
             while (true) {
@@ -47,7 +48,9 @@ object NeonFast {
             }
             done = true
             val bytes = guideFinish(h) ?: return null
-            return readGuide(ByteBuffer.wrap(bytes))
+            return readGuide(ByteBuffer.wrap(bytes)).also { g ->
+                Log.i(TAG, "guide read in Rust: ${g.size} channels, ${g.values.sumOf { it.size }} programmes in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+            }
         } finally {
             if (!done) guideFree(h)
         }
@@ -95,6 +98,7 @@ object NeonFast {
         val h = m3uOpen()
         if (h == 0L) return null
         var done = false
+        val t0 = android.os.SystemClock.elapsedRealtime()
         try {
             val buf = ByteArray(CHUNK)
             while (true) {
@@ -121,6 +125,7 @@ object NeonFast {
                 }
                 list += M3uEntry(name, url, group, attrs ?: emptyMap())
             }
+            Log.i(TAG, "playlist read in Rust: ${list.size} channels in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
             return M3uResult(epg, list)
         } finally {
             if (!done) m3uFree(h)

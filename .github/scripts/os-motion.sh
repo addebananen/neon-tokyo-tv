@@ -569,6 +569,9 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://lo
 sleep 14
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
+# The guide and the playlist read by the Rust core (native/neon-jni) where its library loaded
+fast=$(adb logcat -d -s NeonFast:I 2>/dev/null | tr -d '\r' | grep -E "read in Rust" | tail -n 2 | sed 's/.*NeonFast: //' | tr '\n' ';')
+if [ -n "$fast" ]; then echo "Rust core: $fast"; else echo "::warning::the guide and playlist were not read by the Rust core (no NeonFast line)"; fi
 # (plain screencaps from here: the banner stands 5 s after a key, and a uiautomator dump of a
 # playing picture, the guide's live window too, can take 20 s)
 lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
