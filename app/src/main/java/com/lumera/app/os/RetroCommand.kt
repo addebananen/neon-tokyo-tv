@@ -35,6 +35,15 @@ object RetroCommand {
         }.onFailure { Log.w(TAG, "$command: ${it.message}") }
     }
 
+    /**
+     * The keys that put RetroArch's slot in use on [slot] wherever it stands: down to its floor,
+     * -1, where STATE_SLOT_MINUS stops, then up (RetroArch 1.22 has no command that saves into a
+     * slot by its number, and it sets the slot again as each game loads). The OS starts each game
+     * on slot 0 and asks for 0-3, so [floorSteps] is well past any slot it ever leaves it on.
+     */
+    fun slotKeys(slot: Int, floorSteps: Int = 12): List<String> =
+        List(floorSteps) { "STATE_SLOT_MINUS" } + List(slot.coerceAtLeast(-1) + 1) { "STATE_SLOT_PLUS" }
+
     /** Asks RetroArch what it is doing; null when it doesn't answer in [timeoutMs]. Never on the main thread. */
     fun status(timeoutMs: Int = 350): Status? = runCatching {
         DatagramSocket().use { s ->
@@ -256,6 +265,10 @@ object RetroCommand {
         // Every game starts on save slot 0, so the game menu knows the slot RetroArch saves into
         // (RetroArch 1.22 saves by its slot in use only)
         appendLine("state_slot = \"0\"")
+        // (and nothing of RetroArch's own moves or thins the slots: no new slot number per save,
+        // none cleared away; function critic 7)
+        appendLine("savestate_auto_index = \"false\"")
+        appendLine("savestate_max_keep = \"0\"")
         // Each core's options in one file the box starts with what plays best on a TV
         // ([RetroStage.coreOptionsText]: a DS's two screens side by side, its touch on a stick)
         if (coreOptions != null) {

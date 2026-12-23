@@ -76,4 +76,12 @@ class DolphinPadsTest {
         assertTrue(script.indexOf("settled") < script.indexOf("am force-stop 'org.dolphinemu.dolphinemu'"))
         assertTrue(script.endsWith("&& echo stopped"))
     }
+
+    @Test
+    fun dolphinsPictureStartsSmoothOnlyWhereNothingIsSetYet() {
+        val script = DolphinPads.gfxScript("org.dolphinemu.dolphinemu")
+        assertTrue("/files/Config/GFX.ini" in script)
+        assertTrue("grep -q '^\\[Settings\\]'" in script)
+        assertTrue("ShaderCompilationMode = 2" in script)
+    }
 }

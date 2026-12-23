@@ -156,6 +156,20 @@ object DolphinPads {
     }
 
     /**
+     * Root's lines that start Dolphin's picture settings on what the box's small GPU keeps smooth,
+     * once, only where GFX.ini has no [Settings] of its own (a choice made in Dolphin stays):
+     * the console's own resolution, and shaders built behind while a stand-in draws (no stutter
+     * the first time an effect shows); function critic 7.
+     */
+    fun gfxScript(pkg: String): String = buildString {
+        val ini = quote(configDir(pkg) + "/GFX.ini")
+        append("g=$ini; if [ -d \"\$(dirname \"\$g\")\" ] && ! grep -q '^\\[Settings\\]' \"\$g\" 2>/dev/null; then ")
+        append("printf '\\n[Settings]\\nInternalResolution = 1\\nShaderCompilationMode = 2\\nWaitForShadersBeforeStarting = False\\n' >> \"\$g\"; ")
+        append("chown \$(stat -c %u:%g \"\$(dirname \"\$g\")\") \"\$g\"; chmod 660 \"\$g\"; ")
+        append("chcon \$(ls -Zd \"\$(dirname \"\$g\")\" | awk '{print \$1}') \"\$g\" 2>/dev/null; fi; ")
+    }
+
+    /**
      * Whether a pad's right stick is on RX/RY rather than Z/RZ, by the axes it has: Z/RZ where the
      * triggers have axes of their own (Android's layouts for DualSense, Xbox and 8BitDo pads) or
      * where it has no RX/RY ([PadTest]'s rule).
@@ -198,15 +212,15 @@ object DolphinPads {
     /**
      * Root's lines that end Dolphin [pkg] once its saves have settled: a GameCube memory card is
      * written by a thread of Dolphin's own a moment after the game saves, and a Wii save goes
-     * into its NAND, so the process is stopped only when nothing under GC or the Wii's game saves
-     * has changed for [quietS] seconds (at most [waitS] seconds of waiting), never mid-write;
+     * into its NAND, so the process is stopped only when nothing under GC or the Wii's saves
+     * has changed for [quietS] seconds (WiiWare and Virtual Console saves too, under title/00010001) (at most [waitS] seconds of waiting), never mid-write;
      * function critic 6. Says "settled" or "still writing", then "stopped" when Dolphin is gone.
      */
     fun quitScript(pkg: String, quietS: Int = 2, waitS: Int = 10): String = buildString {
         val files = quote(configDir(pkg).substringBeforeLast('/'))
         append("f=$files; i=0; s='still writing'; ")
         append("while [ \$i -lt $waitS ]; do ")
-        append("l=\$(find \"\$f/GC\" \"\$f/Wii/title/00010000\" -type f -exec stat -c %Y {} + 2>/dev/null | sort -n | tail -1); ")
+        append("l=\$(find \"\$f/GC\" \"\$f/Wii/title\" -type f -exec stat -c %Y {} + 2>/dev/null | sort -n | tail -1); ")
         append("n=\$(date +%s); if [ -z \"\$l\" ] || [ \$((n - l)) -ge $quietS ]; then s=settled; break; fi; ")
         append("sleep 1; i=\$((i + 1)); done; echo \"\$s\"; ")
         append("am force-stop ${quote(pkg)} && echo stopped")

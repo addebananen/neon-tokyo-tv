@@ -119,7 +119,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 BasicText(
                     // (two balanced lines, no word left alone on the second; games critic 4)
-                    "Your PC runs the game and the TV shows it.\nWith a cable at both ends, about 30 to 50 ms from button to screen at 4K, less at 1080p.",
+                    "Your PC runs the game and the TV shows it.\nWith a cable at both ends and the TV in game mode, about 40 to 60 ms from button to screen at 4K.",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
@@ -128,10 +128,14 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         BasicText("SET UP ONCE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(10.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Step(1, "On the PC, install Apollo or Sunshine (free), with its controller driver")
+                            // (Apollo's own screen for the stream, so the PC draws at the TV's 4K 60 and
+                            // HDR, not its monitor's; function critic 7)
+                            Step(1, "On the PC, install Apollo (free) with its controller driver, and turn on its virtual display")
                             Step(2, "Connect the PC and the box to the router by cable")
                             Step(3, "Choose the PC here, then type Moonlight's PIN on the PC")
-                            Step(4, "Its games show in All your games: one press plays, your controller and its motion go to the PC")
+                            // (Apollo lists only what it is given: Playnite with ApolloSync gives it every
+                            // Steam game on its own; function critic 7)
+                            Step(4, "Add Playnite with ApolloSync on the PC: each Steam game then shows in All your games, one press plays")
                         }
                         Spacer(Modifier.height(18.dp))
                         BasicText("SET UP BY THE BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
