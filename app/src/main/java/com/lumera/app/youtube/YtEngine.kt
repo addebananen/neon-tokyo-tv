@@ -118,6 +118,19 @@ object YtEngine {
     /** Neon Tokyo OS: what one channel has that matches [query] (its page's own search). */
     suspend fun channelSearch(channelId: String, query: String): YtRow? = group(content.getChannelSearchObserve(channelId, query))
 
+    /**
+     * Neon Tokyo OS: the ways a channel's videos can be sorted (YouTube's "Latest", "Popular",
+     * "Oldest" chips), each with the key of its first page. Empty when YouTube offers none.
+     */
+    suspend fun channelSorts(channelId: String): List<Pair<String, MediaGroup>> = io {
+        runCatching { content.getChannelSortingOptionsObserve(channelId)?.awaitFirstOrNull() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "No channel sorts", it) }.getOrNull()
+            .orEmpty().mapNotNull { g -> g?.title?.takeIf { it.isNotBlank() }?.let { it to g } }
+    }
+
+    /** Neon Tokyo OS: a channel's videos in one of its [channelSorts] orders. */
+    suspend fun channelSorted(sort: MediaGroup): YtRow? = group(content.continueGroupObserve(sort))
+
     suspend fun subscriptions(): YtRow? = group(content.subscriptionsObserve)
     suspend fun subscribedChannels(): YtRow? = group(content.subscribedChannelsByNewContentObserve)
     suspend fun history(): YtRow? = group(content.historyObserve)

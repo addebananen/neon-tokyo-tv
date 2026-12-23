@@ -486,15 +486,12 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     val queueOn = !lyricsOn && !relatedOn
                     // (three tabs in the OS: a little closer, so they and the count still fit the pane)
                     val tabPad = if (NeonOs.active) 12.dp else 16.dp
-                    PaneTab(if (now.queued > 0) osEn("Din kö", "Your queue") else osEn("Härnäst", "Up next"), queueOn, if (queueOn) tabRequester else null, tabPad) { showLyrics(false) }
+                    // (Neon Tokyo OS: how many you queued, in the tab that lists them: a count chip
+                    // apart at the pane's end read as a fourth, unnamed tab; looks critic round 8)
+                    PaneTab(if (now.queued > 0) osEn("Din kö", "Your queue") else osEn("Härnäst", "Up next"), queueOn, if (queueOn) tabRequester else null, tabPad,
+                        count = if (NeonOs.active) now.queued else 0) { showLyrics(false) }
                     PaneTab(osEn("Låttext", "Lyrics"), lyricsOn && !relatedOn, if (lyricsOn && !relatedOn) tabRequester else null, tabPad) { showLyrics(true) }
                     if (NeonOs.active) PaneTab("Related", relatedOn, if (relatedOn) tabRequester else null, tabPad) { relatedOn = true }
-                    // Neon Tokyo OS: the count of songs you queued rides at the end of the tabs, as
-                    // the list under them no longer has a heading repeating the tab's name
-                    if (NeonOs.active) {
-                        Spacer(Modifier.weight(1f))
-                        QueueBadge(now.queued, Modifier.align(Alignment.CenterVertically))
-                    }
                 }
                 // (Neon Tokyo OS: what scrolls under the tabs fades into them rather than being cut
                 // through a row: looks critic round 5 saw a sliced "a-ha" and a sliced lyric line)
@@ -864,11 +861,19 @@ private fun PartyCard(info: YtParty.Info) {
 
 /** One of the right pane's two tabs: the queue or the words. Lit when chosen, white-hot in focus. */
 @Composable
-private fun PaneTab(label: String, selected: Boolean, requester: FocusRequester? = null, pad: Dp = 16.dp, onClick: () -> Unit) {
+private fun PaneTab(label: String, selected: Boolean, requester: FocusRequester? = null, pad: Dp = 16.dp, count: Int = 0, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "tab")
+    // (the number in YouTube's red after the tab's name, a step lighter)
+    val text = if (count <= 0) androidx.compose.ui.text.AnnotatedString(label) else androidx.compose.ui.text.buildAnnotatedString {
+        append(label)
+        append("  ")
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Red, fontWeight = FontWeight.SemiBold))
+        append("$count")
+        pop()
+    }
     Text(
-        label,
+        text,
         style = Yt.body(14.sp, androidx.compose.ui.graphics.lerp(if (selected) Yt.Text else Yt.Muted, Color.Black, f), if (selected) FontWeight.Bold else FontWeight.Medium),
         modifier = Modifier
             .graphicsLayer { val s = 1f + 0.05f * f; scaleX = s; scaleY = s }

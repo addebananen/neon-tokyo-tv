@@ -888,17 +888,29 @@ for i in $(seq 1 20); do
 done
 sleep 2
 yshot yt-channel
+# Its videos sorted as YouTube's page offers (Latest, Popular, Oldest: chips under the head):
+# Popular takes the Videos row's place (only with the chips there: else Down is the rows)
+sorts=0
+if adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -E "channel UCuAXFkgsw1L7xaCfnd5JJOw: sorts" | tail -n 1 | grep -qv "sorts none"; then
+  sorts=1
+  key DPAD_DOWN; key DPAD_RIGHT DPAD_CENTER
+  for i in $(seq 1 8); do adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "sorted by" && break; sleep 1.5; done
+  sleep 2
+  yshot yt-channel-sorted
+fi
 key DPAD_DOWN; sleep 2
 yshot yt-channel-down
 # The channel's own search (the head's last chip): typed letters find this channel's videos alone;
 # Back from its keys goes back to the channel
 key DPAD_UP; sleep 1
+[ "$sorts" = 1 ] && { key DPAD_UP; sleep 1; }
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
 adb shell input text "never"; sleep 6
 yshot yt-channel-search
 key BACK; sleep 1.5
-adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 6 > "$OUT/yt-channel.txt" 2>&1 || true
+adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 8 > "$OUT/yt-channel.txt" 2>&1 || true
 grep -qE "channel search .*never.*: [1-9]" "$OUT/yt-channel.txt" || echo "::warning::A channel's own search found none of its videos"
+grep -qE "sorted by .*: [1-9]" "$OUT/yt-channel.txt" || echo "::warning::A channel's videos did not sort ($(grep -E "sorts|sorted" "$OUT/yt-channel.txt" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
 key BACK; sleep 1.5
 # Search with its filters (step 5): the chips over the results, All and then Live (started afresh,
 # so no player or page stands over the search)
