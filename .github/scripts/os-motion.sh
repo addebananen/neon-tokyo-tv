@@ -319,6 +319,30 @@ for look in glass_midnight glass_ice glass_aurora glass_ember glass_sakura glass
 done
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_blue > /dev/null 2>&1
 sleep 3
+# Home's "Coming soon" (films not out yet, each with its day): walked down to, a bare cap of the
+# row with a film in focus (its place depends on the profile's own rows), then that film's page
+# with "Notify me" in Play's place, pressed once ("We'll tell you") and once more to take it back
+adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
+if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
+  for i in $(seq 1 10); do
+    adb shell input keyevent DPAD_DOWN; sleep 1.6
+    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="Out \(tomorrow\|on \|[0-9]\)'; then
+      sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
+      key DPAD_CENTER
+      if wait_for "Notify me" 20; then
+        sleep 2.5; adb exec-out screencap -p > "$OUT/page-film-coming.png"
+        key DPAD_CENTER; sleep 1.5
+        adb exec-out screencap -p > "$OUT/page-film-coming-on.png"
+        key DPAD_CENTER; sleep 0.8
+        adb logcat -d -s NeonComing:I | grep "notify\|forget" | tail -n 2 >> "$OUT/coming-log.txt"
+      else echo "::warning::a Coming soon film's page showed no Notify me"; fi
+      key BACK; sleep 2
+      break
+    fi
+  done
+  [ -f "$OUT/home-coming-soon.png" ] || echo "::warning::walked down the film home and never reached Coming soon"
+else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
 
 # --- Film and series pages ---------------------------------------------------------------------
 # A film's page, the rows under it, a series' page with its seasons and episodes, and the sources

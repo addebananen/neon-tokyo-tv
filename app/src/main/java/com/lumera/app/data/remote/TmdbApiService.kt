@@ -195,6 +195,18 @@ interface TmdbApiService {
         @Query("vote_count.gte") voteCountGte: Int? = null
     ): Response<TmdbDiscoverResponse>
 
+    /** Neon Tokyo OS: films still to come out, most awaited first (Home's "Coming soon" row). */
+    @GET("discover/movie")
+    suspend fun discoverComing(
+        @Query("api_key") apiKey: String,
+        @Query("primary_release_date.gte") from: String,
+        @Query("primary_release_date.lte") to: String,
+        @Query("language") language: String? = "en-US",
+        @Query("sort_by") sortBy: String = "popularity.desc",
+        @Query("include_adult") includeAdult: Boolean = false,
+        @Query("page") page: Int = 1
+    ): Response<TmdbDiscoverResponse>
+
     @GET("discover/tv")
     suspend fun discoverTv(
         @Query("api_key") apiKey: String,

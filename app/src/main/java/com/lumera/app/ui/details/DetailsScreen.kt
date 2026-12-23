@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.ThumbDown
@@ -745,6 +747,22 @@ private fun DetailsScreenBody(
                             color = textColor.copy(alpha = 0.95f)
                         )
                     }
+                    // (Neon Tokyo OS: a film not out yet says its day, in the cyan the next
+                    // episode of a series is said in: "Out 13 Feb")
+                    if (com.lumera.app.os.NeonOs.active && currentMovie.type == "movie") {
+                        val comingDay = remember(currentMovie.id, currentMovie.released) {
+                            com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id])
+                        }
+                        comingDay?.let {
+                            MetaDot(textColor)
+                            Text(
+                                text = com.lumera.app.os.OsComingSoon.outLine(it),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f)),
+                                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f),
+                                maxLines = 1
+                            )
+                        }
+                    }
 
                     ageRating?.let {
                         MetaDot(textColor)
@@ -1009,6 +1027,14 @@ private fun DetailsScreenBody(
                         }
                     }
                 } else {
+                    // Neon Tokyo OS: a film not out yet asks to be told when it is, in Play's place
+                    // (held, the sources all the same); what it has not got (a tick, a rating)
+                    // waits until then (critic film round 21: nothing looked ahead)
+                    val osCtx = LocalContext.current
+                    val osComingDay = if (com.lumera.app.os.NeonOs.active) remember(currentMovie.id, currentMovie.released) {
+                        com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id])
+                    } else null
+                    LaunchedEffect(osComingDay) { if (osComingDay != null) com.lumera.app.os.OsComingSoon.load(osCtx) }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.onPreviewKeyEvent { event ->
@@ -1026,7 +1052,23 @@ private fun DetailsScreenBody(
                             pendingPlaybackTitle = currentMovie.name
                             viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = true, rememberSourceSelection = rememberSourceSelection)
                         }
-                        ExpandableIconButton(
+                        if (osComingDay != null) {
+                            val waiting = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id }
+                            ExpandableIconButton(
+                                label = if (waiting) "We\u2019ll tell you" else "Notify me",
+                                icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                isActive = waiting,
+                                alwaysLabel = true,
+                                modifier = Modifier.focusRequester(firstButtonFocusRequester),
+                                onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay) },
+                                onHold = {
+                                    pendingPlaybackId = streamId
+                                    pendingPlaybackType = type
+                                    pendingPlaybackTitle = currentMovie.name
+                                    viewModel.loadStreams(type, streamId, currentMovie.name, forceSourcePicker = true, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
+                                }
+                            )
+                        } else ExpandableIconButton(
                             label = if (resumePlaybackId != null) "Resume" else "Play",
                             icon = Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
@@ -1056,7 +1098,7 @@ private fun DetailsScreenBody(
                             )
                         }
 
-                        ExpandableIconButton(
+                        if (osComingDay == null) ExpandableIconButton(
                             label = if (state.isMovieWatched) "Watched" else "Mark as watched",
                             // (Neon Tokyo OS: a tick in a ring, filled once seen; "+" is for adding
                             // to a list everywhere else, critic round 1)
@@ -1074,7 +1116,7 @@ private fun DetailsScreenBody(
                             onClick = { viewModel.toggleWatchlist() }
                         )
 
-                        if (com.lumera.app.os.NeonOs.active) {
+                        if (com.lumera.app.os.NeonOs.active && osComingDay == null) {
                             OsRateButton(viewModel.rating.collectAsState().value) { osRateMenu = true }
                         }
 

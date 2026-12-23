@@ -1595,6 +1595,14 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
                 Text(text = it.line, style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
             }
         }
+        // (Neon Tokyo OS: a film not out yet says its day, in the same cyan: "Out 13 Feb")
+        if (os && item.type == "movie") {
+            val coming = remember(item.id) { com.lumera.app.os.OsComingSoon.comingDay(com.lumera.app.os.OsComingSoon.known[item.id]) }
+            coming?.let {
+                HomeMetaDot()
+                Text(text = com.lumera.app.os.OsComingSoon.outLine(it), style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+            }
+        }
         // (Neon Tokyo OS: a series' runtime is one episode's, which read as the length of the show)
         item.runtime?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { !(os && item.type == "series") }?.let { mins ->
             HomeMetaDot()

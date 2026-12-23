@@ -175,6 +175,8 @@ class HomeViewModel @Inject constructor(
     private fun refreshSmartRows(profileId: Int) {
         smartJob?.cancel()
         smartJob = viewModelScope.launch {
+            // (Neon Tokyo OS: a film asked about that came out leaves its notice now)
+            if (com.lumera.app.os.NeonOs.active) launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.lumera.app.os.OsComingSoon.check(context) } }
             val rows = runCatching { smartHome.build(profileId) }.getOrNull() ?: return@launch
             if (rows != smartRows) applySmartRows(profileId, rows)
         }
