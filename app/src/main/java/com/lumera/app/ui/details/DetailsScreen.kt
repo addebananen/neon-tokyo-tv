@@ -587,29 +587,17 @@ private fun DetailsScreenBody(
             if (com.lumera.app.os.NeonOs.active) {
                 LaunchedEffect(currentMovie.id, pageHasFocus) { viewModel.refreshRating() }
             }
-            if (osRateMenu) {
-                val rated by viewModel.rating.collectAsState()
-                com.lumera.app.livetv.ChoiceDialog(
-                    title = currentMovie.name,
-                    subtitle = when (rated) {
-                        2 -> "You loved it"
-                        1 -> "You liked it"
-                        -1 -> "Not for you"
-                        else -> "How was it?"
-                    } + "  ·  Your rows follow what you say",
-                    // (the one said is left out: picking it again would do nothing)
-                    // (in the order the title menu and the film end give them, Not for me first,
-                    // critic film round 20)
-                    choices = buildList<Pair<String, () -> Unit>> {
-                        if (rated != -1) add("Not for me" to { viewModel.rate(-1) })
-                        if (rated != 1) add("Like it" to { viewModel.rate(1) })
-                        if (rated != 2) add("Love it" to { viewModel.rate(2) })
-                        if (rated != 0) add("Remove rating" to { viewModel.rate(0) })
-                    },
-                    // (unrated, the focus starts on "Like it", the likeliest answer, critic film round 21)
-                    focusIndex = if (rated == 0) 1 else 0,
-                    onDismiss = { osRateMenu = false }
-                )
+            // (Neon Tokyo OS: the Rate button opens in place into the three answers the title menu
+            // and the film's end give, side by side; a menu over the page covered the button it
+            // came from and listed them as lines, critic film round 21)
+            val osRateRequester = remember { FocusRequester() }
+            var osRateRefocus by remember { mutableStateOf(false) }
+            LaunchedEffect(osRateMenu) {
+                if (!osRateMenu && osRateRefocus) {
+                    osRateRefocus = false
+                    delay(40)
+                    runCatching { osRateRequester.requestFocus() }
+                }
             }
             osEpisodeMenu?.let { ep ->
                 val seen = state.episodeProgressMap["S${ep.season}:E${ep.episode}"]?.watched == true
@@ -1015,7 +1003,12 @@ private fun DetailsScreenBody(
                         )
 
                         if (com.lumera.app.os.NeonOs.active) {
-                            OsRateButton(viewModel.rating.collectAsState().value) { osRateMenu = true }
+                            val rated = viewModel.rating.collectAsState().value
+                            if (osRateMenu) OsRateInline(
+                                rated,
+                                onRate = { viewModel.rate(it) },
+                                onClose = { back -> osRateRefocus = back; osRateMenu = false }
+                            ) else OsRateButton(rated, Modifier.focusRequester(osRateRequester)) { osRateMenu = true }
                         }
 
                         if (resumePlaybackId != null) {
@@ -1117,7 +1110,12 @@ private fun DetailsScreenBody(
                         )
 
                         if (com.lumera.app.os.NeonOs.active && osComingDay == null) {
-                            OsRateButton(viewModel.rating.collectAsState().value) { osRateMenu = true }
+                            val rated = viewModel.rating.collectAsState().value
+                            if (osRateMenu) OsRateInline(
+                                rated,
+                                onRate = { viewModel.rate(it) },
+                                onClose = { back -> osRateRefocus = back; osRateMenu = false }
+                            ) else OsRateButton(rated, Modifier.focusRequester(osRateRequester)) { osRateMenu = true }
                         }
 
                         if (resumePlaybackId != null) {
@@ -1538,8 +1536,43 @@ private fun OsHoldOkMark() {
     }
 }
 
+/**
+ * Neon Tokyo OS: the Rate button opened in place, "Not for me", "Like it", "Love it" as the title
+ * menu and the film's end give them, the focus on the one said (unsaid: "Like it"). A choice or
+ * Back closes it onto the Rate button ([onClose] true); the focus going on along the row closes
+ * it where it went (false).
+ */
 @Composable
-private fun OsRateButton(rating: Int, onClick: () -> Unit) {
+private fun OsRateInline(rating: Int, onRate: (Int) -> Unit, onClose: (Boolean) -> Unit) {
+    val first = remember { FocusRequester() }
+    var had by remember { mutableStateOf(false) }
+    // (closed by a choice or Back: the focus leaving as the answers go must not close it again)
+    var done by remember { mutableStateOf(false) }
+    fun close(back: Boolean) { if (!done) { done = true; onClose(back) } }
+    LaunchedEffect(Unit) {
+        delay(40)
+        runCatching { first.requestFocus() }
+    }
+    com.lumera.app.ui.player.os.OsRateButtons(
+        rating = rating,
+        onRate = { key -> android.util.Log.i("NeonRatings", "rated on the page: $key"); onRate(key); close(true) },
+        wide = true,
+        modifier = Modifier
+            .onFocusChanged { f ->
+                if (f.hasFocus) had = true
+                else if (had) close(false)
+            }
+            .onPreviewKeyEvent { e ->
+                if (e.key != Key.Back && e.key != Key.Escape) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyUp) close(true)
+                true
+            },
+        modifierOf = { key -> if (key == (if (rating == 0) 1 else rating)) Modifier.focusRequester(first) else Modifier }
+    )
+}
+
+@Composable
+private fun OsRateButton(rating: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     ExpandableIconButton(
         // (the rating's own words, as the film's end and the title menu say them, critic film round 19)
         label = when (rating) { 2 -> "Love it"; 1 -> "Like it"; -1 -> "Not for me"; else -> "Rate" },
@@ -1553,7 +1586,7 @@ private fun OsRateButton(rating: Int, onClick: () -> Unit) {
         },
         isActive = rating != 0,
         // (the CI walks to it by this line)
-        modifier = Modifier.onFocusChanged { if (it.isFocused) android.util.Log.i("NeonRatings", "rate button in focus ($rating)") },
+        modifier = modifier.onFocusChanged { if (it.isFocused) android.util.Log.i("NeonRatings", "rate button in focus ($rating)") },
         onClick = { android.util.Log.i("NeonRatings", "rate menu opened ($rating)"); onClick() }
     )
 }
@@ -2093,13 +2126,14 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
     // (OS: a logo that would not read in white on the tile, too thin or with no clear ground,
     // gives way to the company's name in words, critic film rounds 14 and 15)
     var logoUnread by remember(studio.logo) { mutableStateOf(false) }
-    // (a name in words gets a wider tile, so "Michael De Luca Productions" stands whole on its two
-    // lines: at 140 dp it read "Luca Producti…")
-    val asWords = osGlass && (studio.logo == null || logoUnread)
+    // (a name in words needs 184 dp, so "Michael De Luca Productions" stands whole on its two
+    // lines: at 140 dp it read "Luca Producti…"; in the OS every tile has that width)
 
     Box(
         modifier = modifier
-            .width(if (asWords) 184.dp else 140.dp)
+            // (OS: one width for every tile, logo or words, so the row reads as one even line:
+            // 184 beside 140 read as two kinds, critic film round 21)
+            .width(if (osGlass) 184.dp else 140.dp)
             .height(56.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(12.dp))

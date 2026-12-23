@@ -260,12 +260,9 @@ internal fun OsInformation(
             // the other cards, critic film round 6)
             .padding(horizontal = 30.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            // (lit as glass, as every other focus on the page fills, not a ring alone, round 5)
-            .background(Color.White.copy(alpha = 0.1f * lit))
-            // (only a faint hairline in focus, not the white ring of what OK acts on: here OK
-            // does nothing, the focus only brings the facts up, critic film round 17)
-            .border(1.dp, Color.White.copy(alpha = 0.22f * lit), RoundedCornerShape(18.dp))
+            // (open as the page's other sections are, no glass card round it: in focus only a
+            // cyan rule grows under its heading, as OK does nothing here, the focus only brings
+            // the facts up; critic film round 21: "only Information is boxed")
             .onFocusChanged { focused = it.isFocused }
             .focusable()
             .padding(horizontal = 18.dp, vertical = 16.dp)
@@ -273,9 +270,16 @@ internal fun OsInformation(
         Text(
             "Information",
             style = com.lumera.app.ui.components.NeonType.rowTitle().themed(),
-            color = Color.White.copy(alpha = 0.9f)
+            color = Color.White.copy(alpha = 0.9f + 0.1f * lit)
         )
-        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .padding(top = 6.dp)
+                .width(28.dp * lit)
+                .height(2.dp)
+                .background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f * lit), RoundedCornerShape(1.dp))
+        )
+        Spacer(Modifier.height(6.dp))
         // The whole story, which the top of the page cuts to three lines (critic round 2: "the
         // synopsis can never be read in full")
         if (about != null) {
