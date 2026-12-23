@@ -1069,7 +1069,11 @@ if [ ${#YTS[@]} -gt 0 ]; then
   kill "$cd_pid" 2> /dev/null || true
   rm -f "$cd_log"
   adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
-  sleep 12
+  # (the deck goes after five seconds and the card stands alone over the video's end: looks critic
+  # round 15 never saw the card itself, only the deck's line)
+  sleep 5
+  yshot yt-countdown-card
+  sleep 7
   yshot yt-countdown-next
   # (what the countdown had to go on: run 563's video ended on Play with an empty Up next)
   adb logcat -d -s NeonYouTube:I YtEngine:W | grep -E "up next|details of|No metadata" | tail -n 8 > "$OUT/yt-countdown.txt" 2>&1 || true
