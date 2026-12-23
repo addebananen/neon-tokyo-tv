@@ -161,7 +161,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             "find" -> {
                 if (!com.lumera.app.os.NeonOs.active) return notFound()
                 val q = session.parameters["q"]?.firstOrNull()?.take(120) ?: return bad()
-                json(Response.Status.OK, PhoneFind.find(context, q))
+                json(Response.Status.OK, PhoneFind.find(context, q, local = session.parameters["local"]?.firstOrNull() == "1"))
             }
             "icon" -> {
                 val pkg = session.parameters["pkg"]?.firstOrNull()?.takeIf { PKG.matches(it) } ?: return bad()
@@ -338,6 +338,11 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             context.assets.open("$ASSETS/$path").use { it.readBytes() }
         } catch (e: IOException) {
             return notFound()
+        }.let { raw ->
+            // (the script and its look are kept an hour: their addresses carry the app's version,
+            // so an updated box's page never runs last version's script, fc4)
+            if (path != "index.html") raw
+            else String(raw, Charsets.UTF_8).replace("?v=1\"", "?v=${java.net.URLEncoder.encode(BuildConfig.VERSION_NAME, "UTF-8")}\"").toByteArray(Charsets.UTF_8)
         }
         val type = when (path.substringAfterLast('.', "")) {
             "html" -> "text/html; charset=utf-8"

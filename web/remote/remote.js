@@ -808,6 +808,9 @@
         const wants = (kind) => where === 'smart' || (where === 'neon' && (kind === 'titles' || kind === 'live')) || (where === 'youtube' && kind === 'videos');
         const fill = (r) => {
           const apps = wants('apps') ? r.apps || [] : [];
+          // (the box's quick answer has no films or videos yet: what shows of them stays until the
+          // full one comes)
+          const keep = !!r.local;
           const titles = wants('titles') ? r.titles || [] : [];
           const videos = wants('videos') ? r.videos || [] : [];
           const games = wants('apps') ? r.games || [] : [];
@@ -821,12 +824,13 @@
           $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}">${svg('gamepad')}<span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
           $('#f-apps-h').hidden = !apps.length;
           $('#f-apps').innerHTML = apps.map((a) => `<button class="f-app" data-pkg="${esc(a.pkg)}" data-label="${esc(a.label)}"><span class="art"><img alt="" decoding="async" src="/api/icon?pkg=${encodeURIComponent(a.pkg)}&k=${encodeURIComponent(key)}"><b class="letter">${esc((a.label || '?').slice(0, 1))}</b></span><span class="name">${esc(a.label)}</span></button>`).join('');
-          $('#f-titles-h').hidden = !titles.length;
-          $('#f-titles').innerHTML = titles.map((t) => `<button class="f-title" data-link="${esc(t.link)}" data-label="${esc(t.name)}"><span class="poster"><img alt="" loading="lazy" decoding="async" src="${esc(t.poster)}"><b>${esc(t.name)}</b></span><span class="name">${esc(t.name)}</span><span class="meta">${esc(t.year)}${t.type === 'series' ? ' · Series' : ''}</span></button>`).join('');
-          $('#f-videos-h').hidden = !videos.length;
-          $('#f-videos').innerHTML = videos.map((v) => `<button class="f-video" data-link="${esc(v.link)}" data-label="${esc(v.title)}"><span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(v.thumb || '')}">${v.length ? `<i>${esc(v.length)}</i>` : ''}</span><span class="words"><span class="name">${esc(v.title)}</span><span class="meta">${esc(v.channel)}</span></span></button>`).join('');
+          if (!keep) $('#f-titles-h').hidden = !titles.length;
+          if (!keep) $('#f-titles').innerHTML = titles.map((t) => `<button class="f-title" data-link="${esc(t.link)}" data-label="${esc(t.name)}"><span class="poster"><img alt="" loading="lazy" decoding="async" src="${esc(t.poster)}"><b>${esc(t.name)}</b></span><span class="name">${esc(t.name)}</span><span class="meta">${esc(t.year)}${t.type === 'series' ? ' · Series' : ''}</span></button>`).join('');
+          if (!keep) $('#f-videos-h').hidden = !videos.length;
+          if (!keep) $('#f-videos').innerHTML = videos.map((v) => `<button class="f-video" data-link="${esc(v.link)}" data-label="${esc(v.title)}"><span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(v.thumb || '')}">${v.length ? `<i>${esc(v.length)}</i>` : ''}</span><span class="words"><span class="name">${esc(v.title)}</span><span class="meta">${esc(v.channel)}</span></span></button>`).join('');
           found.querySelectorAll('img').forEach((img) => { const done = () => img.classList.add('in'); if (img.complete && img.naturalWidth) done(); else img.addEventListener('load', done, { once: true }); });
           const any = apps.length || titles.length || videos.length || games.length || live.length;
+          if (keep && !any) return;
           $('#f-none').hidden = !!any;
           $('#f-none').textContent = any ? '' : `Nothing for “${r.q}” yet. Search sends it to the TV.`;
           found.hidden = false;
@@ -839,7 +843,10 @@
           if (text === asked) return;
           asked = text;
           let r;
+          // (the box's apps, games and channels first, at once; then films and YouTube with them)
+          const quick = api(`find?q=${encodeURIComponent(text)}&local=1`).then((l) => { if (q.value.trim() === text && !r) fill(l); }).catch(() => {});
           try { r = await api(`find?q=${encodeURIComponent(text)}`); } catch { return; }
+          await quick;
           if (q.value.trim() === text) fill(r);
         };
         q.addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(ask, 380); });

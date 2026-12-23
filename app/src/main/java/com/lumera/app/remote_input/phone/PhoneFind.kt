@@ -33,10 +33,19 @@ internal object PhoneFind {
     private const val TAG = "PhoneFind"
     private const val CINEMETA = "https://v3-cinemeta.strem.io"
 
-    fun find(context: Context, query: String): JsonObject {
+    fun find(context: Context, query: String, local: Boolean = false): JsonObject {
         val q = query.trim().take(120)
         val out = JsonObject().apply { addProperty("q", q) }
         if (q.length < 2) return out
+        // (what the box knows itself, at once: the phone shows the app or game while Cinemeta and
+        // YouTube still answer, then asks for the rest; "netf" waited up to 7 s for YouTube, fc4)
+        if (local) {
+            out.addProperty("local", true)
+            out.add("apps", apps(context, q))
+            out.add("games", games(context, q))
+            out.add("channels", channels(context, q))
+            return out
+        }
         val started = System.currentTimeMillis()
         runBlocking(Dispatchers.IO) {
             val films = async { withTimeoutOrNull(6_000) { titles(q) } }

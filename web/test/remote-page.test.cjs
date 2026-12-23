@@ -77,8 +77,14 @@ async function visit(browser, port, kind, phone) {
       }
       await page.click('.tab[data-page="search"]');
       await page.fill('#q', 'dune');
-      const games = await page.waitForSelector('#f-games-h:not([hidden])', { timeout: 6000 }).then(() => true, () => false);
-      if (!games) fail(`${name}: the search found no games for "dune"`); else ok(`${name}: the search shows games`);
+      // (the box's own rows come at once, before the slow films and videos: the mock takes 1.6 s)
+      const asked = Date.now();
+      const games = await page.waitForSelector('#f-games-h:not([hidden])', { timeout: 6000 }).then(() => Date.now() - asked, () => 0);
+      if (!games) fail(`${name}: the search found no games for "dune"`);
+      else if (games > 1300) fail(`${name}: the games row waited ${games} ms for the slow sources`);
+      else ok(`${name}: the search shows games in ${games} ms`);
+      const films = await page.waitForSelector('#f-titles-h:not([hidden])', { timeout: 6000 }).then(() => true, () => false);
+      if (!films) fail(`${name}: the films never joined the search`); else ok(`${name}: the films join after`);
       const live = await page.$$eval('#f-live .f-live', (r) => r.length).catch(() => 0);
       if (live < 1 || await page.$eval('#f-live-h', (h) => h.hidden)) fail(`${name}: no Live TV channels in the search`); else ok(`${name}: the search shows ${live} live channels`);
     } else if (shareTab) fail(`${name}: a Share tab on the Google TV app's page`);

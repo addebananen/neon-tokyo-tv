@@ -145,6 +145,15 @@ input.name::placeholder { color: var(--faint); }
 .round.small:disabled { opacity: .32; cursor: default; }
 .round.small:disabled:active { transform: none; }
 .note.asks { border-radius: 20px; padding: 11px 16px 12px; }
+/* The room's own code on this phone (Invite with no share sheet) */
+.codebox { position: fixed; inset: 0; z-index: 40; display: none; place-items: center; background: rgba(3, 7, 18, 0.72);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.codebox.on { display: grid; }
+.code-card { width: min(300px, 84vw); padding: 22px 22px 18px; border-radius: 26px; text-align: center; background: var(--glass); box-shadow: inset 0 0 0 1px var(--rim), 0 20px 50px rgba(0, 0, 0, 0.5); }
+.code-qr { width: 196px; height: 196px; margin: 0 auto 14px; padding: 10px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(57, 196, 255, 0.28), 0 0 26px rgba(57, 196, 255, 0.16); }
+.code-qr svg { display: block; width: 100%; height: 100%; }
+.code-card p { margin: 0 0 14px; font-size: 15px; line-height: 1.4; color: var(--soft); }
+.code-card .solo { margin: 0; padding: 9px 26px; border: 0; border-radius: 999px; font: inherit; font-size: 15px; color: var(--night); background: #fff; }
 .note .acts { display: flex; justify-content: center; gap: 10px; margin-top: 9px; }
 .note .acts .solo { margin: 0; padding: 6px 18px; font-size: 14px; }
 .note .solo.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--rim); }
@@ -320,12 +329,12 @@ input.name::placeholder { color: var(--faint); }
       // (alone: wait for someone, or pick for yourself)
       // (the buttons on a row of their own under the words, Invite first where the phone can send
       // the room: round 55 found them squeezed in at the end of the words' second line)
-      note.innerHTML = (invite ? 'Waiting for someone: they scan the TV’s code, or you invite them.' : 'Waiting for someone else: they scan the code on the TV.') +
-        '<div class="acts">' + (invite ? '<button class="solo" id="inviteBtn">Invite</button>' : '') +
-        '<button class="solo' + (invite ? ' ghost' : '') + '" id="soloBtn">Just me</button></div>';
+      note.innerHTML = 'Waiting for someone: they scan the TV’s code, or you invite them.' +
+        '<div class="acts"><button class="solo" id="inviteBtn">Invite</button>' +
+        '<button class="solo ghost" id="soloBtn">Just me</button></div>';
       note.classList.add("on", "asks");
       $("soloBtn").addEventListener("click", function () { post("/solo", {}).then(take); });
-      if (invite) $("inviteBtn").addEventListener("click", invite);
+      $("inviteBtn").addEventListener("click", invite);
     }
     else note.classList.remove("on");
     if (!(joined && (s.inRoom || 0) < 2 && !s.solo)) note.classList.remove("asks");
@@ -336,9 +345,29 @@ input.name::placeholder { color: var(--faint); }
   }
   // Another phone on the same Wi-Fi joins from a link as well as from the TV's code: the share
   // sheet sends this room's address (never the way back to this phone's remote)
-  var invite = navigator.share ? function () {
-    navigator.share({ title: "What should we watch?", text: "Swipe films with me on the TV", url: location.href.split("#")[0] }).catch(function () {});
-  } : null;
+  // (the box's page is plain http, where phones have no share sheet: there this phone shows the
+  // room's code for the other one's camera, fc4)
+  function invite() {
+    if (navigator.share) {
+      navigator.share({ title: "What should we watch?", text: "Swipe films with me on the TV", url: location.href.split("#")[0] }).catch(function () {});
+      return;
+    }
+    var box = $("codeBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "codeBox";
+      box.className = "codebox";
+      box.innerHTML = '<div class="code-card"><div class="code-qr" id="codeQr"></div>' +
+        '<p>Point the other phone’s camera at this code. It joins this room.</p>' +
+        '<button class="solo" id="codeDone">Done</button></div>';
+      document.body.appendChild(box);
+      $("codeDone").addEventListener("click", function () { box.classList.remove("on"); });
+      box.addEventListener("click", function (e) { if (e.target === box) box.classList.remove("on"); });
+    }
+    if (!$("codeQr").firstChild) fetch(BASE + "/qr.svg", { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (t) { $("codeQr").innerHTML = t; }).catch(function () {});
+    box.classList.add("on");
+  }
   function listOf(a) { return a.length < 3 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
 
   function takeDeck(version, deck) {

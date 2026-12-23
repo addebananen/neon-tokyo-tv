@@ -171,6 +171,11 @@ class WatchMatchServer(
                 tell()
                 json(JSONObject().put("ok", true))
             }
+            // (this room's code, for a phone with no share sheet on the plain http page: another
+            // phone's camera joins from it, as from the TV's)
+            path == "/qr.svg" -> address?.let { com.lumera.app.remote_input.phone.QrSvg.of(it) }
+                ?.let { newFixedLengthResponse(Response.Status.OK, "image/svg+xml", it).apply { addHeader("Cache-Control", "no-store") } }
+                ?: plain(Response.Status.NOT_FOUND, "Not found")
             path.startsWith("/poster/") -> poster(path.removePrefix("/poster/"))
             path == "/outfit.ttf" -> resource(R.font.outfit_medium, "font/ttf")
             else -> plain(Response.Status.NOT_FOUND, "Not found")

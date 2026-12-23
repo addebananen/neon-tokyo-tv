@@ -564,7 +564,9 @@ object RemoteActions {
             return out.apply {
                 addProperty("result", "ok")
                 addProperty("listed", listed)
-                addProperty("how", "Open Smart View or Screen cast on your phone and pick $listed")
+                // (a Pixel lists only Cast devices, and the page can't tell a Pixel from the rest:
+                // its browser hides the model on plain http, fc4; so the words say it)
+                addProperty("how", "Open Smart View or Screen cast on your phone and pick $listed. A Pixel can't share its screen here: in YouTube tap Cast")
             }
         }
         if (android) {
