@@ -211,8 +211,13 @@ fun WelcomeView(onStart: () -> Unit, onTrakt: (() -> Unit)? = null) {
                 // profile is made, so its rows are theirs from the first Home, critic film round 20:
                 // "Create profile" was the only way in)
                 var traktFocused by remember { mutableStateOf(false) }
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OsPill("Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester))
+                // (the first pill grows from its left edge, so in focus it keeps the text column's
+                // line; from its centre it stood 7 px out of it, critic film round 24)
+                Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OsPill(
+                        "Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester),
+                        growFrom = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                    )
                     if (onTrakt != null) OsPill("I use Trakt", onClick = onTrakt, modifier = Modifier.onFocusChanged { traktFocused = it.isFocused })
                 }
                 // (what the way in focus leads to, so it reads as a short start and not a gate,
@@ -328,13 +333,18 @@ private fun OsTraktLinkStep(state: com.lumera.app.data.trakt.DeviceAuthState, on
 
 /** Neon Tokyo OS: the OS's own button, a white pill in focus and quiet glass out of it. */
 @Composable
-private fun OsPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun OsPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    growFrom: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+) {
     var focused by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(if (focused) 1.06f else 1f, tween(160), label = "pill")
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .graphicsLayer { scaleX = lift; scaleY = lift; transformOrigin = growFrom }
             // (the size of the OS's other lead pills, a title page's Play and the player's
             // Continue watching: at 56 dp and 220 wide it stood a size above them, critic film round 3)
             .height(50.dp)
