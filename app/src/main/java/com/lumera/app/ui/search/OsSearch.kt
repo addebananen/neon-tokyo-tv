@@ -488,7 +488,9 @@ internal fun OsSearch(
                 // A name typed whole ("zendaya", "tom hanks") puts that person first, as the wide
                 // best match, and the line holds the others (critic film round 5: a pill for
                 // Zendaya sat over a film about her)
-                val topPerson = if (searching) osPersonFirst(state.query, people, state.results.firstOrNull()?.name) else null
+                // (a title of the very name holds the top place over the person only when it is a
+                // rated one: an unknown series called "Zendaya" stood over her, critic film round 24)
+                val topPerson = if (searching) osPersonFirst(state.query, people, state.results.firstOrNull()?.takeIf { osRated(it) }?.name) else null
                 val otherPeople = if (topPerson != null) people.drop(1) else people
                 // What they are known for, a row of its own before the titles that only have the
                 // name in them (critic film round 9: "zendaya" found "Becoming Zendaya" and not
@@ -1426,7 +1428,11 @@ internal fun osPersonFirst(query: String, people: List<com.lumera.app.data.tmdb.
     val q = plain(query)
     if (q.length < 4) return null
     val p = people.firstOrNull() ?: return null
-    if (firstTitle != null && plain(firstTitle) == q) return null
+    // (a title of that very name keeps the top place, unless the person is plainly someone known,
+    // a face and titles to their name: "zendaya" crowned an unknown series called "Zendaya" over
+    // the actor, critic film round 24)
+    val famous = p.photo != null && p.knownForTitles.size >= 2
+    if (firstTitle != null && plain(firstTitle) == q && !famous) return null
     val name = plain(p.name)
     return p.takeIf { name == q || (q.contains(' ') && q.length >= 6 && name.startsWith(q)) }
 }

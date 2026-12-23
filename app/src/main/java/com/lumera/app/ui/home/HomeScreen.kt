@@ -1577,7 +1577,13 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             HomeMetaDot()
             Text(text = it, style = textStyle, color = valueColor)
         }
-        yearLabel?.let {
+        // (Neon Tokyo OS: a film not out yet says its day in the year's place, in cyan: "Out 13
+        // Feb"; after the age box and the year it could be squeezed off the line's end)
+        val coming = if (os && item.type == "movie") remember(item.id) { com.lumera.app.os.OsComingSoon.comingDay(com.lumera.app.os.OsComingSoon.known[item.id]) } else null
+        if (coming != null) {
+            HomeMetaDot()
+            Text(text = com.lumera.app.os.OsComingSoon.outLine(coming), style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+        } else yearLabel?.let {
             HomeMetaDot()
             Text(text = it, style = textStyle, color = valueColor)
         }
@@ -1612,14 +1618,6 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             airing?.let {
                 HomeMetaDot()
                 Text(text = it.line, style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
-            }
-        }
-        // (Neon Tokyo OS: a film not out yet says its day, in the same cyan: "Out 13 Feb")
-        if (os && item.type == "movie") {
-            val coming = remember(item.id) { com.lumera.app.os.OsComingSoon.comingDay(com.lumera.app.os.OsComingSoon.known[item.id]) }
-            coming?.let {
-                HomeMetaDot()
-                Text(text = com.lumera.app.os.OsComingSoon.outLine(it), style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
             }
         }
         // (Neon Tokyo OS: a series' runtime is one episode's, which read as the length of the show)

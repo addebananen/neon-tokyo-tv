@@ -14,7 +14,9 @@ import com.lumera.app.data.model.stremio.MetaItem
 internal fun osMixKinds(found: List<MetaItem>, query: String): List<MetaItem> {
     fun plain(t: String) = t.trim().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
     val q = plain(query)
-    val named = found.firstOrNull { q.isNotEmpty() && plain(it.name) == q && !it.poster.isNullOrBlank() }
+    // (with a poster and an IMDb rating: a series called "Zendaya" whose poster address led
+    // nowhere still stood over the actor herself, critic film round 24)
+    val named = found.firstOrNull { q.isNotEmpty() && plain(it.name) == q && !it.poster.isNullOrBlank() && osRated(it) }
     val rest = if (named == null) found else found.filter { it !== named }
     val films = ArrayDeque(rest.filter { it.type == "movie" })
     val shows = ArrayDeque(rest.filter { it.type == "series" || it.type == "anime" })
@@ -28,3 +30,7 @@ internal fun osMixKinds(found: List<MetaItem>, query: String): List<MetaItem> {
     mixed += other
     return mixed
 }
+
+/** A title the world has rated: an IMDb rating that says something ("0" or "0.0" does not). */
+internal fun osRated(item: MetaItem): Boolean =
+    item.imdbRating?.trim()?.toDoubleOrNull()?.let { it > 0.0 } == true

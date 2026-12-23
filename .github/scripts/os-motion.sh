@@ -31,6 +31,25 @@ key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
 quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# A line on the screen tapped by its words (a uiautomator dump: only what is on the screen)
+tap_text() {
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  [ -n "$b" ] || return 1
+  set -- $b
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+# (a menu's lines scroll inside its card: a line below its foot is brought up with Down, a step
+# at a time, until it is on the screen to be tapped)
+tap_seek() {
+  local i
+  for i in $(seq 0 12); do
+    tap_text "$1" && return 0
+    adb shell input keyevent DPAD_DOWN; sleep 0.5
+  done
+  return 1
+}
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
 hold_keys() {
@@ -341,7 +360,7 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
       break
     fi
   done
-  [ -f "$OUT/home-coming-soon.png" ] || echo "::warning::walked down the film home and never reached Coming soon"
+  [ -f "$OUT/home-coming-soon.png" ] || { echo "::warning::walked down the film home and never reached Coming soon"; adb exec-out screencap -p > "$OUT/home-coming-miss.png"; adb shell cat /sdcard/ui.xml > "$OUT/home-coming-miss.xml" 2>/dev/null; }
 else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
 
 # --- Film and series pages ---------------------------------------------------------------------
@@ -483,19 +502,12 @@ if [ -s "$OUT/episode-menu-log.txt" ]; then
   screen_has 'Mark as' >> "$OUT/episode-menu-log.txt" 2>&1 && echo "menu shows Mark as" >> "$OUT/episode-menu-log.txt"
   # "Hide stories of episodes ahead" (tapped by its words): the unseen episodes after the first
   # show a soft still and no story (a bare cap, logged), then shown again for the passes after
-  tap_words() {
-    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-    local b
-    b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
-    [ -n "$b" ] || return 1
-    set -- $b
-    adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
-  }
-  if tap_words "Hide stories"; then
+  # (its later lines sit below the card's foot: brought up with Down until on the screen)
+  if tap_seek "Hide stories"; then
     sleep 3
     adb exec-out screencap -p > "$OUT/page-series-spoilers.png"
     hold_keys 23 1.4; sleep 2
-    tap_words "Show stories" || key BACK
+    tap_seek "Show stories" || key BACK
     sleep 1.5
     adb logcat -d -s NeonFilm:* | grep "spoilers" | tail -n 2 >> "$OUT/episode-menu-log.txt"
     grep -q "spoilers hidden" "$OUT/episode-menu-log.txt" || echo "::warning::Hide stories of episodes ahead never took"
@@ -734,8 +746,10 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb exec-out screencap -p > "$OUT/live-guide-rec.png"
   hold_keys 23 1.4; sleep 1.5
   adb exec-out screencap -p > "$OUT/live-recording-menu.png"
-  key DPAD_DOWN DPAD_DOWN; sleep 0.5
-  key DPAD_CENTER; sleep 2
+  # (a recording under way stops from that line; the CI's short stream is kept whole at once, so
+  # the line plays it instead, "Play the recording": the menu only closes, the walk stays here)
+  tap_text "Stop recording" || key BACK
+  sleep 2
   adb logcat -d -s NeonRecord:* | tail -n 6 > "$OUT/live-record-log.txt"
   adb shell ls -l "/sdcard/Android/data/$PKG/files/Movies/recordings/" >> "$OUT/live-record-log.txt" 2>&1
   grep -q "kept: " "$OUT/live-record-log.txt" || echo "::warning::Live TV never kept a recording"
@@ -743,24 +757,6 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # place in the menu moves with the programme's lines); Up to the channel above, OK held,
   # "Watch 2 in multiview": the two side by side, the sound from the framed one; Right moves the
   # frame and the sound (bare caps, logged); Back leaves
-  tap_text() {
-    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-    local b
-    b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
-    [ -n "$b" ] || return 1
-    set -- $b
-    adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
-  }
-  # (the menu's lines scroll inside its card: a line below its foot is brought up with Down,
-  # a step at a time, until it is on the screen to be tapped)
-  tap_seek() {
-    local i
-    for i in $(seq 0 12); do
-      tap_text "$1" && return 0
-      adb shell input keyevent DPAD_DOWN; sleep 0.5
-    done
-    return 1
-  }
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
   if tap_seek "Add to multiview"; then
