@@ -215,7 +215,12 @@ object PhoneRemote {
 
     private fun startServer() {
         if (server?.isAlive == true) return
-        for (p in PORTS) {
+        // (Neon Tokyo OS: 8765 asked for again for a few seconds before another port: a phone's
+        // Home Screen remote and Send-to-TV Shortcut hold that port, fc4; a moment after a
+        // restart the old socket can still have it)
+        val ports = if (com.lumera.app.os.NeonOs.active) List(3) { PORT } + PORTS.drop(1) else PORTS.toList()
+        for ((i, p) in ports.withIndex()) {
+            if (com.lumera.app.os.NeonOs.active && i in 1..2) Thread.sleep(1_500)
             try {
                 val s = PhoneRemoteServer(p, app)
                 s.start(SOCKET_TIMEOUT_MS, true)
