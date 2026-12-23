@@ -261,6 +261,9 @@ object SleepRules {
 
 /** Neon Tokyo OS: where OK on a notice in the Control Center goes. */
 object NoticeRules {
+    /** Neon Tokyo OS: the button a notice that goes somewhere shows first in focus. */
+    const val OPEN = "Open"
+
     enum class To { App, Sound, Controllers, Captures, Phone, Nowhere }
 
     /** Another app's notice opens that app; the box's own open the page about what they tell. */
@@ -292,15 +295,17 @@ object NoticeRules {
     /** Neon Tokyo OS: what Clear all's Undo row says it took. */
     fun clearedAll(count: Int): String = if (count == 1) "Notification cleared" else "$count notifications cleared"
 
-    /** The titles it took, as a phone names a stack: "New episode, AirPods Pro and 2 more". */
+    /**
+     * The titles it took, as a phone names a stack: "New episode and AirPods Pro", or from three on
+     * "New episode and 2 more", which fits the Undo row's one line (critic h6: "A, B and 2 m…").
+     */
     fun names(titles: List<String>): String {
         val seen = titles.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         return when (seen.size) {
             0 -> ""
             1 -> seen[0]
             2 -> "${seen[0]} and ${seen[1]}"
-            3 -> "${seen[0]}, ${seen[1]} and ${seen[2]}"
-            else -> "${seen[0]}, ${seen[1]} and ${seen.size - 2} more"
+            else -> "${seen[0]} and ${seen.size - 1} more"
         }
     }
 }

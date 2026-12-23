@@ -73,7 +73,7 @@ hoff
 # Up from the buttons gives the time line the focus (it grows, its place gets a knob); Right
 # steps 10 s ahead each time, as tvOS's scrubber does
 h_open control:playing video
-hkey DPAD_UP; sleep 3
+hkey DPAD_UP; sleep 6
 h_shot cc-playing-scrub
 hkey DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 3
 h_shot cc-playing-scrubbed
@@ -137,9 +137,12 @@ hkey DPAD_DOWN
 sleep 6
 # (an app's notice in focus: its app's name and time over the title, all its words under it)
 h_shot cc-notice-focused
+# (Right: Open first, as the row's arrow said; Right again onto Clear)
 hkey DPAD_RIGHT
 sleep 3
 h_shot cc-notice-chips
+hkey DPAD_RIGHT
+sleep 2
 hkey DPAD_CENTER; sleep 3
 # (its place says "Notification cleared" with Undo while the focus stays on it; OK brings it back)
 h_shot cc-notice-cleared
@@ -247,6 +250,11 @@ key DPAD_LEFT
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt2" ] && break; sleep 0.5; done
 sleep 2
 key MEDIA_PLAY_PAUSE; sleep 10
+# (run 534's slow emulator let one play key go unanswered, the shelf still showing: once more)
+if ! adb logcat -d -s TopShelf:I | grep -q "TopShelf: play "; then
+  echo "play key: no answer in 10 s, pressed again" >> "$h_log"
+  key MEDIA_PLAY_PAUSE; sleep 10
+fi
 h_shot yt-shelf-play
 adb logcat -d -s TopShelf:I | grep "play " | tail -n 1 >> "$h_log"
 if [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ]; then

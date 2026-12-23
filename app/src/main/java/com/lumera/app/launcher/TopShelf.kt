@@ -205,13 +205,17 @@ internal fun TopShelf(
         // The rows and the glass stay readable over any picture: clear sky on top, night below
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = shade }.drawBehind {
+                // (Neon Tokyo OS: night by the rows' top, so the tiles' and Today's glass read the
+                // night and not the picture's own colour: round 55 saw Breaking Bad's yellow turn
+                // the glass olive)
+                val os = com.lumera.app.os.NeonOs.active
                 drawRect(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.18f),
                         0.3f to Color.Black.copy(alpha = 0.12f),
-                        0.42f to Color.Black.copy(alpha = 0.35f),
-                        0.6f to Color.Black.copy(alpha = 0.55f),
-                        1f to Color.Black.copy(alpha = 0.70f)
+                        0.42f to Color.Black.copy(alpha = if (os) 0.42f else 0.35f),
+                        0.6f to Color.Black.copy(alpha = if (os) 0.68f else 0.55f),
+                        1f to Color.Black.copy(alpha = if (os) 0.78f else 0.70f)
                     )
                 )
                 // Neon Tokyo OS: a little more night on the left, where the tabs and row titles sit
@@ -233,10 +237,12 @@ internal fun TopShelf(
                     // right edge, where a picture's logo was cut off beside the buttons
                     // (critic h4: still about 3:1 over Big Buck Bunny's grey letters: deeper, and
                     // held flat over the clock and date before it feathers out)
+                    // (critic h6 / round 55: the date still stood on a thumbnail's lettering:
+                    // deeper again, and wider, the flat middle reaching past the date's end)
                     val c6 = Offset(size.width * 0.15f, size.height * 0.14f)
-                    val r6 = size.width * 0.24f
-                    withTransform({ scale(1.55f, 1f, pivot = c6) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.62f), 0.45f to Color.Black.copy(alpha = 0.5f), 0.75f to Color.Black.copy(alpha = 0.2f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
+                    val r6 = size.width * 0.27f
+                    withTransform({ scale(1.6f, 1f, pivot = c6) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.74f), 0.5f to Color.Black.copy(alpha = 0.62f), 0.78f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
                     }
                     drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
                     // and a long soft band along the tabs, so no face or lit figure stands right
@@ -322,6 +328,8 @@ internal fun TopShelf(
                         // (a streak carried on past the picture's edge draws out beyond the box, so
                         // the letters still end where the words do)
                         var trail by remember(shown.id) { mutableStateOf(0f) }
+                        // (Neon Tokyo OS: its ink's width to its height, once it has come, for its size)
+                        var inkRatio by remember(shown.id) { mutableStateOf(0f) }
                         // (Neon Tokyo OS: a tighter pool of the same shade right under the logo:
                         // round 51 read Interstellar's light letters washed out on the nebula)
                         Box(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.42f }, padStart = 36.dp, padEnd = 20.dp, padY = 16.dp, colour = poolShade(shelfTints[shown.background.orEmpty()] ?: seaShade)) else Modifier) {
@@ -338,13 +346,20 @@ internal fun TopShelf(
                             onSuccess = { ok ->
                                 logoOk = true
                                 if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id
-                                if (com.lumera.app.os.NeonOs.active) trail = (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { shelfTrails[it] } ?: 0f
+                                if (com.lumera.app.os.NeonOs.active) {
+                                    trail = (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { shelfTrails[it] } ?: 0f
+                                    val d = ok.result.drawable
+                                    if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) inkRatio = d.intrinsicWidth * (1f - trail) / d.intrinsicHeight
+                                }
                             },
                             // (Neon Tokyo OS: the logo itself no taller than the space under the top
                             // buttons, standing on the box's foot: round 41 found Breaking Bad's tall
                             // logo running up under the search and settings buttons)
-                            modifier = Modifier
-                                .heightIn(max = if (com.lumera.app.os.NeonOs.active) LogoUnderButtons else logoH).widthIn(max = (if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp) / (1f - trail))
+                            // (and every logo of about one weight, by the room its ink takes rather
+                            // than by the box it fits: h6 read the films' logos twice the size of
+                            // one another, a wide one filling 420 dp and a tall one a quarter of it)
+                            modifier = ((if (com.lumera.app.os.NeonOs.active) LogoRules.size(inkRatio) else null)?.let { (w, h) -> Modifier.size((w / (1f - trail)).dp, h.dp) } ?: Modifier
+                                .heightIn(max = if (com.lumera.app.os.NeonOs.active) LogoUnderButtons else logoH).widthIn(max = (if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp) / (1f - trail)))
                                 .graphicsLayer { translationX = size.width * trail }
                         )
                         }
@@ -665,6 +680,8 @@ private fun ShelfTitle(name: String, video: Boolean) {
             fontFamily = OutfitFamily, fontSize = if (video) 25.sp else 32.sp, lineHeight = if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
             fontWeight = FontWeight.Medium, color = Color.White,
             textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
+            // (two lines of near even length, as a heading is set: h6 read "Movie" alone on the second)
+            lineBreak = if (video) androidx.compose.ui.text.style.LineBreak.Heading else androidx.compose.ui.text.style.LineBreak.Unspecified,
             shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
         ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
         // (a video's title is a sentence: two lines, the second cut at a word)
@@ -680,6 +697,26 @@ private fun shelfLogo(context: android.content.Context, logo: String): ImageRequ
 
 /** Neon Tokyo OS: the tallest a Top Shelf logo stands, so its top stays below the round buttons. */
 private val LogoUnderButtons = 64.dp
+
+/**
+ * Neon Tokyo OS: a Top Shelf logo's size, in dp, so logos of every shape stand at about one weight:
+ * the same room for their ink ([AREA] dp²), no taller than the space under the round buttons and
+ * no wider than the words under them, as the Apple TV app sizes its title art by eye.
+ */
+internal object LogoRules {
+    const val AREA = 10_500f
+    const val MAX_H = 64f
+    const val MIN_H = 34f
+    const val MAX_W = 420f
+
+    /** Width and height of a logo whose ink is [ratio] times as wide as it is tall; null while not known. */
+    fun size(ratio: Float): Pair<Float, Float>? {
+        if (ratio <= 0f || ratio.isNaN() || ratio.isInfinite()) return null
+        var h = kotlin.math.sqrt(AREA / ratio).coerceIn(MIN_H, MAX_H)
+        if (h * ratio > MAX_W) h = MAX_W / ratio
+        return h * ratio to h
+    }
+}
 
 /** The share of its width that [ShelfLogo]'s trail adds to a logo picture, by picture. */
 private val shelfTrails: MutableMap<android.graphics.Bitmap, Float> =

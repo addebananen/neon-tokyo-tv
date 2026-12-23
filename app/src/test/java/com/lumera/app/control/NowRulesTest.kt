@@ -101,8 +101,8 @@ class NowRulesTest {
         assertEquals("4 notifications cleared", NoticeRules.clearedAll(4))
         assertEquals("New episode", NoticeRules.names(listOf("New episode")))
         assertEquals("New episode and AirPods Pro", NoticeRules.names(listOf("New episode", "AirPods Pro", "New episode")))
-        assertEquals("A, B and C", NoticeRules.names(listOf("A", "B", "C")))
-        assertEquals("A, B and 3 more", NoticeRules.names(listOf("A", "B", "C", "D", "E", " ")))
+        assertEquals("A and 2 more", NoticeRules.names(listOf("A", "B", "C")))
+        assertEquals("A and 4 more", NoticeRules.names(listOf("A", "B", "C", "D", "E", " ")))
         assertEquals("", NoticeRules.names(emptyList()))
     }
 

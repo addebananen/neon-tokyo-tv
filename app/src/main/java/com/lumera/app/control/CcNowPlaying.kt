@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -40,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
@@ -75,7 +77,6 @@ import com.lumera.app.launcher.NeonGlyph
 import com.lumera.app.launcher.Track
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
@@ -313,43 +314,10 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             // In focus a title too long for the tile runs through it, after a beat, as tvOS's do
-            // (critic h2: the run cut letters hard at both ends: a title that runs fades in and out at
-            // the edges; one that fits is left whole)
-            var boxW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-            var textW by remember(track.title) { androidx.compose.runtime.mutableIntStateOf(0) }
-            // (as tvOS's: it waits with its start in view, runs through once, and rests with its
-            // start in view again for 2.5 s; the left edge fades only while it moves. Round 54 read
-            // a title caught mid-run, "injuku in the rain", as broken words: it now rests longer
-            // than it moves at the start of each pass, and its moving time is worked out from the
-            // marquee's own speed so the fade knows when it moves)
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val since = remember(focused, track.title) { SystemClock.uptimeMillis() }
-            // (a beat ten times a second while in focus, so the fade also turns off as the title
-            // comes to rest, when the marquee itself draws nothing new)
-            val tick = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-            LaunchedEffect(focused, track.title) { while (focused) { tick.longValue = SystemClock.uptimeMillis(); delay(100) } }
-            val runs: () -> Boolean = {
-                val gap = with(density) { 48.dp.toPx() }
-                val speed = with(density) { MarqueeSpeed.toPx() } / 1000f
-                val move = if (speed > 0f) (textW + gap) / speed else 0f
-                val t = tick.longValue - since - 1200L
-                t >= 0 && move > 0f && (t % (move + 2500f)) < move
-            }
-            BasicText(
-                track.title, maxLines = 1, overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
-                modifier = if (focused) Modifier
-                    .onSizeChanged { boxW = it.width }
-                    .fadedEdges(runs) { boxW in 1 until textW }
-                    .basicMarquee(
-                        iterations = Int.MAX_VALUE, initialDelayMillis = 1200, repeatDelayMillis = 2500, velocity = MarqueeSpeed,
-                        spacing = androidx.compose.foundation.MarqueeSpacing(48.dp)
-                    ) else Modifier,
-                onTextLayout = { textW = it.size.width },
-                style = TextStyle(fontFamily = Body, fontSize = 12.5.sp, color = ink, shadow = shadeOf(lit))
-            )
+            RunningTitle(track.title, focused, TextStyle(fontFamily = Body, fontSize = 12.5.sp, color = ink, shadow = shadeOf(lit)))
             BasicText(
                 track.artist?.takeIf { it.isNotBlank() } ?: app, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = small, shadow = shadeOf(lit))
+                style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = small, shadow = shadeOf(lit))
             )
             if (track.duration > 0 && track.position >= 0) {
                 Spacer(Modifier.height(7.dp))
@@ -362,8 +330,62 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
     }
 }
 
-/** How fast a long title runs through the Now Playing tile. */
+/** How fast a long title runs through the Now Playing tile, and the gap before it comes round. */
 private val MarqueeSpeed = 34.dp
+private val MarqueeGap = 48.dp
+
+/**
+ * A title too long for its room, running through it while [run], as tvOS's do: it waits 1.2 s with
+ * its start in view, runs through once at an even pace until its start comes round again, and rests
+ * there 2.5 s. Both edges fade while it moves, the right one also while it rests (the words go on
+ * past it), and the left never at rest, so its first letter stands whole (h4). Its own clock moves
+ * both the words and the fade: h6 caught basicMarquee's run and the fade's guess at it drifting
+ * apart on a slow frame, the title resting mid-word between hard edges. One that fits stays whole.
+ */
+@Composable
+private fun RunningTitle(text: String, run: Boolean, style: TextStyle) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var boxW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var textW by remember(text) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val offset = remember(text) { Animatable(0f) }
+    val long = run && boxW in 1 until textW
+    val gap = with(density) { MarqueeGap.toPx() }
+    LaunchedEffect(text, long) {
+        offset.snapTo(0f)
+        if (!long) return@LaunchedEffect
+        val speed = with(density) { MarqueeSpeed.toPx() } / 1000f
+        val dist = textW + gap
+        val ms = (dist / speed).toInt().coerceAtLeast(1)
+        delay(1200)
+        while (true) {
+            offset.animateTo(dist, tween(ms, easing = androidx.compose.animation.core.LinearEasing))
+            offset.snapTo(0f)
+            delay(2500)
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { boxW = it.width }
+            .fadedEdges({ offset.value > 0f }) { long }
+            .clipToBounds()
+    ) {
+        // (in focus laid out at its whole width, so it is known how long it is and how far to run)
+        val whole = if (run) Modifier.wrapContentWidth(Alignment.Start, unbounded = true) else Modifier
+        BasicText(
+            text, maxLines = 1, softWrap = false, overflow = if (run) TextOverflow.Clip else TextOverflow.Ellipsis,
+            modifier = whole.graphicsLayer { translationX = -offset.value },
+            onTextLayout = { if (run) textW = it.size.width },
+            style = style
+        )
+        // (the start coming round behind it, so the run ends where it began, with no jump)
+        if (long) BasicText(
+            text, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
+            modifier = whole.graphicsLayer { translationX = textW + gap - offset.value },
+            style = style
+        )
+    }
+}
 
 /** Three bars that rise and fall while something plays: the box's "playing" mark. */
 @Composable
@@ -749,7 +771,8 @@ private fun AppMark(track: Track, modifier: Modifier, plate: Boolean = true) {
                 // (on its row the well round it is the drop of glass the Sound output row's mark
                 // has: no second drop inside it, h5's double ring)
                 Box(Modifier.fillMaxSize().then(if (plate) Modifier.drawBehind { drawCircle(Color(0xFF151B33)) } else Modifier), contentAlignment = Alignment.Center) {
-                    NeonGlyph(glyph, { tint }, Modifier.fillMaxSize(0.62f), plain = true)
+                    // (in a row's well as large as the Sound row's mark: h6 measured YT Music's 12 px)
+                    NeonGlyph(glyph, { tint }, Modifier.fillMaxSize(if (plate) 0.62f else 0.84f), plain = true)
                 }
             }
         }
@@ -845,12 +868,13 @@ internal object NowDemo {
             positionAt = SystemClock.elapsedRealtime(), actions = 16L or 32L or 512L or 256L, upNext = "Neon Rain on Shibuya",
             // (YouTube Music's own buttons, as its session offers them: shuffle and a like)
             extras = listOf(com.lumera.app.launcher.TrackExtra("demo.shuffle", "Shuffle"), com.lumera.app.launcher.TrackExtra("demo.like", "Like")),
+            // (each with a cover, as YouTube Music's queue hands them over)
             queue = listOf(
-                com.lumera.app.launcher.QueueEntry(1, "Neon Rain on Shibuya", "Neon Tokyo FM"),
-                com.lumera.app.launcher.QueueEntry(2, "Last Train to Odaiba", "Night Drive Club"),
-                com.lumera.app.launcher.QueueEntry(3, "Glass City Lights", "Neon Tokyo FM"),
-                com.lumera.app.launcher.QueueEntry(4, "Ginza After Hours", "Night Drive Club"),
-                com.lumera.app.launcher.QueueEntry(5, "Midnight Expressway (Reprise)", "Neon Tokyo FM")
+                com.lumera.app.launcher.QueueEntry(1, "Neon Rain on Shibuya", "Neon Tokyo FM", cover(0xFF1B2C6B.toInt(), 0xFFD9467A.toInt())),
+                com.lumera.app.launcher.QueueEntry(2, "Last Train to Odaiba", "Night Drive Club", cover(0xFF0D3B4F.toInt(), 0xFF39C4FF.toInt())),
+                com.lumera.app.launcher.QueueEntry(3, "Glass City Lights", "Neon Tokyo FM", cover(0xFF2A1450.toInt(), 0xFF8E6BFF.toInt())),
+                com.lumera.app.launcher.QueueEntry(4, "Ginza After Hours", "Night Drive Club", cover(0xFF3B1630.toInt(), 0xFFFF9A5A.toInt())),
+                com.lumera.app.launcher.QueueEntry(5, "Midnight Expressway (Reprise)", "Neon Tokyo FM", cover(0xFF0B2A4A.toInt(), 0xFF5AE0C8.toInt()))
             )
         )
         "video", "youtube" -> Track(
@@ -866,6 +890,20 @@ internal object NowDemo {
             tag = "neon-youtube"
         )
         else -> null
+    }
+
+    /** A small square cover for a song in the stand-in's queue: a night sky from [from] to [to] and a moon. */
+    private fun cover(from: Int, to: Int): Bitmap {
+        val s = 96f
+        val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val c = AndroidCanvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(0f, 0f, s, s, from, to, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, s, s, p)
+        p.shader = null
+        p.color = 0x66FFFFFF
+        c.drawCircle(s * 0.68f, s * 0.32f, s * 0.14f, p)
+        return bmp
     }
 
     /** A rainy neon street at night, 16:9. */

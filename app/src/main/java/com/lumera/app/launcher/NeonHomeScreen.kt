@@ -340,6 +340,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var ytShelf by remember { mutableStateOf(false) }
     // (the video its shelf shows now, for the remote's play key)
     val ytNow = remember { mutableStateOf<ContinueEntry?>(null) }
+    // (and the film shelf's, so the play key plays it too: h6 found the play key on the YouTube
+    // shelf alone)
+    val filmNow = remember { mutableStateOf<ContinueEntry?>(null) }
     fun focusMoved() {
         if (SystemClock.uptimeMillis() - lastArrow[0] < 400) sounds.move()
         shelfOn = false
@@ -997,16 +1000,22 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     true
                 }
                 // Neon Tokyo OS: the remote's play key on the YouTube tile plays the video its Top
-                // Shelf shows, as tvOS's Top Shelf lets it (OK still opens the app)
+                // Shelf shows, as tvOS's Top Shelf lets it (OK still opens the app); on Neon
+                // Tokyo's tile it plays the film or episode shown from where it was left
                 .onPreviewKeyEvent { event ->
-                    if (!com.lumera.app.os.NeonOs.active || lifted != null || switcher || !ytShelf || tab != HomeTab.Home) return@onPreviewKeyEvent false
+                    if (!com.lumera.app.os.NeonOs.active || lifted != null || switcher || tab != HomeTab.Home || !(ytShelf || shelfOn)) return@onPreviewKeyEvent false
                     val code = event.nativeKeyEvent.keyCode
                     if (code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && code != KeyEvent.KEYCODE_MEDIA_PLAY) return@onPreviewKeyEvent false
-                    val entry = ytNow.value ?: return@onPreviewKeyEvent false
+                    val film = !ytShelf
+                    val entry = (if (film) filmNow.value else ytNow.value) ?: return@onPreviewKeyEvent false
+                    // (a film needs the profile it was watched in: the CI's stand-in titles have none)
+                    val profileId = if (film) {
+                        watching?.profileId?.takeIf { !TopShelfDemo.on } ?: return@onPreviewKeyEvent false
+                    } else -1
                     if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
                         sounds.select()
                         android.util.Log.i("TopShelf", "play ${entry.name}")
-                        YtShelf.play(context, entry)
+                        if (film) HomeWatchingSource.play(context, profileId, entry) else YtShelf.play(context, entry)
                     }
                     true
                 }
@@ -1109,7 +1118,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             drawRect(breath)
                         }
                     })
-                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
+                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() }, now = filmNow)
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     val ytEntries by YtShelf.entries.collectAsState()
                     LaunchedEffect(ytShelf) { if (ytShelf) YtShelf.refresh(appContext) }

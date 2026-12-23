@@ -60,7 +60,7 @@ data class Track(
 data class TrackExtra(val action: String, val name: String, val icon: android.graphics.Bitmap? = null, val on: Boolean = false)
 
 /** A title further on in the app's queue: its [id] to skip to, its [title] and who made it. */
-data class QueueEntry(val id: Long, val title: String, val artist: String? = null)
+data class QueueEntry(val id: Long, val title: String, val artist: String? = null, val art: Bitmap? = null)
 
 /**
  * Android only tells an app what other apps play once it is a notification listener, the
@@ -325,7 +325,7 @@ internal class NowPlayingHub private constructor(private val context: Context) {
                 val at = q.indexOfFirst { it.queueId == state?.activeQueueItemId }
                 if (at < 0) emptyList() else q.drop(at + 1).take(12).mapNotNull { item ->
                     val t = item.description?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                    QueueEntry(item.queueId, t, item.description?.subtitle?.toString()?.trim()?.takeIf { it.isNotEmpty() })
+                    QueueEntry(item.queueId, t, item.description?.subtitle?.toString()?.trim()?.takeIf { it.isNotEmpty() }, queueArt(item, t))
                 }
             }.orEmpty()
         )
@@ -353,6 +353,26 @@ internal class NowPlayingHub private constructor(private val context: Context) {
         val small = runCatching { shrink(raw) }.getOrNull()
         artKey = full
         artSmall = small
+        return small
+    }
+
+    /** The queue's covers, shrunk once per item: its id to its title and size, and the small picture. */
+    private val queueArts = HashMap<Long, Pair<String, Bitmap?>>()
+
+    /** A queue item's own cover as the app hands it, small, the same picture on every report. */
+    private fun queueArt(item: android.media.session.MediaSession.QueueItem, title: String): Bitmap? {
+        val raw = runCatching { item.description?.iconBitmap }.getOrNull() ?: return null
+        val key = "$title|${raw.width}x${raw.height}"
+        queueArts[item.queueId]?.let { if (it.first == key) return it.second }
+        val side = maxOf(raw.width, raw.height)
+        val small = runCatching {
+            if (side <= QUEUE_ART_PX) raw else {
+                val scale = QUEUE_ART_PX.toFloat() / side
+                Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt().coerceAtLeast(1), (raw.height * scale).toInt().coerceAtLeast(1), true)
+            }
+        }.getOrNull()
+        if (queueArts.size > 48) queueArts.clear()
+        queueArts[item.queueId] = key to small
         return small
     }
 
@@ -451,6 +471,7 @@ internal class NowPlayingHub private constructor(private val context: Context) {
 
         /** The cover's longest side: the panel shows it at 150 dp, 300 pixels on the TV. */
         private const val ART_PX = 320
+        private const val QUEUE_ART_PX = 96
 
         /** How far a reported position may differ from where it was bound to be and change nothing. */
         private const val POSITION_SLACK_MS = 1_500L

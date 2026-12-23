@@ -85,7 +85,9 @@ data class CcRow(
     /** Neon Tokyo OS: a notice's own buttons, Right from the row into them (its app's, then Clear). */
     val chips: List<String> = emptyList(),
     /** Neon Tokyo OS: a small line over the title (an app's notice: the app's name, as its banner has it). */
-    val eyebrow: String? = null
+    val eyebrow: String? = null,
+    /** Neon Tokyo OS: its own small cover in place of the mark (a song in Up next). */
+    val art: android.graphics.Bitmap? = null
 ) {
     enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse, Theme }
 }
@@ -163,9 +165,23 @@ class CcModel {
             CcPage.Modes -> modeRows()
             CcPage.Notices -> noticeRows()
             // Neon Tokyo OS: Now Playing's queue, what the app plays after this, in its order
-            CcPage.Queue -> track?.queue.orEmpty().map { e ->
-                CcRow("queue:${e.id}", e.title, e.artist, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Note)
-            }
+            // (what plays now at its head, as the app's own queue starts, then what comes; each
+            // with the cover the app gives it: h6 read a list of bare titles with no "now")
+            CcPage.Queue -> track?.let { t ->
+                buildList {
+                    add(CcRow("h:queue-now", "NOW PLAYING", header = true))
+                    add(
+                        CcRow(
+                            "queue-now", t.title, t.artist?.takeIf { it.isNotBlank() }, CcRow.Kind.Note,
+                            glyph = com.lumera.app.launcher.Glyph.Note, art = t.art, value = if (t.playing) "Playing" else "Paused"
+                        )
+                    )
+                    if (t.queue.isNotEmpty()) add(CcRow("h:queue-next", "NEXT", header = true))
+                    t.queue.forEach { e ->
+                        add(CcRow("queue:${e.id}", e.title, e.artist, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Note, art = e.art))
+                    }
+                }
+            }.orEmpty()
         }
 
     /** Neon Tokyo OS: how many of the notices were new as their page opened. */
@@ -197,10 +213,11 @@ class CcModel {
         }
         if (all.isEmpty()) {
             undoRow?.let { add(it) }
-            add(CcRow("notices-none", "Nothing new", "Apps, connections, batteries and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
+            add(CcRow("notices-none", "Nothing new", "Apps, devices and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
             return@buildList
         }
         val now = System.currentTimeMillis()
+        val os = com.lumera.app.os.NeonOs.active
         all.forEachIndexed { i, n ->
             if (i == 0 && noticesNew > 0) add(CcRow("h:new", "NEW", header = true))
             // (all of them seen: they still stand under a heading, as the banners' switches do: critic h3)
@@ -218,8 +235,10 @@ class CcModel {
                     eyebrow = if (n.pkg != null) n.app?.takeIf { it != n.title }
                         else if (com.lumera.app.os.NeonOs.active) NoticeRules.source(n.glyph) else null,
                     value = com.lumera.app.os.OsNotices.ago(n.at, now),
-                    // (its app's button a TV can press, then a way to clear just this one)
-                    chips = com.lumera.app.os.OsAppNotices.buttonsOf(n.key) + "Clear",
+                    // (Open first where OK takes it somewhere, as the row's arrow said before its
+                    // buttons took that place: h6 found a focused notice with no way to open it in
+                    // sight; then its app's button a TV can press, then a way to clear just this one)
+                    chips = noticeButtons(n, os),
                     // OK takes it somewhere: the app, or the page about what it tells
                     opens = NoticeRules.goesTo(n.pkg, n.glyph) != NoticeRules.To.Nowhere
                 )
@@ -228,6 +247,13 @@ class CcModel {
         if (undoRow != null && (undone?.second ?: -1) >= all.size) add(undoRow)
         add(CcRow("notices-clear", "Clear all", null, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Cross))
         bannerRows(all)
+    }
+
+    /** A notice's buttons: [NoticeRules.OPEN] where it goes somewhere (unless its app has its own), the app's, then Clear. */
+    private fun noticeButtons(n: com.lumera.app.os.OsNotices.Notice, os: Boolean): List<String> {
+        val own = com.lumera.app.os.OsAppNotices.buttonsOf(n.key)
+        val opens = os && NoticeRules.goesTo(n.pkg, n.glyph) != NoticeRules.To.Nowhere && own.none { it.equals(NoticeRules.OPEN, ignoreCase = true) }
+        return (if (opens) listOf(NoticeRules.OPEN) else emptyList()) + own + "Clear"
     }
 
     /**
@@ -925,6 +951,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         // The list opens on what is in use now
         val now = rows.indexOfFirst { it.checked && !it.header }
         model.row = firstRow(rows.map { !it.header }, if (now >= 0) now else 0)
+        // (Up next opens on what comes next, what plays now one Up above it)
+        if (page == CcPage.Queue) rows.indexOfFirst { it.key.startsWith("queue:") }.takeIf { it >= 0 }?.let { model.row = it }
     }
 
     private fun select() {
@@ -1049,6 +1077,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key.startsWith("notice:") -> openNotice(row.key)
             row.key.startsWith("queue:") -> nowQueue(row.key.removePrefix("queue:").toLongOrNull() ?: return)
+            // (what plays now, at the queue's head: OK goes back to its page)
+            row.key == "queue-now" -> show(CcPage.Playing)
             row.key.startsWith("mute:") -> {
                 // The switch turns in place, the list stays
                 val pkg = row.key.removePrefix("mute:")
@@ -1145,6 +1175,13 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.chip = -1
         model.rowPressed = row.key to SystemClock.uptimeMillis()
         val i = row.key.substringAfterLast(':').toIntOrNull() ?: -1
+        // (an Open of the box's own before the app's buttons: OK on it does what OK on the row does)
+        val lead = (row.chips.size - 1 - com.lumera.app.os.OsAppNotices.buttonsOf(n.key).size).coerceAtLeast(0)
+        if (lead > 0 && index == 0) {
+            Log.i(TAG, "notice ${n.title}: $label")
+            openNotice(row.key)
+            return
+        }
         if (index == row.chips.lastIndex) {
             Log.i(TAG, "notice cleared ${n.title}")
             val place = com.lumera.app.os.OsNotices.list.indexOf(n)
@@ -1166,7 +1203,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         Log.i(TAG, "notice ${n.title}: $label")
         val key = n.key
         closeNow()
-        if (key == null || !com.lumera.app.os.OsAppNotices.press(key, index)) Toast.makeText(service, "Couldn't do that", Toast.LENGTH_SHORT).show()
+        if (key == null || !com.lumera.app.os.OsAppNotices.press(key, index - lead)) Toast.makeText(service, "Couldn't do that", Toast.LENGTH_SHORT).show()
         else com.lumera.app.os.OsNotices.drop(service, n)
     }
 
@@ -1205,7 +1242,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (demo != null) {
             val rest = demo.queue.drop(at + 1)
             setTrack(demo.copy(
-                title = entry.title, artist = entry.artist ?: demo.artist, position = 0L, positionAt = SystemClock.elapsedRealtime(),
+                title = entry.title, artist = entry.artist ?: demo.artist, art = entry.art ?: demo.art, position = 0L, positionAt = SystemClock.elapsedRealtime(),
                 queue = rest, upNext = rest.firstOrNull()?.title, extras = demo.extras.map { it.copy(on = false) }
             ).also { demoTrack = it })
         } else nowPlaying?.skipTo(id)
