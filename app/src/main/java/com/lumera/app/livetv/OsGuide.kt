@@ -298,7 +298,9 @@ internal fun OsGuideRow(
     held: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) (if (held) 0.22f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
+    // (held while a reminder is due: at .6, so where Back returns to still shows, critic film
+    // round 19: at .22 the row in focus all but went)
+    val lit by animateFloatAsState(if (focused) (if (held) 0.6f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
     val start = guideFrom(now, shift)
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
