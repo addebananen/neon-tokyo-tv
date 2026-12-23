@@ -681,15 +681,17 @@ private fun PhoneStep(onNext: () -> Unit) {
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 540.dp)
             )
-            Spacer(Modifier.height(18.dp))
-            Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // (a list closer together than the cards it was: round 55 found Continue pushed 15 px
+            // below the other steps' and touching the last line, the column taller than its room)
+            Spacer(Modifier.height(16.dp))
+            Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 PadLine(
                     Glyph.Phone, if (joined) Good else Cyan,
                     if (joined) "Your phone is the remote now" else "Remote, keyboard and voice",
-                    if (joined) "Its keyboard opens by itself when the box asks for words" else "Nothing to install: the camera opens it in the browser", null, tall = 54.dp, plain = true
+                    if (joined) "Its keyboard opens by itself when the box asks for words" else "Nothing to install: the camera opens it in the browser", null, tall = 48.dp, plain = true
                 )
-                PadLine(Glyph.AirPlay, Color.White.copy(alpha = 0.8f), "Share a screen", "Screen Mirroring on an iPhone, Smart View on Android", null, tall = 54.dp, plain = true)
-                PadLine(Glyph.YouTube, Color(0xFFFF4E45), "YouTube from the phone", "Cast in the YouTube app, then choose this box", null, tall = 54.dp, plain = true)
+                PadLine(Glyph.AirPlay, Color.White.copy(alpha = 0.8f), "Share a screen", "Screen Mirroring on an iPhone, Smart View on Android", null, tall = 48.dp, plain = true)
+                PadLine(Glyph.YouTube, Color(0xFFFF4E45), "YouTube from the phone", "Cast in the YouTube app, then choose this box", null, tall = 48.dp, plain = true)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
