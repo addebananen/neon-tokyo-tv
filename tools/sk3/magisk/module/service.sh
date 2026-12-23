@@ -125,6 +125,8 @@ fi
 #   density=stock  -> leave Ugoos' density alone
 #   airplay=neon   -> the box's own AirPlay is the only one: the preinstalled AirScreen app off, so an
 #                     iPhone's Screen Mirroring lists one receiver and port 7000 stays free
+#   miracast=neon  -> an Android phone's Smart View lists the box's own receiver as "Neon Tokyo" (the
+#                     Wi-Fi Direct name; the name it had is read first and given back without the line)
 #   afr=neon       -> Neon owns the HDMI mode: Ugoos' AFR service off (it sticks on 24 Hz after DV);
 #                     without it Ugoos' AFR switches and Neon only takes the mode back after a film
 # (only when not so already: each change rebuilds every screen, Home's included)
@@ -143,6 +145,18 @@ if grep -q '^airplay=neon' "$state/config" 2>/dev/null; then
   pm list packages -e | grep -q "package:$airscreen\$" && pm disable-user --user 0 "$airscreen" > /dev/null 2>&1 && touch "$state/airscreen-off" && log "airscreen off, neon's own airplay is the receiver"
 elif [ -f "$state/airscreen-off" ]; then
   pm enable "$airscreen" > /dev/null 2>&1 && rm -f "$state/airscreen-off" && log "airscreen back on"
+fi
+if grep -q '^miracast=neon' "$state/config" 2>/dev/null; then
+  was=$(settings get global wifi_p2p_device_name 2>/dev/null)
+  if [ "$was" != "Neon Tokyo" ]; then
+    [ -f "$state/p2p-name-was" ] || printf '%s\n' "$was" > "$state/p2p-name-was"
+    settings put global wifi_p2p_device_name "Neon Tokyo" && log "wi-fi direct name Neon Tokyo (was $was)"
+  fi
+elif [ -f "$state/p2p-name-was" ]; then
+  was=$(cat "$state/p2p-name-was")
+  if [ -z "$was" ] || [ "$was" = "null" ]; then settings delete global wifi_p2p_device_name > /dev/null 2>&1
+  else settings put global wifi_p2p_device_name "$was"; fi
+  rm -f "$state/p2p-name-was" && log "wi-fi direct name given back"
 fi
 
 # Siri Remote: the bridge runs as the shell user from boot, no Shizuku and no PC. The loop finds
