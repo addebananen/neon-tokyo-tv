@@ -206,6 +206,20 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Expand(rect(30, 30, 40, 40, 6) + "M14 30 V14 H30 M70 14 H86 V30 M86 70 V86 H70 M30 86 H14 V70 M18 18 L30 30 M82 18 L70 30 M82 82 L70 70 M18 82 L30 70"),
     // A clock face: the time of day
     Clock(circle(50, 50, 34) + "M50 28 V50 L64 60"),
+    // (round t4: Restart, Sleep and Wake were one power sign, Updates and Back up one arrow, Undo
+    // and Replay one sign; each now has its own)
+    // Restart: the circling arrow alone, no play mark
+    Restart("M28.8 28.8 A30 30 0 1 1 20.5 55.2 M28.8 28.8 L29 15 M28.8 28.8 L15 29"),
+    // Undo: an arrow bending back on itself
+    Undo("M30 38 H58 A21 21 0 0 1 58 80 H38 M30 38 L43 25 M30 38 L43 51"),
+    // Back up: a box with its lid and a slot, the settings kept in it
+    Archive(rect(14, 20, 72, 18, 4) + "M20 38 V76 Q20 82 26 82 H74 Q80 82 80 76 V38 M40 54 H60"),
+    // Waking: the sun coming up over the line, an arrow rising from it
+    Sunrise("M12 74 H88 M28 74 A22 22 0 0 1 72 74 M50 16 V40 M41 25 L50 16 L59 25 M22 48 L28 54 M78 48 L72 54"),
+    // The evening's start: the sun going down under the line, an arrow sinking to it
+    Sunset("M12 74 H88 M28 74 A22 22 0 0 1 72 74 M50 14 V38 M41 29 L50 38 L59 29 M22 48 L28 54 M78 48 L72 54"),
+    // Late at night: a clock with the moon's crescent at its shoulder
+    LateClock(circle(44, 56, 30) + "M44 38 V56 L56 64 M74 10 A14 14 0 1 0 90 30 A11 11 0 0 1 74 10 Z"),
     // Home's tiles: a wide one over two smaller
     Tiles(rect(14, 22, 72, 24, 7) + rect(14, 54, 33, 24, 7) + rect(53, 54, 33, 24, 7));
 

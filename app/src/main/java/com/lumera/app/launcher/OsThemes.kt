@@ -1309,23 +1309,19 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
     }
 }
 
-/** The mark on a look of your own's picture: a star and its name, on a pill of night at the foot. */
+/**
+ * The mark on a look of your own's picture: a star on a disc of night at its foot (its name is
+ * under the card already: round t4 read the name twice, on a pill and below it).
+ */
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun OwnLookMark(name: String) {
     Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.BottomStart) {
-        Row(
-            Modifier
-                .background(Color(0xB3050A1A), RoundedCornerShape(50))
-                .padding(start = 7.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            Modifier.size(22.dp).background(Color(0xB3050A1A), CircleShape),
+            contentAlignment = Alignment.Center
         ) {
-            NeonGlyph(Glyph.Star, { Color(0xFFFFD66B) }, Modifier.size(11.dp), plain = true, lines = true)
-            Spacer(Modifier.width(5.dp))
-            BasicText(
-                name,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = Color.White),
-                maxLines = 1
-            )
+            NeonGlyph(Glyph.Star, { Color(0xFFFFD66B) }, Modifier.size(12.dp), plain = true, lines = true)
         }
     }
 }
@@ -1685,7 +1681,8 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
         }
         "crt" -> {
             ThemePicture(theme)
-            MiniHome()
+            // (no clock under the set's green greeting: round t4 read the two on top of each other)
+            MiniHome(clock = false)
             val paint = remember { crtPaint() }
             val tag = remember { com.lumera.app.os.OsGreeting.now().uppercase() }
             Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, Color(0xFF030B1F), tag, paint, osd = 0.1f) }
@@ -1807,9 +1804,9 @@ private fun DayNightSample(playing: Boolean) {
 
 /** Home drawn small over the wallpaper: the clock and the row of tiles, there at once. */
 @Composable
-private fun MiniHome() {
+private fun MiniHome(clock: Boolean = true) {
     Box(Modifier.fillMaxSize()) {
-        BasicText(
+        if (clock) BasicText(
             rememberOsClock(),
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White),
             modifier = Modifier.padding(start = 12.dp, top = 9.dp)

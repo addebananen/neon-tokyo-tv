@@ -244,11 +244,13 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                                 // accessibility shortcut or the CI does, the panel's window may not
                                 // have the focus at that moment, and round 38's panel stood with the
                                 // paused "Subtle" still holding it, grey, and nothing else lit)
-                                for (i in 0 until 25) {
+                                // (up to about twelve seconds: round t4's slow emulator still
+                                // stood with nothing lit after the two seconds this used to try)
+                                for (i in 0 until 80) {
                                     withFrameNanos { }
                                     if (reduceOnIn) break
                                     runCatching { reduceOn.requestFocus() }
-                                    kotlinx.coroutines.delay(80)
+                                    kotlinx.coroutines.delay(150)
                                 }
                             }
                             wasStill[0] = access.still
