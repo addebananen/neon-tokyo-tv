@@ -592,9 +592,12 @@ internal fun OsGuideRow(
                     if (p === tail) continue
                     val x0 = guideX(opens(p), start).coerceAtLeast(0.dp)
                     val x1 = if (runsOn(p, tail)) w else guideX(p.stop, start).coerceAtMost(w)
-                    // (a block the plate in focus stands over starts its words past it)
+                    // (a block the plate in focus stands over keeps its words where its time is,
+                    // under the plate, back in sight as the focus leaves: started past the plate,
+                    // "Overtime 17:45" stood at 17:58 on the ruler, critic film round 23)
                     val under = p !== lifted && coverTo > x0 && coverTo < x1
-                    val tx0 = if (under) coverTo + 1.5.dp else x0
+                    if (under) continue
+                    val tx0 = x0
                     val bw = x1 - tx0
                     val back = p.start < start
                     val onNow = p.isOn(now)
@@ -683,7 +686,13 @@ internal fun OsGuideRow(
                             .offset(x = liftAt)
                             .width(liftW)
                             .fillMaxHeight()
-                            .graphicsLayer { alpha = lit }
+                            // (floating over the block after it, on a soft shadow)
+                            .graphicsLayer {
+                                alpha = lit
+                                shadowElevation = 10.dp.toPx() * lit
+                                shape = RoundedCornerShape(10.dp)
+                                clip = false
+                            }
                             .background(Ice, RoundedCornerShape(10.dp))
                             // (a programme on now keeps its bar on the plate, as the wide blocks do:
                             // the lifted plate hid it, critic film round 19)

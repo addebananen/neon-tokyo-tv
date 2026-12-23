@@ -135,15 +135,24 @@ internal fun OsMultiview(
                         val i = r * columns + c
                         val channel = channels.getOrNull(i) ?: continue
                         val t = System.currentTimeMillis()
-                        MultiviewTile(
+                        if (rows == 1) {
+                            // (two side by side: under each, how far it has got and what comes
+                            // next, where the screen stood empty, critic film round 23)
+                            Column(Modifier.weight(1f, fill = false).width(430.dp)) {
+                                MultiviewTile(
+                                    channel = channel,
+                                    onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
+                                    framed = i == framed,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                MultiviewInfo(guide[channel.epgId], i == framed)
+                            }
+                        } else MultiviewTile(
                             channel = channel,
                             onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
                             framed = i == framed,
-                            modifier = Modifier.weight(1f, fill = false).then(
-                                // (two side by side as wide as the screen allows; four in a square
-                                // that leaves the keys' line its room at the foot)
-                                if (rows == 1) Modifier.width(430.dp) else Modifier.height(212.dp)
-                            )
+                            // (four in a square that leaves the keys' line its room at the foot)
+                            modifier = Modifier.weight(1f, fill = false).height(212.dp)
                         )
                     }
                 }
@@ -272,4 +281,34 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             )
         }
     }
+}
+
+
+/** Under a tile of two: a thin bar of how far what is on has got, then "1 h 3 min left · Next 17:15 …". */
+@Composable
+private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean) {
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while (true) { kotlinx.coroutines.delay(30_000L); value = System.currentTimeMillis() }
+    }
+    val nn = remember(programmes, now / 60_000L) { programmes?.nowNext(now) }
+    val on = nn?.now ?: return
+    Spacer(Modifier.size(12.dp))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(Color.White.copy(alpha = 0.2f))
+    ) {
+        val share = if (on.stop > on.start) ((now - on.start).toFloat() / (on.stop - on.start)).coerceIn(0f, 1f) else 0f
+        Box(Modifier.fillMaxWidth(share).height(2.dp).background(Color.White.copy(alpha = if (framed) 0.92f else 0.6f)))
+    }
+    Spacer(Modifier.size(8.dp))
+    Text(
+        listOfNotNull(leftOf(on.stop - now), nn.next?.let { "Next ${hhmm(it.start)}  \u00B7  ${it.title}" }).joinToString("  \u00B7  "),
+        color = Color.White.copy(alpha = if (framed) 0.82f else 0.6f),
+        fontSize = 15.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
