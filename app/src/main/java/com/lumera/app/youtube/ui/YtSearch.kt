@@ -268,6 +268,9 @@ fun YtSearch(
                 .fillMaxHeight()
                 .onFocusChanged { resultsFocused = it.hasFocus }
         ) {
+            // Neon Tokyo OS: a channel's own search says whose it is, its picture and name over the
+            // results (looks critic round 7: nothing but the hint told it from the whole of YouTube)
+            if (com.lumera.app.os.NeonOs.active && channel != null) ChannelScope(channel)
             // Neon Tokyo OS: what kind of result, how new, how long, as YouTube's own filters
             if (com.lumera.app.os.NeonOs.active && query.isNotBlank() && channel == null) {
                 val filter by model.searchFilter.collectAsState()
@@ -297,6 +300,30 @@ fun YtSearch(
 }
 
 private val PANEL = 300.dp
+
+/** Neon Tokyo OS: "Searching in" and the channel, its picture (or its initial on its colour) beside. */
+@Composable
+private fun ChannelScope(channel: com.lumera.app.youtube.YtScreen.ChannelSearch) {
+    val who = channel.title.trim()
+    Row(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape)
+                .background(
+                    if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
+                    else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (who.isNotEmpty()) Text(who.take(1).uppercase(), style = Yt.body(18.sp, Color.White, FontWeight.SemiBold))
+            ChannelPictures.of(channel.channelId)?.let { AsyncImage(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(40.dp).clip(CircleShape)) }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text("SEARCHING IN", style = YtType.eyebrow(11.sp))
+            Text(who, style = YtType.headline(20.sp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+    }
+}
 
 /** Neon Tokyo OS: the search filters, each one of SmartTube's search option bits (0: all). */
 private val FILTERS = listOf(

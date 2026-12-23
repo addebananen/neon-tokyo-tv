@@ -18,10 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -68,6 +72,26 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
         val full = maxWidth / w
         val padPx = with(density) { PAD.toPx() }
         val shape = RoundedCornerShape(CORNER)
+        // Neon Tokyo OS: the window steps out of the way of what you're looking at. Focus on a card
+        // under it sends it up to the top corner; focus on one under the top corner brings it down
+        // again (looks critic round 7: it sat over the last cards of a row and the search's results)
+        val wPx = with(density) { w.toPx() }
+        val hPx = with(density) { h.toPx() }
+        val screenW = with(density) { maxWidth.toPx() }
+        val screenH = with(density) { maxHeight.toPx() }
+        val rise = (screenH - 2 * padPx - hPx).coerceAtLeast(0f)
+        var up by remember { androidx.compose.runtime.mutableStateOf(false) }
+        if (com.lumera.app.os.NeonOs.active) LaunchedEffect(wPx, hPx, screenW, screenH) {
+            val room = with(density) { 10.dp.toPx() }
+            val low = androidx.compose.ui.geometry.Rect(screenW - padPx - wPx - room, screenH - padPx - hPx - room, screenW, screenH)
+            val high = androidx.compose.ui.geometry.Rect(screenW - padPx - wPx - room, 0f, screenW, padPx + hPx + room)
+            androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect }.collect { r ->
+                if (r == null) return@collect
+                if (!up && r.overlaps(low)) { up = true; android.util.Log.i("YtPlayer", "mini: up, out of the focused card's way") }
+                else if (up && r.overlaps(high)) { up = false; android.util.Log.i("YtPlayer", "mini: down, out of the focused card's way") }
+            }
+        }
+        val hop by androidx.compose.animation.core.animateFloatAsState(if (up && !growing) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 320f), label = "miniHop")
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
@@ -81,7 +105,7 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
                     transformOrigin = TransformOrigin(1f, 1f)
                     // Pinned to the corner of the screen when whole, to the padded corner when small
                     translationX = padPx * (1f - v)
-                    translationY = padPx * (1f - v)
+                    translationY = padPx * (1f - v) - rise * hop * v
                     this.shape = RoundedCornerShape(CORNER * v)
                     clip = true
                     shadowElevation = 24.dp.toPx() * v
@@ -181,6 +205,29 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
  * The corner window's width, of the screen's: about a thirteenth of the screen's area (looks
  * critic round 5: at 0.36 it covered two or three cards and their names).
  */
+/**
+ * Neon Tokyo OS: where the card in focus stands on the screen (in the window's own pixels), so the
+ * corner video can step out of its way. Set by [ytFocusSpot]; null when no card has the focus.
+ */
+internal object YtFocusSpot {
+    var rect by androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    internal var owner: Any? = null
+}
+
+/** Neon Tokyo OS: tells [YtFocusSpot] where this item is while it has the focus. */
+internal fun Modifier.ytFocusSpot(focused: Boolean): Modifier = if (!com.lumera.app.os.NeonOs.active) this else this.composed {
+    val me = remember { Any() }
+    val where = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    androidx.compose.runtime.DisposableEffect(focused) {
+        if (focused) where[0]?.takeIf { it.isAttached }?.let { YtFocusSpot.owner = me; YtFocusSpot.rect = it.boundsInRoot() }
+        onDispose { if (YtFocusSpot.owner === me) { YtFocusSpot.owner = null; YtFocusSpot.rect = null } }
+    }
+    this.then(Modifier.onGloballyPositioned { c ->
+        where[0] = c
+        if (focused) { YtFocusSpot.owner = me; YtFocusSpot.rect = c.boundsInRoot() }
+    })
+}
+
 private const val WIDTH = 0.28f
 private val PAD = 36.dp
 private val CORNER = 18.dp

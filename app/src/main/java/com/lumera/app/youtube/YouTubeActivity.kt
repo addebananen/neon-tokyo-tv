@@ -380,6 +380,12 @@ class YouTubeActivity : ComponentActivity() {
                 else model.push(YtScreen.Channel(id, name))
             }
             com.lumera.app.youtube.ui.CardAction.Album -> YtMusicApi.albumOf(video.id)?.let { model.push(YtScreen.MusicPage(it, "")) }
+            com.lumera.app.youtube.ui.CardAction.MoreFrom -> {
+                val who = video.channel.trim()
+                model.searchQuery.value = who
+                model.openSearch(music = video.kind == YtVideo.Kind.Music)
+                model.search(who)
+            }
             com.lumera.app.youtube.ui.CardAction.NotInterested -> lifecycleScope.launch {
                 val ok = YtEngine.notInterested(video)
                 model.toast(if (ok) "Got it: fewer videos like this" else "YouTube didn't take it, try again")

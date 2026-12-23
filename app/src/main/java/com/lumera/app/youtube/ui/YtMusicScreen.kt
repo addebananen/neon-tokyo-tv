@@ -1244,7 +1244,7 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
         // the video's own still now lies under it, and the square cover lays over it once it comes)
         if (NeonOs.active) Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f))) {
             val still = v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg"
-            AsyncImage(still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(still); scaleX = z; scaleY = z })
             com.lumera.app.youtube.CoverArt.known(v)?.takeIf { it != still }?.let { cover ->
                 AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }

@@ -617,7 +617,9 @@ fun YtPlayerScreen(
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = if (os) 56.dp else 36.dp, bottom = 36.dp, top = if (os && controls) 112.dp else 36.dp))
         // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
         // "Skip intro" first in focus; OK there skips it)
-        if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp))
+        // (at the left, where the deck's own "Skip intro" chip stands once a key shows it, so the
+        // offer stays in one place: looks critic round 7 found it at the right, then at the left)
+        if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp))
 
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
@@ -1346,8 +1348,8 @@ private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, modifier: Modifie
     if (asking != null) last = asking
     AnimatedVisibility(
         asking != null, modifier = modifier,
-        enter = fadeIn(tween(200)) + slideInHorizontally(tween(320)) { it / 3 },
-        exit = fadeOut(tween(220)) + slideOutHorizontally(tween(300)) { it / 3 }
+        enter = fadeIn(tween(200)) + slideInHorizontally(tween(320)) { -it / 3 },
+        exit = fadeOut(tween(220)) + slideOutHorizontally(tween(300)) { -it / 3 }
     ) {
         val a = last ?: return@AnimatedVisibility
         Row(
@@ -1422,7 +1424,7 @@ private fun osSkippedShort(category: String): String = when (category) {
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "Credits skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "Recap skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "Filler skipped"
-    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Talk skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Non-music skipped"
     else -> "Part skipped"
 }
 

@@ -68,7 +68,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
         val done = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { delay(80); done.requestFocus() } }
         // (a deeper scrim: the cover and its letters peeked at the edges; looks critic round 5)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.84f)), contentAlignment = Alignment.Center) {
+        // (round 7: the cover's grey edge still showed at the sheet's corner: deeper in the OS)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.93f else 0.84f)), contentAlignment = Alignment.Center) {
             val pop = remember { Animatable(0.94f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
             // (Neon Tokyo OS: the two sides end level, the left's buttons at the foot beside the last
@@ -93,7 +94,10 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                         else "Anyone with the code adds songs from their phone, Spotify links too.",
                         style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
                     )
-                    party?.let { CodeCard(it) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
+                    party?.let { CodeCard(it, events = !os) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
+                    // Neon Tokyo OS: what the party has been up to, in the room under the code (looks
+                    // critic round 7: an empty gap stood over the buttons)
+                    if (os && party != null) PartyLately(party)
                     if (os) Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 18.dp)) {
                         Box(Modifier.focusRequester(done)) { TextChip("Done", lit = true, onClick = onClose) }
@@ -224,9 +228,30 @@ private fun GuestRow(person: YtParty.Person) {
     }
 }
 
+/** Neon Tokyo OS: the party's last few happenings, the newest lit, under the code. */
+@Composable
+private fun PartyLately(info: YtParty.Info) {
+    Column(Modifier.padding(top = 18.dp, start = 4.dp)) {
+        Text("LATELY", style = YtType.eyebrow(11.sp))
+        if (info.recent.isEmpty()) {
+            Text(
+                if (info.turns) "Guests' songs go into Up next, taking turns." else "Guests' songs go into Up next as they come.",
+                style = Yt.body(14.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+        info.recent.take(3).forEachIndexed { i, e ->
+            Text(
+                "\u266A $e",
+                style = Yt.body(14.sp, if (i == 0) Yt.Sun else Yt.Muted, FontWeight.Medium),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (i == 0) 6.dp else 3.dp)
+            )
+        }
+    }
+}
+
 /** The code, the address and the QR, with how the room is doing. */
 @Composable
-private fun CodeCard(info: YtParty.Info) {
+private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
     val qr = remember(info.url) { com.lumera.app.ui.profiles.qrCode(info.url, 300) }
     Column(
         Modifier
@@ -255,7 +280,7 @@ private fun CodeCard(info: YtParty.Info) {
             }
             if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(104.dp).clip(RoundedCornerShape(10.dp)))
         }
-        AnimatedContent(info.lastEvent, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
+        AnimatedContent(info.lastEvent?.takeIf { events }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
             Text(
                 if (e != null) "\u266A $e" else "Works on any network, 4G too.",
                 style = Yt.body(13.sp, if (e != null) Yt.Sun else Yt.Muted, FontWeight.Medium),

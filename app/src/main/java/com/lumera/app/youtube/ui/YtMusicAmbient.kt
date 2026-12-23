@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -134,20 +135,31 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             // still join without waking the TV (looks critic round 5: the code went with the buttons)
             val party by com.lumera.app.youtube.YtParty.info.collectAsState()
             party?.let { p ->
+                // (with the QR a late guest scans, as the party's card has it: looks critic round 7
+                // found the code alone, no way in for a phone that never saw the address)
+                val qr = remember(p.url) { com.lumera.app.ui.profiles.qrCode(p.url, 240) }
                 Row(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 64.dp, bottom = 48.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(22.dp))
                         .background(Color.Black.copy(alpha = 0.36f))
-                        .padding(start = 18.dp, end = 22.dp, top = 10.dp, bottom = 10.dp),
+                        .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (p.online) Color(0xFF3DFFA8) else Yt.Sun))
-                    Spacer(Modifier.width(10.dp))
-                    Text("JOIN THE PARTY", style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.7f)))
-                    Spacer(Modifier.width(12.dp))
-                    Text(p.pretty, style = YtType.display(24.sp, Color.White), maxLines = 1, softWrap = false)
+                    androidx.compose.foundation.layout.Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(if (p.online) Color(0xFF3DFFA8) else Yt.Sun))
+                            Spacer(Modifier.width(10.dp))
+                            Text("JOIN THE PARTY", style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.7f)))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(p.pretty, style = YtType.display(24.sp, Color.White), maxLines = 1, softWrap = false)
+                    }
+                    if (qr != null) {
+                        Spacer(Modifier.width(14.dp))
+                        androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
+                    }
                 }
             }
         }

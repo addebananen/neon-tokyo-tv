@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osTrailingFade
 
 import androidx.compose.foundation.focusGroup
 import com.lumera.app.os.osEn
@@ -591,6 +592,7 @@ fun FeedScreen(
     // Neon Tokyo OS: YouTube Music's moods over the music tab (Relax, Workout, Energize...)
     val moods by model.musicMoods.collectAsState()
     val moodsShown = music && com.lumera.app.os.NeonOs.active && moods.isNotEmpty()
+    val rowZero = remember { booleanArrayOf(false) }
     Column(Modifier.fillMaxSize()) {
         when {
             (state.rows.isEmpty() && state.loading) || (holding && state.rows.isNotEmpty()) -> {
@@ -609,7 +611,10 @@ fun FeedScreen(
             // With the header on top, the first row's cards rest exactly where they are drawn (under
             // the header and the row's name), so landing on them never pushes the search half away;
             // deeper rows glide to that same place
-            else -> YtRowsPivot(at = if (hero) HEADER_H + 37.dp else 48.dp) { LazyColumn(
+            // (Neon Tokyo OS: the first row of the music, with the moods over it, stays where it is
+            // drawn, the tab's name and the moods in sight; looks critic round 7 found the music tab
+            // opening with both scrolled away, the first row pulled up to where deeper rows rest)
+            else -> YtRowsPivot(at = if (hero) HEADER_H + 37.dp else 48.dp, skip = { moodsShown && rowZero[0] }) { LazyColumn(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
                 // (OS: once scrolled, the rows melt into the top of the screen)
@@ -637,7 +642,11 @@ fun FeedScreen(
                     YtRowView(
                         row,
                         onOpen = { v, r -> open(v, r, music) },
-                        onFocused = { model.focused.value = it; focusedKey = rowKeys[i] },
+                        onFocused = {
+                            model.focused.value = it; focusedKey = rowKeys[i]
+                            rowZero[0] = i == 0
+                            if (moodsShown && i == 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.animateScrollToItem(0) }
+                        },
                         onNeedMore = { model.more(feed, it) },
                         square = squareRow,
                         vertical = shortsRow,
@@ -899,9 +908,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
 /** Rows glide up so the focused row (its title included) sits at one calm place near the top. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun YtRowsPivot(at: androidx.compose.ui.unit.Dp = 48.dp, content: @Composable () -> Unit) {
+internal fun YtRowsPivot(at: androidx.compose.ui.unit.Dp = 48.dp, skip: (() -> Boolean)? = null, content: @Composable () -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val pivot = remember(density, at) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { at.toPx() }) }
+    val pivot = remember(density, at) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { at.toPx() }, skipScrollProvider = skip) }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, content = content)
 }
 
@@ -959,10 +968,15 @@ private fun MoodChips(model: YtModel, first: FocusRequester? = null) {
     val picked by model.musicMood.collectAsState()
     // (Neon Tokyo OS: a mood's shelves take a moment: a small spinner after the chips says so)
     val feed by model.music.collectAsState()
+    val chips = androidx.compose.foundation.lazy.rememberLazyListState()
     androidx.compose.foundation.lazy.LazyRow(
-        contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter),
+        state = chips,
+        // (Neon Tokyo OS: the chips run out under a soft fade at the right, as the search's do:
+        // looks critic round 7 found them cut hard at the screen's edge)
+        contentPadding = PaddingValues(start = Yt.Gutter, end = if (com.lumera.app.os.NeonOs.active) 64.dp else Yt.Gutter),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)
+            .osTrailingFade(72.dp, clear = 8.dp) { chips.canScrollForward }
     ) {
         item(key = "all") { TextChip("All", lit = picked == null, modifier = if (first != null) Modifier.focusRequester(first) else Modifier) { if (picked != null) model.pickMood(null) } }
         items(moods.size, key = { "mood-" + moods[it].name }) { i ->

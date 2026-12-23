@@ -280,6 +280,18 @@ fun YtBackground(modifier: Modifier = Modifier) {
 }
 
 /**
+ * Neon Tokyo OS: how far a video's still must grow to fill a square without its black bars. The
+ * 4:3 stills (hqdefault, sddefault, 0.jpg) carry a 16:9 picture between bars, an eighth of the
+ * height each; the 16:9 ones (mqdefault, maxresdefault, hq720) have none. 1 outside the OS.
+ */
+internal fun barsZoom(url: String?): Float {
+    if (!com.lumera.app.os.NeonOs.active || url == null || !url.contains("ytimg.com/vi")) return 1f
+    val name = url.substringAfterLast('/').substringBefore('?')
+    return if (name == "hqdefault.jpg" || name == "sddefault.jpg" || name == "0.jpg" || name == "default.jpg" ||
+        name == "hqdefault.webp" || name == "sddefault.webp") 4f / 3f else 1f
+}
+
+/**
  * A YouTube card: 16:9 picture (square for music, round for channels), title and channel under it.
  * Focus lifts it with a spring and lights a neon edge; the picture zooms in slowly behind the edge.
  * Everything that moves is read while drawing, so focus never recomposes the row.
@@ -311,9 +323,13 @@ fun YtCard(
     val density = LocalDensity.current
     val context = LocalContext.current
     val pxW = with(density) { width.roundToPx() }
-    val request = remember(video.thumb, cover, pxW) {
+    // Neon Tokyo OS: a picture that never comes (or a card that names none) gives way to the
+    // still every video has (looks critic round 7: a channel's Shorts stood as empty tiles)
+    val fallback = if (com.lumera.app.os.NeonOs.active && video.playable && video.id.length == 11) "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" else null
+    var broken by remember(video.id) { mutableStateOf(false) }
+    val request = remember(video.thumb, cover, pxW, broken) {
         ImageRequest.Builder(context)
-            .data(cover ?: video.thumb)
+            .data(if (broken) fallback else (cover ?: video.thumb?.takeIf { it.isNotBlank() } ?: fallback))
             .size(pxW, (pxW / ratio).toInt())
             // The video's picture stays up while the real cover comes in over it: no empty blink
             .apply { if (cover != null) video.thumb?.let { placeholderMemoryCacheKey(it) } }
@@ -332,6 +348,8 @@ fun YtCard(
             }
             // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
             .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video) } else Modifier)
+            // Neon Tokyo OS: the corner video steps out of the way of the card in focus
+            .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         Box(
@@ -363,13 +381,17 @@ fun YtCard(
                 model = request, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.3f }
             )
+            // (Neon Tokyo OS: a video's 4:3 still in a square sleeve zooms past its black bars, as the
+            // record's sleeve does: looks critic round 7 found letterboxed squares in the music shelves)
+            val bars = if (square && !channel) barsZoom(request.data as? String) else 1f
             AsyncImage(
                 model = request,
                 contentDescription = null,
+                onError = { if (!broken && fallback != null && request.data != fallback) broken = true },
                 contentScale = if (squareArt) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }
+                    .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z }
             )
             // OS ambient look: the card in focus lends the night behind its colour (after a short
             // rest, so a quick run along a row doesn't relight the screen at every card)

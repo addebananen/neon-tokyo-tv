@@ -75,7 +75,9 @@ object YtParty {
         val turns: Boolean = true,
         val people: List<Person> = emptyList(),
         /** Neon Tokyo OS: only phones that scan the QR get in (the typed code is turned away). */
-        val scanOnly: Boolean = false
+        val scanOnly: Boolean = false,
+        /** Neon Tokyo OS: the party's last few happenings, newest first, for the host's sheet. */
+        val recent: List<String> = emptyList()
     ) {
         /** KX742M as KX7-42M, easier to read out loud. */
         val pretty: String get() = code.take(3) + "-" + code.drop(3)
@@ -581,7 +583,7 @@ object YtParty {
                 YtPlayback.removeFromQueue(id)
                 owner.remove(id)
                 reply(g, JSONObject().put("op", "note").put("k", "unqueued").put("text", osEn("Borttagen ur kön", "Taken out of the queue")).put("id", id))
-                event(osEn("$name tog bort ${v.title.take(40)}", "$name took out ${v.title.take(40)}"))
+                event(osEn("$name tog bort ${v.title.take(40)}", "$name removed ${v.title.take(40)}"))
                 Log.i("NeonYouTube", "party unqueue by $name: $id")
                 updateGuests()
                 publishState(force = true)
@@ -670,7 +672,7 @@ object YtParty {
     private fun reply(g: String, o: JSONObject) = send("out/$g", o)
 
     private fun event(text: String) {
-        _info.value = _info.value?.copy(lastEvent = text)
+        _info.value = _info.value?.let { it.copy(lastEvent = text, recent = (listOf(text) + it.recent).take(4)) }
         updateGuests()
     }
 

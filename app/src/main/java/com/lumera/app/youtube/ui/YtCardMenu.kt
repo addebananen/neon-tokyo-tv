@@ -86,7 +86,9 @@ enum class CardAction {
     Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary,
     StartRadio, MoveUp, MoveDown, Remove, Dislike, Party,
     /** Neon Tokyo OS: the album a YouTube Music song is on. */
-    Album
+    Album,
+    /** Neon Tokyo OS: a search for the card's channel by its name, when its page isn't known. */
+    MoreFrom
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -195,6 +197,9 @@ private fun actionsFor(
             if (video.kind == YtVideo.Kind.Music) add(CardAction.StartRadio to "Start radio")
             if (album) add(CardAction.Album to "Go to album")
             if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+            // (Neon Tokyo OS: a card that names its channel but not its page still leads to more of
+            // it: looks critic round 7 found a signed-out card's menu with Play and Listen alone)
+            else if (com.lumera.app.os.NeonOs.active && video.channel.isNotBlank()) add(CardAction.MoreFrom to "More from ${video.channel.take(40)}")
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
         }
     }
