@@ -328,6 +328,8 @@ internal fun TopShelf(
                         // (a streak carried on past the picture's edge draws out beyond the box, so
                         // the letters still end where the words do)
                         var trail by remember(shown.id) { mutableStateOf(0f) }
+                        // (Neon Tokyo OS: its ink's width to its height, once it has come, for its size)
+                        var inkRatio by remember(shown.id) { mutableStateOf(0f) }
                         // (Neon Tokyo OS: a tighter pool of the same shade right under the logo:
                         // round 51 read Interstellar's light letters washed out on the nebula)
                         Box(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.42f }, padStart = 36.dp, padEnd = 20.dp, padY = 16.dp, colour = poolShade(shelfTints[shown.background.orEmpty()] ?: seaShade)) else Modifier) {
@@ -344,13 +346,20 @@ internal fun TopShelf(
                             onSuccess = { ok ->
                                 logoOk = true
                                 if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id
-                                if (com.lumera.app.os.NeonOs.active) trail = (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { shelfTrails[it] } ?: 0f
+                                if (com.lumera.app.os.NeonOs.active) {
+                                    trail = (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { shelfTrails[it] } ?: 0f
+                                    val d = ok.result.drawable
+                                    if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) inkRatio = d.intrinsicWidth * (1f - trail) / d.intrinsicHeight
+                                }
                             },
                             // (Neon Tokyo OS: the logo itself no taller than the space under the top
                             // buttons, standing on the box's foot: round 41 found Breaking Bad's tall
                             // logo running up under the search and settings buttons)
-                            modifier = Modifier
-                                .heightIn(max = if (com.lumera.app.os.NeonOs.active) LogoUnderButtons else logoH).widthIn(max = (if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp) / (1f - trail))
+                            // (and every logo of about one weight, by the room its ink takes rather
+                            // than by the box it fits: h6 read the films' logos twice the size of
+                            // one another, a wide one filling 420 dp and a tall one a quarter of it)
+                            modifier = ((if (com.lumera.app.os.NeonOs.active) LogoRules.size(inkRatio) else null)?.let { (w, h) -> Modifier.size((w / (1f - trail)).dp, h.dp) } ?: Modifier
+                                .heightIn(max = if (com.lumera.app.os.NeonOs.active) LogoUnderButtons else logoH).widthIn(max = (if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp) / (1f - trail)))
                                 .graphicsLayer { translationX = size.width * trail }
                         )
                         }
@@ -688,6 +697,26 @@ private fun shelfLogo(context: android.content.Context, logo: String): ImageRequ
 
 /** Neon Tokyo OS: the tallest a Top Shelf logo stands, so its top stays below the round buttons. */
 private val LogoUnderButtons = 64.dp
+
+/**
+ * Neon Tokyo OS: a Top Shelf logo's size, in dp, so logos of every shape stand at about one weight:
+ * the same room for their ink ([AREA] dp²), no taller than the space under the round buttons and
+ * no wider than the words under them, as the Apple TV app sizes its title art by eye.
+ */
+internal object LogoRules {
+    const val AREA = 10_500f
+    const val MAX_H = 64f
+    const val MIN_H = 34f
+    const val MAX_W = 420f
+
+    /** Width and height of a logo whose ink is [ratio] times as wide as it is tall; null while not known. */
+    fun size(ratio: Float): Pair<Float, Float>? {
+        if (ratio <= 0f || ratio.isNaN() || ratio.isInfinite()) return null
+        var h = kotlin.math.sqrt(AREA / ratio).coerceIn(MIN_H, MAX_H)
+        if (h * ratio > MAX_W) h = MAX_W / ratio
+        return h * ratio to h
+    }
+}
 
 /** The share of its width that [ShelfLogo]'s trail adds to a logo picture, by picture. */
 private val shelfTrails: MutableMap<android.graphics.Bitmap, Float> =
