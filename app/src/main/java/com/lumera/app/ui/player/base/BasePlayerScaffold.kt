@@ -1771,7 +1771,10 @@ fun BasePlayerScaffold(
                     requestFocusOnShow = !showControls,
                     modifier = Modifier.padding(end = PlayerEdge - 32.dp),
                     growFrom = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f),
-                    progress = { startOverLeft.value }
+                    // (OS: the time the offer has left, running down: filling up as the intro's
+                    // pill does, it read as the same progress with nothing to say what of, critic
+                    // film round 19)
+                    progress = { if (com.lumera.app.os.NeonOs.active) 1f - startOverLeft.value else startOverLeft.value }
                 )
             }
         }
