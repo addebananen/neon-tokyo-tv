@@ -65,6 +65,25 @@ input.name::placeholder { color: var(--faint); }
 .top { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .top .title { font-size: 15px; color: var(--soft); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .faces { display: flex; }
+/* What the room swipes, chosen from a phone as from the TV's chips (the pill opens the chooser) */
+.pilebtn {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px 7px 14px; border-radius: 999px; border: 0;
+  font: inherit; font-size: 14px; color: var(--text); background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px var(--rim); cursor: pointer;
+}
+.pilebtn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s; }
+.pilebtn.open svg { transform: rotate(180deg); }
+.pick {
+  position: absolute; left: 18px; right: 18px; top: calc(max(20px, env(safe-area-inset-top)) + 52px); z-index: 6; padding: 16px 16px 18px; border-radius: 22px;
+  background: rgba(8, 16, 34, 0.9); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+  box-shadow: inset 0 0 0 1px var(--rim), 0 24px 60px rgba(0, 0, 0, 0.55);
+  opacity: 0; transform: translateY(-8px); pointer-events: none; transition: opacity .2s, transform .25s;
+}
+.pick.on { opacity: 1; transform: none; pointer-events: auto; }
+.pick .label { font-size: 12px; letter-spacing: 1.6px; color: var(--faint); margin: 2px 2px 10px; }
+.pick .label + .chips + .label { margin-top: 18px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 8px 14px; border-radius: 999px; border: 0; font: inherit; font-size: 14px; color: var(--text); background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px var(--rim); cursor: pointer; }
+.chip.on { color: #06101f; background: #fff; box-shadow: 0 0 18px rgba(57, 196, 255, 0.35); }
 .face {
   width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; color: #06101f;
   margin-left: -6px; box-shadow: 0 0 0 2px var(--night); transition: opacity .3s;
@@ -159,8 +178,15 @@ input.name::placeholder { color: var(--faint); }
 
 <section class="screen" id="swipe">
   <div class="top">
-    <div class="title" id="topTitle">What should we watch?</div>
+    <button class="pilebtn" id="pileBtn" aria-expanded="false" aria-controls="pick"><span id="pileLabel">Films</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="title" id="topTitle"></div>
     <div class="faces" id="faces"></div>
+  </div>
+  <div class="pick" id="pick" role="dialog" aria-label="What to swipe">
+    <div class="label">SWIPE</div>
+    <div class="chips" id="kinds"></div>
+    <div class="label">MOOD</div>
+    <div class="chips" id="moods"></div>
   </div>
   <div class="note" id="note"></div>
   <div class="stage" id="stage">
@@ -261,8 +287,9 @@ input.name::placeholder { color: var(--faint); }
       faces.appendChild(f);
     });
     var others = (s.players || []).filter(function (p) { return !p.you && !p.away; }).map(function (p) { return p.name; });
-    // (the mood the TV chose for the pile, before who is swiping: "Comedy · With Sara")
-    $("topTitle").textContent = (s.mood ? s.mood + " \u00B7 " : "") + (others.length ? "With " + listOf(others) : "What should we watch?");
+    // (what the room swipes on the pill, who with beside it: "Comedy films", "With Sara")
+    $("topTitle").textContent = others.length ? "With " + listOf(others) : "";
+    pileAs(s.kind || "movie", s.mood || null);
     var note = $("note");
     if (s.problem) { note.textContent = s.problem; note.classList.add("on"); }
     else if (joined && (s.inRoom || 0) < 2 && s.solo) { note.textContent = "Just you: your first yes is the one"; note.classList.add("on"); }
@@ -408,6 +435,41 @@ input.name::placeholder { color: var(--faint); }
     post("/open", {}).then(function () { opened = true; $("mActions").style.display = "none"; $("mDone").style.display = "block"; });
   });
   $("againBtn").addEventListener("click", function () { post("/again", {}).then(take); });
+
+  // ---- What the room swipes: Films, Series or Both, and a mood, from any phone ----
+  var KINDS = [["movie", "Films"], ["series", "Series"], ["both", "Both"]];
+  var MOODS = [null, "Comedy", "Action", "Thriller", "Horror", "Romance", "Sci-Fi", "Animation", "Drama", "Crime"];
+  var pile = { kind: "movie", mood: null };
+  function pileAs(kind, mood) {
+    pile.kind = kind; pile.mood = mood;
+    var word = kind === "series" ? "series" : kind === "both" ? "films & series" : "films";
+    $("pileLabel").textContent = mood ? mood + " " + word : word.charAt(0).toUpperCase() + word.slice(1);
+    chips("kinds", KINDS.map(function (k) { return { label: k[1], on: k[0] === kind, pick: { kind: k[0], mood: mood } }; }));
+    chips("moods", MOODS.map(function (m) { return { label: m || "Any mood", on: m === mood, pick: { kind: kind, mood: m } }; }));
+  }
+  function chips(id, list) {
+    var row = $(id); row.innerHTML = "";
+    list.forEach(function (c) {
+      var b = document.createElement("button");
+      b.className = "chip" + (c.on ? " on" : "");
+      b.textContent = c.label;
+      b.addEventListener("click", function () {
+        pickOpen(false);
+        if (c.on) return;
+        pileAs(c.pick.kind, c.pick.mood);
+        post("/pile", c.pick).then(take);
+      });
+      row.appendChild(b);
+    });
+  }
+  function pickOpen(on) {
+    $("pick").classList.toggle("on", on);
+    $("pileBtn").classList.toggle("open", on);
+    $("pileBtn").setAttribute("aria-expanded", on ? "true" : "false");
+  }
+  $("pileBtn").addEventListener("click", function () { pickOpen(!$("pick").classList.contains("on")); });
+  $("stage").addEventListener("pointerdown", function () { pickOpen(false); }, true);
+  pileAs("movie", null);
 
   // Who is in already, before joining
   get("/state").then(function (s) {

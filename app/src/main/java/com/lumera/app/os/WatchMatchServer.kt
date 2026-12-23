@@ -144,6 +144,18 @@ class WatchMatchServer(
                 if (match != null) main.post { listener?.onOpen(match) }
                 json(JSONObject().put("ok", match != null))
             }
+            // A phone chooses the pile, as the TV's chips do: Films, Series or Both, and a mood (the
+            // room no longer needs the TV's remote for it, function critic)
+            path == "/pile" && session.method == Method.POST -> {
+                val body = body(session) ?: return plain(Response.Status.BAD_REQUEST, "No body")
+                val what = body.optString("kind").takeIf { it in setOf("movie", "series", "both") } ?: kind
+                val genre = if (body.isNull("mood")) null else body.optString("mood").takeIf { m -> WatchMatch.MOODS.any { it == m } }
+                if (what != kind || genre != mood) {
+                    choose(what, genre)
+                    android.util.Log.i(TAG, "pile from a phone: $what, ${WatchMatch.moodLabel(genre)}")
+                }
+                json(state(session.parameters["p"]?.firstOrNull().orEmpty(), now))
+            }
             path == "/leave" && session.method == Method.POST -> {
                 room.leave(body(session)?.optString("id").orEmpty(), now)
                 tell()
