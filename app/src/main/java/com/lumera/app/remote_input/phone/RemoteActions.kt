@@ -469,16 +469,22 @@ object RemoteActions {
      * no such receiver: the TV's sharing page, which says to pick the box. Answers what to tap
      * next on the phone, in the box's own name.
      */
-    fun share(context: Context, android: Boolean): JsonObject {
+    fun share(context: Context, android: Boolean, turnOn: Boolean = false): JsonObject {
         val out = JsonObject()
         com.lumera.app.os.WakeTv.fromPhone(context, "screen sharing from a phone")
         val share = com.lumera.app.os.share.ScreenShare
         val name = share.name(context)
         out.addProperty("name", name)
+        // Off on the TV: the phone says so, and a second tap (turnOn) turns it on, the same
+        // switch as Settings › Phone & sharing, so nobody walks to the TV for it
+        if (!share.isOn(context) && turnOn) {
+            share.setOn(context, true)
+            Log.i(TAG, "screen sharing turned on from a phone")
+        }
         if (!share.isOn(context)) {
             return out.apply {
                 addProperty("result", "off")
-                addProperty("how", "Screen sharing is off on the TV: turn it on in Settings, under Phone & sharing")
+                addProperty("how", "Screen sharing is off on the TV. Tap again to turn it on")
             }
         }
         if (android && com.lumera.app.os.share.RockchipWfd.open(context)) {

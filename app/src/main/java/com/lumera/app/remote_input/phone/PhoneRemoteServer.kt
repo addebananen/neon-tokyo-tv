@@ -131,10 +131,12 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             // sharing needs no TV remote (function critic)
             "share" -> {
                 if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
-                val android = body(session)?.get("phone")?.asStringOrNull() == "android"
-                Log.i(TAG, "share my screen, from ${if (android) "an Android phone" else "an iPhone"}")
+                val asked = body(session)
+                val android = asked?.get("phone")?.asStringOrNull() == "android"
+                val turnOn = runCatching { asked?.get("turnOn")?.asBoolean }.getOrNull() == true
+                Log.i(TAG, "share my screen, from ${if (android) "an Android phone" else "an iPhone"}${if (turnOn) ", turning it on" else ""}")
                 json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 6) {
-                    RemoteActions.share(context, android)
+                    RemoteActions.share(context, android, turnOn)
                 })
             }
             "apps" -> json(Response.Status.OK, JsonObject().apply {

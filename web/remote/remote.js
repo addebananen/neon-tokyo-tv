@@ -629,11 +629,18 @@
         share.id = 'share';
         share.innerHTML = `${svg('cast')}<span>Share my screen</span>${svg('send')}`;
         $('#recent-h').before(share);
+        // Off on the TV: the row says so, and the next tap turns it on (turnOn)
+        let turnOn = false;
+        const shareSays = (sub) => {
+          share.innerHTML = `${svg('cast')}<span class="two">Share my screen<em class="sub">${esc(sub)}</em></span>${svg('send')}`;
+          share.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        };
         share.addEventListener('click', async () => {
           haptic(true);
-          const r = await send('share', { phone: /android/i.test(navigator.userAgent) ? 'android' : 'iphone' });
+          const r = await send('share', { phone: /android/i.test(navigator.userAgent) ? 'android' : 'iphone', turnOn });
           // (what to tap next under the row itself: a toast over the rows hid them, round 54)
-          if (r?.how && r.result === 'ok') { share.innerHTML = `${svg('cast')}<span class="two">Share my screen<em class="sub">${esc(r.how)}</em></span>${svg('send')}`; share.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+          if (r?.how && r.result === 'ok') { turnOn = false; shareSays(r.how); }
+          else if (r?.how && r.result === 'off') { turnOn = true; shareSays(r.how); }
           else if (r?.how) toast(r.how, true, 6000);
           else toast('The TV couldn’t get ready for it', true);
         });
