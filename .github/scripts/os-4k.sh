@@ -30,6 +30,14 @@ shot() {
     [ "$w" -gt 1 ] && sleep 3
   fi
   adb exec-out screencap -p > "$OUT/$name.png"
+  # (the dialog can come up in the moment between the look and the picture: round 55 still caught
+  # it in three shots, so a shot it came up in is taken once more once it has gone)
+  if [ -z "${SHOT_NOW:-}" ] && adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; then
+    for w in $(seq 1 12); do sleep 2; adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || break; done
+    sleep 3
+    adb exec-out screencap -p > "$OUT/$name.png"
+    echo "$(date +%T) $name taken again: the isn't responding dialog came up as it was taken" >> "$OUT/retaken.txt"
+  fi
   ui_dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
 }
@@ -111,12 +119,19 @@ anr_kind() { # stdin: a /data/anr record; out: draw, idle or code, for its first
     END { print (c ? "code" : k == "" ? "code" : k) }'
 }
 anr_watch() {
-  local lastpid="" p at
+  local lastpid="" p at lastsys="" s
   while sleep 3; do
     p=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
     if [ -n "$p" ] && [ "$p" != "$lastpid" ]; then
       [ -n "$lastpid" ] && echo "$(date +%T) $lastpid -> $p" >> "$OUT/pids.txt"
       lastpid=$p
+    fi
+    # (and each time the emulator's own system began again: run 507's part a lost its theme walk
+    # to three of them, each after its Watchdog found the system's ui thread stuck drawing)
+    s=$(adb shell pidof system_server 2>/dev/null | tr -d '\r' | awk '{print $1}')
+    if [ -n "$s" ] && [ "$s" != "$lastsys" ]; then
+      [ -n "$lastsys" ] && echo "$(date +%T) $lastsys -> $s" >> "$OUT/system-restarts.txt"
+      lastsys=$s
     fi
     adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || continue
     at=$(anr_wait_spot)
@@ -158,10 +173,11 @@ anr_watch() {
     # Where the app's main thread stood when it stopped answering, for the first few records
     if [ "$seen" = 0 ] && [ "$(awk '$4 != "-" {print $4}' "$OUT/anr.txt" | sort -u | wc -l)" -le 8 ]; then
       # (the main thread, and the threads it most often waits on: hwui's RenderThread, the
-      # glass's GL thread, the replay encoder; up to 45 lines each)
+      # glass's GL thread, the replay encoder; up to 45 lines each; in the system's own records
+      # its ui, display and animation threads too, the ones its Watchdog looks at)
       [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk '
         NR <= 4 || /^Subject/ { print }
-        /^"/ { p = ($0 ~ /^"(main|RenderThread|NeonGlass|hwuiTask[0-9]*|replay-video|GLThread[^"]*)"/); n = 0 }
+        /^"/ { p = ($0 ~ /^"(main|RenderThread|NeonGlass|hwuiTask[0-9]*|replay-video|GLThread[^"]*|android[.](ui|display|anim))"/); n = 0 }
         p && n < 45 { print; n++ }'; } >> "$OUT/anr-traces.txt"
     fi
   done
@@ -178,6 +194,11 @@ adb shell wm size > "$OUT/display.txt"; adb shell wm density >> "$OUT/display.tx
 adb shell cmd overlay lookup android android:integer/config_maxUiWidth > "$OUT/maxuiwidth.txt" 2>&1
 adb shell dumpsys display > "$OUT/dumpsys-display.txt" 2>&1
 cat "$OUT/display.txt"
+# Android's own timeouts on this emulator (ro.hw_timeout_multiplier, which Android has for hardware
+# far slower than a device: the workflow asks for 3, the Watchdog's minute and the 5 s a window has
+# to take a key become three times that) and the runner it runs on, for the run's speed
+tm=$(adb shell getprop ro.hw_timeout_multiplier 2>/dev/null | tr -d '\r')
+echo "Android's timeouts here: x${tm:-1} · runner: $(nproc) cores, $(lscpu 2>/dev/null | sed -n 's/^Model name: *//p' | head -n 1)" | tee "$OUT/emulator.txt"
 grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override size" "$OUT/display.txt" && grep -q "Physical size: 3840x2160" "$OUT/display.txt"; } || fail "the emulator is not 3840x2160: $(tr '\n' ' ' < "$OUT/display.txt")"
 
 # The AirPlay receiver's own log at debug (a debug.* property: the product logs errors only), set
@@ -1642,5 +1663,14 @@ if [ -s "$OUT/pids.txt" ]; then
   echo "::warning::the OS app's process ended and started again $(grep -c . "$OUT/pids.txt") time(s) ($(tr '\n' ' ' < "$OUT/pids.txt")); why: exit-info.txt"
   grep -E "reason=|description=" "$OUT/exit-info.txt" | head -n 12 | sed 's/^ */  /'
 fi
+# The emulator's own system starting again takes every app with it: why, in the Watchdog's words
+# (what its threads were stuck on), kept in system-watchdog.txt
+if [ -s "$OUT/system-restarts.txt" ]; then
+  adb shell dumpsys dropbox --print system_server_watchdog 2>/dev/null | tr -d '\r' | head -n 600 > "$OUT/system-watchdog.txt" || true
+  adb shell dumpsys dropbox --print system_server_crash 2>/dev/null | tr -d '\r' | head -n 120 >> "$OUT/system-watchdog.txt" || true
+  why=$(grep -E "^Subject:|Blocked in|Blocked on" "$OUT/system-watchdog.txt" | sort | uniq -c | sort -rn | head -n 3 | sed 's/^ *//' | tr '\n' ';')
+  echo "::warning::the emulator's own system started again $(grep -c . "$OUT/system-restarts.txt") time(s) ($(tr '\n' ' ' < "$OUT/system-restarts.txt")): ${why:-no Watchdog record} (system-watchdog.txt; Android's timeouts here: x${tm:-1})"
+fi
+[ -s "$OUT/retaken.txt" ] && echo "::notice::$(grep -c . "$OUT/retaken.txt") shot(s) taken again after the isn't responding dialog came up as they were taken (retaken.txt)"
 adb shell wm density reset
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

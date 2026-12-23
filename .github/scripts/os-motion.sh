@@ -504,11 +504,30 @@ key BACK; sleep 1
 # The remote's search key on Home opens this same search (the OS's own, not Google's)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 5
+sp0=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
 adb shell input keyevent SEARCH
 sleep 7
 shot search-from-home
 adb logcat -d -s NeonHome:I | grep "search: OS search" | tail -n 2 > "$OUT/search-home.txt"
 [ -s "$OUT/search-home.txt" ] || echo "::warning::the search key on Home never opened the OS search"
+# (runs 502 and 507: the OS app's process was gone 7 s after the search key, the TV's own home in
+# the shot, and every Live TV step after it began on Who's watching?, with no crash left to read
+# once the guide's step cleared the log: what was in front, and why the process ended, kept here)
+sp1=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
+{
+  echo "pid before the search key: ${sp0:--}, after: ${sp1:--}"
+  adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -E "mResumedActivity|topResumedActivity" | head -n 2
+} >> "$OUT/search-home.txt"
+if [ "${sp0:-}" != "${sp1:-}" ]; then
+  {
+    echo "--- the system's word on the process"
+    adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | tr -d '\r' | grep -E "timestamp=|reason=|description=|status=" | head -n 8
+    adb logcat -d -b events 2>/dev/null | grep -E "am_proc_died|am_kill|am_crash|am_anr|am_low_memory" | grep -i "neontokyo" | tail -n 6
+    echo "--- crash buffer"
+    adb logcat -d -b crash 2>/dev/null | grep -v "^-" | tail -n 60
+  } > "$OUT/search-home-death.txt"
+  echo "::warning::the OS app's process ended as the search key on Home opened the search (${sp0:--} -> ${sp1:--}): $(grep -m1 -E "reason=|am_crash|am_kill|am_proc_died|FATAL|signal" "$OUT/search-home-death.txt" | cut -c1-200) (search-home-death.txt)"
+fi
 # Asked from Home, the search stands alone (no film app menu) and Back goes back to Home
 key BACK; sleep 2
 adb logcat -d -s OsSearch:I | grep "back to Home" | tail -n 1 >> "$OUT/search-home.txt"
@@ -1408,6 +1427,10 @@ if [ -s "$OUT/yt-process.txt" ]; then echo "::warning::The OS app's process was 
 fi
 
 
+# The OS app's own journal (OsHealth: its crashes and ends, which a step's logcat -c can't clear)
+adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null || true
+jc=$(grep -cE "^[0-9-]+ [0-9:]+ .* (CRASH|EXIT) " "$OUT/journal.txt" 2>/dev/null || true)
+[ "${jc:-0}" -gt 0 ] && echo "::warning::the OS app's journal has $jc crash(es) or end(s): $(grep -m2 -E "^[0-9-]+ [0-9:]+ .* (CRASH|EXIT) " "$OUT/journal.txt" | cut -c1-200 | tr '\n' ' ') (journal.txt)"
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
 if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
   adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
