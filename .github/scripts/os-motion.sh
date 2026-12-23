@@ -400,6 +400,23 @@ key BACK; sleep 2
 open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never came back"
 sleep 4
+# Right along the buttons to Rate, OK: the "How was it?" menu (a bare screencap; Back closes it
+# with nothing rated), then Left as many times back to Play
+moved=0
+for i in 1 2 3 4 5 6; do
+  key DPAD_RIGHT; sleep 0.7; moved=$i
+  adb logcat -d -s NeonRatings:I | grep -q "rate button in focus" && break
+done
+if adb logcat -d -s NeonRatings:I | grep -q "rate button in focus"; then
+  key DPAD_CENTER; sleep 1.4
+  adb exec-out screencap -p > "$OUT/page-film-rate.png"
+  key BACK; sleep 1
+else
+  echo "::warning::no Rate button along the film page's buttons"
+fi
+adb logcat -d -s NeonRatings:I | tail -n 3 > "$OUT/rate-log.txt"
+for i in $(seq 1 "$moved"); do key DPAD_LEFT; sleep 0.5; done
+sleep 1
 # Held OK on Play: every source to choose from (the made-up addon's five)
 hold_keys 23 1.4; sleep 6
 shot page-film-sources

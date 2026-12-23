@@ -1416,7 +1416,9 @@ private fun OsRateButton(rating: Int, onClick: () -> Unit) {
             else -> Icons.Outlined.ThumbUp
         },
         isActive = rating != 0,
-        onClick = onClick
+        // (the CI walks to it by this line)
+        modifier = Modifier.onFocusChanged { if (it.isFocused) android.util.Log.i("NeonRatings", "rate button in focus ($rating)") },
+        onClick = { android.util.Log.i("NeonRatings", "rate menu opened ($rating)"); onClick() }
     )
 }
 
