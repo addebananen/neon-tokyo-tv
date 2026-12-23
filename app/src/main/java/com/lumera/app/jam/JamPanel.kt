@@ -456,7 +456,8 @@ internal object JamPanel {
         for (k in kinds) {
             val detail = when (k) {
                 OutKind.Card -> Jam.route?.takeIf { it.outKind == OutKind.Card }?.outName ?: "Least delay"
-                OutKind.Tv -> "Adds the TV’s own delay"
+                // (as Play in sync measured it, where it has)
+                OutKind.Tv -> com.lumera.app.dojo.DojoProgress.syncMs(OutKind.Tv.name)?.let { "Adds $it ms, measured · the TV’s Game mode cuts it" } ?: "Adds the TV’s own delay · Bass Dojo measures it"
                 OutKind.Bluetooth -> "Too slow to play along"
                 else -> null
             }
@@ -578,7 +579,11 @@ private fun MainPage() {
         Spacer(Modifier.height(6.dp))
         // (the line says what has focus: a mode, or a pedal with what OK does to it)
         val focusPedal = if (JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Pedals) pedalsOf(Jam.guitar).getOrNull(JamPanel.col) else null
-        val words = focusPedal?.let { p -> val on = Jam.on(p.on); "${p.name} · ${if (on) "on" else "off"} · ${p.what} · OK turns it ${if (on) "off" else "on"}" } ?: focusMode?.what ?: ""
+        val songFocus = JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Song
+        val words = when {
+            songFocus -> if (JamSong.enabled) "Song chords on · the music's chord and key · OK turns them off" else "Song chords off · OK turns them on"
+            else -> focusPedal?.let { p -> val on = Jam.on(p.on); "${p.name} · ${if (on) "on" else "off"} · ${p.what} · OK turns it ${if (on) "off" else "on"}" } ?: focusMode?.what ?: ""
+        }
         Words(words, 12.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         Spacer(Modifier.height(8.dp))
         Pedals()
@@ -711,7 +716,8 @@ private fun Meter(accent: Color) {
                     // near (flat where it starts, rounded with the track where it ends)
                     val hot = place(ceil - 3f)
                     clipPath(Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, r)) }) {
-                        drawRect(WarnAmber.copy(alpha = 0.6f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height))
+                        // (quiet at rest: only the guard's own amber is loud)
+                        drawRect(WarnAmber.copy(alpha = if (guarding) 0.6f else 0.28f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height))
                     }
                     val w = size.width * level
                     // (while the feedback guard holds the sound down the bar says so, as the warning
@@ -986,6 +992,12 @@ private fun Pedals() {
                         .graphicsLayer { val s = 1f + 0.08f * lit; scaleX = s; scaleY = s }
                         .ccPane(CircleShape, { lit })
                         .drawBehind {
+                            // (focus drawn here too, a white disc with a ring in the pedal's colour: the
+                            // glass pane's own plate on a small circle hardly showed, run 445)
+                            if (lit > 0f) {
+                                drawCircle(Color.White.copy(alpha = lit), size.minDimension / 2f)
+                                drawCircle(p.color.copy(alpha = lit), size.minDimension / 2f + 3.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+                            }
                             if (glow > 0f) {
                                 drawCircle(p.color.copy(alpha = 0.22f * glow * (1f - lit)))
                                 drawCircle(p.color.copy(alpha = glow * (1f - 0.6f * lit)), radius = size.minDimension / 2f - 1.dp.toPx(), style = Stroke(2.dp.toPx()))

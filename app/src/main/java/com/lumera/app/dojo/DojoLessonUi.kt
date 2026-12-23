@@ -393,6 +393,14 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         if (l.showMap && sp != null && sp.f in frets && l.phase == NoteLesson.Phase.Play) {
             val c = Offset(x(sp.f), y(sp.s))
             drawCircle(Color.White.copy(alpha = 0.25f + 0.35f * breathe), (18f + 3f * breathe).dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+            // (the note asked now the brightest thing on the neck: white, its name in ink, as the row
+            // above marks it; a played note is the instrument's colour, the earlier ones dim)
+            if (map != null && q.targets.size > 1) {
+                drawCircle(Color.White.copy(alpha = 0.92f), 14.dp.toPx(), c)
+                val nm = tg?.name.orEmpty()
+                val tl = laid.getOrPut("t$nm") { words.measure(nm, TextStyle(color = Ink, fontSize = 13.sp, fontFamily = Heavy)) }
+                drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f))
+            }
         }
         // what was played right: lit where that exact note sits in view, bursting as it lands
         val t = (now() - l.judgeAt) / 1000f
@@ -411,7 +419,7 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
             // the lowest on the neck; the same note's other places a faint ring, there too)
             val one = places.firstOrNull { (s, f) -> sp != null && sp.s == s && sp.f == f } ?: places.minBy { it.second }
             val last = i == l.played.lastIndex
-            val a = if (last) 1f else 0.55f
+            val a = if (last) 1f else 0.4f
             for ((s, f) in places) {
                 val c = Offset(x(f), y(s))
                 if ((s to f) != one) {
@@ -420,7 +428,7 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
                 }
                 // (lit, and still named: a played scale's notes kept their letters)
                 drawCircle(accent.copy(alpha = a), 14.dp.toPx(), c)
-                drawCircle(Color.White.copy(alpha = 0.85f * a), 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                drawCircle(accent.copy(alpha = a), 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 val nm = q.targets.firstOrNull { it.midi == m }?.name ?: Theory.pcName(m)
                 val tl = laid.getOrPut("p$nm") { words.measure(nm, TextStyle(color = Ink, fontSize = 13.sp, fontFamily = Heavy)) }
                 drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f), alpha = a)
@@ -438,10 +446,16 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
             val x = (hc.x - tl.size.width / 2f).coerceIn(0f, size.width - tl.size.width)
             // (right over the note it scores, on a dark pill of its own so the string under it never
             // runs through the word; it rises a little as it fades)
-            val y = (hc.y - 14.dp.toPx() - 6.dp.toPx() - tl.size.height - 4.dp.toPx() * t).coerceAtLeast(top - 17.dp.toPx() - tl.size.height)
+            // (centred between the note's string and the one above it, clear of both lines; over the
+            // G string, in the wood's margin above the neck)
+            val gap = (bottom - top) / 3f
+            val mid = if (hc.y <= top + 1f) top - 17.dp.toPx() + 2.dp.toPx() else hc.y - gap / 2f
+            val y = mid - tl.size.height / 2f - 3.dp.toPx() * t
             withTransform({ scale(pop, pop, Offset(hc.x, y + tl.size.height / 2f)) }) {
-                val padX = 8.dp.toPx()
-                drawRoundRect(Night.copy(alpha = 0.82f * a), Offset(x - padX, y), Size(tl.size.width + 2 * padX, tl.size.height.toFloat()), CornerRadius(tl.size.height / 2f))
+                val padX = 10.dp.toPx()
+                val pill = Size(tl.size.width + 2 * padX, tl.size.height.toFloat())
+                drawRoundRect(Color.Black.copy(alpha = 0.78f * a), Offset(x - padX, y), pill, CornerRadius(pill.height / 2f))
+                drawRoundRect(j.color.copy(alpha = 0.55f * a), Offset(x - padX, y), pill, CornerRadius(pill.height / 2f), style = Stroke(1.5.dp.toPx()))
                 drawText(tl, topLeft = Offset(x, y), alpha = a)
             }
         }
@@ -450,14 +464,20 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         val wt = (now() - l.wrongAt) / 1000f
         val wd = l.wrongMs / 1000f
         if (w != null && wt < wd) {
+            // (the pitch says the note, not the string: one place marked, the lowest on the neck,
+            // its other places faint rings)
+            val wPlaces = (0 until 4).filter { s -> (w.midi - Theory.STRING_MIDI[s]) in frets && (q.strings.size != 1 || s == q.strings[0]) }
+            val wOne = wPlaces.minByOrNull { w.midi - Theory.STRING_MIDI[it] }
             for (s in 0 until 4) {
                 val f = w.midi - Theory.STRING_MIDI[s]
                 if (f !in frets) continue
                 if (q.strings.size == 1 && s != q.strings[0]) continue
+                if (s != wOne) { drawCircle(Color(0xFFFF6B8B).copy(alpha = 0.4f * (1f - wt / wd)), 14.dp.toPx(), Offset(x(f), y(s)), style = Stroke(1.5.dp.toPx())); continue }
+                drawCircle(Color(0xFFFF6B8B).copy(alpha = 0.25f * (1f - wt / wd)), 14.dp.toPx(), Offset(x(f), y(s)))
                 drawCircle(Color(0xFFFF6B8B).copy(alpha = 1f - wt / wd), 14.dp.toPx(), Offset(x(f), y(s)), style = Stroke(3.dp.toPx()))
                 // (the note that was played, named in its ring: "that was E" said on the neck too)
                 val wn = Theory.pcName(w.midi)
-                val wl = laid.getOrPut("w$wn") { words.measure(wn, TextStyle(color = Color(0xFFFF8FA6), fontSize = 13.sp, fontFamily = Heavy)) }
+                val wl = laid.getOrPut("w$wn") { words.measure(wn, TextStyle(color = Color.White, fontSize = 12.sp, fontFamily = Heavy)) }
                 drawText(wl, topLeft = Offset(x(f) - wl.size.width / 2f, y(s) - wl.size.height / 2f), alpha = 1f - wt / wd)
             }
             // (played from memory: where the asked note was, shown for that moment)
@@ -524,10 +544,13 @@ private fun GrooveLessonUi(l: GrooveLesson) {
             for (i in 1..4) {
                 val on = beatInBar == i && b >= 0f
                 val frac = if (on) 1f - (b - b.toInt()) else 0f
-                Box(Modifier.size(16.dp).drawBehind {
+                // (each beat numbered: unnumbered dots under "Bar 2 of 4" read as the bars)
+                Box(Modifier.size(24.dp).drawBehind {
                     // (the beat now plainly lit all through it, not only as it lands)
-                    drawCircle(if (on) lerp(Color.White.copy(alpha = 0.8f), accent, frac) else Color.White.copy(alpha = 0.18f), size.minDimension / 2 * (1f + 0.3f * frac))
-                })
+                    drawCircle(if (on) lerp(Color.White.copy(alpha = 0.8f), accent, frac) else Color.White.copy(alpha = 0.12f), size.minDimension / 2 * (1f + 0.2f * frac))
+                }, contentAlignment = Alignment.Center) {
+                    Say("$i", 12.sp, font = Digits, color = if (on) Ink else Faint)
+                }
             }
         }
         Spacer(Modifier.weight(1f))
@@ -620,7 +643,9 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
                     val at = Offset(x + off, cy)
                     val sinceBeats = b - h.beat
                     val p = (sinceBeats / 1.2f).coerceIn(0f, 1f)
-                    drawCircle(Color.White.copy(alpha = 0.22f * e), 22.dp.toPx(), c, style = Stroke(1.5f.dp.toPx()))
+                    // (the note scored: filled in its verdict's colour, plain against the ones to come)
+                    drawCircle(j.color.copy(alpha = 0.3f * e), 22.dp.toPx(), c)
+                    drawCircle(j.color.copy(alpha = 0.55f * e), 22.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                     drawLine(Color.White.copy(alpha = 0.35f * e), Offset(x, cy - 30.dp.toPx()), Offset(x, cy - 24.dp.toPx()), 1.5f.dp.toPx(), StrokeCap.Round)
                     if (p < 1f) burst(at, 22.dp.toPx(), p, j.color.copy(alpha = e))
                     drawCircle(j.color.copy(alpha = e), 11.dp.toPx(), at)
