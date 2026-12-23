@@ -2618,6 +2618,7 @@ private fun osSubtitleChoices(tracks: List<PlayerTrackOption>): List<OsChoice> {
  * (Infuse's and Plex's chapters, made from the film itself: a stream names no chapters). The side
  * decoder makes them one by one, so they come in as it goes; the one playing has the focus.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun BoxScope.OsScenesStrip(
     visible: Boolean,
@@ -2692,6 +2693,13 @@ private fun BoxScope.OsScenesStrip(
                     Spacer(Modifier.width(12.dp))
                     Text("\u2212" + formatTime((durationMs - now).coerceAtLeast(0L)), style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.78f), maxLines = 1)
                 }
+                // (the scene in focus stands on the key line: TV's own pivot put it 30 % in, so the
+                // one before it led the strip, critic film round 23)
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val edgePivot = remember(density) {
+                    com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { PlayerEdge.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
+                }
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides edgePivot) {
                 androidx.compose.foundation.lazy.LazyRow(
                     state = list,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PlayerEdge),
@@ -2705,6 +2713,7 @@ private fun BoxScope.OsScenesStrip(
                         val frame = remember(version, thumbnailer) { thumbnailer?.frameAt(stills[i])?.asImageBitmap() }
                         OsSceneTile(i + 1, starts[i], frame, i == playing, requesters[i]) { onPick(starts[i]) }
                     }
+                }
                 }
             }
         }
@@ -2820,10 +2829,46 @@ private fun BoxScope.OsTrackPopover(
             delay(60)
             runCatching { requesters[current].requestFocus() }
         }
+        // (the phone's code in a card of its own beside the list, their feet on one line: inside
+        // the list it grew to the screen's top edge, y 11, critic film round 23)
+        Row(verticalAlignment = Alignment.Bottom) {
+        if (!audio && phoneQr != null) {
+            Column(
+                modifier = Modifier
+                    .width(232.dp)
+                    .background(Color(0xE8081120), RoundedCornerShape(28.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
+                    .padding(18.dp)
+            ) {
+                androidx.compose.foundation.Image(
+                    bitmap = phoneQr,
+                    contentDescription = "Code for the phone",
+                    modifier = Modifier
+                        .size(112.dp)
+                        .background(Color.White, RoundedCornerShape(10.dp))
+                        .padding(6.dp)
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    // (in the search's words and order: what the phone is for, then how, critic film round 22)
+                    if (phoneJoined) "Phone connected" else "Send subtitles from your phone",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                    color = if (phoneJoined) Color(0xFF0AB4CF) else Color.White.copy(alpha = 0.92f)
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (phoneJoined) "Pick an .srt file there, and it comes on here" else "Scan with your phone\u2019s camera, then pick an .srt file",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+        }
         Column(
             modifier = Modifier
                 .width(280.dp)
-                .heightIn(max = 340.dp)
+                // (its top 48 dp or more from the screen's: 540 - 200 - 48)
+                .heightIn(max = 292.dp)
                 // (the controls' deep night: at half black the film's orange and pink came through
                 // behind the grey words, critic film round 7)
                 .background(Color(0xE8081120), RoundedCornerShape(28.dp))
@@ -2843,7 +2888,7 @@ private fun BoxScope.OsTrackPopover(
             }
             if (!audio) {
                 // Only Off to choose: say so, so it never reads as a list still filling (round 0)
-                if (rows.size == 1) Text(
+                if (rows.size == 1 && phoneQr == null) Text(
                     // (says where it looked: the OS asks OpenSubtitles for every film, and "found
                     // for this film" hid that a search had run, critic film round 15)
                     text = "None in the film or on OpenSubtitles",
@@ -2851,37 +2896,9 @@ private fun BoxScope.OsTrackPopover(
                     color = Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)
                 )
-                // ...and a way to bring one: a file from the phone, by the code under the row
+                // ...and a way to bring one: a file from the phone, by the code beside the list
                 if (onPhone != null) {
-                    OsPopoverRow("From your phone", if (phoneQr == null) "Send a subtitle file" else null, checked = false, requester = requesters[rows.size + 3], chevron = phoneQr == null, onClick = onPhone)
-                    if (phoneQr != null) Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
-                    ) {
-                        androidx.compose.foundation.Image(
-                            bitmap = phoneQr,
-                            contentDescription = "Code for the phone",
-                            modifier = Modifier
-                                .size(96.dp)
-                                .background(Color.White, RoundedCornerShape(10.dp))
-                                .padding(5.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                // (in the search's words and order: what the phone is for, then how, critic film round 22)
-                                if (phoneJoined) "Phone connected" else "Send subtitles from your phone",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                                color = if (phoneJoined) Color(0xFF0AB4CF) else Color.White.copy(alpha = 0.92f)
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                if (phoneJoined) "Pick an .srt file there, and it comes on here" else "Scan with your phone\u2019s camera, then pick an .srt file",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                                color = Color.White.copy(alpha = 0.6f)
-                            )
-                        }
-                    }
+                    OsPopoverRow("From your phone", if (phoneQr == null) "Send a subtitle file" else "Scan the code beside this", checked = false, requester = requesters[rows.size + 3], chevron = phoneQr == null, onClick = onPhone)
                 }
                 // The look of the subtitles apart from the choice of them, under a hairline
                 Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
@@ -2897,6 +2914,7 @@ private fun BoxScope.OsTrackPopover(
                 }
                 OsPopoverRow("Style", null, checked = false, requester = requesters[rows.size], chevron = true, onClick = onStyle)
             }
+        }
         }
     }
 }

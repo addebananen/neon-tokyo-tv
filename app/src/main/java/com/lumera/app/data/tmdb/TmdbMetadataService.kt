@@ -399,6 +399,15 @@ class TmdbMetadataService @Inject constructor(
         }
         recommended.forEachIndexed { i, r -> add(r, 1.0 - i / 40.0) }
         similar.forEachIndexed { i, r -> add(r, 0.6 - i / 60.0) }
+        // The maker's best known other titles lead the row, by votes (critic film round 23: at
+        // +1.1 they sank under TMDB's first picks, X-Men above Arrival and no Sicario at all)
+        val today = java.time.LocalDate.now().toString()
+        val leading = made.distinctBy { it.id }
+            .filter { !it.posterPath.isNullOrBlank() && (it.voteCount ?: 0) >= 500 && (it.releaseDate ?: it.firstAirDate ?: "9999") <= today }
+            .sortedByDescending { it.voteCount ?: 0 }
+            .take(5)
+            .mapIndexed { i, c -> c.id to 3.0 - i * 0.1 }
+            .toMap()
         made.distinctBy { it.id }.forEach { c ->
             add(
                 TmdbRecommendationResult(
@@ -407,16 +416,19 @@ class TmdbMetadataService @Inject constructor(
                     overview = c.overview, releaseDate = c.releaseDate, firstAirDate = c.firstAirDate,
                     voteAverage = c.voteAverage, voteCount = c.voteCount, genreIds = c.genreIds
                 ),
-                1.1
+                leading[c.id] ?: 1.1
             )
         }
+        // (a pick that shares not even the title's first genre sinks: "Science Fiction" for Dune)
+        val primary = details?.genres?.firstOrNull()?.id
         pick.values
             .filter { !it.posterPath.isNullOrBlank() }
             .map { r ->
                 val votes = r.voteCount ?: 0
-                val known = if (votes < 150) -0.6 else if (votes < 400) -0.2 else 0.0
+                val known = if (votes < 150) -0.6 else if (votes < 500) -0.3 else 0.0
                 val liked = if ((r.voteAverage ?: 0.0) >= 7.2) 0.2 else 0.0
-                r to (score[r.id] ?: 0.0) + 1.2 * shared(r.genreIds) + known + liked
+                val offGenre = if (primary != null && r.id !in leading && r.genreIds != null && primary !in r.genreIds) -0.5 else 0.0
+                r to (score[r.id] ?: 0.0) + 1.2 * shared(r.genreIds) + known + liked + offGenre
             }
             .sortedByDescending { it.second }
             .also { list -> Log.i(TAG, "like this $id: " + list.take(6).joinToString { "${it.first.title ?: it.first.name} ${"%.2f".format(it.second)}" }) }
