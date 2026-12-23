@@ -464,7 +464,13 @@ internal fun OsSettingsSheet(
                                     r.kind != RowKind.Info && r.key != "undo" && r.key != FIND &&
                                         (r.title.lowercase().contains(q) || r.note?.lowercase()?.contains(q) == true || r.value?.lowercase()?.contains(q) == true)
                                 }.map { r ->
-                                    OsSetRow("found:${pg.name}:${r.key}", r.title, pg.title, RowKind.Go, glyph = r.glyph, note = r.note, face = r.face) {
+                                    // (its own value at the right, as on its page, and the page it is on
+                                    // in the words at the left: round t4 read the page in the value's
+                                    // place as hiding what the row was set to)
+                                    OsSetRow(
+                                        "found:${pg.name}:${r.key}", r.title, r.value ?: pg.title, RowKind.Go, glyph = r.glyph,
+                                        note = listOfNotNull("In ${pg.title}", r.note).joinToString(". "), face = r.face
+                                    ) {
                                         Log.i("OsSettings", "found ${r.key}")
                                         cameFromRow = r.key
                                         choosing = null
@@ -472,6 +478,9 @@ internal fun OsSettingsSheet(
                                     }
                                 }
                             }
+                            // (the title says how many: "“sleep” · 2 found")
+                            val said = "\u201c$found\u201d" + if (hits.isEmpty()) "" else " \u00b7 ${hits.size} found"
+                            SideEffect { if (choosing == FIND) choosingTitle = said }
                             hits.ifEmpty { listOf(OsSetRow("found:none", "Nothing in Settings says \u201c$found\u201d", null, RowKind.Info, glyph = Glyph.Search, note = "Back, then Find a setting, to try another word")) }
                         } else if (w.choosing == null) pageRows else {
                             val of = pageRows.firstOrNull { it.key == w.choosing }
@@ -694,7 +703,7 @@ private fun rowsOf(
             // focus stood on going away left the list with nothing in focus)
             if (u.undone) OsSetRow("undo", "\u201c${u.row}\u201d is back", u.was, kind = RowKind.Act, glyph = Glyph.Check,
                 note = "Put back to ${u.was}") {}
-            else OsSetRow("undo", "Undo \u201c${u.row}\u201d", u.was, kind = RowKind.Act, glyph = Glyph.Replay,
+            else OsSetRow("undo", "Undo \u201c${u.row}\u201d", u.was, kind = RowKind.Act, glyph = Glyph.Undo,
                 note = "Changed to ${u.now} in the last few minutes. OK puts back ${u.was}") {
                 android.util.Log.i("OsSettings", "undid ${u.row}")
                 u.undo()
@@ -907,7 +916,7 @@ private fun rowsOf(
                     choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.night,
                     choose = { OsDayNight.choose(context, byDay = false, key = it); changed() }) else null,
                 // (when the evening comes: by the sun, an hour later, or a fixed hour; round t3's idea)
-                if (dayNight) OsSetRow("look:turn", "Evening look", OsDayNight.turns.firstOrNull { it.key == OsDayNight.turnAt }?.title ?: "At sunset", glyph = Glyph.Timer,
+                if (dayNight) OsSetRow("look:turn", "Evening starts", OsDayNight.turns.firstOrNull { it.key == OsDayNight.turnAt }?.title ?: "At sunset", glyph = Glyph.Sunset,
                     note = "When After sunset's look comes on; it turns back to the day look as the sun rises",
                     choices = OsDayNight.turns, chosen = OsDayNight.turnAt,
                     choose = { OsDayNight.chooseTurn(context, it); changed() }) else null,
@@ -933,9 +942,9 @@ private fun rowsOf(
                 OsSetRow("look:focus", "Motion", worn("Motion"), glyph = Glyph.Pulse, note = "What a tile of liquid glass plays as the focus lands on it") { themes("Motion") },
                 OsSetRow("look:clock", "Clock", worn("Clock"), glyph = Glyph.Clock, note = "The clock’s face when Home goes quiet") { themes("Clock") },
                 OsSetRow("look:saver", "Screensaver", worn("Screensaver"), glyph = Glyph.Dream, note = osTv("What plays when the box rests")) { themes("Screensaver") },
-                OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Power, note = osTv("How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home")) { themes("Wake") },
+                OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Sunrise, note = osTv("How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home")) { themes("Wake") },
                 // (a quiet late night: the calm tide, or no wake at all, from 10 at night to 6)
-                if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.Bell,
+                if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.LateClock,
                     note = osTv("How the box comes on from 10 at night to 6 in the morning"),
                     choices = HomeMotion.lateWakes, chosen = HomeMotion.wakeLate,
                     choose = { HomeMotion.setWakeLate(context, it); changed() }) else null,
@@ -944,7 +953,7 @@ private fun rowsOf(
                 OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },
                 OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
                 // A way back from any mix: every part as the OS was made, asked twice
-                if (pr != null) OsSetRow("look:reset", if (resetting) "OK again to put it all back" else "Start again from Neon Tokyo", null, kind = RowKind.Act, glyph = Glyph.Replay,
+                if (pr != null) OsSetRow("look:reset", if (resetting) "OK again to put it all back" else "Start again from Neon Tokyo", null, kind = RowKind.Act, glyph = Glyph.NeonTokyo,
                     note = "Every part of the look back as the OS was made. Looks of your own stay among the Looks") {
                     if (!resetting) resetting = true
                     else { resetting = false; putOnFirstLook(context, HomeProfiles.get(context), pr); changed() }
@@ -1140,7 +1149,7 @@ private fun rowsOf(
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
             OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, saved films and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
-            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Download, note = osTv("This box’s settings as one file on your phone, and back again")) { backup() },
+            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Archive, note = osTv("This box’s settings as one file on your phone, and back again")) { backup() },
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
             // The TCL edition: the way back to the classic Neon Tokyo (and on again from its Settings)
             if (com.lumera.app.os.NeonOs.lite) OsSetRow("system:oslook", "New look", "On", kind = RowKind.Toggle, on = true, glyph = Glyph.NeonTokyo,
@@ -1151,7 +1160,7 @@ private fun rowsOf(
                 var armed by remember { mutableStateOf(false) }
                 LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
                 val may = context.checkSelfPermission("android.permission.REBOOT") == android.content.pm.PackageManager.PERMISSION_GRANTED
-                OsSetRow("system:restart", "Restart", if (armed) "OK again to restart" else null, kind = RowKind.Act, glyph = Glyph.Power,
+                OsSetRow("system:restart", "Restart", if (armed) "OK again to restart" else null, kind = RowKind.Act, glyph = Glyph.Restart,
                     note = if (may) osTv("The box starts again in about half a minute; whatever plays stops") else osTv("Needs Neon Tokyo OS installed as the box’s system")) {
                     if (may && !armed) {
                         armed = true
