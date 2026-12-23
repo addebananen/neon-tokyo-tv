@@ -442,7 +442,7 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
     val narrow = com.lumera.app.os.NeonOs.active && numbered && v.durationMs <= 0
     Row(
         modifier
-            .then(if (narrow) Modifier.widthIn(max = 820.dp) else Modifier)
+            .then(if (narrow) Modifier.widthIn(max = TOP_SONGS_W) else Modifier)
             .fillMaxWidth()
             // (a few dp wider in focus, whatever the row's width: 1.5 % of a whole-width row moved
             // its number and title 9 dp off the others' line; run 435's album page)
@@ -495,12 +495,17 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
 }
 
 /** Neon Tokyo OS: a list's last row that leads on ("Show all songs"), focused as its song rows are. */
+/** Neon Tokyo OS: an artist's top songs (no lengths) and their "Show all songs", as wide as such lines need. */
+private val TOP_SONGS_W = 600.dp
+
 @Composable
 private fun TrackLink(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "trackLink")
     Row(
         modifier
+            // (as wide as the top songs it ends: run 576 showed its "›" at the screen's far edge)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = TOP_SONGS_W) else Modifier)
             .fillMaxWidth()
             .drawBehind { if (f > 0.01f) drawRoundRect(Color(0xFFF5F5F7), cornerRadius = CornerRadius(12.dp.toPx()), alpha = f) }
             .clip(RoundedCornerShape(12.dp))
