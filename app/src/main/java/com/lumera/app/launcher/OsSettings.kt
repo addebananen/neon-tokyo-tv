@@ -753,6 +753,8 @@ private fun rowsOf(
             val mine = OsMyLooks.list.firstOrNull { !dayNight && it.name == nowLook }
             var forgetting by remember(mine?.key) { mutableStateOf(false) }
             LaunchedEffect(forgetting) { if (forgetting) { kotlinx.coroutines.delay(4000); forgetting = false } }
+            var resetting by remember { mutableStateOf(false) }
+            LaunchedEffect(resetting) { if (resetting) { kotlinx.coroutines.delay(4000); resetting = false } }
             listOfNotNull(
                 // (each row by its tab's own name in the picker, round t1: "Whole look" against "Looks")
                 OsSetRow("look:themes", "Look", nowLook ?: "Your own mix", glyph = Glyph.Palette,
@@ -804,7 +806,13 @@ private fun rowsOf(
                 OsSetRow("look:sounds", "Sound", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose, in another voice") { themes("Sound") },
                 OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = "YouTube’s night and its light in focus, for the whole box") { themes("YouTube") },
                 OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },
-                OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps' own icons, the intro") { panel("motion") }
+                OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
+                // A way back from any mix: every part as the OS was made, asked twice
+                if (pr != null) OsSetRow("look:reset", if (resetting) "OK again to start again" else "Start again from Neon Tokyo", null, kind = RowKind.Act, glyph = Glyph.Replay,
+                    note = "Every part of the look back as the OS was made. Looks of your own stay among the Looks") {
+                    if (!resetting) resetting = true
+                    else { resetting = false; putOnFirstLook(context, HomeProfiles.get(context), pr); changed() }
+                } else null
             )
         }
         OsSetPage.Video -> listOf(
@@ -1180,17 +1188,21 @@ internal fun Showcase(what: Pair<Glyph, String>, face: HomeProfile? = null) {
 @Composable
 internal fun CardShowcase(line: String, picture: @Composable () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier
-                .size(width = 320.dp, height = 180.dp)
-                .graphicsLayer {
-                    shadowElevation = 24.dp.toPx()
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-                    clip = true
-                }
-                .border(1.dp, Color.White.copy(alpha = 0.22f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-        ) { picture() }
-        Spacer(Modifier.height(24.dp))
+        // (in the tile's own 220 dp of height, so its line stands where every other row's does:
+        // round t3 measured them 28 px apart)
+        Box(Modifier.size(width = 320.dp, height = 220.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(width = 320.dp, height = 180.dp)
+                    .graphicsLayer {
+                        shadowElevation = 24.dp.toPx()
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                        clip = true
+                    }
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+            ) { picture() }
+        }
+        Spacer(Modifier.height(26.dp))
         ShowcaseLine(line)
     }
 }

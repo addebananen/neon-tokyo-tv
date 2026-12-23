@@ -875,6 +875,15 @@ private fun putOn(context: Context, profiles: HomeProfiles, profile: HomeProfile
     android.util.Log.i("OsThemes", "chose ${pick.key}")
 }
 
+/**
+ * Every part of [profile]'s look back as the OS was made (Neon Tokyo, Day & night off): Settings ›
+ * Look & feel › Start again from Neon Tokyo (round t3 asked for a way back from any mix).
+ */
+internal fun putOnFirstLook(context: Context, profiles: HomeProfiles, profile: HomeProfile) {
+    val pick = lookPicks().firstOrNull { it.key == OsDayNight.DAY } ?: return
+    putOn(context.applicationContext, profiles, profile, pick)
+}
+
 /** The whole looks the first-run welcome offers: the OS as made, and the three most unlike it. */
 private val WELCOME_LOOKS = listOf("look:neontokyo", "look:still", "look:midnight", "look:sakura")
 
