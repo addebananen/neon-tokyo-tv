@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -89,6 +91,29 @@ fun YtMusicPageScreen(
     val artist = (page?.type ?: YtMusicApi.pageTypeOf(screen.id)) == YtMusicParse.Type.Artist
     Box(Modifier.fillMaxSize()) {
         YtBackground()
+        // (Neon Tokyo OS: an album's or playlist's own colours wash in from the top, the cover
+        // shrunk to a few pixels and grown back soft, as YouTube Music's own pages are lit by
+        // theirs: whole-OS critic round 55 found the album page without a wash, m-112)
+        val art = page?.thumb?.takeIf { com.lumera.app.os.NeonOs.active && !artist && it.isNotBlank() }
+        if (art != null) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val wash = remember(art) {
+                coil.request.ImageRequest.Builder(context).data(art).size(8, 8)
+                    .precision(coil.size.Precision.EXACT).crossfade(400).build()
+            }
+            AsyncImage(
+                wash, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.62f)
+                    .graphicsLayer { alpha = 0.34f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 0.45f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+            )
+        }
         when {
             loading -> Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
                 SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
