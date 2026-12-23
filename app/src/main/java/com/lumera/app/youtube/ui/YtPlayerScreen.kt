@@ -886,7 +886,8 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: the video ended; what comes next counts down at the bottom right
         now.countdown?.let { c ->
             // (over a video still playing, the count steps aside while the deck or a panel is up)
-            if (os && !browseShown && !(c.early && (controls || upNext || menu != null))) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
+            // (and while Skip intro or the like is offered: two cards at once, looks critic round 14, m-86)
+            if (os && !browseShown && !(c.early && (controls || upNext || menu != null || now.asking != null))) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
         }
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
@@ -1143,7 +1144,13 @@ private fun ControlDeck(
             if (osDeck) deck()
             val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
             // Neon Tokyo OS: the chapter line keeps its place (empty) so the bar never moves when it arrives
-            if (osDeck && now.chapters.isNotEmpty()) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
+            // (white, semibold, on a soft shadow: muted lavender over bright water could not be
+            // read; looks critic round 14, m-98)
+            if (osDeck && now.chapters.isNotEmpty()) Text(
+                chapter?.title ?: "",
+                style = Yt.body(15.sp, Color.White.copy(alpha = 0.88f), FontWeight.SemiBold).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(0f, 1f), 14f)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp)
+            )
             else chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
             SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause, now.storyboard) { scrubShown = it }
             // Down from the buttons opens Härnäst: a quiet hint of it under them, tappable on a phone remote
@@ -1559,14 +1566,17 @@ fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, 
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "chip")
     Text(
         text,
-        style = Yt.body(15.sp, if (focused) Yt.Night else Yt.Text, FontWeight.Medium),
+        style = Yt.body(15.sp, if (focused) Yt.Night else Yt.Text, if (lit && com.lumera.app.os.NeonOs.active) FontWeight.SemiBold else FontWeight.Medium),
         modifier = modifier
             .padding(bottom = 18.dp)
             .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(26.dp))
-            .background(if (focused) Yt.GlowCore else if (lit) Yt.Glow.copy(alpha = 0.30f) else if (com.lumera.app.os.NeonOs.active) Color(0x99101318) else Color.White.copy(alpha = 0.12f))
+            // (Neon Tokyo OS: a chip of the moment ("Play next now", "Skip intro") on the same dark
+            // glass as the others, set apart by a brighter rim and bolder words: a pale see-through
+            // fill was the weakest thing in the deck over a bright picture; looks critic round 14, m-97)
+            .background(if (focused) Yt.GlowCore else if (com.lumera.app.os.NeonOs.active) Color(if (lit) 0xB3101318 else 0x99101318) else if (lit) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
             // (in the OS a fine light edge at rest, as the buttons have)
-            .then(if (com.lumera.app.os.NeonOs.active && !focused) Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp)) else Modifier)
+            .then(if (com.lumera.app.os.NeonOs.active && !focused) Modifier.border(if (lit) 1.5.dp else 1.dp, Color.White.copy(alpha = if (lit) 0.6f else 0.18f), RoundedCornerShape(26.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp)
@@ -2026,6 +2036,29 @@ private fun startsIn(left: Long, at: Long): String {
     }
 }
 
+/** Neon Tokyo OS: the wait itself, counted: "Starts in 2 h 12 min" (the big line on the upcoming page). */
+private fun startsCount(left: Long, at: Long): String {
+    if (at == com.lumera.app.youtube.YtPlayback.START_UNKNOWN) return "Starts soon"
+    if (left <= 60_000L) return "Starting any moment"
+    val min = (left + 59_999) / 60_000
+    if (min < 60) return "Starts in $min min"
+    if (min < 24 * 60) return "Starts in ${min / 60} h" + if (min % 60 > 0) " ${min % 60} min" else ""
+    val days = min / (24 * 60)
+    return if (days == 1L) "Starts in 1 day" else "Starts in $days days"
+}
+
+/** Neon Tokyo OS: the day and clock it begins, under the count: "Today at 23:27" (null when YouTube gave no time). */
+private fun startsWhen(at: Long): String? {
+    if (at == com.lumera.app.youtube.YtPlayback.START_UNKNOWN) return null
+    return startsIn(Long.MAX_VALUE, at).removePrefix("Starts ").let { w ->
+        when {
+            w.startsWith("at ") -> "Today $w"
+            w.startsWith("tomorrow") -> w.replaceFirstChar { it.uppercaseChar() }
+            else -> w
+        }
+    }
+}
+
 @Composable
 private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, onRetry: () -> Unit, onNext: () -> Unit) {
     val context = LocalContext.current
@@ -2098,9 +2131,12 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
                         modifier = Modifier.padding(bottom = 12.dp).clip(RoundedCornerShape(6.dp)).background(Yt.Sun).padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                     if (!video?.title.isNullOrBlank()) Text(
-                        playerTitle(video!!.title), style = YtType.headline(26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis
+                        playerTitle(video!!.title), style = YtType.headline(22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
-                    Text(startsIn(left, upcomingAt), style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), modifier = Modifier.padding(top = 10.dp))
+                    // (the wait counted, large, and when it begins under it: looks critic round 14
+                    // found "Starts at 23:27" smaller than the name, m-89)
+                    Text(startsCount(left, upcomingAt), style = YtType.display(32.sp), modifier = Modifier.padding(top = 14.dp))
+                    startsWhen(upcomingAt)?.let { Text(it, style = Yt.body(17.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(top = 2.dp)) }
                     Text(
                         "It plays here by itself as it begins. Stay on this page or go on browsing.", style = Yt.body(15.sp, Yt.Muted),
                         modifier = Modifier.padding(top = 6.dp, bottom = 22.dp)

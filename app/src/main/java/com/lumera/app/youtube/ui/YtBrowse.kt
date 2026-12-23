@@ -844,6 +844,12 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
 fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, onPlayAll: (List<YtVideo>, Boolean) -> Unit = { _, _ -> }) {
     val feed = remember(screen) { MutableStateFlow(Feed(loading = true)) }
     val scope = rememberCoroutineScope()
+    // (Neon Tokyo OS: the corner video small on a channel: its rows run under the corner whatever
+    // has the focus, its head's buttons too; looks critic round 14, m-102/103)
+    if (com.lumera.app.os.NeonOs.active) {
+        val me = remember { Any() }
+        androidx.compose.runtime.DisposableEffect(Unit) { YtFocusSpot.holdSmall(me, true); onDispose { YtFocusSpot.holdSmall(me, false) } }
+    }
     // Neon Tokyo OS: Try again (or the network coming back) reads the channel afresh
     var attempt by remember(screen) { mutableStateOf(0) }
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) {

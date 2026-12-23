@@ -125,7 +125,8 @@ fun YtSearch(
     // (Neon Tokyo OS: the corner video small while results are on the page: they run under it)
     if (com.lumera.app.os.NeonOs.active) {
         val any = results.rows.isNotEmpty()
-        androidx.compose.runtime.DisposableEffect(any) { YtFocusSpot.keepSmall = any; onDispose { YtFocusSpot.keepSmall = false } }
+        val me = remember { Any() }
+        androidx.compose.runtime.DisposableEffect(any) { YtFocusSpot.holdSmall(me, any); onDispose { YtFocusSpot.holdSmall(me, false) } }
     }
 
     fun setQuery(q: String) {

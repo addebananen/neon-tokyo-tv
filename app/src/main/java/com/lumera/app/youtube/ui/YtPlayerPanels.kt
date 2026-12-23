@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import androidx.compose.material.icons.rounded.SkipNext
 import com.lumera.app.ui.motion.osBottomFade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -134,7 +135,8 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
     var inside by remember { mutableStateOf(false) }
     LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { me.requestFocus() } } }
     ReadPanel("SHARE", back) {
-        Row(Modifier.onFocusChanged { inside = it.hasFocus }.padding(horizontal = 24.dp), verticalAlignment = Alignment.Top) {
+        // (the words beside the code centred on it, no empty foot under them: looks critic round 14, m-85)
+        Row(Modifier.onFocusChanged { inside = it.hasFocus }.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(196.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp)) {
                 if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the video's link", Modifier.fillMaxSize())
             }
@@ -485,9 +487,12 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                         val inset = w / 2
                         val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
                         drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-                        drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        if (!passive) drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                     }
-                    Text("$seconds", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold))
+                    // (over a video still playing nothing counts yet: the ring holds the next mark,
+                    // not a "0"; looks critic round 14, m-86)
+                    if (passive) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.SkipNext, null, tint = Yt.Text, modifier = Modifier.size(20.dp))
+                    else Text("$seconds", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {

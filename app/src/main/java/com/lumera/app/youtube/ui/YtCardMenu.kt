@@ -425,15 +425,21 @@ fun CardMenuSheet(
                     val url = if (asSong) "https://music.youtube.com/watch?v=${v.id}" else "https://youtu.be/${v.id}"
                     val qr = remember(url) { com.lumera.app.ui.profiles.qrCode(url, 300) }
                     LaunchedEffect(url) { android.util.Log.i("NeonYouTube", "card menu: share link for ${v.id}") }
-                    Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).focusRequester(first).focusable(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(8.dp)) {
-                            if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the song's link", Modifier.fillMaxSize())
+                    // (named as the player's Share panel is, the link whole on one line under the code:
+                    // looks critic round 14 found it broken at "/" beside the code, m-125)
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).focusRequester(first).focusable()) {
+                        Text("SHARE", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(8.dp)) {
+                                if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the song's link", Modifier.fillMaxSize())
+                            }
+                            Spacer(Modifier.width(18.dp))
+                            Text(
+                                if (asSong) "Point a phone\u2019s camera at the code to open the song in YouTube Music." else "Point a phone\u2019s camera at the code to open the video there.",
+                                style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.weight(1f)
+                            )
                         }
-                        Spacer(Modifier.width(18.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 2)
-                            Text("Point a phone\u2019s camera at the code to open it there.", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
-                        }
+                        Text(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
                     }
                 } else actions.forEachIndexed { i, (action, label) ->
                     PickRow(
@@ -450,7 +456,11 @@ fun CardMenuSheet(
             }
         } }, modifier = Modifier.fillMaxSize()) { ms, c ->
             // (a hidden AnimatedVisibility lays out nothing at all)
-            val panel = ms.firstOrNull()?.measure(c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
+            // (Neon Tokyo OS: inside Now Playing's queue pane the menu is the pane's own height, top
+            // to foot, so no dimmed row peeks out under it: looks critic round 14, m-124/m-125)
+            val paneFill = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && anchor == null && (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing) }
+                ?.height?.toInt()?.takeIf { it in 1..c.maxHeight }
+            val panel = ms.firstOrNull()?.measure(if (paneFill != null) c.copy(minWidth = 0, minHeight = paneFill, maxHeight = paneFill) else c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
             layout(c.maxWidth, c.maxHeight) {
                 val a = anchor
                 val gap = with(density) { 18.dp.toPx() }
@@ -464,11 +474,8 @@ fun CardMenuSheet(
                 val above = YtCardMenu.playingButton.takeIf { com.lumera.app.os.NeonOs.active && a == null && YtCardMenu.place == YtCardMenu.Place.Playing }
                 val pane = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && a == null && (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing) }
                 if (pane != null) {
-                    // (inside the pane, its foot no lower than four fifths down the screen, above
-                    // the row of buttons; a list too long for that keeps a little air at the top)
-                    val foot = minOf(pane.bottom, c.maxHeight * 0.79f)
-                    val y = (foot - h).coerceAtLeast(maxOf(pane.top, with(density) { 20.dp.toPx() }))
-                    panel.place(pane.left.toInt(), y.toInt())
+                    // (on the pane itself, its top to its foot)
+                    panel.place(pane.left.toInt(), pane.top.toInt())
                 } else if (above != null) {
                     // (Neon Tokyo OS: Now Playing's More opens above its button, its foot clear of the
                     // buttons' row, at the screen's right as before; a list too long to fit there

@@ -353,11 +353,8 @@ private fun ArtistPage(
                                     if (songs.size >= 3) onRadioList(songs) else onRadio(page.songs.first())
                                 }
                             }
-                            val everyId = page.allSongsId
-                            if (com.lumera.app.os.NeonOs.active && everyId != null) TextChip("All songs") {
-                                android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $everyId")
-                                model.push(com.lumera.app.youtube.YtScreen.MusicPage(everyId, page.title))
-                            }
+                            // (no "All songs" chip here any more: the top songs end in "Show all songs",
+                            // and two ways to the same list read as a mistake: looks critic round 14)
                             // (Neon Tokyo OS: the artist followed from their page, as YouTube Music's
                             // own Subscribe: function critic round 7 found no way to; signed out it
                             // says to sign in. Whether you follow them already, from your channels)
@@ -435,12 +432,21 @@ private fun squareFor(row: YtRow): Boolean {
 private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, numbered: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
+    // (Neon Tokyo OS: a numbered list with no lengths, the artist's top songs, as wide as its words
+    // need, not the page's whole width: looks critic round 14 found a white plate to the screen's
+    // edge round words that end mid-screen, m-119)
+    val narrow = com.lumera.app.os.NeonOs.active && numbered && v.durationMs <= 0
     Row(
         modifier
+            .then(if (narrow) Modifier.widthIn(max = 820.dp) else Modifier)
             .fillMaxWidth()
             // (a few dp wider in focus, whatever the row's width: 1.5 % of a whole-width row moved
             // its number and title 9 dp off the others' line; run 435's album page)
-            .graphicsLayer { val s = 1f + f * (if (com.lumera.app.os.NeonOs.active) 10.dp.toPx() / size.width.coerceAtLeast(1f) else 0.015f); scaleX = s; scaleY = s }
+            // (Neon Tokyo OS: grown from its left edge, so the number and cover keep their line)
+            .graphicsLayer {
+                val s = 1f + f * (if (com.lumera.app.os.NeonOs.active) 10.dp.toPx() / size.width.coerceAtLeast(1f) else 0.015f); scaleX = s; scaleY = s
+                if (com.lumera.app.os.NeonOs.active) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+            }
             // in focus a bright glass plate in a neon rim, as Up next's rows
             .drawBehind {
                 if (f > 0.01f) {

@@ -267,8 +267,14 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
  */
 internal object YtFocusSpot {
     var rect by androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-    /** A screen whose own content runs under the corner (search's results) keeps the window small while it shows. */
-    var keepSmall by androidx.compose.runtime.mutableStateOf(false)
+    /**
+     * A screen whose own content runs under the corner (search's results, a channel's rows) keeps
+     * the window small while it shows; held by each such screen, so one closing as the next opens
+     * doesn't let it out (looks critic round 14 found it grown over a channel's Videos row, m-102).
+     */
+    private val smallBy = androidx.compose.runtime.mutableStateListOf<Any>()
+    val keepSmall: Boolean get() = smallBy.isNotEmpty()
+    fun holdSmall(by: Any, on: Boolean) { if (on) { if (smallBy.none { it === by }) smallBy.add(by) } else smallBy.removeAll { it === by } }
     internal var owner: Any? = null
 }
 
