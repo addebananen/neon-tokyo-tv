@@ -67,7 +67,8 @@ sample() {
 field() { echo "$2" | tr ' ' '\n' | sed -n "s/^$1=//p" | head -n 1; }
 # A screen kept alive after it was destroyed: the app's heap, and who holds it (Shark, LeakCanary's
 # heap analyser, on the runner); the dump itself is deleted after, it is large
-heap_leaks() {
+# The app's heap, written by the app (the probe's "do heap") and pulled to $OUT/neon.hprof
+heap_pull() {
   local n0 i f="/sdcard/Android/data/$PKG/files/health/heap.hprof"
   n0=$(hlog | grep -c "heap written ")
   adb shell am broadcast -a com.neontokyo.os.HEALTH --es do heap > /dev/null 2>&1
@@ -75,14 +76,34 @@ heap_leaks() {
   adb pull "$f" "$OUT/neon.hprof" > /dev/null 2>&1 \
     || adb exec-out su 0 cat "/data/media/0/Android/data/$PKG/files/health/heap.hprof" > "$OUT/neon.hprof" 2>/dev/null || true
   adb shell rm -f "$f" > /dev/null 2>&1; adb shell su 0 rm -f "/data/media/0/Android/data/$PKG/files/health/heap.hprof" > /dev/null 2>&1 || true
-  if [ ! -s "$OUT/neon.hprof" ]; then warn "no heap dump to find the kept screen in"; return 0; fi
-  local shark=/tmp/shark/shark-cli-2.14/bin/shark-cli
-  if [ ! -x "$shark" ]; then
-    mkdir -p /tmp/shark
-    curl -sSL -o /tmp/shark/shark.zip https://github.com/square/leakcanary/releases/download/v2.14/shark-cli-2.14.zip \
-      && unzip -q -o /tmp/shark/shark.zip -d /tmp/shark
+}
+SHARK_HOME=/tmp/shark/shark-cli-2.14
+shark_fetch() {
+  [ -x "$SHARK_HOME/bin/shark-cli" ] && return 0
+  mkdir -p /tmp/shark
+  curl -sSL -o /tmp/shark/shark.zip https://github.com/square/leakcanary/releases/download/v2.14/shark-cli-2.14.zip \
+    && unzip -q -o /tmp/shark/shark.zip -d /tmp/shark
+  [ -x "$SHARK_HOME/bin/shark-cli" ]
+}
+# The bitmaps the app holds at the end of the soak, of 4 MB and more, with what holds each
+# (HeapBitmaps.java on Shark's jars: the speed critic, round 10, saw 119.6 MB of them at 1080p,
+# four bigger than the screen, and none said whose)
+heap_bitmaps() {
+  heap_pull
+  if [ ! -s "$OUT/neon.hprof" ]; then warn "no heap dump to list the bitmaps of"; return 0; fi
+  if shark_fetch && mkdir -p /tmp/heapbitmaps \
+    && javac -nowarn -cp "$SHARK_HOME/lib/*" -d /tmp/heapbitmaps "$(dirname "$0")/HeapBitmaps.java" > /dev/null 2>&1; then
+    timeout 600 java -cp "$SHARK_HOME/lib/*:/tmp/heapbitmaps" HeapBitmaps "$OUT/neon.hprof" 4 2>&1 | grep -v "^Picked up" > "$OUT/health-bitmaps.txt" || true
+  else
+    warn "the bitmap list could not be made (Shark or javac missing)"
   fi
-  if [ -x "$shark" ]; then
+  rm -f "$OUT/neon.hprof"
+}
+heap_leaks() {
+  heap_pull
+  if [ ! -s "$OUT/neon.hprof" ]; then warn "no heap dump to find the kept screen in"; return 0; fi
+  local shark=$SHARK_HOME/bin/shark-cli
+  if shark_fetch; then
     timeout 900 "$shark" --hprof "$OUT/neon.hprof" analyze > "$OUT/health-leaks.txt" 2>&1 || true
   else
     warn "Shark could not be fetched: the heap dump was not looked at"
@@ -307,6 +328,8 @@ for i in $(seq 1 "$CYCLES"); do
   fi
 done
 
+heap_bitmaps
+
 # --- 3. Idle ----------------------------------------------------------------------------------------
 start_home > /dev/null; sleep 25
 thread_ticks > "$OUT/idle-t0.txt"; glass0=$(adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | wc -l)
@@ -528,6 +551,8 @@ md ""
 md "- Home settled: ${home_idle}% · behind another app: ${behind}% (threads then: $threads_behind)"
 md "- Home settled, by thread: ${home_top:-none}"
 md "- Frames drawn by the app's windows in that minute: ${idle_frames:-?}${idle_windows:+ (by window: $idle_windows)}"
+md "- Bitmaps held at the end of the soak: $(head -n 1 "$OUT/health-bitmaps.txt" 2>/dev/null || echo "not read")"
+[ -s "$OUT/health-bitmaps.txt" ] && tail -n +2 "$OUT/health-bitmaps.txt" | head -n 6 | sed 's/^ */  - /' | while IFS= read -r l; do md "$l"; done
 md "- Behind another app, by thread: ${behind_top:-none}"
 md "- The glass meanwhile: ${home_glass:-said nothing}"
 awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}% of a core behind another app (it should be about nothing)"
