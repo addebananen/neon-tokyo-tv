@@ -249,7 +249,11 @@ fun GlassSidebar(
         onDismiss = onDismiss,
         panelWidth = 620.dp,
         // (OS: the page behind further back, so the sheet is plainly the one thing to read)
-        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.55f else 0.4f
+        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.55f else 0.4f,
+        // (OS: its cards end 64 px in from the screen's edge, on the line the page and the player
+        // keep: at 24 dp they reached x 1248, whole-OS round 55 and critic film round 22)
+        panelPadding = if (com.lumera.app.os.NeonOs.active) PaddingValues(start = 24.dp, top = 24.dp, end = 48.dp, bottom = 0.dp)
+            else PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 0.dp)
     ) {
         // A list that fills in stays the same list, rather than fading into a copy of itself
         updateTransition(state, label = "Sidebar").Crossfade(

@@ -291,9 +291,9 @@ internal fun OsLiveBanner(
                     if (count > 1) Text("Channel $position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
                 }
                 if (typed.isNotEmpty()) {
-                    // (round 8: "OK Start over" stood here while a number waited for OK)
-                    KeyHint("OK", "Go to $typed")
-                    KeyHint("0–9", "Keep typing")
+                    // (round 8: "OK Start over" stood here while a number waited for OK; round 22:
+                    // "OK Go to 4" here and "OK Go now" in the number's box were two keys for one
+                    // thing: the box alone says it, the column keeps its height)
                 } else if (later != null) {
                     // (looking ahead, the keys say what they do there)
                     KeyHint("OK", if (reminded(later)) "Cancel reminder" else "Remind me")

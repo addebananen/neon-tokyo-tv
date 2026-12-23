@@ -7,6 +7,9 @@ import com.lumera.app.data.repository.AddonRepository
 import com.lumera.app.data.repository.AddonRepository.DiscoverCatalog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -86,7 +89,9 @@ class SearchViewModel @Inject constructor(
         val hasMoreDiscover: Boolean = true,
         /** Narrowing on what the catalog gave: decade and lowest rating. */
         val decade: com.lumera.app.ui.components.BrowseDecade = com.lumera.app.ui.components.BrowseDecade.ANY,
-        val minRating: Float = 0f
+        val minRating: Float = 0f,
+        /** Neon Tokyo OS: a search read as a wish, what was understood ("Comedy", "1990s", "Films"). */
+        val wish: List<String> = emptyList()
     )
 
     private val _state = MutableStateFlow(SearchState())
@@ -136,7 +141,7 @@ class SearchViewModel @Inject constructor(
         if (newQuery.length < 3) {
             _state.value = _state.value.copy(
                 results = emptyList(), movies = emptyList(),
-                series = emptyList(), isLoading = false
+                series = emptyList(), isLoading = false, wish = emptyList()
             )
             return
         }
@@ -150,16 +155,57 @@ class SearchViewModel @Inject constructor(
     private suspend fun performSearch(query: String) {
         _state.value = _state.value.copy(isLoading = true)
         try {
-            val results = repository.searchMovies(query)
+            // (Neon Tokyo OS: said or typed as a wish, "funny 90s films under two hours", the
+            // titles that fit it, best known first; a title of that very name still comes first)
+            val wish = if (com.lumera.app.os.NeonOs.active) osMoodOf(query) else null
+            var wished = emptyList<MetaItem>()
+            val results = coroutineScope {
+                val titles = async { repository.searchMovies(query) }
+                val fits = async { if (wish == null) emptyList() else runCatching { wishResults(wish) }.getOrDefault(emptyList()) }
+                val found = titles.await()
+                wished = fits.await()
+                if (wished.isEmpty()) found else {
+                    val q = query.trim()
+                    val (named, rest) = found.partition { it.name.trim().equals(q, ignoreCase = true) }
+                    val seen = HashSet<String>()
+                    (named + wished + rest).filter { seen.add(it.name.trim().lowercase() + "|" + it.releaseInfo?.take(4)) }
+                }
+            }
             val movies = results.filter { it.type == "movie" }
             // Anime catalogs use their own "anime" type; they are shows, so list them with series
             val series = results.filter { it.type == "series" || it.type == "anime" }
             _state.value = _state.value.copy(
                 results = results, movies = movies,
-                series = series, isLoading = false
+                series = series, isLoading = false,
+                wish = if (wished.isNotEmpty()) wish?.words.orEmpty() else emptyList()
             )
         } catch (e: Exception) {
             _state.value = _state.value.copy(isLoading = false)
+        }
+    }
+
+    /** The best known titles that fit [wish], films and series in turn when it names neither. */
+    private suspend fun wishResults(wish: OsMood): List<MetaItem> = coroutineScope {
+        val kinds = when (wish.type) { "movie" -> listOf(false); "series" -> listOf(true); else -> listOf(false, true) }
+        val lists = kinds.map { series ->
+            async {
+                val ids = wish.genres.mapNotNull { g -> OS_MOOD_GENRES[g]?.let { if (series) it.second else it.first } }
+                tmdbMetadata.discoverWish(series, ids, wish.fromYear, wish.toYear, if (series) null else wish.maxMinutes)
+            }
+        }.awaitAll()
+        val longest = lists.maxOfOrNull { it.size } ?: 0
+        val mixed = (0 until longest).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+        android.util.Log.i("OsSearch", "wish ${wish.words.joinToString(" · ")}: ${mixed.size} titles" + (mixed.firstOrNull()?.let { ", first ${it.name}" } ?: ""))
+        mixed.take(40).map { m ->
+            MetaItem(
+                id = "tmdb:${m.tmdbId}",
+                type = m.type,
+                name = m.name,
+                poster = m.poster,
+                background = m.backdrop,
+                description = m.description,
+                releaseInfo = m.releaseInfo
+            )
         }
     }
 

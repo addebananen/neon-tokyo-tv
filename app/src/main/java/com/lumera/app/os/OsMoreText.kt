@@ -181,7 +181,20 @@ private fun OsMoreSheet(heading: String, subheading: String?, text: String, onCl
                 Text(heading, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 subheading?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(4.dp))
-                    Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // (the rating with the yellow IMDb mark the hero and Home draw, not "IMDb 8.1"
+                    // in words, critic film round 21)
+                    val imdb = remember(it) { Regex("IMDb (\\S+)$").find(it) }
+                    if (imdb != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                        val before = it.substring(0, imdb.range.first).trimEnd(' ', '\u00B7')
+                        if (before.isNotEmpty()) Text("$before  \u00B7  ", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1)
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(id = com.lumera.app.R.drawable.imdb_logo),
+                            contentDescription = "IMDb",
+                            modifier = Modifier.height(15.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(imdb.groupValues[1], color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    } else Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(

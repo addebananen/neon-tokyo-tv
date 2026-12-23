@@ -50,6 +50,7 @@ class SeekThumbnailer(
 
     @Volatile private var wantedBucket = -1L
     private var saidFirst = false
+    private var saidMiss = false
     @Volatile private var running = false
     @Volatile private var closed = false
     @Volatile var broken = false
@@ -119,6 +120,10 @@ class SeekThumbnailer(
                 } else {
                     // This spot would not decode: don't ask for it again
                     frames.put(bucket, EMPTY)
+                    if (!saidMiss) {
+                        saidMiss = true
+                        Log.i(TAG, "no picture at ${bucket * 10}s after ${SystemClock.elapsedRealtime() - started} ms")
+                    }
                 }
                 if (wantedBucket == bucket) break
             }
@@ -157,6 +162,7 @@ class SeekThumbnailer(
         if (track == null) {
             ex.release()
             broken = true
+            Log.i(TAG, "off: no picture track in this source")
             return false
         }
         ex.selectTrack(track)
@@ -174,6 +180,7 @@ class SeekThumbnailer(
         if (decoder == null) {
             ex.release()
             broken = true
+            Log.i(TAG, "off: no software decoder for $mime")
             return false
         }
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
@@ -327,12 +334,19 @@ class SeekThumbnailer(
         @Synchronized
         fun softwareDecoder(mime: String): String? = decoders.getOrPut(mime) {
             runCatching {
-                MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+                val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
                     .filter { info -> !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) } }
-                    .firstOrNull { info ->
-                        if (Build.VERSION.SDK_INT >= 29) info.isSoftwareOnly && !info.isVendor
-                        else info.name.startsWith("OMX.google.") || info.name.startsWith("c2.android.")
-                    }?.name
+                val androids = { info: MediaCodecInfo -> info.name.startsWith("OMX.google.") || info.name.startsWith("c2.android.") }
+                // Android's own first; then the same codecs where the maker lists them as its own
+                // (an Android TV image declares OMX.google.* in its vendor list, so isVendor is
+                // true for them there: Scenes found no decoder at all on it, CI run 543); then any
+                // software-only one
+                val pick = if (Build.VERSION.SDK_INT >= 29) {
+                    all.firstOrNull { it.isSoftwareOnly && !it.isVendor }
+                        ?: all.firstOrNull { androids(it) }
+                        ?: all.firstOrNull { it.isSoftwareOnly }
+                } else all.firstOrNull { androids(it) }
+                pick?.name.also { Log.i(TAG, "decoder for $mime: ${it ?: "none"} (of ${all.joinToString { c -> c.name }})") }
             }.getOrNull()
         }
     }

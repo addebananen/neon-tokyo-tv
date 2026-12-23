@@ -45,7 +45,8 @@ data class TmdbDetailsResponse(
     @SerializedName("poster_path") val posterPath: String? = null,
     @SerializedName("last_air_date") val lastAirDate: String? = null,
     @SerializedName("status") val status: String? = null,
-    @SerializedName("belongs_to_collection") val belongsToCollection: TmdbCollectionSummary? = null
+    @SerializedName("belongs_to_collection") val belongsToCollection: TmdbCollectionSummary? = null,
+    @SerializedName("number_of_seasons") val numberOfSeasons: Int? = null
 )
 
 data class TmdbGenre(
@@ -197,7 +198,8 @@ data class TmdbRecommendationResult(
     @SerializedName("release_date") val releaseDate: String? = null,
     @SerializedName("first_air_date") val firstAirDate: String? = null,
     @SerializedName("vote_average") val voteAverage: Double? = null,
-    @SerializedName("vote_count") val voteCount: Int? = null
+    @SerializedName("vote_count") val voteCount: Int? = null,
+    @SerializedName("genre_ids") val genreIds: List<Int>? = null
 )
 
 // ── Collections ──
@@ -268,7 +270,9 @@ data class TmdbPersonCreditCrew(
     @SerializedName("job") val job: String? = null,
     @SerializedName("vote_average") val voteAverage: Double? = null,
     @SerializedName("overview") val overview: String? = null,
-    @SerializedName("vote_count") val voteCount: Int? = null
+    @SerializedName("vote_count") val voteCount: Int? = null,
+    @SerializedName("genre_ids") val genreIds: List<Int>? = null,
+    @SerializedName("original_language") val originalLanguage: String? = null
 )
 
 /** search/person: the people whose name fits a search, the best known first. */
