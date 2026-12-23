@@ -240,7 +240,7 @@ wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app
 start_home > /dev/null; sleep 4
 # (its task cleared, so a new screen of it is made in the process that runs: a real warm start,
 # not a task brought to the front with no time of its own, the speed critic, round 8)
-r=$(adb shell am start -W --activity-clear-task -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
+r=$(adb shell am start -W -f 0x10008000 -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
 echo "$r" > "$OUT/health-start-films-again.txt"
 echo "$r" | grep -q "LaunchState: UNKNOWN" && warn "the film app's second start was not a launch ($(echo "$r" | grep -m1 Warning))"
 # (a task only brought to the front reports no TotalTime: then its WaitTime, so marked)
@@ -289,7 +289,10 @@ for i in $(seq 1 "$CYCLES"); do
     adb shell settings put system font_scale 1.0; sleep 8
     # (sampled once the new glass has its depth in, whatever it took: round 8's 14 MB against
     # 53 MB before was only when the sample fell, the speed critic, round 8)
-    for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")" -gt "$d0" ] && break; sleep 0.5; done
+    dok=""
+    for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")" -gt "$d0" ] && { dok=1; break; }; sleep 0.5; done
+    # (run 454: the depth never came in the whole soak, so this row measured a glass without it)
+    [ -n "$dok" ] || fail "the rebuilt glass had no depth 20 s after the rebuild: the rebuilt row has none of it in"
     sleep 2
     sample rebuilt
     leak_heap rebuilt

@@ -508,6 +508,7 @@ internal class NeonGlassRenderer private constructor() {
         handler.post {
             handler.removeCallbacks(stillWake)
             handler.removeCallbacks(depthStrip)
+            handler.removeCallbacks(depthNudge)
             runCatching {
                 EGL14.eglMakeCurrent(egl, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(egl, window)
@@ -756,6 +757,10 @@ internal class NeonGlassRenderer private constructor() {
             drawnOnSurface = true
             if (firstDrawnAt == 0L) firstDrawnAt = SystemClock.elapsedRealtime()
             Log.i(TAG, "first frame on the surface (relit $tideOn)")
+            if (com.lumera.app.os.NeonOs.active && !depthAsked) {
+                handler.removeCallbacks(depthNudge)
+                handler.postDelayed(depthNudge, if (bootDepthAsked) DEPTH_NUDGE_MS else DEPTH_AFTER_MS)
+            }
         }
         if (tideOn) {
             // 0. The raw film's own light: 1/4 -> 1/8 -> 1/16 -> 1/32, what FS_TIDE reads
@@ -1028,20 +1033,47 @@ internal class NeonGlassRenderer private constructor() {
             // key: the 6 MB read into 29.5 MB and its upload sat inside every cold start's 5-7 s
             // freeze in the health pass, the speed critic, round 8. The film is relit without its
             // layers until then, and they fade in)
-            if (com.lumera.app.os.NeonOs.active && !bootDepthAsked) {
-                val now = SystemClock.elapsedRealtime()
-                if (firstDrawnAt == 0L || now - firstDrawnAt < DEPTH_AFTER_MS || (rippleAt != 0L && now - rippleAt < DEPTH_CALM_MS)) return false
-            }
-            bootDepthAsked = true
-            depthAsked = true
-            DeepBlueTide.readDepth { read ->
-                // (a glass let go while the bytes were read keeps none of them: the speed critic, round 5)
-                if (released) return@readDepth
-                depthBytes = read
-                if (read != null) handler.post(depthStrip)
-            }
+            if (com.lumera.app.os.NeonOs.active && !bootDepthAsked && !depthCalm()) return false
+            askDepth()
         }
         return false
+    }
+
+    /**
+     * Neon Tokyo OS, the box's first glass: 6 s after its first frame and 1.5 s after the last
+     * key; or, keys or not, 20 s after it (run 454's health pass: with a key every second and
+     * sheets over Home the whole soak, the third process never asked at all).
+     */
+    private fun depthCalm(): Boolean {
+        if (firstDrawnAt == 0L) return false
+        val now = SystemClock.elapsedRealtime()
+        if (now - firstDrawnAt >= DEPTH_LATEST_MS) return true
+        return now - firstDrawnAt >= DEPTH_AFTER_MS && (rippleAt == 0L || now - rippleAt >= DEPTH_CALM_MS)
+    }
+
+    private fun askDepth() {
+        if (depthAsked || depthBytes != null) return
+        bootDepthAsked = true
+        depthAsked = true
+        DeepBlueTide.readDepth { read ->
+            // (a glass let go while the bytes were read keeps none of them: the speed critic, round 5)
+            if (released) return@readDepth
+            depthBytes = read
+            if (read != null) handler.post(depthStrip)
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: the depth asked for by the clock too, not only by a relit frame, as the glass
+     * rests and a sheet over Home latches its frames (run 454: never asked in 7 minutes). Only
+     * while this glass has a surface: behind an app it waits for Home's next frame.
+     */
+    private val depthNudge: Runnable = object : Runnable {
+        override fun run() {
+            if (released || depthAsked || window == EGL14.EGL_NO_SURFACE) return
+            if (depthTex[0] != 0 && depthRows >= DeepBlueTide.DEPTH_H) return
+            if (bootDepthAsked || depthCalm()) askDepth() else handler.postDelayed(this, DEPTH_NUDGE_MS)
+        }
     }
 
     /**
@@ -1277,6 +1309,9 @@ internal class NeonGlassRenderer private constructor() {
         // long after the last key; the layers then fade in over DEPTH_FADE_MS)
         private const val DEPTH_AFTER_MS = 6_000L
         private const val DEPTH_CALM_MS = 1_500L
+        // (...and keys or not, this long after it; looked at this often until then)
+        private const val DEPTH_LATEST_MS = 20_000L
+        private const val DEPTH_NUDGE_MS = 500L
         private const val DEPTH_FADE_MS = 1_200L
         /** Whether a glass of this process has asked for the depth yet (only the first waits). */
         @Volatile private var bootDepthAsked = false

@@ -1270,7 +1270,7 @@ adb logcat -d -s ScreenShare:I | tail -n 12 >> "$ss"
 # the speed critic, round 8: the stop was budgeted but never read)
 sleep 2
 st_ms=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*stop took \([0-9]*\) ms on the main thread.*/\1/p' | tail -n 1)
-echo "receiver stop on the main thread: ${st_ms:-none seen} ms" >> "$ss"
+if [ -n "$st_ms" ]; then echo "receiver stop on the main thread: $st_ms ms" >> "$ss"; else echo "receiver stop on the main thread: no stop logged (the receiver kept running)" >> "$ss"; fi
 if [ -n "$st_ms" ] && [ "$st_ms" -gt 16 ]; then echo "::warning::screen sharing: the receiver's stop held the main thread $st_ms ms (16 ms on the box)"; fi
 cat "$ss"
 key BACK; sleep 3
