@@ -90,13 +90,14 @@ internal object YtShelf {
     private fun shelfable(v: YtVideo) = v.playable && !v.isShorts && !v.isUpcoming && v.id.isNotBlank()
 
     /**
-     * The video's largest picture: its 1080p one where YouTube has it (a quick HEAD asks), else the
-     * 720p one every video has. Off the main thread.
+     * The video's largest picture YouTube has: 1080p, else 720p, else 640x480, else the 480x360 one
+     * every video has (a quick HEAD asks each in turn). Off the main thread. (critic h4: an older
+     * video has neither of the first two, its picture failed and it dropped off the shelf, 4 dots
+     * turning 3)
      */
     private fun bestPicture(id: String): String {
-        val max = "https://i.ytimg.com/vi/$id/maxresdefault.jpg"
-        val there = runCatching {
-            val c = java.net.URL(max).openConnection() as java.net.HttpURLConnection
+        fun there(url: String) = runCatching {
+            val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
             try {
                 c.requestMethod = "HEAD"
                 c.connectTimeout = 3_000
@@ -106,7 +107,9 @@ internal object YtShelf {
                 c.disconnect()
             }
         }.getOrDefault(false)
-        return if (there) max else "https://i.ytimg.com/vi/$id/hq720.jpg"
+        return listOf("maxresdefault", "hq720", "sddefault")
+            .map { "https://i.ytimg.com/vi/$id/$it.jpg" }
+            .firstOrNull { there(it) } ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
     }
 
     private fun entryOf(v: YtVideo, partway: Boolean, picture: String = "https://i.ytimg.com/vi/${v.id}/hq720.jpg"): ContinueEntry {

@@ -228,10 +228,12 @@ internal fun TopShelf(
                     // and right under the clock and the date, wider than tall (critic h3: a video
                     // thumbnail's own lettering stood behind "13:37"), and a little night at the
                     // right edge, where a picture's logo was cut off beside the buttons
-                    val c6 = Offset(size.width * 0.13f, size.height * 0.13f)
-                    val r6 = size.width * 0.22f
-                    withTransform({ scale(1.5f, 1f, pivot = c6) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.42f), 0.55f to Color.Black.copy(alpha = 0.2f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
+                    // (critic h4: still about 3:1 over Big Buck Bunny's grey letters: deeper, and
+                    // held flat over the clock and date before it feathers out)
+                    val c6 = Offset(size.width * 0.15f, size.height * 0.14f)
+                    val r6 = size.width * 0.24f
+                    withTransform({ scale(1.55f, 1f, pivot = c6) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.62f), 0.45f to Color.Black.copy(alpha = 0.5f), 0.75f to Color.Black.copy(alpha = 0.2f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
                     }
                     drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
                     // and a long soft band along the tabs, so no face or lit figure stands right

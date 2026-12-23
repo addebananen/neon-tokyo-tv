@@ -1717,7 +1717,10 @@ private fun WatchRow(
             // (five or six still fit margin to margin, a little narrower: an app inside Neon Tokyo
             // can join the four)
             val w = ((screenW - Side * 2 - GlassGap(false) * (slots.size - 1)) / slots.size).coerceIn(if (slots.size > 4) 128.dp else GlassWide.first, 206.dp)
-            w to GlassWide.second + (w - GlassWide.first) * 0.25f
+            // (as tall as four make them, so Today below stays put: critic h4 saw it jump 14 px
+            // when the Dojo joined the row)
+            val tall = if (slots.size > 4) ((screenW - Side * 2 - GlassGap(false) * 3) / 4).coerceIn(GlassWide.first, 206.dp) else w
+            w to GlassWide.second + (tall - GlassWide.first) * 0.25f
         }
         else -> GlassWide
     }

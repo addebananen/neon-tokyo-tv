@@ -117,7 +117,10 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
         if (shown) spring(dampingRatio = 0.78f, stiffness = 360f) else tween(220),
         label = "banner"
     )
-    val shape = RoundedCornerShape(30.dp)
+    // (another app's notice: the rounded card its row in the notices is, not the box's capsule:
+    // critic h4 saw one notice in two shapes)
+    val appCard = note.app?.takeIf { it.isNotBlank() && it != note.title } != null
+    val shape = RoundedCornerShape(if (appCard) 22.dp else 30.dp)
     // Says once per showing when it has really been drawn all the way in (the CI waits for it:
     // run 50379615568 shot three banners before the slow emulator had drawn them)
     val told = androidx.compose.runtime.remember(shown, note) { booleanArrayOf(false) }
@@ -144,7 +147,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xF51C2A44), Color(0xF50D1526))))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.05f))), shape)
-                .padding(start = 7.dp, end = 24.dp, top = 7.dp, bottom = 7.dp),
+                .padding(start = if (appCard) 10.dp else 7.dp, end = 24.dp, top = if (appCard) 10.dp else 7.dp, bottom = if (appCard) 10.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // The device's sign in a disc; its battery is drawn by the words, as a cell, the one way
@@ -192,7 +195,8 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
             Column(Modifier.widthIn(max = 330.dp)) {
                 note.app?.takeIf { it.isNotBlank() && it != note.title }?.let {
                     BasicText(
-                        it,
+                        // ("Shell · now", as its row in the notices writes "Shell · 2 min ago")
+                        "$it \u00b7 now",
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.58f)),
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis

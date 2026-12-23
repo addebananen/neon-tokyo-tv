@@ -157,7 +157,9 @@ internal fun AppSwitcher(
                 val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
                 when {
                     info != null -> SwitcherEntry(pkg, runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg))
-                    preview != null -> SwitcherEntry(pkg, pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() })
+                    // (a preview's app the box can't see: a known name, not the package's last word:
+                    // critic h4 read "Vending" for the Play Store)
+                    preview != null -> SwitcherEntry(pkg, PreviewNames[pkg] ?: pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() })
                     else -> null
                 }
             }
@@ -1018,6 +1020,8 @@ private fun labelOf(context: android.content.Context, key: String): String {
     val pm = context.packageManager
     return runCatching { pm.getApplicationLabel(pm.getApplicationInfo(key, 0)).toString() }.getOrDefault(key)
 }
+
+private val PreviewNames = mapOf("com.android.vending" to "Play Store", "com.google.android.youtube.tv" to "YouTube", "com.android.chrome" to "Chrome")
 
 /** The rounding of a card's corners, gone once it has grown to the whole screen. */
 private val CORNER = 22.dp
