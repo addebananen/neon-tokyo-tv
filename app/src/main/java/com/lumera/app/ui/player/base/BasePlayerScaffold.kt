@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -306,6 +307,15 @@ fun BasePlayerScaffold(
         noticeText = text
         noticeSignal++
     }
+    // Neon Tokyo OS: subtitles sent from a phone (the code in the subtitle menu); the server runs
+    // from the first press until a file arrives or the player goes (critic film round 20: with
+    // none found the menu was a dead end)
+    val phoneSubs = remember { com.lumera.app.remote_input.PhoneSubtitles() }
+    var phoneSubsQr by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var phoneSubsJoined by remember { mutableStateOf(false) }
+    var phoneSubsCount by remember { mutableIntStateOf(0) }
+    val phoneSubsScope = rememberCoroutineScope()
+    androidx.compose.runtime.DisposableEffect(phoneSubs) { onDispose { phoneSubs.stop() } }
     LaunchedEffect(notice) {
         if (!notice.isNullOrBlank()) notify(notice)
     }
@@ -1348,7 +1358,39 @@ fun BasePlayerScaffold(
                 closePanel()
                 notify("Back 15 seconds with subtitles")
                 android.util.Log.i("NeonMoments", "what did they say: back from $at")
-            }
+            },
+            phoneQr = phoneSubsQr,
+            phoneJoined = phoneSubsJoined,
+            onPhone = if (isTrailer || !playbackController.canRetry) null else ({
+                markInteraction()
+                if (phoneSubsQr == null) phoneSubsScope.launch {
+                    val info = phoneSubs.start(context, headerInfo.primaryText, object : com.lumera.app.remote_input.SubtitleUploadServer.Listener {
+                        override fun onPhoneConnected() { phoneSubsJoined = true }
+                        override fun onSubtitleReceived(file: java.io.File, language: String?) {
+                            phoneSubsCount++
+                            val added = playbackController.addSubtitle(
+                                PlayerSubtitleSource(
+                                    id = "phone_$phoneSubsCount",
+                                    url = android.net.Uri.fromFile(file).toString(),
+                                    label = "From your phone",
+                                    language = language
+                                )
+                            )
+                            android.util.Log.i("NeonSubs", "phone subtitle added: $added")
+                            phoneSubs.stop(graceMs = 3_000L)
+                            phoneSubsQr = null
+                            phoneSubsJoined = false
+                            closePanel()
+                            notify(if (added) "Subtitles from your phone are on" else "This source can't take a subtitle file")
+                        }
+                    })
+                    if (info == null) { notify("The TV isn't on a network"); return@launch }
+                    phoneSubsQr = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        com.lumera.app.ui.profiles.qrCode(info.url, 240)?.asImageBitmap()
+                    }
+                    android.util.Log.i("NeonSubs", "phone code shown")
+                }
+            })
         )
 
         AudioSelectionSidePanel(
@@ -2453,7 +2495,11 @@ private fun BoxScope.OsTrackPopover(
     onReplay: ((String) -> Unit)? = null,
     /** With subtitles on: their timing, a step away (the delay bar), and how they stand now */
     onTiming: (() -> Unit)? = null,
-    timing: String? = null
+    timing: String? = null,
+    /** A file from a phone: the code once asked for, and whether a phone has opened it */
+    phoneQr: androidx.compose.ui.graphics.ImageBitmap? = null,
+    phoneJoined: Boolean = false,
+    onPhone: (() -> Unit)? = null
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -2474,7 +2520,10 @@ private fun BoxScope.OsTrackPopover(
             val id = selectedId ?: tracks.firstOrNull { it.selected && !isSubtitleOffTrack(it) }?.id
             rows.indexOfFirst { it.id != null && it.id == id }.takeIf { it >= 0 } ?: 0
         }
-        val requesters = remember(rows.size) { List(rows.size + 3) { FocusRequester() } }
+        val requesters = remember(rows.size) { List(rows.size + 4) { FocusRequester() } }
+        val scroll = androidx.compose.foundation.rememberScrollState()
+        // (the code under its row, in sight as it comes)
+        LaunchedEffect(phoneQr) { if (phoneQr != null) { delay(40); scroll.animateScrollTo(scroll.maxValue) } }
         LaunchedEffect(Unit) {
             delay(60)
             runCatching { requesters[current].requestFocus() }
@@ -2489,7 +2538,7 @@ private fun BoxScope.OsTrackPopover(
                 .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                 .onPreviewKeyEvent { onKey(); false }
                 .padding(12.dp)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .verticalScroll(scroll)
         ) {
             Text(
                 text = if (audio) "AUDIO" else "SUBTITLES",
@@ -2510,6 +2559,37 @@ private fun BoxScope.OsTrackPopover(
                     color = Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)
                 )
+                // ...and a way to bring one: a file from the phone, by the code under the row
+                if (onPhone != null) {
+                    OsPopoverRow("From your phone", if (phoneQr == null) "Send a subtitle file" else null, checked = false, requester = requesters[rows.size + 3], chevron = phoneQr == null, onClick = onPhone)
+                    if (phoneQr != null) Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        androidx.compose.foundation.Image(
+                            bitmap = phoneQr,
+                            contentDescription = "Code for the phone",
+                            modifier = Modifier
+                                .size(96.dp)
+                                .background(Color.White, RoundedCornerShape(10.dp))
+                                .padding(5.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                if (phoneJoined) "Phone connected" else "Scan with the phone's camera",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                                color = if (phoneJoined) Color(0xFF0AB4CF) else Color.White.copy(alpha = 0.92f)
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                if (phoneJoined) "Pick an .srt file there, and it comes on here" else "On the TV's Wi-Fi, then pick an .srt file",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                                color = Color.White.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                }
                 // The look of the subtitles apart from the choice of them, under a hairline
                 Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
                 // With them off and some to choose: hear a line again with words under it, then
