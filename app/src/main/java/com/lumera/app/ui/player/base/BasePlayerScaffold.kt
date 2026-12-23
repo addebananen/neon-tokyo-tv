@@ -1203,6 +1203,10 @@ fun BasePlayerScaffold(
         val stackShown = com.lumera.app.os.NeonOs.active && seekStackMs != 0L && !showControls && !panelOpen && uiState.errorMessage.isNullOrBlank()
         var stackLast by remember { mutableLongStateOf(0L) }
         if (seekStackMs != 0L) stackLast = seekStackMs
+        // (and where it lands, under the jump: "+10 s" alone gave no place in the film, critic film
+        // round 19)
+        var stackAt by remember { mutableLongStateOf(-1L) }
+        pendingPreviewSeekPosition?.let { if (it != stackAt) stackAt = it }
         AnimatedVisibility(
             visible = stackShown,
             enter = fadeIn(animationSpec = tween(120)) + scaleIn(initialScale = 0.86f, animationSpec = tween(160)),
@@ -1211,7 +1215,7 @@ fun BasePlayerScaffold(
                 .align(if (stackLast < 0L) Alignment.CenterStart else Alignment.CenterEnd)
                 .padding(horizontal = 120.dp)
         ) {
-            OsSeekStack(stackLast)
+            OsSeekStack(stackLast, at = stackAt)
         }
 
         AnimatedVisibility(
@@ -5010,7 +5014,7 @@ private fun normalizeEpisodeLine(rawTitle: String): String? {
 
 /** OS: how far Left/Right went, at that side of the picture: a glass disc with the arrows and "−20 s". */
 @Composable
-private fun OsSeekStack(ms: Long) {
+private fun OsSeekStack(ms: Long, at: Long = -1L) {
     val back = ms < 0L
     val secs = kotlin.math.abs(ms) / 1000L
     val label = if (secs >= 60L) "${secs / 60}:${(secs % 60).toString().padStart(2, '0')}" else "$secs s"
@@ -5035,6 +5039,11 @@ private fun OsSeekStack(ms: Long) {
             (if (back) "\u2212" else "+") + label,
             color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             fontFamily = com.lumera.app.ui.theme.GlassFamily
+        )
+        if (at >= 0L) Text(
+            formatTime(at),
+            color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
         )
     }
 }

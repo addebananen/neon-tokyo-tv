@@ -616,7 +616,22 @@ internal fun OsGuideRow(
                             .fillMaxHeight()
                             .graphicsLayer { alpha = lit }
                             .background(Ice, RoundedCornerShape(10.dp))
-                            .padding(start = 12.dp, end = 12.dp, bottom = 3.dp),
+                            // (a programme on now keeps its bar on the plate, as the wide blocks do:
+                            // the lifted plate hid it, critic film round 19)
+                            .drawBehind {
+                                if (lifted.isOn(now) && lifted.stop > lifted.start) {
+                                    val bar = 3.dp.toPx()
+                                    val left = 12.dp.toPx()
+                                    val right = size.width - 12.dp.toPx()
+                                    val y = size.height - bar - 5.dp.toPx()
+                                    if (right > left) {
+                                        drawRoundRect(Ink.copy(alpha = 0.12f), topLeft = Offset(left, y), size = Size(right - left, bar), cornerRadius = CornerRadius(bar / 2))
+                                        val share = ((now - lifted.start).toFloat() / (lifted.stop - lifted.start)).coerceIn(0f, 1f)
+                                        drawRoundRect(Ink.copy(alpha = 0.55f), topLeft = Offset(left, y), size = Size((right - left) * share, bar), cornerRadius = CornerRadius(bar / 2))
+                                    }
+                                }
+                            }
+                            .padding(start = 12.dp, end = 12.dp, bottom = if (lifted.isOn(now)) 8.dp else 3.dp),
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                     ) {
                         Text(
