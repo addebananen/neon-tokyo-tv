@@ -624,6 +624,30 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    // Neon Tokyo OS on the box: the hero's trailer per title ("type:id" to its YouTube key), for
+    // Home's motion hero (critic film round 21: the Apple TV app's and Netflix's Home heroes move)
+    private val heroTrailerKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val heroTrailerAsked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val _heroTrailer = MutableStateFlow<Pair<String, String>?>(null)
+    val heroTrailer: StateFlow<Pair<String, String>?> = _heroTrailer
+
+    fun requestHeroTrailer(item: MetaItem?) {
+        if (!com.lumera.app.BuildConfig.NEON_OS || item == null) return
+        val id = "${item.type}:${item.id}"
+        heroTrailerKeys[id]?.let { _heroTrailer.value = id to it; return }
+        if (!heroTrailerAsked.add(id)) return
+        val language = tmdbProfileCache?.tmdbLanguage?.ifBlank { null } ?: "en"
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val mediaType = tmdbService.normalizeMediaType(item.type)
+                val tmdbId = tmdbService.ensureTmdbId(item.id, mediaType) ?: return@launch
+                val key = tmdbMetadataService.fetchBestTrailerKey(tmdbId, mediaType, language)?.key?.takeIf { it.isNotBlank() } ?: return@launch
+                heroTrailerKeys[id] = key
+                _heroTrailer.value = id to key
+            }.onFailure { Log.w("HomeViewModel", "hero trailer for ${item.id}: ${it.message}") }
+        }
+    }
+
     private fun markTmdbEnriched(type: String, id: String) {
         _state.update { it.copy(tmdbEnrichedIds = it.tmdbEnrichedIds + "$type:$id") }
     }
