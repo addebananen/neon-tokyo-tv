@@ -258,7 +258,8 @@ private fun OsTraktLinkStep(state: com.lumera.app.data.trakt.DeviceAuthState, on
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Step 4 of 4", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
+        // (after "Step 1 of 3" and on, a "Step 4 of 4" counted the steps two ways: whole-OS round 55)
+        Text("One last step", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
         Spacer(Modifier.height(8.dp))
         Text(
             "Bring your history from Trakt",

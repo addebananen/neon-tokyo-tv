@@ -92,6 +92,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -2436,15 +2438,24 @@ private fun OsPlayerControls(
             Spacer(modifier = Modifier.height(6.dp))
             Box(Modifier.osRise(enter, 0.18f)) { OsTimeRow(currentPositionMs, durationMs) }
             // A series says where its other episodes are: one press down (critic round 1)
-            if (showEpisodesControl || onShowScenes != null) Text(
-                if (showEpisodesControl) "▼  Episodes" else "▼  Scenes",
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
-                color = Color.White.copy(alpha = 0.5f),
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp).osRise(enter, 0.22f)
-            )
+            // (its room kept with no line in it, so the bar stands on one line in every state: with
+            // the line or without, the seek strip and the pause screen it moved 24 px, critic film
+            // round 22)
+            Box(Modifier.fillMaxWidth().height(OsHintRoom), contentAlignment = Alignment.BottomCenter) {
+                if (showEpisodesControl || onShowScenes != null) Text(
+                    if (showEpisodesControl) "▼  Episodes" else "▼  Scenes",
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
+                    color = Color.White.copy(alpha = 0.5f),
+                    maxLines = 1,
+                    modifier = Modifier.osRise(enter, 0.22f)
+                )
+            }
         }
     }
 }
+
+/** The "▼ Scenes" / "▼ Episodes" line's room under the controls' times, kept with no line in it. */
+internal val OsHintRoom = 18.dp
 
 /**
  * One step of the controls' cascade: rises 14 dp into place and fades in, starting [at] (0..1 of
@@ -2590,8 +2601,15 @@ private fun BoxScope.OsScenesStrip(
         }
         val playing = remember { starts.indexOfLast { it <= atMs() }.coerceAtLeast(0) }
         val requesters = remember { List(count) { FocusRequester() } }
-        val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (playing - 1).coerceAtLeast(0))
+        // (the scene playing on the key line, under the label: one before it there left a sliver
+        // at the screen's edge and the tiles 10 px off the label's line, critic film round 22)
+        val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = playing)
         LaunchedEffect(Unit) { delay(90); runCatching { requesters[playing].requestFocus() } }
+        // Where the film is, kept in sight over the strip as on the controls (round 22: the bar and
+        // the time went as the scenes came)
+        val now by androidx.compose.runtime.produceState(atMs()) {
+            while (true) { delay(500); value = atMs() }
+        }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -2599,16 +2617,38 @@ private fun BoxScope.OsScenesStrip(
                 .padding(top = 64.dp, bottom = 44.dp)
         ) {
             Column {
-                Text(
-                    "SCENES",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, fontSize = 12.sp),
-                    color = Color.White.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(start = PlayerEdge, bottom = 12.dp)
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = PlayerEdge, end = PlayerEdge, bottom = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "SCENES",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, fontSize = 12.sp),
+                        color = Color.White.copy(alpha = 0.6f)
+                    )
+                    Spacer(Modifier.width(18.dp))
+                    Text(formatTime(now), style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.78f), maxLines = 1)
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.22f))
+                    ) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth((now.toFloat() / durationMs).coerceIn(0f, 1f)).background(Color.White.copy(alpha = 0.9f)))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("\u2212" + formatTime((durationMs - now).coerceAtLeast(0L)), style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.78f), maxLines = 1)
+                }
                 androidx.compose.foundation.lazy.LazyRow(
                     state = list,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PlayerEdge),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    // (nothing left of the key line: the scene before it showed there as a sliver)
+                    modifier = Modifier.drawWithContent {
+                        clipRect(left = PlayerEdge.toPx() - 8.dp.toPx()) { this@drawWithContent.drawContent() }
+                    }
                 ) {
                     items(count) { i ->
                         val frame = remember(version, thumbnailer) { thumbnailer?.frameAt(stills[i])?.asImageBitmap() }
@@ -2710,7 +2750,8 @@ private fun BoxScope.OsTrackPopover(
         ),
         exit = fadeOut(tween(180)),
         // (12 dp clear of the buttons: it stood on them, critic film round 4)
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 178.dp)
+        // (20 dp clear of the buttons' tops: at 178 dp it still covered them by 8, critic film round 22)
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 200.dp)
     ) {
         val rows = remember(tracks, audio) {
             if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, it.audioFormat) }
@@ -3185,7 +3226,9 @@ private fun SeekOverlay(
                         1f to OsShade.copy(alpha = 0.76f)
                     )
                 )
-                .padding(start = PlayerEdge, end = PlayerEdge, top = 64.dp, bottom = 40.dp)
+                // (the controls' 40 dp and their hint line's room under the times: the bar on the
+                // controls' own line, critic film round 22)
+                .padding(start = PlayerEdge, end = PlayerEdge, top = 64.dp, bottom = 40.dp + OsHintRoom)
         ) {
             if (previewing) {
                 SeekPreviewBubble(
@@ -4848,7 +4891,7 @@ private fun BoxScope.SelectionSidePanel(
         // opaque black slab beside rounded glass popovers)
         card = com.lumera.app.os.NeonOs.active,
         // (over its button, 12 dp clear of the row, as the subtitle popover stands)
-        cardBottom = if (com.lumera.app.os.NeonOs.active) 178.dp else null,
+        cardBottom = if (com.lumera.app.os.NeonOs.active) 200.dp else null,
         panelPadding = if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp)
             else androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 0.dp),
         enter = slideInHorizontally(

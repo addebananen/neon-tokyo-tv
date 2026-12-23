@@ -148,14 +148,17 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
             ) {
                 Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
                 Spacer(Modifier.height(8.dp))
+                // (what kind it is, "TRAILER 2": its name stands under the card, and set here too it
+                // was said twice, critic film round 22)
                 Text(
-                    video.name,
+                    osExtraKind(video.type, video.name),
                     color = Color.White.copy(alpha = 0.9f),
                     fontFamily = com.lumera.app.ui.theme.GlassFamily,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     lineHeight = 21.sp,
+                    letterSpacing = 1.6.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }

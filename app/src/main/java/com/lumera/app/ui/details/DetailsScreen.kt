@@ -1514,7 +1514,13 @@ private fun DetailsScreenBody(
  * Neon Tokyo OS: the title page's rating button: "Rate" with an open thumb until the profile has
  * said, then what it said ("Love it" with a heart, "Like it", "Not for me"), lit as chosen.
  */
-/** The remote's round OK key, with three quarters of a ring round it for a hold. */
+/** How far a hold on the page's main button has come (0..1), for the OK mark's ring to fill. */
+private val osHoldShown = androidx.compose.runtime.mutableFloatStateOf(0f)
+
+/**
+ * The remote's round OK key in a whole thin ring; held, the ring fills with cyan as the button
+ * does (three quarters of a ring at rest read as a loading spinner, critic film round 22).
+ */
 @Composable
 private fun OsHoldOkMark() {
     Box(
@@ -1523,12 +1529,15 @@ private fun OsHoldOkMark() {
             .size(26.dp)
             .drawBehind {
                 val ring = 1.5.dp.toPx()
+                val inset = androidx.compose.ui.geometry.Offset(ring / 2f, ring / 2f)
+                val box = androidx.compose.ui.geometry.Size(size.width - ring, size.height - ring)
                 drawCircle(Color(0xFF2B3446), radius = size.minDimension / 2f - ring * 1.6f)
-                drawArc(
-                    Color.White.copy(alpha = 0.75f), startAngle = -90f, sweepAngle = 270f, useCenter = false,
-                    topLeft = androidx.compose.ui.geometry.Offset(ring / 2f, ring / 2f),
-                    size = androidx.compose.ui.geometry.Size(size.width - ring, size.height - ring),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(ring, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(Color.White.copy(alpha = 0.3f), radius = (size.minDimension - ring) / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(ring))
+                val held = osHoldShown.floatValue
+                if (held > 0f) drawArc(
+                    com.lumera.app.ui.components.NeonPalette.Cyan, startAngle = -90f, sweepAngle = 360f * held, useCenter = false,
+                    topLeft = inset, size = box,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(ring * 1.4f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
             }
     ) {
@@ -1610,6 +1619,10 @@ private fun ExpandableIconButton(
     var holdDone by remember { mutableStateOf(false) }
     // The fill that shows a hold shows on a white glass button too
     val holdTint = if (isGlass) Glass.OnFocused else Color.White
+    // (OS: the hold shown on the "Hold for all N sources" mark too)
+    if (onHold != null && com.lumera.app.os.NeonOs.active) LaunchedEffect(holdFill) {
+        androidx.compose.runtime.snapshotFlow { holdFill.value }.collect { osHoldShown.floatValue = it }
+    }
     val holdModifier = if (onHold == null) Modifier else Modifier
         .onPreviewKeyEvent { event ->
             if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) return@onPreviewKeyEvent false

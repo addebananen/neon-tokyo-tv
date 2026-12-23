@@ -239,7 +239,7 @@ fun HomeScreen(
                     onFocusChange = { viewModel.setLastFocusedKey(it) },
                     onScrollPositionChange = { key, pos -> viewModel.setRowScrollPosition(key, pos) },
                     onVerticalScrollChange = { viewModel.setVerticalScrollPosition(it, hasInProgressHistory) },
-                    onPreviewItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it) },
+                    onPreviewItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it) },
                     isLandscapeContinueWatching = isLandscapeContinueWatching,
                     heroTrailer = viewModel.heroTrailer.collectAsState().value,
                     onHeroRest = { viewModel.requestHeroTrailer(it) }
@@ -276,7 +276,7 @@ fun HomeScreen(
                     onFocusChange = { viewModel.setLastFocusedKey(it) },
                     onScrollPositionChange = { key, pos -> viewModel.setRowScrollPosition(key, pos) },
                     onVerticalScrollChange = { viewModel.setVerticalScrollPosition(it, hasInProgressHistory) },
-                    onHeroItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it) },
+                    onHeroItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it) },
                     isLandscapeContinueWatching = isLandscapeContinueWatching
                 )
             }
@@ -545,6 +545,8 @@ fun CinematicLayout(
                                         modifier = Modifier
                                             .widthIn(max = 500.dp)
                                             .heightIn(max = 90.dp),
+                                        // (OS: every logo as large to the eye, critic film round 22)
+                                        fit = if (com.lumera.app.os.NeonOs.active) HeroLogoFit else null,
                                         fallback = {
                                             NeonText(
                                                 text = item.name,
@@ -1582,7 +1584,9 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
         // (Neon Tokyo OS: a series says how many seasons it has where the title page does, when
         // its episodes are known: "Series · Drama · 2026" alone was thin, critic film round 20)
         if (os && item.type == "series") {
-            val seasons = remember(item.videos) { item.videos.orEmpty().map { it.season }.filter { it > 0 }.distinct().size }
+            val counted = remember(item.videos) { item.videos.orEmpty().map { it.season }.filter { it > 0 }.distinct().size }
+            // (a catalog's series comes without its episodes: TMDB's count then, critic film round 22)
+            val seasons = if (counted > 0) counted else OsHomeSeasons.known[item.id] ?: 0
             if (seasons > 0) {
                 HomeMetaDot()
                 Text(text = if (seasons == 1) "1 season" else "$seasons seasons", style = textStyle, color = valueColor)
@@ -1665,3 +1669,6 @@ private fun extractHomePrimaryYear(releaseInfo: String?): String {
     if (releaseInfo.isNullOrBlank()) return "----"
     return Regex("\\d{4}").find(releaseInfo)?.value ?: releaseInfo.take(4)
 }
+
+/** Neon Tokyo OS: Home's hero logos, about 300 × 64 dp to the eye, within 380 × 80 dp. */
+private val HeroLogoFit = com.lumera.app.ui.components.LogoFit(380.dp, 80.dp, 19_200f)

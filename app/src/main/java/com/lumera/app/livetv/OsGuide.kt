@@ -253,25 +253,33 @@ internal fun OsGuideHero(
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(3.dp))
-        Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (every word in it on a 19 sp line in a 21 dp row: on the theme's 24 sp line the row's 20 dp
+        // cut the g and y of "Next … City Lights Quiz" off, critic film round 22)
+        Row(Modifier.height(21.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on != null && on.start > now) {
                 // later: when it starts, and how soon
-                Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
                 Spacer(Modifier.width(12.dp))
                 val wait = ((on.start - now) / 60_000L).coerceAtLeast(1)
                 // (in the cyan the banner and the reminder say it in, critic film round 19)
-                Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = NeonPalette.Cyan.copy(alpha = 0.92f), fontSize = 15.sp)
+                Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = NeonPalette.Cyan.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 19.sp)
             } else if (on != null) {
-                Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
                 Spacer(Modifier.width(12.dp))
                 // (the bar gives way when the hero is narrow, beside a due reminder, never the words:
                 // "1 h 4 min left" lost its "left" and read as a length, critic film round 20)
                 // (on a track you can see, as the banner's bar: the fill alone said nothing of how far
                 // in it was, critic film round 21)
-                Progress(on.progress(now), Modifier.weight(1f, fill = false).widthIn(max = 140.dp), track = 0.24f)
+                // (its track always 140 dp, so "left" stays put: with the weight not filling, the bar
+                // was only as wide as its fill and "left" slid along with it, critic film round 22)
+                Progress(
+                    on.progress(now),
+                    if (narrow) Modifier.weight(1f).widthIn(max = 140.dp) else Modifier.width(140.dp),
+                    track = 0.24f
+                )
                 Spacer(Modifier.width(12.dp))
                 // As the Top Shelf writes it: "1 h 4 min left", "42 min left"
-                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, softWrap = false)
+                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1, softWrap = false)
             }
             // (beside a due reminder only when nothing is on: there "Next 15:01 · Hock…" was cut to a
             // stub and took the bar's room, critic film round 21)
@@ -280,12 +288,13 @@ internal fun OsGuideHero(
                     (if (on != null) "     " else "") + "Next ${hhmm(next.start)}  ·  ${next.title}",
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 15.sp,
+                    lineHeight = 19.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             if (on == null && next == null && channel != null) {
-                Text("No guide for this channel", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp)
+                Text("No guide for this channel", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, lineHeight = 19.sp)
             }
         }
         on?.description?.takeIf { it.isNotBlank() }?.let {
@@ -587,16 +596,17 @@ internal fun OsGuideRow(
                     // block alone (critic film rounds 17 and 18)
                     val narrow = bw < GUIDE_NAMED
                     if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) {
-                        // (too narrow for a name, it still says when it starts, so it never reads
-                        // as a hole in the guide, critic film round 20)
+                        // (too narrow for a whole name, it still starts its name, "Pa…", so it never
+                        // reads as a hole in the guide, critic film round 20; its start time alone read
+                        // as the ruler's, round 22)
                         if (!back && !under && bw >= 36.dp) Text(
-                            hhmm(p.start),
-                            color = lerp(Color.White.copy(alpha = 0.55f), Ink.copy(alpha = 0.78f), plate),
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
+                            p.title,
+                            color = lerp(Color.White.copy(alpha = if (onNow) 0.86f else 0.66f), Ink.copy(alpha = 0.86f), plate),
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Clip,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .offset(x = tx0)
                                 .width(bw)

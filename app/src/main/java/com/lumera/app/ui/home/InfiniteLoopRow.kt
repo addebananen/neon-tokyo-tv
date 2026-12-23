@@ -97,8 +97,9 @@ private val ITEM_SPACING: androidx.compose.ui.unit.Dp get() = if (com.lumera.app
 
 /** Neon Tokyo OS: the room left of a top list's poster where its place stands, large. */
 // (62 dp: at 50 the poster, grown in focus, covered the stem of a "1", which read as "I",
-// critic film round 21)
-private val RANK_GUTTER = 62.dp
+// critic film round 21; 74 dp with every numeral fitted to end 10 dp before its poster: at 62 the
+// resting posters still cut 6 px off the 2, 3 and 4, round 22)
+private val RANK_GUTTER = 74.dp
 
 /** A top list's place in the OS ("#3" gives "3"), or null. */
 private fun osRankOf(badge: String?): String? =
@@ -134,16 +135,31 @@ private fun OsRankNumeral(rank: String, modifier: Modifier) {
     // critic film round 4)
     // (and firmer again over a light fill: a dark fill with a 2.75 dp edge sank into the backdrop,
     // critic film round 21)
-    val stroke = with(LocalDensity.current) { 3.5.dp.toPx() }
+    val density = LocalDensity.current
+    val stroke = with(density) { 3.5.dp.toPx() }
+    val spacing = if (two) (-12).sp else 0.sp
+    // One size for every place of the list, the widest figure's ending 10 dp clear of its poster
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val fitted = remember(two, measurer, density) {
+        val probe = androidx.compose.ui.text.TextStyle(
+            fontSize = size.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = spacing,
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        )
+        val widest = (if (two) listOf("10") else (1..9).map { "$it" }).maxOf { measurer.measure(it, probe).size.width }
+        val room = with(density) { (RANK_GUTTER - 10.dp).toPx() } - stroke
+        if (widest <= room) size else size * room / widest
+    }
     val style = androidx.compose.ui.text.TextStyle(
-        fontSize = size.sp,
+        fontSize = fitted.sp,
         fontWeight = FontWeight.Black,
-        letterSpacing = if (two) (-9).sp else 0.sp,
+        letterSpacing = spacing,
         platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
     )
     // (the line box ends some 0.22 em under the figures' foot: moved down by that, they stand on
     // the poster's foot line)
-    Box(modifier.offset(y = (size * 0.22f).dp)) {
+    Box(modifier.offset(y = (fitted * 0.22f).dp)) {
         Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.14f)), maxLines = 1, softWrap = false)
         Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.88f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
     }

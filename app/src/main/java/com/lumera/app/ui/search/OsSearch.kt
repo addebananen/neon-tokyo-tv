@@ -599,7 +599,7 @@ private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier, label: S
             KEY_DELETE -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = ink, modifier = Modifier.size(18.dp))
             KEY_SPACE -> Text("space", color = ink, fontSize = 13.sp)
             KEY_PAGE -> Text(label ?: "&123", color = ink, fontSize = 13.sp)
-            else -> Text(key, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            else -> Text(label ?: key, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -1441,6 +1441,8 @@ internal fun OsNameKeys(
             else -> type(key)
         }
     }
+    // (the keys say what they type: capitals while the next letter starts a word, whole-OS round 55)
+    val upperNext = name.isEmpty() || name.endsWith(" ") || name.endsWith("-")
     // (the marks' page is shorter: its empty rows keep the last row where it is, as on search)
     val page = if (marks) NAME_MARKS else NAME_KEYS
     val grid = page.chunked(KEY_COLUMNS)
@@ -1476,7 +1478,8 @@ internal fun OsNameKeys(
                     } else {
                         OsKey(
                             key = key,
-                            label = if (key == KEY_PAGE) (if (marks) "abc" else "&123") else null,
+                            label = if (key == KEY_PAGE) (if (marks) "abc" else "&123")
+                                else if (upperNext && !marks && key.length == 1 && key[0].isLetter()) key.uppercase() else null,
                             onClick = { press(key) },
                             modifier = Modifier
                                 .weight(span)

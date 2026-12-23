@@ -46,6 +46,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -322,7 +323,10 @@ internal fun CinematicPauseOverlay(
                 // pause screen 13 px in and its line two thirds as long)
                 // (OS: its line and time line where the controls have theirs, so nothing jumps as
                 // the controls melt into it, critic film round 4)
-                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = if (com.lumera.app.os.NeonOs.active) 39.dp else 56.dp)
+                // (OS: 59 dp, the controls' 40 plus the room of their "▼ Scenes" line, so the bar
+                // and its times stand on the controls' own lines: at 39 dp they sat 27 px lower,
+                // critic film round 22)
+                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = if (com.lumera.app.os.NeonOs.active) 59.dp else 56.dp)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.widthIn(max = 560.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -343,7 +347,9 @@ internal fun CinematicPauseOverlay(
                         style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        // (OS: clear of the faces, which rise beside the title at the far end)
+                        modifier = if (com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 600.dp) else Modifier
                     )
                 }
             }
@@ -400,7 +406,16 @@ internal fun CinematicPauseOverlay(
                 }
                 if (faces.isNotEmpty()) {
                     Spacer(Modifier.weight(1f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.step(3)) {
+                    // (the faces take no height of the column's own: their foot on the story's, they
+                    // rise beside the title, and the story sits right under the facts; as tall as
+                    // the faces the row left 100 px of air above the story, critic film round 22)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.step(3).layout { m, c ->
+                            val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                            layout(p.width, 0) { p.place(0, -p.height) }
+                        }
+                    ) {
                         faces.forEach { PauseFace(it) }
                     }
                 }

@@ -125,6 +125,23 @@ interface TmdbApiService {
         @Query("page") page: Int = 1
     ): Response<TmdbRecommendationsResponse>
 
+    // Neon Tokyo OS: titles TMDB finds like this one by their keywords and genres, for More like this
+    @GET("movie/{movie_id}/similar")
+    suspend fun getMovieSimilar(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String? = null,
+        @Query("page") page: Int = 1
+    ): Response<TmdbRecommendationsResponse>
+
+    @GET("tv/{tv_id}/similar")
+    suspend fun getTvSimilar(
+        @Path("tv_id") tvId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String? = null,
+        @Query("page") page: Int = 1
+    ): Response<TmdbRecommendationsResponse>
+
     // ── Collections ──
 
     @GET("collection/{collection_id}")
