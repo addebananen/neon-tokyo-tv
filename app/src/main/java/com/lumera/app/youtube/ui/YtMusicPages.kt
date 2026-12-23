@@ -114,18 +114,21 @@ fun YtMusicPageScreen(
                     }
             )
         }
+        // (Neon Tokyo OS: on Home's keyline, a page of its own)
+        androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides if (com.lumera.app.os.NeonOs.active) YtPageGutter else Yt.Gutter) {
         when {
             loading -> Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-                SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
+                SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = LocalYtGutter.current, bottom = 18.dp))
                 YtSkeletonRows(square = true)
             }
             page == null -> Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-                SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
+                SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = LocalYtGutter.current, bottom = 18.dp))
                 if (com.lumera.app.os.NeonOs.active) RetryNote("YouTube Music didn't open this page") { attempt++ }
                 else EmptyNote("YouTube Music didn't open this page. Try again in a moment")
             }
             artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList)
             else -> AlbumPage(model, page, first, open, onPlay, onRadio, onRadioList)
+        }
         }
     }
 }
@@ -171,7 +174,7 @@ private fun AlbumPage(
             modifier = Modifier.osTopFade(56.dp, clear = 0.25f) { list.canScrollBackward }
         ) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(208.dp)
@@ -243,7 +246,7 @@ private fun AlbumPage(
             itemsIndexed(page.songs, key = { i, v -> "song:${v.id}#$i" }) { i, v ->
                 // (Neon Tokyo OS: the first songs fit under the cover and name, which stay in sight
                 // for them as Apple Music's albums do; run 435's third song had scrolled both away)
-                TrackRow(v, i + 1, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = Yt.Gutter - 8.dp)) {
+                TrackRow(v, i + 1, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp)) {
                     open(v, songsRow, true)
                 }
             }
@@ -279,7 +282,7 @@ private fun ArtistPage(
     YtRowsPivot {
         LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))

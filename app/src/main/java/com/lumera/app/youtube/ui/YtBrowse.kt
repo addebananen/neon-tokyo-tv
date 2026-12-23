@@ -915,6 +915,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     // Neon Tokyo OS: the channel's own header (picture, name, subscribers, Play all, Shuffle,
     // Subscribe) heads the page and scrolls away with it; focus starts on Play all
     if (com.lumera.app.os.NeonOs.active) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides YtPageGutter) {
         Box(Modifier.fillMaxSize()) {
             YtBackground()
             // (the head stays whole while its buttons have the focus: the rows' pivot would lift
@@ -932,7 +933,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                             ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, sortedRow = sorted, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
                             // (the orders under the head, quiet chips, the chosen one lit)
                             if (sorts.size > 1 && pageRows.isNotEmpty()) Row(
-                                Modifier.padding(start = Yt.Gutter, top = 4.dp, bottom = 4.dp).focusGroup(),
+                                Modifier.padding(start = LocalYtGutter.current, top = 4.dp, bottom = 4.dp).focusGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(osEn("SORTERA", "SORT BY"), style = YtType.eyebrow(11.sp), modifier = Modifier.padding(end = 6.dp))
@@ -960,6 +961,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                     }
                 }
             } }
+        }
         }
         return
     }
@@ -1029,7 +1031,7 @@ private fun musicSquare(music: Boolean, row: com.lumera.app.youtube.YtRow): Bool
 internal fun RetryNote(why: String, onRetry: () -> Unit) {
     val again = remember { FocusRequester() }
     LaunchedEffect(why) { delay(120); runCatching { again.requestFocus() } }
-    Column(Modifier.padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
+    Column(Modifier.padding(horizontal = LocalYtGutter.current, vertical = 40.dp)) {
         Text(why, style = Yt.body(16.sp, Yt.Muted))
         Spacer(Modifier.height(16.dp))
         TextChip("Try again", lit = true, modifier = Modifier.focusRequester(again)) { onRetry() }

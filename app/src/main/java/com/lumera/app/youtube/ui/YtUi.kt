@@ -622,6 +622,7 @@ fun YtRowView(
     vertical: Boolean = false
 ) {
     val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
+    val gutter = LocalYtGutter.current
     var focusedIndex by remember { mutableStateOf(0) }
     LaunchedEffect(row.items.size, row.canGrow) {
         snapshotFlow { focusedIndex }
@@ -634,12 +635,12 @@ fun YtRowView(
             Text(
                 row.title,
                 style = YtType.rowTitle(16.sp).copy(color = Yt.Text),
-                modifier = Modifier.padding(start = Yt.Gutter, bottom = 4.dp)
+                modifier = Modifier.padding(start = gutter, bottom = 4.dp)
             )
         }
         // The focused card glides to one place at the row's start, as in the film rows
         val density = LocalDensity.current
-        val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { Yt.Gutter.toPx() }) }
+        val pivot = remember(density, gutter) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { gutter.toPx() }) }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         LazyRow(
             state = state,
@@ -647,9 +648,9 @@ fun YtRowView(
             // In the OS, cards that have gone past the start fade out before the menu, and the
             // ones still to come melt into the right margin instead of being cut by the screen
             modifier = Modifier.focusRestorer()
-                .osLeadingFade(clearUntil = Yt.Gutter - Yt.CardGap, opaqueAt = Yt.Gutter - 5.dp)
-                .osTrailingFade(Yt.Gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
-            contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 8.dp, bottom = 8.dp),
+                .osLeadingFade(clearUntil = gutter - Yt.CardGap, opaqueAt = gutter - 5.dp)
+                .osTrailingFade(gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
+            contentPadding = PaddingValues(start = gutter, end = gutter, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {
             itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
@@ -699,7 +700,7 @@ fun SectionTitle(text: String, eyebrow: String? = null, modifier: Modifier = Mod
 
 @Composable
 fun EmptyNote(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.padding(horizontal = Yt.Gutter, vertical = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(horizontal = LocalYtGutter.current, vertical = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = Yt.body(16.sp, Yt.Muted))
     }
 }
@@ -723,8 +724,8 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
             }
     ) {
         repeat(3) { r ->
-            Box(Modifier.padding(start = Yt.Gutter, top = 6.dp, bottom = 12.dp).width(if (r == 0) 180.dp else 130.dp).height(14.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(7.dp)))
-            Row(Modifier.padding(start = Yt.Gutter, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(Yt.CardGap)) {
+            Box(Modifier.padding(start = LocalYtGutter.current, top = 6.dp, bottom = 12.dp).width(if (r == 0) 180.dp else 130.dp).height(14.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(7.dp)))
+            Row(Modifier.padding(start = LocalYtGutter.current, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(Yt.CardGap)) {
                 repeat(6) {
                     Column(Modifier.width(if (square) Yt.SquareCard else Yt.CardWidth)) {
                         Box(
@@ -941,3 +942,11 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
         }
     }
 }
+
+/**
+ * The left keyline of rows and words, [Yt.Gutter] beside the menu. Neon Tokyo OS: a page of its
+ * own (a channel, an album) gives [YtPageGutter], Home's keyline (73 px at 1080p): whole-OS critic
+ * round 55 found 54 px there, under Home's 73 and the film app's 64.
+ */
+internal val LocalYtGutter = androidx.compose.runtime.staticCompositionLocalOf { Yt.Gutter }
+internal val YtPageGutter = 55.dp
