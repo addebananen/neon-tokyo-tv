@@ -29,7 +29,7 @@ object YtMusicApi {
     private val JSON = "application/json".toMediaType()
 
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+        com.lumera.app.os.OsNet.builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     }
 
     /** The web client's version: a recent date, as the web page itself sends (a fixed old one is refused in time). */

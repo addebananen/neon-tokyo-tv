@@ -88,7 +88,7 @@ object LiveTv {
     private lateinit var dir: File
 
     private val http by lazy {
-        OkHttpClient.Builder()
+        com.lumera.app.os.OsNet.builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
