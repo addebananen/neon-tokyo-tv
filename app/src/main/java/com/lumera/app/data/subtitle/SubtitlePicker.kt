@@ -37,6 +37,20 @@ object SubtitlePicker {
             .sortedBy { if (it.addonName.contains("opensubtitles", ignoreCase = true)) 0 else 1 }
             .take(perLanguage)
             .map { it.copy(lang = lang) }
-        return of("sv") + of("en")
+        val ours = of("sv") + of("en")
+        if (ours.isNotEmpty()) return ours
+        // None in Swedish or English: rather than nothing, the best file of each of the languages
+        // offered most (up to [OTHER_LANGUAGES]), so a film with only Spanish and French ones still has
+        // words to read (critic film round 18: "None…" was a dead end)
+        return unique
+            .filter { !it.lang.isNullOrBlank() }
+            .groupBy { it.lang!!.trim().lowercase().replace('_', '-').substringBefore('-') }
+            .entries
+            .sortedByDescending { it.value.size }
+            .take(OTHER_LANGUAGES)
+            .map { (_, subs) -> subs.minBy { if (it.addonName.contains("opensubtitles", ignoreCase = true)) 0 else 1 } }
     }
+
+    /** How many other languages [pick] offers when there are none in Swedish or English. */
+    const val OTHER_LANGUAGES = 4
 }
