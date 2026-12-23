@@ -57,8 +57,27 @@ object YtEngine {
         }
         // Fetches YouTube's player code and keys ahead (in the background, as SmartTube does at
         // start), so the first video does not wait for them
+        // (Neon Tokyo OS: not in the box's first moments, when Home's film, glass and first frame
+        // want the cores: health's 7.2 s first-frame freeze had the warm-up's script load beside
+        // the film's first reads and the glass, the speed critic, round 7. A video asked for
+        // sooner fetches what it needs itself)
+        if (com.lumera.app.os.NeonOs.active) {
+            val up = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
+            if (up < WARM_AFTER_START_MS) {
+                Log.i(TAG, "player warm-up in ${(WARM_AFTER_START_MS - up) / 1000} s, once Home is up")
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ warmUp() }, WARM_AFTER_START_MS - up)
+                return
+            }
+        }
+        warmUp()
+    }
+
+    private fun warmUp() {
         runCatching { manager.warmUpCacheIfNeeded() }.onFailure { Log.w(TAG, "Warm-up failed", it) }
     }
+
+    /** How long after the app's process starts the OS fetches YouTube's player code ahead. */
+    private const val WARM_AFTER_START_MS = 20_000L
 
     /**
      * A stream stopped working (expired after hours paused, refused): forgets the streams kept for

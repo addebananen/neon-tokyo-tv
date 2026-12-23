@@ -32,7 +32,16 @@ fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 20 adb shell uiautomator dump "$@"; }
 warn() { echo "::warning::$*"; echo "- WARN: $*" >> "$OUT/health-warnings.txt"; }
 md() { echo "$*" >> "$SUMMARY"; }
-key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.6; done; }
+# No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
+# within seconds, and a key sent meanwhile goes to the dialog (run 51230352976: a mood picked with
+# OK pressed its Close app instead, and the room's page died with the app)
+anr_up() { timeout 10 adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; }
+key() { for k in "$@"; do
+  if anr_up; then
+    for _ in $(seq 1 12); do sleep 2; anr_up || break; done
+    sleep 3
+  fi
+  adb shell input keyevent "$k"; sleep 0.6; done; }
 pid() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
@@ -310,6 +319,19 @@ anrs_all=$(awk '$4 != "-" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -
 anrs_code=$(awk '$4 != "-" && $5 == "app" && $6 == "code" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u)
 anrs_draw=$(awk '$4 != "-" && $5 == "app" && ($6 == "draw" || $6 == "idle") {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u | wc -l)
 stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
+# (a freeze counts against the app when its main thread stood in the app's own code: one of the
+# first frames is com.lumera's and none is a wait on the draw, which on the emulator's software GL
+# is the emulator's; the speed critic, round 7: freezes in app code never failed)
+stalls_code=$(awk '
+  function out() { if (own && !draw) print head }
+  /NeonHealth: STALL/ { if (head != "") out(); head = $0; n = 0; draw = 0; own = 0; next }
+  /NeonHealth: beside it:/ { n = 9; next }
+  head != "" && n < 4 && /NeonHealth: +at / {
+    n++
+    if ($0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
+    if ($0 ~ /at com[.]lumera[.]/) own = 1
+  }
+  END { if (head != "") out() }' "$OUT/health-stalls.txt" 2>/dev/null | sed 's/.*NeonHealth: //')
 # Android's own dump of every thread at the first freezes, taken while the main thread was still
 # stuck (OsHealth asks for it with SIGQUIT): RenderThread and the glass's GL thread with native stacks
 dumped=$(adb logcat -d -s NeonHealth:W 2>/dev/null | grep -c "full thread dump asked" || true)
@@ -449,6 +471,7 @@ md ""
 md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (in its own code: $(echo "${anrs_code:-}" | grep -c .), waiting on the emulator's draw or idle: ${anrs_draw:-0}; all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
 [ "${caught:-0}" -gt 0 ] && fail "the OS caught $caught exception(s) that would have crashed it: $(grep -m 3 "NeonHealth: CAUGHT in " "$OUT/health-log.txt" | sed 's/.*NeonHealth: //' | tr '\n' ' ')"
 [ "${crashes:-0}" -gt 0 ] && fail "the OS app crashed $crashes time(s): $(grep -A3 "Process: $PKG," "$OUT/health-crashes.txt" | head -4 | tr '\n' ' ')"
+[ -n "${stalls_code:-}" ] && fail "the main thread froze in the OS app's own code: $(echo "$stalls_code" | head -n 3 | tr '\n' ' ')(where: health-stalls.txt)"
 [ -n "${anrs_code:-}" ] && fail "the OS app's own code held its main thread past Android's limit (ANR): $(echo $anrs_code) (where: health-anr-traces.txt)"
 md ""
 md "### StrictMode, most frequent (count, where: main = main thread, vm = leaks)"

@@ -794,27 +794,45 @@ class MainActivity : ComponentActivity() {
      * isn't in it, so a picture taken as Home is pressed (the overlay's, film and all) is never replaced.
      */
     private fun keepOwnPicture() {
-        if (!com.lumera.app.os.NeonOs.active || android.os.Build.VERSION.SDK_INT < 26) return
+        if (!com.lumera.app.os.NeonOs.active || android.os.Build.VERSION.SDK_INT < 26 || ownPictureKept) return
         val app = applicationContext
-        if (com.lumera.app.launcher.RecentApps.hasShot(app, packageName)) return
+        val pkg = packageName
         val decor = window?.decorView ?: return
         if (decor.width <= 0 || decor.height <= 0) return
         val w = 1280
         val h = (w * decor.height / decor.width).coerceAtLeast(1)
-        val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
-        runCatching {
-            android.view.PixelCopy.request(window, bitmap, { result ->
-                if (result != android.view.PixelCopy.SUCCESS) { bitmap.recycle(); return@request }
-                Thread {
-                    // (unless the overlay's picture, taken as Home was pressed, came in the meantime)
-                    if (!com.lumera.app.launcher.RecentApps.hasShot(app, packageName)) {
-                        runCatching { com.lumera.app.launcher.RecentApps.keepShot(app, packageName, bitmap) }
-                        android.util.Log.i("NeonFilms", "own picture kept for the switcher")
-                    }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        // (the look at the disk and the picture's 3.7 MB made off the main thread, which every
+        // pause held for both: 30 disk reads a CI run, the speed critic, round 7; once one is
+        // there, never looked for again in this process)
+        Thread {
+            if (com.lumera.app.launcher.RecentApps.hasShot(app, pkg)) {
+                ownPictureKept = true
+                return@Thread
+            }
+            val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return@Thread
+            main.post {
+                val win = window
+                if (win == null || isDestroyed) {
                     bitmap.recycle()
-                }.start()
-            }, android.os.Handler(android.os.Looper.getMainLooper()))
-        }.onFailure { bitmap.recycle() }
+                    return@post
+                }
+                runCatching {
+                    android.view.PixelCopy.request(win, bitmap, { result ->
+                        if (result != android.view.PixelCopy.SUCCESS) { bitmap.recycle(); return@request }
+                        Thread {
+                            // (unless the overlay's picture, taken as Home was pressed, came in the meantime)
+                            if (!com.lumera.app.launcher.RecentApps.hasShot(app, pkg)) {
+                                runCatching { com.lumera.app.launcher.RecentApps.keepShot(app, pkg, bitmap) }
+                                android.util.Log.i("NeonFilms", "own picture kept for the switcher")
+                            }
+                            ownPictureKept = true
+                            bitmap.recycle()
+                        }.start()
+                    }, main)
+                }.onFailure { bitmap.recycle() }
+            }
+        }.start()
     }
 
     override fun onStop() {
@@ -2750,6 +2768,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Neon Tokyo OS: the switcher has the films' own picture (looked for once a process). */
+        @Volatile private var ownPictureKept = false
+
         private const val KEY_SPLASH_SHOWN = "splash_shown"
         private const val KEY_SPLASH_SHOWN_AT = "splash_shown_at"
         private const val KEY_SPLASH_ON = "splash_on"

@@ -33,7 +33,16 @@ shot() {
   ui_dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
 }
-key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
+# No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
+# within seconds, and a key sent meanwhile goes to the dialog (run 51230352976: a mood picked with
+# OK pressed its Close app instead, and the room's page died with the app)
+anr_up() { timeout 10 adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; }
+key() { for k in "$@"; do
+  if anr_up; then
+    for _ in $(seq 1 12); do sleep 2; anr_up || break; done
+    sleep 3
+  fi
+  adb shell input keyevent "$k"; sleep 0.8; done; }
 # Waits until the glass has drawn a frame it began after the panes last moved (the emulator's
 # software GL takes 10-20 s a frame at 4K: rounds 37 and 38 shot the Games tab under the Home
 # tab's panes, drawn long after the tab had changed; the box's own GPU draws one in ms). Only a
