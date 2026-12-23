@@ -355,6 +355,17 @@ sleep 6
 shot settings-rest-chosen
 { adb logcat -d -s OsRest:I | tail -n 6; adb shell settings get system screen_off_timeout; adb shell settings get secure screensaver_enabled; } > "$OUT/rest-chosen.txt" 2>&1
 t_close
+# The main list then offers that change back for a while: Up onto Undo, OK puts it back
+t_settings settings
+key DPAD_UP; sleep 3
+shot settings-main-undo
+n0=$(t_count OsSettings "undid")
+key DPAD_CENTER
+t_wait OsSettings "undid" "$n0" 10 || echo "::warning::Undo put nothing back"
+sleep 4
+shot settings-main-undone
+adb logcat -d -s OsRest:I | tail -n 3 >> "$OUT/rest-chosen.txt" 2>&1
+t_close
 # Profiles: each profile with its face, Add, how the box wakes, greeting by name
 t_settings settings:profiles
 shot settings-profiles

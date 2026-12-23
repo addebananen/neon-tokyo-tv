@@ -161,6 +161,19 @@ internal class OsSetRow(
     val act: () -> Unit = {}
 )
 
+/**
+ * The last value chosen from a list, for ten minutes: the main list's first row then puts it
+ * back (an idea from round t2: a change made by mistake, a page deep, found again in one press).
+ */
+internal object OsSetUndo {
+    class Last(val row: String, val was: String, val now: String, val at: Long, val undo: () -> Unit)
+
+    var last by mutableStateOf<Last?>(null)
+
+    /** The change still offered back, if it was made in the last ten minutes. */
+    fun now(): Last? = last?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000L }
+}
+
 /** Where Settings stands: a page (null: the main list), and the row whose values are listed, if any. */
 private data class SetWhere(val page: OsSetPage?, val choosing: String?) {
     val depth: Int get() = (page?.depth ?: 0) + (if (choosing != null) 1 else 0)
@@ -402,6 +415,13 @@ internal fun OsSettingsSheet(
                                     // own scale, so the chosen one reads as the list does)
                                     titleScale = if (of?.sizes == true) (OsAccess.textScales.firstOrNull { it.second == c.key }?.first ?: 1f) / boxScale else 1f
                                 ) {
+                                    // (kept to be put back from the main list for a while)
+                                    val was = of?.chosen
+                                    if (of != null && was != null && was != c.key) {
+                                        val wasTitle = of.choices?.firstOrNull { it.key == was }?.title
+                                        val back = of.choose
+                                        if (wasTitle != null) OsSetUndo.last = OsSetUndo.Last(of.title, wasTitle, c.title, System.currentTimeMillis()) { back(was) }
+                                    }
                                     of?.choose?.invoke(c.key)
                                     tick++
                                     // (back to the page, on the row, as tvOS goes back once a value is chosen)
@@ -413,7 +433,8 @@ internal fun OsSettingsSheet(
                         val first = remember(w) { FocusRequester() }
                         val target = when {
                             w.choosing != null -> rows.indexOfFirst { it.on }
-                            else -> rows.indexOfFirst { it.key == cameFromRow }
+                            // (the main list opens on its first page, past Undo: never one press from undoing)
+                            else -> rows.indexOfFirst { it.key == cameFromRow }.let { if (it < 0 && rows.firstOrNull()?.key == "undo") 1 else it }
                         }.coerceAtLeast(0)
                         // The picture on the left says the row the focus is going to from the start
                         // (round 32: a gear and "Neon Tokyo OS" stood there until the focus arrived)
@@ -572,7 +593,15 @@ private fun rowsOf(
     val restTick = com.lumera.app.os.OsRest.tick
     val active = profileList.firstOrNull { it.id == activeProfile } ?: profileList.firstOrNull()
     return when (page) {
-        null -> OsSetPage.entries.filter { it.parent == null }.map { p ->
+        null -> listOfNotNull(OsSetUndo.now()?.let { u ->
+            OsSetRow("undo", "Undo \u201c${u.row}\u201d", "Back to ${u.was}", kind = RowKind.Act, glyph = Glyph.Replay,
+                note = "Changed to ${u.now} in the last few minutes. OK puts it back as it was") {
+                u.undo()
+                android.util.Log.i("OsSettings", "undid ${u.row}")
+                OsSetUndo.last = null
+                changed()
+            }
+        }) + OsSetPage.entries.filter { it.parent == null }.map { p ->
             val value = when (p) {
                 OsSetPage.General -> Locale.getDefault().getDisplayLanguage(Locale.ENGLISH)
                 OsSetPage.Profiles -> when (profileList.size) { 1 -> profileList.first().name; else -> "${profileList.size} profiles" }
