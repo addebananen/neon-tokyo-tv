@@ -506,7 +506,7 @@ fun YtPlayerScreen(
                             }
                             true
                         }
-                        !controls && !sheet -> { show(); true }
+                        !controls && !sheet && canShow -> { show(); true }
                         else -> false
                     }
                     Key.DirectionDown -> when {
@@ -533,7 +533,11 @@ fun YtPlayerScreen(
                         }
                         else -> true
                     }
-                    else -> if (!controls && !sheet) {
+                    // (Neon Tokyo OS: on a page that says the video can't play or is still to come,
+                    // the keys are its buttons': the first OK went to a deck that can't show there,
+                    // and Check now took a second press; run 527's upcoming card never checked)
+                    else -> if (os && !canShow && !sheet) false
+                    else if (!controls && !sheet) {
                         when (e.key) {
                             // a seek shows the bar too, with focus on it so the next presses keep seeking
                             Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); show(onBar = true); true }
@@ -639,7 +643,9 @@ fun YtPlayerScreen(
                     val left = side + keyline
                     val right = side + keyline + (panelW * dp).toInt()
                     if (sv.paddingLeft != left || sv.paddingRight != right) sv.setPadding(left, sv.paddingTop, right, sv.paddingBottom)
-                    val seen = if (tall) 0f else 1f
+                    // (and never over a page that says the video can't play or is still to come:
+                    // run 527's stand-in words ran through the upcoming card, m-88/m-95)
+                    val seen = if (tall || now.problem != null) 0f else 1f
                     if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks
                     // critic round 5 found them flush on the bottom edge)

@@ -2206,6 +2206,9 @@ object YtPlayback {
         val at = p.currentPosition
         askKinds = askKinds + category
         _state.update { it.copy(segments = it.segments + YtSegment((at - 500).coerceAtLeast(0), at + 45_000, category)) }
+        // (playing, so the offer comes: run 527's video stood paused at 0:01 and the pill came
+        // after the shots, the skip never pressed)
+        if (!p.playWhenReady) p.play()
         Log.i("NeonYouTube", "test segment $category at ${at / 1000} s")
     }
 

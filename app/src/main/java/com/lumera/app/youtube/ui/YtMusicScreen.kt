@@ -1169,7 +1169,9 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
     val shown by animateFloatAsState(light(), tween(360), label = "line")
     if (text.isBlank()) {
         // a pause in the singing
-        Text("♪", style = Yt.body(18.sp, Yt.Muted), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
+        // (Neon Tokyo OS: white, so a pause being sung lights as a line does: run 527's current
+        // line was a pause, grey at full strength, and the words read as never lit, m-125)
+        Text("♪", style = Yt.body(18.sp, if (NeonOs.active) Yt.Text else Yt.Muted), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
         return
     }
     // (Neon Tokyo OS: a long line breaks into even halves, no single word left on a line of its

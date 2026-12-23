@@ -966,8 +966,12 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # key shows the deck with "Skip intro" in focus, OK skips it (the stand-in gets an intro by hook)
   # (the hook grows the video in the corner back first; the deck that comes with it goes by
   # itself after 5 s, then the pill shows)
+  sk_base=$(adb logcat -d -s NeonYouTube:I | grep -c "offering to skip" || true)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es sb_ask intro > /dev/null 2>&1
-  sleep 9
+  sleep 6
+  # (the shot waits for the offer itself: run 527's came 13 s after the hook, past the shots)
+  for i in $(seq 1 15); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "offering to skip" || true)" -gt "$sk_base" ] && break; sleep 1; done
+  sleep 6
   yshot yt-skip-intro
   # (the deck held up between the two presses: with a key taking up to 9 s here, the deck had gone
   # by itself before the second OK, which then only showed it again; runs 493 and 517)
@@ -1413,7 +1417,8 @@ adb logcat -d -s NeonYouTube:I | grep -E "listen again" | tail -n 4 > "$OUT/ytm-
 if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
   sleep 12
-  key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 2
+  # (one step down: the row is the second, and run 527's two steps put it above the screen's top)
+  key DPAD_DOWN; sleep 2.5
   yshot ytm-listen-again
   adb logcat -d -s NeonYouTube:I | grep -E "music rows=" | tail -n 1 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   key BACK; sleep 1; key BACK; sleep 1
