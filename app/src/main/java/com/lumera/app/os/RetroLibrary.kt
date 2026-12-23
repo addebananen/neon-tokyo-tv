@@ -382,10 +382,17 @@ object RetroLibrary {
         "DOS" to listOf("dosbox_pure")
     )
 
-    private fun coreFor(game: Game, w: Where): String? {
+    private fun coreFor(context: Context, game: Game, w: Where): String? {
+        // (a player fetched again from the game's options comes first, over RetroArch's own and
+        // its playlist's: the mend asked for is the one that plays; function critic 9)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(againKey(w.pkg, game.console.short), null)?.let { again ->
+            if (again.substringAfterLast('/') in cores(w, again.substringBeforeLast('/'))) return again
+        }
         game.core?.let { return it }
         return coreOf(game.console.short, w)
     }
+
+    private fun againKey(pkg: String, console: String) = "core_again_${pkg}_$console"
 
     /**
      * The player RetroArch [w] has for [console]: in its own cores folder (what its menu fetched),
@@ -433,7 +440,9 @@ object RetroLibrary {
      */
     fun playerAgain(context: Context, game: Game): Boolean {
         if (ownEngine(game.console.short) != null) return false
-        val ok = RetroCores.fetch(context, game.console.short, game.pkg, force = true) != null
+        val path = RetroCores.fetch(context, game.console.short, game.pkg, force = true)
+        val ok = path != null
+        if (path != null) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(againKey(game.pkg, game.console.short), path).apply()
         forgetCores(game.pkg)
         Log.i(TAG, "player for ${game.console.short} fetched again: $ok")
         return ok
@@ -598,7 +607,7 @@ object RetroLibrary {
         val own = ownEngine(game.console.short)
         // (no player for the console yet: the box fetches it, once, and the game starts after;
         // RetroArch's menu only where it can't)
-        val core = w?.let { coreFor(game, it) } ?: game.core
+        val core = w?.let { coreFor(context, game, it) } ?: game.core
             ?: if (own == null && w != null) RetroCores.fetch(context, game.console.short, w.pkg) { fetching ->
                 Log.i(TAG, "play ${game.name}: fetching $fetching first")
                 gettingReady(context, game)
@@ -631,6 +640,9 @@ object RetroLibrary {
         // hold for it too; function critic 5)
         val ownData = core != null && staged == null && RootShell.possible && !readsSharedStorage(context, game.pkg) &&
             RootShell.run(RetroStage.settingsScript(game.pkg, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game)), picture(context, game)), 10_000)?.contains("set") == true
+        // (its saves then go into RetroArch's own data too: the game menu reads its slots there;
+        // function critic 9 found them looked for beside the games until a staged game had run)
+        if (ownData) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("saves_in_${game.pkg}", RetroStage.saves(game.pkg)).apply()
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(game.pkg, ACTIVITY)
             putExtra("ROM", staged ?: game.path)

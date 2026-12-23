@@ -248,7 +248,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         val w = OverlayWindow(context, OverlayWindow.FULL, exitMs = 260L, fullScreen = true, onKey = ::fromWindow) { on ->
             shown.value?.let { s ->
                 GameMenuUi(
-                    MenuState(s, pads.value, mode.value, volume.value, retro.value, classic.value, acts(), focus.value, slotsFor.value, menuSlots(), savedSlot.value, asked.value, fast = fastNow(), held = frozen != null),
+                    MenuState(s, pads.value, mode.value, volume.value, retro.value, classic.value, acts(), focus.value, slotsFor.value, menuSlots(), savedSlot.value, asked.value, fast = fastNow(), held = heldStill.value),
                     on, touched.longValue, idle.longValue
                 ) { close() }
             }
@@ -266,12 +266,20 @@ internal class GameBar(private val context: Context, private val actions: Action
     /** The app game [pkg] held still (SIGSTOP) or let go (SIGCONT), as root, in the order asked. */
     private fun freeze(pkg: String, hold: Boolean) {
         if (hold) frozen = pkg else if (frozen == pkg) frozen = null else return
+        if (!hold) heldStill.value = false
         val q = com.lumera.app.os.RootShell.quote(pkg)
         freezeLane.execute {
             val said = com.lumera.app.os.RootShell.run("for p in \$(pidof $q); do kill -${if (hold) "STOP" else "CONT"} \$p; done; echo ${if (hold) "held" else "let go"}")
             android.util.Log.i("GameBar", "$pkg ${said?.trim() ?: "not ${if (hold) "held" else "let go"}"}")
+            // (the menu waits for the player only once root has really held the game: with root
+            // not given, Dolphin plays on and the menu goes by itself as over any game;
+            // function critic 9)
+            if (hold && said?.contains("held") == true) main.post { if (frozen == pkg) heldStill.value = true }
         }
     }
+
+    /** Root has held the app game still under the menu (said back by the shell). */
+    private val heldStill = mutableStateOf(false)
 
     /** The app game the menu holds still, if one. */
     @Volatile private var frozen: String? = null
@@ -592,6 +600,12 @@ internal class GameBar(private val context: Context, private val actions: Action
      * the game still picks up here, not at the last time it was quit (function critic 8). The
      * game stays paused until it is back in front.
      */
+    /** Over a classic game RetroArch answers for (its save and load cards shown). */
+    val overClassic: Boolean get() = isOpen && retro.value != null
+
+    /** The remote's Home with the menu up over a classic game: kept where it is, then Home, as the menu's Home. */
+    fun homeAsked() = leave { actions.home() }
+
     private fun leave(go: () -> Unit) {
         holdPaused()
         if (retro.value == null || OsGames.demo) {
@@ -602,16 +616,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         close(fast = true) {
             val held = catchPlaying()
             if (held) Thread.sleep(SLOT_STEP_MS)
-            for (key in com.lumera.app.os.RetroCommand.slotKeys(com.lumera.app.os.RetroSaveFiles.AUTO, SLOT_FLOOR)) {
-                com.lumera.app.os.RetroCommand.send(key)
-                Thread.sleep(SLOT_STEP_MS)
-            }
-            com.lumera.app.os.RetroCommand.send("SAVE_STATE")
-            Thread.sleep(SLOT_STEP_MS * 3)
-            // (the slot in use back to the quick save, as RetroArch starts with)
-            com.lumera.app.os.RetroCommand.send("STATE_SLOT_PLUS")
-            Thread.sleep(SLOT_STEP_MS)
-            com.lumera.app.os.RetroCommand.send("SAVE_FILES")
+            keepWhereItIs()
             android.util.Log.i("GameBar", "classic: kept where it is, then left")
             main.post { go() }
         }
@@ -869,6 +874,43 @@ internal class GameBar(private val context: Context, private val actions: Action
             // (not the app's own last word as Home comes in front of it, only a start a while after)
             val at = quitting[pkg] ?: return
             if (SystemClock.uptimeMillis() - at > 1_500L) quitting.remove(pkg, at)
+        }
+
+        /**
+         * On RetroArch's lane, with RetroArch in front: the game kept where it is in its auto slot
+         * (the one RetroArch picks up at the next start), the slot in use back to the quick save,
+         * and the game's own battery save written, before the box may stop RetroArch.
+         */
+        private fun keepWhereItIs() {
+            for (key in com.lumera.app.os.RetroCommand.slotKeys(com.lumera.app.os.RetroSaveFiles.AUTO, SLOT_FLOOR)) {
+                com.lumera.app.os.RetroCommand.send(key)
+                Thread.sleep(SLOT_STEP_MS)
+            }
+            com.lumera.app.os.RetroCommand.send("SAVE_STATE")
+            Thread.sleep(SLOT_STEP_MS * 3)
+            // (the slot in use back to the quick save, as RetroArch starts with)
+            com.lumera.app.os.RetroCommand.send("STATE_SLOT_PLUS")
+            Thread.sleep(SLOT_STEP_MS)
+            com.lumera.app.os.RetroCommand.send("SAVE_FILES")
+        }
+
+        /**
+         * Leaving a classic game with no menu over it (the Guide button held, the remote's Home):
+         * where it is kept first, as the menu's Home does, then [then] on the main thread; at once
+         * for any other app, or a RetroArch with no game (function critic 9: only the menu's own
+         * ways out kept the game where it was).
+         */
+        fun keepThen(pkg: String?, then: () -> Unit) {
+            if (pkg == null || OsGames.serviceOf(pkg)?.name != "RetroArch" || OsGames.demo) { then(); return }
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            retroLane.execute {
+                val status = com.lumera.app.os.RetroCommand.status()
+                if (status?.game != null) {
+                    keepWhereItIs()
+                    android.util.Log.i("GameBar", "classic: kept where it is, then left (no menu)")
+                }
+                main.post(then)
+            }
         }
 
         /** How long the menu stays untouched over a game that goes on under it. */

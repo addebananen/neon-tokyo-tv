@@ -108,7 +108,7 @@ object PcLibrary {
             var changed = 0
             for (p in pkgs) {
                 val own = File(into, p)
-                if (own.isDirectory) changed += runCatching { PcFresh.refresh(p, own) }.getOrDefault(0)
+                if (own.isDirectory) changed += runCatching { PcFresh.refresh(p, own, File(freshDir(context), p)) }.getOrDefault(0)
             }
             if (changed > 0 && lastRead == t) {
                 val fresh = build(context, pkgs, into, true, t)
@@ -122,21 +122,30 @@ object PcLibrary {
     /** Asking the PCs themselves, one look at a time, behind the list read from the copy. */
     private val freshLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "pc-fresh").apply { isDaemon = true } }
 
-    /** The games in the OS's copy of each Moonlight's cache ([into]), played last first. */
+    /** Where the lists and covers the PCs gave themselves are kept ([PcFresh]), a folder for each Moonlight. */
+    private fun freshDir(context: Context) = File(context.filesDir, "pc-fresh")
+
+    /**
+     * The games in the OS's copy of each Moonlight's cache ([into]), each PC's list the one it
+     * gave itself where it has ([PcFresh], kept in the OS's own files), played last first.
+     */
     private fun build(context: Context, pkgs: List<String>, into: File, copied: Boolean, t: Long): Library {
         val games = ArrayList<Game>()
         val pcs = LinkedHashSet<String>()
         if (copied) for (pkg in pkgs) {
             val own = File(into, pkg)
             if (!own.isDirectory) continue
+            val fresh = File(freshDir(context), pkg)
             val names = pcNames(File(own, "computers4.db"))
-            for (list in File(own, "applist").listFiles().orEmpty().sortedBy { it.name }) {
-                val uuid = list.name
+            val uuids = (File(own, "applist").list().orEmpty() + File(fresh, "applist").list().orEmpty()).toSortedSet()
+            for (uuid in uuids) {
                 val pc = names[uuid] ?: continue // a PC Moonlight no longer keeps
+                val list = File(fresh, "applist/$uuid").takeIf { it.isFile } ?: File(own, "applist/$uuid")
                 val apps = runCatching { parseApps(list.readText()) }.getOrDefault(emptyList())
                 if (apps.isNotEmpty()) pcs += pc
                 for (a in apps) {
-                    val art = File(own, "boxart/$uuid/${a.id}.png").takeIf { it.isFile && it.length() > 0 }
+                    val art = sequenceOf(File(own, "boxart/$uuid/${a.id}.png"), File(fresh, "boxart/$uuid/${a.id}.png"))
+                        .firstOrNull { it.isFile && it.length() > 0 }
                     games += Game(pkg, uuid, pc, a.id, a.title, art, a.hdr)
                 }
             }

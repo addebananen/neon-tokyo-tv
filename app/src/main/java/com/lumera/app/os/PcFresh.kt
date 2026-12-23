@@ -33,8 +33,8 @@ import javax.net.ssl.X509TrustManager
  * never written anywhere, and the PC's own certificate as Moonlight keeps it (`ServerCert` in
  * `computers4.db`) the only one trusted: a machine at that address that isn't the PC Moonlight
  * paired with is told nothing and believed in nothing. The answer is GameStream's own list (the
- * XML Moonlight keeps), written over the OS's copy of it, and the box art of games Moonlight had
- * none for. Short waits: a PC that is off or away costs a second or two, then the copy stands.
+ * XML Moonlight keeps), kept in the OS's own files beside the copy (and read before it), with
+ * the box art of games Moonlight had none for. Short waits: a PC that is off or away costs a second or two, then the copy stands.
  */
 object PcFresh {
     private const val TAG = "PcFresh"
@@ -48,29 +48,31 @@ object PcFresh {
     private class Pc(val uuid: String, val name: String, val addresses: List<PcFreshText.Address>, val cert: X509Certificate)
 
     /**
-     * Asks each PC [pkg] (a Moonlight) has paired with for its games, writing each fresh list into
-     * [own] (the OS's copy of that Moonlight's cache) and the covers missing. Never on the main
-     * thread; needs root (it is only called once the copy, a root call, has worked). How many PCs'
-     * lists changed.
+     * Asks each PC [pkg] (a Moonlight) has paired with for its games, its PCs read from [own] (the
+     * OS's copy of that Moonlight's cache), writing each fresh list and the covers Moonlight had
+     * none for into [into] (the OS's own, kept between looks: the copy is made anew each time).
+     * Never on the main thread; needs root (it is only called once the copy, a root call, has
+     * worked). How many PCs' lists changed.
      */
-    fun refresh(pkg: String, own: File): Int {
+    fun refresh(pkg: String, own: File, into: File): Int {
         val id = identity(pkg) ?: return 0.also { Log.i(TAG, "$pkg: no pairing identity to ask with") }
         var changed = 0
         var art = 0
         for (pc in pcs(File(own, "computers4.db"))) {
             val (base, xml) = ask(pc, id) ?: continue
             val apps = runCatching { PcLibrary.parseApps(xml) }.getOrDefault(emptyList())
-            val list = File(own, "applist/${pc.uuid}")
+            val list = File(into, "applist/${pc.uuid}")
             val before = runCatching { if (list.isFile) list.readText() else null }.getOrNull()
             if (before != xml) {
                 runCatching { list.parentFile?.mkdirs(); list.writeText(xml) }.onSuccess { changed++ }
             }
             // (the covers of games Moonlight had none for: one the PC was asked for since)
-            val folder = File(own, "boxart/${pc.uuid}")
+            val folder = File(into, "boxart/${pc.uuid}")
             for (a in apps) {
                 if (art >= ART_AT_ONCE) break
                 val f = File(folder, "${a.id}.png")
                 if (f.isFile && f.length() > 0) continue
+                if (File(own, "boxart/${pc.uuid}/${a.id}.png").let { it.isFile && it.length() > 0 }) continue
                 val bytes = get(base, "appasset", "appid=${a.id}&AssetType=2&AssetIdx=0", pc, id) ?: continue
                 if (bytes.size < 64) continue
                 runCatching { folder.mkdirs(); f.writeBytes(bytes) }

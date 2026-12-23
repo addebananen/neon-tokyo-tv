@@ -161,10 +161,40 @@ internal class OverlayWindow(
 /**
  * The root of a window worked with a controller: every key goes to [take] first; a controller's
  * D-pad hat and sticks are left to Android, which sends them on as D-pad keys (through [take]).
+ * Triggers that are only axes (an Xbox pad, an 8BitDo in X-input mode: no L2/R2 key at all) are
+ * read here and given to [take] as the L2/R2 keys a DualSense sends (function critic 9: the menu's
+ * quick save and load never came from those pads).
  */
 private class KeyRoot(context: Context, private val take: (android.view.KeyEvent) -> Boolean) : android.widget.FrameLayout(context) {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = take(event) || super.dispatchKeyEvent(event)
 
-    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean =
-        if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) false else super.dispatchGenericMotionEvent(event)
+    private var leftDown = false
+    private var rightDown = false
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        if (!event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(event)
+        if (event.action == android.view.MotionEvent.ACTION_MOVE) {
+            val left = maxOf(event.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER), event.getAxisValue(android.view.MotionEvent.AXIS_BRAKE))
+            val right = maxOf(event.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER), event.getAxisValue(android.view.MotionEvent.AXIS_GAS))
+            // (pressed past half way, let go under a third: a trigger resting at 0.4 never flickers)
+            leftDown = trigger(event, leftDown, left, android.view.KeyEvent.KEYCODE_BUTTON_L2)
+            rightDown = trigger(event, rightDown, right, android.view.KeyEvent.KEYCODE_BUTTON_R2)
+        }
+        // (the hat and the sticks still Android's, sent on as D-pad keys)
+        return false
+    }
+
+    private fun trigger(event: android.view.MotionEvent, down: Boolean, value: Float, code: Int): Boolean {
+        val now = if (down) value > TRIGGER_OFF else value >= TRIGGER_ON
+        if (now != down) {
+            val at = event.eventTime
+            take(android.view.KeyEvent(at, at, if (now) android.view.KeyEvent.ACTION_DOWN else android.view.KeyEvent.ACTION_UP, code, 0, 0, event.deviceId, 0, 0, android.view.InputDevice.SOURCE_GAMEPAD))
+        }
+        return now
+    }
+
+    private companion object {
+        const val TRIGGER_ON = 0.5f
+        const val TRIGGER_OFF = 0.3f
+    }
 }

@@ -353,10 +353,26 @@ class NeonOverlayService : AccessibilityService() {
         // Home as ever, and takes the bar with it)
         val bar = gameBar
         if (bar != null && bar.isOpen && com.lumera.app.os.NeonOs.active) {
+            // (over a classic game, the remote's Home keeps the game where it is first, as the
+            // menu's own Home does: function critic 9)
+            if (code == KeyEvent.KEYCODE_HOME && bar.overClassic) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    barKeyUp = code
+                    handler.post { bar.homeAsked() }
+                }
+                return true
+            }
             if (code == KeyEvent.KEYCODE_HOME) handler.post { bar.close() }
             else {
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     barKeyUp = code
+                    val copy = KeyEvent(event)
+                    handler.post { bar.key(copy) }
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    // (the let-go too: Create pressed and let go is a screenshot, held a clip, and
+                    // the menu tells them apart only by the let-go; function critic 9 found every
+                    // short press from a pad taken as held, the CI's keys reaching the window instead)
+                    if (code == barKeyUp) barKeyUp = -1
                     val copy = KeyEvent(event)
                     handler.post { bar.key(copy) }
                 }
@@ -760,7 +776,8 @@ class NeonOverlayService : AccessibilityService() {
     @Volatile private var guideFired = false
     private val guideHeld = Runnable {
         guideFired = true
-        goHomeFromPad(SystemClock.uptimeMillis())
+        // (a classic game kept where it is first, its own save written: function critic 9)
+        GameBar.keepThen(foreground) { goHomeFromPad(SystemClock.uptimeMillis()) }
     }
     /** A short press of the Guide button in a game is under way: let go, it opens the game bar. */
     @Volatile private var guideBar = false
@@ -798,7 +815,17 @@ class NeonOverlayService : AccessibilityService() {
             override fun note(title: String, detail: String) {
                 // (a word of what didn't happen wears the cross: "Couldn't save", "No quick save yet")
                 val no = detail == "Couldn't save" || detail.startsWith("No ") || detail.startsWith("Nothing ")
-                showBanner(BannerNote(if (no) com.lumera.app.launcher.Glyph.Cross else com.lumera.app.launcher.Glyph.Download, title, detail), holdMs = 3_000L)
+                val n = BannerNote(if (no) com.lumera.app.launcher.Glyph.Cross else com.lumera.app.launcher.Glyph.Download, title, detail)
+                // (a word on its way, "Saving…", leaves no notice behind)
+                val passing = detail.endsWith("…")
+                // (the word that follows it takes its place at once, never waits its turn behind
+                // it: function critic 9 read "Saved" seconds after the save)
+                if (com.lumera.app.os.NeonOs.active && banner?.isShowing == true && bannerNote.value?.title == title) {
+                    if (!passing) com.lumera.app.os.OsNotices.add(this@NeonOverlayService, n.glyph, n.title, n.detail.takeIf { it.isNotEmpty() })
+                    present(n, 3_000L)
+                    return
+                }
+                showBanner(n, holdMs = 3_000L, notice = !passing)
             }
         }).also { gameBar = it }
         // (a controller's own marks; not the virtual keyboard's, whose id is -1 like "none")
