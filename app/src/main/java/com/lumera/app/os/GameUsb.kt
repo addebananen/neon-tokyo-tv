@@ -186,7 +186,7 @@ object GameUsb {
                 changed(rows.toList())
             }
             val k = GameDrop.keep(context, f.name, f.bytes, input, progress = { got -> row { it.copy(got = got) } }, why = { problem = it },
-                console = PackedGames.folderIn(f.path))
+                console = ConsoleFolders.folderIn(f.path))
             if (k != null) {
                 kept++
                 row { it.copy(got = f.bytes, console = k.kind.folder, done = true) }

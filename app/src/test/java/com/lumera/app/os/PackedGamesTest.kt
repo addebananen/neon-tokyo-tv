@@ -9,24 +9,24 @@ import org.junit.Test
 class PackedGamesTest {
     @Test
     fun aFolderSaysTheConsoleAnyWayItIsSpelt() {
-        assertEquals("SNES", PackedGames.folderFor("snes"))
-        assertEquals("SNES", PackedGames.folderFor("Nintendo - Super Nintendo Entertainment System"))
-        assertEquals("Mega Drive", PackedGames.folderFor("genesis"))
-        assertEquals("Mega Drive", PackedGames.folderFor("Mega Drive"))
-        assertEquals("GBA", PackedGames.folderFor("Game Boy Advance"))
-        assertEquals("Game Boy Color", PackedGames.folderFor("GBC"))
-        assertNull(PackedGames.folderFor("Downloads"))
-        assertNull(PackedGames.folderFor(""))
+        assertEquals("SNES", ConsoleFolders.folderFor("snes"))
+        assertEquals("SNES", ConsoleFolders.folderFor("Nintendo - Super Nintendo Entertainment System"))
+        assertEquals("Mega Drive", ConsoleFolders.folderFor("genesis"))
+        assertEquals("Mega Drive", ConsoleFolders.folderFor("Mega Drive"))
+        assertEquals("GBA", ConsoleFolders.folderFor("Game Boy Advance"))
+        assertEquals("Game Boy Color", ConsoleFolders.folderFor("GBC"))
+        assertNull(ConsoleFolders.folderFor("Downloads"))
+        assertNull(ConsoleFolders.folderFor(""))
     }
 
     @Test
     fun theNearestFolderSpeaks() {
-        assertEquals("N64", PackedGames.folderIn("roms/n64/Mario Kart 64 (USA).7z"))
-        assertEquals("SNES", PackedGames.folderIn("Games/Nintendo - Super Nintendo Entertainment System/Hacks/Zelda.7z"))
+        assertEquals("N64", ConsoleFolders.folderIn("roms/n64/Mario Kart 64 (USA).7z"))
+        assertEquals("SNES", ConsoleFolders.folderIn("Games/Nintendo - Super Nintendo Entertainment System/Hacks/Zelda.7z"))
         // (a file's own name is never taken as its folder)
-        assertNull(PackedGames.folderIn("snes.7z"))
-        assertNull(PackedGames.folderIn("Downloads/Mario.7z"))
-        assertNull(PackedGames.folderIn(null))
+        assertNull(ConsoleFolders.folderIn("snes.7z"))
+        assertNull(ConsoleFolders.folderIn("Downloads/Mario.7z"))
+        assertNull(ConsoleFolders.folderIn(null))
     }
 
     @Test
@@ -49,6 +49,6 @@ class PackedGamesTest {
     @Test
     fun everyCartridgeIsAFolderTheBoxKeeps() {
         // (each console a .7z may hold is one of the box's own folders, as GameDrop names them)
-        for (c in PackedGames.CARTRIDGES) assertEquals(c, PackedGames.folderFor(c))
+        for (c in PackedGames.CARTRIDGES) assertEquals(c, ConsoleFolders.folderFor(c))
     }
 }

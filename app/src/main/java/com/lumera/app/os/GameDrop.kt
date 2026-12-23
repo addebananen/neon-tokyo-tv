@@ -279,7 +279,7 @@ object GameDrop {
         if (got < head.size) { why("The file stopped arriving"); return null }
         val kind = kindOf(clean, head) ?: if (PackedGames.packed(clean) && PackedGames.isSevenZip(head)) {
             // (a .7z: kept as it is for RetroArch to open, in the console said for it; function critic 8)
-            val folder = PackedGames.folderFor(console)
+            val folder = ConsoleFolders.folderFor(console)
             when {
                 folder == null -> { why(SAY_CONSOLE); return null }
                 !PackedGames.playsPacked(folder) -> { why("A $folder game can't be played packed: unpack the .7z and send what's in it"); return null }
@@ -572,24 +572,10 @@ object GameDrop {
     fun folderKind(folder: String): Kind? {
         kindOfFolder(folder)?.let { return it }
         if (folder.equals(BIOS_FOLDER, ignoreCase = true) || folder.equals("system", ignoreCase = true)) return BIOS
-        return FOLDER_NAMES[folder.lowercase().filter { it.isLetterOrDigit() }]
+        // (the names other front ends and RetroArch give the folders: one list, [ConsoleFolders])
+        return ConsoleFolders.folderFor(folder)?.let { kindOfFolder(it) }
     }
 
-    private val FOLDER_NAMES: Map<String, Kind> = mapOf(
-        "nes" to NES, "fc" to NES, "famicom" to NES, "fds" to FDS, "famicomdisk" to FDS,
-        "snes" to SNES, "sfc" to SNES, "superfamicom" to SNES, "supernintendo" to SNES, "supernes" to SNES,
-        "n64" to N64, "nintendo64" to N64, "gb" to GB, "gameboy" to GB, "gbc" to GBC, "gameboycolor" to GBC,
-        "gba" to GBA, "gameboyadvance" to GBA, "nds" to NDS, "ds" to NDS, "nintendods" to NDS,
-        "vb" to VB, "virtualboy" to VB, "gc" to GC, "ngc" to GC, "gcn" to GC, "gamecube" to GC, "wii" to WII,
-        "md" to MD, "megadrive" to MD, "genesis" to MD, "sms" to SMS, "mastersystem" to SMS,
-        "gg" to GG, "gamegear" to GG, "32x" to S32X, "sega32x" to S32X,
-        "psx" to PS1, "ps1" to PS1, "playstation" to PS1, "psp" to PSP,
-        "pce" to PCE, "pcengine" to PCE, "tg16" to PCE, "turbografx16" to PCE, "turbografx" to PCE,
-        "ngp" to NGP, "ngpc" to NGP, "neogeopocket" to NGP, "neogeopocketcolor" to NGP,
-        "atari2600" to A2600, "2600" to A2600, "atari7800" to A7800, "7800" to A7800, "lynx" to LYNX, "atarilynx" to LYNX,
-        "ws" to WS, "wonderswan" to WS, "wsc" to WSC, "wonderswancolor" to WSC,
-        "arcade" to ARCADE, "mame" to ARCADE, "fbneo" to ARCADE, "fba" to ARCADE, "neogeo" to ARCADE
-    )
 
     /**
      * A game sent to the box taken off it: its file (a disc's sheet with every file whose name

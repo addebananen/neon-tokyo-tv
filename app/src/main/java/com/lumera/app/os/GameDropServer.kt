@@ -135,7 +135,7 @@ class GameDropServer(
         // (a .7z: the console its folder says, else null and the page asks; the consoles it may be)
         val out = JSONObject().put("have", same != null).put("console", same?.kind?.folder ?: JSONObject.NULL).put("from", from)
         if (PackedGames.packed(clean)) {
-            out.put("packed", true).put("said", PackedGames.folderIn(path) ?: JSONObject.NULL)
+            out.put("packed", true).put("said", ConsoleFolders.folderIn(path) ?: JSONObject.NULL)
             out.put("consoles", JSONArray(PackedGames.CARTRIDGES))
         }
         return out.toString()
@@ -185,7 +185,7 @@ class GameDropServer(
         // (a .7z's console: chosen on the page, else said by the folder it was sent from)
         val path = runCatching { java.net.URLDecoder.decode(session.headers["x-path"].orEmpty(), "UTF-8") }.getOrNull()
         val console = session.headers["x-console"]?.takeIf { it.isNotBlank() }?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
-            ?: PackedGames.folderIn(path)
+            ?: ConsoleFolders.folderIn(path)
         val i = synchronized(arrivals) {
             // (a file going on keeps its row, not one row per try)
             val was = arrivals.indexOfFirst { it.name == clean && it.total == total && !it.done }
