@@ -496,6 +496,8 @@ object YtPlayback {
             given.take(n) + given.drop(n).filterNot { it.id in nope && it.id != video.id }
         } else given
         if (os && music && fresh) MusicListens.pickedAfresh(video.id)
+        // (a list played as one ends with a fresh pick outside it: function critic round 17)
+        if (fresh && video.id !in pickedList) pickedList = emptySet()
         val kept = own.coerceIn(0, given.size)
         if (fresh) given.take(kept).map { it.id }.toSet().let { ids -> synchronized(byHand) { byHand.retainAll(ids) } }
         val queue = if (shuffleNow && fresh && given.size - kept > 1) given.take(kept) + given.drop(kept).shuffled().also { unshuffled = listOf(video.id) + given.drop(kept).map { v -> v.id } } else given
@@ -2029,14 +2031,19 @@ object YtPlayback {
                 asked = ids
                 lengthAsked += ids
                 launch {
-                    delay(1_200)
-                    val got = runCatching { YtMusicApi.lengths(ids) }.getOrDefault(emptyMap())
-                    // (unanswered, they may be asked again when the queue next changes: function critic round 15)
-                    // (and those a partial answer left out, twice more at most each: function critic round 16)
-                    val missing = ids.filter { it !in got.keys }
-                    missing.forEach { id -> lengthTries[id] = (lengthTries[id] ?: 0) + 1 }
-                    lengthAsked -= missing.filter { (lengthTries[it] ?: 0) <= 2 }.toSet()
-                    if (got.isNotEmpty()) _state.update { st -> st.copy(upNext = st.upNext.map { v -> got[v.id]?.takeIf { v.durationMs <= 0 }?.let { v.copy(durationMs = it) } ?: v }) }
+                    // (those an answer left out, or all of them when none came, asked again by
+                    // themselves after 4 and 8 s, not only when the queue next changes: function
+                    // critic round 17 found an empty answer never asked again)
+                    var want = ids
+                    for (attempt in 0..2) {
+                        delay(if (attempt == 0) 1_200L else 4_000L * attempt)
+                        val got = runCatching { YtMusicApi.lengths(want) }.getOrDefault(emptyMap())
+                        if (got.isNotEmpty()) _state.update { st -> st.copy(upNext = st.upNext.map { v -> got[v.id]?.takeIf { v.durationMs <= 0 }?.let { v.copy(durationMs = it) } ?: v }) }
+                        val waiting = _state.value.upNext.filter { it.durationMs <= 0 }.map { it.id }.toHashSet()
+                        want = want.filter { it !in got.keys && it in waiting }
+                        if (want.isEmpty()) break
+                    }
+                    want.forEach { id -> lengthTries[id] = (lengthTries[id] ?: 0) + 3 }
                 }
             }
         }
