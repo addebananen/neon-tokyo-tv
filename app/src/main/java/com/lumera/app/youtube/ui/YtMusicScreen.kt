@@ -1522,8 +1522,10 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             // Neon Tokyo OS: the time in a column of its own, right-aligned, clear of the title,
             // kept for every row so all titles end on one line (round 43: rows with and without a
             // time ended at different places)
-            Spacer(Modifier.width(16.dp))
-            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum") /* (even digits down the column: looks critic round 19) */, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(56.dp))
+            // (48 dp, an hour's "1:01:18" still whole: at 56 and a 16 dp gap, titles were cut a word
+            // short of the time, run 638's "We Are the Champi…")
+            Spacer(Modifier.width(12.dp))
+            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum") /* (even digits down the column: looks critic round 19) */, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(48.dp))
         } else if (!NeonOs.active && v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted))
     }
 }
