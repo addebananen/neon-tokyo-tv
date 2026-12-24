@@ -93,7 +93,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     val accounts = remember(account, rev) { YtEngine.allAccounts() }
 
     // (Neon Tokyo OS: the page's heading stays put over its rows, which melt away under it and at
-    // the screen's foot, the focused row held a third of the way down: the list ran cut flat at
+    // the screen's foot, the focused row held about half way down: the list ran cut flat at
     // both ends; looks critic round 23)
     val os = com.lumera.app.os.NeonOs.active
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -219,7 +219,9 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
         }
     }
     }
-    if (os) YtRowsPivot(at = 150.dp, content = body) else body()
+    // (held low enough that the section's heading and a row or two stay in sight over the focus:
+    // at 150 dp run 643's walk scrolled ON THIS TV away above the row it was on)
+    if (os) YtRowsPivot(at = 260.dp, content = body) else body()
     }
 }
 
