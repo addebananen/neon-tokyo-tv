@@ -229,8 +229,11 @@ private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, local: Bool
 internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, back: Boolean) {
     val id = now.video?.id ?: return
     // (the time as the panel opened: a link that changed under the camera would never be read)
-    val at = remember(id, active) { (posMs() / 1000L).toInt() }
+    // (but the switch's time follows the video while it's off, as the card menu's does, and holds
+    // from the second it's turned on: looks critic round 29 found it stood at the opening second)
+    var at by remember(id, active) { mutableStateOf((posMs() / 1000L).toInt()) }
     var fromHere by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, active, fromHere) { while (active && !fromHere) { delay(500); at = (posMs() / 1000L).toInt() } }
     // (a live stream has no time to start at, and a Short opens as a Short: function critic round 13)
     val timed = at >= 5 && now.video?.isLive != true && !now.shorts
     val url = if (now.shorts) "https://youtube.com/shorts/$id" else "https://youtu.be/$id" + if (fromHere && timed) "?t=$at" else ""
@@ -697,6 +700,48 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play).onFocusChanged { playHas = it.hasFocus }) { onPlay() }
             TextChip("Cancel") { onCancel() }
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: the video ended and nothing was found to come after it, asked three ways: a card
+ * where the countdown would stand, with Play again in focus and the way on to more videos, so the
+ * last frame isn't left alone once a note has gone (function and looks critics round 28, m-98/m-99).
+ */
+@Composable
+internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}) {
+    val again = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { again.requestFocus() }; delay(50) } }
+    Column(
+        modifier
+            .padding(end = 56.dp, bottom = 48.dp)
+            .width(420.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Yt.Panel.copy(alpha = 0.985f))
+            .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
+            .padding(18.dp)
+    ) {
+        // (its words as sentences of their own, never read on from a title cut with "…": looks
+        // critic round 29; with what would come next named when there is one)
+        Text(if (next != null) "VIDEO ENDED" else "NOTHING UP NEXT", style = YtType.eyebrow(11.sp))
+        Spacer(Modifier.height(8.dp))
+        Text(playerTitle(title).ifBlank { "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            when {
+                next != null && autoplayOff -> "Autoplay is off. Up next: ${playerTitle(next)}"
+                next != null -> "Up next: ${playerTitle(next)}"
+                else -> "YouTube sent nothing to play after it."
+            },
+            style = Yt.body(14.sp, Yt.Muted), maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextChip("Play again", lit = true, modifier = Modifier.focusRequester(again).onFocusChanged { has = it.hasFocus }) { onAgain() }
+            if (next != null) TextChip("Play next") { onNext() }
+            TextChip("More videos") { onMore() }
         }
     }
 }

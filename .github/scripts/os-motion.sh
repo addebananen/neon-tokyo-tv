@@ -1812,7 +1812,7 @@ adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot ytm-queue-menu
 adb logcat -d -s NeonYouTube:I | grep -q "card menu: .*(Queue)" || echo "::warning::OK held on a queue song did not open its menu (run 375: Back left the focus on Play, Right went to Next)"
 key BACK; sleep 1.5
-adb logcat -d -s NeonYouTube:I | grep -E "repeat|shuffle|card menu|radio" | tail -n 12 > "$OUT/ytm-modes.txt" 2>&1 || true
+adb logcat -d -s NeonYouTube:I | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
 # Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they
 # came over the brokers): the host's sheet with the night's rules and the guests, then a guest's
 # skip taking the song away at once (no votes, no reactions: Adrian 2026-12-22)
@@ -1904,7 +1904,7 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   adb logcat -d -s NeonYouTube:I | grep -E "music rows=|quick picks" | tail -n 6 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   # (the radios the picks come from: run 563's YouTube Music answered "next" with 403 Forbidden)
   adb logcat -d -s NeonYtMusic:I | grep -E "radio from|next: HTTP|next failed" | tail -n 4 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
-  grep -qE "quick picks: [0-9]+ songs from (the radios|YouTube.s picks)" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"
+  grep -qE "quick picks: [0-9]+ songs from (the radios|YouTube.s picks|YouTube Music.s search)" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"
   key BACK; sleep 1; key BACK; sleep 1
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"

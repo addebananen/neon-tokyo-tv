@@ -593,7 +593,7 @@ fun YtCard(
             // (and on a channel's own page, or in its search, without the channel's name at its front,
             // after a bracketed mark too: every card there read "Rick Astley - ..." and was cut;
             // looks critic round 23, m-102/m-106)
-            if (osTitle) remember(video.title, plainTitle, ownName) { val t0 = withoutOwnName(video.title, ownName); val t = if (video.isLive) liveTitle(t0) else t0; hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) it else titleBreaks(it) } } else video.title,
+            if (osTitle) remember(video.title, plainTitle, ownName) { val t0 = halfWidthLatin(withoutOwnName(video.title, ownName)); val t = if (video.isLive) liveTitle(t0) else t0; hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) it else titleBreaks(it) } } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st ->
                 when {
                     !osTitle -> st
@@ -1191,7 +1191,7 @@ internal fun brokeInWord(r: androidx.compose.ui.text.TextLayoutResult): Boolean 
     return false
 }
 
-internal fun titleBreaks(t: String): String =
+internal fun titleBreaks(t0: String): String = halfWidthLatin(t0).let { t ->
     // (with the bars of other scripts too, "\u2502" and the full-width "\uFF5C": run 636's countdown
     // card began its second line with one; looks critic round 23, m-98)
     listOf(" - ", " \u2013 ", " \u2014 ", " | ", " \u2502 ", " \uFF5C ", " \u00A6 ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + "\u2060\u00A0") }
@@ -1203,6 +1203,19 @@ internal fun titleBreaks(t: String): String =
         // (a full-width closing bracket has its own space: one more after it read as a double gap;
         // looks critic round 24, m-106)
         .let { fullWidthGaps(it) }
+}
+
+/**
+ * Neon Tokyo OS: full-width Latin letters and digits ("ＫＹＯＴＯ １９８０") set as plain ones, the
+ * Japanese and Chinese around them left as they are: wide digits broke inside "1980" and read as
+ * spaced letters; looks critic round 28, m-107.
+ */
+internal fun halfWidthLatin(t: String): String {
+    if (!com.lumera.app.os.NeonOs.active || t.none { it in '\uFF10'..'\uFF19' || it in '\uFF21'..'\uFF3A' || it in '\uFF41'..'\uFF5A' }) return t
+    val b = StringBuilder(t.length)
+    for (c in t) b.append(if (c in '\uFF10'..'\uFF19' || c in '\uFF21'..'\uFF3A' || c in '\uFF41'..'\uFF5A') (c.code - 0xFEE0).toChar() else c)
+    return b.toString()
+}
 
 /**
  * Neon Tokyo OS: whether a title opens with a full-width bracket ("【MV】..."), whose own half-blank

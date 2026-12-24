@@ -21,7 +21,7 @@ const LANG = ((new URLSearchParams(location.search).get('lang') || navigator.lan
 const WORDS = {
   sv: {
     lede: 'Lägg till låtar på TV:n från mobilen. Koden står på TV:n.', lblCode: 'Rumskod', lblName: 'Ditt namn', namePh: 'Så ser andra vem som valde låten',
-    joinBtn: 'Gå med', changeRoom: 'Byt rum', skip: 'Hoppa över', pauseBtn: 'Pausa', playBtn: 'Spela', qPh: 'Sök låt, artist eller video', search: 'Sök', queue: 'Kön', back: '‹ Tillbaka',
+    joinBtn: 'Gå med', changeRoom: 'Byt rum', skip: 'Hoppa över', pauseBtn: 'Pausa', playBtn: 'Spela', qPh: 'Sök låt, artist eller video', search: 'Sök', queue: 'Kö', back: '‹ Tillbaka',
     fromTv: 'Från TV:n', linkTitle: 'Från Spotify eller YouTube', linkLede: 'Dela eller kopiera en låt i Spotify, YouTube eller YouTube Music, och lägg in den här. TV:n hittar låten.',
     paste: 'Klistra in länk', addToQueue: 'Lägg i kön', how1: 'Spotify: <b>⋯</b> på låten → <b>Dela</b> → <b>Kopiera länk</b>', how2: 'YouTube: <b>Dela</b> → <b>Kopiera länk</b>',
     how3: 'Spara den här sidan på hemskärmen, så finns Neon Party i dela-menyn på Android.', tabSearch: 'Sök', tabLink: 'Länk', playNextBtn: 'Spela härnäst', cancel: 'Avbryt', turnsHint: 'Alla turas om: din låt spelas när det är din tur.',
@@ -696,6 +696,9 @@ window.addEventListener('popstate', () => {
   if (k === 'album' && albumBack) albumBack();
   else if (k === 'lib' && libOpen) renderLib();
   else if (albumBack) albumBack(); else if (libOpen) renderLib();
+  // (nothing open to close: a step whose list was closed by its own button, so this Back goes on
+  // to the step before it rather than doing nothing; function critic round 28)
+  else history.back();
 });
 function albumRow(a, i, items, seq) {
   const li = document.createElement('li');

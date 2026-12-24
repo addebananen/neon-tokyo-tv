@@ -205,7 +205,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 asking = false
             }
             if (title.isBlank() && channel.isBlank() && gaveUp) {
-                Text(if (asking) "Asking YouTube again for this Short\u2019s details \u2026" else "Couldn\u2019t load this Short\u2019s details",
+                Text(if (asking) "Asking YouTube again for this Short\u2019s details\u2026" else "Couldn\u2019t load this Short\u2019s details",
                     style = Yt.body(15.sp, Yt.Muted), maxLines = 2)
                 if (!asking) Text("Down plays the next Short", style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.7f)), modifier = Modifier.padding(top = 6.dp))
             } else if (title.isBlank() && channel.isBlank()) {
@@ -516,7 +516,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
             }
         }
         if (lines.isEmpty()) Text(
-            if (replayAt != null) "No messages here yet" else "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),
+            if (replayAt != null) "No messages here yet" else "Waiting for messages…", style = Yt.body(13.sp, Yt.Muted),
             modifier = if (os) Modifier.padding(horizontal = 22.dp, vertical = 6.dp)
                 else Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 7.dp)
         )

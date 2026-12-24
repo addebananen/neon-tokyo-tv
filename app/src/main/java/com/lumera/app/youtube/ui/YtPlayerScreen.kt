@@ -99,7 +99,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.asImageBitmap
@@ -191,6 +193,8 @@ fun YtPlayerScreen(
     var capScale by remember { androidx.compose.runtime.mutableFloatStateOf(if (com.lumera.app.os.NeonOs.active) YtSettings.get(context).captionScale else 1f) }
     /** Neon Tokyo OS: the captions' own sheet's height with its margin, in px (0: not laid out yet). */
     var captionSheetH by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    /** Neon Tokyo OS: the captions' sheet's top in the window, in px (its visible plate, not its box). */
+    var captionSheetTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val capApplied = remember { floatArrayOf(0f) }
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
@@ -440,10 +444,19 @@ fun YtPlayerScreen(
                     return@onPreviewKeyEvent true
                 }
                 if (now.countdown != null && !browse && (e.key == Key.Back || e.key == Key.Escape) && (!early || (!controls && !upNext && menu == null))) {
-                    if (repeat == 0) { YtPlayback.cancelCountdown(); if (!early) controls = true }
+                    // (Neon Tokyo OS: over an ended video the end card takes the countdown's place, so
+                    // the deck isn't laid over it)
+                    if (repeat == 0) { YtPlayback.cancelCountdown(); if (!early && !os) controls = true }
                     return@onPreviewKeyEvent true
                 }
                 if (now.countdown != null && !early && !browse) return@onPreviewKeyEvent false
+                // Neon Tokyo OS: the end card's own buttons take the keys, as the countdown card's do;
+                // Back puts it away and leaves as Back does (the first key showed the deck and hid the
+                // card, so it could never be pressed: both critics, round 29)
+                if (os && now.endedAlone && now.countdown == null && now.problem == null && !browse && !controls && !upNext && menu == null) {
+                    if (e.key == Key.Back || e.key == Key.Escape) YtPlayback.endCardAway()
+                    else return@onPreviewKeyEvent false
+                }
                 val sheet = upNext || menu != null || browse
                 val canShow = now.problem == null
                 fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
@@ -712,7 +725,18 @@ fun YtPlayerScreen(
                     // glow, and 0.44 beside a chip of the moment, the words' foot on the chip's: looks
                     // critic round 24 found them 14 px over the buttons and lower than the chip, m-87/m-96)
                     val deckLift = if (!os) 0.40f else if (momentChip) 0.44f else 0.42f
-                    val lift = if (overSheet) 0.07f * h - captionSheetH - 14f * dp else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) -0.06f * h else -0.05f * h
+                    // (a Short's captions clear its progress line, now inside the frame's foot, by a
+                    // clear gap: looks critic round 28 found them 6 px over it, m-100/m-111)
+                    // (over the sheet by the sheet's own top in the window and the words' own foot in it:
+                    // a height taken from the box left Large words running under the sheet; looks
+                    // critic round 29, m-79)
+                    val sheetLift = if (overSheet && captionSheetTop > 0f) {
+                        val at = IntArray(2).also { sv.getLocationInWindow(it) }
+                        val inner = sv.height - sv.paddingTop - sv.paddingBottom
+                        val foot = at[1] - sv.translationY + sv.height - sv.paddingBottom - 0.07f * inner
+                        captionSheetTop - 18f * dp - foot
+                    } else 0.07f * h - captionSheetH - 14f * dp
+                    val lift = if (overSheet) sheetLift else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) (if (os) -0.09f * h else -0.06f * h) else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -790,6 +814,32 @@ fun YtPlayerScreen(
             LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views,
                 replayAt = if (chatIsReplay(now)) ({ player.currentPosition }) else null)
         }
+        // (a live video with its chat on whose details haven't come: the chat's place says so, as the
+        // description does, never a bare picture; looks critic round 28, m-102)
+        // (only while the details haven't come or were refused: a stream whose details came without a
+        // chat has none, and the panel stayed with no way to turn it off; function critic round 29)
+        // (the chat panel's own glass, width and LIVE chip, so it doesn't change when the chat comes:
+        // looks critic round 29)
+        else if (os && chat == null && now.video?.isLive == true && liveChatOn.value && !browseShown && menu == null &&
+            com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value != now.video?.id) {
+            val failed = com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value == now.video?.id
+            Column(
+                Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 48.dp).width(340.dp)
+                    .clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
+                    .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp)).padding(horizontal = 22.dp, vertical = 16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("LIVE", style = Yt.body(10.sp, Color.White, FontWeight.Bold), modifier = Modifier.background(Yt.Red, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("CHAT", style = YtType.eyebrow(11.sp))
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    if (failed) "YouTube didn\u2019t send the chat. Trying again with the video\u2019s details." else "Waiting for the chat\u2026",
+                    style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 21.sp)
+                )
+            }
+        }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
         // (and under a sheet from its More too, its colour and words kept at half under it: the
@@ -822,7 +872,9 @@ fun YtPlayerScreen(
             ControlDeck(
                 now, { clock }, playing, playButton, bar, ccButton, gearButton, skipChip = skipChip,
                 buffering = buffering || (waiting && now.problem == null),
-                onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
+                // (Neon Tokyo OS: on a video that has ended, Play plays it again from its start: play()
+                // alone did nothing there; function critic round 29)
+                onPlayPause = { if (os && player.playbackState == Player.STATE_ENDED) YtPlayback.playAgain() else if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
@@ -893,7 +945,7 @@ fun YtPlayerScreen(
             SpeedSheet(now.speed, active = menu == Menu.Speed, back = viaSettings) { v -> YtPlayback.setSpeed(v); closeMenu() }
         }
         SidePanel(menu == Menu.Captions && now.captions.isNotEmpty()) {
-            Box(Modifier.onSizeChanged { captionSheetH = it.height }) { CaptionSheet(now.captions, now.caption, active = menu == Menu.Captions, back = viaSettings, scale = capScale) { i ->
+            Box(Modifier.onSizeChanged { captionSheetH = it.height }.onGloballyPositioned { c -> if (c.size.height > 0) captionSheetTop = c.positionInWindow().y }) { CaptionSheet(now.captions, now.caption, active = menu == Menu.Captions, back = viaSettings, scale = capScale) { i ->
                 // (Neon Tokyo OS: the size row steps through the sizes and leaves the panel open, so
                 // the words behind it show each size as it is picked)
                 if (i == CAPTION_SIZE_KEY) {
@@ -942,6 +994,11 @@ fun YtPlayerScreen(
             // (and while Skip intro or the like is offered: two cards at once, looks critic round 14, m-86)
             if (os && !browseShown && !(c.early && (controls || upNext || menu != null || now.asking != null))) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
         }
+
+        // Neon Tokyo OS: the video ended with nothing found after it: Play again or more videos
+        if (os && now.endedAlone && now.countdown == null && now.problem == null && !browseShown && !controls && menu == null)
+            EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { YtPlayback.endCardAway(); browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
+                next = now.upNext.firstOrNull()?.title?.ifBlank { null }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) })
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
         if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
@@ -1164,8 +1221,11 @@ private fun ControlDeck(
                     if (early) TextChip("Play next now", lit = true) { YtPlayback.playCountdown() }
                 }
                 val apart = com.lumera.app.os.NeonOs.active && osDeck
+                // (the chips of the moment are never held back for the channel: with no channel known
+                // they were drawn unseen yet took the focus, so OK skipped a part no one saw;
+                // function critic round 28)
                 if (apart) Row(
-                    Modifier.align(Alignment.TopStart).graphicsLayer { alpha = chipsIn }.layout { m, c ->
+                    Modifier.align(Alignment.TopStart).layout { m, c ->
                         val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
                         layout(p.width, 0) { p.place(0, -p.height - 14.dp.roundToPx()) }
                     },
@@ -2038,9 +2098,11 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         else if (!now.shorts && now.video?.isLive != true) add(PickItem(MORE_NO_COMMENTS, "Comments", when (now.video?.id) {
             detailsFor -> "Turned off"
             // (asked and not sent: OK asks again, function critic round 14)
-            failedFor -> "Didn\u2019t load · ask again"
+            // (one wording for the wait and one for the failure, each with a chevron, as both open
+            // something: looks critic round 28 read two forms of one state, m-82/m-84)
+            failedFor -> "Didn\u2019t load · OK retries"
             else -> "Not loaded yet"
-        }, toggle = true))
+        }, toggle = true, cycles = now.video?.id != detailsFor))
         if (now.chatKey != null) add(PickItem(MORE_CHAT, if (chatIsReplay(now)) "Chat replay" else "Live chat", if (chatShown(now)) "On" else "Off", toggle = true))
         // (the link as a QR for a phone, as YouTube's own Share)
         if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))

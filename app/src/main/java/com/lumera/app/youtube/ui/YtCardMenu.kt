@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -506,6 +507,14 @@ fun CardMenuSheet(
             // from More, and the screen then put it on Play, so Right went to Next; run 375)
             val open by androidx.compose.runtime.rememberUpdatedState(video != null && !playlists)
             LaunchedEffect(v.key) { while (true) { delay(if (inside) 400 else 60); if (!inside && open) runCatching { first.requestFocus() } } }
+            // (back from Share's own page, the focus on Share again, not on the first row: function
+            // critic round 28)
+            val shareRow = remember { FocusRequester() }
+            var shared by remember(v.key) { mutableStateOf(false) }
+            LaunchedEffect(sharing) {
+                if (sharing) shared = true
+                else if (shared) repeat(6) { delay(50); runCatching { shareRow.requestFocus() } }
+            }
             Column(
                 Modifier
                     .onFocusChanged { inside = it.hasFocus }
@@ -570,8 +579,11 @@ fun CardMenuSheet(
                     // (Neon Tokyo OS: the song playing can be shared from where it is, as the player's
                     // Share has it: looks critic round 26)
                     val playingHere = com.lumera.app.os.NeonOs.active && YtCardMenu.place == YtCardMenu.Place.Playing && now.video?.id == v.id
-                    val at = remember(v.id) { if (playingHere) (com.lumera.app.youtube.YtPlayback.positionNowMs() / 1000L).toInt() else 0 }
+                    var at by remember(v.id) { androidx.compose.runtime.mutableIntStateOf(if (playingHere) (com.lumera.app.youtube.YtPlayback.positionNowMs() / 1000L).toInt() else 0) }
                     var fromHere by remember(v.id) { mutableStateOf(false) }
+                    // (the time follows the song until the switch holds it: it read 1:26 with the song
+                    // at 1:29; looks critic round 28, m-134)
+                    LaunchedEffect(v.id, fromHere, playingHere) { while (playingHere && !fromHere) { at = (com.lumera.app.youtube.YtPlayback.positionNowMs() / 1000L).toInt(); delay(1_000) } }
                     val timed = playingHere && at >= 5 && !v.isLive
                     val base = if (asSong) "https://music.youtube.com/watch?v=${v.id}" else "https://youtu.be/${v.id}"
                     val url = if (timed && fromHere) base + (if (asSong) "&t=$at" else "?t=$at") else base
@@ -598,7 +610,14 @@ fun CardMenuSheet(
                         )
                         if (timed) PickRow(
                             PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, dot = false,
-                            modifier = Modifier.padding(top = 10.dp).offset(x = (-16).dp).focusRequester(first)
+                            // (as wide as the menu's other rows, its plate from their edge to their edge:
+                            // looks critic round 28 found it 43 px short at the right, m-134)
+                            modifier = Modifier.padding(top = 10.dp).layout { m, c ->
+                                val extra = 32.dp.roundToPx()
+                                val w = if (c.hasBoundedWidth) c.maxWidth + extra else m.maxIntrinsicWidth(c.maxHeight)
+                                val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+                                layout(if (c.hasBoundedWidth) c.maxWidth else p.width, p.height) { p.place(-16.dp.roundToPx(), 0) }
+                            }.focusRequester(first)
                         ) { fromHere = !fromHere; android.util.Log.i("NeonYouTube", "card menu: share start at ${if (fromHere) "$at s" else "the start"}") }
                     }
                 } else Column(
@@ -612,8 +631,21 @@ fun CardMenuSheet(
                     // looks critic round 27, m-133)
                     // (and the foot melting too while rows wait below it, so a row cut through its
                     // words never stands at the bottom: looks critic round 22, m-71)
+                    // (and a list longer than the room ends partway into a row, its words' top half
+                    // melting at the foot, so it reads as going on: looks critic round 29 found Now
+                    // Playing's More ending flush on Fade between songs with Share and Save queue
+                    // hidden under it, m-134)
                     if (com.lumera.app.os.NeonOs.active) Modifier.weight(1f, fill = false).osTopFade(30.dp, clear = 0.45f) { rowsScroll.value > 0 }
-                        .footFade(28.dp) { rowsScroll.value < rowsScroll.maxValue }.verticalScroll(rowsScroll) else Modifier
+                        .footFade(28.dp) { rowsScroll.value < rowsScroll.maxValue }
+                        .layout { m, c ->
+                            val pitch = 48.dp.roundToPx()
+                            val peek = 36.dp.roundToPx()
+                            val cap = if (paneWidth == null && c.hasBoundedHeight && actions.size * pitch > c.maxHeight)
+                                (((c.maxHeight - peek) / pitch).coerceAtLeast(1) * pitch + peek).coerceAtMost(c.maxHeight) else c.maxHeight
+                            val p = m.measure(c.copy(minHeight = minOf(c.minHeight, cap), maxHeight = cap))
+                            layout(p.width, p.height) { p.place(0, 0) }
+                        }
+                        .verticalScroll(rowsScroll) else Modifier
                 ) {
                     actions.forEachIndexed { i, (action, label) ->
                         // (the sleep timer as the player's settings have it: its name, what it is set
@@ -631,7 +663,7 @@ fun CardMenuSheet(
                             on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow,
                             // (in the pane no room kept for a chosen mark, which a menu never shows)
                             dot = paneWidth == null,
-                            modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
+                            modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).let { if (action == CardAction.Share) it.focusRequester(shareRow) else it }.padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
                                 .let { m -> if (action == CardAction.DropList) m.onFocusChanged { if (!it.isFocused && dropArmed) dropArmed = false } else m }
                         ) {
                             when (action) {
