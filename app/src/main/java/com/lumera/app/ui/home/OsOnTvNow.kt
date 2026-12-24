@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -298,25 +299,28 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(620.dp)
         )
-        // (a match on: its score as the banner's chip shows it, under its name)
-        OsOnTvFocus.scoreOf(l, now)?.let { score ->
-            Spacer(Modifier.height(10.dp))
-            com.lumera.app.livetv.OsScoreChip(score)
-        }
         Spacer(Modifier.height(10.dp))
-        Text(
-            listOfNotNull(
-                "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}",
-                osLeftWords(l.show.stop, now),
-                l.next?.let { "Next ${hhmm(it.start)} ${it.title}" }
-            ).joinToString("  \u00B7  "),
-            fontFamily = GlassFamily,
-            fontSize = 16.sp,
-            color = Color.White.copy(alpha = 0.85f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(620.dp)
-        )
+        // (a match on: its score as the banner's chip shows it, at the head of the times line; on
+        // a line of its own it pushed the story down onto the row's head, CI run 674)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OsOnTvFocus.scoreOf(l, now)?.let { score ->
+                com.lumera.app.livetv.OsScoreChip(score)
+                Spacer(Modifier.width(14.dp))
+            }
+            Text(
+                listOfNotNull(
+                    "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}",
+                    osLeftWords(l.show.stop, now),
+                    l.next?.let { "Next ${hhmm(it.start)} ${it.title}" }
+                ).joinToString("  \u00B7  "),
+                fontFamily = GlassFamily,
+                fontSize = 16.sp,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 620.dp)
+            )
+        }
         val story = l.show.description.trim()
         if (story.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))

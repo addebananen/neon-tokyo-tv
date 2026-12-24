@@ -757,6 +757,9 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_score "'Lulea 3-1 Frolunda'" --ei nt_remind_lead 240 > /dev/null 2>&1
   for i in $(seq 1 40); do adb logcat -d -s NeonLive:* | grep -q "score: Goal" && break; sleep 0.25; done
+  # (a moment for the frame after the log: the chip turns GOAL one frame after the new score,
+  # run 674 shot the frame between; it stays 8 s)
+  sleep 0.9
   adb exec-out screencap -p > "$OUT/live-score-goal.png"
   adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 >> "$OUT/live-score-log.txt"
   grep -q "score: SHL: Luleå – Frölunda 2 – 1 live" "$OUT/live-score-log.txt" || echo "::warning::The hockey match on now never showed its score on the banner"
