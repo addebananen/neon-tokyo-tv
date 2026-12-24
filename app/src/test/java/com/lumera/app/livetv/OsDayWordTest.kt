@@ -25,6 +25,11 @@ class OsDayWordTest {
         assertEquals("Yesterday", osDayWord(t("2026-12-23 23:40"), now, far, zone))
     }
 
+    @Test fun anotherDayOnlyWhenItIsOne() {
+        assertEquals(null, osOtherDayWord(t("2026-12-24 22:00"), now, zone))
+        assertEquals("Tomorrow", osOtherDayWord(t("2026-12-25 01:00"), now, zone))
+    }
+
     @Test fun withinTheWeekTheWeekday() = assertEquals("Mon", osDayWord(t("2026-12-28 20:00"), now, far, zone))
 
     @Test fun furtherTheDate() = assertEquals("Fri 8 Jan", osDayWord(t("2027-01-08 20:00"), now, far, zone))

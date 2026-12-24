@@ -806,7 +806,7 @@ fun LiveTvScreen(
                                             }
                                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                             when (e.key) {
-                                                // Neon Tokyo OS: Right moves the time line an hour later, up to twelve;
+                                                // Neon Tokyo OS: Right moves the time line an hour later, up to twenty;
                                                 // Left back towards now first (critic round 1: no way to see what is on
                                                 // later, and the "›" cells at the rows' ends had no job). Fast forward
                                                 // and rewind go two hours at a time (critic film round 5)

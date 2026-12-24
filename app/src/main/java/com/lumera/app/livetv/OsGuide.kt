@@ -146,7 +146,9 @@ internal const val GUIDE_SHIFT_STEP = 60 * 60_000L
 
 /** The channels one channel-up or page key moves the guide by, before the guide has laid out its rows. */
 internal const val GUIDE_PAGE = 6
-internal const val GUIDE_SHIFT_MAX = 12 * 60 * 60_000L
+// (twenty hours, so tomorrow morning is there to plan from tonight: the guide keeps a day ahead,
+// critic film round 29 asked for a day further; at twelve, 08:00 was out of reach after 20:00)
+internal const val GUIDE_SHIFT_MAX = 20 * 60 * 60_000L
 
 private const val GUIDE_LEAD = 15 * 60_000L
 private const val GUIDE_STEP = 5 * 60_000L
@@ -197,8 +199,10 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
                 )
             }
             // Now, as a small pill on the line (moved on later, the day it shows at the line's start)
+            // (past midnight the day itself, "Tomorrow · from 01:00": the times alone read as
+            // tonight's, critic film round 29)
             if (shift > 0L) Text(
-                "Later  ·  from ${hhmm(start)}",
+                "${osOtherDayWord(start, now) ?: "Later"}  ·  from ${hhmm(start)}",
                 color = NeonPalette.Cyan,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -273,8 +277,8 @@ internal fun OsGuideHero(
         // cut the g and y of "Next … City Lights Quiz" off, critic film round 22)
         Row(Modifier.height(21.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on != null && on.start > now) {
-                // later: when it starts, and how soon
-                Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
+                // later: when it starts (the day too, once it is another), and how soon
+                Text("${osOtherDayWord(on.start, now)?.let { "$it  " } ?: ""}${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
                 Spacer(Modifier.width(12.dp))
                 val wait = ((on.start - now) / 60_000L).coerceAtLeast(1)
                 // (in the cyan the banner and the reminder say it in, critic film round 19)

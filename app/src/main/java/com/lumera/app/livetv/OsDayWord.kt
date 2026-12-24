@@ -19,6 +19,10 @@ internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zon
     }
 }
 
+/** The day of [at] when it is not [now]'s ("Tomorrow", "Sat"), else null: the guide moved on past midnight says it. */
+internal fun osOtherDayWord(at: Long, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String? =
+    osDayWord(at, now, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH), zone).takeUnless { it == "Today" || it == "Tonight" }
+
 /** A place in a recording as a clock: "12:30", "1:02:30". */
 internal fun clockOf(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0L)
