@@ -505,9 +505,14 @@ object YtMusicApi {
                 })
             }
         } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null } ?: return null
-        val url = YtMusicParse.parse(text)?.let { YtMusicParse.bannerOf(it) }
+        val root = YtMusicParse.parse(text)
+        val url = root?.let { YtMusicParse.bannerOf(it) }
         banners[channelId] = url.orEmpty()
-        Log.i(TAG, "channel $channelId: ${if (url != null) "banner" else "no banner"}")
+        // (what came instead, to tell a channel with none from an answer of another shape)
+        val shape = if (url != null) "" else " (${text.length} chars; " + (root?.takeIf { it.isJsonObject }?.asJsonObject?.let { o ->
+            o.keySet().joinToString(",") + "; header " + (o.get("header")?.takeIf { it.isJsonObject }?.asJsonObject?.keySet()?.joinToString(",") ?: "none")
+        } ?: "not JSON") + "; " + listOf("imageBannerViewModel", "tvBanner", "\"banner\"").filter { text.contains(it) }.joinToString(",").ifEmpty { "no banner keys" } + ")"
+        Log.i(TAG, "channel $channelId: ${if (url != null) "banner" else "no banner$shape"}")
         return url
     }
 

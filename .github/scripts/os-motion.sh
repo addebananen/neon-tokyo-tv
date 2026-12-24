@@ -1034,6 +1034,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-upcoming
   adb logcat -d -s NeonYouTube:I | grep -E "upcoming" | tail -n 4 > "$OUT/yt-upcoming.txt" 2>&1 || true
   grep -q "test card" "$OUT/yt-upcoming.txt" || echo "::warning::the upcoming stream's card never showed"
+  # (Remind me comes first and has the focus since round 25: one Right to Check now, never a
+  # reminder set, which left run 658 on this page through the corner-video steps)
+  key DPAD_RIGHT; sleep 0.8
   key DPAD_CENTER; sleep 6
 fi
 sleep 2
@@ -1294,6 +1297,11 @@ fi
 # a slip onto the switch above it would pause what the later steps count on)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
 sleep 4
+# (asked once more when the tab didn't change: run 658 stayed on the Library)
+if ! wait_for "YOUR PHONE" 4; then
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+  wait_for "YOUR PHONE" 6 || echo "::warning::The account tab never opened from its intent"
+fi
 key DPAD_RIGHT; sleep 1.5
 yshot yt-account
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
@@ -1311,7 +1319,8 @@ sleep 12
 shot ytm-home; ycrash ytm-home
 # (the emoji font the OS carries, loaded half a second after the first screen of the process just
 # started: the chat's newer emoji drew as boxes without it; looks critic round 24)
-adb logcat -d -s NeonEmoji:I NeonEmoji:W | grep -v "^-" | tail -n 2 > "$OUT/ytm-emoji.txt" 2>&1 || true
+# (one filter for the tag: a second spec for it, NeonEmoji:W, replaced the first and hid the I line)
+adb logcat -d -s NeonEmoji:I | grep -v "^-" | tail -n 2 > "$OUT/ytm-emoji.txt" 2>&1 || true
 grep -q "bundled emoji font loaded" "$OUT/ytm-emoji.txt" || echo "::warning::The bundled emoji font did not load ($(tail -n 1 "$OUT/ytm-emoji.txt" | cut -c1-160))"
 key DPAD_DOWN; sleep 2
 shot ytm-focus; ycrash ytm-focus
@@ -1611,7 +1620,7 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   yshot ytm-listen-again
   adb logcat -d -s NeonYouTube:I | grep -E "music rows=|quick picks" | tail -n 6 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   # (the radios the picks come from: run 563's YouTube Music answered "next" with 403 Forbidden)
-  adb logcat -d -s NeonYtMusic:I NeonYtMusic:W | grep -E "radio from|next: HTTP|next failed" | tail -n 4 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
+  adb logcat -d -s NeonYtMusic:I | grep -E "radio from|next: HTTP|next failed" | tail -n 4 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   grep -qE "quick picks: [0-9]+ songs from (the radios|YouTube.s picks)" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"
   key BACK; sleep 1; key BACK; sleep 1
 else
