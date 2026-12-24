@@ -51,6 +51,9 @@ internal object YtFollows {
 
     fun isFollowed(id: String?): Boolean = id != null && all().any { it.id == id }
 
+    /** What a refused follow ([toggle] gave null) says: this TV full, or an account needed (function critic round 23). */
+    fun refusal(): String = if (all().size >= MAX) "This TV follows $MAX channels: stop following one first" else "Sign in to subscribe"
+
     /** The follow made from YouTube Music artist page [music], if there is one. */
     fun byMusic(music: String?): Followed? = music?.let { m -> all().firstOrNull { it.music == m } }
 

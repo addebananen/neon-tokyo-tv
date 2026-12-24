@@ -405,7 +405,7 @@ private fun ArtistPage(
                                         com.lumera.app.youtube.YtPlayback.say(when (com.lumera.app.youtube.YtFollows.toggle(if (com.lumera.app.youtube.YtFollows.isFollowed(page.id)) page.id else channel, page.title, page.thumb, music = page.id)) {
                                             true -> "Following on this TV: new videos show in Subscriptions"
                                             false -> "No longer followed on this TV"
-                                            null -> "Sign in to subscribe"
+                                            null -> com.lumera.app.youtube.YtFollows.refusal()
                                         })
                                         return@TextChip
                                     }

@@ -249,6 +249,8 @@ private fun Eyebrow(text: String) {
 @Composable
 private fun GuestRow(person: YtParty.Person) {
     var armed by remember(person.id) { mutableStateOf(false) }
+    // (the ask lapses after a few seconds, as every other second-OK ask does: function critic round 23)
+    androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4_000); armed = false } }
     val note = when {
         armed -> "OK again removes them"
         person.songs == 1 -> "1 song to come"

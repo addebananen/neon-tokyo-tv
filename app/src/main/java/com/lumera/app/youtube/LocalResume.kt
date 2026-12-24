@@ -136,7 +136,10 @@ internal object LocalResume {
         places.remove(id)
         // (kept for the history, as watched whole, when it was watched here long enough to be in it;
         // not moved to its top while the history is paused: function critic round 22)
-        if (id !in hist) cards.remove(id) else if (keeping()) touch(id)
+        // (and not marked seen to its end at all while paused, so autoplay doesn't skip it later:
+        // function critic round 23)
+        if (!keeping()) { persist(); version.value++; return }
+        if (id !in hist) cards.remove(id) else touch(id)
         finished.remove(id)
         finished.add(id)
         while (finished.size > 300) finished.remove(finished.first())
@@ -152,8 +155,10 @@ internal object LocalResume {
 
     private fun load() {
         if (loaded) return
-        loaded = true
+        // (marked read only once there is something to read: a read before init() would else
+        // never load what is kept, and the next write would wipe it; function critic round 23)
         val prefs = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
+        loaded = true
         prefs.getString(DONE, null)?.split(',')?.filter { it.isNotBlank() }?.let { finished.addAll(it) }
         runCatching {
             val arr = org.json.JSONArray(prefs.getString(CARDS, "[]") ?: "[]")

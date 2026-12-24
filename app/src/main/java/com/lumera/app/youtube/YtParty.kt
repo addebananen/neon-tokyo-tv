@@ -516,7 +516,7 @@ object YtParty {
         o.put("q", q)
         // (Neon Tokyo OS: the songs on the phones' screen whose covers the TV doesn't know yet are
         // looked up, and the phones told again once they come: function critic round 22)
-        askCovers(listOfNotNull(s.video?.takeIf { s.music || s.showVideo }) + s.upNext.take(8))
+        askCovers(listOfNotNull(s.video?.takeIf { s.music || s.showVideo }) + s.upNext.take(40))
         o.put("g", JSONArray(activeGuests()))
         if (NeonOs.active) _info.value?.let { i ->
             o.put("rule", when (i.skip) { SkipRule.Anyone -> "any"; SkipRule.TvOnly -> "tv" })
@@ -545,7 +545,8 @@ object YtParty {
         if (want.isEmpty()) return
         scope?.launch {
             var came = false
-            want.forEach { if (runCatching { CoverArt.find(it) }.getOrNull() != null) came = true }
+            // (one that found none is asked again on a later send: function critic round 23)
+            want.forEach { if (runCatching { CoverArt.find(it) }.getOrNull() != null) came = true else coverAsked.remove(it.id) }
             if (came) publishState()
         }
     }

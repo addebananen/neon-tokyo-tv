@@ -836,7 +836,8 @@ class YtModel(private val scope: CoroutineScope) {
                     // (Neon Tokyo OS: this box's own Listen again after YouTube Music's first shelf,
                     // where YouTube Music has its own: see MusicListens; with Quick picks of the
                     // box's own on top, right under them, the two that are the listener's together)
-                    val again = if (com.lumera.app.os.NeonOs.active && ytmCame) MusicListens.row() else null
+                    // (signed out it leads the tab, so it doesn't wait for YouTube Music: function critic round 23)
+                    val again = if (com.lumera.app.os.NeonOs.active && (ytmCame || YtEngine.account.value == null)) MusicListens.row() else null
                     // (Neon Tokyo OS: the albums and playlists saved on this TV, signed out, right
                     // after Listen again: function critic round 17 found them some 13 rows down)
                     val saved = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) MusicListens.savedRow() else null
@@ -975,13 +976,21 @@ class YtModel(private val scope: CoroutineScope) {
         YtLocalLists.row(YtLocalLists.LIKED)?.let { add(it) }
         addAll(YtLocalLists.listRows())
         MusicListens.savedRow()?.let { add(it) }
-        MusicListens.likedRow()?.let { add(it) }
-        MusicListens.row()?.let { add(it.copy(title = osEn("Spelat på TV:n", "Played on this TV"))) }
+        // (whole, not the music tab's newest few: the row's See all shows all of it; function critic round 23)
+        MusicListens.likedRow(Int.MAX_VALUE)?.let { add(it) }
+        MusicListens.row(Int.MAX_VALUE)?.let { add(it.copy(title = osEn("Spelat på TV:n", "Played on this TV"))) }
         // (what was turned down or disliked here, last, to be let back from its card's menu:
         // function critic round 22)
         (YtLocalLists.items(YtLocalLists.NOT_WANTED) + YtLocalLists.items(YtLocalLists.DISLIKED)).distinctBy { it.id }
             .takeIf { it.isNotEmpty() }?.let { add(YtRow("Turned down on this TV", it, null, 0)) }
     }
+
+    /**
+     * Neon Tokyo OS: the Library's row [title] of kind [type] as it is now (its See all page reads
+     * it again after a card is taken out: function critic round 23); null once it is empty.
+     */
+    fun libraryRow(title: String, type: Int): YtRow? =
+        (if (YtEngine.account.value == null) localRows() else library.value.rows).firstOrNull { it.title == title && it.type == type }
 
     /** Neon Tokyo OS, signed out: the library's rows of this TV's own made again at once, after a save, a like or a play. */
     private fun libraryNow() {

@@ -691,9 +691,7 @@ fun FeedScreen(
                         onSeeAll = if (com.lumera.app.os.NeonOs.active && feed === model.library && !shortsRow) ({
                             val key = com.lumera.app.youtube.YtLocalLists.keyOfType(row.type)
                             if (key != null) model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "ON THIS TV") { com.lumera.app.youtube.YtLocalLists.listRow(key) })
-                            else model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "LIBRARY") {
-                                model.library.value.rows.firstOrNull { it.title == row.title && it.type == row.type } ?: row
-                            })
+                            else model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, LIBRARY_PAGE) { model.libraryRow(row.title, row.type) })
                         }) else null
                     )
                     }
@@ -790,6 +788,9 @@ private fun SearchPill(onClick: () -> Unit, music: Boolean = false) {
 }
 
 /** A grid of one group: a playlist, history, a channel's videos. */
+/** The eyebrow of a Library row's own page (its See all). */
+private const val LIBRARY_PAGE = "LIBRARY"
+
 @Composable
 fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     var row by remember(screen) { mutableStateOf<YtRow?>(null) }
@@ -826,6 +827,18 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
             if (now == null) { if (model.stack.value.lastOrNull() == screen) model.pop() } else row = now
         }
     }
+    // (a Library row's own page: read again as what the TV keeps changes, and let go once the row
+    // is empty: function critic round 23 found a card taken out of History still on its page)
+    if (com.lumera.app.os.NeonOs.active && screen.eyebrow == LIBRARY_PAGE) LaunchedEffect(screen) {
+        kotlinx.coroutines.flow.merge(
+            com.lumera.app.youtube.LocalResume.version.drop(1),
+            com.lumera.app.youtube.MusicListens.changes.drop(1),
+            com.lumera.app.youtube.YtLocalLists.changes.drop(1)
+        ).collect {
+            val now = runCatching { screen.load() }.getOrNull()
+            if (now == null || now.items.isEmpty()) { if (model.stack.value.lastOrNull() == screen) model.pop() } else row = now
+        }
+    }
     val listEmpty = listKey != null && row?.items?.isEmpty() == true
     var renaming by remember(screen) { mutableStateOf(false) }
     val renameChip = remember { FocusRequester() }
@@ -839,7 +852,7 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     var refocusAt by remember(screen) { mutableStateOf(-1) }
     var sizeWas by remember(screen) { mutableStateOf(-1) }
     val again = remember { FocusRequester() }
-    if (com.lumera.app.os.NeonOs.active && listKey != null) LaunchedEffect(row) {
+    if (com.lumera.app.os.NeonOs.active && (listKey != null || screen.eyebrow == LIBRARY_PAGE)) LaunchedEffect(row) {
         val items = row?.items ?: return@LaunchedEffect
         val n = items.size
         val was = sizeWas

@@ -189,7 +189,7 @@ internal fun ChannelHeader(
                             when (com.lumera.app.youtube.YtFollows.toggle(screen.channelId, screen.title, avatar)) {
                                 true -> YtPlayback.say("Following on this TV: new videos show in Subscriptions")
                                 false -> YtPlayback.say("No longer followed on this TV")
-                                null -> if (onSignIn != null) { YtPlayback.say("Sign in to subscribe"); onSignIn() } else YtPlayback.say("Sign in to subscribe")
+                                null -> if (onSignIn != null && !com.lumera.app.youtube.YtFollows.refusal().startsWith("This TV")) { YtPlayback.say("Sign in to subscribe"); onSignIn() } else YtPlayback.say(com.lumera.app.youtube.YtFollows.refusal())
                             }
                         }
                     }

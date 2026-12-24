@@ -75,6 +75,18 @@ object CoverRules {
     }
 
     /**
+     * Whether a catalogue's artist names every one of [asked]'s artists: "Daryl Hall & John Oates"
+     * for "Hall & Oates", never "Paul Simon" for "Simon & Garfunkel" (function critic round 23: the
+     * lead alone let a solo record's cover win).
+     */
+    fun namesAll(found: String, asked: String): Boolean {
+        fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        val have = words(found).toSet()
+        val parts = asked.split(Regex("""\s*[,&/×+]\s*|\s+(?:x|with|vs\.?|and)\s+""", RegexOption.IGNORE_CASE)).map { words(it) }.filter { it.isNotEmpty() }
+        return parts.isNotEmpty() && parts.all { have.containsAll(it) }
+    }
+
+    /**
      * The first of several artists: "Queen and David Bowie", "Queen & David Bowie", "A x B",
      * "A with B", "A / B", "A × B" → the first. "and" splits only before a name ("Simon and
      * Garfunkel", not "Florence and the Machine"). Function critic round 21: the whole duet's
@@ -211,7 +223,11 @@ object CoverArt {
             // "Hall" alone found no "Daryl Hall & John Oates"; function critic round 22)
             val full = CoverRules.fullArtist(v.title, v.channel)?.takeIf { com.lumera.app.os.NeonOs.active && norm(it) != norm(artist) }
             val whole = full?.let { lookup(artist, track, v.durationMs, v.title, recordLength, asked = it) }
-            if (whole is Answer.Found) whole else lookup(artist, track, v.durationMs, v.title, recordLength = recordLength)
+            // (the second ask keeps the gap between asks too: function critic round 23)
+            if (whole is Answer.Found) whole else {
+                if (whole != null) { kotlinx.coroutines.delay(GAP_MS); lastAsk = System.currentTimeMillis() }
+                lookup(artist, track, v.durationMs, v.title, recordLength = recordLength)
+            }
         }
         when (answer) {
             is Answer.Found -> keep(v.id, answer.url)
@@ -274,7 +290,7 @@ object CoverArt {
                     val foundTrack = norm(item.optString("title_short").ifEmpty { item.optString("title") })
                     // (the song's lead artist itself, not one named inside a duet's name: round 21)
                     val foundName = item.optJSONObject("artist")?.optString("name").orEmpty()
-                    val artistOk = CoverRules.sameArtist(foundName, lead) || (asked != artist && (CoverRules.sameArtist(foundName, asked) || CoverRules.namesLead(foundName, lead)))
+                    val artistOk = CoverRules.sameArtist(foundName, lead) || (asked != artist && (CoverRules.sameArtist(foundName, asked) || CoverRules.namesAll(foundName, asked)))
                     val trackOk = foundTrack.isNotEmpty() && (foundTrack.contains(t) || t.contains(foundTrack))
                     if (!artistOk || !trackOk) continue
                     val album = item.optJSONObject("album") ?: continue

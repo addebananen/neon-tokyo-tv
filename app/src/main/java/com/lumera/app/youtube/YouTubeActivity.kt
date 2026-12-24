@@ -564,7 +564,7 @@ class YouTubeActivity : ComponentActivity() {
                     when {
                         kept != null -> kept.id
                         artist -> kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.page(video.id) }.getOrNull() }
-                            .let { page -> if (page == null) video.channelId else page.channelId ?: video.channelId ?: video.id }
+                            .let { page -> if (page == null) null else page.channelId ?: video.id }
                         else -> video.channelId ?: video.id
                     }
                 } finally { followBusy = false }
@@ -582,7 +582,7 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast(when (YtFollows.toggle(id, video.title, video.thumb, music = if (artist) video.id else null)) {
                     true -> "Following on this TV: new videos show in Subscriptions"
                     false -> "No longer followed on this TV"
-                    null -> "Sign in to subscribe"
+                    null -> YtFollows.refusal()
                 })
             }
             // (the list the card was shown in: function critic round 21)
@@ -623,15 +623,19 @@ class YouTubeActivity : ComponentActivity() {
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, false)
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.DISLIKED, video, false)
                 if (video.id in MusicListens.disliked()) MusicListens.dislike(video, false)
+                YtPlayback.dislikedChanged(video.id, false)
                 model.toast("Back in the rows on this TV")
             }
             com.lumera.app.youtube.ui.CardAction.SaveQueue -> {
                 val s = YtPlayback.state.value
-                val songs = listOfNotNull(s.video) + s.upNext
+                // (the songs queued, not the radio YouTube plays after them; with nothing queued by
+                // hand, the list playing: function critic round 23)
+                val songs = listOfNotNull(s.video) + (if (s.queued > 0) s.upNext.take(s.queued) else s.upNext)
                 val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date())
                 val made = com.lumera.app.youtube.YtLocalLists.newListOf("Queue, $day", songs)
+                val kept = made?.let { com.lumera.app.youtube.YtLocalLists.items(it.first).size } ?: 0
                 model.toast(when {
-                    made != null -> "Saved as \u201C${made.second}\u201D on this TV: ${songs.size.coerceAtMost(200)} songs"
+                    made != null -> "Saved as \u201C${made.second}\u201D on this TV: ${if (kept == 1) "1 song" else "$kept songs"}"
                     com.lumera.app.youtube.YtLocalLists.lists().size >= com.lumera.app.youtube.YtLocalLists.MAX_LISTS -> "This TV keeps ${com.lumera.app.youtube.YtLocalLists.MAX_LISTS} playlists: delete one first"
                     else -> "Not saved, try again"
                 })

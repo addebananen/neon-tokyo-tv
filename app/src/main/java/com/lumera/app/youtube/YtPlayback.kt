@@ -2976,6 +2976,12 @@ object YtPlayback {
         _state.update { if (it.video?.id == id && it.liked != on) it.copy(liked = on) else it }
     }
 
+    /** Neon Tokyo OS, signed out: [id]'s dislike taken back from a card; the player's thumb follows (function critic round 23). */
+    fun dislikedChanged(id: String, on: Boolean) {
+        if (YtEngine.account.value != null) return
+        _state.update { if (it.video?.id == id && it.disliked != on) it.copy(disliked = on) else it }
+    }
+
     /** Neon Tokyo OS, signed out: the TV's own likes and dislikes let go; the playing item's thumbs follow (function critic round 22). */
     fun likesCleared() {
         if (YtEngine.account.value != null) return
@@ -2998,7 +3004,7 @@ object YtPlayback {
             when (YtFollows.toggle(channelId, s.channel, s.channelAvatar)) {
                 true -> { _state.update { if (it.channelId == channelId) it.copy(subscribed = true) else it }; say("Following on this TV: new videos show in Subscriptions") }
                 false -> { _state.update { if (it.channelId == channelId) it.copy(subscribed = false) else it }; say("No longer followed on this TV") }
-                null -> say("Sign in to subscribe")
+                null -> say(YtFollows.refusal())
             }
             return
         }

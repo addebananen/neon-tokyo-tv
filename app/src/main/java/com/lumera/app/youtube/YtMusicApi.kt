@@ -33,6 +33,9 @@ object YtMusicApi {
             // (Neon Tokyo OS: a whole ask ends by 12 s: the callers' own time limits can't cut a
             // blocking call short, and a party phone's search ran past its 20 s; function critic round 13)
             .apply { if (com.lumera.app.os.NeonOs.active) callTimeout(12, TimeUnit.SECONDS) }
+            // (asks are queued now, not run on their caller's thread: as many at once as before,
+            // not OkHttp's five a host)
+            .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 32; maxRequestsPerHost = 16 })
             .build()
     }
 
@@ -171,7 +174,7 @@ object YtMusicApi {
     }
 
     /** One radio's items from [videoId], its second part too when the first is short; null unanswered. */
-    private fun radioItems(videoId: String, swapped: MutableMap<String, String>): List<YtMusicParse.Item>? {
+    private suspend fun radioItems(videoId: String, swapped: MutableMap<String, String>): List<YtMusicParse.Item>? {
         val ask = "\"videoId\":${quote(videoId)},\"playlistId\":${quote("RDAMVM$videoId")},\"isAudioOnly\":true," +
             "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
         val root = post("next", ask) ?: return null
@@ -439,8 +442,12 @@ object YtMusicApi {
      */
     @Volatile private var visitor: String? = null
 
-    /** Posts to YouTube Music's web API; [fields] goes in the body after the client. Null on any failure. */
-    private fun post(endpoint: String, fields: String?): com.google.gson.JsonElement? = runCatching {
+    /**
+     * Posts to YouTube Music's web API; [fields] goes in the body after the client. Null on any failure.
+     * (Neon Tokyo OS: the call is let go when its coroutine is: a time limit round an ask, as Follow's
+     * 6 s, now really ends it, where a blocking execute() ran on for its whole 12 s; function critic round 23.)
+     */
+    private suspend fun post(endpoint: String, fields: String?): com.google.gson.JsonElement? = try {
         val body = buildString {
             append("{\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"").append(version)
             append("\",\"hl\":\"en\",\"gl\":\"").append(region).append('"')
@@ -459,11 +466,28 @@ object YtMusicApi {
             .header("X-YouTube-Client-Version", version)
             .apply { visitor?.let { header("X-Goog-Visitor-Id", it) } }
             .build()
-        http.newCall(request).execute().use { r ->
-            if (!r.isSuccessful) { Log.w(TAG, "$endpoint: HTTP ${r.code}"); return@use null }
-            YtMusicParse.parse(r.body?.string().orEmpty())?.also { root ->
-                if (visitor == null) visitor = YtMusicParse.visitorOf(root)
-            }
+        val call = http.newCall(request)
+        val text = kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                    if (cont.isActive) cont.resumeWith(Result.failure(e))
+                }
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                    val got = runCatching {
+                        response.use { r -> if (!r.isSuccessful) { Log.w(TAG, "$endpoint: HTTP ${r.code}"); null } else r.body?.string() }
+                    }
+                    if (cont.isActive) cont.resumeWith(got)
+                }
+            })
         }
-    }.onFailure { Log.w(TAG, "$endpoint failed: ${it.message}") }.getOrNull()
+        text?.let { YtMusicParse.parse(it) }?.also { root ->
+            if (visitor == null) visitor = YtMusicParse.visitorOf(root)
+        }
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "$endpoint failed: ${e.message}")
+        null
+    }
 }

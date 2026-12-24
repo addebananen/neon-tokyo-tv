@@ -290,7 +290,8 @@ internal object MusicListens {
     }
 
     /** The music tab's row of the songs liked on this TV (null: none yet). */
-    fun likedRow(): YtRow? = liked().takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Gillat på TV:n", "Liked on this TV"), it.take(40), null, 0) }
+    /** [max]: the music tab shows the newest 40; the Library (and its See all) all of them (function critic round 23). */
+    fun likedRow(max: Int = 40): YtRow? = liked().takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Gillat på TV:n", "Liked on this TV"), it.take(max), null, 0) }
 
     private const val PLAYS = "plays"
     @Volatile private var playsCache: MutableMap<String, Int>? = null
@@ -553,7 +554,7 @@ internal object MusicListens {
      * newest first, a song played from a page in the row shown by the page alone; null with fewer
      * than [ROW_AT] in it.
      */
-    fun row(): YtRow? {
+    fun row(max: Int = 20): YtRow? {
         val songs = all()
         val pages = pages()
         // (a song is shown by its page only when it was heard as part of it, within three hours of
@@ -571,6 +572,6 @@ internal object MusicListens {
         }
         val mixed = (pages.map { it.card to it.at } + songs.filter { !fromPage(it.id) }.mapIndexed { i, v -> v to (heardAt[v.id] ?: (-i).toLong()) })
             .sortedByDescending { it.second }.map { it.first }
-        return mixed.takeIf { it.size >= ROW_AT }?.let { YtRow(osEn("Lyssna igen", "Listen again"), it.take(20), null, 0) }
+        return mixed.takeIf { it.size >= ROW_AT }?.let { YtRow(osEn("Lyssna igen", "Listen again"), it.take(max), null, 0) }
     }
 }

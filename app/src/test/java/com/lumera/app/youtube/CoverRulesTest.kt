@@ -62,6 +62,10 @@ class CoverRulesTest {
         assertEquals("Hall" to "Rich Girl", CoverRules.query("Hall & Oates - Rich Girl (Official Video)", "HallAndOatesVEVO"))
         assertTrue(CoverRules.namesLead("Daryl Hall & John Oates", "Hall"))
         assertFalse(CoverRules.namesLead("David Bowie", "Queen"))
+        // (every one of the duo named, never the lead's solo records: function critic round 23)
+        assertTrue(CoverRules.namesAll("Daryl Hall & John Oates", "Hall & Oates"))
+        assertFalse(CoverRules.namesAll("Paul Simon", "Simon & Garfunkel"))
+        assertTrue(CoverRules.namesAll("Florence + the Machine", "Florence and the Machine"))
         assertEquals(CoverRules.plainTitle("Bohemian Rhapsody"), CoverRules.plainTitle("Bohemian Rhapsody (Official Video Remastered)"))
     }
 }

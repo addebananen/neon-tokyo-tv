@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -767,8 +768,13 @@ fun YtRowView(
             contentPadding = PaddingValues(start = gutter, end = gutter, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {
+            // (Neon Tokyo OS: Right at the row's end stays there, as on YouTube's TV app: run 636's
+            // walk left the row for the header's search pill, where OK opened the search; function
+            // critic round 23)
+            val seeAllShown = onSeeAll != null && row.items.size > 1
             itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
-                val m = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
+                val m = (if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
+                    .then(if (com.lumera.app.os.NeonOs.active && i == row.items.lastIndex && !seeAllShown) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
                 YtCard(
                     v,
                     onClick = { onOpen(v, row) },
@@ -778,7 +784,7 @@ fun YtRowView(
                     modifier = m
                 )
             }
-            if (onSeeAll != null && row.items.size > 1) item(key = "see-all") {
+            if (seeAllShown) item(key = "see-all") {
                 val noun = remember(row.items) {
                     val half = row.items.size / 2
                     when {
@@ -815,6 +821,7 @@ private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClic
                 .background(androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, lit))
                 .border(1.dp, Yt.Line.copy(alpha = 1f - lit), RoundedCornerShape(Yt.CardCorner))
                 .onFocusChanged { focused = it.isFocused }
+                .focusProperties { right = FocusRequester.Cancel }
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
