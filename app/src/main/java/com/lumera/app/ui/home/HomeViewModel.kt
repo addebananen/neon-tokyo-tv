@@ -41,10 +41,25 @@ class HomeViewModel @Inject constructor(
     private val tmdbService: TmdbService,
     private val tmdbMetadataService: TmdbMetadataService,
     private val smartHome: SmartHomeRepository,
-    private val traktSyncManager: com.lumera.app.data.trakt.TraktSyncManager
+    private val traktSyncManager: com.lumera.app.data.trakt.TraktSyncManager,
+    private val ratings: com.lumera.app.data.ratings.TitleRatings
 ) : ViewModel() {
 
     // ── Neon Tokyo OS: the title menu (hold OK on a title) ──
+
+    /** What the profile thought of [item] (-1 not for it, 1 liked, 2 loved, 0 unsaid). */
+    fun ratingOf(item: MetaItem): Int = ratings.of(item.id)?.key ?: 0
+
+    /** Says what the profile thought of [item] (0 takes it back), for its own rows and Trakt. */
+    fun rate(item: MetaItem, key: Int) {
+        ratings.set(item.id, if (item.type == "series") "series" else "movie", com.lumera.app.data.ratings.TitleRatings.Rating.of(key), viewModelScope)
+        // "Not for me" takes it out of the page's recommendations at once (ranked lists keep it)
+        if (key == com.lumera.app.data.ratings.TitleRatings.Rating.NOT_FOR_ME.key) _state.update { current ->
+            current.copy(mixedRows = current.mixedRows.map { row ->
+                if (row is CategoryRow && !isRanked(row) && row.items.size > 1 && row.items.any { it.id == item.id }) row.copy(items = row.items.filterNot { it.id == item.id }) else row
+            })
+        }
+    }
 
     /** Whether [item] is in My list. */
     suspend fun inMyList(item: MetaItem): Boolean =
@@ -127,18 +142,23 @@ class HomeViewModel @Inject constructor(
         val ordered = if (hubs.isEmpty() || rest.isEmpty()) rows else rest.take(at) + hubs + rest.drop(at)
         val seen = HashSet<String>()
         val watched = _state.value.watchedIds
+        // (what the profile said is not for it leaves its recommendations; a ranked list keeps its ranks)
+        val notForMe = runCatching { ratings.notForMe() }.getOrDefault(emptySet())
         return ordered.map { row ->
             if (row !is CategoryRow || row.items.isEmpty()) return@map row
-            val ranked = row.id == SmartHome.TOP_SWEDEN_ID || row.id == SmartHome.TOP_SWEDEN_FILMS_ID ||
-                smartHome.isTopSwedenCatalog(row.id)
+            val ranked = isRanked(row)
             val items = if (ranked) row.items else {
-                val (fresh, again) = row.items.partition { it.id !in seen && it.id !in watched }
-                if (again.isEmpty() || fresh.isEmpty()) row.items else fresh + again
+                val kept = if (notForMe.isEmpty()) row.items else row.items.filter { it.id !in notForMe }.ifEmpty { row.items }
+                val (fresh, again) = kept.partition { it.id !in seen && it.id !in watched }
+                if (again.isEmpty() || fresh.isEmpty()) kept else fresh + again
             }
             row.items.forEach { seen += it.id }
             if (items === row.items) row else row.copy(items = items)
         }
     }
+
+    private fun isRanked(row: CategoryRow) = row.id == SmartHome.TOP_SWEDEN_ID || row.id == SmartHome.TOP_SWEDEN_FILMS_ID ||
+        smartHome.isTopSwedenCatalog(row.id)
 
     /** Swaps in fresh smart rows, keeping every row's loaded items and patches. */
     private fun applySmartRows(profileId: Int?, rows: SmartRows) {
@@ -155,6 +175,8 @@ class HomeViewModel @Inject constructor(
     private fun refreshSmartRows(profileId: Int) {
         smartJob?.cancel()
         smartJob = viewModelScope.launch {
+            // (Neon Tokyo OS: a film asked about that came out leaves its notice now)
+            if (com.lumera.app.os.NeonOs.active) launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.lumera.app.os.OsComingSoon.check(context) } }
             val rows = runCatching { smartHome.build(profileId) }.getOrNull() ?: return@launch
             if (rows != smartRows) applySmartRows(profileId, rows)
         }
@@ -604,6 +626,49 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    // Neon Tokyo OS on the box: the hero's trailer per title ("type:id" to its YouTube key), for
+    // Home's motion hero (critic film round 21: the Apple TV app's and Netflix's Home heroes move)
+    private val heroTrailerKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val heroTrailerAsked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val _heroTrailer = MutableStateFlow<Pair<String, String>?>(null)
+    val heroTrailer: StateFlow<Pair<String, String>?> = _heroTrailer
+
+    fun requestHeroTrailer(item: MetaItem?) {
+        if (!com.lumera.app.BuildConfig.NEON_OS || item == null) return
+        val id = "${item.type}:${item.id}"
+        heroTrailerKeys[id]?.let { _heroTrailer.value = id to it; return }
+        if (!heroTrailerAsked.add(id)) return
+        val language = tmdbProfileCache?.tmdbLanguage?.ifBlank { null } ?: "en"
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val mediaType = tmdbService.normalizeMediaType(item.type)
+                val tmdbId = tmdbService.ensureTmdbId(item.id, mediaType) ?: return@launch
+                val key = tmdbMetadataService.fetchBestTrailerKey(tmdbId, mediaType, language)?.key?.takeIf { it.isNotBlank() } ?: return@launch
+                heroTrailerKeys[id] = key
+                _heroTrailer.value = id to key
+            }.onFailure { Log.w("HomeViewModel", "hero trailer for ${item.id}: ${it.message}") }
+        }
+    }
+
+    // Neon Tokyo OS: a series' seasons for Home's facts line, for a catalog's series that comes
+    // without its episodes ("Series · Drama · 2026" said nothing of its size, critic film round 22)
+    private val osSeasonsAsked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    fun ensureOsSeasons(item: MetaItem?) {
+        if (!com.lumera.app.os.NeonOs.active || item == null || item.type != "series") return
+        if (!item.videos.isNullOrEmpty() || OsHomeSeasons.known.containsKey(item.id)) return
+        if (!osSeasonsAsked.add(item.id)) return
+        val language = tmdbProfileCache?.tmdbLanguage?.ifBlank { null } ?: "en"
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val mediaType = tmdbService.normalizeMediaType(item.type)
+                val tmdbId = tmdbService.ensureTmdbId(item.id, mediaType) ?: return@launch
+                val seasons = tmdbMetadataService.fetchEnrichment(tmdbId, mediaType, language)?.seasons ?: return@launch
+                kotlinx.coroutines.withContext(Dispatchers.Main) { OsHomeSeasons.known[item.id] = seasons }
+            }.onFailure { Log.w("HomeViewModel", "seasons for ${item.id}: ${it.message}") }
+        }
+    }
+
     private fun markTmdbEnriched(type: String, id: String) {
         _state.update { it.copy(tmdbEnrichedIds = it.tmdbEnrichedIds + "$type:$id") }
     }
@@ -905,4 +970,9 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
+}
+
+/** Neon Tokyo OS: series' season counts from TMDB, by id, for Home's facts line. */
+internal object OsHomeSeasons {
+    val known = androidx.compose.runtime.mutableStateMapOf<String, Int>()
 }

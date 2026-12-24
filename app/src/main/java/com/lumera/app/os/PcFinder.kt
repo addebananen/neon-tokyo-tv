@@ -149,6 +149,28 @@ class PcFinder(private val context: Context) {
             }
         }.getOrNull()
 
+        /**
+         * Whether the box's Wi-Fi is on 5 GHz or more with a link of about 400 Mbps or faster (Wi-Fi 5/6
+         * near the router): enough for a 1440p stream. False on a cable or unknown.
+         */
+        fun fastWifi(context: Context): Boolean = runCatching {
+            if (OsGames.demo) return@runCatching false
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching false
+            if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return@runCatching false
+            val info = (if (android.os.Build.VERSION.SDK_INT >= 29) caps.transportInfo as? android.net.wifi.WifiInfo else null)
+                ?: @Suppress("DEPRECATION") context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)?.connectionInfo
+                ?: return@runCatching false
+            // (with a margin either way, so a link wavering round 400 Mbps never flips the stream
+            // between 1440p and 1080p, each flip a rewrite of Moonlight's settings; function critic 7)
+            val fast = info.frequency >= 4_900 && if (lastFast) info.linkSpeed >= 300 else info.linkSpeed >= 450
+            lastFast = fast
+            fast
+        }.getOrDefault(false)
+
+        /** What [fastWifi] said last (its margin). */
+        @Volatile private var lastFast = false
+
         /** One PC from its page's XML. */
         fun parse(xml: String, fallbackName: String, address: String): Pc {
             fun tag(t: String) = Regex("<$t>([^<]*)</$t>").find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
@@ -183,9 +205,12 @@ class PcFinder(private val context: Context) {
                 if (app != null) putExtra("AppName", app)
             } else context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val ok = runCatching { context.startActivity(intent) }.isSuccess
-            Log.i(TAG, "play $pc (${app ?: "its list"}) known=$known started=$ok")
-            return ok
+            // (Moonlight set up for the box first, the first time only)
+            MoonlightTune.thenStart(context, pkg) {
+                val ok = runCatching { context.startActivity(intent) }.isSuccess
+                Log.i(TAG, "play $pc (${app ?: "its list"}) known=$known started=$ok")
+            }
+            return true
         }
     }
 }

@@ -131,7 +131,9 @@ fun Modifier.glassLift(
     focused: Boolean,
     shape: Shape,
     lift: Float = Glass.LIFT,
-    gloss: Boolean = true
+    gloss: Boolean = true,
+    /** Grows to the right only, so a row's first card in focus stays on the page's keyline. */
+    pinLeft: Boolean = false
 ): Modifier = if (com.lumera.app.ui.motion.NeonMotion.enabled) {
     // Neon Tokyo OS: cards and posters tip, catch the light and breathe; small things only lift
     val card = lift >= Glass.LIFT
@@ -143,7 +145,8 @@ fun Modifier.glassLift(
             lift = if (card) com.lumera.app.ui.motion.NeonMotion.POSTER_LIFT else lift,
             sweep = card, breathe = card,
             glow = if (card) accent else Color.Unspecified,
-            ring = card
+            ring = card,
+            pinLeft = pinLeft
         )
     }
 } else composed {
@@ -153,6 +156,7 @@ fun Modifier.glassLift(
         val s = 1f + (lift - 1f) * k
         scaleX = s
         scaleY = s
+        if (pinLeft) translationX = (s - 1f) * size.width / 2f
         shadowElevation = (18.dp.toPx() * t.coerceIn(0f, 1f))
         this.shape = shape
         clip = false

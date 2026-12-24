@@ -65,6 +65,7 @@ import com.lumera.app.data.tmdb.TmdbEpisodeEnrichment
 import com.lumera.app.livetv.okPress
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.FocusPivotSpec
+import com.lumera.app.ui.motion.osLeadingFade
 import com.lumera.app.ui.theme.Glass
 import com.lumera.app.ui.theme.glassLift
 import com.lumera.app.ui.theme.themed
@@ -92,8 +93,11 @@ internal fun OsEpisodeShelf(
     /** Up from the top of the shelf: back to Play. */
     upRequester: FocusRequester,
     onPlay: (MetaVideo) -> Unit,
-    onChooseSource: (MetaVideo) -> Unit,
-    modifier: Modifier = Modifier
+    /** Hold OK on an episode: its menu (a source, watched, watched up to here). */
+    onHold: (MetaVideo) -> Unit,
+    modifier: Modifier = Modifier,
+    /** This profile keeps what lies ahead hidden: the stills and stories of the unseen episodes after [upNext]. */
+    hideAhead: Boolean = false
 ) {
     val seasons = remember(videos) { videos.filter { it.season > 0 }.groupBy { it.season }.toSortedMap() }
     if (seasons.isEmpty()) return
@@ -110,6 +114,10 @@ internal fun OsEpisodeShelf(
     val many = seasons.size > 1
     val density = LocalDensity.current
     val pivot = remember(density) {
+        // (the card in focus grows to the right from the keyline, so the card, its grown edge and
+        // its words all stand on the line, first or scrolled; critic film round 4: a scrolled
+        // episode's words stood 15 dp in; round 6: grown from its middle it stood 14 dp past the
+        // page's 48 dp line)
         FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
     }
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
@@ -151,24 +159,41 @@ internal fun OsEpisodeShelf(
             }
         }
         Spacer(Modifier.height(14.dp))
+        val rowFocus = rememberOsRowFocus()
         CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
             LazyRow(
                 state = rowState,
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                // Episodes scrolled past the page's edge melt away there, as Home's rows do (critic
+                // round 2: the last one's story stood cut at the screen's edge under the avatar)
+                modifier = Modifier.osLeadingFade(clearUntil = 34.dp, opaqueAt = 41.dp, tail = 10.dp),
+                // (room for the card in focus to grow to the right without reaching the next one)
+                horizontalArrangement = Arrangement.spacedBy(30.dp),
                 contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
             ) {
                 itemsIndexed(episodes, key = { _, ep -> "${ep.season}:${ep.episode}:${ep.id}" }) { index, ep ->
                     val key = "S${ep.season}:E${ep.episode}"
                     val p = progress[key]
                     val isUpNext = upNext != null && ep.season == upNext.season && ep.episode == upNext.episode
+                    // (ahead of the viewer: unseen, after the one Play starts, or after the first of
+                    // a series not begun; Plex's spoiler-free episodes, critic film round 22)
+                    val ahead = hideAhead && p?.watched != true && !isUpNext && (p?.progress ?: 0f) <= 0.01f && when {
+                        upNext != null -> ep.season > upNext.season || (ep.season == upNext.season && ep.episode > upNext.episode)
+                        else -> !(ep.season == seasons.firstKey() && index == 0)
+                    }
+                    // (the ones after the card in focus part for it, its words with it, round 8:
+                    // 236 dp grown by .12)
+                    Box(Modifier.osMakeRoom(rowFocus, index, 28.dp)) {
                     OsEpisodeCard(
                         episode = ep,
                         enrichment = enrichment[key],
                         progress = p?.progress?.takeIf { !p.watched && it > 0.01f },
                         watched = p?.watched == true,
+                        // (no "UP NEXT" on the first episode of a series not begun: it only said
+                        // again what "Play S1 E1" says, critic film round 19)
                         mark = when {
                             !isUpNext -> null
                             upNextBegun -> "RESUME"
+                            progress.values.none { it.watched || it.progress > 0.01f } -> null
                             else -> "UP NEXT"
                         },
                         modifier = Modifier
@@ -179,8 +204,10 @@ internal fun OsEpisodeShelf(
                             }
                             .onPreviewKeyEvent { repeatGate.shouldConsume(it) },
                         onPlay = { onPlay(ep) },
-                        onChooseSource = { onChooseSource(ep) }
+                        onChooseSource = { onHold(ep) },
+                        spoilerFree = ahead
                     )
+                    }
                 }
             }
         }
@@ -237,7 +264,9 @@ private fun OsEpisodeCard(
     mark: String?,
     modifier: Modifier,
     onPlay: () -> Unit,
-    onChooseSource: () -> Unit
+    onChooseSource: () -> Unit,
+    /** Its still drawn from a tiny copy, soft as frosted glass, and its story kept back. */
+    spoilerFree: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Glass.CardCorner)
@@ -256,13 +285,25 @@ private fun OsEpisodeCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .onFocusChanged { focused = it.isFocused }
-                .glassLift(focused, shape)
+                .glassLift(focused, shape, pinLeft = true)
                 .clip(shape)
                 .background(Color.White.copy(alpha = 0.07f))
                 .okPress(onClick = onPlay, onHold = onChooseSource)
                 .focusable()
         ) {
-            if (picture != null) {
+            if (picture != null && spoilerFree) {
+                // (a 32 x 18 copy drawn large: only its light and colour are left, on every box,
+                // where a blur needs Android 12)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val tiny = remember(picture) { coil.request.ImageRequest.Builder(context).data(picture).size(32, 18).memoryCacheKey("$picture#ahead").build() }
+                AsyncImage(
+                    model = tiny,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (coming != null) 0.45f else 0.8f }
+                )
+            } else if (picture != null) {
                 AsyncImage(
                     model = picture,
                     contentDescription = title,
@@ -335,22 +376,25 @@ private fun OsEpisodeCard(
                     Modifier
                         .align(Alignment.Center)
                         .graphicsLayer { alpha = textLit; val s = 0.85f + 0.15f * textLit; scaleX = s; scaleY = s }
-                        .size(40.dp)
-                        .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                        // (one play mark with the trailers' own, disc and glyph, critic film round 9)
+                        .size(42.dp)
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
+        // One way of writing a length across the OS: "1 h", "1 h 11 min", "54 min" (round 1 found
+        // "1 H 0 MIN" in capitals)
         val facts = listOfNotNull(
-            "EPISODE ${episode.episode}",
-            minutes?.takeIf { it > 0 }?.let { if (it >= 60) "${it / 60} H ${it % 60} MIN" else "$it MIN" }
+            "Episode ${episode.episode}",
+            minutes?.takeIf { it > 0 }?.let { osLength(it) }
         ).joinToString("  ·  ")
         Text(
             text = facts,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp).themed(),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp).themed(),
             color = Color.White.copy(alpha = 0.5f + 0.15f * textLit),
             maxLines = 1
         )
@@ -362,15 +406,36 @@ private fun OsEpisodeCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (story != null) {
+        if (story != null && spoilerFree) {
             Spacer(Modifier.height(4.dp))
             Text(
-                text = story,
+                text = "Story kept back until you get here",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
+                color = Color.White.copy(alpha = 0.4f + 0.12f * textLit),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        } else if (story != null) {
+            Spacer(Modifier.height(4.dp))
+            // (cut on a whole word: "naviga…", "s…" read as broken, critic film round 18)
+            var shown by remember(story) { mutableStateOf(story) }
+            Text(
+                text = shown,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.52f + 0.16f * textLit),
                 maxLines = 3,
-                overflow = TextOverflow.Ellipsis
+                overflow = if (shown != story) TextOverflow.Ellipsis else TextOverflow.Clip,
+                onTextLayout = { r ->
+                    if (shown == story && r.hasVisualOverflow) shown = com.lumera.app.os.osWordCut(story, r.getLineEnd(r.lineCount - 1))
+                }
             )
         }
     }
+}
+
+/** A length as the OS writes it everywhere: "1 h", "1 h 11 min", "54 min". */
+internal fun osLength(minutes: Int): String = when {
+    minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60} h"
+    minutes >= 60 -> "${minutes / 60} h ${minutes % 60} min"
+    else -> "$minutes min"
 }

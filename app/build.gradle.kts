@@ -31,6 +31,9 @@ android {
     // app's APK stays exactly as it was
     if ((project.findProperty("ntEdition") as String?) == "os") {
         sourceSets["main"].assets.srcDir("src/os/assets")
+        // and its own startup profile on top of the shared one: the OS's services, root shell
+        // and remote bridge start with Home too (the speed critic, round 6)
+        sourceSets["main"].baselineProfiles.srcDir("src/os/baselineProfiles")
     }
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none
@@ -44,9 +47,10 @@ android {
         buildConfigField("boolean", "NEON_OS", "$neonOs")
         if (neonOs) resValue("string", "app_name", "Neon Tokyo OS")
         // Neon Tokyo OS: Home comes up with no starting window of the TV app's skyline (it flashed
-        // for a frame between an app and Home's zoom out of it); the TV app's stays as it was
-        resValue("bool", "nt_home_no_preview", "$neonOs")
-        resValue("color", "nt_home_cover", if (neonOs) "#FF040A14" else "#00000000")
+        // for a frame between an app and Home's zoom out of it); the Google TV app wears the OS
+        // too now (NeonOs.lite), so both start the same way
+        resValue("bool", "nt_home_no_preview", "true")
+        resValue("color", "nt_home_cover", "#FF040A14")
         minSdk = 26
         targetSdk = 34
         // CI passes -PntVersionCode / -PntVersionName so every build is a new, updatable release
@@ -107,6 +111,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Neon Tokyo OS: names kept, so every crash, ANR, freeze and StrictMode stack from the
+            // box or the CI reads as it is (the repository is public; R8 still shrinks and optimises)
+            // (the app's own code: kept whole for the Google TV app, names and fields kept but
+            // optimised for the OS; see proguard-tv.pro and proguard-os.pro)
+            if ((project.findProperty("ntEdition") as String?) == "os") proguardFile("proguard-os.pro") else proguardFile("proguard-tv.pro")
         }
     }
 
@@ -171,6 +180,37 @@ abstract class PhoneRemoteAssets : DefaultTask() {
 
 val phoneRemoteAssets = tasks.register<PhoneRemoteAssets>("phoneRemoteAssets") {
     webDir.set(rootProject.layout.projectDirectory.dir("web"))
+}
+
+/**
+ * The Google TV app wearing the OS (NeonOs.lite, the TCL edition): the OS's own assets it uses too,
+ * its fonts (the film start's neon tube), its interface sounds, the room's "What should we watch?"
+ * page and Deep Blue's looks, without what only the SK3 runs: the film's depth atlas for the GPU
+ * relight (6 MB) and the games' drop page.
+ */
+abstract class OsLiteAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val osAssets: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(osAssets) {
+                exclude("tide/depth.bin*", "game_drop.html")
+            }
+            into(outputDir)
+        }
+    }
+}
+
+val osLiteAssets = tasks.register<OsLiteAssets>("osLiteAssets") {
+    osAssets.set(layout.projectDirectory.dir("src/os/assets"))
 }
 
 /**
@@ -241,6 +281,20 @@ abstract class OsManifestPermissions : DefaultTask() {
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 """
         if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
+        // A page sent from the phone opens in the TV app that takes its links (Netflix, SVT Play):
+        // Android 11+ shows the app which apps take web links only when it says it looks for them
+        val webLinks = """
+        <!-- neontokyo-os-web-links -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+"""
+        if ("neontokyo-os-web-links" !in out) {
+            check("</queries>" in out) { "the OS manifest has no <queries> to add web links to" }
+            out = out.replaceFirst("</queries>", "$webLinks    </queries>")
+        }
         updatedManifest.get().asFile.writeText(out)
     }
 }
@@ -248,6 +302,10 @@ abstract class OsManifestPermissions : DefaultTask() {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(phoneRemoteAssets, PhoneRemoteAssets::outputDir)
+        // The Google TV app: the OS's light assets for its TCL edition (NeonOs.lite)
+        if ((project.findProperty("ntEdition") as String?) != "os") {
+            variant.sources.assets?.addGeneratedSourceDirectory(osLiteAssets, OsLiteAssets::outputDir)
+        }
         if ((project.findProperty("ntEdition") as String?) == "os") {
             val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
             val task = project.tasks.register<OsManifestPermissions>(name)

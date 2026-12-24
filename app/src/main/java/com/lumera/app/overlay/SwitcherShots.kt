@@ -45,9 +45,10 @@ internal class SwitcherShots(private val service: AccessibilityService) {
     private val tick = Runnable { capture() }
 
     /** Neon Tokyo OS: a picture taken as Home goes down has its own thread, never behind a periodic one. */
-    private val leaveWorker by lazy {
+    private val leaveWorkerLazy = lazy {
         Executors.newSingleThreadExecutor { r -> Thread(r, "switcher-leave").apply { isDaemon = true } }
     }
+    private val leaveWorker by leaveWorkerLazy
     private var leftAt = 0L
 
     /**
@@ -72,7 +73,7 @@ internal class SwitcherShots(private val service: AccessibilityService) {
         current = key
         // Neon Tokyo's own windows (its films, its YouTube) only have their picture taken as Home
         // leaves them, never while a film plays
-        if (key == pkg && pkg != service.packageName) handler.postDelayed(tick, FIRST_MS)
+        if (key == pkg && pkg != service.packageName) handler.postDelayed(tick, if (NeonOs.active) OS_FIRST_MS else FIRST_MS)
     }
 
     /** A window of the system's that comes and goes over the app in front rather than replacing it. */
@@ -89,7 +90,8 @@ internal class SwitcherShots(private val service: AccessibilityService) {
         return when (className) {
             YOUTUBE -> RecentApps.NEON_YOUTUBE
             FILMS -> pkg
-            else -> null
+            // (an app inside Neon Tokyo, such as the Dojo: a card of its own)
+            else -> com.lumera.app.launcher.HomeExtraApps.byActivity(className, pkg)?.key
         }
     }
 
@@ -149,6 +151,7 @@ internal class SwitcherShots(private val service: AccessibilityService) {
         handler.removeCallbacks(tick)
         current = null
         worker.shutdown()
+        if (leaveWorkerLazy.isInitialized()) leaveWorker.shutdown()
     }
 
     private fun capture() {
@@ -179,15 +182,23 @@ internal class SwitcherShots(private val service: AccessibilityService) {
                 } finally {
                     buffer.close()
                 }
-                handler.post { done(pkg, EVERY_MS) }
+                handler.post { done(pkg, every()) }
             }
 
             override fun onFailure(errorCode: Int) {
                 // Asked too soon after the last one, or not allowed: try again later
-                handler.post { done(pkg, if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) 2_000L else EVERY_MS * 3) }
+                handler.post { done(pkg, if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) 2_000L else every() * 3) }
             }
         })
     }
+
+    /**
+     * Neon Tokyo OS: Home pressed over an app takes its picture then ([leaving]), so the card is
+     * fresh where it matters; the periodic one is only for an app left some other way, and is
+     * rare (a 4K screenshot and a JPEG every 15 s cost a film or a game a dropped frame each
+     * time, and the box's flash about a gigabyte a day).
+     */
+    private fun every(): Long = if (NeonOs.active) OS_EVERY_MS else EVERY_MS
 
     private fun done(pkg: String, next: Long) {
         busy = false
@@ -269,5 +280,9 @@ internal class SwitcherShots(private val service: AccessibilityService) {
 
         /** How often a picture is taken while the same app stays in front. */
         private const val EVERY_MS = 15_000L
+
+        /** Neon Tokyo OS: the first picture once the app has settled, then one every five minutes. */
+        private const val OS_FIRST_MS = 12_000L
+        private const val OS_EVERY_MS = 5 * 60_000L
     }
 }

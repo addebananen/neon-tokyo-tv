@@ -2,6 +2,7 @@ package com.lumera.app.ui.home
 
 import com.lumera.app.ui.motion.fadeLayer
 import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.theme.themed
 
 import androidx.activity.compose.BackHandler
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
@@ -40,6 +42,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
@@ -162,8 +165,14 @@ fun HomeScreen(
                 if (it.hasFocus) focusEverSet = true
             }
             .then(if (osMenus) Modifier.onPreviewKeyEvent { e ->
-                if (menuFor != null) return@onPreviewKeyEvent false
                 if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                // The rest of the hold that opened the menu (its repeats and its release) goes
+                // nowhere: in the first CI run they reached the menu's Play and started the film
+                if (eatOkUp && !(e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0)) {
+                    if (e.type == KeyEventType.KeyUp) { eatOkUp = false; okHeld = false }
+                    return@onPreviewKeyEvent true
+                }
+                if (menuFor != null) return@onPreviewKeyEvent false
                 when (e.type) {
                     KeyEventType.KeyDown -> {
                         val n = e.nativeKeyEvent
@@ -230,8 +239,10 @@ fun HomeScreen(
                     onFocusChange = { viewModel.setLastFocusedKey(it) },
                     onScrollPositionChange = { key, pos -> viewModel.setRowScrollPosition(key, pos) },
                     onVerticalScrollChange = { viewModel.setVerticalScrollPosition(it, hasInProgressHistory) },
-                    onPreviewItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it) },
-                    isLandscapeContinueWatching = isLandscapeContinueWatching
+                    onPreviewItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it) },
+                    isLandscapeContinueWatching = isLandscapeContinueWatching,
+                    heroTrailer = viewModel.heroTrailer.collectAsState().value,
+                    onHeroRest = { viewModel.requestHeroTrailer(it) }
                 )
             } else {
                 val heroConfig = currentProfile?.heroFor(tab) ?: HeroConfig(null, 10, 0)
@@ -265,7 +276,7 @@ fun HomeScreen(
                     onFocusChange = { viewModel.setLastFocusedKey(it) },
                     onScrollPositionChange = { key, pos -> viewModel.setRowScrollPosition(key, pos) },
                     onVerticalScrollChange = { viewModel.setVerticalScrollPosition(it, hasInProgressHistory) },
-                    onHeroItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it) },
+                    onHeroItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it) },
                     isLandscapeContinueWatching = isLandscapeContinueWatching
                 )
             }
@@ -309,9 +320,15 @@ fun CinematicLayout(
     onScrollPositionChange: (String, Pair<Int, Int>) -> Unit,
     onVerticalScrollChange: (Pair<Int, Int>) -> Unit,
     onPreviewItemVisible: (MetaItem) -> Unit,
-    isLandscapeContinueWatching: Boolean = false
+    isLandscapeContinueWatching: Boolean = false,
+    /** Neon Tokyo OS on the box: the hero's trailer ("type:id" to its YouTube key), once fetched. */
+    heroTrailer: Pair<String, String>? = null,
+    /** The hero has settled on a title: fetch its trailer. */
+    onHeroRest: (MetaItem) -> Unit = {}
 ) {
     var instantFocusItem by remember { mutableStateOf<MetaItem?>(null) }
+    // (every key pressed on Home: the motion hero waits for a rest after the last one)
+    val osHomeKeys = remember { mutableIntStateOf(0) }
     var displayedItem by remember { mutableStateOf<MetaItem?>(null) }
     // Folder card in focus: the hero shows the folder instead of a title
     var focusedHub by remember { mutableStateOf<FocusedHub?>(null) }
@@ -440,7 +457,12 @@ fun CinematicLayout(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().then(
+        if (com.lumera.app.BuildConfig.NEON_OS) Modifier.onPreviewKeyEvent { e ->
+            if (e.type == KeyEventType.KeyDown) osHomeKeys.intValue++
+            false
+        } else Modifier
+    )) {
         // Only show background when TMDB enrichment is done (or disabled) to prevent flash
         val bgItem = if (!state.tmdbEnabled || renderedPreviewItem == null ||
             state.tmdbEnrichedIds.contains("${renderedPreviewItem.type}:${renderedPreviewItem.id}")) {
@@ -460,7 +482,19 @@ fun CinematicLayout(
                 focusedHub = null
             }
         }
-        CinematicBackground(backdropShown)
+        // Neon Tokyo OS on the box: a few seconds' rest on a title and its trailer plays silent where
+        // its backdrop is, as the Apple TV app's and Netflix's heroes do (critic film round 21);
+        // any key takes it away, a folder in focus never has one
+        val shownId = backdropShown?.let { "${it.type}:${it.id}" }
+        if (com.lumera.app.BuildConfig.NEON_OS) LaunchedEffect(shownId) {
+            val item = backdropShown ?: return@LaunchedEffect
+            delay(1_500)
+            onHeroRest(item)
+        }
+        val heroKey = heroTrailer?.takeIf { com.lumera.app.BuildConfig.NEON_OS && it.first == shownId && focusedHub == null }?.second
+        CinematicBackground(backdropShown, motion = if (heroKey == null) null else { m ->
+            com.lumera.app.ui.details.OsHeroMotion(heroKey, active = true, keys = osHomeKeys, modifier = m)
+        })
         Crossfade(targetState = focusedHub?.let { it.title to it.serviceCode }, animationSpec = tween(400), label = "HubGlow") { hub ->
             val serviceCode = hub?.second
             when {
@@ -511,6 +545,8 @@ fun CinematicLayout(
                                         modifier = Modifier
                                             .widthIn(max = 500.dp)
                                             .heightIn(max = 90.dp),
+                                        // (OS: every logo as large to the eye, critic film round 22)
+                                        fit = if (com.lumera.app.os.NeonOs.active) HeroLogoFit else null,
                                         fallback = {
                                             NeonText(
                                                 text = item.name,
@@ -552,7 +588,9 @@ fun CinematicLayout(
                                 maxLines = if (isTopNav || com.lumera.app.os.NeonOs.active) 3 else 4,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, letterSpacing = 0.sp, lineHeight = 1.2.em),
                                 color = Color.White.copy(0.85f),
-                                modifier = Modifier.width(450.dp)
+                                // (Neon Tokyo OS: narrower, so its lines end before the picture
+                                // brightens, round 1 measured 3:1 at their ends)
+                                modifier = Modifier.width(if (com.lumera.app.os.NeonOs.active) 400.dp else 450.dp)
                             )
                         }
                     }
@@ -623,9 +661,17 @@ fun CinematicLayout(
                             // rather than showing as a strip of poster edges under the words. Only the
                             // list's top edge: the row in focus sits just under it, and its heading
                             // (some 17 dp down) stays whole
-                            .osTopFade(15.dp, clear = 0.25f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 },
+                            // (8 dp, the list's own top room and a little: over 15 dp it caught the
+                            // tops of the focused row's heading, critic film round 12)
+                            .osTopFade(8.dp, clear = 0f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 }
+                            // ...and the next row's heading at the frame's foot melts into it, a hint of
+                            // more below rather than a bare heading under the title-safe line (critic
+                            // film round 18)
+                            .osBottomFade(40.dp) { verticalListState.canScrollForward },
                         contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
-                        verticalArrangement = Arrangement.spacedBy((-12).dp)
+                        // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
+                        // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)
+                        verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 6.dp else (-12).dp)
                     ) {
                         if (historyItems.isNotEmpty()) {
                             item(key = "history_header", contentType = "row") {
@@ -1373,7 +1419,7 @@ internal fun rememberBackdropReady(item: MetaItem?, hold: Boolean = false): Meta
 }
 
 @Composable
-fun CinematicBackground(item: MetaItem?) {
+fun CinematicBackground(item: MetaItem?, motion: (@Composable (Modifier) -> Unit)? = null) {
     // Use the theme's actual background color
     val backgroundColor = androidx.compose.material3.MaterialTheme.colorScheme.background
     // Glass themes paint a picture behind the page, so the backdrop fades out instead of into a colour
@@ -1405,9 +1451,34 @@ fun CinematicBackground(item: MetaItem?) {
                         .fadeLayer { alpha() * wash }
                 )
             }
+            // (the title's trailer over its picture, under the same fades, OS on the box only)
+            motion?.invoke(Modifier.fillMaxSize().then(if (glass) Modifier.backdropFades(backgroundColor, mask = true) else Modifier))
             val presence = com.lumera.app.ui.motion.rememberFadePresence(ready)
             Box(Modifier.fillMaxSize().fadeLayer(presence)) {
                 if (!glass) Spacer(modifier = Modifier.fillMaxSize().backdropFades(backgroundColor))
+                // Neon Tokyo OS on a glass look: the picture only fades out onto the look there,
+                // so a pool of night lies under where the words run (the synopsis ended on the bright
+                // picture at about 3:1 in Midnight, Ice and Ember, critic round 1)
+                if (glass && com.lumera.app.os.NeonOs.active) Spacer(
+                    Modifier.fillMaxSize().drawBehind {
+                        // an ellipse round the picture's left edge, reaching out over the words
+                        // left of it too, flat enough to end inside the picture's foot
+                        val c = Offset(0f, size.height * 0.42f)
+                        scale(1f, 0.6f, pivot = c) {
+                            drawRect(
+                                Brush.radialGradient(
+                                    0f to Color(0xFF050B1E).copy(alpha = 0.62f),
+                                    0.55f to Color(0xFF050B1E).copy(alpha = 0.3f),
+                                    1f to Color.Transparent,
+                                    center = c,
+                                    radius = size.width * 0.5f
+                                ),
+                                topLeft = Offset(-size.width * 0.5f, c.y - size.width * 0.5f),
+                                size = androidx.compose.ui.geometry.Size(size.width, size.width)
+                            )
+                        }
+                    }
+                )
                 com.lumera.app.ui.components.NoiseOverlay()
             }
         }
@@ -1481,14 +1552,20 @@ fun Badge(text: String, color: Color, textColor: Color) {
 
 @Composable
 private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = null) {
-    val typeLabel = item.type.replaceFirstChar { it.uppercase() }
+    val os = com.lumera.app.os.NeonOs.active
+    // Neon Tokyo OS: "Film" and "Series", as every other word of the OS says it (round 1: "Movie")
+    val typeLabel = if (os) (if (item.type == "movie") "Film" else if (item.type == "series") "Series" else item.type.replaceFirstChar { it.uppercase() })
+        else item.type.replaceFirstChar { it.uppercase() }
     val genreLabel = item.genres
         ?.firstOrNull()
         ?.replaceFirstChar { it.uppercase() }
     // Catalogs that send no genre or year just leave those out instead of showing placeholders
     val yearLabel = extractHomePrimaryYear(item.releaseInfo).takeIf { it != "----" }
     val valueColor = Color.White.copy(alpha = 0.92f)
-    val textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+    // (Neon Tokyo OS: the title page's facts style, so a title's facts read the same on Home and on its
+    // page; semibold 14 sp here against medium 16 sp there were two of three styles, critic film round 18)
+    val textStyle = if (os) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+        else MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1504,12 +1581,39 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             Text(text = it, style = textStyle, color = valueColor)
         }
 
-        item.runtime?.filter { it.isDigit() }?.toIntOrNull()?.let { mins ->
+        // (Neon Tokyo OS: a series says how many seasons it has where the title page does, when
+        // its episodes are known: "Series · Drama · 2026" alone was thin, critic film round 20)
+        if (os && item.type == "series") {
+            val counted = remember(item.videos) { item.videos.orEmpty().map { it.season }.filter { it > 0 }.distinct().size }
+            // (a catalog's series comes without its episodes: TMDB's count then, critic film round 22)
+            val seasons = if (counted > 0) counted else OsHomeSeasons.known[item.id] ?: 0
+            if (seasons > 0) {
+                HomeMetaDot()
+                Text(text = if (seasons == 1) "1 season" else "$seasons seasons", style = textStyle, color = valueColor)
+            }
+            // (and when it goes on: "S2 E5 on Friday", or "New episode" in its first week, in the
+            // OS's cyan, critic film round 21)
+            val airing = remember(item.videos) { com.lumera.app.ui.details.osNextAiring(item.videos) }
+            airing?.let {
+                HomeMetaDot()
+                Text(text = it.line, style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+            }
+        }
+        // (Neon Tokyo OS: a film not out yet says its day, in the same cyan: "Out 13 Feb")
+        if (os && item.type == "movie") {
+            val coming = remember(item.id) { com.lumera.app.os.OsComingSoon.comingDay(com.lumera.app.os.OsComingSoon.known[item.id]) }
+            coming?.let {
+                HomeMetaDot()
+                Text(text = com.lumera.app.os.OsComingSoon.outLine(it), style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+            }
+        }
+        // (Neon Tokyo OS: a series' runtime is one episode's, which read as the length of the show)
+        item.runtime?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { !(os && item.type == "series") }?.let { mins ->
             HomeMetaDot()
             val hours = mins / 60
             val m = mins % 60
             // Neon Tokyo OS: one way of writing a length everywhere ("1 h 4 min", as the guide and Top Shelf)
-            val display = if (com.lumera.app.os.NeonOs.active) (if (hours > 0) "$hours h $m min" else "$m min")
+            val display = if (os) com.lumera.app.ui.details.osLength(mins)
                 else if (hours > 0) "${hours}h ${m}m" else "${m}m"
             Text(text = display, style = textStyle, color = valueColor)
         }
@@ -1565,3 +1669,6 @@ private fun extractHomePrimaryYear(releaseInfo: String?): String {
     if (releaseInfo.isNullOrBlank()) return "----"
     return Regex("\\d{4}").find(releaseInfo)?.value ?: releaseInfo.take(4)
 }
+
+/** Neon Tokyo OS: Home's hero logos, about 300 × 64 dp to the eye, within 380 × 80 dp. */
+private val HeroLogoFit = com.lumera.app.ui.components.LogoFit(380.dp, 80.dp, 19_200f)

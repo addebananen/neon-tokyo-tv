@@ -103,7 +103,7 @@ internal fun CaptureCard(
                         android.graphics.BitmapFactory.decodeStream(s, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })
                     }
                 }.onFailure { android.util.Log.w("HomeCaptures", "no thumbnail: ${it.message}") }.getOrNull()?.asImageBitmap()
-                    ?.also { CaptureThumbs.small[capture.uri] = it }
+                    ?.also { CaptureThumbs.small.put(capture.uri, it) }
             }
         }
         val t = thumb
@@ -272,10 +272,13 @@ internal fun CaptureViewer(
         }
         for (i in listOf(at, at + 1, at - 1)) {
             val c = captures.getOrNull(i) ?: continue
-            if (c.uri in whole) continue
+            // (one already read as a neighbour says so too: the CI waits for the word)
+            if (c.uri in whole) { if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1}"); continue }
             // A clip: its small copy under it until it plays (the player reads the file itself)
             if (c.clip) {
-                if (!pictures.containsKey(c.uri)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, c.uri) }?.let { pictures[c.uri] = it }
+                // (the system's small copy, else a frame of the clip read here: games critic
+                // round 2 found a clip's room flat, with no picture to light it)
+                if (!pictures.containsKey(c.uri)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, c.uri) ?: clipFrame(context, c.uri) }?.let { pictures[c.uri] = it }
                 whole += c.uri
                 if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1} (clip)")
                 continue
@@ -358,7 +361,10 @@ internal fun CaptureViewer(
                             true
                         }
                         Key.DirectionDown -> {
-                            if (!asking) { full = false; asking = true; deleteLit = false; failed = false }
+                            if (!asking) {
+                                full = false; asking = true; deleteLit = false; failed = false
+                                android.util.Log.i("HomeCaptures", "asking to delete ${at + 1}")
+                            }
                             true
                         }
                         else -> false
@@ -380,10 +386,15 @@ internal fun CaptureViewer(
                 val pic = u?.let { pictures[it] }
                 if (pic != null) Image(
                     pic, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().blur(72.dp).graphicsLayer { alpha = 0.34f * (1f - fullShown) }
+                    // (round 52: still a flat field: the picture spread 1.3 times over the whole
+                    // screen, so its colours reach the edges and the words' column, softer and a
+                    // touch brighter, the night over it lighter but for a pool behind the words)
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f; alpha = 0.62f * (1f - fullShown) }.blur(80.dp)
                 )
             }
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.35f), 0.7f to Color(0xFF04070F).copy(alpha = 0.5f), 1f to Color(0xFF04070F).copy(alpha = 0.62f))))
+            // (games critic round 2: the room still read nearly flat, about a fifth of the picture's
+            // light; now about a third, the night deeper only behind the words)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.16f), 0.6f to Color(0xFF04070F).copy(alpha = 0.22f), 0.74f to Color(0xFF04070F).copy(alpha = 0.46f), 1f to Color(0xFF04070F).copy(alpha = 0.5f))))
             val band = 78.dp
             val words = 176.dp
             val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
@@ -460,22 +471,27 @@ internal fun CaptureViewer(
                 // the picture but never the words that were to fade in with it)
                 val c = captures[at.coerceIn(0, captures.size - 1)]
                 Column(Modifier.weight(1f).height(h)) {
-                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, lineHeight = 30.sp, color = Color.White), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 28.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))
                     val quiet = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Color.White.copy(alpha = 0.66f))
                     when {
                         asking -> BasicText(
-                            if (c.clip) "Delete this clip? It can\u2019t be brought back." else "Delete this capture? It can\u2019t be brought back.",
+                            // (the question a line of its own: round 52 found "It" left alone at the end of the first)
+                            if (c.clip) "Delete this clip?\nIt can\u2019t be brought back." else "Delete this capture?\nIt can\u2019t be brought back.",
                             style = quiet.copy(color = Color.White.copy(alpha = 0.85f))
                         )
                         failed -> BasicText(if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture", style = quiet)
                         else -> {
                             BasicText(captureWhen(context, c.at), style = quiet, maxLines = 1)
+                            // (where this one is among them, with its facts, not alone at the foot:
+                            // round 53 and games round 3 found the column empty down to it)
+                            // (one form for both: "Clip · 1 of 2" as "Screenshot · 1 of 2", its time under it; games critic 4)
+                            BasicText((if (c.clip) "Clip · " else "Screenshot · ") + "${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
                             // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
                             if (c.clip) BasicText(
                                 // (out of the length the line under the frame goes by, the file's own once it
                                 // is open: round 49 read 0:00 of the kept 0:29 with the dot well along)
-                                (if (paused) "Paused " else "Clip ") + "${clipClock(clipAt)} / ${clipLength(clipOf.takeIf { it > 0L } ?: c.videoMs)}",
+                                (if (paused) "Paused " else "") + "${clipClock(clipAt)} / ${clipLength(clipOf.takeIf { it > 0L } ?: c.videoMs)}",
                                 style = quiet, maxLines = 1
                             )
                         }
@@ -502,9 +518,14 @@ internal fun CaptureViewer(
                             )
                         }
                     }
-                    // and where this one is among them, on the picture's foot line
-                    Spacer(Modifier.weight(1f))
-                    BasicText("${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
+                    if (!asking && !failed) {
+                        Spacer(Modifier.height(18.dp))
+                        // (how it reaches a phone: the Add games page lists what the TV kept)
+                        BasicText(
+                            "To get it on your phone: Games, Add games, scan the code, then Captures from the TV",
+                            style = quiet.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.5f))
+                        )
+                    }
                 }
             }
             // (on the sheets' left keyline at the foot, where every sheet of the OS says its keys:
@@ -550,7 +571,10 @@ internal fun CaptureViewer(
 
 /** The small copies the Captures cards drew, kept for the viewer to open on at once. */
 internal object CaptureThumbs {
-    val small = java.util.concurrent.ConcurrentHashMap<android.net.Uri, androidx.compose.ui.graphics.ImageBitmap>()
+    // (by bytes, 16 MB: some 30 of the 480x270 copies; it was a map that only ever grew)
+    val small = object : android.util.LruCache<android.net.Uri, androidx.compose.ui.graphics.ImageBitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: android.net.Uri, value: androidx.compose.ui.graphics.ImageBitmap): Int = value.width * value.height * 4
+    }.let(com.lumera.app.os.OsMemory::keep)
 }
 
 /** The system's own small copy of a capture (quick), or null. */
@@ -558,6 +582,17 @@ private fun captureThumb(context: android.content.Context, uri: android.net.Uri)
     if (android.os.Build.VERSION.SDK_INT < 29) null else runCatching {
         context.contentResolver.loadThumbnail(uri, android.util.Size(1280, 720), null).asImageBitmap()
     }.getOrNull()
+
+/** A frame a second into a clip, at 1280 wide (where the system keeps no small copy of it). */
+private fun clipFrame(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    val reader = android.media.MediaMetadataRetriever()
+    try {
+        reader.setDataSource(context, uri)
+        val frame = if (android.os.Build.VERSION.SDK_INT >= 27) reader.getScaledFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280, 720)
+        else reader.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        frame?.asImageBitmap()
+    } finally { reader.release() }
+}.getOrNull()
 
 /** A capture decoded at no more than the screen's width (a 4K picture on a 4K screen whole). */
 private fun decodeCapture(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? = runCatching {

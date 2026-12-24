@@ -7,6 +7,9 @@ import com.lumera.app.data.repository.AddonRepository
 import com.lumera.app.data.repository.AddonRepository.DiscoverCatalog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,8 +18,51 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val repository: AddonRepository
+    private val repository: AddonRepository,
+    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService
 ) : ViewModel() {
+
+    /**
+     * The best match whole, as its title page reads it: a search catalog's item is often only a
+     * name, a poster and a year, and the wide top result then had nothing to say beside "Film ·
+     * 2021" (critic film round 14). What the catalog did give is kept where the page has nothing.
+     */
+    suspend fun fuller(item: com.lumera.app.data.model.stremio.MetaItem): com.lumera.app.data.model.stremio.MetaItem {
+        val meta = runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(6_000L) { repository.resolveMetaDetails(item.type, item.id) }
+        }.getOrNull() ?: return item
+        if (meta.id != item.id && meta.name.isBlank()) return item
+        return item.copy(
+            description = item.description?.takeIf { it.isNotBlank() } ?: meta.description,
+            genres = item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
+            imdbRating = item.imdbRating?.takeIf { it.isNotBlank() } ?: meta.imdbRating,
+            runtime = item.runtime?.takeIf { it.isNotBlank() } ?: meta.runtime,
+            logo = item.logo?.takeIf { it.isNotBlank() } ?: meta.logo,
+            background = item.background?.takeIf { it.isNotBlank() } ?: meta.background
+        )
+    }
+
+    /** The people whose name fits [query] (the OS search's People line). */
+    suspend fun people(query: String): List<com.lumera.app.data.tmdb.TmdbPersonHit> = tmdbMetadata.searchPeople(query)
+
+    /**
+     * What a person a search put first is best known for, as titles to open, each with the part
+     * they played (or their job on it): the OS search's "Known for" row.
+     */
+    suspend fun knownFor(personId: Int): List<Pair<com.lumera.app.data.model.stremio.MetaItem, String?>> {
+        val person = tmdbMetadata.fetchPersonDetail(personId) ?: return emptyList()
+        return osKnownForWork(person.movieCredits + person.tvCredits, java.time.LocalDate.now().year).map { m ->
+            com.lumera.app.data.model.stremio.MetaItem(
+                id = "tmdb:${m.tmdbId}",
+                type = if (m.type == "tv") "series" else m.type,
+                name = m.name,
+                poster = m.poster,
+                background = m.backdrop,
+                description = m.description,
+                releaseInfo = m.releaseInfo
+            ) to m.role
+        }
+    }
 
     companion object {
         private const val DISCOVER_INITIAL_LIMIT = 100
@@ -43,7 +89,9 @@ class SearchViewModel @Inject constructor(
         val hasMoreDiscover: Boolean = true,
         /** Narrowing on what the catalog gave: decade and lowest rating. */
         val decade: com.lumera.app.ui.components.BrowseDecade = com.lumera.app.ui.components.BrowseDecade.ANY,
-        val minRating: Float = 0f
+        val minRating: Float = 0f,
+        /** Neon Tokyo OS: a search read as a wish, what was understood ("Comedy", "1990s", "Films"). */
+        val wish: List<String> = emptyList()
     )
 
     private val _state = MutableStateFlow(SearchState())
@@ -93,7 +141,7 @@ class SearchViewModel @Inject constructor(
         if (newQuery.length < 3) {
             _state.value = _state.value.copy(
                 results = emptyList(), movies = emptyList(),
-                series = emptyList(), isLoading = false
+                series = emptyList(), isLoading = false, wish = emptyList()
             )
             return
         }
@@ -107,16 +155,57 @@ class SearchViewModel @Inject constructor(
     private suspend fun performSearch(query: String) {
         _state.value = _state.value.copy(isLoading = true)
         try {
-            val results = repository.searchMovies(query)
+            // (Neon Tokyo OS: said or typed as a wish, "funny 90s films under two hours", the
+            // titles that fit it, best known first; a title of that very name still comes first)
+            val wish = if (com.lumera.app.os.NeonOs.active) osMoodOf(query) else null
+            var wished = emptyList<MetaItem>()
+            val results = coroutineScope {
+                val titles = async { repository.searchMovies(query) }
+                val fits = async { if (wish == null) emptyList() else runCatching { wishResults(wish) }.getOrDefault(emptyList()) }
+                val found = titles.await()
+                wished = fits.await()
+                if (wished.isEmpty()) found else {
+                    val q = query.trim()
+                    val (named, rest) = found.partition { it.name.trim().equals(q, ignoreCase = true) }
+                    val seen = HashSet<String>()
+                    (named + wished + rest).filter { seen.add(it.name.trim().lowercase() + "|" + it.releaseInfo?.take(4)) }
+                }
+            }
             val movies = results.filter { it.type == "movie" }
             // Anime catalogs use their own "anime" type; they are shows, so list them with series
             val series = results.filter { it.type == "series" || it.type == "anime" }
             _state.value = _state.value.copy(
                 results = results, movies = movies,
-                series = series, isLoading = false
+                series = series, isLoading = false,
+                wish = if (wished.isNotEmpty()) wish?.words.orEmpty() else emptyList()
             )
         } catch (e: Exception) {
             _state.value = _state.value.copy(isLoading = false)
+        }
+    }
+
+    /** The best known titles that fit [wish], films and series in turn when it names neither. */
+    private suspend fun wishResults(wish: OsMood): List<MetaItem> = coroutineScope {
+        val kinds = when (wish.type) { "movie" -> listOf(false); "series" -> listOf(true); else -> listOf(false, true) }
+        val lists = kinds.map { series ->
+            async {
+                val ids = wish.genres.mapNotNull { g -> OS_MOOD_GENRES[g]?.let { if (series) it.second else it.first } }
+                tmdbMetadata.discoverWish(series, ids, wish.fromYear, wish.toYear, if (series) null else wish.maxMinutes)
+            }
+        }.awaitAll()
+        val longest = lists.maxOfOrNull { it.size } ?: 0
+        val mixed = (0 until longest).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+        android.util.Log.i("OsSearch", "wish ${wish.words.joinToString(" · ")}: ${mixed.size} titles" + (mixed.firstOrNull()?.let { ", first ${it.name}" } ?: ""))
+        mixed.take(40).map { m ->
+            MetaItem(
+                id = "tmdb:${m.tmdbId}",
+                type = m.type,
+                name = m.name,
+                poster = m.poster,
+                background = m.backdrop,
+                description = m.description,
+                releaseInfo = m.releaseInfo
+            )
         }
     }
 

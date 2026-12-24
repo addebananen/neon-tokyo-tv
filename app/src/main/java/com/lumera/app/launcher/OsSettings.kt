@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import com.lumera.app.os.noWidow
 import android.content.Context
 import android.content.Intent
@@ -104,20 +106,20 @@ import java.util.TimeZone
  * landing on the row the page was opened from.
  */
 internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: String, val parent: OsSetPage? = null) {
-    General("General", Glyph.Sliders, "The box’s name, its language, the date and time, when it rests"),
-    Profiles("Profiles", Glyph.Person, "Who watches on this box: each one’s name, photo and own Home"),
+    General("General", Glyph.Sliders, osTv("The box’s name, its language, the date and time, when it rests")),
+    Profiles("Profiles", Glyph.Person, osTv("Who watches on this box: each one’s name, photo and own Home")),
     Look("Look & feel", Glyph.Sparkle, "Whole looks, wallpapers, glass, icons, clock faces and how Home moves"),
     Video("Video & audio", Glyph.TvScreen, "Resolution, frame rate and where the sound goes"),
-    Network("Network", Glyph.Wifi, "How the box is connected, and to which network"),
-    Phone("Phone & sharing", Glyph.Phone, "Share a phone’s screen, the phone remote, links sent to the box"),
+    Network("Network", Glyph.Wifi, osTv("How the box is connected, and to which network")),
+    Phone("Phone & sharing", Glyph.Phone, osTv("Share a phone’s screen, the phone remote, links sent to the box")),
     Remotes("Remotes & controllers", Glyph.Gamepad, "Pair, test and look after your controllers"),
     Games("Games", Glyph.Arcade, "Game mode and what the Guide button does"),
-    Access("Accessibility", Glyph.Access, "Motion, contrast, captions and sounds, box-wide"),
-    Notices("Notifications", Glyph.Bell, "What the box has told you this week"),
-    System("System", Glyph.Chip, "About this box, updates and Android’s own settings"),
+    Access("Accessibility", Glyph.Access, osTv("Motion, contrast, captions and sounds, box-wide")),
+    Notices("Notifications", Glyph.Bell, osTv("What the box has told you this week")),
+    System("System", Glyph.Chip, osTv("About this box, updates and Android’s own settings")),
 
     // Pages opened from a row of another page, not on the main list
-    Rest("Screensaver & sleep", Glyph.Dream, "When Home goes quiet, the screensaver starts and the box sleeps", parent = General),
+    Rest("Screensaver & sleep", Glyph.Dream, osTv("When Home goes quiet, the screensaver starts and the box sleeps"), parent = General),
     // (one profile's own page, titled by its name: round t1 found the old chip editor unlike the rest of Settings)
     Profile("Profile", Glyph.Person, "Their name, their photo and their own Home", parent = Profiles);
 
@@ -126,6 +128,9 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
 
     companion object {
         fun of(name: String?): OsSetPage? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+        /** Pages only the SK3 box has (its controllers and games); the TCL edition leaves them out. */
+        val boxOnly = setOf(Remotes, Games)
     }
 }
 
@@ -663,6 +668,8 @@ private fun rowsOf(
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
+    // Forget all phones asks twice: the first OK says what it does, the second does it
+    var forgetArmed by remember(page) { mutableStateOf(false) }
     val still = OsAccess.reduceMotion
     val contrast = OsAccess.moreContrast
     val gameMode = OsGames.modeNow
@@ -703,14 +710,15 @@ private fun rowsOf(
                 OsSetUndo.last = OsSetUndo.Last(u.row, u.was, u.now, u.at, undone = true, undo = {})
                 changed()
             }
-        }) + OsSetPage.entries.filter { it.parent == null }.map { p ->
+        }) + OsSetPage.entries.filter { it.parent == null && (com.lumera.app.os.NeonOs.box || it !in OsSetPage.boxOnly) }.map { p ->
             val value = when (p) {
                 OsSetPage.General -> Locale.getDefault().getDisplayLanguage(Locale.ENGLISH)
                 OsSetPage.Profiles -> when (profileList.size) { 1 -> profileList.first().name; else -> "${profileList.size} profiles" }
                 OsSetPage.Look -> lookName
                 OsSetPage.Video -> picture
                 OsSetPage.Network -> if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName
-                OsSetPage.Phone -> if (com.lumera.app.os.share.ScreenShare.isOn(context)) "Screen sharing on" else "Screen sharing off"
+                OsSetPage.Phone -> if (com.lumera.app.os.NeonOs.lite) (if (com.lumera.app.remote_input.phone.PhoneRemote.isOn(context)) "Phone remote on" else "Phone remote off")
+                    else if (com.lumera.app.os.share.ScreenShare.isOn(context)) "Screen sharing on" else "Screen sharing off"
                 OsSetPage.Remotes -> when (pads.size) { 0 -> "None connected"; 1 -> "1 controller"; else -> "${pads.size} controllers" }
                 OsSetPage.Games -> if (gameMode == OsGames.Mode.Auto) "Game mode on · low latency" else "Game mode off"
                 OsSetPage.Access -> when {
@@ -723,24 +731,24 @@ private fun rowsOf(
                     else -> "${textSize(context)} text"
                 }
                 OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
-                OsSetPage.System -> "Neon Tokyo OS ${BuildConfig.VERSION_NAME}"
+                OsSetPage.System -> "Neon Tokyo ${BuildConfig.VERSION_NAME}"
                 OsSetPage.Rest, OsSetPage.Profile -> null
             }
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
         OsSetPage.General -> listOf(
             // (typed here with the remote, round t1; Android's About page where the box may not write it)
-            OsSetRow("general:name", "Name", deviceName(context), glyph = Glyph.Tag, note = "What phones, speakers and AirPlay call this box") {
+            OsSetRow("general:name", "Name", deviceName(context), glyph = Glyph.Tag, note = osTv("What phones, speakers and AirPlay call this box")) {
                 if (canNameBox(context)) nameBox() else openAndroid(Settings.ACTION_DEVICE_INFO_SETTINGS)
             },
-            OsSetRow("general:language", "Language", Locale.getDefault().getDisplayLanguage(Locale.ENGLISH), glyph = Glyph.Globe, note = "The box’s own words are English; this sets Android’s and the apps'") {
+            OsSetRow("general:language", "Language", Locale.getDefault().getDisplayLanguage(Locale.ENGLISH), glyph = Glyph.Globe, note = osTv("The box’s own words are English; this sets Android’s and the apps'")) {
                 openAndroid(Settings.ACTION_LOCALE_SETTINGS)
             },
             OsSetRow("general:time", "Date & time", TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' '), glyph = Glyph.Calendar, note = "The time zone the clock, the sky card and Deep Blue’s light follow") {
                 openAndroid(Settings.ACTION_DATE_SETTINGS)
             },
             OsSetRow("general:weather", "Weather & Today", HomeWeather.place(context)?.name ?: HomeWeather.zoneCity()?.takeUnless { TimeZone.getDefault().id.startsWith("Etc/") } ?: "From the time zone", glyph = Glyph.Sun,
-                note = "The town the weather and Deep Blue’s sunlight follow, the hockey team, Today’s cards") { panel("today") },
+                note = if (com.lumera.app.os.NeonOs.lite) "The town the weather and the sun’s times follow, the hockey team, Today’s cards" else "The town the weather and Deep Blue’s sunlight follow, the hockey team, Today’s cards") { panel("today") },
             run {
                 @Suppress("UNUSED_VARIABLE") val r = restTick
                 val after = com.lumera.app.os.OsRest.saverMinutes(context)
@@ -757,10 +765,10 @@ private fun rowsOf(
             val sleep = rest.sleepMinutes(context)
             val own = rest.canWrite(context)
             fun after(v: Int, seconds: Boolean = false) = if (v <= 0) "Never" else "After ${rest.name(v, seconds)}"
-            val system = if (own) "" else ". Needs Neon Tokyo OS installed as the box’s system"
+            val system = if (own) "" else if (com.lumera.app.os.NeonOs.lite) ". Needs the permission the TV setup gives Neon Tokyo" else ". Needs Neon Tokyo OS installed as the box’s system"
             listOfNotNull(
                 OsSetRow("rest:dream", "Screensaver", dreamName(context, active), glyph = Glyph.Dream,
-                    note = "What plays when the box rests: Home’s own wallpaper, the neon skyline, the night drive or your video") { themes("Screensaver") },
+                    note = osTv("What plays when the box rests: Home’s own wallpaper, the neon skyline, the night drive or your video")) { themes("Screensaver") },
                 OsSetRow("rest:preview", "Preview the screensaver", null, kind = RowKind.Act, glyph = Glyph.Play,
                     note = "It starts right away; any key ends it") {
                     // (the system's own start of the screen saver, as the box would at rest; else ours played as a page)
@@ -779,8 +787,8 @@ private fun rowsOf(
                     note = "After this long with no key pressed and nothing playing$system",
                     choices = rest.saverChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it)}") },
                     chosen = "$saver", choose = { rest.setSaver(context, it.toInt()) }),
-                OsSetRow("rest:sleep", "Put the box to sleep", after(sleep), glyph = Glyph.Power,
-                    note = "After this long at rest the box sleeps, and the TV with it$system",
+                OsSetRow("rest:sleep", osTv("Put the box to sleep"), after(sleep), glyph = Glyph.Power,
+                    note = if (com.lumera.app.os.NeonOs.lite) "After this long at rest the TV turns itself off$system" else "After this long at rest the box sleeps, and the TV with it$system",
                     choices = rest.sleepChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it)}") },
                     chosen = "$sleep", choose = { rest.setSleep(context, it.toInt()) })
             )
@@ -794,12 +802,12 @@ private fun rowsOf(
         } + listOf(
             OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
                 note = "Someone else’s own Home: their name, photo, wallpaper and looks, their own Continue watching") { editProfile(NEW_PROFILE) },
-            OsSetRow("profiles:wake", "As the box wakes", if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
+            OsSetRow("profiles:wake", osTv("As the box wakes"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
                 glyph = Glyph.People,
-                note = "Whose Home the box wakes on",
+                note = osTv("Whose Home the box wakes on"),
                 choices = listOf(
-                    SetChoice("last", "Last one watching", "The box wakes on the Home that was showing"),
-                    SetChoice("ask", "Ask who’s watching", "Who’s watching? comes up as the box wakes, when it has more than one profile")
+                    SetChoice("last", "Last one watching", osTv("The box wakes on the Home that was showing")),
+                    SetChoice("ask", "Ask who’s watching", osTv("Who’s watching? comes up as the box wakes, when it has more than one profile"))
                 ),
                 chosen = if (com.lumera.app.os.OsProfilesWake.ask(context)) "ask" else "last",
                 choose = { com.lumera.app.os.OsProfilesWake.setAsk(context, it == "ask") }),
@@ -820,7 +828,7 @@ private fun rowsOf(
             var removing by remember(pr.id) { mutableStateOf(false) }
             LaunchedEffect(removing) { if (removing) { kotlinx.coroutines.delay(4000); removing = false } }
             listOfNotNull(
-                OsSetRow("profile:name", "Name", who, glyph = Glyph.Tag, note = "The name on Who’s watching? and in the greeting as the box wakes") { profileSheet("name") },
+                OsSetRow("profile:name", "Name", who, glyph = Glyph.Tag, note = osTv("The name on Who’s watching? and in the greeting as the box wakes")) { profileSheet("name") },
                 OsSetRow("profile:photo", "Photo", if (pr.photo != null) "From a phone" else "First letter", glyph = Glyph.Person, face = pr,
                     note = "A photo sent from a phone with a code: their face on Who’s watching? and in the Control Center") { profileSheet("photo") },
                 OsSetRow("profile:look", "Look", wornLookName(context, pr) ?: "Their own mix", glyph = Glyph.Palette,
@@ -862,11 +870,11 @@ private fun rowsOf(
                 OsSetRow("profile:dream", "Screensaver video", if (pr.dreamVideo != null) "From a phone" else null, glyph = Glyph.Dream,
                     note = "A video of their own as the screensaver, sent from a phone") { profileSheet("dream") },
                 if (pr.background != null) OsSetRow("profile:nobackground", "Remove the background", null, RowKind.Act, glyph = Glyph.Bin,
-                    note = "Back to the look’s own wallpaper; the file goes from the box") { hp.edit(pr.id) { it.copy(background = null) }; changed() } else null,
+                    note = osTv("Back to the look’s own wallpaper; the file goes from the box")) { hp.edit(pr.id) { it.copy(background = null) }; changed() } else null,
                 if (pr.dreamVideo != null) OsSetRow("profile:nodream", "Remove the screensaver video", null, RowKind.Act, glyph = Glyph.Bin,
-                    note = "Back to the screensaver chosen in Look & feel; the file goes from the box") { hp.edit(pr.id) { it.copy(dreamVideo = null) }; changed() } else null,
+                    note = osTv("Back to the screensaver chosen in Look & feel; the file goes from the box")) { hp.edit(pr.id) { it.copy(dreamVideo = null) }; changed() } else null,
                 if (profileList.size > 1) OsSetRow("profile:remove", if (removing) "OK again to remove $who" else "Remove this profile", null, RowKind.Act, glyph = Glyph.Bin,
-                    note = "$who’s Home, looks and Continue watching go from the box") {
+                    note = osTv("$who’s Home, looks and Continue watching go from the box")) {
                     if (!removing) removing = true
                     else { removing = false; hp.remove(pr.id); closeProfile() }
                 } else null
@@ -895,12 +903,12 @@ private fun rowsOf(
                 if (pr != null && nowLook == null) OsSetRow("look:save", "Save as a look", null, kind = RowKind.Act, glyph = Glyph.Star,
                     note = "Keep this mix under a name of its own, first among the Looks, to come back to after trying others") { saveLook() } else null,
                 if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
-                    note = "It goes from the Looks; what the box wears now stays on") {
+                    note = osTv("It goes from the Looks; what the box wears now stays on")) {
                     if (!forgetting) forgetting = true
                     else { forgetting = false; OsMyLooks.forget(context, mine.key); changed() }
                 } else null,
                 if (dayNight) OsSetRow("look:day", "By day", OsDayNight.nameOf(OsDayNight.day), glyph = Glyph.Sun,
-                    note = "The whole look Day & night puts on while the sun is up where the box is" + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
+                    note = osTv("The whole look Day & night puts on while the sun is up where the box is") + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
                     choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.day,
                     choose = { OsDayNight.choose(context, byDay = true, key = it); changed() }) else null,
                 if (dayNight) OsSetRow("look:night", "After sunset", OsDayNight.nameOf(OsDayNight.night), glyph = Glyph.Moon,
@@ -933,15 +941,15 @@ private fun rowsOf(
                 OsSetRow("look:icons", "Icons", worn("Icons"), glyph = Glyph.Grid, note = "Every app’s own icon, remixed into one set of colours, or Neon Tokyo’s line signs") { themes("Icons") },
                 OsSetRow("look:focus", "Motion", worn("Motion"), glyph = Glyph.Pulse, note = "What a tile of liquid glass plays as the focus lands on it") { themes("Motion") },
                 OsSetRow("look:clock", "Clock", worn("Clock"), glyph = Glyph.Clock, note = "The clock’s face when Home goes quiet") { themes("Clock") },
-                OsSetRow("look:saver", "Screensaver", worn("Screensaver"), glyph = Glyph.Dream, note = "What plays when the box rests") { themes("Screensaver") },
-                OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Sunrise, note = "How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home") { themes("Wake") },
+                OsSetRow("look:saver", "Screensaver", worn("Screensaver"), glyph = Glyph.Dream, note = osTv("What plays when the box rests")) { themes("Screensaver") },
+                OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Sunrise, note = osTv("How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home")) { themes("Wake") },
                 // (a quiet late night: the calm tide, or no wake at all, from 10 at night to 6)
                 if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.LateClock,
-                    note = "How the box comes on from 10 at night to 6 in the morning",
+                    note = osTv("How the box comes on from 10 at night to 6 in the morning"),
                     choices = HomeMotion.lateWakes, chosen = HomeMotion.wakeLate,
                     choose = { HomeMotion.setWakeLate(context, it); changed() }) else null,
                 OsSetRow("look:sounds", "Sound", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose, in another voice") { themes("Sound") },
-                OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = "YouTube’s night and its light in focus, for the whole box") { themes("YouTube") },
+                OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = osTv("YouTube’s night and its light in focus, for the whole box")) { themes("YouTube") },
                 OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },
                 OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
                 // A way back from any mix: every part as the OS was made, asked twice
@@ -952,14 +960,25 @@ private fun rowsOf(
                 } else null
             )
         }
-        OsSetPage.Video -> listOf(
-            OsSetRow("video:picture", "Resolution", picture, glyph = Glyph.TvScreen, note = "What the box sends the TV for Home and the menus; films switch to their own") { control(CcPage.Picture) },
+        OsSetPage.Video -> if (com.lumera.app.os.NeonOs.lite) listOf(
+            OsSetRow("video:tvpicture", "Picture", null, glyph = Glyph.TvScreen, note = "The TV’s own picture settings: picture mode, brightness, motion") {
+                openAndroid("android.settings.DISPLAY_SETTINGS")
+            },
+            OsSetRow("video:diagnostics", "Signal check", null, glyph = Glyph.Pulse, note = "What plays now: resolution, HDR, frame rate and dropped frames") {
+                com.lumera.app.overlay.NeonOverlayService.diagnosticsNow()
+            },
+            OsSetRow("video:sound", "Sound output", soundOut(context), glyph = Glyph.Speaker, note = "The TV, a soundbar or headphones over Bluetooth") { control(CcPage.Audio) },
+            OsSetRow("video:eq", "Equaliser", com.lumera.app.control.NeonEq.presetIn(context).title, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
+            OsSetRow("video:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose, in another voice",
+                choices = soundChoices(), chosen = OsSounds.voice.key, choose = { chooseSound(context, it) })
+        ) else listOf(
+            OsSetRow("video:picture", "Resolution", picture, glyph = Glyph.TvScreen, note = osTv("What the box sends the TV for Home and the menus; films switch to their own")) { control(CcPage.Picture) },
             OsSetRow("video:rate", "Match frame rate", if (DisplayPrefs.matchRate(context)) "On" else "Off", kind = RowKind.Toggle, on = DisplayPrefs.matchRate(context), glyph = Glyph.Play,
                 note = "Films play at the rate they were shot (24, 25 or 30 a second), no judder") {
                 DisplayPrefs.setMatchRate(context, !DisplayPrefs.matchRate(context)); changed()
             },
             OsSetRow("video:upscale", "Upscale films under 4K", DisplayPrefs.upscaleName(DisplayPrefs.upscale(context)), RowKind.Act, glyph = Glyph.Expand,
-                note = "Who brings 720p and 1080p up to the screen: the box’s own AI, or the TV’s (the film then goes out at its own size). 4K films and games are left alone; OK tries the next") {
+                note = osTv("Who brings 720p and 1080p up to the screen: the box’s own AI, or the TV’s (the film then goes out at its own size). 4K films and games are left alone; OK tries the next")) {
                 DisplayPrefs.setUpscale(context, DisplayPrefs.nextUpscale(DisplayPrefs.upscale(context))); changed()
             },
             OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Picture, note = "The TV’s own picture settings for films, games and the rest") { control(CcPage.Modes) },
@@ -979,8 +998,8 @@ private fun rowsOf(
                     link.link == BoxLink.Wifi -> "Online over Wi-Fi"
                     else -> "Online"
                 }),
-            OsSetRow("network:ip", "IP address", ipOf(context) ?: "None", kind = RowKind.Info, glyph = Glyph.Server, note = "The box’s address on your home network"),
-            OsSetRow("network:wifi", "Wi-Fi", null, glyph = Glyph.Wifi, note = "The networks the box can see") { control(CcPage.Wifi) },
+            OsSetRow("network:ip", "IP address", ipOf(context) ?: "None", kind = RowKind.Info, glyph = Glyph.Server, note = osTv("The box’s address on your home network")),
+            OsSetRow("network:wifi", "Wi-Fi", null, glyph = Glyph.Wifi, note = osTv("The networks the box can see")) { control(CcPage.Wifi) },
             OsSetRow("network:android", "Network settings", null, glyph = Glyph.Gear, note = "Android’s own page: proxies, static addresses, private DNS") {
                 openAndroid(Settings.ACTION_WIFI_SETTINGS)
             }
@@ -991,29 +1010,42 @@ private fun rowsOf(
             val shareName = com.lumera.app.os.share.ScreenShare.name(context)
             val ytCast = com.lumera.app.youtube.YtCast.isOn(context)
             listOf(
-                OsSetRow("phone:connect", "Connect a phone", if (remote) null else "Off", glyph = Glyph.Grid, note = "One code: the phone becomes the remote and the keyboard, and keeps this box on its Home Screen") { panel("phone") },
+                OsSetRow("phone:connect", "Connect a phone", if (remote) null else "Off", glyph = Glyph.Grid, note = osTv("One code: the phone becomes the remote and the keyboard, and keeps this box on its Home Screen")) { panel("phone") },
                 OsSetRow("phone:share", "Screen sharing", if (sharing) "On" else "Off", kind = RowKind.Toggle, on = sharing, glyph = Glyph.AirPlay,
-                    note = "Phones list this box as $shareName: an iPhone under Screen Mirroring and AirPlay, Android under Smart View") {
+                    note = osTv("Phones list this box as $shareName: an iPhone under Screen Mirroring and AirPlay, Android under Smart View")) {
                     com.lumera.app.os.share.ScreenShare.setOn(context, !sharing); changed()
                 },
-                OsSetRow("phone:sharenow", "Share a screen now", null, glyph = Glyph.Cast, note = "How to pick the box on an iPhone or an Android phone, step by step") {
+                OsSetRow("phone:sharenow", "Share a screen now", null, glyph = Glyph.Cast, note = osTv("How to pick the box on an iPhone or an Android phone, step by step")) {
                     runCatching { context.startActivity(Intent(context, ScreenShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 },
                 OsSetRow("phone:youtube", "YouTube from phones", if (ytCast) "On" else "Off", kind = RowKind.Toggle, on = ytCast, glyph = Glyph.YouTube,
-                    note = "Phones on the same Wi-Fi list this box as $shareName under Cast in the YouTube app, and the phone becomes the remote") {
+                    note = osTv("Phones on the same Wi-Fi list this box as $shareName under Cast in the YouTube app, and the phone becomes the remote")) {
                     com.lumera.app.youtube.YtCast.setOn(context, !ytCast); changed()
                 },
-                OsSetRow("phone:tvcode", "Link with TV code", null, glyph = Glyph.Key, note = "A code for the YouTube app's Watch on TV setting: once per phone, and it finds the box away from home too") {
+                OsSetRow("phone:tvcode", "Link with TV code", null, glyph = Glyph.Key, note = osTv("A code for the YouTube app's Watch on TV setting: once per phone, and it finds the box away from home too")) {
                     runCatching {
                         context.startActivity(Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java).putExtra("linkphone", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     }
                 },
-                OsSetRow("phone:watch", "What should we watch?", null, glyph = Glyph.Popcorn, note = "Everyone swipes films on their own phone, and the first one you all like shows up on the TV") { panel("watch") },
+                OsSetRow("phone:watch", "What should we watch?", null, glyph = Glyph.Match, note = "Everyone swipes films on their own phone, and the first one you all like shows up on the TV") { panel("watch") },
                 OsSetRow("phone:remote", "Phone remote", if (remote) "On" else "Off", kind = RowKind.Toggle, on = remote, glyph = Glyph.Phone,
-                    note = "A phone on the same network as the remote: the arrows, typing with its keyboard, links pasted or shared to the box") {
+                    note = osTv("A phone on the same network as the remote: the arrows, typing with its keyboard, links pasted or shared to the box")) {
                     com.lumera.app.remote_input.phone.PhoneRemote.setOn(context, !remote); changed()
+                },
+                // (for a lost or sold phone: every phone needs the code again; the TV app's own page had it, the OS's had not)
+                OsSetRow("phone:forget", "Forget all phones", if (forgetArmed) "OK again to forget" else null, kind = RowKind.Act, glyph = Glyph.Bin,
+                    note = if (forgetArmed) "Every phone will need the code on the TV again" else "For a lost or sold phone: each phone needs the code again") {
+                    if (!forgetArmed) forgetArmed = true
+                    else {
+                        com.lumera.app.remote_input.phone.PhoneRemote.forgetPhones(context)
+                        forgetArmed = false
+                        android.widget.Toast.makeText(context, "Every phone is forgotten: connect each with the code again", android.widget.Toast.LENGTH_SHORT).show()
+                        changed()
+                    }
                 }
-            )
+            // (the TCL edition: Google TV's own Chromecast takes the phone's Cast and its screen;
+            // the box's own receivers are the SK3's alone)
+            ).filter { com.lumera.app.os.NeonOs.box || it.key !in PhoneBoxRows }
         }
         OsSetPage.Remotes -> pads.map { pad ->
             OsSetRow(
@@ -1050,12 +1082,12 @@ private fun rowsOf(
             },
             OsAccess.bold.let { bold ->
                 OsSetRow("access:bold", "Bold text", if (bold) "On" else "Off", kind = RowKind.Toggle, on = bold, glyph = Glyph.Bold,
-                    note = "Every word of the box’s own screens heavier, the clock’s too") {
+                    note = osTv("Every word of the box’s own screens heavier, the clock’s too")) {
                     OsAccess.setBold(context, !bold); changed()
                 }
             },
             OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.TextSize,
-                note = "Larger words on every screen of the box, and in the apps",
+                note = osTv("Larger words on every screen of the box, and in the apps"),
                 choices = OsAccess.textScales.map { (scale, name) ->
                     SetChoice(name, name, if (scale == 1f) "As the box is drawn" else "Every word ${((scale - 1f) * 100).toInt()}% larger")
                 },
@@ -1107,25 +1139,29 @@ private fun rowsOf(
         )
         OsSetPage.Notices -> listOf(
             OsSetRow("notices:list", "Notifications", if (unread > 0) "$unread new" else if (notices > 0) "$notices this week" else "Nothing new", glyph = Glyph.Bell,
-                note = "Headphones, controllers, low batteries, captures: everything the box has said") { control(CcPage.Notices) },
+                note = osTv("Headphones, controllers, low batteries, captures: everything the box has said")) { control(CcPage.Notices) },
             OsSetRow("notices:clear", "Clear all", null, kind = RowKind.Act, glyph = Glyph.Cross, note = if (notices > 0) "Clears the $notices notifications kept" else "There are none to clear") {
                 OsNotices.clear(context); changed()
             }
         )
         OsSetPage.System -> listOf(
-            OsSetRow("system:os", "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = "The version running on this box"),
+            OsSetRow("system:os", if (com.lumera.app.os.NeonOs.lite) "Neon Tokyo" else "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = osTv("The version running on this box")),
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
             OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, saved films and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
-            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Archive, note = "This box’s settings as one file on your phone, and back again") { backup() },
+            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Archive, note = osTv("This box’s settings as one file on your phone, and back again")) { backup() },
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
-            run {
+            // The TCL edition: the way back to the classic Neon Tokyo (and on again from its Settings)
+            if (com.lumera.app.os.NeonOs.lite) OsSetRow("system:oslook", "New look", "On", kind = RowKind.Toggle, on = true, glyph = Glyph.NeonTokyo,
+                note = "The Neon Tokyo OS look. Off goes back to the classic Neon Tokyo on this TV; the app starts again") {
+                com.lumera.app.os.NeonOsSwitch.turn(context, on = false)
+            } else run {
                 // Restart asks twice: OK, then OK again within four seconds (a slip of the thumb never restarts the box)
                 var armed by remember { mutableStateOf(false) }
                 LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
                 val may = context.checkSelfPermission("android.permission.REBOOT") == android.content.pm.PackageManager.PERMISSION_GRANTED
                 OsSetRow("system:restart", "Restart", if (armed) "OK again to restart" else null, kind = RowKind.Act, glyph = Glyph.Restart,
-                    note = if (may) "The box starts again in about half a minute; whatever plays stops" else "Needs Neon Tokyo OS installed as the box’s system") {
+                    note = if (may) osTv("The box starts again in about half a minute; whatever plays stops") else osTv("Needs Neon Tokyo OS installed as the box’s system")) {
                     if (may && !armed) {
                         armed = true
                     } else if (may) {
@@ -1139,6 +1175,9 @@ private fun rowsOf(
         )
     }
 }
+
+/** The Phone page's rows only the SK3 box has (its own screen-sharing and YouTube Cast receivers). */
+private val PhoneBoxRows = setOf("phone:share", "phone:sharenow", "phone:youtube", "phone:tvcode")
 
 /** One row: bare at rest, a white plate with dark writing in focus (as Apple TV's lists). */
 @OptIn(ExperimentalTvMaterial3Api::class)

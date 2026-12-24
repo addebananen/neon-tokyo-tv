@@ -190,6 +190,9 @@ private val TodayHeight get() = if (com.lumera.app.os.NeonOs.active) 84.dp else 
 private val os get() = com.lumera.app.os.NeonOs.active
 // Room at the row's start for a focused card's growth and glow
 private val TodayRoom = 24.dp
+
+/** Neon Tokyo OS: the gap between Today's cards, the tiles' own over them (GlassGap). */
+private val TodayGap = 15.dp
 private val LiveRed = Color(0xFFFF3B4E)
 private val LuleaRed = Color(0xFFE5243B)
 
@@ -248,9 +251,20 @@ private fun rememberForecast(on: Boolean): Forecast? {
     LaunchedEffect(on, lifecycle, version) {
         if (!on) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var retry = 15_000L
             while (true) {
-                HomeWeather.forecast(context)?.let { forecast = it }
-                delay(HomeWeather.FRESH_MS)
+                val got = HomeWeather.forecast(context)
+                got?.let { forecast = it }
+                // Neon Tokyo OS: a fetch that failed (the box just woke and its Wi-Fi is not up yet)
+                // is tried again soon, a little later each time, not half an hour on
+                val fresh = got != null && System.currentTimeMillis() - got.now.at < HomeWeather.FRESH_MS
+                if (com.lumera.app.os.NeonOs.active && !fresh) {
+                    delay(retry)
+                    retry = (retry * 2).coerceAtMost(HomeWeather.FRESH_MS)
+                } else {
+                    retry = 15_000L
+                    delay(HomeWeather.FRESH_MS)
+                }
             }
         }
     }
@@ -323,7 +337,17 @@ private fun rememberLights(on: Boolean, bump: Int): LightsState {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (!HomeLights.linked(context)) {
                 // No hub yet: a Hue bridge on the network is offered once a session
-                val found = TodayCache.bridge ?: HomeLights.findHueBridge(context)?.also { TodayCache.bridge = it }
+                // (Neon Tokyo OS: a look that found none is not made again for an hour: six
+                // seconds of network search and a call out at every return to Home before)
+                val os = com.lumera.app.os.NeonOs.active
+                val now = android.os.SystemClock.elapsedRealtime()
+                val lookedLately = os && TodayCache.noBridgeAt > 0L && now - TodayCache.noBridgeAt < 60 * 60_000L
+                var found = TodayCache.bridge
+                if (found == null && !lookedLately) {
+                    found = HomeLights.findHueBridge(context)
+                    if (found != null) TodayCache.bridge = found
+                    else if (os) TodayCache.noBridgeAt = android.os.SystemClock.elapsedRealtime()
+                }
                 state = LightsState(emptyList(), false, found)
                 return@repeatOnLifecycle
             }
@@ -342,6 +366,8 @@ private fun rememberLights(on: Boolean, bump: Int): LightsState {
 /** What outlives one visit to Home: the bridge found on the network and the lights last read. */
 internal object TodayCache {
     @Volatile var bridge: String? = null
+    /** Neon Tokyo OS: when the last look for a Hue bridge found none (elapsedRealtime, 0 never). */
+    @Volatile var noBridgeAt = 0L
     @Volatile var allLights: List<HomeLight> = emptyList()
     /** Whether the TV lets Neon Tokyo see what plays, and whether Spotify is on it, as last asked. */
     @Volatile var listening: Boolean? = null
@@ -361,6 +387,17 @@ private sealed class TodayPanel {
 }
 
 // ---- The row ----
+
+/**
+ * Neon Tokyo OS: a card another part of the OS puts first in the Today row while it is in use (the
+ * bass & guitar mode, com.lumera.app.jam), set from that part's own code. The card is its own:
+ * focus, glow and OK; the row gives it [width] and the row's height.
+ */
+internal object TodayExtra {
+    var shown by mutableStateOf(false)
+    var width by mutableStateOf(236.dp)
+    @Volatile var card: (@Composable (Modifier) -> Unit)? = null
+}
 
 /**
  * Today: the weather, the followed team's next game, what plays, and the home's lights, as cards
@@ -443,15 +480,27 @@ internal fun TodayRow(
     // (only once the sun's place is the weather's town: before, it gave another town's sunset,
     // then jumped, round 20)
     val showSky = os && TodayCard.Weather in cards && DeepBlueTide.changes.intValue >= 0 && DeepBlueTide.placeKnown
+    // Neon Tokyo OS: a mode in use puts its own card first (TodayExtra: the bass & guitar mode)
+    val extraCard = if (os && TodayExtra.shown) TodayExtra.card else null
+    val extra = extraCard != null
     val sky = if (showSky) remember(minute, sea, DeepBlueTide.changes.intValue) { OsSky.today(System.currentTimeMillis(), sea) } else null
+    // (the sky card keeps its place too while the sun's town is still being found: critic h1 saw
+    // the row grow from two cards to three)
+    val holdSky = waiting && sky == null && os && TodayCard.Weather in cards && !showLights
     val screenWide = LocalConfiguration.current.screenWidthDp
-    val skyWidth = if (showLights) 236.dp else {
-        val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0)
+    // Neon Tokyo OS: the weather, the game and the sky as three equal columns of the tiles' own
+    // 12-column grid, the tiles' gap between them, so the row's edges stand on the tiles' lines
+    // (critic h6: Today's columns sat on no line of the tiles above)
+    val grid = os && !showLights && !extra && (showWeather || holdWeather) && (showHockey || holdHockey) && (sky != null || holdSky)
+    val third = ((screenWide - 2 * Side.value - 2 * TodayGap.value) / 3f).dp
+    val skyWidth = if (grid) third else if (showLights) 236.dp else {
+        val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0) +
+            (if (extra) TodayExtra.width.value.toInt() + 15 else 0)
         // (to the tiles' edge however many cards stand before it: capped, it left the row's end
         // empty when the weather was missing, round 18)
         (screenWide - 2 * Side.value.toInt() - taken).dp.coerceAtLeast(236.dp)
     }
-    if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey) return
+    if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey && !holdSky && !extra) return
 
     // Neon Tokyo OS: small cards of their own size, as tvOS keeps its glanceable bits quiet
     val fill = 1f
@@ -469,30 +518,32 @@ internal fun TodayRow(
                 }
                 .horizontalScroll(rememberScrollState())
                 .padding(start = TodayRoom, end = Side),
-            horizontalArrangement = Arrangement.spacedBy(if (os) 15.dp else Gap)
+            horizontalArrangement = Arrangement.spacedBy(if (os) TodayGap else Gap)
         ) {
-            if (holdWeather) key("weather") { TodayHold((if (os) 236.dp else 222.dp) * fill, shape) }
+            if (extraCard != null) key("extra") { extraCard(Modifier.width(TodayExtra.width).height(TodayHeight)) }
+            if (holdWeather) key("weather") { TodayHold(if (grid) third else (if (os) 236.dp else 222.dp) * fill, shape) }
             if (showWeather && forecast != null) key("weather") {
                 val color = weatherColor(forecast.now.kind, forecast.now.day)
                 NeonTile(
-                    width = if (os) 236.dp * fill else 236.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (grid) third else if (os) 236.dp * fill else 236.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("weather", TodayPanel.Weather) },
                     focusRequester = requester("weather"),
                     onFocus = { onFocusColor(null, "Weather", color) },
                     onFocusRect = { onSpot(Spot(it, color)) }
                 ) { focused -> WeatherCard(forecast, color, focused, minute) }
             }
-            if (holdHockey) key("hockey") { TodayHold((if (os) 236.dp else 266.dp * fill), shape) }
+            if (holdHockey) key("hockey") { TodayHold(if (grid) third else (if (os) 236.dp else 266.dp * fill), shape) }
             if (showHockey && hockeyNow != null) key("hockey") {
                 val color = if (hockeyNow.team == HomeHockey.DEFAULT_TEAM) LuleaRed else look.accent
                 NeonTile(
-                    width = if (os) 236.dp else 284.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (grid) third else if (os) 236.dp else 284.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("hockey", TodayPanel.Hockey) },
                     focusRequester = requester("hockey"),
                     onFocus = { onFocusColor(null, hockeyNow.game.side(hockeyNow.team).long, color) },
                     onFocusRect = { onSpot(Spot(it, color)) }
                 ) { focused -> HockeyCard(hockeyNow, color, focused, minute) }
             }
+            if (holdSky) key("sky") { TodayHold(skyWidth, shape) }
             if (sky != null) key("sky") {
                 val color = OsSky.colour(sky.look)
                 NeonTile(
@@ -501,7 +552,7 @@ internal fun TodayRow(
                     focusRequester = requester("sky"),
                     onFocus = { onFocusColor(null, OsSky.name(sky.look), color) },
                     onFocusRect = { onSpot(Spot(it, color)) }
-                ) { focused -> SkyCard(sky, color, focused, wide = skyWidth > 430.dp, roomy = skyWidth >= 320.dp) }
+                ) { focused -> SkyCard(sky, color, focused, wide = skyWidth > 430.dp, roomy = skyWidth >= 320.dp, narrow = skyWidth < 300.dp) }
             }
             if (showMusic) key("music") {
                 val color = appColor(track?.packageName, look.accent)
@@ -585,7 +636,8 @@ private fun Words(
     alpha: Float = 1f,
     color: Color? = null,
     bold: Boolean = false,
-    glow: Color? = null
+    glow: Color? = null,
+    end: Boolean = false
 ) {
     val look = LocalHomeLook.current
     // Neon Tokyo OS, Increase contrast: the quieter lines come most of the way up to full
@@ -599,6 +651,7 @@ private fun Words(
             fontFamily = look.font,
             fontWeight = if (bold) FontWeight.SemiBold else look.weight,
             fontSize = size,
+            textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
             color = (color ?: look.text).copy(alpha = shown),
             shadow = when {
                 glow != null && look.glowingText -> Shadow(glow.copy(alpha = 0.7f), blurRadius = 14f)
@@ -612,7 +665,7 @@ private fun Words(
 // ---- The sky (Neon Tokyo OS) ----
 
 @Composable
-private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: Boolean = false, roomy: Boolean = false) {
+private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: Boolean = false, roomy: Boolean = false, narrow: Boolean = false) {
     val next = sky.next
     val moon = "Moon ${(sky.moon * 100).toInt()}% lit"
     // The next light, and the sun times not already said by it (round 19: "Dawn at 07:40" over
@@ -630,8 +683,9 @@ private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: 
     val daylight = "${sky.daylightMinutes / 60} h ${sky.daylightMinutes % 60} min"
     if (!wide) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = if (roomy) 7.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SkyArc(sky, Modifier.width(92.dp).fillMaxHeight())
-            Spacer(Modifier.width(12.dp))
+            // (a third of the row: the arc a little narrower, so "Sunrise · Sunset" keeps its room)
+            SkyArc(sky, Modifier.width(if (narrow) 76.dp else 92.dp).fillMaxHeight())
+            Spacer(Modifier.width(if (narrow) 10.dp else 12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (roomy) 1.dp else 2.dp)) {
                 Words(OsSky.name(sky.look), 15.sp, bold = true, glow = color)
                 // (a size up and brighter: round 40 read the sublines as 9-10 px at 60 %)
@@ -741,7 +795,10 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
                 Words(HomeWeather.words(now.kind, now.day), 12.sp, Modifier.padding(bottom = 4.dp), alpha = 0.85f)
             }
             val today = forecast.today
-            Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString("  ·  "), 10.5.sp, alpha = 0.7f)
+            // (Neon Tokyo OS: the size and the tight dot the sky and hockey cards' lines have, so the
+            // three cards read as one row: critic h4 measured three sizes)
+            if (com.lumera.app.os.NeonOs.active) Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString(" · "), 11.5.sp, alpha = 0.74f)
+            else Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString("  ·  "), 10.5.sp, alpha = 0.7f)
             // The next few hours, small, along the foot
             // Two on Neon Tokyo OS, whose times are written out in full and need the room
             val coming = forecast.hours.filter { it.at > minute }.take(if (com.lumera.app.os.NeonOs.active) 2 else 3)
@@ -753,7 +810,13 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
                             val os = com.lumera.app.os.NeonOs.active
                             Words(java.text.SimpleDateFormat(if (os) "HH:mm" else "HH", java.util.Locale.getDefault()).format(hour.at), if (os) 10.5.sp else 9.5.sp, alpha = if (os) 0.7f else 0.55f)
                             Spacer(Modifier.width(2.dp))
-                            NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(11.dp), plain = true)
+                            // (Neon Tokyo OS: a size the eye can read from the sofa, in the words'
+                            // white: critic h1 read 11 dp marks in the weather's colours as dashes)
+                            // (h3: a cloud drawn 14 dp across stood only ~9 px tall: 17 dp)
+                            // (h4: the outline cloud still read ~9 dp beside the filled colour one
+                            // over it: the same filled colour set, smaller)
+                            if (os) OsWeatherIcon(hour.kind, hour.day, Modifier.size(21.dp))
+                            else NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(11.dp), plain = true)
                             Spacer(Modifier.width(2.dp))
                             Words("${hour.celsius}°", if (os) 10.5.sp else 9.5.sp, alpha = 0.85f)
                         }
@@ -767,7 +830,7 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
 /** The sky on the card in focus: the sun breathing, rain or snow falling, stars, or cloud drifting. */
 @Composable
 private fun BoxScope.Sky(kind: WeatherKind, day: Boolean, color: Color) {
-    val time by rememberBeatLoop(0f, 1f, 6000)
+    val time by rememberBeatLoop(0f, 1f, 6000, rests = true)
     val come by animateFloatAsState(1f, tween(500), label = "SkyIn")
     Box(
         Modifier
@@ -872,7 +935,9 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
         if (days.isNotEmpty()) {
             val low = days.minOf { it.low }
             val high = days.maxOf { it.high }.coerceAtLeast(low + 1)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // (Neon Tokyo OS: the week a little tighter, so the panel's foot stays inside the
+            // screen's safe edge: h5 found it 12 px from the bottom)
+            Column(verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 3.dp else 5.dp)) {
                 days.forEachIndexed { i, day ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // (named at the place's noon: its midnight is the day before on a clock west of it, round 19)
@@ -881,7 +946,7 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
                         // 20 % or more; a rain cloud with no chance beside it read as a ragged column
                         // and Today's rain cloud stood against the card's "Cloudy", round 47)
                         val dayKind = if (com.lumera.app.os.NeonOs.active && day.wet < 20 && (day.kind == WeatherKind.Drizzle || day.kind == WeatherKind.Rain)) WeatherKind.Clouds else day.kind
-                        if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(dayKind, true, Modifier.size(24.dp))
+                        if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(dayKind, true, Modifier.size(22.dp))
                         else NeonGlyph(HomeWeather.glyph(day.kind, true), weatherColor(day.kind, true), Modifier.size(20.dp), plain = true)
                         Words(if (day.wet >= 20) "${day.wet}%" else "", 10.sp, Modifier.width(44.dp).padding(start = 8.dp), color = Color(0xFF5EC8FF))
                         Words("${day.low}°", 13.sp, Modifier.width(36.dp), alpha = 0.6f)
@@ -963,7 +1028,10 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
             ) { text ->
                 Words(text, if (text == "vs") 12.sp else if (small) 17.sp else 20.sp, Modifier.padding(horizontal = 6.dp), alpha = if (text == "vs") 0.6f else 1f, glow = color.takeIf { text != "vs" }, bold = text != "vs")
             }
-            Words(game.away.short, nameSize, Modifier.weight(1f).padding(start = if (small) 2.dp else 6.dp), bold = game.away.code == now.team)
+            // (Neon Tokyo OS: the away name against its crest, as the home name is against its own:
+            // critic h2 saw Luleå 60 px from its crest)
+            Words(game.away.short, nameSize, Modifier.weight(1f).padding(start = if (small) 2.dp else 6.dp), bold = game.away.code == now.team, end = small)
+            if (small) Spacer(Modifier.width(6.dp))
             TeamBadge(game.away, Modifier.size(if (small) 22.dp else 28.dp))
         }
         val foot = when (now.mode) {
@@ -1040,7 +1108,7 @@ private fun BoxScope.GoalPulse(now: HockeyNow, color: Color) {
 /** A cold light sweeping along the ice, on the card in focus. */
 @Composable
 private fun BoxScope.Ice(color: Color) {
-    val sweep by rememberBeatLoop(-0.3f, 1.3f, 3200, FastOutSlowInEasing)
+    val sweep by rememberBeatLoop(-0.3f, 1.3f, 3200, FastOutSlowInEasing, rests = true)
     Box(
         Modifier.matchParentSize().clip(RoundedCornerShape(LocalHomeLook.current.corner)).drawBehind {
             val x = sweep * size.width
@@ -1120,9 +1188,19 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
     // OS: the team's letters in a ring hold the crest's place until the crest has come, so a
     // slow crest never leaves a hole in the list (critic 2026-12-17)
     var shown by remember(team.icon) { mutableStateOf(false) }
-    Box(modifier, contentAlignment = Alignment.Center) {
+    // (Neon Tokyo OS: a faint disc of light behind every crest, so a dark one (Luleå's) still
+    // reads on the dark glass: critic h1)
+    Box(
+        modifier.then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
+            drawCircle(Color.White.copy(alpha = 0.12f), radius = size.minDimension / 2f + 3.dp.toPx())
+        } else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
         if (!failed) {
-            if (com.lumera.app.os.NeonOs.active && !shown) TeamMark(team, Modifier.fillMaxSize(), alpha = 0.7f)
+            // (it fades as the crest dissolves in, so the two cross instead of the letters popping
+            // away: critic h4)
+            val markAlpha by animateFloatAsState(if (shown) 0f else 0.7f, tween(320), label = "crestMark")
+            if (com.lumera.app.os.NeonOs.active && markAlpha > 0.01f) TeamMark(team, Modifier.fillMaxSize(), alpha = markAlpha)
             val request = remember(team.icon) {
                 ImageRequest.Builder(context).data(team.icon).decoderFactory(SvgDecoder.Factory()).crossfade(true).build()
             }
@@ -1165,9 +1243,9 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
     val mine = games.firstOrNull()?.side(team)
     val liveTv = remember { LiveTv.source(context) != null }
     val current = HomeHockey.pick(games, team, now)
-    TodayDialog(onDismiss) {
+    TodayDialog(onDismiss, gap = if (com.lumera.app.os.NeonOs.active) 12.dp else 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (mine != null) TeamBadge(mine, Modifier.size(54.dp))
+            if (mine != null) TeamBadge(mine, Modifier.size(if (com.lumera.app.os.NeonOs.active) 48.dp else 54.dp))
             Spacer(Modifier.width(14.dp))
             Column {
                 PanelTitle(mine?.long ?: "Hockey", look)
@@ -1212,8 +1290,11 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
             }
         }
         // OS: the game named in NEXT above isn't listed again as the first of COMING
-        val coming = games.filter { (it.live(now) || (it.coming && it.start > now)) && !(os && it == upNext) }.take(5)
-        val played = games.filter { it.played }.takeLast(5).asReversed()
+        // (and four of each, so the panel stands clear of Home's date over it: round 55 / h6 saw
+        // its top cut through "Wednesday 23 December")
+        val rows = if (os) 4 else 5
+        val coming = games.filter { (it.live(now) || (it.coming && it.start > now)) && !(os && it == upNext) }.take(rows)
+        val played = games.filter { it.played }.takeLast(rows).asReversed()
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PanelNote("COMING", look)
@@ -1258,7 +1339,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                                 (if (game.shootout) (if (os) " · SO" else "  SO") else if (game.overtime) (if (os) " · OT" else "  OT") else ""),
                             12.sp, Modifier.weight(1f)
                         )
-                        Words(HomeHockey.dayText(game.start, now), 10.5.sp, alpha = 0.55f)
+                        Words(if (os) HomeHockey.listDay(game.start) else HomeHockey.dayText(game.start, now), 10.5.sp, alpha = 0.55f)
                     }
                 }
             }
@@ -1698,7 +1779,7 @@ private fun HuePairPanel(ip: String, onDone: () -> Unit) {
 // ---- Panels ----
 
 @Composable
-private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Composable () -> Unit) {
+private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.dp, content: @Composable () -> Unit) {
     val look = LocalHomeLook.current
     // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
     // panel over Home dimmed to near black read as a different, heavier way of opening something)
@@ -1731,8 +1812,10 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Com
                     // the panel's own words: round 30, "Home / All apps / Games" over the sky's arc)
                     .then(if (os) Modifier.background(Color(0xEB0B1A33), RoundedCornerShape(18.dp)) else Modifier)
                     .homePanel(look, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 30.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    // (Neon Tokyo OS: a little less air top and foot, so the tallest, the hockey
+                    // panel, stays clear of Home's date: round 55)
+                    .padding(horizontal = 30.dp, vertical = if (os) 20.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(gap)
             ) { content() }
         }
     }

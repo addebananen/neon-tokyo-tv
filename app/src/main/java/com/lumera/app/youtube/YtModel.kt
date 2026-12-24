@@ -10,8 +10,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
@@ -33,7 +35,11 @@ data class Feed(
 }
 
 /** What Home adds to YouTube's own feed: where you left off (on any device), and the Shorts. */
-data class HomeExtras(val resume: YtRow? = null, val shorts: YtRow? = null, val ready: Boolean = false, val subs: YtRow? = null)
+data class HomeExtras(
+    val resume: YtRow? = null, val shorts: YtRow? = null, val ready: Boolean = false, val subs: YtRow? = null,
+    /** Neon Tokyo OS: what streams live now (YouTube's Live page), a row after the Shorts. */
+    val live: YtRow? = null
+)
 
 /** How Home is laid out, apart from Compose so the tests can read it. */
 object HomeRows {
@@ -63,6 +69,7 @@ object HomeRows {
             extras.subs?.takeIf { it.items.isNotEmpty() }?.let { add(it) }
             addAll(rest.take(SHORTS_AT))
             if (shorts != null && rest.isNotEmpty()) add(shorts)
+            extras.live?.takeIf { it.items.isNotEmpty() && rest.isNotEmpty() }?.let { add(it) }
             addAll(rest.drop(SHORTS_AT))
         }
     }
@@ -152,15 +159,20 @@ object HomeRows {
 /** The screens on top of the tabs. */
 sealed interface YtScreen {
     data class Grid(val title: String, val eyebrow: String?, val load: suspend () -> YtRow?) : YtScreen
-    data class Channel(val channelId: String, val title: String) : YtScreen
+    /** A channel's page; [avatar] is the picture the card that opened it showed (Neon Tokyo OS header). */
+    data class Channel(val channelId: String, val title: String, val avatar: String? = null) : YtScreen
     data object Player : YtScreen
     data object NowPlaying : YtScreen
     data object SignIn : YtScreen
     /** Neon Tokyo OS: the code for "Link with TV code" in a phone's YouTube app. */
     data object LinkPhone : YtScreen
+    /** Neon Tokyo OS: a search in one channel's videos, from its page. */
+    data class ChannelSearch(val channelId: String, val title: String) : YtScreen
+    /** Neon Tokyo OS: a YouTube Music page: an album, a playlist or an artist ([YtMusicApi]). */
+    data class MusicPage(val id: String, val title: String) : YtScreen
 }
 
-enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn("Hem", "Home")), Subscriptions(osEn("Prenumerationer", "Subscriptions")), Music(osEn("Musik", "Music")), Library(osEn("Bibliotek", "Library")), Account(osEn("Konto", "Account")) }
+enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn("Hem", "Home")), Shorts("Shorts"), Subscriptions(osEn("Prenumerationer", "Subscriptions")), Music(osEn("Musik", "Music")), Library(osEn("Bibliotek", "Library")), Account(osEn("Konto", "Account")) }
 
 /**
  * What the YouTube screens show, kept for the whole visit so going back and forth between tabs is
@@ -202,6 +214,24 @@ class YtModel(private val scope: CoroutineScope) {
         listOf(home, music, library, subscriptions, searchResults).forEach { f ->
             f.update { if (it.loading) it.copy(loading = false, loadedAt = 0L) else it }
         }
+        // (Neon Tokyo OS: Listen again takes each song as it is heard, not at the tab's next
+        // reload: function critic round 10 found the row a visit behind)
+        if (com.lumera.app.os.NeonOs.active) scope.launch {
+            // (later changes only: the first value comes while this model is still being made)
+            MusicListens.changes.drop(1).collect { listenAgainNow() }
+        }
+    }
+
+    private fun listenAgainNow() {
+        val row = MusicListens.row() ?: return
+        music.update { f ->
+            val at = f.rows.indexOfFirst { it.title == row.title }
+            when {
+                at >= 0 -> f.copy(rows = f.rows.toMutableList().also { it[at] = row })
+                f.rows.isNotEmpty() && !f.loading && musicMood.value == null -> f.copy(rows = f.rows.take(1) + row + f.rows.drop(1))
+                else -> f
+            }
+        }
     }
 
     val tab = MutableStateFlow(YtTab.Home)
@@ -213,9 +243,25 @@ class YtModel(private val scope: CoroutineScope) {
     /** What is typed in Search, kept while you browse other tabs. */
     val searchQuery = MutableStateFlow("")
 
-    fun openSearch() {
+    /**
+     * Neon Tokyo OS: the search was opened from the music (its tab, or Now Playing): YouTube Music's
+     * own answer comes first. Read as it opens (function critic round 6: tested after the tab had
+     * already become Search, it was never true, and YouTube Music could not be searched).
+     */
+    val searchMusic = MutableStateFlow(false)
+
+    fun openSearch(music: Boolean = tab.value == YtTab.Music || stack.value.any { it == YtScreen.NowPlaying }, focus: Boolean = true) {
+        if (com.lumera.app.os.NeonOs.active && searchMusic.value != music) {
+            searchMusic.value = music
+            // (the other kind's chips: the chosen one starts from All)
+            searchFilter.value = 0
+            // (the other kind's answer to the same words would stand as this one's)
+            searchedFor = ""
+            Log.i("NeonYouTube", "search: ${if (music) "YouTube Music first" else "YouTube"}")
+        }
         tab.value = YtTab.Search
-        searchFocus.value = System.nanoTime()
+        // (passing over the rail's Search shows it without taking the focus there)
+        if (focus) searchFocus.value = System.nanoTime()
     }
 
     /** A song picked while music plays, waiting for "in the queue / next / now". */
@@ -270,6 +316,20 @@ class YtModel(private val scope: CoroutineScope) {
         ensure(tab.value)
     }
 
+    /** Neon Tokyo OS: the network came back (pages that failed, a channel or a music page, load again). */
+    val networkBack = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Neon Tokyo OS: a tab whose page failed and shows nothing loads again (true: it does). */
+    fun refreshIfFailed(t: YtTab): Boolean {
+        val f = when (t) {
+            YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions
+            else -> return false
+        }
+        if (f.value.rows.isNotEmpty() || f.value.error == null || f.value.loading) return false
+        refresh(t)
+        return true
+    }
+
     fun refresh(t: YtTab) {
         val flow = when (t) {
             YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions
@@ -283,11 +343,67 @@ class YtModel(private val scope: CoroutineScope) {
     var searchedFor = ""
         private set
 
+    /** Neon Tokyo OS: the search's filter (SmartTube's SearchOptions bits; 0: everything). */
+    val searchFilter = MutableStateFlow(0)
+    private var searchedWith = 0
+
+    /** Neon Tokyo OS: the results of a search in one channel ([YtScreen.ChannelSearch]). */
+    val channelResults = MutableStateFlow(Feed())
+    private var channelSearched = ""
+
+    fun searchChannel(channelId: String, title: String, query: String) {
+        val q = query.trim()
+        val key = "$channelId/$q"
+        if (q.isBlank() || (key == channelSearched && (channelResults.value.loading || channelResults.value.rows.isNotEmpty()))) return
+        channelSearched = key
+        load(channelResults, maxRows = 4) {
+            kotlinx.coroutines.flow.flow {
+                val own = YtEngine.channelSearch(channelId, q)?.takeIf { it.items.isNotEmpty() }
+                if (own != null) {
+                    Log.i("NeonYouTube", "channel search $title \"$q\": ${own.items.size}")
+                    emit(listOf(if (own.title.isBlank()) own.copy(title = osEn("På $title", "On $title")) else own))
+                    return@flow
+                }
+                // (Neon Tokyo OS: the channel's own search unanswered, YouTube's search for the words
+                // and the channel's name, its videos alone: run 517's channel search spun for good)
+                if (!com.lumera.app.os.NeonOs.active) return@flow
+                val hits = kotlinx.coroutines.withTimeoutOrNull(15_000) { YtEngine.search("$title $q").firstOrNull { list -> list.any { r -> r.items.isNotEmpty() } } }.orEmpty()
+                    .flatMap { it.items }.filter { it.playable && it.channelId == channelId }.distinctBy { it.id }
+                Log.i("NeonYouTube", "channel search $title \"$q\": ${hits.size} (from YouTube's search)")
+                if (hits.isNotEmpty()) emit(listOf(YtRow(osEn("På $title", "On $title"), hits, null, 0)))
+            }
+        }
+    }
+
+    fun clearChannelSearch() {
+        jobs[channelResults]?.cancel()
+        channelSearched = ""
+        channelResults.value = Feed()
+    }
+
     fun search(query: String) {
         val q = query.trim()
-        if (q.isBlank() || (q == searchedFor && (searchResults.value.loading || searchResults.value.rows.isNotEmpty()))) return
+        // (Neon Tokyo OS: YouTube Music's chips are below 0, only while the search is the music's)
+        val filter = searchFilter.value.let { if (it < 0 && !searchMusic.value) 0 else it }
+        if (q.isBlank() || (q == searchedFor && filter == searchedWith && (searchResults.value.loading || searchResults.value.rows.isNotEmpty()))) return
+        val filterChanged = filter != searchedWith
         searchedFor = q
-        load(searchResults, maxRows = 12) { YtEngine.search(q) }
+        searchedWith = filter
+        // Neon Tokyo OS: searched from the music (its tab, or Now Playing's Search & queue):
+        // YouTube Music's own answer first (the top result, songs, albums, artists), YouTube's after
+        val forMusic = com.lumera.app.os.NeonOs.active && filter <= 0 && searchMusic.value
+        // (a filter starts the answer afresh: the last one's cards would stand under the new chips)
+        if (filterChanged) searchResults.value = Feed()
+        load(searchResults, maxRows = 12) {
+            if (!forMusic) YtEngine.search(q, filter)
+            else if (filter < 0) kotlinx.coroutines.flow.flow { emit(YtMusicApi.searchKind(q, filter)) }
+            else kotlinx.coroutines.flow.flow {
+                val music = runCatching { YtMusicApi.search(q) }.getOrDefault(emptyList())
+                    .filterNot { it.title.equals("Episodes", true) || it.title.equals("Podcasts", true) || it.title.equals("Profiles", true) }
+                if (music.isNotEmpty()) emit(music.take(6))
+                emitAll(YtEngine.search(q))
+            }
+        }
     }
 
     /** The field emptied: no results either, as on YouTube. */
@@ -304,6 +420,14 @@ class YtModel(private val scope: CoroutineScope) {
         growing += key
         scope.launch {
             val more = runCatching { YtEngine.more(row) }.getOrNull()
+            // Neon Tokyo OS: a page that didn't come keeps the row's place in the list, to be asked
+            // for again a few seconds on (one failure used to stop that row growing for good)
+            if (more == null && com.lumera.app.os.NeonOs.active) {
+                Log.i(tag, "next page of ${row.title} didn't come: asked again later")
+                delay(5_000)
+                growing -= key
+                return@launch
+            }
             feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(more) else it }) }
             // The Shorts fetched beside the home feed grow in their own place
             if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(more)) else x }
@@ -338,6 +462,7 @@ class YtModel(private val scope: CoroutineScope) {
         target.value = if (target.value.rows.isNotEmpty()) target.value.copy(loading = true, error = null) else Feed(loading = true)
         jobs[target] = scope.launch {
             var rows = emptyList<YtRow>()
+            val askedAt = System.currentTimeMillis()
             source()
                 .catch { e ->
                     Log.w(tag, "Feed failed", e)
@@ -365,7 +490,10 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }
             // Nothing found: the last answer's rows must not stay up as if they were this one's
-            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
+            // (Neon Tokyo OS: a list that went unanswered says so, not "no results": function
+            // critic round 10 met "No results" for a search YouTube never answered)
+            val unanswered = com.lumera.app.os.NeonOs.active && YtEngine.noAnswerAt >= askedAt
+            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (unanswered) osEn("YouTube svarade inte. Försök igen", "YouTube didn\u2019t answer. Try again") else if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else if (target === channelResults) osEn("Inget på kanalen matchar", "Nothing on this channel matches") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
             Log.i("NeonYouTube", "feed rows=${target.value.rows.size}")
         }.also { job ->
             job.invokeOnCompletion { e -> if (e is StopFeed) { target.update { it.copy(loading = false) }; Log.i("NeonYouTube", "feed rows=${target.value.rows.size}") } }
@@ -399,6 +527,10 @@ class YtModel(private val scope: CoroutineScope) {
             val shorts = launch {
                 runCatching { YtEngine.shorts() }.getOrNull()?.let { s -> homeExtras.update { it.copy(shorts = s) } }
             }
+            // Neon Tokyo OS: a row of what streams live now, YouTube's Live page in brief
+            if (com.lumera.app.os.NeonOs.active) launch {
+                runCatching { YtEngine.liveNow() }.getOrNull()?.let { l -> homeExtras.update { it.copy(live = l) } }
+            }
             if (signedIn) {
                 val subs = if (com.lumera.app.os.NeonOs.active) async {
                     runCatching { YtEngine.subscriptions() }.getOrNull()
@@ -413,9 +545,27 @@ class YtModel(private val scope: CoroutineScope) {
 
     private class StopFeed : kotlinx.coroutines.CancellationException("enough rows")
 
+    /** Neon Tokyo OS: YouTube Music's moods over the music tab, and the one picked (null: all of it). */
+    val musicMoods = MutableStateFlow<List<YtMusicParse.Mood>>(emptyList())
+    val musicMood = MutableStateFlow<YtMusicParse.Mood?>(null)
+    private var shownMood: YtMusicParse.Mood? = null
+
+    /** Neon Tokyo OS: a mood picked over the music tab (again, or null: back to all of it). */
+    fun pickMood(mood: YtMusicParse.Mood?) {
+        val m = if (mood == musicMood.value) null else mood
+        musicMood.value = m
+        Log.i("NeonYouTube", "music mood: ${m?.name ?: "all"}")
+        loadMusic()
+    }
+
     private fun loadMusic() {
         jobs[music]?.cancel()
-        music.value = Feed(loading = true)
+        // (Neon Tokyo OS: a mood's shelves take the place of the rows on screen once they come,
+        // so the chips and the focus on them stay put meanwhile)
+        val moodSwitch = com.lumera.app.os.NeonOs.active && music.value.rows.isNotEmpty() && (musicMood.value != null || shownMood != null)
+        val moodBefore = shownMood
+        shownMood = musicMood.value
+        music.value = if (moodSwitch) music.value.copy(loading = true) else Feed(loading = true)
         jobs[music] = scope.launch {
             val signedIn = YtEngine.account.value != null
             // Your own music first: liked music on top, your playlists under it, then YouTube's
@@ -423,18 +573,37 @@ class YtModel(private val scope: CoroutineScope) {
             var liked: YtRow? = null
             var playlists: YtRow? = null
             var rows = emptyList<YtRow>()
+            // Neon Tokyo OS: YouTube Music's own home (quick picks, albums, mixes, charts) after
+            // your own music, and the TV app's music rows (music videos) after that
+            var musicHome = emptyList<YtRow>()
+            var ytmCame = false
+            // (a mood picked: its shelves alone, as YouTube Music shows them under its chip)
+            val mood = if (com.lumera.app.os.NeonOs.active) musicMood.value else null
             fun publish(loading: Boolean) {
                 val firstLiked = liked?.items?.firstOrNull()?.key
-                val all = buildList {
+                val tvRows = ytmCame || !com.lumera.app.os.NeonOs.active
+                val all = if (mood != null) musicHome else buildList {
                     liked?.let { add(it) }
                     playlists?.let { add(it) }
+                    // (Neon Tokyo OS: this box's own Listen again after YouTube Music's first shelf,
+                    // where YouTube Music has its own: see MusicListens)
+                    val again = if (com.lumera.app.os.NeonOs.active && ytmCame) MusicListens.row() else null
+                    if (again != null && musicHome.isNotEmpty()) { add(musicHome.first()); add(again); addAll(musicHome.drop(1)) }
+                    else { addAll(musicHome); again?.let { add(it) } }
                     // The feed's own liked row would only repeat ours
-                    addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
+                    if (tvRows) addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
                 }
                 music.value = Feed(HomeRows.keepGrown(music.value.rows, all.take(24)), loading = loading, loadedAt = System.currentTimeMillis())
             }
-            publish(true)
-            val own = if (signedIn) launch {
+            if (mood == null && !moodSwitch) publish(true)
+            // (Neon Tokyo OS: the TV's music videos wait for YouTube Music's own shelves, up to a few
+            // seconds, so the tab opens on music, not on a row of videos that the shelves then push
+            // down: looks critic round 6 opened on "Top 20 music videos")
+            val holdOff = if (com.lumera.app.os.NeonOs.active && mood == null) launch {
+                delay(7_000)
+                if (!ytmCame) { ytmCame = true; Log.i("NeonYouTube", "music: YouTube Music slow, the TV's rows go first"); publish(true) }
+            } else null
+            val own = if (signedIn && mood == null) launch {
                 val all = runCatching { YtEngine.playlists() }.getOrNull()
                 val card = HomeRows.liked(all)
                 playlists = all?.let { p -> p.copy(title = osEn("Dina spellistor", "Your playlists"), items = p.items.filterNot { it === card }) }?.takeIf { it.items.isNotEmpty() }
@@ -450,15 +619,45 @@ class YtModel(private val scope: CoroutineScope) {
                     publish(true)
                 }
             } else null
-            runCatching {
+            val ytm = if (com.lumera.app.os.NeonOs.active) launch {
+                musicHome = runCatching {
+                    YtMusicApi.home(mood, onFirst = { part ->
+                        if (mood == null && musicHome.isEmpty()) { musicHome = part; ytmCame = true; publish(true) }
+                    }) { found ->
+                        // (shown at once, before the home's later parts and the TV's music rows)
+                        if (musicMoods.value != found) {
+                            musicMoods.value = found
+                            Log.i("NeonYouTube", "music moods: ${found.size} (${found.joinToString { it.name }})")
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                ytmCame = true
+                if (mood == null && YtMusicApi.moods.isNotEmpty()) musicMoods.value = YtMusicApi.moods
+                // (a mood that didn't come keeps the shelves on screen and its chip goes back:
+                // critic round 4 saw a failed mood wipe the tab)
+                if (mood != null && musicHome.isEmpty() && moodSwitch) {
+                    Log.w("NeonYouTube", "music mood ${mood.name}: YouTube Music sent nothing, the rows stay")
+                    YtPlayback.say("Couldn\u2019t load ${mood.name} right now")
+                    shownMood = moodBefore
+                    musicMood.value = moodBefore
+                    music.update { it.copy(loading = false) }
+                    return@launch
+                }
+                publish(true)
+            } else null
+            if (mood == null) runCatching {
                 YtEngine.music().collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     publish(true)
                 }
             }.onFailure { Log.w(tag, "Music failed", it) }
             own?.join()
+            ytm?.join()
+            holdOff?.cancel()
+            ytmCame = true
+            if (mood != null && musicHome.isEmpty() && moodSwitch) return@launch
             publish(false)
-            Log.i("NeonYouTube", "music rows=${music.value.rows.size}")
+            Log.i("NeonYouTube", "music rows=${music.value.rows.size} (YouTube Music ${musicHome.size})")
             if (music.value.rows.isEmpty()) music.update { it.copy(error = osEn("Ingen musik kunde hämtas just nu", "Couldn't load music right now")) }
         }
     }
@@ -467,6 +666,7 @@ class YtModel(private val scope: CoroutineScope) {
         jobs[library]?.cancel()
         library.value = Feed(loading = true)
         jobs[library] = scope.launch {
+            val askedAt = System.currentTimeMillis()
             val rows = mutableListOf<YtRow>()
             runCatching { YtEngine.history() }.getOrNull()?.let { rows += it.copy(title = osEn("Historik", "History")) }
             library.value = Feed(rows.toList(), loading = true, loadedAt = System.currentTimeMillis())
@@ -479,7 +679,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }
             library.value = Feed(rows.distinctBy { it.title }.take(16), loading = false, loadedAt = System.currentTimeMillis(),
-                error = if (rows.isEmpty()) osEn("Logga in för att se ditt bibliotek", "Sign in to see your library") else null)
+                error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), "Nothing in your library yet") else null)
         }
     }
 
@@ -487,6 +687,7 @@ class YtModel(private val scope: CoroutineScope) {
         jobs[subscriptions]?.cancel()
         subscriptions.value = Feed(loading = true)
         jobs[subscriptions] = scope.launch {
+            val askedAt = System.currentTimeMillis()
             val channels = runCatching { YtEngine.subscribedChannels() }.getOrNull()?.copy(title = osEn("Dina kanaler", "Your channels"))
             val videos = runCatching { YtEngine.subscriptions() }.getOrNull()
             // The newest videos, cut into rows of six so the D-pad can walk them like the home feed
@@ -495,7 +696,18 @@ class YtModel(private val scope: CoroutineScope) {
             }
             val rows = listOfNotNull(channels) + chunks
             subscriptions.value = Feed(rows, loading = false, loadedAt = System.currentTimeMillis(),
-                error = if (rows.isEmpty()) osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions") else null)
+                error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"), "No subscriptions yet") else null)
         }
+    }
+
+    /**
+     * What an empty account tab says: signed out, to sign in; Neon Tokyo OS signed in, that YouTube
+     * didn't answer (a list asked since [askedAt] went unanswered) or that there is nothing yet,
+     * never "Sign in" to someone who is (function critic round 10).
+     */
+    private fun emptyAccountNote(askedAt: Long, signIn: String, nothingYet: String): String = when {
+        !com.lumera.app.os.NeonOs.active || YtEngine.account.value == null -> signIn
+        YtEngine.noAnswerAt >= askedAt -> "YouTube didn\u2019t answer. Try again"
+        else -> nothingYet
     }
 }

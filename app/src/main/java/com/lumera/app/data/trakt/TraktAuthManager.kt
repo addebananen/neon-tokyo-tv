@@ -62,8 +62,20 @@ class TraktAuthManager @Inject constructor(
     private fun profileKey(key: String, profileId: Int = activeProfileId()) = "${key}_$profileId"
 
     init {
-        migrateGlobalTokensToProfile()
-        _isConnected.value = getAccessToken() != null
+        // Neon Tokyo OS: the encrypted store (a Keystore call and Tink's setup, a write on the
+        // first run) is opened on a thread of its own, not on the main thread as the film app
+        // starts; isConnected turns true when it is read, and the sync starts on that change
+        if (com.lumera.app.os.NeonOs.active) {
+            kotlin.concurrent.thread(name = "trakt-auth-open", isDaemon = true) {
+                runCatching {
+                    migrateGlobalTokensToProfile()
+                    _isConnected.value = getAccessToken() != null
+                }.onFailure { Log.w(TAG, "auth store not read", it) }
+            }
+        } else {
+            migrateGlobalTokensToProfile()
+            _isConnected.value = getAccessToken() != null
+        }
     }
 
     /** One-time migration: move tokens saved without a profile suffix to the active profile. */
@@ -95,8 +107,8 @@ class TraktAuthManager @Inject constructor(
 
     // ── Token Storage (per-profile) ──
 
-    private fun saveTokens(response: TraktTokenResponse) {
-        val pid = activeProfileId()
+    private fun saveTokens(response: TraktTokenResponse, forProfile: Int? = null) {
+        val pid = forProfile ?: activeProfileId()
         prefs.edit()
             .putString(profileKey(KEY_ACCESS_TOKEN, pid), response.accessToken)
             .putString(profileKey(KEY_REFRESH_TOKEN, pid), response.refreshToken)
@@ -149,7 +161,11 @@ class TraktAuthManager @Inject constructor(
         if (BuildConfig.TRAKT_CLIENT_SECRET.isBlank()) mapOf(*fields)
         else mapOf(*fields, "client_secret" to BuildConfig.TRAKT_CLIENT_SECRET)
 
-    suspend fun startDeviceAuth() {
+    /**
+     * [forProfile]: the profile the link is for when it isn't the one in use (Neon Tokyo OS: a
+     * profile just made on the welcome, before anyone has picked it).
+     */
+    suspend fun startDeviceAuth(forProfile: Int? = null) {
         _authState.value = DeviceAuthState.Idle
         try {
             val response = traktApi.getDeviceCode(
@@ -166,14 +182,14 @@ class TraktAuthManager @Inject constructor(
                 verificationUrl = body.verificationUrl
             )
 
-            pollForToken(body)
+            pollForToken(body, forProfile)
         } catch (e: Exception) {
             Log.e(TAG, "Device auth failed", e)
             _authState.value = DeviceAuthState.Error(e.message ?: "Unknown error")
         }
     }
 
-    private suspend fun pollForToken(deviceCode: TraktDeviceCodeResponse) {
+    private suspend fun pollForToken(deviceCode: TraktDeviceCodeResponse, forProfile: Int? = null) {
         val deadline = System.currentTimeMillis() + (deviceCode.expiresIn * 1000L)
         var interval = deviceCode.interval * 1000L
 
@@ -192,7 +208,7 @@ class TraktAuthManager @Inject constructor(
                     200 -> {
                         val tokenBody = response.body()
                         if (tokenBody != null) {
-                            saveTokens(tokenBody)
+                            saveTokens(tokenBody, forProfile)
                             _authState.value = DeviceAuthState.Success
                             return
                         }

@@ -1,9 +1,12 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +61,8 @@ import kotlinx.coroutines.withContext
 
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
-private val Good = Color(0xFF86FF6A)
+// (the OS's cyan for "done" and "connected": a green stood outside the cyan and pink, round 53)
+private val Good = Color(0xFF39C4FF)
 private val Cyan = Color(0xFF39C4FF)
 
 /**
@@ -80,6 +84,10 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
     val name = remember { com.lumera.app.os.share.ScreenShare.name(context) }
     var sharing by remember { mutableStateOf(com.lumera.app.os.share.ScreenShare.isOn(context)) }
     var ytCast by remember { mutableStateOf(com.lumera.app.youtube.YtCast.isOn(context)) }
+    // (live: the hub says what a phone is doing with the box right now, not only what it could do)
+    val ytPhone by com.lumera.app.youtube.YtCast.phone.collectAsState()
+    val shareFlow = remember { com.lumera.app.os.share.ScreenShare.engine?.state ?: kotlinx.coroutines.flow.MutableStateFlow<com.lumera.app.os.share.ScreenShare.State>(com.lumera.app.os.share.ScreenShare.State.Off) }
+    val shareNow by shareFlow.collectAsState()
 
     DisposableEffect(Unit) {
         // (asked for, so on: the code is no use with the remote off)
@@ -108,9 +116,11 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
     ) {
-        val done = remember { FocusRequester() }
+        // (the focus starts on the first thing the sheet offers; Back closes it, as every OS sheet
+        // with something to choose)
+        val first = remember { FocusRequester() }
         var inFocus by remember { mutableStateOf(false) }
-        FocusOnceShown(done) { inFocus }
+        FocusOnceShown(first) { inFocus }
         val view = androidx.compose.ui.platform.LocalView.current
         val blur = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
         DisposableEffect(view) {
@@ -135,10 +145,10 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
             }
         ) {
             Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
-                BasicText("Connect your phone", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
+                OsSheetTitle("Connect your phone")
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "One code, once. Then the phone is the remote and the keyboard, and keeps this box on its Home Screen. Nothing to install.",
+                    osTv("One code, once. Then the phone is the remote and the keyboard, and keeps this box on its Home Screen. Nothing to install."),
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
@@ -155,7 +165,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                             }
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ConnectStep(1, "Scan the code with the phone\u2019s camera", done = joined)
+                                ConnectStep(1, "Scan the code with your camera", done = joined)
                                 ConnectStep(2, "On an iPhone: Share\u00A0› Add\u00A0to\u00A0Home\u00A0Screen")
                                 ConnectStep(3, "Swipe, tap, type or talk")
                             }
@@ -163,10 +173,13 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         Spacer(Modifier.height(20.dp))
                         BasicText("OR TYPE ON THE PHONE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(4.dp))
+                        // (the box's name when it answers to one, neontokyo.local: nothing to read off the TV)
+                        val byName = if (url != null) PhoneRemote.nameAddress() else null
                         Row(verticalAlignment = Alignment.Bottom) {
                             BasicText(
                                 when {
-                                    offline -> "Connect the box to your network first"
+                                    offline -> osTv("Connect the box to your network first")
+                                    byName != null -> byName
                                     url != null -> url!!.substringBefore("/#").removePrefix("http://")
                                     else -> "Starting…"
                                 },
@@ -178,6 +191,10 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                                 Spacer(Modifier.width(6.dp))
                                 BasicText(pin, style = TextStyle(fontFamily = OutfitFamily, fontSize = 20.sp, letterSpacing = 3.sp, color = Cyan))
                             }
+                        }
+                        if (byName != null) {
+                            Spacer(Modifier.height(2.dp))
+                            BasicText("or " + url!!.substringBefore("/#").removePrefix("http://"), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint))
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,12 +210,10 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = if (joined) Good else Soft)
                             )
                         }
-                        // (Done at the foot of this column: run 285's right column ran past the
-                        // screen's foot with Done under it, and YouTube's row was never seen)
+                        // (the way out at the foot of this column: run 285's right column ran past
+                        // the screen's foot with a Done under it, and YouTube's row was never seen)
                         Spacer(Modifier.weight(1f))
-                        Box(Modifier.focusRequester(done).onFocusChanged { inFocus = it.hasFocus }) {
-                            SheetButton("Done", primary = true) { onClose() }
-                        }
+                        SheetHint("Back", "Close")
                     }
                     Spacer(Modifier.width(44.dp))
                     Column(
@@ -207,16 +222,27 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                     ) {
                         BasicText("WITH THE CODE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                         Can(Glyph.Phone, "Remote, keyboard and voice", "The keyboard opens by itself when the TV asks for text")
-                        Can(Glyph.Search, "Search and links", "Or paste a YouTube, Spotify or IMDb link: it opens here")
-                        Can(Glyph.Popcorn, "What should we watch?", "Swipe films together until you all match", act = "Start") {
+                        Can(Glyph.Search, "Search and links", "Or share or paste any link: it opens here")
+                        Can(Glyph.Match, "What should we watch?", "Swipe films together until you all match", act = "Start", focus = first, onFocus = { inFocus = it }) {
                             android.util.Log.i("PhoneConnect", "what should we watch")
                             onWatch()
                         }
                         Spacer(Modifier.height(6.dp))
                         BasicText("NO CODE NEEDED", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                        // The TCL edition: Google TV's own Chromecast takes the phone's Cast, so the
+                        // box's own receivers (screen sharing, YouTube's DIAL) are the SK3's alone
+                        if (com.lumera.app.os.NeonOs.lite) {
+                            Can(Glyph.YouTube, "Cast from your phone", "YouTube, Spotify and more: Cast in the app, then this TV")
+                        } else {
                         Can(
                             Glyph.AirPlay, "Share your screen",
-                            if (sharing) "Screen Mirroring or Smart View, then $name" else "Built in: nothing to install on the phone",
+                            when {
+                                !sharing -> "Built in: nothing to install on the phone"
+                                shareNow is com.lumera.app.os.share.ScreenShare.State.Mirroring -> "A phone\u2019s screen is on the TV now"
+                                shareNow is com.lumera.app.os.share.ScreenShare.State.Music || shareNow is com.lumera.app.os.share.ScreenShare.State.Video -> "A phone is playing on the TV now"
+                                // (the box's name left out: after it the line ran past its row, round 53)
+                                else -> "Screen Mirroring or Smart View"
+                            },
                             dim = !sharing, act = if (sharing) "Show how" else "Turn on"
                         ) {
                             if (!sharing) {
@@ -229,7 +255,11 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         }
                         Can(
                             Glyph.YouTube, "YouTube from the phone",
-                            if (ytCast) "Cast in the YouTube app, then $name" else "The YouTube app finds the box under Cast",
+                            when {
+                                !ytCast -> osTv("The YouTube app finds the box under Cast")
+                                ytPhone != null -> "$ytPhone"
+                                else -> "Cast in the YouTube app, then $name"
+                            },
                             dim = !ytCast, act = if (ytCast) "TV code" else "Turn on"
                         ) {
                             if (!ytCast) {
@@ -246,6 +276,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
@@ -255,12 +286,17 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
 
 @Composable
 private fun ConnectStep(n: Int, text: String, done: Boolean = false) {
+    if (!done) {
+        OsStep(n, text)
+        return
+    }
+    // Done: the same step, its badge a tick in the green of a phone that joined
     Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(22.dp).background(if (done) Good.copy(alpha = 0.3f) else Cyan.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-            BasicText(if (done) "✓" else "$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
+        Box(Modifier.size(24.dp).background(Good.copy(alpha = 0.3f), CircleShape).border(1.dp, Good.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
+            BasicText("✓", style = TextStyle(fontFamily = OutfitFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, fontSize = 12.sp, color = Color.White))
         }
-        Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
+        Spacer(Modifier.width(12.dp))
+        BasicText(text, style = OsType.stepText, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -270,7 +306,10 @@ private fun ConnectStep(n: Int, text: String, done: Boolean = false) {
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun Can(glyph: Glyph, title: String, how: String, dim: Boolean = false, act: String? = null, onClick: () -> Unit = {}) {
+private fun Can(
+    glyph: Glyph, title: String, how: String, dim: Boolean = false, act: String? = null,
+    focus: FocusRequester? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit = {}
+) {
     val shape = RoundedCornerShape(14.dp)
     if (act == null) {
         // (what the phone can do, said, not offered: no pane, so it never reads as a button, round 52)
@@ -284,7 +323,9 @@ private fun Can(glyph: Glyph, title: String, how: String, dim: Boolean = false, 
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "CanLit")
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        modifier = Modifier.fillMaxWidth()
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f, pressedScale = 0.98f),
         colors = ClickableSurfaceDefaults.colors(

@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.rx2.awaitFirstOrNull
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.lumera.app.os.prefsOf
 
 /**
  * Neon Tokyo OS: the YouTube app on a phone plays on the box, with nothing to install on either.
@@ -38,6 +39,8 @@ import java.util.UUID
  * tells the phone what plays and where, so the phone's own controls follow the TV.
  */
 object YtCast {
+    /** Neon Tokyo OS: the id of the video playing when a phone stopped casting. */
+    val stopped = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
     private const val TAG = "YtCast"
     private const val PREFS = "neon_yt_cast"
 
@@ -51,10 +54,12 @@ object YtCast {
     private var watched: ExoPlayer? = null
 
     private val _phone = MutableStateFlow<String?>(null)
+    /** The phones in the lounge now, by name, the latest last. */
+    private val connected = LinkedHashSet<String>()
     /** The phone that drives the box now ("Adrian's iPhone"), or null. */
     val phone: StateFlow<String?> = _phone.asStateFlow()
 
-    fun isOn(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", true)
+    fun isOn(context: Context): Boolean = context.prefsOf(PREFS).getBoolean("on", true)
 
     fun setOn(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
@@ -63,7 +68,9 @@ object YtCast {
 
     /** Starts both ways in once (Home's first resume); cheap to call again. OS only. */
     fun start(context: Context) {
-        if (!NeonOs.active || started || !isOn(context)) return
+        // (the SK3 alone: on Google TV the TV's own Chromecast already takes the phone's Cast, and
+        // a second receiver would list the TV twice under Cast)
+        if (!NeonOs.box || started || !isOn(context)) return
         started = true
         val ctx = context.applicationContext
         app = ctx
@@ -73,13 +80,33 @@ object YtCast {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val udn = prefs.getString("udn", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("udn", it).apply() }
         dial = DialServer(ctx, udn, { ScreenShare.name(ctx) }) { code -> paired(code) }.also { it.start() }
-        listening = remote.commandObserve.subscribe(
-            { command -> runCatching { on(ctx, command) }.onFailure { Log.w(TAG, "Command ${command.type} failed", it) } },
-            { error -> Log.w(TAG, "Lounge stopped: ${error.message}") },
-            { Log.i(TAG, "Lounge closed") }
-        )
+        listen(ctx)
         watchPlayback()
         Log.i(TAG, "ready as ${ScreenShare.name(ctx)}")
+    }
+
+    /**
+     * Listens to the lounge (the phones' commands). Should the listening end (an error, or the
+     * engine's loop giving up), it is taken up again after a while for as long as casting is on:
+     * the box stays on the phones' Cast list without a restart.
+     */
+    private fun listen(ctx: Context) {
+        listening?.dispose()
+        listening = remote.commandObserve.subscribe(
+            { command -> runCatching { on(ctx, command) }.onFailure { Log.w(TAG, "Command ${command.type} failed", it) } },
+            { error -> Log.w(TAG, "Lounge stopped: ${error.message}"); listenAgain(ctx) },
+            { Log.i(TAG, "Lounge closed"); listenAgain(ctx) }
+        )
+    }
+
+    private fun listenAgain(ctx: Context) {
+        scope.launch {
+            kotlinx.coroutines.delay(30_000)
+            if (started && isOn(ctx)) {
+                Log.i(TAG, "listening again")
+                listen(ctx)
+            }
+        }
     }
 
     fun stop() {
@@ -87,6 +114,7 @@ object YtCast {
         started = false
         listening?.dispose(); listening = null
         dial?.stop(); dial = null
+        synchronized(connected) { connected.clear() }
         _phone.value = null
         Log.i(TAG, "stopped")
     }
@@ -122,12 +150,20 @@ object YtCast {
             Command.TYPE_CONNECTED -> {
                 val who = command.deviceName?.takeIf { it.isNotBlank() } ?: "A phone"
                 if (_phone.value != who) com.lumera.app.overlay.NeonOverlayService.phoneYouTube("$who is connected")
+                synchronized(connected) { connected.remove(who); connected.add(who) }
                 _phone.value = who
                 postNow()
             }
             Command.TYPE_DISCONNECTED -> {
-                _phone.value = null
-                dial?.appStopped()
+                // (one phone leaving leaves the others connected: they kept the lounge, and with the
+                // one name cleared they stopped hearing what plays, function critic)
+                val who = command.deviceName?.takeIf { it.isNotBlank() }
+                val left = synchronized(connected) {
+                    if (who != null) connected.remove(who) else connected.clear()
+                    connected.lastOrNull()
+                }
+                _phone.value = left
+                if (left == null) dial?.appStopped()
             }
             Command.TYPE_OPEN_VIDEO, Command.TYPE_SUBTITLES -> open(context, command)
             Command.TYPE_PLAY -> {
@@ -141,10 +177,15 @@ object YtCast {
             Command.TYPE_STOP -> {
                 YtPlayback.playerOrNull?.pause()
                 post(null)
+                // (Neon Tokyo OS: the phone's stop closes the video it cast, as a Chromecast or a
+                // Google TV does; YouTubeActivity closes it only if the phone opened it)
+                if (com.lumera.app.os.NeonOs.active) YtPlayback.state.value.video?.id?.let { stopped.tryEmit(it) }
             }
             Command.TYPE_GET_STATE -> postNow()
             Command.TYPE_VOLUME -> volume(context, command)
             Command.TYPE_DPAD -> key(context, command.key)
+            // The phone's "Play next" / "Add to queue": up next is read again from its queue
+            Command.TYPE_UPDATE_PLAYLIST -> YtPlayback.refreshQueue(command.playlistId)
         }
     }
 

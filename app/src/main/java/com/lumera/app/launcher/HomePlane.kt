@@ -65,8 +65,9 @@ internal data class PlaneMedia(val uri: Uri, val loop: Boolean, val tide: Boolea
 internal fun planeMedia(context: Context, style: HomeStyle, picture: String?): PlaneMedia? = when {
     picture != null && isVideo(picture) -> PlaneMedia(Uri.fromFile(File(picture)), loop = true)
     picture != null -> PictureStill.of(picture)?.let { PlaneMedia(Uri.fromFile(it), loop = false) }
-    // Deep Blue's own film follows the day and the year in the OS (DeepBlueTide)
-    style.video != null -> PlaneMedia(resource(context, style.video), loop = true, tide = NeonOs.active && style.key == "deepblue")
+    // Deep Blue's own film follows the day and the year on the SK3 (DeepBlueTide relights it on
+    // the GPU); on the TCL it plays as filmed, straight on the video chip
+    style.video != null -> PlaneMedia(resource(context, style.video), loop = true, tide = NeonOs.box && style.key == "deepblue")
     else -> style.still?.let { PlaneMedia(resource(context, it), loop = false) }
 }
 
@@ -120,15 +121,16 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
     // Goes up for a whole new player, when the old one got stuck on the TV's decoder
     var generation by remember { mutableIntStateOf(0) }
     val player = remember(generation) { quietPlayer(context) }
-    // Deep Blue's depth follows the film: where it is, told to the relight twice a second
-    LaunchedEffect(player, tide) {
-        if (!tide) return@LaunchedEffect
+    var started by remember { mutableStateOf(false) }
+    // Deep Blue's depth follows the film: where it is, told to the relight twice a second (only
+    // while Home is in front: behind an app the film has let go and there is nothing to follow)
+    LaunchedEffect(player, tide, started) {
+        if (!tide || !started) return@LaunchedEffect
         while (true) {
             DeepBlueTide.filmClock(player.currentPosition, player.duration, player.isPlaying)
             kotlinx.coroutines.delay(500)
         }
     }
-    var started by remember { mutableStateOf(false) }
     // Goes up to load the film again after an error or when it got stuck
     var reload by remember { mutableIntStateOf(0) }
     val errors = remember { intArrayOf(0) }

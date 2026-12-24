@@ -1,6 +1,7 @@
 package com.lumera.app.launcher
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -136,10 +137,64 @@ class SwitcherRulesTest {
     }
 
     @Test
+    fun anAppInsideNeonTokyoIsACardOfItsOwn() {
+        val recents = """
+          * Recent #0: Task{a1 #51 type=standard A=10090:com.neontokyo.os.dojo U=0}
+            realActivity={com.neontokyo.os/com.lumera.app.dojo.DojoActivity}
+          * Recent #1: Task{b2 #30 type=home A=10090:com.neontokyo.os U=0}
+            realActivity=com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity
+          * Recent #2: Task{c3 #41 type=standard A=10090:com.neontokyo.tv.youtube U=0}
+            realActivity=com.neontokyo.os/com.lumera.app.youtube.YouTubeActivity
+        """.trimIndent()
+        val ps = "NAME\ncom.neontokyo.os\n"
+        val extras = mapOf("com.lumera.app.dojo.DojoActivity" to "neon.dojo")
+        assertEquals(
+            listOf("neon.dojo", "com.neontokyo.os", SwitcherRules.NEON_YOUTUBE),
+            SwitcherRules.systemRunning(recents, ps, "com.neontokyo.os", extras)
+        )
+        // (written short by the system, inside the package's own name: the same card)
+        val short = recents.replace("com.neontokyo.os/com.lumera.app.dojo.DojoActivity", "com.neontokyo.os/.dojo.DojoActivity")
+        assertEquals(
+            listOf("neon.dojo", "com.neontokyo.os", SwitcherRules.NEON_YOUTUBE),
+            SwitcherRules.systemRunning(short, ps, "com.neontokyo.os", mapOf("com.neontokyo.os.dojo.DojoActivity" to "neon.dojo"))
+        )
+        // Without the OS, it is Neon Tokyo's own window, as before
+        assertEquals(listOf("com.neontokyo.os"), SwitcherRules.systemRunning(recents, ps, null, extras))
+    }
+
+    @Test
     fun neonTokyoKeepsItsPlaceAmongTheSystemsApps() {
         val before = listOf(RecentApp("yt", 3), RecentApp("own", 2), RecentApp("spotify", 1))
         assertEquals(listOf("yt", "own", "spotify"), SwitcherRules.withOwn(listOf("yt", "spotify"), before, "own"))
         assertEquals(listOf("yt", "spotify"), SwitcherRules.withOwn(listOf("yt", "spotify"), listOf(RecentApp("yt", 1)), "own"))
         assertEquals(listOf("own", "yt"), SwitcherRules.withOwn(listOf("yt"), listOf(RecentApp("own", 2), RecentApp("old", 1)), "own"))
+    }
+
+    @Test
+    fun whatPlaysBelongsToItsOwnCard() {
+        val own = "com.neontokyo.os"
+        // the OS's own YouTube plays inside Neon Tokyo, under its own card
+        assertEquals(true, SwitcherRules.plays(SwitcherRules.NEON_YOUTUBE, own, "neon-youtube", own))
+        assertEquals(false, SwitcherRules.plays(own, own, "neon-youtube", own))
+        // a film in Neon Tokyo's own player is Neon Tokyo's
+        assertEquals(true, SwitcherRules.plays(own, own, "neon-film", own))
+        assertEquals(false, SwitcherRules.plays(SwitcherRules.NEON_YOUTUBE, own, "neon-film", own))
+        assertEquals(true, SwitcherRules.plays("com.spotify.tv.android", "com.spotify.tv.android", null, own))
+        assertEquals(false, SwitcherRules.plays("com.spotify.tv.android", own, null, own))
+        assertEquals("Paused \u00b7 Dune", SwitcherRules.nowLine(false, "Dune"))
+    }
+
+    @Test
+    fun `a film's card says how long it has left`() {
+        assertEquals("28 min left", SwitcherRules.left(47L * 60_000L, 19L * 60_000L))
+        assertEquals("1 h 12 min left", SwitcherRules.left(2L * 3_600_000L, 48L * 60_000L))
+        assertEquals("2 h left", SwitcherRules.left(2L * 3_600_000L, 0L))
+        // (a part of a minute counts as one)
+        assertEquals("1 min left", SwitcherRules.left(20L * 60_000L, 20L * 60_000L - 5_000L))
+        // a song, an unknown place or length, the end: nothing
+        assertNull(SwitcherRules.left(214_000L, 60_000L))
+        assertNull(SwitcherRules.left(47L * 60_000L, -1L))
+        assertNull(SwitcherRules.left(0L, 0L))
+        assertNull(SwitcherRules.left(47L * 60_000L, 47L * 60_000L))
     }
 }

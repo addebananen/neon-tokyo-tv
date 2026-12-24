@@ -35,6 +35,15 @@ object RetroCommand {
         }.onFailure { Log.w(TAG, "$command: ${it.message}") }
     }
 
+    /**
+     * The keys that put RetroArch's slot in use on [slot] wherever it stands: down to its floor,
+     * -1, where STATE_SLOT_MINUS stops, then up (RetroArch 1.22 has no command that saves into a
+     * slot by its number, and it sets the slot again as each game loads). The OS starts each game
+     * on slot 0 and asks for 0-3, so [floorSteps] is well past any slot it ever leaves it on.
+     */
+    fun slotKeys(slot: Int, floorSteps: Int = 12): List<String> =
+        List(floorSteps) { "STATE_SLOT_MINUS" } + List(slot.coerceAtLeast(-1) + 1) { "STATE_SLOT_PLUS" }
+
     /** Asks RetroArch what it is doing; null when it doesn't answer in [timeoutMs]. Never on the main thread. */
     fun status(timeoutMs: Int = 350): Status? = runCatching {
         DatagramSocket().use { s ->
@@ -68,11 +77,12 @@ object RetroCommand {
     /**
      * The settings a game from Games starts RetroArch with: RetroArch's own file first (its folders,
      * its cores, every choice made in its menu), then the OS's few on top. Kept beside the games
-     * sent to the box, so RetroArch (which has the box's all-files access) reads it; written again
+     * sent to the box, for a RetroArch with all-files access, where the box has no root to put it
+     * in RetroArch's own data ([RetroStage], as the Play Store's RetroArch needs); written again
      * before each game. Null where it couldn't be written (RetroArch's own file is used then).
      */
-    fun settings(context: Context, own: String?): String? {
-        val text = settingsText(own)
+    fun settings(context: Context, own: String?, console: String? = null): String? {
+        val text = settingsText(own, console)
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/${GameDrop.ROOT}/$FOLDER/"
         return runCatching {
@@ -88,15 +98,82 @@ object RetroCommand {
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no place")
             resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no stream")
+            savesFolder(context)
             settingsPath
         }.onFailure { Log.w(TAG, "settings: ${it.message}") }.getOrNull()
     }
 
-    /** The settings' words ([own]: RetroArch's own file, read first). */
-    fun settingsText(own: String?): String = buildString {
+    /** Makes sure the saves' folder is there for RetroArch to save into (a note in it says what it is), once. */
+    internal fun savesFolder(context: Context) {
+        val resolver = context.contentResolver
+        val relative = "${Environment.DIRECTORY_DOWNLOADS}/${GameDrop.ROOT}/$SAVES_FOLDER/"
+        runCatching {
+            val have = resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID),
+                "${MediaStore.Downloads.RELATIVE_PATH} = ?", arrayOf(relative), null
+            )?.use { it.count > 0 } ?: false
+            if (have) return
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "About these saves.txt")
+                put(MediaStore.Downloads.RELATIVE_PATH, relative)
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
+            resolver.openOutputStream(uri)?.use { it.write("Your classic games' saves and save states, kept by Neon Tokyo OS beside the games.\n".toByteArray()) }
+        }.onFailure { Log.w(TAG, "saves folder: ${it.message}") }
+    }
+
+    /** The folder the games' saves and save states are kept in, beside the games (backed up with them). */
+    const val SAVES_FOLDER = "Saves"
+
+    /**
+     * Consoles light enough for the box to run twice over, so RetroArch runs a frame ahead and a
+     * press shows a frame (16 ms) sooner: the 8- and 16-bit consoles and the handhelds before the DS.
+     */
+    // (not the GBA: mGBA run twice over each frame is too much for the box's small cores;
+    // function critic 3)
+    private val AHEAD = setOf("NES", "SNES", "Game Boy", "GB Color", "Mega Drive", "Master System", "Game Gear", "PC Engine", "Atari 2600")
+
+    /** Handhelds: their small screens scaled by whole steps, every pixel the same size on the TV. */
+    // (not the DS: its two screens side by side are 512 wide, so whole steps left it a band
+    // across the middle of a 1080 picture; function critic 4)
+    private val HANDHELDS = setOf("Game Boy", "GB Color", "GBA", "Game Gear")
+
+    /**
+     * The 2D TV consoles: by whole steps too (a Super Nintendo's 224 lines at 4.82 times on a
+     * 1080 picture made rows of 4 and 5 pixels that shimmer as it scrolls), RetroArch's "smart"
+     * pick filling the height where only the overscan is cut (5 times, 216 of 224 lines).
+     */
+    private val PIXEL_TV = setOf("NES", "Famicom Disk", "SNES", "Mega Drive", "Master System", "PC Engine", "Atari 2600", "Atari 7800", "Neo Geo Pocket", "Virtual Boy")
+
+    /** Whether [console]'s picture is scaled by whole steps. */
+    fun wholeSteps(console: String?): Boolean = console in HANDHELDS || console in PIXEL_TV
+
+    /** Whether [console] runs a frame ahead. */
+    fun runsAhead(console: String?): Boolean = console in AHEAD
+
+    /** Whether [console] keeps the last seconds to go back through (the game menu's Rewind): the same light ones. */
+    fun rewinds(console: String?): Boolean = console in AHEAD
+
+    /**
+     * The settings' words ([own]: RetroArch's own file, read first; [console]: the game's, "SNES";
+     * [saves] and [system]: the folders RetroArch saves into and finds BIOS files in, beside the
+     * games by default, in RetroArch's own data where the box put the game there, [RetroStage]).
+     */
+    fun settingsText(
+        own: String?,
+        console: String? = null,
+        saves: String = "${GameDrop.ROOT_PATH}/$SAVES_FOLDER",
+        system: String = "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}",
+        coreOptions: String? = null,
+        picture: RetroPicture.Look = RetroPicture.Look.Sharp
+    ): String = buildString {
         appendLine("# Neon Tokyo OS: RetroArch as a console. Written before each game from Games;")
-        appendLine("# RetroArch's own settings are read first, these few go on top.")
-        if (!own.isNullOrBlank()) appendLine("#include \"$own\"")
+        appendLine("# these few first, then RetroArch's own settings for everything else.")
+        // (RetroArch's settings files: the first time a key is read wins, and keys already read
+        // win over an #include's; so the OS's keys come first and RetroArch's own file last, or
+        // once RetroArch had saved its own file every key it holds would win over these;
+        // function critic 2)
         // (never written back: RetroArch's own file keeps every choice made in its menu)
         appendLine("config_save_on_exit = \"false\"")
         // A controller set up as it is plugged in, by RetroArch's own profiles for each pad
@@ -113,15 +190,100 @@ object RetroCommand {
         appendLine("savestate_auto_load = \"true\"")
         appendLine("savestate_thumbnail_enable = \"true\"")
         // Start-up files from the games sent to the box
-        appendLine("system_directory = \"${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}\"")
+        appendLine("system_directory = \"$system\"")
         // The OS says a controller has connected, in its own banner; RetroArch's toasts stay quiet
         appendLine("notification_show_autoconfig = \"false\"")
         appendLine("notification_show_remap_load = \"false\"")
         appendLine("notification_show_config_override_load = \"false\"")
         appendLine("notification_show_set_initial_disk = \"false\"")
+        // No words of RetroArch's own over the game (its "Paused", "Saved state to slot 0"): the
+        // OS's menu and banners say what happened, and a screenshot of a paused game is clean
+        appendLine("video_font_enable = \"false\"")
+        // (and none of its drawn widgets either: the slot's picture as the game menu steps the slot
+        // in use, "Saved state", fast forward's mark; function critic 6)
+        appendLine("menu_enable_widgets = \"false\"")
+        // GL, RetroArch's own on Android and the one every core the box fetches draws with (the
+        // N64's GLES3 core above all), whatever was picked in RetroArch's menu before; one thread,
+        // so no frame waits in a queue of its own (function critic 6)
+        appendLine("video_driver = \"gl\"")
+        appendLine("video_threaded = \"false\"")
+        // (OpenSL ES, the only Android sound RetroArch 1.22 has: no AAudio in that build)
+        appendLine("audio_driver = \"opensl\"")
         // The whole TV, smoothly
         appendLine("video_fullscreen = \"true\"")
         appendLine("video_vsync = \"true\"")
         appendLine("pause_nonactive = \"false\"")
+        // As little lag as the box allows: RetroArch waits as late in each frame as it safely can
+        // before it reads the controller, and the light consoles run a frame ahead
+        appendLine("video_frame_delay_auto = \"true\"")
+        // (a frame ahead by preemptive frames: RetroArch runs the frame again only when a button
+        // changes, with no second copy of the core, about half run-ahead's work on the box's small
+        // cores and the same frame sooner; run-ahead's second instance may fail on scoped storage;
+        // function critic 6. RetroArch 1.22 runs it where run-ahead is off, runloop.c)
+        val ahead = runsAhead(console)
+        appendLine("run_ahead_enabled = \"false\"")
+        appendLine("preemptive_frames_enable = \"$ahead\"")
+        appendLine("run_ahead_frames = \"1\"")
+        appendLine("run_ahead_secondary_instance = \"false\"")
+        // The game menu's Rewind on the light consoles: the last seconds kept, every second frame
+        // (half the work of every frame, the same way back)
+        val back = rewinds(console)
+        appendLine("rewind_enable = \"$back\"")
+        if (back) appendLine("rewind_granularity = \"2\"")
+        // (and a frame less queued on the light consoles where RetroArch draws with Vulkan)
+        appendLine("video_max_swapchain_images = \"${if (ahead) 2 else 3}\"")
+        // (and with GL, RetroArch's own on Android, the GPU waited for each frame on the light
+        // consoles, so none is queued ahead of the screen; function critic 4: the line above is
+        // Vulkan's alone)
+        appendLine("video_hard_sync = \"$ahead\"")
+        appendLine("video_hard_sync_frames = \"0\"")
+        // Sound a box can keep up with at half RetroArch's Android default (128 ms, set for
+        // phones), so it stays with the picture
+        appendLine("audio_latency = \"64\"")
+        // Sharp pixels, never smeared; a handheld's small screen by whole steps
+        appendLine("video_smooth = \"false\"")
+        // (the game's own picture, or the look chosen for it, [RetroPicture]: its preset beside
+        // this file, found by RetroArch as its "global" one)
+        appendLine("video_shader_enable = \"${picture != RetroPicture.Look.Sharp}\"")
+        appendLine("auto_shaders_enable = \"true\"")
+        appendLine("video_scale_integer = \"${wholeSteps(console)}\"")
+        // (RetroArch's "smart" whole steps: one step more where only the overscan is cut, so a
+        // 240-line console fills a 1080 picture; builds before it read none and take fewer steps)
+        appendLine("video_scale_integer_scaling = \"2\"")
+        // The saves and save states beside the games, one folder, named by the game (the OS's game
+        // menu shows the save states with their pictures)
+        appendLine("savefile_directory = \"$saves\"")
+        appendLine("savestate_directory = \"$saves\"")
+        appendLine("sort_savefiles_enable = \"false\"")
+        appendLine("sort_savefiles_by_content_enable = \"false\"")
+        appendLine("sort_savestates_enable = \"false\"")
+        appendLine("sort_savestates_by_content_enable = \"false\"")
+        // Quit from the OS's menu at once, no "press again" (and the older builds' name for it)
+        appendLine("confirm_quit = \"false\"")
+        appendLine("quit_press_twice = \"false\"")
+        // The game's own saves (its battery) written every 10 s while it plays, so a game the box
+        // stops (the app switcher's close, a power cut) loses 10 s at most, never the session
+        appendLine("autosave_interval = \"10\"")
+        // The game menu's Speed: fast forward at three times, not as fast as the box can (0, its
+        // default, runs a light game too fast to play)
+        appendLine("fastforward_ratio = \"3.000000\"")
+        // Every game starts on save slot 0, so the game menu knows the slot RetroArch saves into
+        // (RetroArch 1.22 saves by its slot in use only)
+        appendLine("state_slot = \"0\"")
+        // (and nothing of RetroArch's own moves or thins the slots: no new slot number per save,
+        // none cleared away; function critic 7)
+        // (states written as they are, not packed: an N64's or a PlayStation's state written in a
+        // blink on the box's small cores, so the game menu's "Saved" comes at once; function critic 8)
+        appendLine("savestate_file_compression = \"false\"")
+        appendLine("savestate_auto_index = \"false\"")
+        appendLine("savestate_max_keep = \"0\"")
+        // Each core's options in one file the box starts with what plays best on a TV
+        // ([RetroStage.coreOptionsText]: a DS's two screens side by side, its touch on a stick)
+        if (coreOptions != null) {
+            appendLine("global_core_options = \"true\"")
+            appendLine("core_options_path = \"$coreOptions\"")
+        }
+        // RetroArch's own settings for all the rest (its folders, its cores, its menu's choices)
+        if (!own.isNullOrBlank()) appendLine("#include \"$own\"")
     }
 }

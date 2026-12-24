@@ -8,11 +8,11 @@ import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
 import com.liskovsoft.googlecommon.common.converters.jsonpath.typeadapter.JsonPathTypeAdapter;
 import com.liskovsoft.googlecommon.common.helpers.RetrofitHelper;
 import com.liskovsoft.googlecommon.common.helpers.ServiceHelper;
-import com.liskovsoft.youtubeapi.lounge.models.bind.ScreenId;
+import com.liskovsoft.youtubeapi.lounge.models.bind.ScreenIdV2;
 import com.liskovsoft.youtubeapi.lounge.models.commands.CommandItem;
 import com.liskovsoft.youtubeapi.lounge.models.commands.CommandList;
 import com.liskovsoft.youtubeapi.lounge.models.commands.PlaylistParams;
-import com.liskovsoft.youtubeapi.lounge.models.info.PairingCodeV2;
+import com.liskovsoft.youtubeapi.lounge.models.bind.PairingCodeV2;
 import com.liskovsoft.youtubeapi.lounge.models.info.TokenInfo;
 import com.liskovsoft.youtubeapi.lounge.models.info.TokenInfoList;
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
@@ -46,6 +46,7 @@ public class LoungeService {
     private String mDeviceId;
     private long mTokenInitTimeMs;
     private String mScreenId;
+    private String mScreenIdSecret;
     private String mSessionId;
     private String mGSessionId;
     private String mCtt;
@@ -81,12 +82,14 @@ public class LoungeService {
         Call<PairingCodeV2> pairingCodeWrapper = mBindManager.getPairingCodeV2(
                 mLoungeToken,
                 mScreenId,
+                mScreenIdSecret,
+                true,
                 mScreenName,
                 BindParams.ACCESS_TYPE,
                 BindParams.APP,
                 mDeviceId,
                 BindParams.QR);
-        PairingCodeV2 pairingCode = RetrofitHelper.get(pairingCodeWrapper);
+        PairingCodeV2 pairingCode = RetrofitHelper.getWithErrors(pairingCodeWrapper);
 
         mLoungeToken = null; // apply changes (restart the service)
 
@@ -117,6 +120,8 @@ public class LoungeService {
                 BindParams.APP,
                 pairingCode,
                 mScreenId,
+                mScreenIdSecret,
+                true,
                 mScreenName,
                 mDeviceId);
         retrofit2.Response<Void> response = RetrofitHelper.getResponse(wrapper);
@@ -131,11 +136,17 @@ public class LoungeService {
      */
     public void startListening(OnCommand callback) {
         // It's common to stream to be interrupted multiple times
+        // Neon Tokyo: a failure waits before the next ask (2 s, doubling to a minute), so a box with
+        // no network doesn't spin the loop; a session that lasted starts the wait over
+        long retryWaitMs = 2_000;
         while (true) {
+            long began = System.currentTimeMillis();
             try {
                 initConstants();
                 startListeningInt(callback);
                 Thread.sleep(3_000); // fix too frequent request
+                retryWaitMs = 2_000;
+                continue;
             } catch (SocketTimeoutException e) {
                 Log.e(TAG, "Connection hanged. Reconnecting...");
             } catch (InterruptedIOException e) {
@@ -152,6 +163,16 @@ public class LoungeService {
                 Log.e(TAG, e.getMessage());
                 // Continue to listen whichever is happening.
             }
+            if (System.currentTimeMillis() - began > 60_000) {
+                retryWaitMs = 2_000;
+            }
+            try {
+                Thread.sleep(retryWaitMs);
+            } catch (InterruptedException e) {
+                Log.e(TAG, "Oops. Stopping. Listening thread interrupted.");
+                break;
+            }
+            retryWaitMs = Math.min(retryWaitMs * 2, 60_000);
         }
     }
 
@@ -182,13 +203,7 @@ public class LoungeService {
         }
 
         if (mLoungeToken == null || isTokenOutdated()) {
-            TokenInfo screen = getTokenInfo();
-
-            if (screen != null) {
-                mLoungeToken = screen.getLoungeToken();
-                mScreenId = screen.getScreenId();
-                mTokenInitTimeMs = System.currentTimeMillis();
-            }
+            fetchTokenInfo();
         }
 
         if (mDeviceId == null) {
@@ -216,6 +231,7 @@ public class LoungeService {
                 mScreenName,
                 mDeviceId,
                 mLoungeToken,
+                mScreenIdSecret,
                 mSessionId,
                 mGSessionId);
         Request request = new Builder().url(url).build();
@@ -341,6 +357,8 @@ public class LoungeService {
     public void resetData() {
         MediaServiceData.instance().setScreenId(null);
         MediaServiceData.instance().setDeviceId(null);
+        mScreenId = null;
+        mScreenIdSecret = null;
         mLoungeToken = null;
     }
 
@@ -363,21 +381,27 @@ public class LoungeService {
         }
     }
 
-    private TokenInfo getTokenInfo() {
+    private void fetchTokenInfo() {
         TokenInfo tokenInfo = null;
-        String screenId = MediaServiceData.instance().getScreenId();
+        ScreenIdV2 screenId = MediaServiceData.instance().getScreenId();
 
-        if (screenId == null) {
-            Call<ScreenId> screenIdWrapper = mBindManager.createScreenId();
-            ScreenId screenIdContainer = RetrofitHelper.get(screenIdWrapper);
-            if (screenIdContainer != null) {
-                screenId = screenIdContainer.getScreenId();
+        if (screenId != null) {
+            mScreenId = screenId.getScreenId();
+            mScreenIdSecret = screenId.getScreenIdSecret();
+        }
+
+        if (mScreenId == null || mScreenIdSecret == null) {
+            Call<ScreenIdV2> screenIdWrapper = mBindManager.createScreenIdV2();
+            screenId = RetrofitHelper.get(screenIdWrapper);
+            if (screenId != null) {
+                mScreenId = screenId.getScreenId();
+                mScreenIdSecret = screenId.getScreenIdSecret();
                 MediaServiceData.instance().setScreenId(screenId);
             }
         }
 
-        if (screenId != null) {
-            Call<TokenInfoList> tokenInfoListWrapper = mInfoManager.getTokenInfo(screenId);
+        if (mScreenId != null) {
+            Call<TokenInfoList> tokenInfoListWrapper = mInfoManager.getTokenInfo(mScreenId);
             TokenInfoList tokenInfoList = RetrofitHelper.get(tokenInfoListWrapper);
 
             if (tokenInfoList != null && tokenInfoList.getTokenInfos() != null) {
@@ -385,11 +409,14 @@ public class LoungeService {
             }
         }
 
-        return tokenInfo;
+        if (tokenInfo != null) {
+            mLoungeToken = tokenInfo.getLoungeToken();
+            mTokenInitTimeMs = System.currentTimeMillis();
+        }
     }
 
     private CommandList getSessionBind() {
-        Call<CommandList> bindDataWrapper = mCommandManager.getSessionData(mScreenName, mDeviceId, mLoungeToken, 0);
+        Call<CommandList> bindDataWrapper = mCommandManager.getSessionData(mScreenName, mDeviceId, mLoungeToken, mScreenIdSecret, 0);
 
         return RetrofitHelper.get(bindDataWrapper);
     }
@@ -412,7 +439,7 @@ public class LoungeService {
         }
 
         Call<Void> wrapper = mCommandManager.postCommand(
-                mScreenName, mDeviceId, mLoungeToken, mSessionId, mGSessionId, packaged);
+                mScreenName, mDeviceId, mLoungeToken, mScreenIdSecret, mSessionId, mGSessionId, packaged);
         RetrofitHelper.get(wrapper);
     }
 

@@ -120,8 +120,9 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             SettingRow(osEn("Logga ut", "Sign out"), account.email) { scope.launch { YtEngine.signOut(); model.resetAll(); rev++ } }
         }
 
-        // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code)
-        if (com.lumera.app.os.NeonOs.active) {
+        // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code).
+        // The box's own DIAL/Cast receiver: the TCL has Google's own Cast built in.
+        if (com.lumera.app.os.NeonOs.box) {
             item { Group(osEn("MOBILEN", "YOUR PHONE")) }
             item {
                 val on = com.lumera.app.youtube.YtCast.isOn(context).also { rev }
@@ -150,7 +151,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
 
-        item { Group("UPPSPELNING") }
+        item { Group(osEn("UPPSPELNING", "PLAYBACK")) }
         item {
             val current = YtSettings.QUALITIES.firstOrNull { it.first == settings.maxHeight.also { rev } } ?: YtSettings.QUALITIES.first()
             SettingRow(osEn("Högsta kvalitet", "Highest quality"), current.second) {
@@ -161,6 +162,11 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
         item { ToggleRow(osEn("Spela nästa automatiskt", "Autoplay next"), null, settings.autoplay.also { rev }) { settings.autoplay = !settings.autoplay; rev++ } }
+        // Neon Tokyo OS: the box's own picture and sound
+        if (com.lumera.app.os.NeonOs.active) {
+            item { ToggleRow("HDR", "HDR videos in HDR when the TV shows it", settings.hdr.also { rev }) { settings.hdr = !settings.hdr; rev++ } }
+            item { ToggleRow("Even out loudness", "Loud videos and songs turned down to YouTube's level", settings.evenLoudness.also { rev }) { settings.evenLoudness = !settings.evenLoudness; rev++ } }
+        }
         item { ToggleRow(osEn("Musik fortsätter i bakgrunden", "Music keeps playing in the background"), osEn("Även på Neon Home och i andra appar", "Also on Home and in other apps"), settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }
         item { ToggleRow(osEn("YouTube-rutorna på Neon Home öppnar Neon-läget", "YouTube tiles on Home open Neon mode"), osEn("Av: Googles egna YouTube- och YT Music-appar", "Off: Google's own YouTube and YT Music apps"), settings.homeTilesOpenNeon.also { rev }) { settings.homeTilesOpenNeon = !settings.homeTilesOpenNeon; rev++ } }
         item {
@@ -318,15 +324,23 @@ fun YtLinkPhoneScreen() {
     // the right, where the eye goes; a key hint at the foot as on every OS page)
     Box(Modifier.fillMaxSize()) {
         YtBackground()
+        // Neon Tokyo OS: the sheets' own title and top keyline, as Connect your phone and the room
+        // have them (round 53: an eyebrow, a heavier 38 sp title and a block starting lower)
+        val os = com.lumera.app.os.NeonOs.active
         Row(
-            Modifier.fillMaxSize().padding(start = com.lumera.app.launcher.Side, end = com.lumera.app.launcher.Side, top = 52.dp, bottom = 30.dp),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxSize().padding(start = com.lumera.app.launcher.Side, end = com.lumera.app.launcher.Side, top = if (os) 40.dp else 52.dp, bottom = 30.dp),
+            verticalAlignment = if (os) Alignment.Top else Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("YOUR PHONE", style = YtType.eyebrow(13.sp))
-                Spacer(Modifier.height(4.dp))
-                Text("Link with TV code", style = YtType.display(38.sp))
-                Spacer(Modifier.height(22.dp))
+                if (os) {
+                    com.lumera.app.launcher.OsSheetTitle("Link with TV code")
+                    Spacer(Modifier.height(20.dp))
+                } else {
+                    Text("YOUR PHONE", style = YtType.eyebrow(13.sp))
+                    Spacer(Modifier.height(4.dp))
+                    Text("Link with TV code", style = YtType.display(38.sp))
+                    Spacer(Modifier.height(22.dp))
+                }
                 Step(1, "Open the YouTube app on your phone")
                 Step(2, "Tap your picture, then Settings › Watch on TV")
                 Step(3, "Tap Link with TV code and enter this code")
@@ -341,6 +355,7 @@ fun YtLinkPhoneScreen() {
             Spacer(Modifier.width(40.dp))
             Column(
                 Modifier
+                    .padding(top = if (os) 56.dp else 0.dp)
                     .width(400.dp)
                     .clip(RoundedCornerShape(26.dp))
                     .background(Color.White.copy(alpha = 0.07f))
@@ -362,7 +377,12 @@ fun YtLinkPhoneScreen() {
                 )
             }
         }
-        Row(
+        if (os) {
+            // (the OS's own foot hint, on the sheets' baseline)
+            Box(Modifier.align(Alignment.BottomStart).padding(start = com.lumera.app.launcher.Side, bottom = 24.dp)) {
+                com.lumera.app.launcher.SheetHint("Back", "Close")
+            }
+        } else Row(
             Modifier.align(Alignment.BottomStart).padding(start = com.lumera.app.launcher.Side, bottom = 30.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -377,6 +397,8 @@ fun YtLinkPhoneScreen() {
 
 @Composable
 private fun Step(n: Int, text: String) {
+    // Neon Tokyo OS: the OS's own numbered step (its badge and step type), as every sheet has it
+    if (com.lumera.app.os.NeonOs.active) { com.lumera.app.launcher.OsStep(n, text, Modifier.padding(vertical = 6.dp)); return }
     Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(30.dp).background(Color.White.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
             Text("$n", style = Yt.body(14.sp, Color.White, FontWeight.Bold))

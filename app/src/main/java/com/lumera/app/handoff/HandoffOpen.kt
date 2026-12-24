@@ -82,23 +82,31 @@ object HandoffOpen {
 
     /**
      * Opens [id]'s page in Neon Tokyo for the profile in use (the first, if none is), without
-     * playing: a film or series link sent from the phone. False when it couldn't be opened.
+     * playing: a film or series link sent from the phone, or the match of "What should we watch?".
+     * On a box where the film app has no profile yet, the app opens on making the first one and
+     * shows the page right after it. False when it couldn't be opened.
      */
-    suspend fun showPage(context: Context, id: String, type: String): Boolean {
+    suspend fun showPage(context: Context, id: String, type: String, name: String = "", poster: String = "", background: String = ""): Boolean {
         val app = context.applicationContext
         val dao = EntryPointAccessors.fromApplication(app, HomeWatchingEntryPoint::class.java).dao()
         val profileId = withContext(Dispatchers.IO) {
             val profiles = dao.getProfiles().first()
             dao.getActiveProfileId()?.takeIf { active -> profiles.any { it.id == active } } ?: profiles.firstOrNull()?.id
         } ?: run {
-            Log.w(TAG, "No profile on this TV to show $id for")
-            return false
+            // (a new box: nobody has made a profile in the film app yet; a match or a sent link
+            // must not come to nothing, so the page waits for the first profile)
+            Log.i(TAG, "No profile on this TV yet: $id waits for the first one")
+            MainActivity.OPEN_ANY_PROFILE
         }
         val intent = Intent(app, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             .putExtra(MainActivity.EXTRA_OPEN_PROFILE, profileId)
             .putExtra(MainActivity.EXTRA_OPEN_TYPE, if (type == "series") "series" else "movie")
             .putExtra(MainActivity.EXTRA_OPEN_ID, id)
+            // (what the opener knows of it, for the page to stand in with while it loads)
+            .putExtra(MainActivity.EXTRA_OPEN_NAME, name)
+            .putExtra(MainActivity.EXTRA_OPEN_POSTER, poster)
+            .putExtra(MainActivity.EXTRA_OPEN_BACKGROUND, background)
         return try {
             withContext(Dispatchers.Main) { app.startActivity(intent) }
             Log.i(TAG, "page of $id ($type) opened")

@@ -7,6 +7,27 @@ package com.lumera.app.os
  */
 fun osEn(sv: String, en: String): String = if (NeonOs.active) en.replace('\'', '\u2019') else sv
 
+private val BoxWord = Regex("""\b([Tt]he |[Aa] |[Yy]our |[Tt]his )?[Bb]ox(es|’s|'s)?\b""")
+
+/**
+ * The OS's words for the SK3 ("the box") said as the TV in the Google TV app's OS look
+ * (NeonOs.lite): "Restart the box" on a TCL is "Restart the TV". The SK3 keeps its own words.
+ */
+fun osTv(text: String): String = if (!NeonOs.lite) text else BoxWord.replace(text) { m ->
+    val tail = when (m.groupValues[2]) { "es" -> "s"; "" -> ""; else -> "’s" }
+    m.groupValues[1] + "TV" + tail
+}
+
+/**
+ * A row or list name in the OS's own words: "films", never "movies" (a catalog's own name,
+ * "Popular movies", stood over "Film" facts and the search's "Popular films", critic film round 3).
+ */
+fun osListName(name: String): String = if (!NeonOs.active) name else name
+    .replace(Regex("""\bMovies\b"""), "Films")
+    .replace(Regex("""\bmovies\b"""), "films")
+    .replace(Regex("""\bMovie\b"""), "Film")
+    .replace(Regex("""\bmovie\b"""), "film")
+
 /**
  * One clock for the whole OS (critic 2026-12-17: Home said 16:44, the player 4:44 PM, YouTube 9:24):
  * always 24 hours, 16:44, as the Today row, the forecast and the hockey times already write it

@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference
  *  POST /api/search      {q, where} (Neon Tokyo OS: a YouTube or Spotify link in q opens it)
  *  GET  /api/apps        the TV's apps;  GET /api/icon?pkg=&k= one app's banner
  *  POST /api/open        {pkg}
+ *  GET  /api/find?q=     Neon Tokyo OS: apps, films and series, YouTube videos for the words
  *
  * Everything under /api but hello and pair wants the key, in the X-Neon-Key header or as k=.
  */
@@ -63,8 +64,14 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("links", com.lumera.app.os.NeonOs.active)
                 // Neon Tokyo OS: "What should we watch?" starts from the phone too
                 addProperty("watch", com.lumera.app.os.NeonOs.active)
+                addProperty("share", com.lumera.app.os.NeonOs.active)
                 // Neon Tokyo OS: the page wears the box's own night (its TV sheets' look), not the app's dusk
                 addProperty("os", com.lumera.app.os.NeonOs.active)
+                addProperty("find", com.lumera.app.os.NeonOs.active)
+                addProperty("invite", com.lumera.app.os.NeonOs.active)
+                // Neon Tokyo OS: the box's name on the network (neontokyo.local:8765), so the page
+                // moves there from the IP and a Home Screen remote outlives the router's next IP
+                PhoneRemote.nameAddress()?.let { addProperty("local", it) }
             })
             "pair" -> {
                 if (session.method != Method.POST) return notFound()
@@ -90,14 +97,16 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val b = body(session) ?: return bad()
                 val text = b.get("text")?.asStringOrNull() ?: ""
                 val submit = b.get("submit")?.asBooleanOrNull() ?: false
-                result(onWorker("none") { RemoteActions.text(text.take(500), submit) })
+                // (the first line after the phone's keyboard opened: the bridge starts a new one)
+                val fresh = b.get("fresh")?.asBooleanOrNull() ?: false
+                result(onWorker("none") { RemoteActions.text(text.take(500), submit, fresh) })
             }
             "search" -> {
                 val b = body(session) ?: return bad()
                 val q = b.get("q")?.asStringOrNull()?.take(200) ?: return bad()
                 val where = b.get("where")?.asStringOrNull() ?: "smart"
                 // (a film link may ask Cinemeta whether it is a film or a series first)
-                json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 8) {
+                json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 8, slow = true) {
                     RemoteActions.search(context, q, where)
                 })
             }
@@ -108,7 +117,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 if (!com.lumera.app.os.NeonOs.active) return notFound()
                 val sent = sentText(session)?.take(500) ?: return bad()
                 Log.i(TAG, "sent from the share menu")
-                json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 8) {
+                json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 8, slow = true) {
                     RemoteActions.search(context, sent, "smart")
                 })
             }
@@ -123,9 +132,40 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                     if (url != null) addProperty("url", url)
                 })
             }
+            // Neon Tokyo OS: "Share my screen" on the phone: the TV gets ready for this kind of
+            // phone (an Android phone's receiver opens, an iPhone's page says what to tap), so
+            // sharing needs no TV remote (function critic)
+            "share" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                val asked = body(session)
+                val android = asked?.get("phone")?.asStringOrNull() == "android"
+                val turnOn = runCatching { asked?.get("turnOn")?.asBoolean }.getOrNull() == true
+                val stop = runCatching { asked?.get("stop")?.asBoolean }.getOrNull() == true
+                Log.i(TAG, "share my screen, from ${if (android) "an Android phone" else "an iPhone"}${if (turnOn) ", turning it on" else ""}")
+                json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 6, slow = true) {
+                    RemoteActions.share(context, android, turnOn, stop)
+                })
+            }
+            // Neon Tokyo OS: "Add another phone": this phone shows the TV's code, so the next one
+            // joins from it without the TV (the key rides after the #, as in the TV's own code)
+            "invite" -> {
+                if (!com.lumera.app.os.NeonOs.active) return notFound()
+                val url = PhoneRemote.pairUrl(context) ?: return json(Response.Status.OK, JsonObject().apply { addProperty("error", "no network") })
+                json(Response.Status.OK, JsonObject().apply {
+                    addProperty("url", url)
+                    QrSvg.of(url)?.let { addProperty("qr", it) }
+                })
+            }
             "apps" -> json(Response.Status.OK, JsonObject().apply {
                 add("apps", RemoteActions.apps(context))
             })
+            // Neon Tokyo OS: the Search tab's results as the phone types (apps, films and
+            // series, YouTube); a pick goes back through search or open
+            "find" -> {
+                if (!com.lumera.app.os.NeonOs.active) return notFound()
+                val q = session.parameters["q"]?.firstOrNull()?.take(120) ?: return bad()
+                json(Response.Status.OK, PhoneFind.find(context, q, local = session.parameters["local"]?.firstOrNull() == "1"))
+            }
             "icon" -> {
                 val pkg = session.parameters["pkg"]?.firstOrNull()?.takeIf { PKG.matches(it) } ?: return bad()
                 val bytes = RemoteActions.icon(context, pkg) ?: return notFound()
@@ -137,6 +177,27 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val pkg = body(session)?.get("pkg")?.asStringOrNull()?.takeIf { PKG.matches(it) } ?: return bad()
                 result(onWorker("none") { RemoteActions.open(context, pkg) })
             }
+            // Neon Tokyo OS: a live channel picked in the phone's search plays in Live TV
+            "live" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                val id = body(session)?.get("id")?.asStringOrNull()?.take(300) ?: return bad()
+                result(onWorker("none", waitS = 6, slow = true) { RemoteActions.live(context, id) })
+            }
+            // Neon Tokyo OS: a programme still to come, from the phone's search: a reminder on the TV
+            "remind" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                val b = body(session) ?: return bad()
+                val id = b.get("id")?.asStringOrNull()?.take(300) ?: return bad()
+                val start = runCatching { b.get("start")?.asLong }.getOrNull() ?: return bad()
+                result(onWorker("none", waitS = 5, slow = true) { RemoteActions.remind(context, id, start) })
+            }
+            // Neon Tokyo OS: a game picked in the phone's search plays where it plays (its PC
+            // through Moonlight, RetroArch), as from the TV's own search
+            "play" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                val game = body(session)?.get("key")?.asStringOrNull()?.take(300) ?: return bad()
+                result(onWorker("none", waitS = 8, slow = true) { RemoteActions.playGame(context, game) })
+            }
             else -> notFound()
         }
     }
@@ -144,15 +205,15 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
     /** Home opens "What should we watch?" (or has it open): the room's address, once it has one. */
     private fun watchRoom(): String? {
         com.lumera.app.os.WatchMatchServer.address?.let { return it }
+        // The room starts here, so the phone goes to it at once; the TV's sheet takes it as it
+        // comes up (waiting on the sheet, the 4K test emulator's 20 s draws told the phone none)
+        val url = com.lumera.app.os.WatchMatchServer.startAhead(context) ?: return null
         val open = android.content.Intent(context, com.lumera.app.launcher.NeonHomeActivity::class.java)
             .putExtra(com.lumera.app.launcher.NeonHomeActivity.EXTRA_PANEL, "watch")
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { context.startActivity(open) }.isFailure) return null
-        repeat(50) {
-            Thread.sleep(200)
-            com.lumera.app.os.WatchMatchServer.address?.let { return it }
-        }
-        return null
+        runCatching { context.startActivity(open) }
+            .onFailure { Log.w(TAG, "what should we watch: the TV's sheet did not open (${it.message})") }
+        return url
     }
 
     /**
@@ -177,11 +238,15 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         return posted.takeIf { it.isNotEmpty() }
     }
 
-    /** Runs [block] on the remote's own thread, so presses happen in the order they were made. */
-    private fun <T> onWorker(fallback: T, waitS: Long = 3, block: () -> T): T {
+    /**
+     * Runs [block] on the remote's own thread, so presses happen in the order they were made;
+     * a [slow] ask (OS) on a thread of its own, so presses don't wait for it.
+     */
+    private fun <T> onWorker(fallback: T, waitS: Long = 3, slow: Boolean = false, block: () -> T): T {
         val out = AtomicReference(fallback)
         val done = CountDownLatch(1)
-        PhoneRemote.worker.post {
+        val lane = if (slow && com.lumera.app.os.NeonOs.active) PhoneRemote.slowWorker else PhoneRemote.worker
+        lane.post {
             try {
                 out.set(block())
             } catch (e: Exception) {
@@ -284,6 +349,11 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             context.assets.open("$ASSETS/$path").use { it.readBytes() }
         } catch (e: IOException) {
             return notFound()
+        }.let { raw ->
+            // (the script and its look are kept an hour: their addresses carry the app's version,
+            // so an updated box's page never runs last version's script, fc4)
+            if (path != "index.html") raw
+            else String(raw, Charsets.UTF_8).replace("?v=1\"", "?v=${java.net.URLEncoder.encode(BuildConfig.VERSION_NAME, "UTF-8")}\"").toByteArray(Charsets.UTF_8)
         }
         val type = when (path.substringAfterLast('.', "")) {
             "html" -> "text/html; charset=utf-8"

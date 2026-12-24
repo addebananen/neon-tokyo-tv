@@ -52,7 +52,9 @@ class SmartHomeRepository @Inject constructor(
     private val api: StremioApiService,
     private val dao: AddonDao,
     private val repository: AddonRepository,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val tmdbApi: com.lumera.app.data.remote.TmdbApiService,
+    private val tmdbService: com.lumera.app.data.tmdb.TmdbService
 ) {
     private val prefs = context.getSharedPreferences("smart_home", Context.MODE_PRIVATE)
 
@@ -95,14 +97,18 @@ class SmartHomeRepository @Inject constructor(
 
             val newEpisodes = async { runCatching { newEpisodesRow(profileId, history, watchedIds) }.getOrNull() }
             val topSweden = async { runCatching { topSwedenRows() }.getOrDefault(emptyList()) }
-            val genres = async { runCatching { genreRows(history, seenTitles) }.getOrDefault(emptyList()) }
+            // (Neon Tokyo OS: a loved title counts double, one not for the profile not at all)
+            val rated = runCatching { com.lumera.app.data.ratings.TitleRatings.all(context, profileId) }.getOrDefault(emptyMap())
+            val genres = async { runCatching { genreRows(history, seenTitles, rated) }.getOrDefault(emptyList()) }
             // A brand-new profile starts with its own rows; the mood row joins once it has watched a little
             val mood = async { if (seenTitles.size < 2) null else runCatching { moodRow(seenTitles) }.getOrNull() }
+            // (Neon Tokyo OS: films not out yet, each with its day, for any profile)
+            val coming = async { if (!com.lumera.app.os.NeonOs.active) null else runCatching { comingRow() }.getOrNull() }
 
             SmartRows(
                 top = listOfNotNull(newEpisodes.await()) + topSweden.await(),
                 // Tonight's mood sits among the page's own rows, first of the suggestion rows
-                genres = listOfNotNull(mood.await()) + genres.await()
+                genres = genres.await().let { g -> listOfNotNull(mood.await()) + g.take(1) + listOfNotNull(coming.await()) + g.drop(1) }
             ).also {
                 val stamp = history.maxOfOrNull { h -> h.lastWatched } ?: 0L
                 rowsCache[profileId] = stamp to Timed(System.currentTimeMillis(), it)
@@ -235,6 +241,59 @@ class SmartHomeRepository @Inject constructor(
         return metas
     }
 
+    // ── Coming soon ─────────────────────────────────────────────────────────────
+
+    private var comingCache: Timed<CategoryRow?>? = null
+
+    /**
+     * Neon Tokyo OS: the most awaited films of the next six months, soonest first, each card with
+     * its day in the corner ("13 Feb"); its page offers "Notify me" (critic film round 21: the
+     * box never looked ahead). From TMDB, opened by IMDb id as every other row.
+     */
+    private suspend fun comingRow(): CategoryRow? = coroutineScope {
+        comingCache?.takeIf { System.currentTimeMillis() - it.at < CATALOG_FRESH_MS }?.let { return@coroutineScope it.value }
+        val today = java.time.LocalDate.now()
+        val found = withTimeoutOrNull(8_000) {
+            tmdbApi.discoverComing(
+                apiKey = com.lumera.app.BuildConfig.TMDB_API_KEY,
+                from = today.plusDays(1).toString(),
+                to = today.plusDays(180).toString()
+            ).body()?.results
+        }.orEmpty()
+            .filter { !it.posterPath.isNullOrBlank() && !it.backdropPath.isNullOrBlank() && !it.overview.isNullOrBlank() }
+            .take(16)
+        val items = found.map { r ->
+            async {
+                gate.withPermit {
+                    val name = r.title ?: r.name ?: return@withPermit null
+                    val day = com.lumera.app.os.OsComingSoon.comingDay(r.releaseDate, today) ?: return@withPermit null
+                    val imdb = withTimeoutOrNull(5_000) { tmdbService.tmdbToImdb(r.id, "movie") } ?: return@withPermit null
+                    com.lumera.app.os.OsComingSoon.known[imdb] = day.toString()
+                    day to MetaItem(
+                        id = imdb,
+                        type = "movie",
+                        name = name,
+                        poster = "https://image.tmdb.org/t/p/w500${r.posterPath}",
+                        background = "https://image.tmdb.org/t/p/w1280${r.backdropPath}",
+                        description = r.overview,
+                        releaseInfo = day.year.toString(),
+                        addonBaseUrl = NeonTokyoStarterPack.CINEMETA_URL,
+                        badge = com.lumera.app.os.OsComingSoon.badge(day, today)
+                    )
+                }
+            }
+        }.awaitAll().filterNotNull().sortedBy { it.first }.map { it.second }
+        android.util.Log.i("NeonComing", "row: ${items.size} films" + (items.firstOrNull()?.let { ", first ${it.name} ${it.badge}" } ?: ""))
+        val row = if (items.size < 6) null else CategoryRow(
+            id = SmartHome.COMING_ID,
+            title = "Coming soon",
+            order = Int.MIN_VALUE + 3,
+            items = items
+        )
+        comingCache = Timed(System.currentTimeMillis(), row)
+        row
+    }
+
     // ── Tonight's mood ──────────────────────────────────────────────────────────
 
     /**
@@ -277,7 +336,8 @@ class SmartHomeRepository @Inject constructor(
 
     private suspend fun genreRows(
         history: List<com.lumera.app.data.model.WatchHistoryEntity>,
-        seenTitles: Set<String>
+        seenTitles: Set<String>,
+        rated: Map<String, Int> = emptyMap()
     ): List<CategoryRow> = coroutineScope {
         // Fold episodes into their series
         val titles = LinkedHashMap<String, Title>()
@@ -294,10 +354,10 @@ class SmartHomeRepository @Inject constructor(
         if (recent.size < 2) return@coroutineScope emptyList()
 
         val genresById = recent.map { t -> async { gate.withPermit { t.id to genresOf(t.type, t.id) } } }.awaitAll().toMap()
-        val watched = recent.map { t ->
+        val watched = recent.filter { rated[it.id] != -1 }.map { t ->
             val amount = if (t.type == "series") SmartHome.seriesAmount(t.episodes, t.finished)
             else if (t.finished > 0) 1f else 0.3f + 0.7f * t.progress
-            SmartHome.Watched(t.id, genresById[t.id].orEmpty(), amount, t.last)
+            SmartHome.Watched(t.id, genresById[t.id].orEmpty(), amount * com.lumera.app.data.ratings.TitleRatings.weight(rated[t.id]), t.last)
         }
         val top = SmartHome.topGenres(watched, System.currentTimeMillis())
         // Which kind the profile watches more, per genre, goes first in that genre's row

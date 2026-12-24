@@ -59,7 +59,8 @@ import kotlinx.coroutines.withContext
 
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
-private val Good = Color(0xFF86FF6A)
+// (the OS's one done colour, cyan, as "Connected" in pairing; games critic 4)
+private val Good = OsChosen
 private val Warm = Color(0xFFFFB86B)
 private val Cyan = Color(0xFF39C4FF)
 
@@ -78,11 +79,20 @@ internal fun GameDropSheet(onClose: () -> Unit) {
     var arrivals by remember { mutableStateOf(emptyList<GameDropServer.Arrival>()) }
     var onBox by remember { mutableStateOf(0) }
     val server = remember { arrayOfNulls<GameDropServer>(1) }
+    var receiving by remember { mutableStateOf(false) }
     val listener = remember {
         object : GameDropServer.Listener {
             override fun onOpened() { if (!opened) { opened = true; android.util.Log.i("GameDrop", "page opened") } }
             override fun onChanged(files: List<GameDropServer.Arrival>) { arrivals = files }
+            override fun onReceiving(now: Boolean) { receiving = now }
         }
+    }
+    // (the screen kept on while a file arrives: the screensaver coming over the sheet half way
+    // through a big disc would leave the box looking idle while it works)
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(receiving) {
+        view.keepScreenOn = receiving
+        onDispose { view.keepScreenOn = false }
     }
     LaunchedEffect(Unit) {
         val started = withContext(Dispatchers.IO) { GameDropServer.start(context, listener) }
@@ -103,6 +113,11 @@ internal fun GameDropSheet(onClose: () -> Unit) {
     var sticks by remember { mutableStateOf(GameUsb.sticks(context)) }
     var usbRows by remember { mutableStateOf(emptyList<GameDropServer.Arrival>()) }
     var usbBusy by remember { mutableStateOf<String?>(null) }
+    // (and while a stick's games are read in: the screensaver over a long import read as a box gone idle)
+    DisposableEffect(usbBusy != null) {
+        if (usbBusy != null) view.keepScreenOn = true
+        onDispose { if (!receiving) view.keepScreenOn = false }
+    }
     var usbNote by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) {
         val receiver = object : android.content.BroadcastReceiver() {
@@ -121,30 +136,45 @@ internal fun GameDropSheet(onClose: () -> Unit) {
         runCatching { androidx.core.content.ContextCompat.registerReceiver(context, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED) }
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
-    val scope = rememberCoroutineScope()
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    fun stickDone(label: String, found: List<GameUsb.Found>?, result: Pair<Int, Int>?) {
+        usbNote = when {
+            found == null -> "The box couldn't open it. Send them from a phone or computer instead."
+            found.isEmpty() -> "No games on it"
+            result == null -> null
+            result.first > 0 && result.second > 0 -> "${result.first} added from $label, ${result.second} already here"
+            result.first > 0 -> if (result.first == 1) "1 game added from $label" else "${result.first} games added from $label"
+            result.second > 0 -> "Everything on it is already in Games"
+            else -> "No games the box plays on it"
+        }
+        usbBusy = null
+        android.util.Log.i("GameUsb", "done: ${usbNote ?: ""}")
+    }
     fun readStick(label: String, look: () -> List<GameUsb.Found>?) {
         usbBusy = label
         usbNote = null
         android.util.Log.i("GameUsb", "reading $label")
-        scope.launch {
-            val found = withContext(Dispatchers.IO) { look() }
-            val result = if (found.isNullOrEmpty()) null else withContext(Dispatchers.IO) {
-                GameUsb.import(context, found) { rows -> main.post { usbRows = rows } }
+        // (on a thread of its own with the box kept awake, so closing the sheet or the box going
+        // to sleep half way never leaves a stick half read and the library unread; function
+        // critic 4)
+        val app = context.applicationContext
+        Thread({
+            val lock = app.getSystemService(android.os.PowerManager::class.java)
+                ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "neon:usb-games")
+                ?.apply { setReferenceCounted(false); acquire(3 * 60 * 60_000L) }
+            var found: List<GameUsb.Found>? = null
+            var result: Pair<Int, Int>? = null
+            try {
+                found = runCatching { look() }.getOrNull()
+                result = found?.takeIf { it.isNotEmpty() }?.let { f -> GameUsb.import(app, f) { rows -> main.post { usbRows = rows } } }
+            } finally {
+                if (result != null && result.first > 0) RetroLibrary.dropped(app)
+                runCatching { lock?.release() }
             }
-            if (result != null && result.first > 0) RetroLibrary.dropped(context)
-            usbNote = when {
-                found == null -> "The box couldn't open it. Send them from a phone or computer instead."
-                found.isEmpty() -> "No games on it"
-                result == null -> null
-                result.first > 0 && result.second > 0 -> "${result.first} added from $label, ${result.second} already here"
-                result.first > 0 -> if (result.first == 1) "1 game added from $label" else "${result.first} games added from $label"
-                result.second > 0 -> "Everything on it is already in Games"
-                else -> "No games the box plays on it"
-            }
-            usbBusy = null
-            android.util.Log.i("GameUsb", "done: ${usbNote ?: ""}")
-        }
+            val f = found
+            val r = result
+            main.post { stickDone(label, f, r) }
+        }, "usb-games").start()
     }
     // How many games the box has had sent, read again as each one lands
     val done = arrivals.count { it.done } + usbRows.count { it.done }
@@ -205,7 +235,8 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                 )
             }
         ) {
-            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
+            // (Done inside the TV's title-safe edge, 5 % from the foot; whole-OS round 54)
+            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 32.dp)) {
                 BasicText("Add games", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
@@ -271,7 +302,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BasicText("ARRIVING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                             Spacer(Modifier.width(10.dp))
-                            if (address != null && usbBusy == null && arrivals.none { !it.done && it.problem == null }) LookingDot()
+                            if (address != null && usbBusy == null && arrivals.none { !it.done && it.problem == null && !it.paused }) LookingDot()
                             Spacer(Modifier.weight(1f))
                             // (games and a console's BIOS counted apart: round 42 read "2 games" over
                             // three rows, one of them a BIOS)
@@ -322,16 +353,9 @@ private object OsGamesRetro {
         }
 }
 
+/** A numbered step: the one quiet glass disc every sheet uses ([OsStep]). */
 @Composable
-private fun Step(n: Int, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(22.dp).background(Cyan.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-            BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-        }
-        Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
-    }
-}
+private fun Step(n: Int, text: String) = OsStep(n, text)
 
 /** One file: its name, its console once known, and how far it has come. */
 @Composable
@@ -364,7 +388,9 @@ private fun ArrivalRow(a: GameDropServer.Arrival) {
             Spacer(Modifier.width(10.dp))
             BasicText(
                 // (a BIOS isn't a game: it is in place for its console, not "in Games")
-                a.problem ?: if (a.done) (if (a.console == GameDrop.BIOS_FOLDER) "Installed" else "In Games") else "${(part * 100).toInt()}%",
+                // (cut off on its way: the phone's page sends the rest when it finds the box again)
+                a.problem ?: if (a.done) (if (a.console == GameDrop.BIOS_FOLDER) "Installed" else "In Games")
+                else if (a.paused) "Paused at ${(part * 100).toInt()}%" else "${(part * 100).toInt()}%",
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (a.problem != null) Warm else if (a.done) Good else Faint)
             )
         }

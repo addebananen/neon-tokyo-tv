@@ -46,7 +46,8 @@ internal object OsSky {
         val tz = cal.timeZone.getOffset(millis) / 3_600_000.0
         val (rise, set) = DeepBlueTide.sunTimes(cal.get(Calendar.DAY_OF_YEAR), tz)
         val hour = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0
-        val following = sea && DeepBlueTide.hold.isEmpty()
+        // (the TV app's OS look plays Deep Blue as filmed: its sky is told as the sky's, not the sea's)
+        val following = sea && !com.lumera.app.os.NeonOs.lite && DeepBlueTide.hold.isEmpty()
         val turn = DeepBlueTide.turn(millis)
         val dayLook = if (following) turn.dayLook else "day"
         // The night the sea will have after this evening (holiday lights, northern lights, the full moon)

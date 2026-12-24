@@ -39,6 +39,12 @@ internal class OverlayWindow(
     private val exitMs: Long,
     /** The whole screen, for a panel that dims what is behind it. */
     private val fullScreen: Boolean = false,
+    /**
+     * A window worked with a controller (the game menu): it takes the focus, and every key that
+     * reaches it goes here first (true: taken). A controller's D-pad and stick that come as
+     * motion, not keys, reach it too: Android turns them into D-pad keys for a focused window.
+     */
+    private val onKey: ((android.view.KeyEvent) -> Boolean)? = null,
     private val content: @Composable (shown: Boolean) -> Unit
 ) : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
@@ -46,7 +52,7 @@ internal class OverlayWindow(
     private val windows = context.getSystemService(WindowManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val shown: MutableState<Boolean> = mutableStateOf(false)
-    private var view: ComposeView? = null
+    private var view: android.view.View? = null
     private var leaving = false
 
     override val lifecycle: Lifecycle get() = registry
@@ -70,11 +76,22 @@ internal class OverlayWindow(
                 Box(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { content(shown.value) }
             }
         }
+        // (a window worked with a controller: its keys to [onKey] before anything else sees them)
+        // (the window's root carries the owners too: Compose finds them from the window's root
+        // view up, and with a key root around it the ComposeView isn't that root; CI run
+        // 51010528894 crashed on "ViewTreeLifecycleOwner not found from KeyRoot")
+        val root: android.view.View = onKey?.let { take ->
+            KeyRoot(context, take).apply {
+                setViewTreeLifecycleOwner(this@OverlayWindow)
+                setViewTreeSavedStateRegistryOwner(this@OverlayWindow)
+                addView(compose)
+            }
+        } ?: compose
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             if (fullScreen) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            (if (onKey != null) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -83,9 +100,9 @@ internal class OverlayWindow(
             gravity = this@OverlayWindow.gravity
             title = "NeonOverlay"
         }
-        return runCatching { windows.addView(compose, params) }
+        return runCatching { windows.addView(root, params) }
             .onSuccess {
-                view = compose
+                view = root
                 registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
                 registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
                 // A frame first at rest, so the way in animates
@@ -98,9 +115,16 @@ internal class OverlayWindow(
             .isSuccess
     }
 
-    /** Animates out, then the window goes. [then] runs once it is gone. */
-    fun hide(then: () -> Unit = {}) {
+    /** Hides the window: after its leaving animation, or at once with [now] (the focus straight back to the app under it). */
+    fun hide(now: Boolean = false, then: () -> Unit = {}) {
         val compose = view ?: return then()
+        if (now) {
+            handler.removeCallbacksAndMessages(null)
+            shown.value = false
+            leaving = false
+            remove(compose)
+            return then()
+        }
         if (leaving) return
         if (!shown.value) {
             // Never got as far as showing
@@ -119,7 +143,7 @@ internal class OverlayWindow(
         view?.let { remove(it) }
     }
 
-    private fun remove(compose: ComposeView) {
+    private fun remove(compose: android.view.View) {
         if (view !== compose) return
         view = null
         leaving = false
@@ -131,5 +155,46 @@ internal class OverlayWindow(
         const val RIGHT = Gravity.END or Gravity.CENTER_VERTICAL
         const val TOP_RIGHT = Gravity.END or Gravity.TOP
         const val FULL = Gravity.FILL
+    }
+}
+
+/**
+ * The root of a window worked with a controller: every key goes to [take] first; a controller's
+ * D-pad hat and sticks are left to Android, which sends them on as D-pad keys (through [take]).
+ * Triggers that are only axes (an Xbox pad, an 8BitDo in X-input mode: no L2/R2 key at all) are
+ * read here and given to [take] as the L2/R2 keys a DualSense sends (function critic 9: the menu's
+ * quick save and load never came from those pads).
+ */
+private class KeyRoot(context: Context, private val take: (android.view.KeyEvent) -> Boolean) : android.widget.FrameLayout(context) {
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = take(event) || super.dispatchKeyEvent(event)
+
+    private var leftDown = false
+    private var rightDown = false
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        if (!event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(event)
+        if (event.action == android.view.MotionEvent.ACTION_MOVE) {
+            val left = maxOf(event.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER), event.getAxisValue(android.view.MotionEvent.AXIS_BRAKE))
+            val right = maxOf(event.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER), event.getAxisValue(android.view.MotionEvent.AXIS_GAS))
+            // (pressed past half way, let go under a third: a trigger resting at 0.4 never flickers)
+            leftDown = trigger(event, leftDown, left, android.view.KeyEvent.KEYCODE_BUTTON_L2)
+            rightDown = trigger(event, rightDown, right, android.view.KeyEvent.KEYCODE_BUTTON_R2)
+        }
+        // (the hat and the sticks still Android's, sent on as D-pad keys)
+        return false
+    }
+
+    private fun trigger(event: android.view.MotionEvent, down: Boolean, value: Float, code: Int): Boolean {
+        val now = if (down) value > TRIGGER_OFF else value >= TRIGGER_ON
+        if (now != down) {
+            val at = event.eventTime
+            take(android.view.KeyEvent(at, at, if (now) android.view.KeyEvent.ACTION_DOWN else android.view.KeyEvent.ACTION_UP, code, 0, 0, event.deviceId, 0, 0, android.view.InputDevice.SOURCE_GAMEPAD))
+        }
+        return now
+    }
+
+    private companion object {
+        const val TRIGGER_ON = 0.5f
+        const val TRIGGER_OFF = 0.3f
     }
 }

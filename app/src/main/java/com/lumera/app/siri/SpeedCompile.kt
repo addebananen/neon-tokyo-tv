@@ -32,8 +32,32 @@ object SpeedCompile {
         thread(name = "speed-compile", isDaemon = true) {
             try {
                 Thread.sleep(WAIT_MS)
-                if (!ShizukuBridge.granted()) return@thread
-                val out = ShizukuBridge.run("cmd package compile -m speed-profile -f ${app.packageName}") ?: return@thread
+                // Neon Tokyo OS on the box: root instead of Shizuku, and everything compiled
+                // ('speed', as for the launcher and SystemUI); only once root has already said yes
+                // in this process, so this never puts Magisk's prompt on the screen by itself. The
+                // module's service.sh compiles a new version at the next boot in any case.
+                val os = com.lumera.app.os.NeonOs.box
+                if (os && !com.lumera.app.os.RootShell.granted) return@thread
+                if (!os && !ShizukuBridge.granted()) return@thread
+                // (and, done, the Magisk module's own mark for this APK, in the form its service.sh
+                // writes it: the module would otherwise compile the same version again next boot)
+                val pkg = app.packageName
+                val mark = "{ [ -d /data/adb/neon-os ] && apk=\"\$(pm path $pkg | head -n 1 | cut -d: -f2)\" && " +
+                    "[ -n \"\$apk\" ] && echo \"\$apk \$(stat -c %Y \"\$apk\")\" > /data/adb/neon-os/compiled; true; }"
+                // (one compile at a time with the module's own (its lock), on the little cores with
+                // two threads so Home and the film keep the big ones, and no -f, so a version
+                // already compiled is skipped: the speed critic, round 6, saw both run at once on
+                // all eight cores; in a subshell, as the kept root shell must not exit)
+                val lock = "/data/adb/neon-os/compiling"
+                val rootCompile = "( if [ -d /data/adb/neon-os ] && ! mkdir $lock 2>/dev/null; then echo 'the module is compiling'; " +
+                    "else th=\"\$(getprop dalvik.vm.dex2oat-threads)\"; cs=\"\$(getprop dalvik.vm.dex2oat-cpu-set)\"; " +
+                    // (put back however the subshell ends, killed by the root shell's timeout too:
+                    // the speed critic, round 7, saw every later dexopt left on two little cores)
+                    "trap 'setprop dalvik.vm.dex2oat-threads \"\$th\"; setprop dalvik.vm.dex2oat-cpu-set \"\$cs\"; rmdir $lock 2>/dev/null' EXIT HUP INT TERM; " +
+                    "setprop dalvik.vm.dex2oat-threads 2; setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3; " +
+                    "cmd package compile -m speed $pkg && $mark; fi )"
+                val out = (if (os) com.lumera.app.os.RootShell.run(rootCompile, 15 * 60_000L)
+                    else ShizukuBridge.run("cmd package compile -m speed-profile -f ${app.packageName}")) ?: return@thread
                 Log.i(TAG, "compile for version $version: ${out.trim().take(200)}")
                 if (out.contains("Success", ignoreCase = true)) prefs.edit().putLong(DONE_VERSION, version).apply()
             } catch (e: Exception) {

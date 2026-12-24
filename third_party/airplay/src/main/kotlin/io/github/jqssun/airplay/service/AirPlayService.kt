@@ -16,6 +16,7 @@ import android.media.AudioManager
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
@@ -61,6 +62,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
@@ -171,6 +173,16 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     lateinit var dacpPlayer: DacpPlayer
         private set
     private val _mainHandler = Handler(Looper.getMainLooper())
+    // (Neon Tokyo: the receiver starts on a thread of its own. Its start (native init, the key
+    // file, every codec listed with an EGL context, the port, mDNS) held Home's main thread for
+    // 5 s at boot. Stopping stays on the main thread, unless a start is still running: then it
+    // goes in right after it on this thread; the lock keeps a stop from running into a start
+    // half done.)
+    private val _serverThread = HandlerThread("airplay-server").apply { start() }
+    private val _serverHandler = Handler(_serverThread.looper)
+    // (a lock that can be tried: the main thread does not wait out a start running on the server's thread)
+    private val _startLock = java.util.concurrent.locks.ReentrantLock()
+    @Volatile private var _destroyed = false
     @Volatile private var _coverArtBytes: ByteArray? = null
     private var mediaSession: MediaSessionCompat? = null
     private var mediaReceiver: BroadcastReceiver? = null
@@ -348,19 +360,49 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_START_SERVER) {
+        // Neon Tokyo OS: a foreground start Android still waits on is answered first, whatever
+        // the intent, and a stop asked before the service was up is done now that it is
+        val asked = fgAskedAt != 0L
+        if (asked) {
             promoteToForeground()
-            _startServer(ensureServiceStarted = false)
-            if (_serverState.value != ServerState.RUNNING) stopSelf(startId)
+            fgAskedAt = 0L
+            if (stopWhenUp) {
+                stopWhenUp = false
+                stopServer()
+                return START_NOT_STICKY
+            }
+        }
+        if (intent?.action == ACTION_START_SERVER) {
+            if (!asked) promoteToForeground()
+            _startOffMain(ensureServiceStarted = false, startId = startId)
         }
         return START_NOT_STICKY
     }
 
     fun startServer() {
-        _startServer(ensureServiceStarted = true)
+        _startOffMain(ensureServiceStarted = true, startId = null)
+    }
+
+    /** The start on the receiver's own thread; a start that fails stops the service, on the main thread. */
+    private fun _startOffMain(ensureServiceStarted: Boolean, startId: Int?) {
+        _serverHandler.post {
+            if (_destroyed) return@post
+            val t0 = SystemClock.elapsedRealtime()
+            _startServer(ensureServiceStarted)
+            Log.i(TAG, "start took ${SystemClock.elapsedRealtime() - t0} ms off the main thread")
+            if (_serverState.value != ServerState.RUNNING) _mainHandler.post {
+                if (startId != null) stopSelf(startId) else stopSelf()
+            }
+        }
     }
 
     private fun _startServer(ensureServiceStarted: Boolean) {
+        _startLock.lock()
+        try { _startServerLocked(ensureServiceStarted) } finally { _startLock.unlock() }
+    }
+
+    private fun _startServerLocked(ensureServiceStarted: Boolean) {
+        if (_destroyed) return
         if (_serverState.value == ServerState.RUNNING) return
         if (!hasLocalNetwork()) {
             log("Local network permission denied")
@@ -370,7 +412,9 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         val effectiveName = prefs[Prefs.SERVER_NAME].ifBlank { Prefs.SERVER_NAME.def }
 
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "airplay:server").apply { acquire() }
+        // (held only while a phone is connected: on offer all day, it kept the box from ever
+        // sleeping with the TV off, and every timer of the OS running all night)
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "airplay:server").apply { setReferenceCounted(false) }
 
         nsdManager = NsdServiceManager(this).apply { acquireMulticastLock() }
 
@@ -441,9 +485,16 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         NativeBridge.nativeSetDisplaySize(nativeHandle, w, h, maxFps)
 
         val requestedPort = prefs[Prefs.SERVER_PORT]
-        val port = NativeBridge.nativeStart(nativeHandle, requestedPort)
+        // (Neon Tokyo OS: another receiver on the box, AirScreen say, may hold 7000; the port is
+        // announced over Bonjour with the rest, so any free one serves an iPhone as well)
+        var port = -1
+        for (p in listOf(requestedPort, 7100, 7200, 7300, 7400).distinct()) {
+            port = NativeBridge.nativeStart(nativeHandle, p)
+            if (port >= 0) break
+            log("Port $p is taken, trying the next")
+        }
         if (port < 0) {
-            log("Failed to start on port $requestedPort")
+            log("Failed to start on port $requestedPort or the ones after it")
             _failStart()
             return
         }
@@ -515,7 +566,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         }
         nsdManager?.release()
         nsdManager = null
-        wakeLock?.release()
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
         wakeLock = null
         _serverState.value = ServerState.ERROR
         if (foregroundStarted) {
@@ -525,6 +576,12 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     fun stopServer() {
+        // (stopped while Android still waits for a foreground start: it is answered first, or
+        // Android takes the whole OS process down for a start it never saw finish)
+        if (fgAskedAt != 0L) {
+            promoteToForeground()
+            fgAskedAt = 0L
+        }
         _shutdown()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         foregroundStarted = false
@@ -534,11 +591,38 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     private fun _restartServer() {
         if (_serverState.value != ServerState.RUNNING) return
         _shutdown()
-        _startServer(ensureServiceStarted = false)
-        if (_serverState.value != ServerState.RUNNING) stopSelf()
+        _startOffMain(ensureServiceStarted = false, startId = null)
     }
 
     private fun _shutdown() {
+        // Neon Tokyo OS: on the main thread while a start still runs on the server's own thread
+        // (5 s at boot), the stop goes in right after that start, on that thread, rather than hold
+        // Home's main thread for the rest of the start (the speed critic, round 4)
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!_startLock.tryLock()) {
+                _serverHandler.post {
+                    _startLock.lock()
+                    try { _shutdownLocked() } finally { _startLock.unlock() }
+                }
+                return
+            }
+        } else {
+            _startLock.lock()
+            try { _shutdownLocked() } finally { _startLock.unlock() }
+            return
+        }
+        // (on the main thread with the lock free, the stop stays here: the service's onDestroy right
+        // after it lets go of the media session and the remote's player on this thread, which a stop
+        // still running on the server's thread would use. How long it holds Home is logged, for the
+        // box day and the CI's health pass)
+        val t0 = SystemClock.elapsedRealtime()
+        try { _shutdownLocked() } finally { _startLock.unlock() }
+        val took = SystemClock.elapsedRealtime() - t0
+        if (took >= 16) Log.w(TAG, "stop took $took ms on the main thread")
+        else Log.i(TAG, "stop took $took ms on the main thread")
+    }
+
+    private fun _shutdownLocked() {
         audioRenderer.detachEngine()
         if (nativeHandle != 0L) {
             NativeBridge.nativeStop(nativeHandle)
@@ -550,7 +634,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         usbAdvertiser = null
         nsdManager?.release()
         nsdManager = null
-        wakeLock?.release()
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
         wakeLock = null
         videoRenderer.release()
         airPlayVideoPlayer.stop()
@@ -627,7 +711,9 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     override fun onDestroy() {
+        _destroyed = true
         stopServer()
+        _serverThread.quitSafely()
         dacpPlayer.release()
         mediaReceiver?.let {
             try { unregisterReceiver(it) } catch (_: Exception) {}
@@ -800,6 +886,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     override fun onConnectionInit() {
         val firstConnection = _connectionCount.value == 0
         _connectionCount.value++
+        if (firstConnection) runCatching { wakeLock?.acquire() }
         log("Sender connected (${_connectionCount.value})")
         if (firstConnection && shouldLaunchOnConnect()) launchMainActivity()
     }
@@ -807,6 +894,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     override fun onConnectionDestroy() {
         _connectionCount.value = (_connectionCount.value - 1).coerceAtLeast(0)
         if (_connectionCount.value == 0) {
+            runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
             // clients may drop without POST /stop; must run before the poll-state reset
             _endVideoPlayback("AirPlay Video stopped (disconnect)")
             // last client gone: release audio output devices to save power
@@ -1096,13 +1184,19 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     private fun promoteToForeground() {
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            buildNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        )
-        foregroundStarted = true
+        try {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                buildNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
+            foregroundStarted = true
+        } catch (e: IllegalStateException) {
+            // Neon Tokyo OS: started as an ordinary service while Home was in front, and Home
+            // had gone by now: it stays an ordinary service rather than take the OS process down
+            Log.w(TAG, "not in the foreground: ${e.message}")
+        }
     }
 
     private fun shouldLaunchOnConnect(): Boolean {
@@ -1193,7 +1287,15 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         /** The running service, for the app's screen-sharing screen. */
         @Volatile
         var current: AirPlayService? = null
-            private set
+            private set(value) {
+                field = value
+                _running.value = value
+            }
+
+        private val _running = MutableStateFlow<AirPlayService?>(null)
+
+        /** [current] as it comes and goes, to watch without a timer. */
+        val running: StateFlow<AirPlayService?> = _running.asStateFlow()
 
         /** The app's player for AirPlay Video; null = video isn't offered. */
         @Volatile
@@ -1215,13 +1317,45 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             if (p[Prefs.SERVER_NAME] != name) Prefs.SERVER_NAME.write(p, name)
             if (current?.serverState?.value == ServerState.RUNNING) return
             val intent = Intent(context, AirPlayService::class.java).setAction(ACTION_START_SERVER)
-            ContextCompat.startForegroundService(context, intent)
+            // Neon Tokyo OS: started from Home in front, as an ordinary service: it still goes
+            // foreground in onStartCommand, but without Android's 10 s deadline, which a main
+            // thread held up at boot (or the CI emulator's 12 s software draw) turned into a crash
+            // of the whole OS process. From the background, where only the foreground start is
+            // allowed, as before.
+            val started = try {
+                context.startService(intent) != null
+            } catch (e: IllegalStateException) {
+                false
+            }
+            stopWhenUp = false
+            if (!started) {
+                fgAskedAt = SystemClock.elapsedRealtime()
+                ContextCompat.startForegroundService(context, intent)
+            }
         }
 
         /** Stops the receiver: phones no longer list the box. */
         fun stop(context: Context) {
-            current?.stopServer() ?: context.stopService(Intent(context, AirPlayService::class.java))
+            val service = current
+            when {
+                service != null -> service.stopServer()
+                // Neon Tokyo OS: asked to start in the foreground a moment ago and not up yet:
+                // stopped as it comes up (a stopService now is a crash of the OS process,
+                // ForegroundServiceDidNotStartInTimeException)
+                fgAskedAt != 0L && SystemClock.elapsedRealtime() - fgAskedAt < FG_WAIT_MS -> stopWhenUp = true
+                else -> {
+                    fgAskedAt = 0L
+                    context.stopService(Intent(context, AirPlayService::class.java))
+                }
+            }
         }
+
+        /** When a foreground start was asked of Android and not yet answered; 0 when none waits. */
+        @Volatile private var fgAskedAt = 0L
+        /** Stop as soon as the service is up (a stop asked while its foreground start waited). */
+        @Volatile private var stopWhenUp = false
+        /** Android's own wait for startForeground (10 s), and a little more. */
+        private const val FG_WAIT_MS = 12_000L
         private const val CLIENT_VOL_EPS = 0.033f
         private const val CLIENT_VOL_MAX_STEPS = 32
         private const val CLIENT_VOL_TIMEOUT_MS = 800L

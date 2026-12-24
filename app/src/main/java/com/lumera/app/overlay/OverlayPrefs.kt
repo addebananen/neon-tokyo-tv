@@ -22,7 +22,11 @@ object OverlayPrefs {
     /** How long the gaming HUD stays; 0 keeps it until it is put away. */
     val HUD_CHOICES = listOf(4, 6, 10, 0)
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    // Neon Tokyo OS: through the app's own context, whose prefs folder is looked up once: each new
+    // connection of the overlay service is a new context that checked the folder on disk again,
+    // on the main thread (108 StrictMode reads in one CI health pass)
+    private fun prefs(context: Context) =
+        (if (com.lumera.app.os.NeonOs.active) context.applicationContext else context).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun gestures(context: Context): Boolean = prefs(context).getBoolean(GESTURES, true)
     fun setGestures(context: Context, on: Boolean) = prefs(context).edit().putBoolean(GESTURES, on).apply()

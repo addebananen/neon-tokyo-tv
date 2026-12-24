@@ -1,0 +1,358 @@
+package com.lumera.app.youtube
+
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/**
+ * Neon Tokyo OS: YouTube Music itself (music.youtube.com's web client) for what the TV client
+ * has no page for: the music home's shelves (quick picks, albums, mixes, charts), an album with
+ * its songs in order, a playlist, an artist's page, and search by songs, albums and artists.
+ *
+ * Signed out, as the web player is before signing in: these are YouTube Music's own picks for
+ * the region. The account's own music (liked songs, playlists) still comes from the TV client.
+ * Everything here is read into [YtVideo]s and [YtRow]s, so the cards and rows are the ones the
+ * rest of YouTube uses.
+ */
+object YtMusicApi {
+    private const val TAG = "NeonYtMusic"
+    private const val BASE = "https://music.youtube.com/youtubei/v1/"
+    private val JSON = "application/json".toMediaType()
+
+    private val http by lazy {
+        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+    }
+
+    /** The web client's version: a recent date, as the web page itself sends (a fixed old one is refused in time). */
+    private val version: String
+        get() = "1." + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(System.currentTimeMillis() - 4 * 86_400_000L)) + ".01.00"
+
+    private val region: String get() = Locale.getDefault().country.takeIf { it.length == 2 } ?: "SE"
+
+    /** What each page card leads to, by its id: kept as the cards are made, read when one is opened. */
+    private val pages = java.util.concurrent.ConcurrentHashMap<String, YtMusicParse.Type>()
+
+    /** Neon Tokyo OS: the album each song read from YouTube Music is on, by the song's id (for "Go to album"). */
+    private val albums = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The album page [videoId] is on, when YouTube Music linked it. */
+    fun albumOf(videoId: String): String? = albums[videoId]
+
+    /** An album, playlist or artist card from YouTube Music (null: any other card). */
+    fun pageOf(video: YtVideo): YtMusicParse.Type? = if (video.raw == null) pages[video.id] else null
+
+    /** What a page id is: as its card said, else by its shape (MPRE… an album, VL… a playlist). */
+    fun pageTypeOf(id: String): YtMusicParse.Type = pages[id] ?: when {
+        id.startsWith("MPRE") -> YtMusicParse.Type.Album
+        id.startsWith("VL") -> YtMusicParse.Type.Playlist
+        else -> YtMusicParse.Type.Artist
+    }
+
+    // ── Pages ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * The music home's shelves and the next parts of it (signed out the first part holds only two
+     * or three), then, while it is still short, the new albums and the charts. Empty when YouTube
+     * Music doesn't answer.
+     */
+    /** The home's mood chips as the last home answer listed them (Neon Tokyo OS: the chips over the music tab). */
+    @Volatile
+    var moods: List<YtMusicParse.Mood> = emptyList()
+        private set
+
+    /** YouTube Music's home; with [mood], the home for that mood alone, as a chip on it shows. */
+    suspend fun home(
+        mood: YtMusicParse.Mood? = null,
+        /** the first part's shelves, on the main thread, while the later parts are still asked for */
+        onFirst: ((List<YtRow>) -> Unit)? = null,
+        onMoods: ((List<YtMusicParse.Mood>) -> Unit)? = null
+    ): List<YtRow> = withContext(Dispatchers.IO) {
+        val first = post("browse", "\"browseId\":\"FEmusic_home\"" + (mood?.let { ",\"params\":${quote(it.params)}" } ?: "")) ?: return@withContext emptyList()
+        // (the chips are handed over with the first part: the rest of the home can take a while)
+        if (mood == null) YtMusicParse.moods(first).takeIf { it.isNotEmpty() }?.let { moods = it; onMoods?.invoke(it) }
+        val rows = rowsOf(YtMusicParse.shelves(first)).toMutableList()
+        if (onFirst != null && rows.isNotEmpty()) { val part = rows.toList(); withContext(Dispatchers.Main) { onFirst(part) } }
+        var next = YtMusicParse.continuation(first)
+        var parts = 0
+        while (parts < 5 && rows.size < 12) {
+            val key = next ?: break
+            // (the page's key, asked for as the web player does it, else in the body as newer pages want it)
+            val more = post("browse?ctoken=$key&continuation=$key&type=next", null)
+                ?.takeIf { YtMusicParse.shelves(it).isNotEmpty() }
+                ?: post("browse", "\"continuation\":${quote(key)}")
+                ?: break
+            val got = rowsOf(YtMusicParse.shelves(more))
+            parts++
+            if (got.isEmpty()) break
+            rows += got
+            next = YtMusicParse.continuation(more)?.takeIf { it != key }
+        }
+        val own = rows.size
+        // A short home is filled out with YouTube Music's new albums and charts
+        // (the new releases page opens on an untitled grid, its weekly list and mix: "New releases")
+        if (rows.size < 8 && mood == null) for ((extra, name) in listOf("FEmusic_new_releases" to "New releases", "FEmusic_charts" to "Charts")) {
+            val page = post("browse", "\"browseId\":\"$extra\"") ?: continue
+            val shelves = YtMusicParse.shelves(page).map { if (it.title.isBlank()) it.copy(title = name) else it }
+            rows += rowsOf(shelves).filter { r -> rows.none { it.title == r.title } && !r.title.contains("podcast", ignoreCase = true) }.take(4)
+        }
+        Log.i(TAG, "home${mood?.let { " (${it.name})" } ?: ""}: ${rows.size} shelves, $own of the home's own in ${parts + 1} parts (${rows.joinToString { it.title }})")
+        rows
+    }
+
+    /**
+     * YouTube Music's own radio from a song ("Start radio", and a song's up next in the music app):
+     * about fifty songs, as YouTube Music would play them after it. Empty when it doesn't answer.
+     */
+    suspend fun radio(videoId: String): List<YtVideo> = withContext(Dispatchers.IO) {
+        val ask = "\"videoId\":${quote(videoId)},\"playlistId\":${quote("RDAMVM$videoId")},\"isAudioOnly\":true," +
+            "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
+        val root = post("next", ask) ?: return@withContext emptyList()
+        YtMusicParse.relatedId(root)?.let { relatedIds[videoId] = it }
+        var items = YtMusicParse.queue(root)
+        val key = YtMusicParse.radioContinuation(root)
+        if (items.size < 40 && key != null) post("next?ctoken=$key&continuation=$key&type=next", ask)?.let { more ->
+            items = (items + YtMusicParse.queue(more)).distinctBy { it.videoId }
+        }
+        val songs = items.mapNotNull { videoOf(it) }.filter { it.id != videoId }
+        Log.i(TAG, "radio from $videoId: ${songs.size} songs (${songs.take(3).joinToString { "${it.title} / ${it.channel}" }})")
+        songs
+    }
+
+    private val relatedIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val relatedRows = java.util.concurrent.ConcurrentHashMap<String, List<YtRow>>()
+
+    /**
+     * Neon Tokyo OS: a song's Related, as YouTube Music's Now Playing has it: songs you might
+     * also like, playlists with it, artists like this one. Read once per song; empty when none.
+     */
+    suspend fun related(videoId: String): List<YtRow> = withContext(Dispatchers.IO) {
+        relatedRows[videoId]?.let { return@withContext it }
+        // (asked as the radio is: a bare "next" for the song came back without its Related tab in
+        // run 387, while the radio's ask with the song's own mix carries it)
+        val ask = "\"videoId\":${quote(videoId)},\"playlistId\":${quote("RDAMVM$videoId")},\"isAudioOnly\":true," +
+            "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
+        // (no answer at all throws, so the pane can offer to try again; an answer without the tab
+        // is a song with nothing related: function critic round 5)
+        val id = relatedIds[videoId] ?: (post("next", ask) ?: throw java.io.IOException("no answer")).let { YtMusicParse.relatedId(it) }
+        if (id == null) { Log.i(TAG, "related for $videoId: no Related tab"); return@withContext emptyList() }
+        relatedIds[videoId] = id
+        val root = post("browse", "\"browseId\":${quote(id)}") ?: throw java.io.IOException("no answer")
+        val rows = rowsOf(YtMusicParse.shelves(root)).map { r -> r.copy(items = r.items.filter { it.id != videoId }) }.filter { it.items.isNotEmpty() }
+        Log.i(TAG, "related for $videoId: ${rows.size} shelves (${rows.joinToString { "${it.title} ${it.items.size}" }})")
+        if (rows.isNotEmpty()) relatedRows[videoId] = rows
+        rows
+    }
+
+    /**
+     * The songs of a list as YouTube Music plays it (an artist's shuffle or radio, a mix): its
+     * "next" answer's queue, up to about fifty. Empty when it doesn't answer.
+     */
+    suspend fun watchList(playlistId: String): List<YtVideo> = withContext(Dispatchers.IO) {
+        val root = post("next", "\"playlistId\":${quote(playlistId)},\"isAudioOnly\":true,\"enablePersistentPlaylistPanel\":true") ?: return@withContext emptyList()
+        YtMusicParse.queue(root).mapNotNull { videoOf(it) }.distinctBy { it.id }
+            .also { Log.i(TAG, "list $playlistId: ${it.size} songs") }
+    }
+
+    /** An album, a playlist or an artist, whole: its header and its shelves. */
+    suspend fun page(browseId: String): MusicPage? = withContext(Dispatchers.IO) {
+        val root = post("browse", "\"browseId\":${quote(browseId)}") ?: return@withContext null
+        val page = YtMusicParse.page(root)
+        val type = pageTypeOf(browseId)
+        // The songs: the first shelf of things to play (an album's tracks, a playlist's, an artist's top songs)
+        val songsAt = page.shelves.indexOfFirst { s -> s.items.count { it.videoId != null } >= s.items.size / 2 && s.items.first().videoId != null }
+        val songs = if (songsAt >= 0) page.shelves[songsAt].items.map { item ->
+            // (an album's own songs carry no picture and often no singer: the album's are theirs)
+            item.copy(
+                thumb = item.thumb ?: page.thumb, artist = item.artist.ifBlank { page.artist },
+                // (an album's songs link neither their singer nor their album: the page's are theirs)
+                artistId = item.artistId ?: page.artistId.takeIf { item.artist.isBlank() || item.artist == page.artist },
+                albumId = item.albumId ?: browseId.takeIf { type == YtMusicParse.Type.Album }
+            )
+        } else emptyList()
+        // (Neon Tokyo OS: a playlist longer than its first hundred songs comes whole, up to five
+        // hundred: Play and Shuffle used to stop at the hundredth; function critic round 6)
+        val more = mutableListOf<YtMusicParse.Item>()
+        if (com.lumera.app.os.NeonOs.active && type == YtMusicParse.Type.Playlist && songs.size >= 90) {
+            var key = YtMusicParse.songsContinuation(root)
+            var parts = 0
+            while (key != null && parts < 4) {
+                val k: String = key
+                val part = post("browse?ctoken=$k&continuation=$k&type=next", null)?.takeIf { YtMusicParse.continuationSongs(it).isNotEmpty() }
+                    ?: post("browse", "\"continuation\":${quote(k)}") ?: break
+                val got = YtMusicParse.continuationSongs(part)
+                if (got.isEmpty()) break
+                more += got.map { it.copy(thumb = it.thumb ?: page.thumb) }
+                parts++
+                key = YtMusicParse.songsContinuation(part)?.takeIf { it != k }
+            }
+            if (more.isNotEmpty()) Log.i(TAG, "page $browseId: ${more.size} more songs in $parts parts")
+        }
+        val tracks = (songs + more).mapNotNull { videoOf(it) }.distinctBy { it.id }
+        val rest = rowsOf(page.shelves.filterIndexed { i, _ -> i != songsAt || type == YtMusicParse.Type.Artist })
+        Log.i(TAG, "page $browseId ($type): '${page.title}', ${tracks.size} songs, ${rest.size} shelves")
+        if (page.title.isBlank() && tracks.isEmpty() && rest.isEmpty()) null
+        else MusicPage(browseId, type, page.title, page.subtitle, page.artist, page.thumb, page.description,
+            if (songsAt >= 0) page.shelves[songsAt].title else "", tracks, rest,
+            allSongsId = page.shelves.getOrNull(songsAt)?.moreId?.takeIf { type == YtMusicParse.Type.Artist && it != browseId },
+            shuffleId = page.shuffleId, radioId = page.radioId,
+            artistId = page.artistId?.takeIf { type != YtMusicParse.Type.Artist && it != browseId })
+    }
+
+    /** Music search: YouTube Music's top result and its shelves of songs, albums, artists, videos, playlists. */
+    suspend fun search(query: String): List<YtRow> = withContext(Dispatchers.IO) {
+        kotlinx.coroutines.coroutineScope {
+            // (the mixed answer holds five songs or so: the Songs filter, asked beside it, holds about twenty)
+            val songsAsk = async { post("search", "\"query\":${quote(query)},\"params\":\"$SONGS_ONLY\"") }
+            val root = post("search", "\"query\":${quote(query)}")
+            val rows = root?.let { rowsOf(YtMusicParse.shelves(it)) }.orEmpty().toMutableList()
+            val songs = songsAsk.await()?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty()
+                .filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id }.take(24)
+            val at = rows.indexOfFirst { it.title == "Songs" }
+            if (songs.size > (rows.getOrNull(at)?.items?.size ?: 0)) {
+                val row = YtRow("Songs", songs, null, 0)
+                if (at >= 0) rows[at] = row else rows.add(if (rows.firstOrNull()?.title == "Top result") 1 else 0, row)
+            }
+            Log.i(TAG, "search '$query': ${rows.joinToString { r -> "${r.title} ${r.items.size}" }}")
+            rows
+        }
+    }
+
+    /** YouTube Music's own "Songs" chip on a search (the params its search answer gives that chip). */
+    private const val SONGS_ONLY = "EgWKAQIIAWoSEAUQChAEEAkQAxAQEA4QFRAR"
+
+    /**
+     * Neon Tokyo OS: YouTube Music's search chips, by the search filter number the search screen
+     * gives them (below 0: YouTube's own filters are 0 and up). The same params as its Songs chip,
+     * its kind field 1 to 5: songs, videos, albums, artists, playlists.
+     */
+    private val KIND_PARAMS = mapOf(
+        -1 to ("Songs" to SONGS_ONLY),
+        -2 to ("Videos" to "EgWKAQIQAWoSEAUQChAEEAkQAxAQEA4QFRAR"),
+        -3 to ("Albums" to "EgWKAQIYAWoSEAUQChAEEAkQAxAQEA4QFRAR"),
+        -4 to ("Artists" to "EgWKAQIgAWoSEAUQChAEEAkQAxAQEA4QFRAR"),
+        -5 to ("Playlists" to "EgWKAQIoAWoSEAUQChAEEAkQAxAQEA4QFRAR")
+    )
+
+    /**
+     * Neon Tokyo OS: a music search with one of YouTube Music's chips ([filter] below 0, see
+     * [KIND_PARAMS]): one row of that kind alone, as its own chip lists them (function critic
+     * round 7: music searches only had YouTube's video filters).
+     */
+    suspend fun searchKind(query: String, filter: Int): List<YtRow> = withContext(Dispatchers.IO) {
+        val (name, params) = KIND_PARAMS[filter] ?: return@withContext emptyList()
+        val root = post("search", "\"query\":${quote(query)},\"params\":\"$params\"")
+        val items = root?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty().distinctBy { it.key }
+        Log.i(TAG, "search '$query' ($name): ${items.size}")
+        if (items.isEmpty()) emptyList() else listOf(YtRow(name, items, null, 0))
+    }
+
+    /** A page read from YouTube Music: an album or playlist (its songs), or an artist (top songs and shelves). */
+    data class MusicPage(
+        val id: String,
+        val type: YtMusicParse.Type,
+        val title: String,
+        val subtitle: String,
+        val artist: String,
+        val thumb: String?,
+        val description: String,
+        val songsTitle: String,
+        val songs: List<YtVideo>,
+        val shelves: List<YtRow>,
+        /** Neon Tokyo OS: an artist's every song (the songs shelf's "See all"), and their header's Shuffle and Radio lists. */
+        val allSongsId: String? = null,
+        val shuffleId: String? = null,
+        val radioId: String? = null,
+        /** Neon Tokyo OS: the artist an album or playlist names in its header, for its page. */
+        val artistId: String? = null
+    )
+
+    // ── Reading into the app's cards ──────────────────────────────────────────────────
+
+    private fun rowsOf(shelves: List<YtMusicParse.Shelf>): List<YtRow> = shelves.mapNotNull { s ->
+        val items = s.items.mapNotNull { videoOf(it) }.distinctBy { it.key }
+        if (items.isEmpty()) null else YtRow(s.title.ifBlank { "YouTube Music" }, items, null, 0)
+    }
+
+    private fun videoOf(item: YtMusicParse.Item): YtVideo? {
+        val id = item.videoId ?: item.browseId ?: return null
+        val kind = when {
+            item.videoId != null -> YtVideo.Kind.Music
+            item.type == YtMusicParse.Type.Artist -> YtVideo.Kind.Channel
+            item.type == YtMusicParse.Type.Album || item.type == YtMusicParse.Type.Playlist -> YtVideo.Kind.Playlist
+            // (a page of some other kind: moods, a podcast; the TV app has nowhere to show it)
+            else -> return null
+        }
+        if (item.videoId == null) pages[id] = item.type
+        if (item.videoId != null && item.albumId != null) albums[item.videoId] = item.albumId
+        // a song's square album picture is its cover: the cover lookup need not guess it
+        val art = item.thumb
+        if (item.videoId != null && item.type == YtMusicParse.Type.Song && art != null && art.contains("googleusercontent.com")) CoverArt.given(item.videoId, art)
+        val thumb = item.thumb ?: item.videoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+        return YtVideo(
+            id = id,
+            title = item.title,
+            subtitle = item.subtitle,
+            channel = if (kind == YtVideo.Kind.Channel) item.title else item.artist,
+            channelId = if (kind == YtVideo.Kind.Channel) id else item.artistId,
+            thumb = thumb,
+            durationMs = item.durationMs,
+            badge = null,
+            watchedPercent = 0,
+            isLive = false,
+            isUpcoming = false,
+            isShorts = false,
+            kind = kind,
+            playlistId = null,
+            playlistIndex = -1,
+            raw = null
+        )
+    }
+
+    // ── The web client ────────────────────────────────────────────────────────────────
+
+    private fun quote(s: String): String = com.google.gson.JsonPrimitive(s).toString()
+
+    /**
+     * Who YouTube Music takes us for: the visitor id of its first answer, sent with every later
+     * request as the web player does. A page's next part belongs to the visitor it was made for:
+     * asked for as a stranger, the home's continuation came back empty.
+     */
+    @Volatile private var visitor: String? = null
+
+    /** Posts to YouTube Music's web API; [fields] goes in the body after the client. Null on any failure. */
+    private fun post(endpoint: String, fields: String?): com.google.gson.JsonElement? = runCatching {
+        val body = buildString {
+            append("{\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"").append(version)
+            append("\",\"hl\":\"en\",\"gl\":\"").append(region).append('"')
+            visitor?.let { append(",\"visitorData\":").append(quote(it)) }
+            append("},\"user\":{}}")
+            if (fields != null) append(',').append(fields)
+            append('}')
+        }
+        val url = BASE + endpoint + (if (endpoint.contains('?')) "&" else "?") + "prettyPrint=false"
+        val request = Request.Builder().url(url)
+            .post(body.toRequestBody(JSON))
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+            .header("Origin", "https://music.youtube.com")
+            .header("Referer", "https://music.youtube.com/")
+            .header("X-YouTube-Client-Name", "67")
+            .header("X-YouTube-Client-Version", version)
+            .apply { visitor?.let { header("X-Goog-Visitor-Id", it) } }
+            .build()
+        http.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) { Log.w(TAG, "$endpoint: HTTP ${r.code}"); return@use null }
+            YtMusicParse.parse(r.body?.string().orEmpty())?.also { root ->
+                if (visitor == null) visitor = YtMusicParse.visitorOf(root)
+            }
+        }
+    }.onFailure { Log.w(TAG, "$endpoint failed: ${it.message}") }.getOrNull()
+}

@@ -93,6 +93,15 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 }
 .page.away { opacity: 0; transform: translateY(14px) scale(.985); pointer-events: none; }
 .page.scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* (on an OS box the scrolling pages reach the screen's edges, their words still on the 16 px margin,
+   so rows that scroll sideways run off the edge and a chosen chip's glow isn't cut at the margin:
+   round 53; the Google TV app's page keeps its own) */
+html.os .page.scroll { inset: 0 -16px; padding-left: 16px; padding-right: 16px; }
+/* (the words melt into the tab bar instead of being cut at its edge, round 55's search captions) */
+html.os .page.scroll { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); padding-bottom: 26px; }
+html.os .share-steps { margin-top: 0; }
+/* (a long page scrolls rather than squeezing its rows: the chips were cut to half their height) */
+.page.scroll > * { flex-shrink: 0; }
 
 /* ---------- Touchpad ---------- */
 .pad {
@@ -124,6 +133,8 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
   animation: ring .5s var(--settle) forwards;
 }
 @keyframes ring { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+/* (OK held: a slower, larger ring, so a held press reads apart from a tap) */
+.pad .ring.held { width: 130px; height: 130px; margin: -65px 0 0 -65px; border-width: 3px; animation-duration: .85s; }
 .pad .chev {
   position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; color: var(--cyan);
   filter: drop-shadow(0 0 10px var(--cyan)); opacity: 0; pointer-events: none;
@@ -167,6 +178,34 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 .vol .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--magenta), var(--cyan)); box-shadow: 0 0 10px var(--magenta); transition: width .3s var(--settle); }
 .vol.muted .bar i { background: var(--muted); box-shadow: none; }
 
+/* ---------- What plays (Neon Tokyo OS) ---------- */
+.np {
+  margin: 0; padding: 10px 12px 6px; border-radius: 22px;
+  background: linear-gradient(160deg, rgba(246, 234, 255, .08), rgba(42, 15, 79, .5));
+  border: 1px solid var(--line); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.np[hidden] { display: none; }
+/* (with what plays above it the pad gives up height, so the keys and volume stay on the screen) */
+.page.with-np .pad { min-height: 110px; }
+.page.with-np .keys.labelled { row-gap: 26px; }
+.page.with-np #banner:empty { display: none; }
+.np-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.np-words b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-words small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.np-line { height: 3px; border-radius: 2px; background: rgba(246, 234, 255, .12); margin: 8px 0 4px; overflow: hidden; }
+.np-line i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--magenta), var(--cyan)); transition: width 1s linear; }
+.np.noseek .np-line { opacity: .5; }
+.np-keys { display: flex; justify-content: space-between; align-items: center; padding: 0 2px; }
+.nk { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--ink, #fff); background: transparent; border: 0; transition: transform .4s var(--pop), background .2s; }
+.nk svg { width: 22px; height: 22px; }
+.nk.big { width: 48px; height: 48px; background: rgba(246, 234, 255, .1); border: 1px solid var(--line); }
+.nk.big svg { width: 24px; height: 24px; }
+.nk:active, .nk.pressed { transform: scale(.86); transition-duration: .07s; background: rgba(246, 234, 255, .14); }
+.np.noseek .nk[data-key="back10"], .np.noseek .nk[data-key="fwd10"] { opacity: .35; }
+html.os .np { background: linear-gradient(160deg, rgba(57, 196, 255, .07), rgba(11, 22, 48, .72)); }
+/* (one colour on the OS, its cyan, as the TV draws its bars: round 55 found pink in the bars only) */
+html.os .np-line i { background: #39C4FF; }
+
 /* ---------- Tab bar ---------- */
 .tabs {
   display: flex; justify-content: space-around; padding: 6px 0 calc(var(--safe-b) + 6px); margin: 0 -16px;
@@ -190,6 +229,7 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 }
 .field:focus-within { border-color: rgba(62, 240, 255, .6); box-shadow: 0 0 0 3px rgba(62, 240, 255, .12), 0 0 24px rgba(62, 240, 255, .2); }
 .field input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; font-size: 17px; }
+.field input:focus-visible { outline: none; }
 .field input::placeholder { color: rgba(185, 166, 214, .7); }
 .field .round { width: 40px; height: 40px; }
 .go { padding: 0 18px; height: 40px; border-radius: 14px; font-weight: 600; background: var(--magenta); color: #fff; box-shadow: 0 0 18px rgba(255, 61, 154, .45); transition: transform .45s var(--pop), opacity .2s; }
@@ -208,6 +248,9 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 .list { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); text-align: left; width: 100%; }
 .row svg { color: var(--muted); width: 18px; height: 18px; }
+/* (a row's own line under its name: what to do next, as "Share my screen" says once the TV is ready) */
+.row .sub { display: block; margin-top: 3px; font-size: 13px; font-style: normal; color: var(--muted); line-height: 1.35; white-space: normal; }
+.row span.two { white-space: normal; overflow: visible; }
 .row span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row:active { background: var(--glass-hi); }
 .say { font-size: 14px; color: var(--muted); line-height: 1.5; }
@@ -273,6 +316,11 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 }
 .toast.on { transform: translate(-50%, 0) scale(1); opacity: 1; }
 .toast.warn { border-color: rgba(255, 196, 107, .5); }
+/* (as wide as its words: from left 50% a fixed toast only had half the screen to wrap in) */
+/* (the Home Screen remote's note about the name: the OS's cyan, not a warning's amber) */
+html.os .banner.name-hint { background: rgba(57, 196, 255, .08); border-color: rgba(57, 196, 255, .3); }
+html.os .banner.name-hint svg { color: var(--cyan); }
+html.os .toast { width: max-content; background: rgba(12, 22, 44, .94); border-color: rgba(57, 196, 255, .22); }
 .banner {
   display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 18px; font-size: 14px; line-height: 1.45;
   background: rgba(255, 196, 107, .1); border: 1px solid rgba(255, 196, 107, .35); color: var(--text);
@@ -342,7 +390,7 @@ html.os .floor {
   opacity: .4;
 }
 html.os .key.mic { background: linear-gradient(150deg, #39C4FF, #3A7BFF 70%, #8A6BFF); box-shadow: 0 0 26px rgba(57, 196, 255, .4), 0 10px 24px rgba(0, 0, 0, .35); }
-html.os .vol .bar i { background: linear-gradient(90deg, #39C4FF, #FF6AD5); box-shadow: 0 0 10px rgba(57, 196, 255, .6); }
+html.os .vol .bar i { background: #39C4FF; box-shadow: 0 0 10px rgba(57, 196, 255, .6); }
 html.os .tab.on svg { color: var(--cyan); filter: drop-shadow(0 0 8px rgba(57, 196, 255, .8)); }
 /* (the chips' row scrolls sideways, which clipped the chosen chip's glow to a hard box: room for it
    above and below, taken back with the margins; the row fades where it runs on) */
@@ -368,3 +416,109 @@ html.os .pad {
 }
 html.os .key { background: linear-gradient(160deg, rgba(242, 247, 255, .1), rgba(14, 30, 58, .6)); }
 html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-ui, sans-serif; font-style: normal; font-weight: 500; }
+
+/* An OS box's results as you type: apps, posters, videos (the help words step aside for them) */
+.page.finding > .say, .page.finding .share-steps, .page.finding #recent-h, .page.finding #recent { display: none; }
+.found { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.found .section { margin-top: 10px; }
+.f-apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.f-app { display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0; }
+.f-app .art { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--glass); border: 1px solid var(--line); display: grid; place-items: center; }
+.f-app .art img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.f-app .art img.in { opacity: 1; }
+.f-app .art .letter { position: absolute; font-weight: 600; font-size: 18px; color: var(--muted); }
+.f-app .art img.in + .letter { display: none; }
+.f-app .name { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-titles { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 4px; -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+.f-titles::-webkit-scrollbar { display: none; }
+.f-title { flex: 0 0 104px; display: flex; flex-direction: column; gap: 4px; text-align: left; min-width: 0; }
+.f-title .poster { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--glass); border: 1px solid var(--line); display: grid; place-items: end start; }
+.f-title .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.f-title .poster img.in { opacity: 1; }
+.f-title .poster b { padding: 8px; font-size: 12px; font-weight: 500; color: var(--muted); line-height: 1.25; }
+.f-title .poster img.in + b { display: none; }
+.f-title .name { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-title .meta, .f-video .meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-title:active .poster, .f-app:active .art, .f-video:active .thumb { transform: scale(.95); transition: transform .08s; }
+.f-video { display: flex; gap: 12px; align-items: center; padding: 6px 0; text-align: left; width: 100%; min-width: 0; }
+.f-video .thumb { position: relative; flex: 0 0 132px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--glass); }
+.f-video .thumb img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.f-video .thumb img.in { opacity: 1; }
+.f-video .thumb i { position: absolute; right: 5px; bottom: 5px; font-style: normal; font-size: 11px; padding: 1px 5px; border-radius: 5px; background: rgba(0, 0, 0, .72); color: #fff; }
+.f-video .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.f-video .name { font-size: 14px; color: var(--text); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+
+/* ---------- Share tab (Neon Tokyo OS) ---------- */
+.share-now {
+  position: relative; display: flex; align-items: center; gap: 14px; margin: 10px 0 14px; padding: 18px 16px;
+  border-radius: 22px; background: var(--glass); border: 1px solid var(--line); overflow: hidden;
+}
+.share-now .sn-glow {
+  position: absolute; inset: -40% auto auto -20%; width: 70%; height: 180%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(57, 196, 255, .22), transparent); transition: opacity .4s;
+}
+.share-now[data-state="off"] .sn-glow { opacity: 0; }
+.share-now .sn-words { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.share-now b { font-size: 19px; font-weight: 600; }
+.share-now span { font-size: 14px; color: var(--muted); line-height: 1.35; }
+.share-now .pill { position: relative; padding: 9px 18px; border-radius: 999px; background: var(--text); color: #0b0820; font-weight: 600; font-size: 15px; }
+.row.info { cursor: default; }
+.row.info:active { background: none; }
+
+/* "Add another phone" (OS Share tab): the TV's code on this phone, for the next one to scan */
+.invite-box { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 2px 14px; }
+.invite-box .qr { width: 188px; height: 188px; padding: 10px; border-radius: 18px; background: #fff;
+  box-shadow: 0 0 0 1px rgba(57, 196, 255, .28), 0 0 26px rgba(57, 196, 255, .16), 0 12px 28px rgba(0, 0, 0, .45); }
+.invite-box .qr svg { display: block; width: 100%; height: 100%; }
+.invite-box .say { margin: 0; max-width: 300px; text-align: center; }
+/* (the page's icon rule draws every svg as a line; the code's runs are solid) */
+.invite-box .qr svg path { fill: #0B1020; stroke: none; }
+.invite-box .qr svg rect { fill: #fff; stroke: none; }
+
+/* Live TV in the phone's search: the channel's logo on a small tile, a TV mark under it */
+.f-live .logo { position: relative; flex: none; width: 40px; height: 30px; border-radius: 7px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); overflow: hidden; }
+.f-live .logo img { position: absolute; inset: 3px 4px; width: calc(100% - 8px); height: calc(100% - 6px); object-fit: contain; opacity: 0; transition: opacity .2s; }
+.f-live .logo img.in { opacity: 1; }
+.f-live .logo:has(img.in) svg { opacity: 0; }
+/* On TV: a programme's row, its bell or TV mark on the same small tile, "Remind me" as a pill */
+.f-show .logo { flex: none; width: 40px; height: 30px; border-radius: 7px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.f-show span.bell-mark { flex: none; font-size: 12px; padding: 5px 10px; border-radius: 999px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.f-show.set span.bell-mark { color: #06121F; background: var(--cyan); box-shadow: none; font-weight: 600; }
+.f-show.set .logo svg { color: var(--cyan); }
+
+/* "What should we watch?" open on the TV: one slim line, one tap joins (OS, above the pad) */
+.room-note { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 7px 7px 14px; border-radius: 999px; text-align: left;
+  background: linear-gradient(160deg, rgba(57, 196, 255, .1), rgba(11, 22, 48, .72)); border: 1px solid rgba(57, 196, 255, .28);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); animation: room-in .4s var(--settle) both; }
+.room-note[hidden] { display: none; }
+.room-note > svg { width: 20px; height: 20px; color: #39C4FF; }
+.room-note .words { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-note .words b { color: var(--text); font-weight: 500; }
+.room-note .pill { padding: 7px 15px; border-radius: 999px; background: var(--text); color: #0b0820; font-weight: 600; font-size: 14px; }
+/* (with what plays too, the pad gives up a little more so the keys stay on the screen) */
+.page.with-room.with-np .pad { min-height: 80px; }
+.page.with-room { gap: 12px; }
+@keyframes room-in { from { opacity: 0; transform: translateY(-6px); } }
+
+/* A sign-in on the TV (OS): its step, a named button, an eye to see the password on the phone */
+.sheet .head .step { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
+.sheet .head .step[hidden] { display: none; }
+.field .eye { width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 12px; }
+.field .eye[hidden] { display: none; }
+.field .eye svg { width: 22px; height: 22px; }
+.field .eye.on { color: var(--cyan); }
+.go.words { font-size: 15px; padding: 0 16px; white-space: nowrap; }
+/* (the keys' names under an open sheet sank into a deeper dark, not cut in half on the light, round 56) */
+html.os .scrim { background: rgba(3, 8, 18, .74); }
+
+/* A room open and something playing (OS): what plays folds to one line, the pad keeps its room */
+html.os .page.with-room.with-np .np { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; min-height: 60px; }
+html.os .page.with-room.with-np .np-words { flex: 1; }
+html.os .page.with-room.with-np .np-line { display: none; }
+html.os .page.with-room.with-np .np-keys { gap: 2px; padding: 0; }
+html.os .page.with-room.with-np .np-keys .nk:not(.big):not([data-key="next"]) { display: none; }
+html.os .page.with-room.with-np .pad { min-height: 110px; }
+

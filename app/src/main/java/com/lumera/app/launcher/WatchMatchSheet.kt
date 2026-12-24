@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -74,12 +76,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
 private val Warm = Color(0xFFFFB86B)
 private val Cyan = Color(0xFF39C4FF)
-private val Pink = Color(0xFFFF6AD5)
 
 /** Each phone's colour by its seat, the same on the phones' own page. */
 internal val SeatColours = listOf(
@@ -107,7 +113,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
         android.util.Log.i("WatchMatch", "open ${t.name} on the TV")
         onOpened()
         scope.launch {
-            com.lumera.app.handoff.HandoffOpen.showPage(context, t.id, t.type)
+            com.lumera.app.handoff.HandoffOpen.showPage(context, t.id, t.type, name = t.name, poster = t.poster, background = t.background)
             onClose()
         }
     }
@@ -118,7 +124,9 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
         }
     }
     LaunchedEffect(Unit) {
-        val started = withContext(Dispatchers.IO) { WatchMatchServer.start(context, listener) }
+        // (the room the phone remote already started, when it asked for one, else a new one)
+        val started = WatchMatchServer.adopt(listener)?.also { tick++ }
+            ?: withContext(Dispatchers.IO) { WatchMatchServer.start(context, listener) }
         if (started == null) {
             noNetwork = true
             android.util.Log.i("WatchMatch", "sheet: no network")
@@ -143,6 +151,13 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
     val loading = s?.loading ?: true
     val problem = s?.problem
     var kind by remember { mutableStateOf("movie") }
+    var mood by remember { mutableStateOf<String?>(null) }
+    // (a phone may choose the pile too, from the room's page: the chips follow what the room has)
+    LaunchedEffect(tick, s) {
+        val room = s ?: return@LaunchedEffect
+        if (room.kind != kind) kind = room.kind
+        if (room.mood != mood) mood = room.mood
+    }
 
     // (said once drawn, for the CI's shots)
     LaunchedEffect(players.size, players.sumOf { it.swiped }, closest.size) {
@@ -181,7 +196,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
             }
         ) {
             Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
-                BasicText("What should we watch?", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
+                OsSheetTitle("What should we watch?")
                 Spacer(Modifier.height(6.dp))
                 BasicText(
                     "Everyone swipes the same films on their phone. The first one you all say yes to shows up here.",
@@ -201,23 +216,27 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             }
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                MatchStep(1, "Each of you scans the code with the phone\u2019s camera")
-                                MatchStep(2, "Swipe right for yes, left for\u00A0no")
-                                MatchStep(3, "The first film you all like shows up here")
+                                OsStep(1, "Each of you scans the code with the phone\u2019s camera")
+                                OsStep(2, "Swipe right for yes, left for\u00A0no")
+                                OsStep(3, "The first film you all like shows up here")
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
-                        BasicText("ON A COMPUTER", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
-                        Spacer(Modifier.height(4.dp))
-                        BasicText(
-                            when {
-                                noNetwork -> "Connect the box to your network first"
-                                address != null -> address!!.removePrefix("http://")
-                                else -> "Starting…"
-                            },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 20.sp, color = Color.White)
-                        )
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(16.dp))
+                        // (the address on one line with its heading: the moods' row needed the room)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BasicText("ON A COMPUTER", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                            Spacer(Modifier.width(12.dp))
+                            BasicText(
+                                when {
+                                    noNetwork -> osTv("Connect the box to your network first")
+                                    address != null -> address!!.removePrefix("http://")
+                                    else -> "Starting…"
+                                },
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 17.sp, color = Color.White),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.height(20.dp))
                         BasicText("WHAT TO SWIPE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,20 +247,51 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                                 ) {
                                     if (kind != k) {
                                         kind = k
-                                        server[0]?.choose(k)
+                                        server[0]?.choose(k, mood)
                                         android.util.Log.i("WatchMatch", "swipe $k")
                                     }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
+                        // The pile's mood: a row that runs on past the column, faded where it goes on
+                        val moods = rememberScrollState()
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    // (a long melt, so the chip cut at the column's end fades out rather than stops: round 53)
+                                    val fade = 76.dp.toPx() / size.width
+                                    val start = if (moods.value > 0) fade else 0f
+                                    val end = if (moods.value < moods.maxValue) 1f - fade else 1f
+                                    drawRect(
+                                        Brush.horizontalGradient(0f to Color.Black.copy(alpha = if (start > 0f) 0f else 1f), start to Color.Black, end to Color.Black, 1f to Color.Black.copy(alpha = if (end < 1f) 0f else 1f)),
+                                        blendMode = BlendMode.DstIn
+                                    )
+                                }
+                                .horizontalScroll(moods),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            WatchMatch.MOODS.forEach { m ->
+                                KindChip(WatchMatch.moodLabel(m), chosen = mood == m) {
+                                    if (mood != m) {
+                                        mood = m
+                                        server[0]?.choose(kind, m)
+                                        android.util.Log.i("WatchMatch", "mood ${m ?: "any"}")
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
                         BasicText(
                             when {
                                 problem != null -> problem
                                 loading -> "Getting the most watched…"
-                                else -> "$pile of the most watched, in a new order each time. A new choice starts everyone\u2019s swipes again."
+                                else -> "$pile of the most watched${WatchMatch.pileWords(kind, mood).let { if (it.isEmpty()) "" else " $it" }}, in a new order each time. A new choice starts the swipes again."
                             },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (problem != null) Warm else Faint, lineHeight = 17.sp)
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (problem != null) Warm else Faint, lineHeight = 17.sp),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
                     }
                     Spacer(Modifier.width(44.dp))
@@ -266,26 +316,35 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             }
                             if (inRoom < 2) {
                                 Spacer(Modifier.height(10.dp))
-                                BasicText("One more phone and you can match", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint))
+                                BasicText(
+                                    if (s?.room?.solo == true) "Just one phone: its first yes is the one" else "One more phone and you can match",
+                                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint)
+                                )
                             }
                         }
                         if (closest.isNotEmpty()) {
                             Spacer(Modifier.height(18.dp))
                             BasicText("CLOSEST SO FAR", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                             Spacer(Modifier.height(10.dp))
-                            // (the posters take the height that is left, two lines of words under them: at a
-                            // fixed 96 dp, three phones pushed them up over this heading, round 52)
+                            // One row a film, as the phones above it: a small poster, the whole title on one
+                            // line across the column, and how many said yes at the right (round 53: posters
+                            // side by side cut the titles after six letters and broke "said yes" in two)
                             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                                val w = ((maxHeight - 44.dp) * (2f / 3f)).coerceIn(52.dp, 96.dp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    closest.forEach { (t, yes) -> CloseCard(t, yes, inRoom, w) }
+                                // (only the rows that fit whole: a third squeezed under the column's end came out
+                                // shorter, its poster narrower and its title out of line, round 56)
+                                val fits = ((maxHeight + 8.dp) / (44.dp + 8.dp)).toInt().coerceIn(1, 3)
+                                val shown = closest.take(fits)
+                                val rowH = ((maxHeight - 8.dp * (shown.size - 1)) / shown.size).coerceIn(44.dp, 60.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    shown.forEach { (t, yes) -> CloseRow(t, yes, inRoom, rowH) }
                                 }
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                SheetButton("Done", primary = true) { onClose() }
+                // (things to choose here, so the foot names the way out rather than offering a Done)
+                Spacer(Modifier.height(12.dp))
+                SheetHint("Back", "Close")
             }
 
             // The match, over everything
@@ -305,17 +364,6 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MatchStep(n: Int, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(22.dp).background(Pink.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-            BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-        }
-        Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
     }
 }
 
@@ -362,17 +410,21 @@ private fun PlayerRow(p: WatchMatch.Player, pile: Int) {
 
 /** A film close to a match: its poster and how many said yes. */
 @Composable
-private fun CloseCard(t: WatchMatch.Title, yes: Int, of: Int, width: androidx.compose.ui.unit.Dp = 96.dp) {
-    Column(Modifier.width(width)) {
+private fun CloseRow(t: WatchMatch.Title, yes: Int, of: Int, height: androidx.compose.ui.unit.Dp) {
+    Row(
+        Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.05f)).padding(end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         AsyncImage(
             model = posterOf(t.id),
             contentDescription = t.name,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
+            modifier = Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)).background(Color.White.copy(alpha = 0.08f))
         )
-        Spacer(Modifier.height(6.dp))
-        BasicText(t.name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicText("$yes of $of said yes", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Pink.copy(alpha = 0.9f)))
+        Spacer(Modifier.width(14.dp))
+        BasicText(t.name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        BasicText("$yes of $of", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Cyan.copy(alpha = 0.9f)), maxLines = 1)
     }
 }
 
@@ -421,14 +473,15 @@ private fun MatchReveal(t: WatchMatch.Title, names: List<String>, onOpen: () -> 
                 modifier = Modifier
                     .height(360.dp)
                     .aspectRatio(2f / 3f)
-                    .shadow(40.dp, RoundedCornerShape(18.dp), ambientColor = Pink, spotColor = Pink)
+                    // (the match in the OS cyan, as every yes is on the phones and the TV, round 54)
+                    .shadow(40.dp, RoundedCornerShape(18.dp), ambientColor = Cyan, spotColor = Cyan)
                     .clip(RoundedCornerShape(18.dp))
-                    .border(1.5.dp, Pink.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                    .border(1.5.dp, Cyan.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
                     .background(Color.White.copy(alpha = 0.08f))
             )
             Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f)) {
-                BasicText("IT'S A MATCH", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, letterSpacing = 4.sp, color = Pink))
+                BasicText("IT'S A MATCH", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, letterSpacing = 4.sp, color = Cyan))
                 Spacer(Modifier.height(10.dp))
                 BasicText(t.name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 44.sp, lineHeight = 48.sp, color = Color.White), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))
@@ -489,7 +542,7 @@ private fun KindChip(label: String, chosen: Boolean, modifier: Modifier = Modifi
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (chosen) {
-                    Box(Modifier.size(6.dp).background(lerp(Pink, Color(0xFF0A1222), lit), CircleShape))
+                    Box(Modifier.size(6.dp).background(lerp(Cyan, Color(0xFF0A1222), lit), CircleShape))
                     Spacer(Modifier.width(8.dp))
                 }
                 BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = lerp(if (chosen) Color.White else Soft, Color(0xFF0A1222), lit)))

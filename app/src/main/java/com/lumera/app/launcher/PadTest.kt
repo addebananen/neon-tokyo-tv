@@ -82,6 +82,8 @@ private val Lit = Color(0xFF39C6FF)
 private val LitCore = Color(0xFFDDF6FF)
 private val Idle = Color.White.copy(alpha = 0.14f)
 private val Edge = Color.White.copy(alpha = 0.3f)
+/** A part pressed once: a cyan wash, quieter than one held down. */
+private val SeenFill = Color(0xFF39C6FF).copy(alpha = 0.26f)
 
 /** The light bar's colours, one more on each press of Create (or Select). */
 private val BAR_COLOURS = intArrayOf(0xFFFF3D9A.toInt(), 0xFF39C6FF.toInt(), 0xFFFFB340.toInt(), 0xFF6AFF8C.toInt(), 0xFFA070FF.toInt())
@@ -189,8 +191,10 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 if (now.hy > 0.5f) seen[KeyEvent.KEYCODE_DPAD_DOWN] = true
                 if (now.hx < -0.5f) seen[KeyEvent.KEYCODE_DPAD_LEFT] = true
                 if (now.hx > 0.5f) seen[KeyEvent.KEYCODE_DPAD_RIGHT] = true
-                if (now.l2 > 0.9f) seen[KeyEvent.KEYCODE_BUTTON_L2] = true
-                if (now.r2 > 0.9f) seen[KeyEvent.KEYCODE_BUTTON_R2] = true
+                // (a trigger counts once past 0.7: some pads never report the last tenth, so 0.9
+                // left them "not tested" pressed all the way; function critic 6)
+                if (now.l2 > 0.7f) seen[KeyEvent.KEYCODE_BUTTON_L2] = true
+                if (now.r2 > 0.7f) seen[KeyEvent.KEYCODE_BUTTON_R2] = true
                 // A stick let go: where it settles is its rest (a few readings, smoothed)
                 fun settle(rest: Offset, x: Float, y: Float): Offset =
                     if (hypot(x, y) < 0.3f) Offset(rest.x + (x - rest.x) * 0.25f, rest.y + (y - rest.y) * 0.25f) else rest
@@ -311,7 +315,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 val done = TESTED.count { seen[it] == true }
                 BasicText(
                     if (done == TESTED.size) "Every button works" else "$done of ${TESTED.size} buttons tested",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == TESTED.size) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.8f))
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == TESTED.size) OsChosen else Color.White.copy(alpha = 0.8f))
                 )
                 // (room under it for the keys at the foot)
                 Spacer(Modifier.height(30.dp))
@@ -385,14 +389,16 @@ private fun DrawScope.drawPad(
     drawPath(shape, Color.White.copy(alpha = 0.2f), style = Stroke(1.5f * u))
 
     // The lit look of a part: down = lit with a glow, tested once = a faint lit edge
-    fun fillOf(code: Int) = if (isDown(code)) Lit else Idle
-    fun edgeOf(code: Int) = when { isDown(code) -> LitCore; isSeen(code) -> Lit.copy(alpha = 0.55f); else -> Edge }
+    // (games critic round 2: a button tested once looked as one never pressed: now it keeps a
+    // cyan wash and a clear cyan edge, so the count under the drawing can be read off it)
+    fun fillOf(code: Int) = when { isDown(code) -> Lit; isSeen(code) -> SeenFill; else -> Idle }
+    fun edgeOf(code: Int) = when { isDown(code) -> LitCore; isSeen(code) -> Lit.copy(alpha = 0.9f); else -> Edge }
 
     // Triggers: a pill that fills with the travel
     fun trigger(code: Int, value: Float, rect: Rect, name: String) {
         val v = if (isDown(code)) max(value, 1f) else value
         val cr = CornerRadius(9f * u)
-        drawRoundRect(Idle, rect.topLeft, rect.size, cr)
+        drawRoundRect(if (isSeen(code)) SeenFill else Idle, rect.topLeft, rect.size, cr)
         if (v > 0.01f) drawRoundRect(Lit.copy(alpha = 0.35f + 0.65f * v), rect.topLeft, Size(rect.width * v.coerceIn(0f, 1f), rect.height), cr)
         drawRoundRect(edgeOf(code), rect.topLeft, rect.size, cr, style = Stroke(1.2f * u))
         // (a size the room can read: round 39 measured the trigger and shoulder names at 7-8 px)
@@ -422,8 +428,8 @@ private fun DrawScope.drawPad(
         val sz = if (dx != 0f) Size(len, w) else Size(w, len)
         val tl = Offset(cx - sz.width / 2f, cy - sz.height / 2f)
         if (lit) drawRoundRect(Lit.copy(alpha = 0.28f), Offset(tl.x - 5f * u, tl.y - 5f * u), Size(sz.width + 10f * u, sz.height + 10f * u), CornerRadius(10f * u))
-        drawRoundRect(if (lit) Lit else Idle, tl, sz, CornerRadius(6f * u))
-        drawRoundRect(if (lit) LitCore else if (isSeen(code)) Lit.copy(alpha = 0.55f) else Edge, tl, sz, CornerRadius(6f * u), style = Stroke(1.2f * u))
+        drawRoundRect(if (lit) Lit else if (isSeen(code)) SeenFill else Idle, tl, sz, CornerRadius(6f * u))
+        drawRoundRect(if (lit) LitCore else if (isSeen(code)) Lit.copy(alpha = 0.9f) else Edge, tl, sz, CornerRadius(6f * u), style = Stroke(1.2f * u))
     }
     arm(KeyEvent.KEYCODE_DPAD_UP, a.hy < -0.5f, 0f, -1f)
     arm(KeyEvent.KEYCODE_DPAD_DOWN, a.hy > 0.5f, 0f, 1f)
@@ -437,8 +443,8 @@ private fun DrawScope.drawPad(
         val c = Offset(fc.x + dx * 40f * u, fc.y + dy * 40f * u)
         val lit = isDown(code)
         if (lit) drawCircle(Lit.copy(alpha = 0.3f), br * 1.55f, c)
-        drawCircle(if (lit) Lit else Idle, br, c)
-        drawCircle(edgeOf(code), br, c, style = Stroke(1.2f * u))
+        drawCircle(fillOf(code), br, c)
+        drawCircle(edgeOf(code), br, c, style = Stroke(if (!lit && isSeen(code)) 1.6f * u else 1.2f * u))
         val ink = if (lit) Color(0xFF06142A) else Color.White.copy(alpha = 0.85f)
         if (ps) {
             val s = br * 0.48f

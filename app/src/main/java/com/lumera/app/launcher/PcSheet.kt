@@ -49,7 +49,8 @@ import com.lumera.app.os.PcFinder
 
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
-private val Good = Color(0xFF86FF6A)
+// (the OS's one done colour, cyan, as "Connected" in pairing; games critic 4)
+private val Good = OsChosen
 private val Warm = Color(0xFFFFB86B)
 private val Moon = Color(0xFF8AB4FF)
 
@@ -70,8 +71,16 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
         onDispose { finder.stop(); android.util.Log.i("PcSheet", "closed") }
     }
     val moonlight = remember { com.lumera.app.os.OsGames.demo || PcFinder.moonlight(context) != null }
-    // The box on a cable or on Wi-Fi: what to set in Moonlight follows it
+    // The box on a cable or on Wi-Fi: what the box sets in Moonlight follows it
     val cable = remember { PcFinder.boxOnCable(context) }
+    val tune = remember { com.lumera.app.os.MoonlightTune.wantedNow(context) }
+    // Moonlight set up for the box as the sheet opens (behind; the first time, or after the box
+    // changed between a cable and Wi-Fi), so the first game plays at the box's best
+    var tuned by remember { mutableStateOf(com.lumera.app.os.OsGames.demo) }
+    LaunchedEffect(moonlight) {
+        val pkg = PcFinder.moonlight(context) ?: return@LaunchedEffect
+        tuned = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.MoonlightTune.ensure(context.applicationContext, pkg) }
+    }
 
     VeilsHome()
     Dialog(
@@ -109,8 +118,9 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                 BasicText("Play from your PC", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "Your PC runs the game and the TV shows it. With a cable at both ends, about 20 to 40 ms from button to screen.",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                    // (two balanced lines, no word left alone on the second; games critic 4)
+                    "Your PC runs the game and the TV shows it.\nWith a cable at both ends and the TV in game mode, about 40 to 60 ms from button to screen at 4K.",
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -118,34 +128,31 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         BasicText("SET UP ONCE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(10.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Step(1, "On the PC, install Apollo or Sunshine, both free")
+                            // (Apollo's own screen for the stream, so the PC draws at the TV's 4K 60 and
+                            // HDR, not its monitor's; function critic 7)
+                            Step(1, "On the PC, install Apollo (free) with its controller driver, and turn on its virtual display")
                             Step(2, "Connect the PC and the box to the router by cable")
                             Step(3, "Choose the PC here, then type Moonlight's PIN on the PC")
-                            Step(4, "Its games then show in All your games: one press plays, with your own controller")
+                            // (Apollo lists only what it is given: Playnite with ApolloSync gives it every
+                            // Steam game on its own; function critic 7)
+                            Step(4, "Add Playnite with ApolloSync on the PC: each Steam game then shows in All your games, one press plays")
                         }
                         Spacer(Modifier.height(18.dp))
-                        BasicText("BEST FOR THIS BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        BasicText("SET UP BY THE BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(8.dp))
-                        // (said for the network the box is on now: on Wi-Fi a 4K stream stutters)
+                        // (what the box itself sets in Moonlight, for the network it is on now)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (cable == false) {
-                                Tag("1080p 60")
-                                Tag("HEVC")
-                                Tag("30 Mbps on Wi-Fi")
-                            } else {
-                                Tag("4K 60")
-                                Tag("HEVC or AV1")
-                                Tag("60–80 Mbps on a cable")
-                            }
+                            com.lumera.app.os.MoonlightTune.tags(tune).forEach { Tag(it) }
                         }
                         Spacer(Modifier.height(6.dp))
                         BasicText(
-                            when (cable) {
-                                false -> "Set in Moonlight. This box is on Wi-Fi now: a cable gives 4K 60."
-                                true -> "Set in Moonlight. The box is on a cable, so 4K 60 holds."
-                                null -> "Set in Moonlight; on Wi-Fi, 1080p and 30 Mbps keep it smooth"
+                            when {
+                                cable == false && com.lumera.app.os.MoonlightSettings.words(tune).startsWith("1440p") -> "On fast Wi-Fi now, so 1440p keeps it smooth. A cable gives 4K 60."
+                                cable == false -> "On Wi-Fi now, so 1080p keeps it smooth. A cable gives 4K 60."
+                                tuned -> "Moonlight is set up for this box. Nothing to change there."
+                                else -> "Moonlight is set up for this box as its first game starts."
                             },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (cable == false) Warm else Faint)
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (cable == false) Warm else if (tuned) Good.copy(alpha = 0.85f) else Faint)
                         )
                     }
                     Spacer(Modifier.width(44.dp))
@@ -184,7 +191,11 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                SheetHint("Back", "Close")
+                // (OK's own word beside Back, as every sheet with a choice says it: games critic round 3)
+                Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    SheetHint("OK", "Choose")
+                    SheetHint("Back", "Close")
+                }
             }
         }
     }
@@ -198,16 +209,9 @@ private fun openMoonlight(context: android.content.Context, installed: Boolean) 
     intent?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 }
 
+/** A numbered step: the one quiet glass disc every sheet uses ([OsStep]). */
 @Composable
-private fun Step(n: Int, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(22.dp).background(Moon.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-            BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-        }
-        Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
-    }
-}
+private fun Step(n: Int, text: String) = OsStep(n, text)
 
 @Composable
 private fun Tag(text: String) {

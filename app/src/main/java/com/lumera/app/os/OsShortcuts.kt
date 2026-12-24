@@ -72,7 +72,7 @@ object OsShortcuts {
      * [OsGames.demo] is on and there are none.
      */
     fun load(context: Context): List<Entry> {
-        if (!NeonOs.active) return emptyList()
+        if (!NeonOs.box) return emptyList()
         val la = context.getSystemService(LauncherApps::class.java)
         val real = if (la == null || !runCatching { la.hasShortcutHostPermission() }.getOrDefault(false)) {
             Log.i(TAG, "not the Home: no shortcuts")
@@ -120,6 +120,13 @@ object OsShortcuts {
             return
         }
         val la = context.getSystemService(LauncherApps::class.java) ?: return
+        // (Moonlight set up for the box first, the first time only)
+        if (OsGames.serviceOf(e.pkg)?.name == "Moonlight") {
+            MoonlightTune.thenStart(context, e.pkg) { start(context, la, e, info) }
+        } else start(context, la, e, info)
+    }
+
+    private fun start(context: Context, la: LauncherApps, e: Entry, info: android.content.pm.ShortcutInfo) {
         runCatching { la.startShortcut(info, null, null) }
             .onSuccess { Log.i(TAG, "open ${e.name} in ${e.pkg}") }
             .onFailure {
@@ -182,7 +189,7 @@ object OsShortcuts {
 
     /** Listens for the game apps' shortcuts changing (a PC paired or removed, a game kept), once. */
     fun watch(context: Context) {
-        if (!NeonOs.active || callback != null) return
+        if (!NeonOs.box || callback != null) return
         val la = context.getSystemService(LauncherApps::class.java) ?: return
         val cb = object : LauncherApps.Callback() {
             override fun onPackageRemoved(packageName: String, user: UserHandle) { if (OsGames.serviceOf(packageName) != null) changed++ }

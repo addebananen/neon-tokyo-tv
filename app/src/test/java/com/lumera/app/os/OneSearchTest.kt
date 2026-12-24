@@ -36,4 +36,18 @@ class OneSearchTest {
         val names = listOf("Super Mario World", "Mario Kart 64", "Super Mario 64", "Dr. Mario", "Zelda", "Mario Kart 64")
         assertEquals(listOf("Mario Kart 64", "Dr. Mario", "Super Mario 64"), OneSearch.best(names, "mario", 3) { it })
     }
+
+    @Test fun oneSlipInALongWordStillFinds() {
+        assertEquals(2, OneSearch.fit("Netflix", "netflx"))          // a letter missed
+        assertEquals(2, OneSearch.fit("Mario Kart 64", "mraio kart"))  // two swapped
+        assertEquals(2, OneSearch.fit("Spotify", "spotofy"))         // a letter wrong
+        assertEquals(2, OneSearch.fit("YouTube Music", "youttube"))  // a letter added
+        // (short words must be right: four letters are too few to guess from)
+        assertNull(OneSearch.fit("Fife", "fifa"))
+        // (two slips are another word)
+        assertNull(OneSearch.fit("Netflix", "netlfx"))
+        // (a slip never beats the real thing)
+        val names = listOf("Spotfy Clone", "Spotify")
+        assertEquals(listOf("Spotify", "Spotfy Clone"), OneSearch.best(names, "spotify", 2) { it })
+    }
 }

@@ -150,4 +150,111 @@ class WatchMatchTest {
         val w = WatchMatch.weave(listOf(t("f1"), t("f2"), t("f3")), listOf(t("s1")))
         assertEquals(listOf("f1", "s1", "f2", "f3"), w.map { it.id })
     }
+
+    @Test
+    fun `a mood says what the pile is and keeps only its own titles`() {
+        assertEquals("", WatchMatch.pileWords("movie", null))
+        assertEquals("comedies", WatchMatch.pileWords("series", "Comedy"))
+        assertEquals("horror films", WatchMatch.pileWords("movie", "Horror"))
+        assertEquals("sci-fi series", WatchMatch.pileWords("series", "Sci-Fi"))
+        assertEquals("animated films and series", WatchMatch.pileWords("both", "Animation"))
+        assertEquals("Any mood", WatchMatch.moodLabel(null))
+        val funny = t("a").copy(genres = listOf("Drama", "comedy"))
+        assertTrue(WatchMatch.fits(funny, "Comedy"))
+        assertTrue(!WatchMatch.fits(funny, "Horror"))
+        assertTrue(WatchMatch.fits(t("b"), null))
+        assertEquals(null, WatchMatch.MOODS.first())
+    }
+
+    @Test
+    fun `just me makes the one phone's first yes the match until someone else comes`() {
+        val r = room("a", "b", "c")
+        r.join("p1", "Adrian", 0)
+        r.vote("p1", "a", false, 1)
+        r.vote("p1", "b", true, 2)
+        assertNull(r.match)
+        r.goSolo(3)
+        assertEquals("b", r.match?.id)
+        r.keepGoing(4)
+        r.join("p2", "Sara", 5)
+        assertNull(r.vote("p1", "c", true, 6))
+        assertEquals("c", r.vote("p2", "c", true, 7)?.id)
+    }
+
+    @Test
+    fun `a phone gone quiet stops holding the match back`() {
+        val r = room("a", "b")
+        r.join("p1", "A", 0)
+        r.join("p2", "B", 0)
+        r.join("p3", "C", 0)
+        r.vote("p1", "a", true, 1)
+        assertNull(r.vote("p2", "a", true, 1))
+        // C never swipes again: once it has been away two minutes, the next look at the room makes it
+        assertNull(r.match)
+        assertTrue(r.seen("p1", WatchMatch.AWAY_MS + 1))
+        assertEquals("a", r.match?.id)
+    }
+
+    @Test
+    fun `the TV's own look at the room makes the match too`() {
+        val r = room("a")
+        r.join("p1", "A", 0)
+        r.join("p2", "B", 0)
+        r.join("p3", "C", 0)
+        r.vote("p1", "a", true, 1)
+        r.vote("p2", "a", true, 1)
+        assertEquals(2, r.inRoom(WatchMatch.AWAY_MS + 1))
+        assertEquals("a", r.match?.id)
+    }
+
+    @Test
+    fun `undo puts the last swipe back on top and a match stays made`() {
+        val r = room("a", "b", "c")
+        r.join("p1", "Adrian", 0)
+        r.join("p2", "Sara", 0)
+        r.vote("p1", "a", true, 1)
+        r.vote("p1", "b", false, 1)
+        assertEquals("b", r.undo("p1", 2)?.id)
+        assertEquals(listOf("b", "c"), r.left("p1").map { it.id })
+        // (the slipped no is now a yes, and with Sara's it is the match)
+        r.vote("p1", "b", true, 3)
+        assertEquals("b", r.vote("p2", "b", true, 3)?.id)
+        assertNull(r.undo("p2", 4))
+        assertEquals("b", r.match?.id)
+        assertNull(r.undo("nobody", 4))
+    }
+
+    @Test
+    fun `the film app's Home rows take every other card, a title in both once with its service`() {
+        fun t(id: String, from: String = "") = WatchMatch.Title(id, "movie", id, from = from)
+        val top = listOf(t("tt1"), t("tt2"), t("tt3"), t("tt4"))
+        val home = listOf(t("tt9", "Netflix"), t("tt3", "Disney+"), t("tt9", "Netflix"))
+        val pile = WatchMatch.fromHome(top, home)
+        assertEquals(listOf("tt1", "tt9", "tt2", "tt3", "tt4"), pile.map { it.id })
+        assertEquals("Disney+", pile.first { it.id == "tt3" }.from)
+        assertEquals(top, WatchMatch.fromHome(top, emptyList()))
+    }
+
+    @Test
+    fun `Home rows that come late are woven in behind the cards phones may hold`() {
+        fun t(id: String, from: String = "") = WatchMatch.Title(id, "movie", id, from = from)
+        val room = WatchMatch()
+        room.setDeck(listOf(t("tt1"), t("tt2"), t("tt3"), t("tt4"), t("tt5")))
+        val v = room.version
+        val added = room.weaveIn(listOf(t("tt2", "On Netflix"), t("tt8", "On Netflix"), t("tt9", "On Max")), keep = 2)
+        assertEquals(listOf("tt1", "tt2", "tt3", "tt8", "tt4", "tt9", "tt5"), room.deck.map { it.id })
+        assertEquals("", room.deck[1].from) // (held cards keep theirs)
+        assertEquals(2, added)
+        assertTrue(room.version > v)
+        assertEquals(0, room.weaveIn(emptyList()))
+    }
+
+    @Test
+    fun `what the profile started comes second, then one in every four`() {
+        fun t(id: String) = WatchMatch.Title(id, "movie", id)
+        val pile = (1..8).map { t("tt$it") }
+        val out = WatchMatch.withGoing(pile, listOf(t("tt50"), t("tt3"), t("tt51")))
+        assertEquals(listOf("tt1", "tt50", "tt2", "tt4", "tt5", "tt3", "tt6", "tt7", "tt8", "tt51"), out.map { it.id })
+        assertEquals(pile, WatchMatch.withGoing(pile, emptyList()))
+    }
 }

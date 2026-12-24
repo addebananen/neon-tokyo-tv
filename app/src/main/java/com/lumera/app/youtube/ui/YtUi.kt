@@ -280,6 +280,50 @@ fun YtBackground(modifier: Modifier = Modifier) {
 }
 
 /**
+ * Neon Tokyo OS: a title in Japanese, Chinese or Korean ends on three characters held together
+ * (word joiners between them), so its second line never holds one character alone (looks critic
+ * round 7: "…の" alone under a card). Other titles come back as they are.
+ */
+internal fun cjkKeepEnd(title: String): String {
+    val t = title.trimEnd()
+    if (t.length < 6) return title
+    fun cjk(c: Char) = Character.UnicodeScript.of(c.code).let {
+        it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA ||
+            it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL
+    } || c in '\u3000'..'\u303F' || c in '\uFF00'..'\uFFEF'
+    val end = t.takeLast(3)
+    if (end.any { it.isWhitespace() || it.isSurrogate() } || !end.all { cjk(it) }) return title
+    return t.dropLast(3) + end.toList().joinToString("\u2060")
+}
+
+/**
+ * Neon Tokyo OS: Korean breaks between words only, as CSS's keep-all has it: a word joiner between
+ * the syllables of a word (looks critic round 8: a Short's title broke "강남스 / 타일").
+ */
+internal fun hangulKeepAll(text: String): String {
+    if (text.none { it in '\uAC00'..'\uD7A3' }) return text
+    val b = StringBuilder(text.length + 8)
+    for (i in text.indices) {
+        val c = text[i]
+        if (i > 0 && c in '\uAC00'..'\uD7A3' && text[i - 1] in '\uAC00'..'\uD7A3') b.append('\u2060')
+        b.append(c)
+    }
+    return b.toString()
+}
+
+/**
+ * Neon Tokyo OS: how far a video's still must grow to fill a square without its black bars. The
+ * 4:3 stills (hqdefault, sddefault, 0.jpg) carry a 16:9 picture between bars, an eighth of the
+ * height each; the 16:9 ones (mqdefault, maxresdefault, hq720) have none. 1 outside the OS.
+ */
+internal fun barsZoom(url: String?): Float {
+    if (!com.lumera.app.os.NeonOs.active || url == null || !url.contains("ytimg.com/vi")) return 1f
+    val name = url.substringAfterLast('/').substringBefore('?')
+    return if (name == "hqdefault.jpg" || name == "sddefault.jpg" || name == "0.jpg" || name == "default.jpg" ||
+        name == "hqdefault.webp" || name == "sddefault.webp") 4f / 3f else 1f
+}
+
+/**
  * A YouTube card: 16:9 picture (square for music, round for channels), title and channel under it.
  * Focus lifts it with a spring and lights a neon edge; the picture zooms in slowly behind the edge.
  * Everything that moves is read while drawing, so focus never recomposes the row.
@@ -311,9 +355,13 @@ fun YtCard(
     val density = LocalDensity.current
     val context = LocalContext.current
     val pxW = with(density) { width.roundToPx() }
-    val request = remember(video.thumb, cover, pxW) {
+    // Neon Tokyo OS: a picture that never comes (or a card that names none) gives way to the
+    // still every video has (looks critic round 7: a channel's Shorts stood as empty tiles)
+    val fallback = if (com.lumera.app.os.NeonOs.active && video.playable && video.id.length == 11) "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" else null
+    var broken by remember(video.id) { mutableStateOf(false) }
+    val request = remember(video.thumb, cover, pxW, broken) {
         ImageRequest.Builder(context)
-            .data(cover ?: video.thumb)
+            .data(if (broken) fallback else (cover ?: video.thumb?.takeIf { it.isNotBlank() } ?: fallback))
             .size(pxW, (pxW / ratio).toInt())
             // The video's picture stays up while the real cover comes in over it: no empty blink
             .apply { if (cover != null) video.thumb?.let { placeholderMemoryCacheKey(it) } }
@@ -330,6 +378,10 @@ fun YtCard(
                     if (it.isFocused) { focusSink(selfRequester); onFocused() }
                 }
             }
+            // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video) } else Modifier)
+            // Neon Tokyo OS: the corner video steps out of the way of the card in focus
+            .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         Box(
@@ -353,14 +405,53 @@ fun YtCard(
                 // a little light from the top and a faint play mark (a channel: a faint face)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind { ytWaiting(channel) } else Modifier)
         ) {
+            // Neon Tokyo OS: an album's square picture on a wide card (a YouTube Music song or
+            // album among search results) shows whole, on a dim copy of itself, not cut to 16:9
+            val squareArt = com.lumera.app.os.NeonOs.active && !square && !vertical && !channel &&
+                (cover ?: video.thumb)?.contains("googleusercontent.com") == true
+            // (as a wash of its own colours, the picture shrunk to a few pixels and grown back soft,
+            // asked for once the picture itself has come, from the disk: the dim copy of it read
+            // as stretched art at the sides; whole-OS critic round 54)
+            var artCame by remember(request.data) { mutableStateOf(false) }
+            val wash = remember(request.data, artCame) {
+                if (!squareArt || !artCame) null else ImageRequest.Builder(context).data(request.data).size(10, 10)
+                    .precision(coil.size.Precision.EXACT).crossfade(240).build()
+            }
+            if (wash != null) AsyncImage(
+                model = wash, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.62f }
+            )
+            // (Neon Tokyo OS: a video's 4:3 still in a square sleeve zooms past its black bars, as the
+            // record's sleeve does: looks critic round 7 found letterboxed squares in the music shelves)
+            // (and in an upright Shorts tile: a wide video's 4:3 still stood there with its black
+            // bar across the top; looks critic round 8)
+            val bars = if ((square || (vertical && com.lumera.app.os.NeonOs.active)) && !channel) barsZoom(request.data as? String) else 1f
+            // (Neon Tokyo OS: YouTube's own grey "no picture" still (120 x 90) is no picture: the
+            // video's other still is tried, then a night plate lit in the channel's colour with a
+            // white mark; whole-OS critic round 55 found the pale grey plate glaring, m-92)
+            var plate by remember(video.id) { mutableStateOf(false) }
             AsyncImage(
                 model = request,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                onError = { if (!broken && fallback != null && request.data != fallback) broken = true else if (com.lumera.app.os.NeonOs.active && !channel) plate = true },
+                onSuccess = { st ->
+                    if (squareArt) artCame = true
+                    val d = st.result.drawable
+                    if (com.lumera.app.os.NeonOs.active && !channel && d.intrinsicWidth == 120 && d.intrinsicHeight == 90 && (request.data as? String)?.contains("ytimg.com") == true) {
+                        if (!broken && fallback != null && request.data != fallback) broken = true else plate = true
+                    }
+                },
+                contentScale = if (squareArt) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }
+                    .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z; alpha = if (plate) 0f else 1f }
             )
+            if (plate) {
+                val lit = remember(video.channel, video.title) {
+                    androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Color(0xFF0A1222), 0.5f)
+                }
+                Box(Modifier.fillMaxSize().background(lit).drawBehind { ytWaiting(false, Color.White.copy(alpha = 0.92f), lit) })
+            }
             // OS ambient look: the card in focus lends the night behind its colour (after a short
             // rest, so a quick run along a row doesn't relight the screen at every card)
             if (com.lumera.app.os.NeonOs.active && YtLooks.current.ambient) {
@@ -414,7 +505,7 @@ fun YtCard(
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
         Text(
-            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { com.lumera.app.launcher.keepLastWord(video.title) } else video.title,
+            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))) } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
@@ -436,7 +527,8 @@ fun YtCard(
                     else sub.split(Regex("\\s*[•·]\\s*|\\s{2,}|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
                         // (a name once: round 34 read "Faouzia · Faouzia" under a music video)
                         .distinctBy { p -> p.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { p } }
-                        .mapIndexed { i, part -> if (i > 0 && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
+                        // (never a year, nor on music: an album's "1981" read "1981 views"; function critic round 8)
+                        .mapIndexed { i, part -> if (i > 0 && video.kind == YtVideo.Kind.Video && !Regex("(19|20)\\d\\d").matches(part) && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
                         // a music list says what it is first, as its cover no longer does
                         .let { p -> if (square && video.kind == YtVideo.Kind.Playlist && !saysItsKind(video)) listOf(playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP")) + p else p }
                 )
@@ -459,7 +551,7 @@ fun YtCard(
  * What a list is called on its card: in the OS an album, single or EP says so, as its own line
  * under it already does (round 20: albums wore a PLAYLIST badge); else "PLAYLIST".
  */
-private fun playlistWord(video: YtVideo): String {
+internal fun playlistWord(video: YtVideo): String {
     if (com.lumera.app.os.NeonOs.active) {
         val first = video.subtitle.split('·', '•').firstOrNull()?.trim()?.lowercase().orEmpty()
         when (first) {
@@ -467,6 +559,9 @@ private fun playlistWord(video: YtVideo): String {
             "single" -> return "SINGLE"
             "ep" -> return "EP"
         }
+        // (an album's page id says it is one when its line says only the year: an artist's
+        // Albums row read "Playlist · 2026" in critic round 4)
+        if (video.id.startsWith("MPREb_")) return "ALBUM"
     }
     return com.lumera.app.os.osEn("SPELLISTA", "PLAYLIST")
 }
@@ -646,10 +741,9 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
 }
 
 /** Neon Tokyo OS: what a YouTube card shows while its picture is on the way. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean, mark: Color = Color.White.copy(alpha = 0.1f), cut: Color = Yt.Raised) {
     drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), 0f, size.height * 0.7f))
     val c = center
-    val mark = Color.White.copy(alpha = 0.1f)
     if (channel) {
         val r = size.minDimension
         drawCircle(mark, radius = r * 0.13f, center = androidx.compose.ui.geometry.Offset(c.x, c.y - r * 0.08f))
@@ -675,7 +769,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: 
         lineTo(c.x - t * 0.8f, c.y + t)
         close()
     }
-    drawPath(play, Yt.Raised)
+    drawPath(play, cut)
 }
 
 /**
@@ -691,7 +785,8 @@ internal fun ytShorter(parts: List<String>): List<String> {
     if (parts.size > 1) return parts.dropLast(1)
     val words = first.split(' ')
     if (words.size < 2) return parts
-    return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' '))
+    // (with an ellipsis where the words stop: "LOS DOS DE" read as a whole name; looks critic round 5)
+    return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026")
 }
 
 /**

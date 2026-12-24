@@ -27,6 +27,7 @@ import java.io.File
 @OptIn(UnstableApi::class)
 object DecoderManager {
     private const val TAG = "NeonDecoders"
+    private const val REPORT_AFTER_MS = 12_000L
 
     private val VIDEO = listOf(
         MediaFormat.MIMETYPE_VIDEO_AVC,
@@ -49,12 +50,19 @@ object DecoderManager {
             .sortedBy { if (isSoftware(it.name) || it.softwareOnly) 1 else 0 }
     }
 
+    private val reported = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** Writes the report on a background thread; safe to call at every start. */
     fun report(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        // (once per process: the box's decoders don't change between two Home screens)
+        if (!reported.compareAndSet(false, true)) return
         val app = context.applicationContext
         Thread({
             runCatching {
+                // (a report for box day, not for Home: well after Home's first frames, which the
+                // codec questions competed with at every start)
+                Thread.sleep(REPORT_AFTER_MS)
                 val text = buildReport(app)
                 text.lines().forEach { Log.i(TAG, it) }
                 val dir = app.getExternalFilesDir(null) ?: app.filesDir

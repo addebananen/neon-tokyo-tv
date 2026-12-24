@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -87,7 +88,10 @@ import com.lumera.app.os.RetroLibrary
 private fun rememberArt(game: RetroLibrary.Game): ImageBitmap? {
     val context = LocalContext.current
     val came = RetroLibrary.artCame
+    // (the state outlives a change of game, so the new game's own picture is set first: the
+    // Continue card kept the last game's box under another game's name; games critic 4)
     return produceState(RetroLibrary.cachedArt(game), game.path, came) {
+        value = RetroLibrary.cachedArt(game)
         if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.art(context, game) }
     }.value
 }
@@ -138,7 +142,15 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
                 )
             )
     ) {
-        if (art != null) {
+        if (art != null && art.width > art.height * 1.1f) {
+            // A wide box (Super Nintendo's) whole in the upright slot, on a soft field of itself,
+            // never cut to "RIO WORLD" (games critic 4)
+            Image(
+                art, null, contentScale = ContentScale.Crop, alpha = 0.38f,
+                modifier = Modifier.fillMaxSize().blur(8.dp)
+            )
+            Image(art, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        } else if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
             // (in a card's small slot: the console's mark alone, as a cartridge's label: always one
@@ -294,7 +306,9 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                         SheetHint("Back", "Close")
                     }
                 }
-                Spacer(Modifier.width(22.dp))
+                // (10 of the 22 dp inside the grid: the box in focus grows past its cell, and the
+                // grid's layer cut its left edge off; games critic round 3)
+                Spacer(Modifier.width(12.dp))
                 // The boxes
                 val first = remember { FocusRequester() }
                 var landed by remember { mutableStateOf(false) }
@@ -315,7 +329,7 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     // (the last column ends on the right keyline; a box in focus grows past it, as tvOS's do)
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 58.dp, start = 0.dp, end = 0.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 58.dp, start = 10.dp, end = 10.dp),
                     // (a row below the fold melts into the night above the foot instead of being
                     // cut straight through: round 44)
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -420,7 +434,9 @@ internal fun rememberClassicArt(game: RetroLibrary.Game): ImageBitmap? = remembe
 internal fun rememberClassicScene(game: RetroLibrary.Game): ImageBitmap? {
     val context = LocalContext.current
     val came = RetroLibrary.artCame
+    // (a new game's own scene first, never the last game's kept on; games critic 4)
     return produceState(RetroLibrary.cachedScene(game), game.path, came) {
+        value = RetroLibrary.cachedScene(game)
         if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.scene(context, game) }
     }.value
 }

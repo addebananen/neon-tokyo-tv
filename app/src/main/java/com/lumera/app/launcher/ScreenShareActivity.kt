@@ -98,6 +98,8 @@ class ScreenShareActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         NeonOs.fullScreen(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // (an iPhone that starts sharing wakes the box and, over HDMI-CEC, the TV)
+        com.lumera.app.os.WakeTv.forPhone(this, "screen sharing")
         demo(intent)
         ScreenShare.ensure(this)
         Log.i("ScreenShare", "screen opened")
@@ -242,16 +244,18 @@ private fun WaitingView(state: State, name: String, androidOnOk: Boolean = false
         )
         // (the box's name stands at the right of the heading: under it, the page ran past the
         // TV's 540 dp and the YouTube line and the key hints were cut off, round 52)
-        Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 52.dp, bottom = 30.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
+        // (no eyebrow over the title and the sheets' 40 dp top keyline, as Connect your phone and the
+        // room: sheets carry OsSheetTitle alone, the themes thread's call after round 53)
+        // (the title on the keyline and the box's name card level with it, the hints on the sheets'
+        // foot line: the bottom-aligned row pushed the title 19 px down, round 54)
+        Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    BasicText("SCREEN SHARING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
-                    Spacer(Modifier.height(6.dp))
-                    BasicText("Share your phone\u2019s screen", style = TextStyle(fontFamily = OutfitFamily, fontSize = 32.sp, color = Color.White))
+                    OsSheetTitle("Share your phone\u2019s screen")
                     Spacer(Modifier.height(6.dp))
                     BasicText(
                         if (state is State.Off) "Screen sharing is off. Turn it on in Settings, under Phone & sharing."
-                        else "Choose this box on your phone, the way you would any TV. Nothing to install.",
+                        else "Pick this box on your phone, as on any TV. Nothing to install.",
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft, lineHeight = 21.sp)
                     )
                 }
@@ -329,7 +333,7 @@ private fun HowCard(modifier: Modifier, glyph: Glyph, title: String, steps: List
         }
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            steps.forEachIndexed { i, s -> StepLine(i + 1, s) }
+            steps.forEachIndexed { i, s -> OsStep(i + 1, s) }
         }
         Spacer(Modifier.height(14.dp))
         Spacer(Modifier.weight(1f))
@@ -340,8 +344,10 @@ private fun HowCard(modifier: Modifier, glyph: Glyph, title: String, steps: List
 /** The YouTube app's own way: the box is under Cast (any phone, Pixel too), or linked with a code. */
 @Composable
 private fun YouTubeLine(name: String) {
+    // (as wide as the two cards above it: round 53 saw it stop short at two thirds)
     Row(
         Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.05f))
             .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -355,17 +361,6 @@ private fun YouTubeLine(name: String) {
             "Tap Cast on any video and choose $name. The phone becomes the remote.",
             style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-@Composable
-private fun StepLine(n: Int, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(22.dp).background(Cyan.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-            BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-        }
-        Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.92f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

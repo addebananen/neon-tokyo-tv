@@ -20,6 +20,7 @@
   // Neon Tokyo OS: the box's own night instead of the app's dusk, from the first frame once known
   const OS_LOOK = 'nt.remote.os';
   try { if (localStorage.getItem(OS_LOOK) === '1') document.documentElement.classList.add('os'); } catch { /* private mode */ }
+  const isOs = () => document.documentElement.classList.contains('os');
   const osLook = (on) => {
     document.documentElement.classList.toggle('os', on);
     try { localStorage.setItem(OS_LOOK, on ? '1' : '0'); } catch { /* private mode */ }
@@ -45,6 +46,10 @@
     control: '<rect x="3.5" y="3.5" width="7" height="7" rx="3.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="3.5"/>',
     power: '<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1011.2 0"/>',
     rewind: '<path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z" fill="currentColor" stroke="none"/>',
+    prev: '<path d="M18 6l-9 6 9 6z" fill="currentColor" stroke="none"/><path d="M6.5 6v12" stroke-width="2.4"/>',
+    next: '<path d="M6 6l9 6-9 6z" fill="currentColor" stroke="none"/><path d="M17.5 6v12" stroke-width="2.4"/>',
+    back10: '<path d="M4.5 12a7.5 7.5 0 107.5-7.5H9"/><path d="M11 2l-2.5 2.5L11 7"/><text x="12" y="15.4" font-size="7.4" text-anchor="middle" fill="currentColor" stroke="none" font-family="inherit">10</text>',
+    fwd10: '<path d="M19.5 12A7.5 7.5 0 1112 4.5h3"/><path d="M13 2l2.5 2.5L13 7"/><text x="12" y="15.4" font-size="7.4" text-anchor="middle" fill="currentColor" stroke="none" font-family="inherit">10</text>',
     forward: '<path d="M13 6l7 6-7 6zM4 6l7 6-7 6z" fill="currentColor" stroke="none"/>',
     remote: '<rect x="7" y="2.5" width="10" height="19" rx="5"/><circle cx="12" cy="8" r="2.2"/><path d="M12 14v.01M12 17v.01"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
@@ -53,9 +58,21 @@
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.5v.01"/>',
     tv: '<rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/><path d="M8 21h8"/>',
+    // (a bell: a programme still to come, "Remind me")
+    bell: '<path d="M6.2 16.5V11a5.8 5.8 0 0111.6 0v5.5l1.7 2H4.5z"/><path d="M10 21.2h4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
-    popcorn: '<path d="M6 9.5h12l-1.6 10.5H7.6z"/><path d="M10 10l.6 10M14 10l-.6 10"/><path d="M6.5 9.5a2.5 2.5 0 01.9-4.4 3 3 0 015.2-1.4 3 3 0 014.9 1.6 2.4 2.4 0 01.1 4.2"/>',
+    eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeoff: '<path d="M4 4l16 16M9.9 5.7A10 10 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.9M6.3 7.6A17 17 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.7 9.7 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+    // (two film cards being swiped, a heart on the front one, the back one tucked behind it: at
+    // 18 px the old popcorn tub read as a bin, round 53)
+    popcorn: '<path d="M10.2 5H5.6a2 2 0 00-2 2v9.6a2 2 0 002 2h3.2" transform="rotate(-9 8.3 11.8)"/><rect x="10.4" y="5.4" width="10" height="14" rx="2.2" transform="rotate(7 15.4 12.4)"/><path d="M15.4 15.4l-2.5-2.4a1.6 1.6 0 012.5-1.9 1.6 1.6 0 012.5 1.9z" fill="currentColor" stroke="none" transform="rotate(7 15.4 12.4)"/>',
+    // (a game pad: the games line of the phone's search)
+    gamepad: '<path d="M7.5 8h9a4.5 4.5 0 014.4 5.5l-.8 3.4a2.2 2.2 0 01-3.8.9L14.5 15h-5l-1.8 2.8a2.2 2.2 0 01-3.8-.9l-.8-3.4A4.5 4.5 0 017.5 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.2h.01M17.2 12.8h.01"/>',
+    // (a screen with the waves of a phone casting to it: "Share my screen")
+    cast: '<path d="M3.5 8V6.5a2 2 0 012-2h13a2 2 0 012 2v11a2 2 0 01-2 2H13"/><path d="M3.5 12.5a7 7 0 017 7M3.5 16a3.5 3.5 0 013.5 3.5"/><circle cx="3.9" cy="19.2" r="1" fill="currentColor" stroke="none"/>',
+    // (two phones, the back one tucked behind: "Add another phone")
+    phones: '<rect x="9.5" y="3" width="9" height="16" rx="2.4"/><path d="M7 6.2H6.6A2.1 2.1 0 004.5 8.3v10.6A2.1 2.1 0 006.6 21h6.2a2.1 2.1 0 002-1.6"/><path d="M13 16h2"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;
@@ -76,6 +93,9 @@
     if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.append(el); }
     el.textContent = text;
     el.classList.toggle('warn', warn);
+    // (over an open sheet the toast sits just above it, not on its title)
+    const sheet = $('.sheet.on');
+    el.style.bottom = sheet ? `${Math.round(innerHeight - sheet.offsetTop + 12)}px` : '';
     requestAnimationFrame(() => el.classList.add('on'));
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('on'), ms);
@@ -90,8 +110,13 @@
   // =====================================================================
   function launcher() {
     const tvs = store.get(TVS, []);
+    // Shared to Neon Tokyo from Android's share menu (the installed web app's share target): the
+    // link goes on to the TV, which opens it where it belongs (Neon Tokyo OS boxes)
+    const sp = new URLSearchParams(location.search);
+    const shared = (sp.get('url') || sp.get('text') || sp.get('title') || '').trim().slice(0, 500);
     const hashTv = new URLSearchParams(location.hash.slice(1)).get('tv');
     if (hashTv) { remember(hashTv); open(hashTv); return; }
+    if (shared && tvs.length === 1) { open(tvs[0].host); return; }
 
     function remember(host, name) {
       const list = store.get(TVS, []).filter((t) => t.host !== host);
@@ -99,7 +124,10 @@
       store.set(TVS, list.slice(0, 6));
     }
     function open(host, pin) {
-      const url = `http://${host}/${pin ? `#pin=${encodeURIComponent(pin)}` : ''}`;
+      const h = new URLSearchParams();
+      if (pin) h.set('pin', pin);
+      if (shared) h.set('send', shared);
+      const url = `http://${host}/${h.toString() ? `#${h.toString()}` : ''}`;
       location.href = url;
     }
 
@@ -107,6 +135,7 @@
       <div class="top"><div class="who"><h1>Neon Remote</h1><div class="now">Your phone as the TV's remote</div></div>
         <a class="round" href="../" aria-label="Back to Neon Tokyo">${svg('close')}</a></div>
       <div class="center" style="justify-content:flex-start;padding-top:12px;overflow-y:auto">
+        ${shared ? `<p class="say" style="margin:0 4px 6px">${tvs.length ? 'Send it to which TV?' : 'Add your TV, and what you shared goes to it.'}</p>` : ''}
         ${tvs.length ? `<div class="section">Your TVs</div><div class="list" style="gap:10px">${tvs.map((t) => `
           <button class="tv-row" data-host="${esc(t.host)}">${svg('tv')}<span class="who"><b>${esc(t.name)}</b><small>${esc(t.host)}</small></span>${svg('right')}</button>`).join('')}</div>` : ''}
         <div class="card">
@@ -146,6 +175,8 @@
     const hash = new URLSearchParams(location.hash.slice(1));
     key = hash.get('k') || store.get(KEY, '') || '';
     const pinFromWeb = hash.get('pin');
+    // Something shared to the web app on its way to this TV (see launcher()); taken once
+    const sharedText = (hash.get('send') || '').trim();
 
     // The key stays in the address: a home-screen remote on iOS starts with its own empty storage
     const keepKey = (k) => {
@@ -176,7 +207,9 @@
         if (!hello.paired) { pair(); return; }
         keepKey(key);
         remote(hello);
-      } catch {
+        toName(hello);
+      } catch (e) {
+        console.warn('remote', e);
         offline();
       }
     })();
@@ -191,12 +224,86 @@
       } catch { return null; }
     }
 
+    // Neon Tokyo OS: from the box's IP to its name (neontokyo.local), once the phone can reach it:
+    // the router may hand the box another IP after a power cut, and a remote saved to the Home
+    // Screen from the name still finds it (fc4). Only from a page in a tab, before the first key.
+    function toName(hello) {
+      const name = hello.local;
+      // (kept for the offline page: an address the box no longer has can still find its name)
+      if (name) try { localStorage.setItem('nt.local', name); } catch { /* private mode */ }
+      if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)) return;
+      // (a remote on the Home Screen made at the box's address can't move: it stops working if
+      // the router gives the box a new one, so it says how to make it again by the name, fc5)
+      if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) {
+        let told = 0;
+        try { told = Number(localStorage.getItem('nt.namehint') || 0); } catch { /* private mode */ }
+        if (Date.now() - told < 7 * 86_400_000) return;
+        const probe = new Image();
+        const gone = setTimeout(() => { probe.src = ''; }, 2500);
+        probe.onload = () => {
+          clearTimeout(gone);
+          if ($('#banner').innerHTML) return;
+          $('#banner').innerHTML = `<div class="banner name-hint">${svg('remote')}<div>This remote finds the TV by its address, which can change. In Safari, open <b>${esc(name)}</b> and add it to the Home Screen again: that one always finds the TV. <button id="ban-x">OK</button></div></div>`;
+          $('#ban-x').addEventListener('click', () => {
+            $('#banner').innerHTML = '';
+            try { localStorage.setItem('nt.namehint', String(Date.now())); } catch { /* private mode */ }
+          });
+        };
+        probe.src = `http://${name}/icons/favicon-32.png?probe=${Date.now()}`;
+        return;
+      }
+      if (sessionStorage.getItem('nt.toname') === name) return;
+      sessionStorage.setItem('nt.toname', name);
+      // (asked again 10 s on when the name didn't answer at first: a phone can take a moment to
+      // learn a .local name, fc5; never once a key is pressed)
+      probeName(name, 2500, () => !window.ntTouched).then((ok) => { if (!ok) setTimeout(() => probeName(name, 2500, () => !window.ntTouched), 7500); });
+    }
+
+    /** Whether the box answers at [name] within [ms]: then the page goes there (when [still] says so). */
+    function probeName(name, ms, still = () => true) {
+      return new Promise((done) => {
+        const probe = new Image();
+        const gone = setTimeout(() => { probe.src = ''; done(false); }, ms);
+        probe.onload = () => {
+          clearTimeout(gone);
+          if (!still()) { done(false); return; }
+          done(true);
+          location.replace(`http://${name}${location.pathname}#k=${encodeURIComponent(key)}`);
+        };
+        probe.onerror = () => { clearTimeout(gone); done(false); };
+        probe.src = `http://${name}/icons/favicon-32.png?probe=${Date.now()}`;
+      });
+    }
+
+    /**
+     * Neon Tokyo OS: a page at an address the box no longer has (a new one from the router) finds
+     * the box by its name instead, saved from the box's hello. Asked at most every 10 s.
+     */
+    let soughtAt = 0;
+    function seekName() {
+      let name = null;
+      try { name = localStorage.getItem('nt.local'); } catch { /* private mode */ }
+      if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || name.split(':')[0] === location.hostname) return;
+      if (Date.now() - soughtAt < 10_000) return;
+      soughtAt = Date.now();
+      probeName(name, 4000);
+    }
+
     function offline() {
       app.innerHTML = `<div class="center"><div class="logo">Neon Remote</div>
         <div class="card"><h2 style="font-size:20px">Can't reach the TV</h2>
-        <p class="say">Make sure the TV is on and that the phone is on the same Wi-Fi, then try again.</p>
+        <p class="say">Make sure the TV is on and that the phone is on the same Wi-Fi. The remote comes back by itself.</p>
         <button class="go" id="again">Try again</button></div></div>`;
       $('#again').addEventListener('click', () => location.reload());
+      // (back by itself once the box answers: the TV turned on, or the phone back on the Wi-Fi)
+      const tick = setInterval(async () => {
+        if (document.hidden) return;
+        try {
+          const r = await fetch('/api/hello', { headers: { 'X-Neon-Key': key }, cache: 'no-store' });
+          if (r.ok) { clearInterval(tick); location.reload(); }
+        } catch { /* still away */ }
+      }, 4000);
+      seekName();
     }
 
     // ---------- Pairing with the code ----------
@@ -204,7 +311,10 @@
       app.innerHTML = `<div class="center">
         <div class="logo">Neon Remote</div>
         <div><h2 style="font-size:24px">Type the code on the TV</h2>
-        <p class="say" id="pair-note">${esc(note || 'On the TV: Neon Tokyo › Settings › Personalization › Phone remote › Show the code. Or scan its QR code with the Camera.')}</p></div>
+        <p class="say" id="pair-note">${esc(note || (document.documentElement.classList.contains('os')
+          // (a Neon Tokyo OS box keeps it all in one place: the Control Center's Phone, or Settings)
+          ? 'On the TV: the Control Center › Phone, or Settings › Phone & sharing › Connect a phone. Or scan its QR code with the Camera.'
+          : 'On the TV: Neon Tokyo › Settings › Personalization › Phone remote › Show the code. Or scan its QR code with the Camera.'))}</p></div>
         <label class="pins" id="pins"><span></span><span></span><span></span><span></span>
           <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" aria-label="Four-digit code"></label>
       </div>`;
@@ -240,6 +350,9 @@
       let page = 'remote';
       let where = store.get(WHERE, 'smart');
       let warnedService = false;
+      // Neon Tokyo OS: sharing has a tab of its own (the owner's "own mode"): the box's live
+      // sharing state with Stop, Share my screen, the room, sending from other apps, YouTube's Cast
+      const shareTab = !!(hello.os && hello.share);
 
       app.innerHTML = `
         <div class="top">
@@ -249,6 +362,18 @@
         <div class="pages">
           <section class="page" data-page="remote">
             <div id="banner"></div>
+            <button class="room-note" id="room-note" hidden>${svg('popcorn')}<span class="words"><b>What should we watch?</b> is open</span><b class="pill">Join</b></button>
+            <div class="np" id="np" hidden>
+              <div class="np-words"><b id="np-title"></b><small id="np-sub"></small></div>
+              <div class="np-line"><i id="np-at"></i></div>
+              <div class="np-keys">
+                <button class="nk" data-key="previous" aria-label="Previous">${svg('prev')}</button>
+                <button class="nk" data-key="back10" aria-label="Back 10 seconds">${svg('back10')}</button>
+                <button class="nk big" data-key="playpause" aria-label="Play or pause" id="np-pp">${svg('playpause')}</button>
+                <button class="nk" data-key="fwd10" aria-label="On 10 seconds">${svg('fwd10')}</button>
+                <button class="nk" data-key="next" aria-label="Next">${svg('next')}</button>
+              </div>
+            </div>
             <div class="pad" id="pad" aria-label="Touchpad: swipe to move, tap to select">
               <div class="light"></div>
               <i class="edge up"></i><i class="edge down"></i><i class="edge left"></i><i class="edge right"></i>
@@ -278,9 +403,25 @@
               <button class="chip" data-where="tv">Google TV</button>
             </div>
             <p class="say" id="where-say"></p>
+            <div class="found" id="found" hidden>
+              <div class="section" id="f-apps-h" hidden>Apps</div><div class="f-apps" id="f-apps"></div>
+              <div class="section" id="f-games-h" hidden>Games</div><div class="list" id="f-games"></div>
+              <div class="section" id="f-live-h" hidden>Live TV</div><div class="list" id="f-live"></div>
+              <div class="section" id="f-shows-h" hidden>On TV</div><div class="list" id="f-shows"></div>
+              <div class="section" id="f-titles-h" hidden>Films and series</div><div class="f-titles" id="f-titles"></div>
+              <div class="section" id="f-videos-h" hidden>On YouTube</div><div class="list" id="f-videos"></div>
+              <p class="say" id="f-none" hidden></p>
+            </div>
             <div class="section" id="recent-h">Recent</div>
             <div class="list" id="recent"></div>
           </section>
+          ${shareTab ? `<section class="page scroll away" data-page="share">
+            <div class="share-now" id="share-now"><span class="sn-glow"></span>
+              <div class="sn-words"><b id="sn-title">Ready to share</b><span id="sn-sub"></span></div>
+              <button class="pill" id="sn-stop" hidden>Stop</button>
+            </div>
+            <div class="list" id="share-rows"></div>
+          </section>` : ''}
           <section class="page scroll away" data-page="apps">
             <div class="apps" id="apps"></div>
           </section>
@@ -289,13 +430,14 @@
           <i class="mark"></i>
           <button class="tab on" data-page="remote">${svg('remote')}Remote</button>
           <button class="tab" data-page="search">${svg('search')}Search</button>
+          ${shareTab ? `<button class="tab" data-page="share">${svg('cast')}Share</button>` : ''}
           <button class="tab" data-page="apps">${svg('apps')}Apps</button>
         </nav>
         <div class="scrim" id="scrim"></div>
         <div class="sheet" id="kb" role="dialog" aria-label="Type on the TV">
           <i class="grab"></i>
-          <div class="head"><h2 id="kb-title">Type on the TV</h2><button class="round" id="kb-close" aria-label="Close">${svg('close')}</button></div>
-          <div class="field"><input id="kb-in" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="go" id="kb-go">${svg('send')}</button></div>
+          <div class="head"><h2 id="kb-title">Type on the TV</h2><span class="step" id="kb-step" hidden></span><button class="round" id="kb-close" aria-label="Close">${svg('close')}</button></div>
+          <div class="field"><input id="kb-in" type="text" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="eye" id="kb-eye" hidden aria-label="Show the password">${svg('eye')}</button><button class="go" id="kb-go" aria-label="Send">${svg('send')}</button></div>
           <div class="note" id="kb-note"></div>
         </div>
         <div class="sheet voice" id="voice" role="dialog" aria-label="Listening">
@@ -305,11 +447,20 @@
         </div>`;
 
       // ---------- Sending, in order ----------
-      let chain = Promise.resolve();
-      const send = (path, body) => (chain = chain.then(() => api(path, body)).catch((e) => {
-        if (e.message !== 'pair') toast('The TV didn’t answer', true);
-        return {};
-      }));
+      // (Neon Tokyo OS: keys and letters never wait behind a search, a shared link or the room,
+      // which can take seconds on the box: those go in a lane of their own, function critic fc3)
+      let chain = Promise.resolve(), slowChain = Promise.resolve();
+      // (a game, a channel or an app being started too: Back after picking one came 4.8 s late, fc4)
+      const SLOW = new Set(['search', 'share', 'watch', 'play', 'live', 'open']);
+      const send = (path, body) => {
+        window.ntTouched = true;
+        const run = (c) => c.then(() => api(path, body)).catch((e) => {
+          if (e.message !== 'pair') toast('The TV didn’t answer', true);
+          return {};
+        });
+        if (isOs() && SLOW.has(path)) return (slowChain = run(slowChain));
+        return (chain = run(chain));
+      };
       const outcome = (r) => {
         if (r?.result === 'service') serviceHint();
         return r;
@@ -332,19 +483,72 @@
         es.onopen = () => { lostAt = 0; clearTimeout(lostTimer); $('#dot').className = 'dot on'; };
         es.onerror = () => {
           $('#dot').className = 'dot';
-          if (!lostAt) lostAt = Date.now();
           $('#now').textContent = 'Reconnecting…';
-          clearTimeout(lostTimer);
-          lostTimer = setTimeout(() => { if (lostAt) { $('#dot').className = 'dot off'; $('#now').textContent = 'Can’t reach the TV · same Wi-Fi?'; } }, 6000);
+          // (the 6 s count runs from the first loss: each retry of the stream restarted it, so
+          // "Can't reach" never showed, fc5)
+          if (lostAt) return;
+          lostAt = Date.now();
+          lostTimer = setTimeout(() => {
+            if (!lostAt) return;
+            $('#dot').className = 'dot off';
+            $('#now').textContent = 'Can’t reach the TV · same Wi-Fi?';
+            // (the box may be on a new address: by its name, where the phone knows it)
+            seekName();
+          }, 6000);
         };
       };
       connect();
       // Back from the lock screen or another app: a fresh line at once
-      document.addEventListener('visibilitychange', () => { if (!document.hidden && (!es || es.readyState === 2 || lostAt)) connect(); });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && (!es || es.readyState === 2 || lostAt)) { connect(); if (lostAt && Date.now() - lostAt > 6000) seekName(); }
+      });
 
       let lastTyped = 0;
+      // ---------- What plays (Neon Tokyo OS): its name, where it is, ±10 s ----------
+      let np = null, npAt = 0, npTimer = 0;
+      const fmt = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(sec).padStart(2, '0')}`; };
+      const npDraw = () => {
+        if (!np) return;
+        const pos = Math.min(np.duration || Infinity, np.position + (Date.now() - npAt) * (np.speed || 0));
+        $('#np-at').style.width = np.duration > 0 ? `${Math.max(0, Math.min(100, (pos / np.duration) * 100))}%` : '0%';
+        $('#np-sub').textContent = [np.artist || np.app, np.duration > 0 ? `${fmt(pos)} / ${fmt(np.duration)}` : ''].filter(Boolean).join(' · ');
+      };
+      function nowPlaying(p) {
+        const box = $('#np');
+        clearInterval(npTimer);
+        if (!p || !p.title) { np = null; box.hidden = true; box.parentElement.classList.remove('with-np'); return; }
+        np = p; npAt = Date.now();
+        box.hidden = false;
+        box.parentElement.classList.add('with-np');
+        $('#np-title').textContent = p.title;
+        box.classList.toggle('paused', !p.on);
+        box.classList.toggle('noseek', !p.seek);
+        npDraw();
+        if (p.on && p.duration > 0) npTimer = setInterval(npDraw, 1000);
+      }
+
+      // The box's screen sharing as it is now, on the Share tab, with Stop while a phone shares
+      const SHARE_SAYS = {
+        off: ['Screen sharing is off', 'Share my screen turns it on'],
+        ready: ['Ready to share', null],
+        connecting: ['A phone is connecting', 'Its screen shows in a moment'],
+        mirroring: ['Showing a phone’s screen', 'Stop ends it on the TV'],
+        music: ['Playing from a phone', 'Stop ends it on the TV'],
+        video: ['A video from a phone', 'Stop ends it on the TV'],
+      };
+      function shareNow(sh) {
+        if (!shareTab || !sh) return;
+        const [title, sub] = SHARE_SAYS[sh.state] || SHARE_SAYS.ready;
+        const box = $('#share-now');
+        box.dataset.state = sh.state;
+        $('#sn-title').textContent = title;
+        $('#sn-sub').textContent = sh.what || sub || `Phones nearby list it as ${state.name || 'the TV'}`;
+        $('#sn-stop').hidden = !['mirroring', 'music', 'video', 'connecting'].includes(sh.state);
+      }
+
       function show(s) {
         state = s;
+        shareNow(s.share);
         $('#tv-name').textContent = s.name || 'TV';
         $('#now').textContent = s.appLabel ? `On the TV: ${s.appLabel}` : 'Connected';
         const vol = $('#vol');
@@ -353,14 +557,32 @@
           vol.classList.toggle('muted', !!s.volume.muted);
           vol.querySelector('i').style.width = `${Math.round((s.volume.muted ? 0 : s.volume.level / s.volume.max) * 100)}%`;
         }
-        if (s.service === false && !warnedService && sessionStorage.getItem('nt.svc') !== '1') {
+        // (not where the box's bridge steers every app without the overlay service: an OS box)
+        if (s.service === false && !s.dpad && !warnedService && sessionStorage.getItem('nt.svc') !== '1') {
           sessionStorage.setItem('nt.svc', '1');
           serviceHint();
         }
         $$apps.mark(s.app);
+        nowPlaying(s.playing);
+        // (a room open on the TV: this phone joins with one tap; it goes with the room)
+        const roomNote = $('#room-note');
+        if (roomNote) {
+          roomNote.hidden = !(hello.watch && s.room);
+          roomNote.parentElement.classList.toggle('with-room', !roomNote.hidden);
+        }
         // A text field came up on the TV: the keyboard comes up here, like an Apple TV's
         const f = s.field;
-        if (f && !kb.open && Date.now() - kb.closedAt > 1500) kb.show(f, true);
+        // (on an OS box a sheet closed by hand stays closed for that field: every state the TV
+        // sends, a volume press or the next song, brought it back over the touch pad 1.5 s later,
+        // function critic; the next field, or the same one once it has gone, opens it again)
+        if (!f) kb.dismissed = null;
+        const closedHere = isOs() && f && kb.dismissed === kb.keyOf(f);
+        // (the 1.5 s after a close hold back only the field just closed: a sign-in's password
+        // field, up 0.5 s after Go on the email, opens the sheet at once, fc4)
+        const justClosed = f && Date.now() - kb.closedAt <= 1500 && kb.closedKey === kb.keyOf(f);
+        if (f && !kb.open && !closedHere && !justClosed) kb.show(f, true);
+        // (the field changed under an open sheet, email to password: the sheet becomes the new one)
+        else if (f && kb.open && kb.shownKey !== kb.keyOf(f)) kb.show(f, kb.auto, true);
         else if (f && kb.open) kb.update(f, Date.now() - lastTyped > 1200);
         else if (!f && kb.open && kb.auto) kb.hide();
       }
@@ -421,21 +643,51 @@
       // ---------- Keyboard sheet ----------
       const scrim = $('#scrim');
       const kb = {
-        open: false, auto: false, closedAt: 0, target: 'field', timer: 0,
+        open: false, auto: false, closedAt: 0, closedKey: null, shownKey: null, fresh: false, target: 'field', timer: 0, dismissed: null,
         el: $('#kb'), input: $('#kb-in'),
-        show(f, auto) {
+        keyOf: (f) => `${f.target || 'field'}|${f.app || ''}|${f.hint || ''}|${f.password ? 'p' : ''}`,
+        show(f, auto, again) {
           this.auto = !!auto;
+          this.warned = false;
           this.target = f?.target || 'field';
-          $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : 'Type on the TV';
-          this.input.type = f?.password ? 'password' : 'text';
+          this.shownKey = f ? this.keyOf(f) : null;
+          // (the first line from this opening starts a new one in an app's letter grid)
+          this.fresh = true;
+          const focused = document.activeElement === this.input;
+          // (over another app's letter grid, no field: that app's name too, fc5)
+          const over = !f && isOs() && state.own === false && state.appLabel ? state.appLabel : '';
+          $('#kb-title').textContent = this.target === 'neon' ? 'Search Neon Tokyo' : f?.app ? `Type in ${f.app}` : over ? `Type in ${over}` : 'Type on the TV';
+          // (a sign-in on the TV: the phone's own password store offers the name and the password)
+          const user = !f?.password && /mail|user|login|account|e-post|användar/i.test(f?.hint || '');
+          this.input.type = f?.password ? 'password' : user && /mail|e-post/i.test(f?.hint || '') ? 'email' : 'text';
+          this.input.autocomplete = !isOs() ? 'off' : f?.password ? 'current-password' : user ? 'username' : 'off';
+          // (a sign-in on an OS box says where it is, names its button and lets the password be
+          // seen on the phone: the TV itself only ever shows dots, round 56)
+          const signIn = isOs() && (user || f?.password);
+          if (user) this.userAt = { app: f?.app || '', at: Date.now() };
+          const second = f?.password && this.userAt && this.userAt.app === (f?.app || '') && Date.now() - this.userAt.at < 10 * 60_000;
+          const step = $('#kb-step');
+          step.hidden = !signIn || !(user || second);
+          step.textContent = user ? '1 of 2' : '2 of 2';
+          const eye = $('#kb-eye');
+          eye.hidden = !(isOs() && f?.password);
+          eye.classList.remove('on'); eye.innerHTML = svg('eye'); eye.setAttribute('aria-label', 'Show the password');
+          const go = $('#kb-go');
+          go.classList.toggle('words', !!signIn);
+          go.innerHTML = signIn ? (f?.password ? 'Sign in' : 'Next') : svg('send');
+          go.setAttribute('aria-label', signIn ? go.textContent : 'Send');
           this.input.placeholder = f?.hint || (f ? '' : 'Type here, it appears on the TV');
           this.input.value = f?.text || '';
-          $('#kb-note').textContent = f ? (this.target === 'neon' ? 'Results show on the TV as you type.' : 'Letters appear on the TV as you type.') : 'Pick a text field on the TV first, or use Search.';
+          // (Neon Tokyo OS with the bridge up: an app with no text field, Netflix's letter grid,
+          // takes the letters as from a keyboard on the box)
+          const keysToo = isOs() && state.dpad;
+          $('#kb-note').textContent = f ? (this.target === 'neon' ? 'Results show on the TV as you type.' : f.password && isOs() ? 'The TV shows dots as you type. Your phone can fill it in.' : 'Letters appear on the TV as you type.') : keysToo ? 'Letters go to the app on the TV, as from a keyboard.' : 'Pick a text field on the TV first, or use Search.';
           this.el.classList.add('on'); scrim.classList.add('on');
           this.open = true;
-          haptic();
-          // iOS only opens the keyboard from a tap; an auto-opened sheet waits for one
-          if (!auto) this.input.focus();
+          if (!again) haptic();
+          // iOS only opens the keyboard from a tap; an auto-opened sheet waits for one (a sheet
+          // that became the next field keeps the keyboard it had)
+          if (!auto || (again && focused)) this.input.focus();
         },
         update(f, take) {
           if (take && document.activeElement !== this.input) this.input.value = f.text || '';
@@ -444,14 +696,25 @@
         hide() {
           this.el.classList.remove('on'); scrim.classList.remove('on');
           this.open = false; this.closedAt = Date.now();
+          this.dismissed = state?.field ? this.keyOf(state.field) : null;
+          this.closedKey = this.dismissed;
           this.input.blur();
         },
       };
       const typeNow = (submit) => {
         clearTimeout(kb.timer);
         lastTyped = Date.now();
-        return send('text', { text: kb.input.value, submit }).then((r) => {
-          if (r?.result === 'none' && submit) toast('Nothing on the TV takes text right now', true);
+        const fresh = kb.fresh;
+        kb.fresh = false;
+        const text = kb.input.value;
+        return send('text', { text, submit, fresh }).then((r) => {
+          // (on an OS box it says so at the first letter nothing took, not only after Go)
+          if (r?.result === 'none' && (submit || (isOs() && !kb.warned))) { kb.warned = true; toast('Nothing on the TV takes text right now', true); }
+          // (an app's letter grid has no é or @: accents go plain, the rest is said once)
+          else if (r?.result === 'keys' && !kb.warned) {
+            const left = [...new Set([...text.normalize('NFD').replace(/\p{Mn}+/gu, '').replace(/[ßæøłđ]/gi, '')].filter((c) => !/[A-Za-z0-9 ]/.test(c)))];
+            if (left.length) { kb.warned = true; toast(`The app’s keys have no ${left.slice(0, 3).join(' ')}: left out`, true); }
+          }
           return outcome(r);
         });
       };
@@ -459,6 +722,13 @@
       kb.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); typeNow(true); haptic(true); if (kb.target !== 'neon') kb.hide(); else kb.input.blur(); } });
       $('#kb-go').addEventListener('click', () => { typeNow(true); haptic(true); kb.hide(); });
       $('#kb-close').addEventListener('click', () => kb.hide());
+      $('#kb-eye').addEventListener('click', (e) => {
+        const eye = e.currentTarget, shown = kb.input.type === 'password';
+        kb.input.type = shown ? 'text' : 'password';
+        eye.classList.toggle('on', shown); eye.innerHTML = svg(shown ? 'eyeoff' : 'eye');
+        eye.setAttribute('aria-label', shown ? 'Hide the password' : 'Show the password');
+        kb.input.focus();
+      });
       scrim.addEventListener('click', () => { kb.hide(); voice.stop(); });
       $('#kbd').addEventListener('click', () => { haptic(); kb.show(state.field || null, false); });
 
@@ -472,6 +742,8 @@
         'youtube music': 'Opens YouTube Music on the TV with your search.',
         tv: 'Google TV’s own search, across every app.',
       };
+      // (Neon Tokyo OS has no Google TV search: its own Anything is the box-wide one)
+      if (isOs()) { $('#where .chip[data-where="tv"]')?.remove(); delete whereSay.tv; }
       const setWhere = (w) => {
         where = whereSay[w] ? w : 'smart';
         store.set(WHERE, where);
@@ -485,14 +757,26 @@
         q.placeholder = 'Search, or paste a link';
         const links = document.createElement('p');
         links.className = 'say';
-        links.innerHTML = 'Paste a <b>YouTube</b>, <b>YouTube Music</b> or <b>Spotify</b> link and it plays on the TV; an <b>IMDb</b> or <b>Stremio</b> link opens the film or series.';
+        links.innerHTML = 'Paste any link: <b>YouTube</b>, <b>YouTube Music</b>, <b>Spotify</b> and video files play on the TV, an <b>IMDb</b> or <b>Stremio</b> link opens the film or series, and another site\u2019s page opens in its TV app (Netflix, SVT Play) or is looked up by its name.';
         $('#where-say').after(links);
         // Straight from the share menu: an iPhone Shortcut that sends what is shared to this
         // address, made once in the Shortcuts app (a page can't add one to the share menu itself)
         const address = `${location.origin}/api/send?k=${encodeURIComponent(key)}&url=`;
         const share = document.createElement('div');
         share.className = 'share-steps';
-        share.innerHTML = `
+        // Android: a page on the box's http address can't be put in the share menu (that needs an
+        // installed web app on https), so the steps are copy and paste; an iPhone makes a Shortcut
+        const android = /android/i.test(navigator.userAgent);
+        if (android) share.innerHTML = `
+          <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from another app</span></button>
+          <div class="steps" id="share-steps" hidden>
+            <ol class="say">
+              <li>In YouTube, Spotify, IMDb or Chrome, tap <b>Share › Copy link</b>.</li>
+              <li>Come back here and paste it in <b>Search</b>${shareTab ? '' : ' above'}. It opens on the TV.</li>
+            </ol>
+            ${shareTab ? '' : `<p class="say">In YouTube you can also tap <b>Cast</b> and pick <b>${esc(state.name || 'the TV')}</b>: the phone then becomes the remote for that video.</p>`}
+          </div>`;
+        else share.innerHTML = `
           <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from the share menu</span></button>
           <div class="steps" id="share-steps" hidden>
             <p class="say">Once, on your iPhone, and then <b>Share › Send to TV</b> works from YouTube, Spotify, IMDb or Safari:</p>
@@ -505,14 +789,14 @@
             <div class="field"><input id="share-url" type="text" readonly value="${esc(address)}"><button class="go" id="share-copy" aria-label="Copy">${svg('copy')}</button></div>
             <p class="say">The first time, the iPhone asks to find devices on your network: allow it.</p>
           </div>`;
-        links.after(share);
+        if (shareTab) $('#share-rows').append(share); else links.after(share);
         $('#share-open').addEventListener('click', () => {
           haptic();
           const box = $('#share-steps');
           box.hidden = !box.hidden;
           $('#share-open').setAttribute('aria-expanded', String(!box.hidden));
         });
-        $('#share-copy').addEventListener('click', async () => {
+        $('#share-copy')?.addEventListener('click', async () => {
           haptic(true);
           const field = $('#share-url');
           let copied = false;
@@ -536,13 +820,80 @@
         watch.className = 'row';
         watch.id = 'watch';
         watch.innerHTML = `${svg('popcorn')}<span>What should we watch?</span>${svg('send')}`;
-        $('#recent-h').before(watch);
-        watch.addEventListener('click', async () => {
+        if (shareTab) $('#share-rows').append(watch); else $('#recent-h').before(watch);
+        const joinRoom = async (open) => {
           haptic(true);
-          toast('Opening the room on the TV');
+          if (open) toast('Opening the room on the TV');
           const r = await send('watch', {});
-          if (r?.url) location.href = r.url;
+          // (the room's page offers the way back here once the film is on the TV)
+          if (r?.url) location.href = `${r.url}#back=${encodeURIComponent(location.href.split('#')[0])}`;
           else toast('The TV couldn’t open it', true);
+        };
+        watch.addEventListener('click', () => joinRoom(!state.room));
+        $('#room-note').addEventListener('click', () => joinRoom(false));
+      }
+
+      if (shareTab) {
+        $('#sn-stop').addEventListener('click', async () => {
+          haptic(true);
+          const r = await send('share', { stop: true });
+          if (r?.result === 'ok') toast(r.how || 'Stopped'); else toast('The TV didn’t stop it', true);
+        });
+        // (the room, then sending from other apps; Share my screen goes on top as it is made)
+        ['#watch', '.share-steps'].forEach((sel) => { const el = $(sel); if (el) $('#share-rows').append(el); });
+        // YouTube's own Cast: the phone's YouTube app lists the box and becomes its remote
+        const yt = document.createElement('div');
+        yt.className = 'row info';
+        yt.innerHTML = `${svg('tv')}<span class="two">YouTube from your phone<em class="sub">In the YouTube app tap Cast and pick ${esc(state.name || 'the TV')}. The phone becomes the remote.</em></span>`;
+        $('#share-rows').append(yt);
+        // "Add another phone": this phone shows the TV's code, so the next one joins from here
+        // without the TV (as any iPhone on the Wi-Fi finds an Apple TV)
+        if (hello.invite) {
+          const inv = document.createElement('div');
+          inv.className = 'invite';
+          inv.innerHTML = `
+            <button class="row" id="invite-open" aria-expanded="false">${svg('phones')}<span>Add another phone</span>${svg('send')}</button>
+            <div class="invite-box" id="invite-box" hidden>
+              <div class="qr" id="invite-qr" role="img" aria-label="Code for another phone"></div>
+              <p class="say">Point the other phone’s camera at this code. Its remote opens, already linked to ${esc(state.name || 'the TV')}.</p>
+            </div>`;
+          $('#share-rows').append(inv);
+          $('#invite-open').addEventListener('click', async () => {
+            haptic();
+            const box = $('#invite-box');
+            box.hidden = !box.hidden;
+            $('#invite-open').setAttribute('aria-expanded', String(!box.hidden));
+            if (box.hidden || $('#invite-qr').firstChild) return;
+            let r = null;
+            try { r = await api('invite'); } catch { r = null; }
+            if (r?.qr) { $('#invite-qr').innerHTML = r.qr; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+            else { box.hidden = true; $('#invite-open').setAttribute('aria-expanded', 'false'); toast('The TV couldn’t make a code', true); }
+          });
+        }
+      }
+
+      // Neon Tokyo OS: "Share my screen": the TV gets ready for this phone (an Android phone's
+      // receiver opens on it, an iPhone's page comes up) and the phone says what to tap next
+      if (hello.share) {
+        const share = document.createElement('button');
+        share.className = 'row';
+        share.id = 'share';
+        share.innerHTML = `${svg('cast')}<span>Share my screen</span>${svg('send')}`;
+        if (shareTab) $('#share-rows').prepend(share); else $('#recent-h').before(share);
+        // Off on the TV: the row says so, and the next tap turns it on (turnOn)
+        let turnOn = false;
+        const shareSays = (sub) => {
+          share.innerHTML = `${svg('cast')}<span class="two">Share my screen<em class="sub">${esc(sub)}</em></span>${svg('send')}`;
+          share.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        };
+        share.addEventListener('click', async () => {
+          haptic(true);
+          const r = await send('share', { phone: /android/i.test(navigator.userAgent) ? 'android' : 'iphone', turnOn });
+          // (what to tap next under the row itself: a toast over the rows hid them, round 54)
+          if (r?.how && r.result === 'ok') { turnOn = false; shareSays(r.how); }
+          else if (r?.how && r.result === 'off') { turnOn = true; shareSays(r.how); }
+          else if (r?.how) shareSays(r.how);
+          else toast('The TV couldn’t get ready for it', true);
         });
       }
 
@@ -567,18 +918,125 @@
       }
       q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(q.value); } });
 
+      // An OS box shows what it has as you type: its apps, films and series, YouTube; tap one
+      // and the TV opens it (a link back through search, the way a pasted one goes)
+      if (hello.find) {
+        const found = $('#found'), page = found.closest('.page');
+        let findTimer = 0, asked = '';
+        const wants = (kind) => where === 'smart' || (where === 'neon' && (kind === 'titles' || kind === 'live')) || (where === 'youtube' && kind === 'videos');
+        // (a programme's start, as the phone tells time: "19:00", or "Tomorrow 07:30")
+        const when = (p) => {
+          const d = new Date(p.start), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          return d.toDateString() === new Date().toDateString() ? t : `Tomorrow ${t}`;
+        };
+        const fill = (r) => {
+          const apps = wants('apps') ? r.apps || [] : [];
+          // (the box's quick answer has no films or videos yet: what shows of them stays until the
+          // full one comes)
+          const keep = !!r.local;
+          const titles = wants('titles') ? r.titles || [] : [];
+          const videos = wants('videos') ? r.videos || [] : [];
+          const games = wants('apps') ? r.games || [] : [];
+          // (the household's live channels, with what is on now; the service's own logo over a
+          // TV mark that shows when the logo can't load)
+          const live = wants('live') ? r.channels || [] : [];
+          $('#f-live-h').hidden = !live.length;
+          $('#f-live').innerHTML = live.map((c) => `<button class="row f-live" data-live="${esc(c.id)}" data-label="${esc(c.name)}"><span class="logo">${svg('tv')}${c.logo ? `<img alt="" loading="lazy" decoding="async" src="${esc(c.logo)}">` : ''}</span><span class="two">${esc(c.name)}<em class="sub">${c.now ? `Now: ${esc(c.now)}` : 'Live channel'}</em></span>${svg('send')}</button>`).join('');
+          $('#f-live').querySelectorAll('img').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
+          // ("On TV": programmes on now or in the next hours whose name fits; one on now tunes in,
+          // one to come sets a reminder on the TV)
+          const shows = wants('live') ? r.shows || [] : [];
+          $('#f-shows-h').hidden = !shows.length;
+          $('#f-shows').innerHTML = shows.map((p) => `<button class="row f-show${p.reminded ? ' set' : ''}" data-live="${esc(p.id)}" data-start="${p.start}" data-on="${p.on ? 1 : ''}" data-label="${esc(p.title)}" data-when="${esc(when(p))}"><span class="logo">${svg(p.on ? 'tv' : 'bell')}</span><span class="two">${esc(p.title)}<em class="sub">${esc(p.channel)} · ${p.on ? 'On now' : esc(when(p))}</em></span>${p.on ? svg('send') : `<span class="bell-mark">${p.reminded ? 'Reminder set' : 'Remind me'}</span>`}</button>`).join('');
+          $('#f-games-h').hidden = !games.length;
+          $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}">${svg('gamepad')}<span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
+          $('#f-apps-h').hidden = !apps.length;
+          $('#f-apps').innerHTML = apps.map((a) => `<button class="f-app" data-pkg="${esc(a.pkg)}" data-label="${esc(a.label)}"><span class="art"><img alt="" decoding="async" src="/api/icon?pkg=${encodeURIComponent(a.pkg)}&k=${encodeURIComponent(key)}"><b class="letter">${esc((a.label || '?').slice(0, 1))}</b></span><span class="name">${esc(a.label)}</span></button>`).join('');
+          if (!keep) $('#f-titles-h').hidden = !titles.length;
+          if (!keep) $('#f-titles').innerHTML = titles.map((t) => `<button class="f-title" data-link="${esc(t.link)}" data-label="${esc(t.name)}"><span class="poster"><img alt="" loading="lazy" decoding="async" src="${esc(t.poster)}"><b>${esc(t.name)}</b></span><span class="name">${esc(t.name)}</span><span class="meta">${esc(t.year)}${t.type === 'series' ? ' · Series' : ''}</span></button>`).join('');
+          if (!keep) $('#f-videos-h').hidden = !videos.length;
+          if (!keep) $('#f-videos').innerHTML = videos.map((v) => `<button class="f-video" data-link="${esc(v.link)}" data-label="${esc(v.title)}"><span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(v.thumb || '')}">${v.length ? `<i>${esc(v.length)}</i>` : ''}</span><span class="words"><span class="name">${esc(v.title)}</span><span class="meta">${esc(v.channel)}</span></span></button>`).join('');
+          found.querySelectorAll('img').forEach((img) => { const done = () => img.classList.add('in'); if (img.complete && img.naturalWidth) done(); else img.addEventListener('load', done, { once: true }); });
+          const any = apps.length || titles.length || videos.length || games.length || live.length || shows.length;
+          if (keep && !any) return;
+          $('#f-none').hidden = !!any;
+          $('#f-none').textContent = any ? '' : `Nothing for “${r.q}” yet. Search sends it to the TV.`;
+          found.hidden = false;
+          page.classList.add('finding');
+        };
+        const clear = () => { found.hidden = true; page.classList.remove('finding'); asked = ''; };
+        const ask = async () => {
+          const text = q.value.trim();
+          if (text.length < 2 || !['smart', 'neon', 'youtube'].includes(where) || /^https?:\/\//i.test(text)) { clear(); return; }
+          if (text === asked) return;
+          asked = text;
+          let r;
+          // (the box's apps, games and channels first, at once; then films and YouTube with them)
+          const quick = api(`find?q=${encodeURIComponent(text)}&local=1`).then((l) => { if (q.value.trim() === text && !r) fill(l); }).catch(() => {});
+          try { r = await api(`find?q=${encodeURIComponent(text)}`); } catch { return; }
+          await quick;
+          if (q.value.trim() === text) fill(r);
+        };
+        q.addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(ask, 380); });
+        $('#where').addEventListener('click', () => { asked = ''; setTimeout(ask, 0); });
+        const pick = (b, how) => {
+          haptic(true);
+          const typed = q.value.trim();
+          if (typed) { store.set(RECENT, [typed, ...store.get(RECENT, []).filter((r) => r.toLowerCase() !== typed.toLowerCase())].slice(0, 8)); recent(); }
+          q.blur();
+          const label = b.dataset.label;
+          (how === 'open' ? send('open', { pkg: b.dataset.pkg }) : how === 'play' ? send('play', { key: b.dataset.game })
+            : how === 'live' ? send('live', { id: b.dataset.live }) : send('search', { q: b.dataset.link, where: 'smart' })).then((r) => {
+            r = outcome(r);
+            if (r?.result === 'ok' || r === 'ok') toast(how === 'live' ? `Tuning in ${label} on the TV` : `Opening ${label} on the TV`);
+            else if (r?.result !== 'service') toast('The TV couldn’t open it', true);
+          });
+        };
+        found.addEventListener('click', (e) => {
+          const app = e.target.closest('.f-app'); if (app) { pick(app, 'open'); return; }
+          const game = e.target.closest('.f-game'); if (game) { pick(game, 'play'); return; }
+          const ch = e.target.closest('.f-live'); if (ch) { pick(ch, 'live'); return; }
+          const show = e.target.closest('.f-show');
+          if (show && show.dataset.on) { pick(show, 'live'); return; }
+          if (show) {
+            haptic(true);
+            send('remind', { id: show.dataset.live, start: Number(show.dataset.start) }).then((r) => {
+              r = outcome(r);
+              const res = r?.result ?? r;
+              if (res === 'on' || res === 'off') {
+                const on = res === 'on';
+                show.classList.toggle('set', on);
+                show.querySelector('.bell-mark').textContent = on ? 'Reminder set' : 'Remind me';
+                toast(on ? `The TV reminds you at ${show.dataset.when}` : 'Reminder off');
+              } else toast('The guide no longer has it', true);
+            });
+            return;
+          }
+          const b = e.target.closest('.f-title, .f-video'); if (b) pick(b, 'link');
+        });
+      }
+      // Shared from the phone's share menu on its way here: an OS box opens it where it belongs
+      if (sharedText) {
+        if (hello.os) go(sharedText, 'smart');
+        else toast('This TV opens shared links with Neon Tokyo OS', true, 3200);
+      }
+
       // ---------- Voice ----------
       const voice = makeVoice({
         sheet: $('#voice'), heard: $('#heard'), orb: $('#orb'), note: $('#voice-note'), scrim,
         done: (text) => {
           // A text field on the TV takes what was said; anything else is a command or a search
           if (state.field) { kb.show(state.field, false); kb.input.value = text; typeNow(true); kb.hide(); toast(`Typed “${text}”`); }
+          else if (isOs() && state.dpad && state.own === false) { kb.show(null, false); kb.input.value = text; typeNow(false); toast(`Typed “${text}”`); }
           else go(text, 'smart');
         },
         fallback: () => {
-          // No speech in this browser: the keyboard's own dictation (the mic key) does it
-          switchTo('search');
-          q.focus();
+          // No speech in this browser: the keyboard's own dictation (the mic key) does it, in the
+          // TV's field when one is up (the phone's Search would send it to another app, round fc3),
+          // and in another app's letter grid through the box's keys (Netflix's search, fc4)
+          if (isOs() && state.field) { kb.dismissed = null; kb.show(state.field, false); }
+          else if (isOs() && state.dpad && state.own === false) kb.show(null, false);
+          else { switchTo('search'); q.focus(); }
           toast('Tap the 🎤 on the keyboard and talk', false, 3200);
         },
       });
@@ -625,9 +1083,25 @@
     const light = pad.querySelector('.light'), chev = pad.querySelector('.chev');
     const STEP = 52;
     let id = null, sx = 0, sy = 0, ax = 0, ay = 0, t0 = 0, moved = false, axis = null, steps = 0, lastX = 0, lastY = 0, lastT = 0, vx = 0, vy = 0;
+    // (OS: a finger that swiped to the pad's edge and rests there keeps stepping, as holding the
+    // Siri Remote's edge does: long lists without swiping again and again, function critic)
+    let lastDir = null, firedAt = 0, repeating = false, holdTimer = 0;
+    // (OS: a finger held still on the pad is OK held, for what opens on a held OK: a game's options,
+    // an episode's menu, the source picker; the phone had no way to hold OK, function critic)
+    let okTimer = 0, okHeld = false;
     const rot = { up: '0deg', right: '90deg', down: '180deg', left: '270deg' };
+    const atEdge = (dir) => {
+      const w = pad.clientWidth, h = pad.clientHeight;
+      return dir === 'right' ? lastX > w * 0.8 : dir === 'left' ? lastX < w * 0.2 : dir === 'down' ? lastY > h * 0.78 : lastY < h * 0.22;
+    };
+    const hold = () => {
+      if (id === null || !moved || !lastDir) return;
+      if (!atEdge(lastDir)) { repeating = false; return; }
+      if (performance.now() - firedAt >= (repeating ? 130 : 420)) { repeating = true; fire(lastDir); }
+    };
     const fire = (dir) => {
       steps++;
+      lastDir = dir; firedAt = performance.now();
       press(dir);
       haptic();
       const edge = pad.querySelector(`.edge.${dir}`);
@@ -644,7 +1118,22 @@
       pad.setPointerCapture(id);
       [sx, sy] = at(e);
       ax = sx; ay = sy; lastX = sx; lastY = sy; lastT = t0 = performance.now(); vx = vy = 0;
-      moved = false; axis = null; steps = 0;
+      moved = false; axis = null; steps = 0; lastDir = null; repeating = false;
+      clearInterval(holdTimer); clearTimeout(okTimer); okHeld = false;
+      if (isOs()) {
+        holdTimer = setInterval(hold, 60);
+        okTimer = setTimeout(() => {
+          if (id === null || moved) return;
+          okHeld = true;
+          const ring = document.createElement('i');
+          ring.className = 'ring held';
+          ring.style.left = `${sx}px`; ring.style.top = `${sy}px`;
+          pad.append(ring);
+          setTimeout(() => ring.remove(), 900);
+          press('okhold');
+          haptic(true);
+        }, 550);
+      }
       pad.classList.add('touching', 'used');
       light.style.transform = `translate(${sx}px, ${sy}px)`;
     });
@@ -668,6 +1157,9 @@
     const end = (e) => {
       if (e.pointerId !== id) return;
       id = null;
+      const wasHolding = repeating;
+      clearInterval(holdTimer); repeating = false; clearTimeout(okTimer);
+      if (okHeld) { okHeld = false; pad.classList.remove('touching'); return; }
       pad.classList.remove('touching');
       const dt = performance.now() - t0;
       if (!moved && dt < 450) {
@@ -684,7 +1176,7 @@
       // A flick glides on a little, like the Siri Remote: up to four more steps
       const v = axis === 'x' ? vx : vy;
       const speed = Math.abs(v);
-      if (e.type === 'pointerup' && speed > 0.9 && moved) {
+      if (e.type === 'pointerup' && speed > 0.9 && moved && !wasHolding) {
         const extra = Math.min(4, Math.floor((speed - 0.6) * 2.2));
         const dir = axis === 'x' ? (v > 0 ? 'right' : 'left') : (v > 0 ? 'down' : 'up');
         for (let i = 0; i < extra; i++) setTimeout(() => fire(dir), 70 * (i + 1) + i * i * 12);

@@ -77,11 +77,22 @@ fun PlayerScreen(
     onMagnetSourceSelected: ((magnetUrl: String, fileIdx: Int, fileName: String, onReady: (localUrl: String) -> Unit) -> Unit)? = null,
     torrentProgress: TorrentProgress? = null,
     profileId: Int? = null,
+    /** Neon Tokyo OS: open another title's page from the film's end ("More like this") */
+    onOpenTitle: ((type: String, id: String, name: String, poster: String?, backdrop: String?) -> Unit)? = null,
     viewModel: PlayerViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
     val isTrailer = movieId.startsWith("trailer_")
+    // Neon Tokyo OS: what a film's credits offer next, looked up as it starts
+    val filmEndItems by androidx.compose.runtime.produceState(emptyList<com.lumera.app.data.tmdb.TmdbMetaPreview>(), movieId, mediaType) {
+        if (!com.lumera.app.os.NeonOs.active || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
+        val source = if (com.lumera.app.os.OsPlayerPreview.testFile != null) "tmdb:693134" else movieId
+        value = viewModel.moreLikeThis(source, "movie")
+        android.util.Log.i("NeonMoments", "film end: ${value.size} titles like it")
+    }
+    // Neon Tokyo OS: what the profile thought of the film, asked at its end
+    var filmRating by remember(movieId) { androidx.compose.runtime.mutableIntStateOf(if (com.lumera.app.os.NeonOs.active) viewModel.ratingOf(movieId) else 0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val runtime = remember(movieId, backendType, playbackSettings) {
         PlayerBackendFactory.create(context, backendType, playbackSettings)
@@ -344,13 +355,34 @@ fun PlayerScreen(
         val year = meta?.releaseInfo?.take(4)?.takeIf { it.all(Char::isDigit) }
         val genres = meta?.genres?.take(2)?.joinToString(", ")
         val runtime = meta?.runtime?.takeIf { !mediaType.equals("series", true) }
+        // (test hook: the CI's made-up film has no meta; it gets made-up facts, so the pause screen
+        // is seen as a real film shows it)
+        val ciFilm = meta == null && episode == null && com.lumera.app.os.NeonOs.active &&
+            com.lumera.app.os.OsPlayerPreview.testFile != null && videoUrl == com.lumera.app.os.OsPlayerPreview.testFile
         PauseInfo(
             logoUrl = logoUrl ?: meta?.logo,
             title = seriesTitle ?: meta?.name ?: title,
             episodeLine = episode?.let { "S${it.season} · E${it.episode}  ${it.title}" },
-            factsLine = listOfNotNull(year, runtime, genres).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null },
-            description = episode?.overview?.takeIf { it.isNotBlank() } ?: meta?.description,
-            rating = meta?.imdbRating?.takeIf { it.isNotBlank() && it != "0" }
+            // (OS: in the title page's order and words, "Film · Drama · 2024 · 6 min", critic film
+            // round 12: year first and two genres was a third way of saying the same facts)
+            factsLine = (if (ciFilm) "Film  ·  Drama  ·  2024  ·  6 min"
+                else if (com.lumera.app.os.NeonOs.active) listOfNotNull(
+                    if (mediaType.equals("series", true)) "Series" else "Film",
+                    meta?.genres?.firstOrNull(),
+                    year,
+                    runtime?.let { com.lumera.app.domain.SmartHome.runtimeMinutes(it) }?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) }
+                ).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }
+                else listOfNotNull(year, runtime, genres).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }),
+            description = episode?.overview?.takeIf { it.isNotBlank() } ?: meta?.description
+                ?: if (ciFilm) "A made-up film for the Neon Tokyo OS test: a night in Tokyo told in colour alone, from the last train to the first light over the bay." else null,
+            rating = meta?.imdbRating?.takeIf { it.isNotBlank() && it != "0" } ?: if (ciFilm) "7.4" else null,
+            cast = if (ciFilm) listOf(
+                com.lumera.app.ui.player.base.PauseCast("Aiko Mori", "Rin", null),
+                com.lumera.app.ui.player.base.PauseCast("Kenji Sato", "The driver", null),
+                com.lumera.app.ui.player.base.PauseCast("Yui Hara", "Mika", null)
+            ) else com.lumera.app.ui.player.base.NowPlayingMeta.castFor(titleKey).take(4).map {
+                com.lumera.app.ui.player.base.PauseCast(it.name, it.character, it.photo)
+            }
         )
     }
 
@@ -384,6 +416,19 @@ fun PlayerScreen(
             logoUrl = logoUrl,
             mediaType = mediaType,
             onBack = persistAndBack,
+            // Neon Tokyo OS: a film's credits offer what to watch next (the CI's test file stands
+            // in for Dune: Part Two, TMDB 693134, so the row has something to show)
+            filmEndItems = filmEndItems,
+            filmRating = filmRating,
+            onRateFilm = if (isTrailer) null else { key ->
+                filmRating = key
+                viewModel.rate(movieId, "movie", key)
+            },
+            onFilmEndOpen = if (onOpenTitle == null) null else { item ->
+                android.util.Log.i("NeonMoments", "film end: open ${item.type} tmdb:${item.tmdbId}")
+                persistAndBack()
+                onOpenTitle(item.type, "tmdb:${item.tmdbId}", item.name, item.poster, item.backdrop)
+            },
             skipSegmentInfo = skipSegmentInfo,
             nextEpisodeInfo = nextEpisodeInfo,
             onAutoplayNextEpisode = playNextEpisode,

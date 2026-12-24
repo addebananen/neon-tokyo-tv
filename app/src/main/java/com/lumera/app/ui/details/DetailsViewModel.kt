@@ -54,6 +54,26 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
+/** Neon Tokyo OS: this profile keeps the stills and stories of episodes ahead of it hidden (Plex's). */
+internal object OsSpoilers {
+    private const val PREFS = "neon_os_spoilers"
+    val hidden = androidx.compose.runtime.mutableStateOf(false)
+    private var loadedFor: Int? = -1
+
+    fun load(context: Context, profileId: Int?) {
+        if (loadedFor == profileId) return
+        loadedFor = profileId
+        hidden.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("p${profileId ?: 0}", false)
+    }
+
+    fun set(context: Context, profileId: Int?, on: Boolean) {
+        loadedFor = profileId
+        hidden.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("p${profileId ?: 0}", on).apply()
+        android.util.Log.i("NeonFilm", "spoilers ${if (on) "hidden" else "shown"}")
+    }
+}
+
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
@@ -66,8 +86,30 @@ class DetailsViewModel @Inject constructor(
     private val streamSortingService: StreamSortingService,
     private val tmdbService: TmdbService,
     private val tmdbMetadataService: TmdbMetadataService,
-    private val traktSyncManager: TraktSyncManager
+    private val traktSyncManager: TraktSyncManager,
+    private val titleRatings: com.lumera.app.data.ratings.TitleRatings
 ) : ViewModel() {
+
+    /**
+     * Neon Tokyo OS: what the profile thought of this title (-1 not for me, 1 liked, 2 loved, 0
+     * not said), rated from its page as from its film's end or the title menu (critic film round 18:
+     * the page itself had no way to say it).
+     */
+    private val _rating = MutableStateFlow(0)
+    val rating: StateFlow<Int> = _rating
+
+    /** Reads the rating of the title on the page again (once its meta is in, and after a film). */
+    fun refreshRating() {
+        val id = _state.value.meta?.id ?: return
+        _rating.value = titleRatings.of(id)?.key ?: 0
+    }
+
+    /** Rates the title on the page by its key, or with 0 takes the rating back. */
+    fun rate(key: Int) {
+        val meta = _state.value.meta ?: return
+        _rating.value = key
+        titleRatings.set(meta.id, if (meta.type == "series") "series" else "movie", com.lumera.app.data.ratings.TitleRatings.Rating.of(key), viewModelScope)
+    }
 
     /** Per-episode watch progress for the episodes sidebar. */
     data class EpisodeProgress(
@@ -114,6 +156,8 @@ class DetailsViewModel @Inject constructor(
         val tmdbExtras: List<TmdbVideoInfo> = emptyList(),
         val tmdbCollection: List<TmdbMetaPreview> = emptyList(),
         val tmdbCollectionName: String? = null,
+        /** This title's own TMDB id, to mark it in its collection's row ("This film"). */
+        val tmdbSelfId: Int? = null,
         val bestSource: BestSource? = null,
         val findingBestSource: Boolean = false
     )
@@ -231,6 +275,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbExtras = emptyList(),
                     tmdbCollection = emptyList(),
                     tmdbCollectionName = null,
+                    tmdbSelfId = null,
                     bestSource = null,
                     findingBestSource = true,
                     tmdbEnabled = isTmdbEnabled,
@@ -557,6 +602,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbExtras = extras,
                     tmdbCollection = collection,
                     tmdbCollectionName = enrichment?.collectionName,
+                    tmdbSelfId = tmdbId.toIntOrNull(),
                     episodeEnrichmentMap = episodeEnrichmentMap
                 )
             } catch (e: CancellationException) {
@@ -603,6 +649,15 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /** Neon Tokyo OS: this profile's spoiler choice, read once the page opens. */
+    fun loadSpoilers() {
+        if (com.lumera.app.os.NeonOs.active) OsSpoilers.load(appContext, profileConfigurationManager.getLastActiveProfileId())
+    }
+
+    fun setSpoilersHidden(on: Boolean) {
+        OsSpoilers.set(appContext, profileConfigurationManager.getLastActiveProfileId(), on)
+    }
+
     fun toggleEpisodeWatched(episode: MetaVideo) {
         val meta = _state.value.meta ?: return
         val streamId = _state.value.resolvedId ?: meta.id
@@ -644,6 +699,73 @@ class DetailsViewModel @Inject constructor(
             val updatedMap = buildEpisodeProgressMap(streamId)
             _state.value = _state.value.copy(episodeProgressMap = updatedMap)
             computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: every episode out so far marked watched in one go, or, when all of them
+     * already are, taken back (Apple TV's "Mark as Watched" on a whole show).
+     */
+    fun toggleSeriesWatched() {
+        val meta = _state.value.meta ?: return
+        if (meta.type != "series") return
+        val aired = airedEpisodes(meta.videos)
+        if (aired.isEmpty()) return
+        val map = _state.value.episodeProgressMap
+        val allSeen = aired.all { map["S${it.season}:E${it.episode}"]?.watched == true }
+        markEpisodes(aired, watched = !allSeen, what = "series")
+    }
+
+    /**
+     * Neon Tokyo OS: hold OK on an episode, "Mark watched up to here": it and every episode out
+     * before it marked watched (Plex and Infuse offer it; catching up on a show begun elsewhere).
+     */
+    fun markWatchedUpTo(episode: MetaVideo) {
+        val meta = _state.value.meta ?: return
+        if (meta.type != "series") return
+        val upTo = episodesUpTo(meta.videos, episode.season, episode.episode)
+        if (upTo.isEmpty()) return
+        markEpisodes(upTo, watched = true, what = "up to S${episode.season} E${episode.episode}")
+    }
+
+    /** Marks [episodes] watched (only those not yet) or takes them all back, Trakt in one request. */
+    private fun markEpisodes(episodes: List<MetaVideo>, watched: Boolean, what: String) {
+        val meta = _state.value.meta ?: return
+        val streamId = _state.value.resolvedId ?: meta.id
+        val map = _state.value.episodeProgressMap
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            if (!watched) {
+                episodes.forEach { ep ->
+                    val playbackId = "$streamId:${ep.season}:${ep.episode}"
+                    dao.deleteHistoryItem(playbackId)
+                    dao.getSeriesEpisodeHistory("$playbackId:%").forEach { dao.deleteHistoryItem(it.id) }
+                }
+                traktSyncManager.pushEpisodesWatched(streamId, episodes.map { it.season to it.episode }, watched = false)
+            } else {
+                val now = System.currentTimeMillis()
+                val fresh = episodes.filter { map["S${it.season}:E${it.episode}"]?.watched != true }
+                val entries = fresh.map { ep ->
+                    WatchHistoryEntity(
+                        id = "$streamId:${ep.season}:${ep.episode}",
+                        title = ep.title.takeIf { it.isNotBlank() && it != "Episode" }
+                            ?: "S${ep.season}:E${ep.episode} - ${meta.name}",
+                        poster = meta.poster,
+                        position = 0L,
+                        duration = 0L,
+                        lastWatched = now,
+                        type = "series",
+                        watched = true
+                    )
+                }
+                entries.forEach { dao.upsertHistory(it) }
+                if (fresh.isNotEmpty() && traktSyncManager.pushEpisodesWatched(streamId, fresh.map { it.season to it.episode }, watched = true)) {
+                    entries.forEach { dao.upsertHistory(it.copy(scrobbled = true)) }
+                }
+            }
+            val updatedMap = buildEpisodeProgressMap(streamId)
+            _state.value = _state.value.copy(episodeProgressMap = updatedMap)
+            computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
+            Log.i("NeonFilm", "$what ${if (watched) "watched" else "unwatched"}: ${episodes.size} episodes")
         }
     }
 
@@ -710,7 +832,10 @@ class DetailsViewModel @Inject constructor(
                 BestSource(
                     labels = withContext(Dispatchers.Default) { SourceRanker.labels(SourceRanker.features(it), caps) },
                     addon = if (it.addonTransportUrl == VodLibrary.TRANSPORT) "Your IPTV service"
-                            else SourceRanker.addonLabel(it)?.takeUnless { name -> name.equals("4K", true) || name.equals("1080p", true) },
+                            // (named as the sheet of sources names it, the name in its brackets
+                            // first: "Neon CI" here and "Neon CI Sources" there, critic film round 14)
+                            else it.name?.substringAfter("[", "")?.substringBefore("]")?.trim()?.takeIf { n -> n.isNotEmpty() }
+                                ?: SourceRanker.addonLabel(it)?.takeUnless { name -> name.equals("4K", true) || name.equals("1080p", true) },
                     remembered = remembered != null,
                     count = streams.size
                 )
@@ -1031,7 +1156,9 @@ class DetailsViewModel @Inject constructor(
         val currentState = _state.value.sidebarState
 
         // If viewing Sources for a Series, go back to Episode List
-        if (currentState is SidebarState.Sources && _state.value.meta?.type == "series") {
+        // (Neon Tokyo OS: not where the page shows the episodes itself and has no Episodes list)
+        val shelf = com.lumera.app.os.NeonOs.active && _state.value.meta?.videos.orEmpty().any { it.season > 0 }
+        if (currentState is SidebarState.Sources && _state.value.meta?.type == "series" && !shelf) {
             openEpisodes()
         } else {
             closeSidebar()

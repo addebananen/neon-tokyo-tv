@@ -2,6 +2,7 @@ package com.lumera.app.ui.cast
 
 import androidx.compose.ui.graphics.graphicsLayer
 
+import com.lumera.app.ui.details.osMakeRoom
 import com.lumera.app.ui.theme.themed
 
 import androidx.compose.animation.core.Spring
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -85,6 +87,12 @@ fun CastDetailScreen(
     val textColor = MaterialTheme.colorScheme.onBackground
 
     androidx.activity.compose.BackHandler { onBackPress() }
+    // Neon Tokyo OS: who is watching steps out of the corner here, where the person's own photo
+    // stands (critic film round 4: the badge sat 4 px from it)
+    if (com.lumera.app.os.NeonOs.active) androidx.compose.runtime.DisposableEffect(Unit) {
+        com.lumera.app.ui.details.OsPageTop.person = true
+        onDispose { com.lumera.app.ui.details.OsPageTop.person = false }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
         when (val state = uiState) {
@@ -169,23 +177,39 @@ private fun CastDetailContent(
             )
     )
 
+    // (OS: a little closer together, so the filmography's captions stand clear of the frame's foot)
+    val osPage = com.lumera.app.os.NeonOs.active
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 48.dp)
+            // (28 dp, a smaller photo and a three-line story: the filmography's year line stood below
+            // the title-safe foot, critic film round 21)
+            .padding(top = if (osPage) 28.dp else 48.dp)
     ) {
         // Hero: photo + bio side by side
         Box(modifier = Modifier.padding(start = 48.dp, end = 48.dp)) {
             HeroSection(person, accentColor, textColor)
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        // (OS: 18 dp from the photo to the heading: at 12 "Filmography" sat on the photo's foot,
+        // critic film round 16)
+        Spacer(modifier = Modifier.height(if (osPage) 18.dp else 20.dp))
 
         // Filmography
         val allCredits = remember(person) {
-            (person.movieCredits + person.tvCredits)
-                .distinctBy { it.tmdbId }
-                .sortedByDescending { it.releaseInfo }
+            val all = (person.movieCredits + person.tvCredits).distinctBy { it.tmdbId }
+            if (!com.lumera.app.os.NeonOs.active) all.sortedByDescending { it.releaseInfo }
+            else {
+                // OS: what they are best known for first (the most rated of what is out), then the
+                // rest newest first, and what isn't out yet last (critic film round 4: the row
+                // opened on unreleased titles and concert films)
+                val year = java.time.LocalDate.now().year
+                fun out(m: com.lumera.app.data.tmdb.TmdbMetaPreview) = m.releaseInfo?.take(4)?.toIntOrNull()?.let { it <= year } ?: false
+                val known = all.filter { out(it) && it.votes > 0 }.sortedByDescending { it.votes }.take(8)
+                val knownIds = known.mapTo(HashSet()) { it.tmdbId }
+                val rest = all.filter { it.tmdbId !in knownIds }
+                known + rest.filter { out(it) }.sortedByDescending { it.releaseInfo } + rest.filter { !out(it) }.sortedBy { it.releaseInfo ?: "9999" }
+            }
         }
 
         if (allCredits.isNotEmpty()) {
@@ -203,10 +227,13 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
         // Profile photo
         val roundCorners = LocalRoundCorners.current
         val photoShape = if (roundCorners) RoundedCornerShape(16.dp) else RectangleShape
+        // (Neon Tokyo OS: a little smaller and the story to four lines, so the row of posters under
+        // it ends inside the title-safe edge, critic film round 5: its foot sat at y 698 of 720)
+        val osHero = com.lumera.app.os.NeonOs.active
         Box(
             modifier = Modifier
-                .width(160.dp)
-                .height(240.dp)
+                .width(if (osHero) 124.dp else 160.dp)
+                .height(if (osHero) 186.dp else 240.dp)
                 .clip(photoShape)
                 .background(Color.White.copy(0.08f))
                 .border(1.dp, Color.White.copy(0.1f), photoShape)
@@ -241,7 +268,8 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
                 overflow = TextOverflow.Ellipsis
             )
 
-            person.knownFor?.let {
+            // (Neon Tokyo OS: "Actor", not TMDB's "Acting", critic film round 7)
+            (if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.search.osRoleOf(person.knownFor) else person.knownFor)?.let {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
@@ -260,7 +288,19 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
 
             person.biography?.let {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
+                // (OS: a longer story ends in "More", which takes focus and opens the whole of it,
+                // critic film round 11: four lines and an ellipsis left the rest out of reach)
+                if (osHero) com.lumera.app.os.OsMoreText(
+                    text = it,
+                    heading = person.name,
+                    subheading = birthInfo.takeIf { b -> b.isNotEmpty() },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = textColor.copy(alpha = 0.8f),
+                    maxLines = 3,
+                    // (about seventy letters a line, as the title page's story: across the whole
+                    // page it ran 110, critic film round 12)
+                    modifier = Modifier.widthIn(max = 540.dp)
+                ) else Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
                     color = textColor.copy(alpha = 0.8f),
@@ -290,6 +330,8 @@ private fun FilmographySection(
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val endPadding = (screenWidth - startPad - 120.dp).coerceAtLeast(120.dp)
 
+    // (OS: the poster in focus grows to the right from the keyline, so its grown edge stands on
+    // the line; from its middle it stood 5 dp past it, critic film round 6)
     val pivotSpec = remember(paddingPx) {
         FocusPivotSpec(
             customOffset = paddingPx,
@@ -306,28 +348,46 @@ private fun FilmographySection(
             style = NeonType.rowTitle().themed(),
             color = textColor.copy(alpha = 0.9f)
         )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = "${credits.size}",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = textColor.copy(alpha = 0.6f),
-            modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color.White.copy(0.1f))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
+        // (OS: says how the row runs: years read 2014, 2021, 2017 with no order given, critic
+        // film round 15)
+        // (and the count in words after a dot, as a series page's "Season 1  ·  10 episodes": a
+        // chip here and words there were two ways to count, critic film round 18)
+        if (com.lumera.app.os.NeonOs.active) {
+            Text(
+                text = "  ·  ${credits.size} title" + (if (credits.size == 1) "" else "s") + "  ·  best known first, then newest",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                color = textColor.copy(alpha = 0.55f),
+                maxLines = 1
+            )
+        } else {
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "${credits.size}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = textColor.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.White.copy(0.1f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+    // (OS: room for the grown poster's rim under the heading: 10 px apart, critic film round 16)
+    Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 18.dp else 12.dp))
 
+    val rowFocus = com.lumera.app.ui.details.rememberOsRowFocus()
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
         LazyRow(
             state = rememberLazyListState(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // (OS: room for the poster in focus to grow to the right)
+            // (round 7: 24 dp as the home rows, 8 px between posters read as one strip)
+            horizontalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 24.dp else 10.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding)
         ) {
             itemsIndexed(credits, key = { i, it -> "${it.tmdbId}_$i" }) { index, item ->
-                Box(modifier = Modifier.onPreviewKeyEvent {
+                // (OS: the ones after the poster in focus part for it, round 8: 120 dp grown by .08)
+                Box(modifier = Modifier.then(if (com.lumera.app.os.NeonOs.active) Modifier.osMakeRoom(rowFocus, index, 10.dp) else Modifier).onPreviewKeyEvent {
                     if (repeatGate.shouldConsume(it)) return@onPreviewKeyEvent true
                     if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft && index == 0) true else false
                 }) {
@@ -360,18 +420,74 @@ private fun FilmographyCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val cardShape = if (roundCorners) RoundedCornerShape(if (isFocused) 16.dp else 12.dp) else RectangleShape
-    val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "filmScale")
+    val os = com.lumera.app.os.NeonOs.active
+    val scale by animateFloatAsState(if (isFocused) (if (os) 1.08f else 1.05f) else 1f, label = "filmScale")
 
+    // Neon Tokyo OS: who they were in it and when under each poster, "Paul Atreides · 2024"
+    // (critic film round 7: a strip of posters with no words said nothing of their part)
+    if (os) {
+        Column(Modifier.width(120.dp)) {
+            FilmographyPoster(item, accentColor, cardShape, isFocused, scale, os, interactionSource, modifier, onClick)
+            Spacer(Modifier.height(12.dp))
+            // (the film first, then their part in it and when: "Tom · 2014" alone under a poster
+            // with no title on it said nothing of which film, critic film round 10)
+            Text(
+                item.name,
+                color = textColor.copy(alpha = if (isFocused) 0.96f else 0.78f),
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                // (on two lines, as search's captions, the year line on one baseline across the
+                // row: cut to one it read "Call Me by Your Na…", critic film round 19)
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            // (year first, as search's "Known for" writes it, and a long part by its first name:
+            // "2014 · Tom", round 13)
+            val year = item.releaseInfo?.take(4)?.takeIf { it.isNotBlank() }
+            val part = listOfNotNull(year, item.role?.takeIf { it.isNotBlank() }?.let { com.lumera.app.ui.search.osShortPart(it, year) }).joinToString("  ·  ")
+            if (part.isNotEmpty()) Text(
+                part,
+                color = textColor.copy(alpha = if (isFocused) 0.72f else 0.5f),
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        return
+    }
+    FilmographyPoster(item, accentColor, cardShape, isFocused, scale, os, interactionSource, modifier, onClick)
+}
+
+@Composable
+private fun FilmographyPoster(
+    item: TmdbMetaPreview,
+    accentColor: Color,
+    cardShape: androidx.compose.ui.graphics.Shape,
+    isFocused: Boolean,
+    scale: Float,
+    os: Boolean,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
     Box(
         modifier = modifier
             .width(120.dp)
             .height(180.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                if (os) translationX = (scale - 1f) * size.width / 2f
+            }
             .clip(cardShape)
             .background(Color.White.copy(0.06f))
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
-                color = if (isFocused) accentColor else Color.Transparent,
+                // (OS: the white ring every other poster wears in focus, not the look's colour)
+                color = if (isFocused) (if (os) Color.White else accentColor) else Color.Transparent,
                 shape = cardShape
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
@@ -390,16 +506,19 @@ private fun FilmographyCard(
 
 private fun buildBirthInfo(person: TmdbPersonDetail): String {
     val parts = mutableListOf<String>()
+    // (OS: dates as the title pages write them, "27 December 1995")
+    fun day(iso: String) = if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.details.osLongDate(iso) else iso
     person.birthday?.let { bday ->
         val age = calculateAge(bday, person.deathday)
         if (person.deathday != null) {
-            parts.add("Born $bday — Died ${person.deathday}" + if (age != null) " (age $age)" else "")
+            parts.add("Born ${day(bday)} — Died ${day(person.deathday)}" + if (age != null) " (age $age)" else "")
         } else {
-            parts.add("Born $bday" + if (age != null) " (age $age)" else "")
+            parts.add("Born ${day(bday)}" + if (age != null) " (age $age)" else "")
         }
     }
     person.placeOfBirth?.let { parts.add(it) }
-    return parts.joinToString(" · ")
+    // (OS: the dot spaced as every facts line has it, "(age 30)·Manhattan" ran together)
+    return parts.joinToString(if (com.lumera.app.os.NeonOs.active) "  ·  " else " · ")
 }
 
 private fun calculateAge(birthday: String, deathday: String?): Int? {

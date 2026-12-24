@@ -38,6 +38,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import com.lumera.app.os.prefsOf
 
 /**
  * Neon Tokyo OS: instant replay, as a console keeps what just happened. While a game is in front
@@ -68,7 +69,7 @@ internal object GameClips {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "game-clips").apply { isDaemon = true } }
 
     /** Seconds of play kept, 0 with replay off. */
-    fun seconds(context: Context): Int = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_SECONDS, 0)
+    fun seconds(context: Context): Int = context.prefsOf(PREFS).getInt(KEY_SECONDS, 0)
 
     fun setSeconds(context: Context, seconds: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_SECONDS, seconds).apply()
@@ -150,12 +151,29 @@ internal object GameClips {
     /** What is in front changed (a game, or null): replay follows it. */
     fun gameChanged(context: Context, game: String?) {
         main.post {
-            if (game != null && seconds(context) > 0 && projection != null) start(context)
+            // (a heavy game, GameCube/Wii in Dolphin or a 3D console in RetroArch, is kept at 720p
+            // 30 so the mirroring never takes the GPU the game needs; a change of weight starts
+            // the recording again; function critic 7)
+            val heavy = game != null && heavyGame(context, game)
+            if (game != null && replay != null && heavy != replayHeavy) stop()
+            if (game != null && seconds(context) > 0 && projection != null) start(context, heavy)
             else if (game == null && !test) stop()
         }
     }
 
-    private fun start(context: Context) {
+    /** Whether [pkg]'s game asks the box's GPU for much: Dolphin's, or a classic one off RetroArch's light consoles. */
+    private fun heavyGame(context: Context, pkg: String): Boolean {
+        if (pkg == com.lumera.app.os.RetroLibrary.DOLPHIN) return true
+        // (the game kept in the box's settings too, so after the OS has started again an N64 game
+        // still records light; function critic 8)
+        val console = com.lumera.app.os.RetroLibrary.playing(context, pkg)?.console?.short ?: return false
+        return !com.lumera.app.os.RetroCommand.rewinds(console)
+    }
+
+    /** Whether the recording now is a heavy game's (720p 30). */
+    private var replayHeavy = false
+
+    private fun start(context: Context, heavy: Boolean = false) {
         val mp = projection ?: return
         if (replay != null) return
         val metrics = context.resources.displayMetrics
@@ -163,11 +181,13 @@ internal object GameClips {
         val screenH = minOf(metrics.widthPixels, metrics.heightPixels)
         // A game's clip at 1080p60 (a 4K screen scaled to it); the CI's emulator a small one, its
         // encoder being software
-        val (w, h) = if (test) 960 to 540 else if (screenH >= 1080) 1920 to 1080 else (screenW and 1.inv()) to (screenH and 1.inv())
-        val fps = if (test) 30 else 60
-        val rate = if (test) 3_000_000 else 14_000_000
+        val (w, h) = if (test) 960 to 540 else if (heavy) 1280 to 720 else if (screenH >= 1080) 1920 to 1080 else (screenW and 1.inv()) to (screenH and 1.inv())
+        val fps = if (test || heavy) 30 else 60
+        val rate = if (test) 3_000_000 else if (heavy) 6_000_000 else 14_000_000
+        replayHeavy = heavy
         val keep = (seconds(context).takeIf { it > 0 } ?: DEFAULT_SECONDS) * 1_000_000L
-        val vd = display ?: runCatching {
+        // (the screen kept from before at the size this recording takes: a heavy game's is smaller)
+        val vd = display?.also { d -> runCatching { d.resize(w, h, metrics.densityDpi) } } ?: runCatching {
             mp.createVirtualDisplay("NeonReplay", w, h, metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, main)
         }.onFailure { Log.w(TAG, "no screen to record: ${it.message}") }.getOrNull() ?: return
         display = vd
@@ -533,11 +553,22 @@ private class Replay(
 class ReplayConsentActivity : Activity() {
     private var test = false
 
+    private val giveUp = Runnable {
+        if (isFinishing) return@Runnable
+        Log.w("GameClips", "no answer about the screen in ${QUIET_WAIT_MS / 1000} s: let go")
+        runCatching { finishActivity(ASK_SCREEN) }
+        done()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         test = intent.getBooleanExtra(TEST, false)
         GameClips.asking = true
         val quiet = intent.getBooleanExtra(QUIET, false)
+        // Taken again quietly as Home comes up, Android answers at once with no dialog. If it never
+        // does (its own screen stalled, the process restarted under it), this see-through screen
+        // must not stay over Home: it held Home's task, and Home could no longer be brought up
+        // (CI run 51086516976). A dialog someone is reading has no such limit.
+        if (quiet) window.decorView.postDelayed(giveUp, QUIET_WAIT_MS)
         if (!quiet && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && !GameClips.audioAsked(this)) {
             GameClips.setAudioAsked(this)
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), ASK_SOUND)
@@ -575,8 +606,14 @@ class ReplayConsentActivity : Activity() {
         done()
     }
 
+    override fun onDestroy() {
+        window.decorView.removeCallbacks(giveUp)
+        super.onDestroy()
+    }
+
     private fun done() {
         GameClips.asking = false
+        window.decorView.removeCallbacks(giveUp)
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
@@ -585,6 +622,7 @@ class ReplayConsentActivity : Activity() {
     companion object {
         const val QUIET = "quiet"
         const val TEST = "test"
+        private const val QUIET_WAIT_MS = 20_000L
         private const val ASK_SOUND = 1
         private const val ASK_SCREEN = 2
     }

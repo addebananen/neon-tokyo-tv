@@ -116,7 +116,9 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         // (Neon Tokyo OS: 21 dp higher, its words and line clear above the tabs' line
                         // as the Top Shelf's are; round 39 found the artist line on the tabs' baseline, round 40
                         // the art's foot still in the tabs' band: 18 dp more)
-                        .padding(end = Side, top = if (com.lumera.app.os.NeonOs.active) (tabsTop - 133.dp).coerceAtLeast(96.dp) else (tabsTop - 106.dp).coerceAtLeast(104.dp)),
+                        // (critic h1: one art box with the Top Shelf's standing poster, the same top
+                        // and the same height, so the cover and a poster never stand at two heights)
+                        .padding(end = Side, top = if (com.lumera.app.os.NeonOs.active) (tabsTop - 230.dp).coerceAtLeast(84.dp) else (tabsTop - 106.dp).coerceAtLeast(104.dp)),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     // A narrow column (a long title takes two lines) so the words stay right of the
@@ -136,7 +138,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             // running on past the screen's right edge and fading out over 150 dp
                             // before the first word, on soft edges top and foot; round 49: grey
                             // smoke over a pink sky: the cover's own hue, deep)
-                            .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.54f }, padStart = 150.dp, padEnd = 210.dp, padY = 40.dp, colour = com.lumera.app.os.poolShade(glow))
+                            .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.54f }, padStart = 150.dp, padEnd = 210.dp, padY = 40.dp, colour = nightPool(glow))
                             else Modifier.drawBehind {
                                 val c = Offset(size.width * 0.62f, size.height * 0.55f)
                                 val r = maxOf(size.width, size.height) * 0.95f
@@ -153,13 +155,14 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         BasicText(
                             song.title,
                             modifier = Modifier.riseIn(110, key),
-                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 28.sp, lineHeight = 32.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, fontWeight = FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
+                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 28.sp, lineHeight = 32.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, fontWeight = if (os) FontWeight.Medium else FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(4.dp))
                         BasicText(
-                            listOfNotNull(song.artist, song.album).joinToString("  ·  "),
+                            // (Neon Tokyo OS: the tight dot the Control Center writes the same song with: critic h4)
+                            listOfNotNull(song.artist, song.album).joinToString(if (com.lumera.app.os.NeonOs.active) " · " else "  ·  "),
                             modifier = Modifier.riseIn(190, key),
                             style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
                             maxLines = 1,
@@ -192,7 +195,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             .riseIn(0, key)
                             // (Neon Tokyo OS: a little smaller and lower, its foot where it was, so
                             // the top buttons keep air above it: round 46 found it 22 px under them)
-                            .size(if (com.lumera.app.os.NeonOs.active) 126.dp else 138.dp)
+                            .size(if (com.lumera.app.os.NeonOs.active) 123.dp else 138.dp)
                             .drawBehind {
                                 // Neon light under the cover, in the theme's colour: close round it, not a wash over the tiles
                                 drawRoundRect(
@@ -377,3 +380,9 @@ internal object MusicShelfDemo {
         return bmp
     }
 }
+
+/**
+ * Neon Tokyo OS: the pool under the music shelf's words: the night's blue, the cover's hue only a
+ * touch in it (round 52: the cover's own shade came out a mauve grey over warm light).
+ */
+private fun nightPool(glow: Color): Color = androidx.compose.ui.graphics.lerp(Color(0xFF0B1630), com.lumera.app.os.poolShade(glow), 0.3f)

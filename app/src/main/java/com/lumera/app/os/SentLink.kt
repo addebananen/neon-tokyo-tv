@@ -8,8 +8,20 @@ package com.lumera.app.os
  * Pure Kotlin, so it is tested without Android.
  */
 sealed class SentLink {
-    /** A YouTube video, short or live stream, by its 11-character id. */
-    data class YouTube(val id: String) : SentLink()
+    /**
+     * A YouTube video, short or live stream, by its 11-character id; [startS] where the link
+     * starts it (`t=1m35s`, `start=95`), [list] and [index] the playlist it was in (`list=PL…`).
+     */
+    data class YouTube(val id: String, val startS: Int = 0, val list: String? = null, val index: Int = -1) : SentLink()
+
+    /** A YouTube playlist on its own (`youtube.com/playlist?list=PL…`): played from its first video. */
+    data class YouTubePlaylist(val list: String) : SentLink()
+
+    /**
+     * A YouTube channel: by its id where the link has it (`/channel/UC…`), else by its [handle]
+     * (`/@name`, or the older `/c/name` and `/user/name`), which the box looks up.
+     */
+    data class YouTubeChannel(val channelId: String?, val handle: String?) : SentLink()
 
     /** A song or video from music.youtube.com, played as music. */
     data class YouTubeMusic(val id: String) : SentLink()
@@ -23,10 +35,36 @@ sealed class SentLink {
      */
     data class Film(val id: String, val type: String?) : SentLink()
 
+    /** A video file or stream (.mp4, .mkv, .webm, .mov, .m3u8, .mpd), played in Neon Tokyo's own player. */
+    data class Media(val url: String) : SentLink()
+
+    /**
+     * Any other web page (a Netflix title, an SVT Play programme, a news clip): opened in the TV
+     * app that takes such links, else looked up by the page's title in Neon Tokyo.
+     */
+    data class Web(val url: String, val host: String) : SentLink()
+
     companion object {
         private val VideoId = Regex("[A-Za-z0-9_-]{11}")
+        private val ListId = Regex("[A-Za-z0-9_-]{10,64}")
+        private val ChannelId = Regex("UC[A-Za-z0-9_-]{22}")
+        private val Handle = Regex("[A-Za-z0-9._-]{3,100}")
+        private val HMS = Regex("""(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?""")
+
+        /** Seconds from YouTube's `t`/`start` forms: "95", "95s", "1m35s", "1h2m3s"; 0 when none. */
+        internal fun seconds(t: String?): Int {
+            val v = t?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return 0
+            val m = HMS.matchEntire(v) ?: return 0
+            val (h, mi, se) = m.destructured
+            val total = (h.toIntOrNull() ?: 0) * 3600 + (mi.toIntOrNull() ?: 0) * 60 + (se.toIntOrNull() ?: 0)
+            return total.coerceIn(0, 24 * 3600)
+        }
         private val ImdbId = Regex("tt\\d{7,9}")
         private val StremioDetail = Regex("""detail/(movie|series)/(tt\d{7,9})""")
+        private val MediaEnds = setOf("mp4", "m4v", "mkv", "webm", "mov", "m3u8", "mpd")
+        /** Hosts the box reads itself: a link of theirs it can't place is searched as words, not opened as a page. */
+        private fun known(host: String) = listOf("youtube.com", "youtu.be", "youtube-nocookie.com", "imdb.com", "stremio.com", "strem.io", "spotify.com", "spotify.link")
+            .any { host == it || host.endsWith(".$it") }
 
         /** What [text] links to, or null when it is no link the box opens itself (a search, then). */
         fun of(text: String): SentLink? {
@@ -45,21 +83,36 @@ sealed class SentLink {
             val rest = afterScheme.removePrefix(afterScheme.substringBefore('/').substringBefore('?').substringBefore('#'))
             val path = rest.substringBefore('?').substringBefore('#')
             val query = rest.substringAfter('?', "").substringBefore('#')
-            fun param(name: String): String? = query.split('&').firstNotNullOfOrNull { p ->
+            // (a start in the fragment too: youtube.com/watch?v=…#t=95)
+            val fragment = rest.substringAfter('#', "")
+            fun param(name: String): String? = (query.split('&') + fragment.split('&')).firstNotNullOfOrNull { p ->
                 val k = p.substringBefore('=')
                 if (k == name) p.substringAfter('=', "") else null
             }
             fun id(s: String?): String? = s?.take(11)?.takeIf { VideoId.matches(it) }
+            fun video(id: String) = YouTube(
+                id,
+                startS = seconds(param("t") ?: param("start")),
+                list = param("list")?.takeIf { ListId.matches(it) },
+                index = param("index")?.toIntOrNull()?.let { it - 1 }?.takeIf { it >= 0 } ?: -1
+            )
             return when {
-                host == "youtu.be" -> id(path.trim('/').substringBefore('/'))?.let { YouTube(it) }
+                host == "youtu.be" -> id(path.trim('/').substringBefore('/'))?.let { video(it) }
                 host == "music.youtube.com" -> id(param("v"))?.let { YouTubeMusic(it) }
                 host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") -> {
                     val seg = path.trim('/').split('/')
+                    val first = seg.firstOrNull().orEmpty()
                     when {
-                        seg.firstOrNull() == "watch" -> id(param("v"))
-                        seg.size >= 2 && seg[0] in setOf("shorts", "live", "embed", "v") -> id(seg[1])
-                        else -> null
-                    }?.let { YouTube(it) }
+                        first == "playlist" -> param("list")?.takeIf { ListId.matches(it) }?.let { YouTubePlaylist(it) }
+                        first == "channel" && seg.size >= 2 && ChannelId.matches(seg[1]) -> YouTubeChannel(seg[1], null)
+                        first.startsWith("@") && Handle.matches(first.drop(1)) -> YouTubeChannel(null, first)
+                        first in setOf("c", "user") && seg.size >= 2 && Handle.matches(seg[1]) -> YouTubeChannel(null, "$first/${seg[1]}")
+                        else -> when {
+                            first == "watch" -> id(param("v"))
+                            seg.size >= 2 && first in setOf("shorts", "live", "embed", "v") -> id(seg[1])
+                            else -> null
+                        }?.let { video(it) }
+                    }
                 }
                 host == "imdb.com" || host.endsWith(".imdb.com") -> {
                     val seg = path.trim('/').split('/')
@@ -73,6 +126,10 @@ sealed class SentLink {
                     else if (seg.size >= 2 && seg[0] in setOf("track", "album", "playlist", "artist", "show", "episode")) Spotify("https://open.spotify.com/${seg[0]}/${seg[1]}")
                     else null
                 }
+                // A file or stream of its own, by the path's ending (.../film.mp4, .../master.m3u8)
+                path.substringAfterLast('/').substringAfterLast('.', "").lowercase() in MediaEnds -> Media(link)
+                // Any other page, where it is a page (http or https with a host)
+                !known(host) && host.contains('.') && link.startsWith("http", ignoreCase = true) -> Web(link, host.removePrefix("www."))
                 else -> null
             }
         }

@@ -13,7 +13,7 @@
 :root {
   --night: #050a1a; --glass: rgba(14, 30, 58, 0.62); --rim: rgba(255, 255, 255, 0.16);
   --text: #f2f7ff; --soft: rgba(242, 247, 255, 0.72); --faint: rgba(242, 247, 255, 0.5);
-  --cyan: #39c4ff; --yes: #86ff6a; --no: #ff8a6b; --pink: #ff6ad5;
+  --cyan: #39c4ff; --yes: #39c4ff; --no: #ff8a6b; --pink: #ff6ad5;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; background: var(--night); overscroll-behavior: none; }
@@ -32,6 +32,12 @@ body {
 .glow.on { opacity: 0.42; }
 .screen { position: fixed; inset: 0; display: none; flex-direction: column; padding: max(20px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); }
 .screen.on { display: flex; }
+/* the room on the TV has closed (its sheet shut, the box asleep): said, not a frozen pile */
+.gone { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 20; display: none;
+  padding: 14px 16px; border-radius: 18px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--rim); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  font-size: 15px; line-height: 1.35; color: rgba(255,255,255,0.86); }
+.gone.on { display: block; }
+.gone b { color: #fff; font-weight: 500; }
 
 /* Join */
 #join { justify-content: center; max-width: 460px; margin: 0 auto; }
@@ -59,6 +65,25 @@ input.name::placeholder { color: var(--faint); }
 .top { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .top .title { font-size: 15px; color: var(--soft); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .faces { display: flex; }
+/* What the room swipes, chosen from a phone as from the TV's chips (the pill opens the chooser) */
+.pilebtn {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px 7px 14px; border-radius: 999px; border: 0;
+  font: inherit; font-size: 14px; color: var(--text); background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px var(--rim); cursor: pointer;
+}
+.pilebtn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s; }
+.pilebtn.open svg { transform: rotate(180deg); }
+.pick {
+  position: absolute; left: 18px; right: 18px; top: calc(max(20px, env(safe-area-inset-top)) + 52px); z-index: 6; padding: 16px 16px 18px; border-radius: 22px;
+  background: rgba(8, 16, 34, 0.9); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+  box-shadow: inset 0 0 0 1px var(--rim), 0 24px 60px rgba(0, 0, 0, 0.55);
+  opacity: 0; transform: translateY(-8px); pointer-events: none; transition: opacity .2s, transform .25s;
+}
+.pick.on { opacity: 1; transform: none; pointer-events: auto; }
+.pick .label { font-size: 12px; letter-spacing: 1.6px; color: var(--faint); margin: 2px 2px 10px; }
+.pick .label + .chips + .label { margin-top: 18px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 8px 14px; border-radius: 999px; border: 0; font: inherit; font-size: 14px; color: var(--text); background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px var(--rim); cursor: pointer; }
+.chip.on { color: #06101f; background: #fff; box-shadow: 0 0 18px rgba(57, 196, 255, 0.35); }
 .face {
   width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; color: #06101f;
   margin-left: -6px; box-shadow: 0 0 0 2px var(--night); transition: opacity .3s;
@@ -69,6 +94,7 @@ input.name::placeholder { color: var(--faint); }
   background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px var(--rim); display: none; align-self: center;
 }
 .note.on { display: block; }
+.note .solo { margin-left: 6px; padding: 3px 12px; border-radius: 999px; font: inherit; font-size: 13px; color: var(--night); background: #fff; border: 0; }
 .stage { position: relative; flex: 1; margin: 14px auto 0; width: 100%; max-width: 420px; }
 .card {
   position: absolute; left: 50%; top: 50%; width: var(--cw, 300px); height: var(--ch, 450px);
@@ -80,7 +106,8 @@ input.name::placeholder { color: var(--faint); }
 .card .shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 52%, rgba(5, 10, 26, 0.55) 70%, rgba(5, 10, 26, 0.94) 100%); }
 .card .words { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 20px 22px; }
 .card .name { font-size: 26px; line-height: 1.1; letter-spacing: -0.3px; text-wrap: balance; }
-.card .meta { margin-top: 7px; font-size: 14px; color: var(--soft); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.card .meta { margin-top: 7px; font-size: 14px; color: var(--soft); display: flex; gap: 0; flex-wrap: wrap; align-items: center; }
+.meta .sep { opacity: .6; margin: 0 .45em; }
 .star { color: #ffd66b; }
 .card .about {
   position: absolute; inset: 0; padding: 26px 22px; background: rgba(5, 10, 26, 0.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
@@ -89,6 +116,7 @@ input.name::placeholder { color: var(--faint); }
 .card .about .aname { font-size: 22px; margin-bottom: 10px; }
 .card.open .about { opacity: 1; }
 .card .mine { position: absolute; top: 14px; left: 14px; font-size: 12px; color: #fff; padding: 5px 10px; border-radius: 999px; background: rgba(255,106,213,.32); box-shadow: inset 0 0 0 1px rgba(255,106,213,.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.card .mine.on { background: rgba(10,16,32,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); }
 .card .tap { position: absolute; top: 14px; right: 14px; font-size: 12px; color: var(--soft); padding: 5px 10px; border-radius: 999px; background: rgba(5,10,26,.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .stamp {
   position: absolute; top: 28px; font-size: 30px; letter-spacing: 3px; padding: 4px 14px; border-radius: 12px; border: 3px solid; opacity: 0;
@@ -110,23 +138,43 @@ input.name::placeholder { color: var(--faint); }
 .round svg { width: 30px; height: 30px; }
 .round.no svg { stroke: var(--no); }
 .round.yes svg { fill: var(--yes); }
-.round.yes:active { box-shadow: inset 0 0 0 2px var(--yes), 0 0 30px rgba(134,255,106,.4); }
+.round.yes:active { box-shadow: inset 0 0 0 2px var(--yes), 0 0 30px rgba(57,196,255,.45); }
 .round.no:active { box-shadow: inset 0 0 0 2px var(--no), 0 0 30px rgba(255,138,107,.4); }
+.buttons { align-items: center; }
+.round.small { width: 52px; height: 52px; }
+.round.small svg { width: 22px; height: 22px; stroke: var(--soft); }
+.round.small:disabled { opacity: .32; cursor: default; }
+.round.small:disabled:active { transform: none; }
+.note.asks { border-radius: 20px; padding: 11px 16px 12px; }
+/* The room's own code on this phone (Invite with no share sheet) */
+.codebox { position: fixed; inset: 0; z-index: 40; display: none; place-items: center; background: rgba(3, 7, 18, 0.72);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.codebox.on { display: grid; }
+.code-card { width: min(300px, 84vw); padding: 22px 22px 18px; border-radius: 26px; text-align: center; background: var(--glass); box-shadow: inset 0 0 0 1px var(--rim), 0 20px 50px rgba(0, 0, 0, 0.5); }
+.code-qr { width: 196px; height: 196px; margin: 0 auto 14px; padding: 10px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(57, 196, 255, 0.28), 0 0 26px rgba(57, 196, 255, 0.16); }
+.code-qr svg { display: block; width: 100%; height: 100%; }
+.code-card p { margin: 0 0 14px; font-size: 15px; line-height: 1.4; color: var(--soft); }
+.code-card .solo { margin: 0; padding: 9px 26px; border: 0; border-radius: 999px; font: inherit; font-size: 15px; color: var(--night); background: #fff; }
+.note .acts { display: flex; justify-content: center; gap: 10px; margin-top: 9px; }
+.note .acts .solo { margin: 0; padding: 6px 18px; font-size: 14px; }
+.note .solo.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--rim); }
 .hint { text-align: center; font-size: 12px; color: var(--faint); margin-top: 10px; }
 
 /* Match */
 #match { align-items: center; justify-content: center; text-align: center; z-index: 5; }
 #match .who { color: var(--faint); font-size: 14px; margin-top: 4px; animation: fadeup .5s .32s both; }
-#match .eyebrow { font-size: 13px; letter-spacing: 4px; color: var(--pink); text-shadow: 0 0 16px rgba(255,106,213,.7); }
+#match .eyebrow { font-size: 13px; letter-spacing: 4px; color: var(--cyan); text-shadow: 0 0 16px rgba(57,196,255,.7); }
 #match .poster {
   width: min(62vw, 260px); aspect-ratio: 2 / 3; border-radius: 20px; background-size: cover; background-position: center; margin: 18px auto 0;
-  box-shadow: 0 0 0 1.5px rgba(255,106,213,.6), 0 0 60px rgba(255,106,213,.35), 0 30px 60px rgba(0,0,0,.6);
+  box-shadow: 0 0 0 1.5px rgba(57,196,255,.6), 0 0 60px rgba(57,196,255,.35), 0 30px 60px rgba(0,0,0,.6);
   animation: rise .7s cubic-bezier(.2,.9,.25,1.2) both;
 }
 #match h2 { font-size: 28px; font-weight: 500; margin-top: 18px; line-height: 1.1; text-wrap: balance; animation: fadeup .5s .2s both; }
 #match .meta { color: var(--soft); font-size: 15px; margin-top: 6px; animation: fadeup .5s .28s both; }
 #match .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; width: min(100%, 340px); animation: fadeup .5s .36s both; }
 #match .done { color: var(--yes); font-size: 16px; margin-top: 22px; display: none; }
+#backBtn { margin-top: 16px; width: min(100%, 340px); text-decoration: none; display: block; text-align: center; }
+#backBtn[hidden] { display: none; }
 @keyframes rise { from { transform: translateY(30px) scale(.86); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fadeup { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -136,6 +184,7 @@ input.name::placeholder { color: var(--faint); }
 <div class="sky"></div>
 <div class="glow" id="glow"></div>
 
+<div class="gone" id="gone" role="status"><b>The room on the TV has closed.</b> For a new one, open What should we watch? on the TV and scan its code again.</div>
 <section class="screen on" id="join">
   <div class="eyebrow">NEON TOKYO</div>
   <h1>What should we watch?</h1>
@@ -150,8 +199,15 @@ input.name::placeholder { color: var(--faint); }
 
 <section class="screen" id="swipe">
   <div class="top">
-    <div class="title" id="topTitle">What should we watch?</div>
+    <button class="pilebtn" id="pileBtn" aria-expanded="false" aria-controls="pick"><span id="pileLabel">Films</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="title" id="topTitle"></div>
     <div class="faces" id="faces"></div>
+  </div>
+  <div class="pick" id="pick" role="dialog" aria-label="What to swipe">
+    <div class="label">SWIPE</div>
+    <div class="chips" id="kinds"></div>
+    <div class="label">MOOD</div>
+    <div class="chips" id="moods"></div>
   </div>
   <div class="note" id="note"></div>
   <div class="stage" id="stage">
@@ -159,6 +215,7 @@ input.name::placeholder { color: var(--faint); }
   </div>
   <div class="buttons">
     <button class="round no" id="noBtn" aria-label="No"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg></button>
+    <button class="round small undo" id="undoBtn" aria-label="Undo the last swipe" disabled><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
     <button class="round yes" id="yesBtn" aria-label="Yes"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.7 4.5c2.1 0 3.6 1.1 5.3 3 1.7-1.9 3.2-3 5.3-3 3.7 0 5.8 3.7 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg></button>
   </div>
   <div class="hint">Swipe right for yes, left for no. Tap a poster for the story.</div>
@@ -175,6 +232,7 @@ input.name::placeholder { color: var(--faint); }
     <button class="btn" id="againBtn">Keep swiping</button>
   </div>
   <div class="done" id="mDone">It's on the TV now. Enjoy!</div>
+  <a class="btn" id="backBtn" hidden>Back to the remote</a>
 </section>
 
 <script>
@@ -184,6 +242,7 @@ input.name::placeholder { color: var(--faint); }
   var $ = function (id) { return document.getElementById(id); };
   var me = sessionStorage.getItem("wm-id" + BASE);
   if (!me) { me = ""; var c = "abcdefghjkmnpqrstuvwxyz23456789"; var r = new Uint32Array(12); (window.crypto || window.msCrypto).getRandomValues(r); for (var i = 0; i < 12; i++) me += c[r[i] % c.length]; sessionStorage.setItem("wm-id" + BASE, me); }
+  var misses = 0;
   var joined = false, v = -1, queue = [], shown = [], matchId = null, opened = false, pollT = null, busy = false, askedMore = false, lastState = null;
 
   $("name").value = localStorage.getItem("wm-name") || "";
@@ -199,9 +258,20 @@ input.name::placeholder { color: var(--faint); }
     if (t.year) bits.push(t.year);
     if (t.genres && t.genres.length) bits.push(t.genres.slice(0, 2).join(", "));
     if (t.type === "series") bits.push("Series");
-    var s = bits.map(esc).join(" · ");
-    if (t.rating) s += (s ? " · " : "") + '<span class="star">★</span> ' + esc(t.rating);
-    return s;
+    // (the TV's own facts line: one spaced dot between facts and "IMDb" before the rating; each fact
+    // its own piece, as the line is a flex row that ate the spaces round the dots, round 53)
+    if (t.rating) bits.push("IMDb " + t.rating);
+    return bits.map(function (b) { return "<span>" + esc(b) + "</span>"; }).join('<span class="sep">·</span>');
+  }
+  // (two genres that would wrap the card's facts line keep the first: round 55 found a dot left at
+  // the end of a line, "2014 · Adventure, Drama ·")
+  // (read again whenever the cards change size: the room's note coming makes them narrower)
+  function fitMeta(c, t) {
+    var m = c && t && c.querySelector(".words .meta");
+    if (!m || !t.genres || t.genres.length < 2) return;
+    m.innerHTML = metaOf(t);
+    var lh = parseFloat(getComputedStyle(m).fontSize) * 1.3 || 20;
+    if (m.offsetHeight > lh * 1.4) m.innerHTML = metaOf({ year: t.year, genres: t.genres.slice(0, 1), type: t.type, rating: t.rating });
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
@@ -230,7 +300,11 @@ input.name::placeholder { color: var(--faint); }
     get("/state").then(function (s) {
       if (joined && s.known === false) { post("/join", { id: me, name: localStorage.getItem("wm-name") || "" }).then(function (j) { takeDeck(j.v, j.deck); take(j); }); }
       else take(s);
-    }).catch(function () {}).then(function () { pollT = setTimeout(poll, document.hidden ? 4000 : 1500); });
+      misses = 0; $("gone").classList.remove("on");
+    }).catch(function () {
+      // (three missed answers in a row: the TV's room is gone; the page keeps asking, quietly)
+      if (++misses >= 3 && joined) $("gone").classList.add("on");
+    }).then(function () { pollT = setTimeout(poll, misses >= 3 ? 5000 : (document.hidden ? 4000 : 1500)); });
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden && joined) poll(); });
 
@@ -246,15 +320,54 @@ input.name::placeholder { color: var(--faint); }
       faces.appendChild(f);
     });
     var others = (s.players || []).filter(function (p) { return !p.you && !p.away; }).map(function (p) { return p.name; });
-    $("topTitle").textContent = others.length ? "With " + listOf(others) : "What should we watch?";
+    // (what the room swipes on the pill, who with beside it: "Comedy films", "With Sara")
+    $("topTitle").textContent = others.length ? "With " + listOf(others) : "";
+    pileAs(s.kind || "movie", s.mood || null);
     var note = $("note");
     if (s.problem) { note.textContent = s.problem; note.classList.add("on"); }
-    else if (joined && (s.inRoom || 0) < 2) { note.textContent = "Waiting for someone else: they scan the code on the TV"; note.classList.add("on"); }
+    else if (joined && (s.inRoom || 0) < 2 && s.solo) { note.textContent = "Just you: your first yes is the one"; note.classList.add("on"); }
+    else if (joined && (s.inRoom || 0) < 2) {
+      // (alone: wait for someone, or pick for yourself)
+      // (the buttons on a row of their own under the words, Invite first where the phone can send
+      // the room: round 55 found them squeezed in at the end of the words' second line)
+      note.innerHTML = 'Waiting for someone: they scan the TV’s code, or you invite them.' +
+        '<div class="acts"><button class="solo" id="inviteBtn">Invite</button>' +
+        '<button class="solo ghost" id="soloBtn">Just me</button></div>';
+      note.classList.add("on", "asks");
+      $("soloBtn").addEventListener("click", function () { post("/solo", {}).then(take); });
+      $("inviteBtn").addEventListener("click", invite);
+    }
     else note.classList.remove("on");
+    if (!(joined && (s.inRoom || 0) < 2 && !s.solo)) note.classList.remove("asks");
     if (s.v !== v && !s.loading) get("/deck").then(function (d) { takeDeck(d.v, d.deck); });
     if (s.loading && !queue.length) emptyAs("Getting the films", "");
     if (s.match && s.match.id !== matchId) showMatch(s.match);
     if (!s.match && matchId) { matchId = null; opened = false; show("swipe"); }
+  }
+  // Another phone on the same Wi-Fi joins from a link as well as from the TV's code: the share
+  // sheet sends this room's address (never the way back to this phone's remote)
+  // (the box's page is plain http, where phones have no share sheet: there this phone shows the
+  // room's code for the other one's camera, fc4)
+  function invite() {
+    if (navigator.share) {
+      navigator.share({ title: "What should we watch?", text: "Swipe films with me on the TV", url: location.href.split("#")[0] }).catch(function () {});
+      return;
+    }
+    var box = $("codeBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "codeBox";
+      box.className = "codebox";
+      box.innerHTML = '<div class="code-card"><div class="code-qr" id="codeQr"></div>' +
+        '<p>Point the other phone’s camera at this code. It joins this room.</p>' +
+        '<button class="solo" id="codeDone">Done</button></div>';
+      document.body.appendChild(box);
+      $("codeDone").addEventListener("click", function () { box.classList.remove("on"); });
+      box.addEventListener("click", function (e) { if (e.target === box) box.classList.remove("on"); });
+    }
+    if (!$("codeQr").firstChild) fetch(BASE + "/qr.svg", { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (t) { $("codeQr").innerHTML = t; }).catch(function () {});
+    box.classList.add("on");
   }
   function listOf(a) { return a.length < 3 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
 
@@ -278,8 +391,12 @@ input.name::placeholder { color: var(--faint); }
     var cw = Math.min(w, h * 2 / 3);
     st.style.setProperty("--cw", cw + "px");
     st.style.setProperty("--ch", cw * 1.5 + "px");
+    cards.forEach(function (c) { fitMeta(c, c._t); });
   }
   window.addEventListener("resize", fit);
+  // (and whenever the room's note above it comes, goes or wraps: the cards shrink to the room
+  // left, never over the note's buttons or under Yes and No)
+  if (window.ResizeObserver) new ResizeObserver(fit).observe($("stage"));
   function draw() {
     var stage = $("stage");
     cards.forEach(function (c) { c.remove(); });
@@ -288,6 +405,8 @@ input.name::placeholder { color: var(--faint); }
       var c = card(t);
       if (i < a.length - 1) c.classList.add("back"); else hold(c, t);
       stage.appendChild(c);
+      c._t = t;
+      fitMeta(c, t);
       cards.push(c);
     });
     queue.slice(2, 5).forEach(function (t) { var im = new Image(); im.src = t.poster; });
@@ -311,7 +430,7 @@ input.name::placeholder { color: var(--faint); }
       '<div class="pic" style="background-image:url(\'' + t.poster + '\')"></div><div class="shade"></div>' +
       '<div class="stamp yes">YES</div><div class="stamp no">NO</div>' +
       (t.about ? '<div class="tap">Story</div>' : '') +
-      (t.mine ? '<div class="mine">On your list</div>' : '') +
+      (t.mine ? '<div class="mine">On your list</div>' : t.from ? '<div class="mine on">' + esc(t.from) + '</div>' : '') +
       '<div class="words"><div class="name">' + esc(t.name) + '</div><div class="meta">' + metaOf(t) + '</div></div>' +
       '<div class="about"><div class="aname">' + esc(t.name) + '</div>' + esc(t.about || "") + '</div>';
     return c;
@@ -356,14 +475,33 @@ input.name::placeholder { color: var(--faint); }
     }
     if (navigator.vibrate) navigator.vibrate(like ? 12 : 6);
     post("/vote", { id: me, title: t.id, like: like }).then(take).catch(function () {});
+    $("undoBtn").disabled = false;
     setTimeout(function () { busy = false; draw(); }, 230);
   }
+  // The last swipe back (a slipped thumb): the box forgets it and the card comes back on top
+  function undo() {
+    if (busy || matchId || !shown.length) return;
+    busy = true;
+    post("/undo", { id: me }).then(function (s) {
+      if (s.back) {
+        shown = shown.filter(function (id) { return id !== s.back.id; });
+        queue = queue.filter(function (t) { return t.id !== s.back.id; });
+        queue.unshift(s.back);
+        if (navigator.vibrate) navigator.vibrate(8);
+      } else $("undoBtn").disabled = true;
+      take(s);
+      busy = false;
+      draw();
+    }).catch(function () { busy = false; });
+  }
+  $("undoBtn").addEventListener("click", undo);
   $("yesBtn").addEventListener("click", function () { vote(true); });
   $("noBtn").addEventListener("click", function () { vote(false); });
   document.addEventListener("keydown", function (e) {
     if (!joined || matchId) return;
     if (e.key === "ArrowRight") vote(true);
     if (e.key === "ArrowLeft") vote(false);
+    if (e.key === "Backspace" && e.target.tagName !== "INPUT") undo();
   });
 
   // ---- The match ----
@@ -379,13 +517,62 @@ input.name::placeholder { color: var(--faint); }
     $("glow").classList.add("on");
     $("mActions").style.display = "";
     $("mDone").style.display = "none";
+    $("backBtn").hidden = true;
     if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
     show("match");
   }
+  // The phone remote that brought this phone here, on the same box: the way back once the film is on
+  var back = (function () {
+    var m = /[#&]back=([^&]+)/.exec(location.hash);
+    if (!m) return null;
+    try {
+      var u = new URL(decodeURIComponent(m[1]));
+      return (u.protocol === "http:" || u.protocol === "https:") && u.hostname === location.hostname ? u.href : null;
+    } catch (e) { return null; }
+  })();
+  if (back) $("backBtn").href = back;
   $("openBtn").addEventListener("click", function () {
-    post("/open", {}).then(function () { opened = true; $("mActions").style.display = "none"; $("mDone").style.display = "block"; });
+    post("/open", {}).then(function () {
+      opened = true; $("mActions").style.display = "none"; $("mDone").style.display = "block";
+      if (back) $("backBtn").hidden = false;
+    });
   });
   $("againBtn").addEventListener("click", function () { post("/again", {}).then(take); });
+
+  // ---- What the room swipes: Films, Series or Both, and a mood, from any phone ----
+  var KINDS = [["movie", "Films"], ["series", "Series"], ["both", "Both"]];
+  var MOODS = [null, "Comedy", "Action", "Thriller", "Horror", "Romance", "Sci-Fi", "Animation", "Drama", "Crime"];
+  var pile = { kind: "movie", mood: null };
+  function pileAs(kind, mood) {
+    pile.kind = kind; pile.mood = mood;
+    var word = kind === "series" ? "series" : kind === "both" ? "films & series" : "films";
+    $("pileLabel").textContent = mood ? mood + " " + word : word.charAt(0).toUpperCase() + word.slice(1);
+    chips("kinds", KINDS.map(function (k) { return { label: k[1], on: k[0] === kind, pick: { kind: k[0], mood: mood } }; }));
+    chips("moods", MOODS.map(function (m) { return { label: m || "Any mood", on: m === mood, pick: { kind: kind, mood: m } }; }));
+  }
+  function chips(id, list) {
+    var row = $(id); row.innerHTML = "";
+    list.forEach(function (c) {
+      var b = document.createElement("button");
+      b.className = "chip" + (c.on ? " on" : "");
+      b.textContent = c.label;
+      b.addEventListener("click", function () {
+        pickOpen(false);
+        if (c.on) return;
+        pileAs(c.pick.kind, c.pick.mood);
+        post("/pile", c.pick).then(take);
+      });
+      row.appendChild(b);
+    });
+  }
+  function pickOpen(on) {
+    $("pick").classList.toggle("on", on);
+    $("pileBtn").classList.toggle("open", on);
+    $("pileBtn").setAttribute("aria-expanded", on ? "true" : "false");
+  }
+  $("pileBtn").addEventListener("click", function () { pickOpen(!$("pick").classList.contains("on")); });
+  $("stage").addEventListener("pointerdown", function () { pickOpen(false); }, true);
+  pileAs("movie", null);
 
   // Who is in already, before joining
   get("/state").then(function (s) {

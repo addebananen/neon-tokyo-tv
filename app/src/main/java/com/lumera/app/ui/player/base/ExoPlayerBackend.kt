@@ -30,6 +30,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -327,6 +328,7 @@ class ExoPlayerBackend(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            android.util.Log.w("ExoPlayerBackend", "Playback error ${error.errorCodeName}", error)
             // A quick-start address that went stale: the retries go to the original one
             _sourceOptions.value.firstOrNull { it.id == currentSourceId }?.let { PlaybackWarmup.forget(it.url) }
             if (retryFromStartAfter416(error)) return
@@ -722,6 +724,26 @@ class ExoPlayerBackend(
         switchToSource(id, source)
     }
 
+    override fun addSubtitle(subtitle: PlayerSubtitleSource): Boolean {
+        if (released) return false
+        val id = currentSourceId ?: return false
+        val source = _sourceOptions.value.firstOrNull { it.id == id && !it.url.startsWith("magnet:") } ?: return false
+        val request = loadRequest ?: return false
+        val trackId = externalSubtitleTrackId(subtitle.id)
+        loadRequest = request.copy(subtitles = request.subtitles + subtitle)
+        externalSubtitleSources = externalSubtitleSources + (trackId to subtitle)
+        externalSubtitleLabelKeys = externalSubtitleLabelKeys + (trackId to normalizedSubtitleLabelKey(subtitle.label))
+        val audio = _uiState.value.selectedAudioTrackId
+        // the same source again, from where it is, now with the file beside it
+        switchToSource(id, source)
+        pendingAudioTrackId = audio
+        pendingSubtitleTrackId = trackId
+        forcedSubtitleTrackId = trackId
+        hasAppliedSubtitleLanguagePref = true
+        _uiState.update { it.copy(selectedSubtitleTrackId = trackId) }
+        return true
+    }
+
     override fun setAudioDelay(delayMs: Long) {
         if (released) return
         val safe = delayMs.coerceIn(-AUDIO_DELAY_LIMIT_MS, AUDIO_DELAY_LIMIT_MS)
@@ -736,6 +758,15 @@ class ExoPlayerBackend(
         if (audioSessionId <= 0) return true
         val ok = nightAudio.apply(audioSessionId, on)
         if (!ok && on) _uiState.update { it.copy(nightMode = false) }
+        return ok
+    }
+
+    override fun setClearVoices(on: Boolean): Boolean {
+        if (released) return false
+        _uiState.update { it.copy(clearVoices = on) }
+        if (audioSessionId <= 0) return true
+        val ok = nightAudio.voices(audioSessionId, on)
+        if (!ok && on) _uiState.update { it.copy(clearVoices = false) }
         return ok
     }
 
@@ -1288,6 +1319,7 @@ class ExoPlayerBackend(
             player.setAudioSessionId(audioSessionId)
         }
         if (_uiState.value.nightMode && audioSessionId > 0) nightAudio.apply(audioSessionId, true)
+        if (_uiState.value.clearVoices && audioSessionId > 0) nightAudio.voices(audioSessionId, true)
         if (frameRateManager != null) {
             player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         }
@@ -1387,7 +1419,7 @@ class ExoPlayerBackend(
             } else {
                 DefaultMediaSourceFactory(upstream)
             }
-            return factory.createMediaSource(mediaItem)
+            return withLocalSubtitles(mediaItem) { factory.createMediaSource(it) }
         }
 
         // HLS/DASH factories don't support SubtitleConfigurations on the MediaItem,
@@ -1413,10 +1445,27 @@ class ExoPlayerBackend(
         if (subtitleConfigs.isEmpty()) return mainSource
 
         val subtitleSources = subtitleConfigs.map { config ->
-            SingleSampleMediaSource.Factory(okHttpFactory)
+            // (a file on the TV, sent from a phone, is read from the disk)
+            SingleSampleMediaSource.Factory(if (config.uri.scheme == "file") DefaultDataSource.Factory(appContext) else okHttpFactory)
                 .createMediaSource(config, C.TIME_UNSET)
         }
         return MergingMediaSource(mainSource, *subtitleSources.toTypedArray())
+    }
+
+    /**
+     * Neon Tokyo OS: subtitle files on the TV itself (sent from a phone) beside a film streamed
+     * over the network: read from the disk as their own source, the film's own data path left
+     * as it was (its factory reads only http).
+     */
+    private fun withLocalSubtitles(mediaItem: MediaItem, build: (MediaItem) -> MediaSource): MediaSource {
+        val configs = mediaItem.localConfiguration?.subtitleConfigurations.orEmpty()
+        val local = configs.filter { it.uri.scheme == "file" }
+        if (local.isEmpty()) return build(mediaItem)
+        val main = build(mediaItem.buildUpon().setSubtitleConfigurations(configs.filterNot { it.uri.scheme == "file" }).build())
+        val files = local.map { config ->
+            SingleSampleMediaSource.Factory(DefaultDataSource.Factory(appContext)).createMediaSource(config, C.TIME_UNSET)
+        }
+        return MergingMediaSource(main, *files.toTypedArray())
     }
 
     private var torrentOkHttpClient: OkHttpClient? = null

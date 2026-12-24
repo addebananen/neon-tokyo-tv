@@ -97,9 +97,16 @@ class NeonHomeActivity : ComponentActivity() {
         super.onResume()
         // Neon Tokyo OS: back on Home means back to the UI's 4K60, whatever a film or app left behind
         if (com.lumera.app.os.NeonOs.active) {
-            com.lumera.app.os.HdmiModeOwner.home(this)
+            // (and the scene on the tile in focus plays again, if it had come to rest)
+            HomeAmbient.stir()
             // Day & night: the look for the time of day, put on as Home comes up
             OsDayNight.follow(this)
+        }
+        // The SK3 box alone: its HDMI mode, its picture settings, Instant replay, its own
+        // screen-sharing and Cast receivers (the TCL is the screen itself, and Google TV's own
+        // Chromecast takes the phone's Cast)
+        if (com.lumera.app.os.NeonOs.box) {
+            com.lumera.app.os.HdmiModeOwner.home(this)
             // A mode picked in the Control Center's Picture page shows at once behind it
             com.lumera.app.os.DisplayPrefs.onChange = { runOnUiThread { com.lumera.app.os.HdmiModeOwner.home(this) } }
             // Once per start: what the box's own picture settings hold, for box day (no root)
@@ -276,9 +283,13 @@ class NeonHomeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Neon Tokyo OS: the whole screen before the first frame (not only from onResume)
         com.lumera.app.os.NeonOs.fullScreen(this)
+        // The glass's GL setup first, on its own thread, while the rest of Home is built
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.launcher.glass.NeonGlass.wanted(this)) {
+            com.lumera.app.launcher.glass.NeonGlassRenderer.warm()
+        }
         if (com.lumera.app.os.NeonOs.active) HomeWeather.placeSun(this)
         if (com.lumera.app.os.NeonOs.active) warmHomeBackdrop(this)
-        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.DecoderManager.report(this)
+        if (com.lumera.app.os.NeonOs.box) com.lumera.app.os.DecoderManager.report(this)
         // Neon Tokyo OS: how the box rests (Home's quiet, the screensaver, sleep), and its own
         // screensaver as the system's
         if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsRest.load(this); com.lumera.app.os.OsRest.ensure(this) }
@@ -306,6 +317,7 @@ class NeonHomeActivity : ComponentActivity() {
         if (!preview && com.lumera.app.os.NeonOs.active && AppLeave.arrive()) AppLeave.stillWindow(this)
         if (intent.hasExtra(EXTRA_SWITCHER)) {
             previewSwitcher = intent.getStringExtra(EXTRA_SWITCHER)
+            SwitcherNow.ask(intent)
             switcherOpens.intValue++
         }
         // on a real Home launch (e.g. just after the TV booted), bring the Siri Remote bridge back
@@ -330,6 +342,9 @@ class NeonHomeActivity : ComponentActivity() {
         // The CI's Top Shelf preview (Neon Tokyo OS): a few well-known films instead of the history
         TopShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "demo"
         MusicShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "music"
+        YtShelf.demo = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "youtube"
+        // The CI's stand-in app inside Neon Tokyo (the bass thread's Dojo registers the real one)
+        if (preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("extra") == "demo") HomeExtraApps.demo()
         // The CI's Games tab (Neon Tokyo OS): opened on it, with two made-up controllers (the emulator has none)
         com.lumera.app.os.OsGames.demo = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("games") == "demo"
         if (preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("tab") == "games") HomeGamesHook.open = true
@@ -494,6 +509,7 @@ class NeonHomeActivity : ComponentActivity() {
             previewBluetoothList = intent.getStringExtra(EXTRA_BLUETOOTH_LIST)
             if (intent.hasExtra(EXTRA_SWITCHER)) {
             previewSwitcher = intent.getStringExtra(EXTRA_SWITCHER)
+            SwitcherNow.ask(intent)
             switcherOpens.intValue++
         }
         }

@@ -10,6 +10,7 @@ import java.net.URLEncoder
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
+import com.lumera.app.os.prefsOf
 /** The sky outside, as the home screen shows it. */
 enum class WeatherKind { Clear, Clouds, Fog, Drizzle, Rain, Snow, Storm }
 
@@ -54,7 +55,7 @@ internal object HomeWeather {
     /** How fresh the weather has to be before it is fetched again. */
     const val FRESH_MS = 30 * 60_000L
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.prefsOf(PREFS)
 
     /** The place picked in Settings, or null to go by the TV's time zone. */
     fun place(context: Context): WeatherPlace? =

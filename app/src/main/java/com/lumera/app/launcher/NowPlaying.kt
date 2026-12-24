@@ -32,7 +32,17 @@ data class Track(
     val duration: Long = 0L,
     val position: Long = -1L,
     val positionAt: Long = 0L,
-    val speed: Float = 1f
+    val speed: Float = 1f,
+    /** What the app lets others do with it ([PlaybackState]'s ACTION_ flags; 0 when it says nothing). */
+    val actions: Long = 0L,
+    /** The media session's own tag: tells the box's own players apart, which share one package. */
+    val tag: String? = null,
+    /** The title after this one in the app's queue, where it shares its queue (a song's playlist). */
+    val upNext: String? = null,
+    /** Neon Tokyo OS: the app's own buttons (like, shuffle, repeat), its session's custom actions, two at most. */
+    val extras: List<TrackExtra> = emptyList(),
+    /** Neon Tokyo OS: what comes after it in the app's queue, in order (twelve at most), to pick one from. */
+    val queue: List<QueueEntry> = emptyList()
 ) {
     /** Where it is now, worked out from the last position the app gave. */
     fun positionNow(uptime: Long = android.os.SystemClock.elapsedRealtime()): Long {
@@ -43,11 +53,33 @@ data class Track(
 }
 
 /**
+ * One of the app's own buttons for what plays ([PlaybackState.CustomAction]): its [action] to send
+ * back, its [name] ("Thumbs up", "Shuffle"), its own [icon] where it could be read, and, for the
+ * CI's stand-in only, whether it is [on].
+ */
+data class TrackExtra(val action: String, val name: String, val icon: android.graphics.Bitmap? = null, val on: Boolean = false)
+
+/** A title further on in the app's queue: its [id] to skip to, its [title] and who made it. */
+data class QueueEntry(val id: Long, val title: String, val artist: String? = null, val art: Bitmap? = null)
+
+/**
  * Android only tells an app what other apps play once it is a notification listener, the
  * switch Google TV keeps for the system. It is flipped over ADB (or by Neon Tokyo itself
- * after WRITE_SECURE_SETTINGS was granted); this service then does nothing but exist.
+ * after WRITE_SECURE_SETTINGS was granted); on a TV this service then does nothing but exist.
+ * Neon Tokyo OS also gives other apps' notifications to [com.lumera.app.os.OsAppNotices]: the
+ * box's banners and the Control Center's list.
  */
-class NowPlayingListener : NotificationListenerService()
+class NowPlayingListener : NotificationListenerService() {
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?, rankingMap: android.service.notification.NotificationListenerService.RankingMap?) {
+        if (sbn == null || !com.lumera.app.os.NeonOs.active) return
+        com.lumera.app.os.OsAppNotices.posted(this, sbn, rankingMap)
+    }
+
+    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn == null || !com.lumera.app.os.NeonOs.active) return
+        com.lumera.app.os.OsAppNotices.removed(sbn)
+    }
+}
 
 /**
  * What plays now, for the music widget: the first app playing, or else the last one paused.
@@ -90,6 +122,24 @@ class NowPlaying(context: Context) {
     fun previous() {
         hub.previous()
     }
+
+    /** Moves [ms] on (or back, when negative) from where it is now, as far as the app lets it. */
+    fun seekBy(ms: Long) {
+        hub.seekBy(ms)
+    }
+
+    /** One of the app's own buttons ([TrackExtra.action]), as its own remote would press it. */
+    fun custom(action: String) {
+        hub.custom(action)
+    }
+
+    /** Plays the title of the app's queue that has [id] ([QueueEntry.id]). */
+    fun skipTo(id: Long) {
+        hub.skipTo(id)
+    }
+
+    /** Brings the app that plays it to the front, where it shows what plays; false where it can't. */
+    fun open(): Boolean = hub.open()
 
     companion object {
         /** Opens the TV's page for this switch, where the TV has one; false where it has none. */
@@ -145,6 +195,13 @@ internal class NowPlayingHub private constructor(private val context: Context) {
     private inner class Watched(val controller: MediaController) : MediaController.Callback() {
         var meta: MediaMetadata? = runCatching { controller.metadata }.getOrNull()
         var state: PlaybackState? = runCatching { controller.playbackState }.getOrNull()
+        // (asked once and then told: a queue is copied across processes, so never on each report)
+        var queue: List<android.media.session.MediaSession.QueueItem>? = runCatching { controller.queue }.getOrNull()
+
+        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) {
+            this.queue = queue
+            refresh()
+        }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             meta = metadata
@@ -256,7 +313,21 @@ internal class NowPlayingHub private constructor(private val context: Context) {
             duration = meta.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L),
             position = state?.position ?: -1L,
             positionAt = state?.lastPositionUpdateTime ?: 0L,
-            speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f
+            speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
+            actions = state?.actions ?: 0L,
+            tag = runCatching { w.controller.tag }.getOrNull(),
+            upNext = w.queue?.let { q ->
+                val at = q.indexOfFirst { it.queueId == state?.activeQueueItemId }
+                if (at >= 0) q.getOrNull(at + 1)?.description?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } else null
+            },
+            extras = if (com.lumera.app.os.NeonOs.active) extrasOf(w.controller.packageName, state) else emptyList(),
+            queue = if (!com.lumera.app.os.NeonOs.active) emptyList() else w.queue?.let { q ->
+                val at = q.indexOfFirst { it.queueId == state?.activeQueueItemId }
+                if (at < 0) emptyList() else q.drop(at + 1).take(12).mapNotNull { item ->
+                    val t = item.description?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    QueueEntry(item.queueId, t, item.description?.subtitle?.toString()?.trim()?.takeIf { it.isNotEmpty() }, queueArt(item, t))
+                }
+            }.orEmpty()
         )
         val before = _track.value
         if (before != null && same(before, next)) return
@@ -282,6 +353,26 @@ internal class NowPlayingHub private constructor(private val context: Context) {
         val small = runCatching { shrink(raw) }.getOrNull()
         artKey = full
         artSmall = small
+        return small
+    }
+
+    /** The queue's covers, shrunk once per item: its id to its title and size, and the small picture. */
+    private val queueArts = HashMap<Long, Pair<String, Bitmap?>>()
+
+    /** A queue item's own cover as the app hands it, small, the same picture on every report. */
+    private fun queueArt(item: android.media.session.MediaSession.QueueItem, title: String): Bitmap? {
+        val raw = runCatching { item.description?.iconBitmap }.getOrNull() ?: return null
+        val key = "$title|${raw.width}x${raw.height}"
+        queueArts[item.queueId]?.let { if (it.first == key) return it.second }
+        val side = maxOf(raw.width, raw.height)
+        val small = runCatching {
+            if (side <= QUEUE_ART_PX) raw else {
+                val scale = QUEUE_ART_PX.toFloat() / side
+                Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt().coerceAtLeast(1), (raw.height * scale).toInt().coerceAtLeast(1), true)
+            }
+        }.getOrNull()
+        if (queueArts.size > 48) queueArts.clear()
+        queueArts[item.queueId] = key to small
         return small
     }
 
@@ -312,8 +403,67 @@ internal class NowPlayingHub private constructor(private val context: Context) {
         handler.post { runCatching { current?.transportControls?.skipToNext() } }
     }
 
+    fun custom(action: String) {
+        handler.post { runCatching { current?.transportControls?.sendCustomAction(action, null) } }
+    }
+
+    fun skipTo(id: Long) {
+        handler.post { runCatching { current?.transportControls?.skipToQueueItem(id) } }
+    }
+
+    /** The icons of the apps' own buttons, read once each (the same picture, so a report that changes nothing changes no track). */
+    private val extraIcons = HashMap<String, Bitmap?>()
+
+    /** The app's own buttons, two at most, with their icons from the app's own resources. */
+    private fun extrasOf(pkg: String, state: PlaybackState?): List<TrackExtra> =
+        state?.customActions.orEmpty().filter { it.action.isNotBlank() && !it.name.isNullOrBlank() }.take(2).map { a ->
+            val key = "$pkg:${a.icon}"
+            val icon = extraIcons.getOrPut(key) {
+                runCatching {
+                    val res = context.packageManager.getResourcesForApplication(pkg)
+                    androidx.core.content.res.ResourcesCompat.getDrawable(res, a.icon, null)?.let { d ->
+                        val px = 72
+                        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                        val c = android.graphics.Canvas(b)
+                        d.setBounds(0, 0, px, px)
+                        d.draw(c)
+                        b
+                    }
+                }.getOrNull()
+            }
+            TrackExtra(a.action, a.name.toString().trim(), icon)
+        }
+
     fun previous() {
         handler.post { runCatching { current?.transportControls?.skipToPrevious() } }
+    }
+
+    fun seekBy(ms: Long) {
+        handler.post {
+            val controller = current ?: return@post
+            val state = watched.firstOrNull { it.controller === controller }?.state ?: return@post
+            val actions = state.actions
+            runCatching {
+                if (actions and PlaybackState.ACTION_SEEK_TO != 0L || actions == 0L) {
+                    val track = _track.value
+                    val now = track?.positionNow() ?: state.position
+                    if (now < 0) return@runCatching
+                    val end = track?.duration?.takeIf { it > 0 } ?: Long.MAX_VALUE
+                    controller.transportControls.seekTo((now + ms).coerceIn(0L, end))
+                } else if (ms < 0 && actions and PlaybackState.ACTION_REWIND != 0L) controller.transportControls.rewind()
+                else if (ms > 0 && actions and PlaybackState.ACTION_FAST_FORWARD != 0L) controller.transportControls.fastForward()
+            }
+        }
+    }
+
+    /** The app's own way back to what plays (its session's activity), else its launch page. */
+    fun open(): Boolean {
+        val controller = current ?: return false
+        val sent = runCatching { controller.sessionActivity?.send() != null }.getOrDefault(false)
+        if (sent) return true
+        val pm = context.packageManager
+        val launch = pm.getLeanbackLaunchIntentForPackage(controller.packageName) ?: pm.getLaunchIntentForPackage(controller.packageName) ?: return false
+        return runCatching { context.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
     companion object {
@@ -321,6 +471,7 @@ internal class NowPlayingHub private constructor(private val context: Context) {
 
         /** The cover's longest side: the panel shows it at 150 dp, 300 pixels on the TV. */
         private const val ART_PX = 320
+        private const val QUEUE_ART_PX = 96
 
         /** How far a reported position may differ from where it was bound to be and change nothing. */
         private const val POSITION_SLACK_MS = 1_500L

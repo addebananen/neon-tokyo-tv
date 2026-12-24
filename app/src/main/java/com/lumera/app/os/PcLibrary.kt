@@ -18,13 +18,14 @@ import java.io.File
  * Apollo gave it (`cache/applist/<pc uuid>`, the GameStream XML) and each game's box art
  * (`cache/boxart/<pc uuid>/<app id>.png`), and its PCs in `databases/computers4.db`. That is
  * Moonlight's own folder, so it is copied into the OS's cache in ONE root call (Magisk asks the
- * owner once; a refusal leaves the games kept as Moonlight shortcuts, see [OsShortcuts]).
+ * owner once; a refusal leaves the games kept as Moonlight shortcuts, see [OsShortcuts]). Each PC
+ * is then asked for its games itself, as Moonlight ([PcFresh]), so the list is the PC's own now.
  *
  * A game starts through Moonlight's ShortcutTrampoline with the PC's UUID and the game's id:
  * Moonlight wakes the PC if it sleeps (Wake-on-LAN), connects, starts the game and streams it, the
- * box's controllers passed through to the PC as they are. Moonlight refreshes its lists whenever
- * its own PC list is open; a game added on the PC (Playnite's ApolloSync puts every game there)
- * shows here after that.
+ * box's controllers passed through to the PC as they are. A game added on the PC (Playnite's
+ * ApolloSync puts every game there) shows at the next look while the PC is on, asked of it
+ * directly; with the PC off, as Moonlight last saw it.
  */
 object PcLibrary {
     private const val TAG = "PcLibrary"
@@ -64,6 +65,15 @@ object PcLibrary {
     @Volatile private var lastRead = 0L
 
     /**
+     * Read again at the next look: Moonlight came to the front, where a PC may have just been
+     * paired or its games changed (a PC paired a minute ago stayed missing for ten, round 2).
+     */
+    fun stale() { lastRead = 0L }
+
+    /** Whether [pkg] is a Moonlight this library reads. */
+    fun isMoonlight(pkg: String): Boolean = OsGames.services.firstOrNull { it.name == "Moonlight" }?.packages?.contains(pkg) == true
+
+    /**
      * Reads the PCs' games again where the last read is older than [freshMs]. Never on the main
      * thread. With no Moonlight there is nothing to read.
      */
@@ -88,27 +98,62 @@ object PcLibrary {
         val into = File(context.cacheDir, "pc-library")
         val copied = copyAsRoot(context, pkgs, into)
         rootless = !copied
+        val l = build(context, pkgs, into, copied, t)
+        now = l
+        Log.i(TAG, "games ${l.games.size} on ${l.pcs.size} PCs" + if (!copied) " (no root: Moonlight's shortcuts only)" else "")
+        // Then each PC asked itself (as Moonlight, [PcFresh]), behind, on a lane of its own: a
+        // game added on the PC since Moonlight was last open is listed a moment later, not after
+        // the next visit to Moonlight; a PC that is off costs the list nothing
+        if (copied) freshLane.execute {
+            var changed = 0
+            for (p in pkgs) {
+                val own = File(into, p)
+                if (own.isDirectory) changed += runCatching { PcFresh.refresh(p, own, File(freshDir(context), p)) }.getOrDefault(0)
+            }
+            if (changed > 0 && lastRead == t) {
+                val fresh = build(context, pkgs, into, true, t)
+                now = fresh
+                Log.i(TAG, "games ${fresh.games.size} on ${fresh.pcs.size} PCs (asked of the PCs)")
+            }
+        }
+        return l
+    }
+
+    /** Asking the PCs themselves, one look at a time, behind the list read from the copy. */
+    private val freshLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "pc-fresh").apply { isDaemon = true } }
+
+    /** Where the lists and covers the PCs gave themselves are kept ([PcFresh]), a folder for each Moonlight. */
+    private fun freshDir(context: Context) = File(context.filesDir, "pc-fresh")
+
+    /**
+     * The games in the OS's copy of each Moonlight's cache ([into]), each PC's list the one it
+     * gave itself where it has ([PcFresh], kept in the OS's own files), played last first.
+     */
+    private fun build(context: Context, pkgs: List<String>, into: File, copied: Boolean, t: Long): Library {
         val games = ArrayList<Game>()
         val pcs = LinkedHashSet<String>()
         if (copied) for (pkg in pkgs) {
             val own = File(into, pkg)
             if (!own.isDirectory) continue
+            val fresh = File(freshDir(context), pkg)
             val names = pcNames(File(own, "computers4.db"))
-            for (list in File(own, "applist").listFiles().orEmpty().sortedBy { it.name }) {
-                val uuid = list.name
+            val uuids = sortedSetOf<String>().apply {
+                File(own, "applist").list()?.let { addAll(it) }
+                File(fresh, "applist").list()?.let { addAll(it) }
+            }
+            for (uuid in uuids) {
                 val pc = names[uuid] ?: continue // a PC Moonlight no longer keeps
+                val list = File(fresh, "applist/$uuid").takeIf { it.isFile } ?: File(own, "applist/$uuid")
                 val apps = runCatching { parseApps(list.readText()) }.getOrDefault(emptyList())
                 if (apps.isNotEmpty()) pcs += pc
                 for (a in apps) {
-                    val art = File(own, "boxart/$uuid/${a.id}.png").takeIf { it.isFile && it.length() > 0 }
+                    val art = sequenceOf(File(own, "boxart/$uuid/${a.id}.png"), File(fresh, "boxart/$uuid/${a.id}.png"))
+                        .firstOrNull { it.isFile && it.length() > 0 }
                     games += Game(pkg, uuid, pc, a.id, a.title, art, a.hdr)
                 }
             }
         }
-        val l = Library(sorted(games, played(context)), pcs.toList(), t)
-        now = l
-        Log.i(TAG, "games ${l.games.size} on ${l.pcs.size} PCs" + if (!copied) " (no root: Moonlight's shortcuts only)" else "")
-        return l
+        return Library(sorted(games, played(context)), pcs.toList(), t)
     }
 
     /**
@@ -205,9 +250,12 @@ object PcLibrary {
             if (game.hdr) putExtra("HDR", true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val ok = runCatching { context.startActivity(intent) }.isSuccess
-        Log.i(TAG, "play ${game.title} on ${game.pcName} started=$ok")
-        return ok
+        // (Moonlight set up for the box first: 4K 60, HDR, the pads' motion, the first time only)
+        MoonlightTune.thenStart(context, game.pkg) {
+            val ok = runCatching { context.startActivity(intent) }.isSuccess
+            Log.i(TAG, "play ${game.title} on ${game.pcName} started=$ok")
+        }
+        return true
     }
 
     @Volatile private var started: Pair<String, String>? = null

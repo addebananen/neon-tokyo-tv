@@ -324,8 +324,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var showPhone by remember { mutableStateOf(false) }
     remember { HomeMotion.load(appContext) }
     // A quiet look for a newer version once the home screen is up; the pill at the top says so
+    // (Neon Tokyo OS: well after the boot's first busy half minute, which it joined at 4 s: the
+    // speed critic, round 6, saw it in the first frame's pile-up with the picker's pictures)
     LaunchedEffect(Unit) {
-        delay(4000)
+        delay(if (com.lumera.app.os.NeonOs.active) 30_000 else 4000)
         if (updates.state.value is UpdateState.Idle) updates.checkForUpdate()
     }
     // Only a move the remote made ticks: not the focus the screen sets itself as it opens
@@ -334,10 +336,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var shelfOn by remember { mutableStateOf(false) }
     // ...and the music shelf while YT Music or Spotify has it (their packages, else null)
     var musicShelf by remember { mutableStateOf<List<String>?>(null) }
+    // ...and YouTube's while the remote brought the focus onto the YouTube tile (YtShelf.kt)
+    var ytShelf by remember { mutableStateOf(false) }
+    // (the video its shelf shows now, for the remote's play key)
+    val ytNow = remember { mutableStateOf<ContinueEntry?>(null) }
+    // (and the film shelf's, so the play key plays it too: h6 found the play key on the YouTube
+    // shelf alone)
+    val filmNow = remember { mutableStateOf<ContinueEntry?>(null) }
     fun focusMoved() {
         if (SystemClock.uptimeMillis() - lastArrow[0] < 400) sounds.move()
         shelfOn = false
         musicShelf = null
+        ytShelf = false
     }
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var installed by remember { mutableStateOf(HomeCatalog.favourites.toSet()) }
@@ -411,6 +421,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { appContext.unregisterReceiver(receiver) }
     }
+    // Neon Tokyo OS: an app inside Neon Tokyo that registers late is read into the list as it comes
+    val extrasCount = HomeExtraApps.apps.size
+    // (one there before the first reading is in it; the reading itself waits for Home to settle)
+    LaunchedEffect(extrasCount) { if (extrasCount > 0 && apps.isNotEmpty() && com.lumera.app.os.NeonOs.active) appsVersion++ }
     LaunchedEffect(appsVersion) {
         if (appsVersion == 0) return@LaunchedEffect
         val (all, favourites) = withContext(Dispatchers.IO) {
@@ -596,13 +610,16 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         tab == HomeTab.Home && !switcher && lifted == null && linking == null && woke == null && pinning == null && changing == null &&
         !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on
     val homeView = LocalView.current
-    LaunchedEffect(quietAllowed) {
+    val quietLife = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(quietAllowed, quietLife) {
         if (!quietAllowed) {
             HomeAmbient.on = false
             return@LaunchedEffect
         }
         // The wait starts now (a panel just closed after a long look counts as a key), unless the 4K pass asked
         HomeAmbient.lastKey = maxOf(HomeAmbient.lastKey, android.os.SystemClock.uptimeMillis() - (if (HomeAmbient.force) HomeAmbient.AFTER_MS else 0L))
+        // (only while Home is in sight: it ticked every second behind every app, all day)
+        quietLife.repeatOnLifecycle(Lifecycle.State.STARTED) {
         while (true) {
             delay(1_000)
             // A window over Home (a Today panel, a menu) has the keys: Home isn't left alone
@@ -614,6 +631,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 HomeAmbient.on = true
                 android.util.Log.i("HomeAmbient", "quiet")
             }
+        }
         }
     }
     val hush by animateFloatAsState(
@@ -649,6 +667,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     )
     LaunchedEffect(fullSheet) {
         HomeSheets.veiled = fullSheet
+        // (the glass draws again the moment a sheet starts to go)
+        if (!fullSheet) com.lumera.app.launcher.glass.NeonGlass.cover(false)
         if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonHome", "sheet over Home: $fullSheet")
     }
     // (said for the CI as Home has stepped back in full under a sheet: rounds 34-35 shot the
@@ -656,6 +676,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
         snapshotFlow { if (fullHush >= 1f) 1 else if (fullHush <= 0f) 0 else -1 }.collect {
             if (it == 1) android.util.Log.i("NeonHome", "veiled")
+            // (Home's own picture now stands over the film whole, at full strength: the glass
+            // under it rests until the sheet goes; the film itself plays on)
+            if (it == 1 && HomeSheets.veiled) com.lumera.app.launcher.glass.NeonGlass.cover(true)
             // (and back in full once the sheet has gone: round 39 shot the Games tab as a blur
             // after Add games closed, Home's rows not yet come back)
             if (it == 0) android.util.Log.i("NeonHome", "unveiled")
@@ -680,10 +703,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.keepAbove = Float.NaN } }
     // The theme picker's pictures, read ahead a while after Home first shows
+    // (20 s on, at background priority: at 6 s they were decoded inside the first frame's
+    // pile-up after a boot, the speed critic, round 6)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
-        delay(6_000)
+        delay(20_000)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { warmThemeThumbs(appContext) }
+            val tid = android.os.Process.myTid()
+            val was = runCatching { android.os.Process.getThreadPriority(tid) }.getOrDefault(android.os.Process.THREAD_PRIORITY_DEFAULT)
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            try {
+                runCatching { warmThemeThumbs(appContext) }
+            } finally {
+                runCatching { android.os.Process.setThreadPriority(was) }
+            }
         }
     }
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker), and
@@ -735,7 +767,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var focusBack by remember { mutableStateOf<String?>(null) }
     // The CI opens Home on the Games tab (Neon Tokyo OS)
     LaunchedEffect(HomeGamesHook.open) {
-        if (!HomeGamesHook.open || !com.lumera.app.os.NeonOs.active) return@LaunchedEffect
+        if (!HomeGamesHook.open || !com.lumera.app.os.NeonOs.box) return@LaunchedEffect
         delay(1_500L)
         tab = HomeTab.Games
         focusFirst++
@@ -941,7 +973,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         if (code in SelectKeys && event.nativeKeyEvent.repeatCount == 0 && lifted == null) sounds.select()
                         // Neon Tokyo OS: chosen with a controller, a faint tick in the hands
                         if ((code in SelectKeys || code == KeyEvent.KEYCODE_BUTTON_A) && event.nativeKeyEvent.repeatCount == 0 &&
-                            com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsGames.ticks(appContext)
+                            com.lumera.app.os.NeonOs.box && com.lumera.app.os.OsGames.ticks(appContext)
                         ) event.nativeKeyEvent.device?.takeIf { com.lumera.app.os.OsGames.isPad(it) }?.let { com.lumera.app.os.OsGames.tick(it) }
                     }
                     false
@@ -964,6 +996,26 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             spotOn = false
                             focusFirst++
                         }
+                    }
+                    true
+                }
+                // Neon Tokyo OS: the remote's play key on the YouTube tile plays the video its Top
+                // Shelf shows, as tvOS's Top Shelf lets it (OK still opens the app); on Neon
+                // Tokyo's tile it plays the film or episode shown from where it was left
+                .onPreviewKeyEvent { event ->
+                    if (!com.lumera.app.os.NeonOs.active || lifted != null || switcher || tab != HomeTab.Home || !(ytShelf || shelfOn)) return@onPreviewKeyEvent false
+                    val code = event.nativeKeyEvent.keyCode
+                    if (code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && code != KeyEvent.KEYCODE_MEDIA_PLAY) return@onPreviewKeyEvent false
+                    val film = !ytShelf
+                    val entry = (if (film) filmNow.value else ytNow.value) ?: return@onPreviewKeyEvent false
+                    // (a film needs the profile it was watched in: the CI's stand-in titles have none)
+                    val profileId = if (film) {
+                        watching?.profileId?.takeIf { !TopShelfDemo.on } ?: return@onPreviewKeyEvent false
+                    } else -1
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                        sounds.select()
+                        android.util.Log.i("TopShelf", "play ${entry.name}")
+                        if (film) HomeWatchingSource.play(context, profileId, entry) else YtShelf.play(context, entry)
                     }
                     true
                 }
@@ -1010,8 +1062,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val leanX = with(LocalDensity.current) { HomeMotion.leanNow.across.dp.toPx() }
             val leanY = with(LocalDensity.current) { HomeMotion.leanNow.down.dp.toPx() }
             // Neon Tokyo OS: the tabs a little higher, so Watch & listen has air under them
-            val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.4f else 0.415f)
-            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.47f else 0.485f)
+            // (and a little higher again, so Today's cards end inside the screen's title-safe
+            // edge: round 54 found the sky card's foot at y694 of 720)
+            val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.39f else 0.415f)
+            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.455f else 0.485f)
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
             val density = LocalDensity.current
@@ -1045,20 +1099,30 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // Deeper under Deep Blue's bright looks (golden hour, sakura, dawn), where the
                     // tiles' white glyphs lost their contrast against the lit water
                     val bright = rememberTideBrightness(style == HomeStyle.DeepBlue)
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawBehind {
+                    // (the gradients made once per brightness, not on every draw: round 6)
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawWithCache {
                         val k = bright()
                         // Increase contrast: the film steps back under all of Home, most under the
                         // clock, the tabs and the row names, so no word sits straight on a bright sea
                         // (round 27: on, it changed almost nothing on Home)
-                        if (com.lumera.app.os.OsAccess.contrast) {
-                            drawRect(Color(0x0A1430).copy(alpha = 0.36f))
-                            drawRect(Brush.verticalGradient(0f to Color(0x0A1430).copy(alpha = 0.32f), 0.55f to Color(0x0A1430).copy(alpha = 0.18f), 1f to Color.Transparent))
-                        }
+                        val contrast = if (com.lumera.app.os.OsAccess.contrast)
+                            Brush.verticalGradient(0f to Color(0x0A1430).copy(alpha = 0.32f), 0.55f to Color(0x0A1430).copy(alpha = 0.18f), 1f to Color.Transparent)
+                        else null
                         // and a breath of it from the tabs down, which a golden sky otherwise washes out
-                        drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k)))
+                        val breath = Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k))
+                        onDrawBehind {
+                            if (contrast != null) {
+                                drawRect(Color(0x0A1430).copy(alpha = 0.36f))
+                                drawRect(contrast)
+                            }
+                            drawRect(breath)
+                        }
                     })
-                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
+                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() }, now = filmNow)
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
+                    val ytEntries by YtShelf.entries.collectAsState()
+                    LaunchedEffect(ytShelf) { if (ytShelf) YtShelf.refresh(appContext) }
+                    TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf, now = ytNow)
                 }
 
                 Row(
@@ -1194,7 +1258,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             spotOn = false
                         }, onClick = { focusFirst++ })
                         // Neon Tokyo OS: games on the box, its controllers and game mode
-                        if (com.lumera.app.os.NeonOs.active) TabPill("Games", tab == HomeTab.Games, gamesTab, placed(HomeTab.Games), onFocus = {
+                        if (com.lumera.app.os.NeonOs.box) TabPill("Games", tab == HomeTab.Games, gamesTab, placed(HomeTab.Games), onFocus = {
                             focusMoved()
                             tab = HomeTab.Games
                             spotOn = false
@@ -1250,6 +1314,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                                 val known = slots.firstOrNull { it.key == pkg }?.known
                                 shelfOn = com.lumera.app.os.NeonOs.active && known == HomeCatalog.NeonTokyo
                                 musicShelf = if (com.lumera.app.os.NeonOs.active && (known == HomeCatalog.YtMusic || known == HomeCatalog.Spotify)) known.packages else null
+                                // (only when the remote brought it there: Home at rest keeps its own picture)
+                                ytShelf = com.lumera.app.os.NeonOs.active && known == HomeCatalog.YouTube && SystemClock.uptimeMillis() - lastArrow[0] < 800 &&
+                                    com.lumera.app.youtube.YtSettings.get(appContext).homeTilesOpenNeon
                             },
                             onSpot = {
                                 spot = it
@@ -1697,8 +1764,13 @@ private fun WatchRow(
         // Neon Tokyo OS: the wide tiles span Home's whole width, margin to margin, so the row ends
         // where the buttons, Top Shelf and the music shelf above it end (four apps: about 200 dp each)
         com.lumera.app.os.NeonOs.active && slots.isNotEmpty() -> {
-            val w = ((screenW - Side * 2 - GlassGap(false) * (slots.size - 1)) / slots.size).coerceIn(GlassWide.first, 206.dp)
-            w to GlassWide.second + (w - GlassWide.first) * 0.25f
+            // (five or six still fit margin to margin, a little narrower: an app inside Neon Tokyo
+            // can join the four)
+            val w = ((screenW - Side * 2 - GlassGap(false) * (slots.size - 1)) / slots.size).coerceIn(if (slots.size > 4) 128.dp else GlassWide.first, 206.dp)
+            // (as tall as four make them, so Today below stays put: critic h4 saw it jump 14 px
+            // when the Dojo joined the row)
+            val tall = if (slots.size > 4) ((screenW - Side * 2 - GlassGap(false) * 3) / 4).coerceIn(GlassWide.first, 206.dp) else w
+            w to GlassWide.second + (tall - GlassWide.first) * 0.25f
         }
         else -> GlassWide
     }
@@ -2104,7 +2176,7 @@ private fun AllApps(
     ) {
         itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
             val known = app.known
-            val ownColor = known?.color ?: HomeCatalog.monogramColor(app.label)
+            val ownColor = known?.color ?: HomeExtraApps.of(app.packageName)?.color ?: HomeCatalog.monogramColor(app.label)
             val color = look.tint(ownColor)
             NeonTile(
                 width = SmallTile.first,
@@ -2330,7 +2402,7 @@ internal fun NeonTile(
     val depth = { if (focused) depthTilt(tip.value, from[0], floatSec.floatValue) else Offset.Zero }
     // Breathe: the light inside rises and falls slowly while the tile is in focus
     val breath = if (motion == GlassFocus.Breathe && focused) {
-        rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true)
+        rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true, rests = true)
     } else null
     // Neon Tokyo OS: under the Control Center the tile in focus goes dark with the rest, as on
     // Apple TV, and lights again as the panel goes (round 16: it shone through beside the panel)
@@ -2891,7 +2963,8 @@ private fun RoundButton(
 /** A button's sign, white, or dark on a white button in focus. */
 @Composable
 private fun ButtonGlyph(glyph: Glyph, ink: () -> Color) {
-    NeonGlyph(glyph, ink, Modifier.size(13.dp), plain = true)
+    // (Neon Tokyo OS: a size larger, critic h1 found the marks thin and faint over the sea's light)
+    NeonGlyph(glyph, ink, Modifier.size(if (com.lumera.app.os.NeonOs.active) 15.dp else 13.dp), plain = true)
 }
 
 /** Home or All apps. Pointing at a tab opens it, as on other TV home screens. */
@@ -3316,12 +3389,20 @@ internal fun rememberFocusClock(focused: Boolean): State<Float> {
     val seconds = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(focused) {
         if (!focused) return@LaunchedEffect
+        // (Neon Tokyo OS: slows to a rest when the remote is left alone, see FocusRest)
+        val rest = FocusRest()
         var last = withFrameNanos { it }
         while (true) {
             // On the beat the little lights keep, so the two never take turns redrawing the screen
             val now = awaitBeat()
-            seconds.floatValue += (now - last) / 1_000_000_000f
+            val dt = (now - last) / 1_000_000_000f
             last = now
+            val pace = rest.pace(dt)
+            if (pace == 0f) {
+                last = withFrameNanos { it }
+                continue
+            }
+            seconds.floatValue += dt * pace
         }
     }
     return seconds
@@ -4041,11 +4122,19 @@ private fun TideStill(alpha: () -> Float) {
     val context = LocalContext.current
     // A light chosen or tried in the theme picker shows at once, not at the next poll
     val chosen = com.lumera.app.launcher.glass.DeepBlueTide.changes.intValue
-    val turn by produceState(com.lumera.app.launcher.glass.DeepBlueTide.turn(), chosen) {
+    val stillLife = LocalLifecycleOwner.current.lifecycle
+    val turn by produceState(com.lumera.app.launcher.glass.DeepBlueTide.turn(), chosen, stillLife) {
         value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
-        while (true) {
-            delay(2_000)
-            value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+        // (only while Home is in sight: the light moves over minutes, not behind an app)
+        stillLife.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                // (a new value, and so a new frame of Home, only when the light has moved enough
+                // to see: every 2 s it recomposed for a step too small to see, speed critic round 4)
+                val next = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+                val was = value
+                if (next.from != was.from || next.to != was.to || next.dayLook != was.dayLook || kotlin.math.abs(next.f - was.f) >= 0.004) value = next
+                delay(2_000)
+            }
         }
     }
     val t = turn
@@ -4081,6 +4170,8 @@ private fun TideStill(alpha: () -> Float) {
 /** How bright Deep Blue's light is now, 0 (night) .. 1 (golden hour), for the night under the rows. */
 @Composable
 private fun rememberTideBrightness(on: Boolean): () -> Float {
+    // The TCL edition plays Deep Blue as filmed (no relight): the day's own light, always
+    if (com.lumera.app.os.NeonOs.lite) return if (on) LiteDayBright else NoBright
     val chosen = com.lumera.app.launcher.glass.DeepBlueTide.changes.intValue
     val k by produceState(0f, on, chosen) {
         if (!on) { value = 0f; return@produceState }
@@ -4088,7 +4179,10 @@ private fun rememberTideBrightness(on: Boolean): () -> Float {
             val t = com.lumera.app.launcher.glass.DeepBlueTide.turn()
             val a = TideBright[t.from] ?: 0.5f
             val b = TideBright[t.to] ?: 0.5f
-            value = a + (b - a) * t.f.toFloat()
+            val next = a + (b - a) * t.f.toFloat()
+            // (a step too small to see is no new value: each one ran a 1.2 s animation of a
+            // full-screen draw and woke the glass's watch, every 5 s: the speed critic, round 5)
+            if (kotlin.math.abs(next - value) >= 0.01f || (next == 0f) != (value == 0f)) value = next
             delay(5_000)
         }
     }
@@ -4178,6 +4272,9 @@ private val TideBright = mapOf(
     "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f, "holiday" to 0.1f, "newyear" to 0.1f, "aurora" to 0.1f
 )
 
+private val LiteDayBright: () -> Float = { TideBright.getValue("day") }
+private val NoBright: () -> Float = { 0f }
+
 private fun smoothTide(a: Double, b: Double, x: Double): Float {
     val t = ((x - a) / (b - a)).coerceIn(0.0, 1.0)
     return (t * t * (3 - 2 * t)).toFloat()
@@ -4197,6 +4294,9 @@ private object TideStills {
     private val pictures = object : LinkedHashMap<String, ImageBitmap>(3, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 2
     }
+
+    // Neon Tokyo OS: let go when the box runs low (read again from the APK when next shown)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
 
     @Synchronized
     fun cached(look: String): ImageBitmap? = pictures[look]
@@ -4221,6 +4321,9 @@ internal object PaintingCache {
     // Neon Tokyo OS: the default style's painting is kept apart, never pushed out by the theme
     // picker's pictures, so Home always has it under the first frames back from an app
     private var home: ImageBitmap? = null
+
+    // (when the box runs low the others go; Home's own painting stays, it is under every return)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
 
     private fun isHome(drawable: Int) = com.lumera.app.os.NeonOs.active && drawable == HomeStyle.BASE.backdrop
 
@@ -4394,6 +4497,9 @@ private object SkylineCache {
     private val pictures = object : LinkedHashMap<NeonWallpaper, ImageBitmap>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<NeonWallpaper, ImageBitmap>?): Boolean = size > 3
     }
+
+    // Neon Tokyo OS: let go when the box runs low (decoded again when next shown)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
 
     @Synchronized
     fun cached(wallpaper: NeonWallpaper): ImageBitmap? = pictures[wallpaper]
