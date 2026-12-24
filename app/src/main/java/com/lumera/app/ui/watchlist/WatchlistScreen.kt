@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -157,16 +159,28 @@ fun WatchlistScreen(
                         maxLines = 1
                     )
                     Spacer(Modifier.weight(1f))
+                    fun reorder(to: WatchlistOrder) {
+                        order = to
+                        order.save(context)
+                        android.util.Log.i("NeonFilm", "watchlist order: ${order.label}")
+                        // Back to the start of each row so the new first title is in view
+                        viewModel.movieRowState.requestScrollToItem(0)
+                        viewModel.seriesRowState.requestScrollToItem(0)
+                    }
                     com.lumera.app.ui.components.BrowsePill(
                         label = order.label,
                         leading = "⇅",
                         active = order != WatchlistOrder.RECENT,
-                        onClick = {
-                            order = order.next()
-                            order.save(context)
-                            // Back to the start of each row so the new first title is in view
-                            viewModel.movieRowState.requestScrollToItem(0)
-                            viewModel.seriesRowState.requestScrollToItem(0)
+                        onClick = { reorder(order.next()) },
+                        // (OS: Left and Right step through the orders on the pill itself, OK on
+                        // as before, critic film round 29; Left away from the pill was to nothing)
+                        modifier = if (!com.lumera.app.os.NeonOs.active) Modifier else Modifier.onPreviewKeyEvent { e ->
+                            if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (e.key) {
+                                androidx.compose.ui.input.key.Key.DirectionRight -> { reorder(order.next()); true }
+                                androidx.compose.ui.input.key.Key.DirectionLeft -> { reorder(order.previous()); true }
+                                else -> false
+                            }
                         }
                     )
                 }
@@ -248,15 +262,20 @@ internal fun watchlistCount(movies: Int, series: Int): String = buildList {
 internal enum class WatchlistOrder(val label: String) {
     RECENT("Recently added"),
     UNWATCHED("Unwatched first"),
+    // (by when it came out, the newest first, as Apple TV and Plex sort a list, critic film round 29)
+    NEWEST("Newest release"),
     AZ("A–Z"),
     OLDEST("Oldest saved");
 
     fun next(): WatchlistOrder = entries[(ordinal + 1) % entries.size]
+    fun previous(): WatchlistOrder = entries[(ordinal - 1 + entries.size) % entries.size]
 
     /** [saved] arrives newest first from the database. */
     fun apply(saved: List<MetaItem>, watched: Set<String>): List<MetaItem> = when (this) {
         RECENT -> saved
         UNWATCHED -> saved.sortedBy { it.id in watched }
+        // (the day when known, else the year it gives; with neither, last)
+        NEWEST -> saved.sortedByDescending { m -> m.released?.take(10)?.takeIf { it.length >= 4 } ?: m.releaseInfo?.let { Regex("\\d{4}").find(it)?.value } ?: "" }
         AZ -> saved.sortedBy { it.name.removePrefix("The ").lowercase() }
         OLDEST -> saved.asReversed()
     }
