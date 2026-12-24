@@ -1209,6 +1209,13 @@ grep -qE "shorts tab: [1-9]" "$OUT/yt-shorts-tab.txt" || echo "::warning::Shorts
 key DPAD_CENTER; sleep 1.5
 yshot yt-shorts-buttons
 adb logcat -d -s YtPlayer:I | grep -q "shorts: own buttons shown" || echo "::warning::A key on a Short did not show its own buttons"
+# its More, the last of its buttons: Description, Share, Dislike (and Not interested signed in);
+# function critic round 17 found the CI never opened it
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 0.8
+key DPAD_CENTER; sleep 1.8
+yshot yt-shorts-more
+key BACK; sleep 1
 key BACK; sleep 1
 key BACK; sleep 1.5
 
