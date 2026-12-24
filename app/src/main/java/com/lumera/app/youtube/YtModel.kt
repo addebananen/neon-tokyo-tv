@@ -146,6 +146,34 @@ object HomeRows {
     fun isMusicLikes(card: YtVideo): Boolean =
         card.id == "LM" || card.playlistId == "LM" || card.title.contains("music", true) || card.title.contains("musik", true) || card.title.contains("låtar", true)
 
+    /**
+     * Whether a liked video is music, for the music tab: a song of YouTube Music's, a "Topic" or VEVO
+     * channel's, an official video or audio, or "Artist - Song" on the artist's own channel; never a
+     * Short, a live stream, or a clip under 75 s or over 15 min. Adrian found his liked memes and
+     * pranks on the music tab (24 Dec, from the TV): only liked music goes there.
+     */
+    fun looksLikeMusic(v: YtVideo): Boolean {
+        if (v.kind == YtVideo.Kind.Music) return true
+        if (!v.playable || v.isShorts || v.isLive || v.isUpcoming) return false
+        val d = v.durationMs
+        if ((d in 1 until 75_000) || d > 15 * 60_000) return false
+        val t = v.title
+        if (NOT_MUSIC.containsMatchIn(t)) return false
+        val ch = v.channel.trim()
+        if (ch.endsWith("- Topic", true) || ch.contains("vevo", true)) return true
+        if (MUSIC_TITLE.containsMatchIn(t)) return true
+        val dash = ARTIST_DASH.find(t) ?: return false
+        val artist = t.substring(0, dash.range.first).trim()
+        return artist.length >= 2 && ch.length >= 2 && (ch.contains(artist, true) || artist.contains(ch, true))
+    }
+
+    /** A row's name that says it is liked music, not all liked videos. */
+    fun isMusicTitle(title: String): Boolean = title.contains("music", true) || title.contains("musik", true) || title.contains("låtar", true) || title.contains("songs", true)
+
+    private val MUSIC_TITLE = Regex("""official\s+(music\s+)?(video|audio|visuali[sz]er|lyric\s+video)|\blyrics?\b|\blyric\s+video\b|\((official\s+)?audio\)|\bmusic\s+video\b|\bofficial\s+mv\b|\[mv]|\(mv\)""", RegexOption.IGNORE_CASE)
+    private val NOT_MUSIC = Regex("""#(shorts?|memes?|funny|prank|comedy|tiktok)\b|\bprank\b|\brecipe\b|\breaction\b|\btutorial\b|\breview\b|\bpodcast\b|\bvlog\b|\bgameplay\b|\btrailer\b|\bunboxing\b""", RegexOption.IGNORE_CASE)
+    private val ARTIST_DASH = Regex("""\s[-\u2013\u2014]\s""")
+
     /** The liked-music playlist among the account's playlists: YouTube Music's own first, then liked videos. */
     fun liked(playlists: YtRow?): YtVideo? {
         val list = playlists?.items.orEmpty()
@@ -649,7 +677,8 @@ class YtModel(private val scope: CoroutineScope) {
                     else if (again != null && musicHome.isNotEmpty()) { add(musicHome.first()); add(again); addAll(musicHome.drop(1)) }
                     else { addAll(musicHome); again?.let { add(it) } }
                     // The feed's own liked row would only repeat ours
-                    if (tvRows) addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
+                    // (and a row of all liked videos from YouTube's own music feed never shows: only music here)
+                    if (tvRows) addAll(rows.filterNot { r -> (liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked))) || (HomeRows.likedTitle(r.title) && !HomeRows.isMusicTitle(r.title)) })
                 }
                 music.value = Feed(HomeRows.keepGrown(music.value.rows, all.take(24)), loading = loading, loadedAt = System.currentTimeMillis())
             }
@@ -669,7 +698,12 @@ class YtModel(private val scope: CoroutineScope) {
                 if (card != null) {
                     val row = runCatching { YtEngine.open(card) }.getOrNull()
                     if (row != null) {
-                        liked = row.copy(title = if (HomeRows.isMusicLikes(card)) osEn("Gillade låtar", "Liked songs") else osEn("Gillade videor", "Liked videos"))
+                        // (only music on the music tab: all liked videos, memes and Shorts too, are
+                        // narrowed to the songs among them, and left out when few are; Adrian, 24 Dec)
+                        liked = if (HomeRows.isMusicLikes(card)) row.copy(title = osEn("Gillade låtar", "Liked songs"))
+                            else row.items.filter { HomeRows.looksLikeMusic(it) }.takeIf { it.size >= 3 }
+                                ?.let { songs -> row.copy(title = osEn("Gillade låtar", "Liked songs"), items = songs) }
+                        Log.i("NeonYouTube", "music: liked ${if (HomeRows.isMusicLikes(card)) "music" else "videos narrowed to ${liked?.items?.size ?: 0} songs of ${row.items.size}"}")
                     } else {
                         // Couldn't open it: it stays a card among the playlists instead of vanishing
                         playlists = all?.copy(title = osEn("Dina spellistor", "Your playlists"))

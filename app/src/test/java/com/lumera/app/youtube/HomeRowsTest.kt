@@ -77,4 +77,23 @@ class HomeRowsTest {
         assertEquals("1.8M views", HomeRows.shortAge("1.8M views"))
         assertEquals("Red Arcade", HomeRows.shortAge("Red Arcade"))
     }
+
+    private fun liked(title: String, channel: String, ms: Long, shorts: Boolean = false, kind: YtVideo.Kind = YtVideo.Kind.Video) =
+        YtVideo("v" + title.length, title, "", channel, null, null, ms, null, 0, false, false, shorts, kind, null, -1, null)
+
+    @Test
+    fun onlyLikedMusicGoesOnTheMusicTab() {
+        // (songs: a Topic channel's, an official video, an artist's own "Artist - Song", a YouTube Music song)
+        assertTrue(HomeRows.looksLikeMusic(liked("Paper Lanterns", "Mira Vale - Topic", 214_000)))
+        assertTrue(HomeRows.looksLikeMusic(liked("Mira Vale - Paper Lanterns (Official Video)", "Some Label", 230_000)))
+        assertTrue(HomeRows.looksLikeMusic(liked("Mira Vale - Paper Lanterns", "Mira Vale", 230_000)))
+        assertTrue(HomeRows.looksLikeMusic(liked("Paper Lanterns", "Mira Vale", 0, kind = YtVideo.Kind.Music)))
+        // (not songs: memes, pranks, Shorts, a short clip, a long talk, a plain video)
+        assertTrue(!HomeRows.looksLikeMusic(liked("Tasty wrap recipe #memes", "Chef Ola", 130_000)))
+        assertTrue(!HomeRows.looksLikeMusic(liked("Office prank gone wrong", "Ola Berg", 37_000)))
+        assertTrue(!HomeRows.looksLikeMusic(liked("Mira Vale - Paper Lanterns", "Mira Vale", 40_000, shorts = true)))
+        assertTrue(!HomeRows.looksLikeMusic(liked("Which piano sounds best?", "Key Corner", 509_000)))
+        assertTrue(!HomeRows.looksLikeMusic(liked("Mira Vale - the long interview", "Mira Vale", 3_600_000)))
+        assertTrue(HomeRows.isMusicTitle("Liked music") && !HomeRows.isMusicTitle("Liked videos"))
+    }
 }
