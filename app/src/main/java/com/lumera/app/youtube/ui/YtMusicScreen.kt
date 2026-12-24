@@ -353,7 +353,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 val inner = if (spare >= 170.dp) 20.dp else spare / 8.5f
                 val between = inner * 1.5f
                 val rowWidth = discs + inner * 7 + between
-                val title = now.title.ifBlank { video?.title.orEmpty() }.ifBlank { if (now.loading) "Loading …" else "Now playing" }
+                val title = now.title.ifBlank { video?.title.orEmpty() }.ifBlank { if (now.loading) "Loading…" else "Now playing" }
                 // (a song that can't play says so where the artist stands, and the next one comes by itself)
                 val artist = now.problem?.let { p -> if (now.upNext.isNotEmpty()) "Can't play this song · the next one is coming" else p }
                     ?: now.channel.ifBlank { video?.channel.orEmpty() }.ifBlank { "YouTube Music" }
@@ -1055,7 +1055,7 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             val same = if (artist.isBlank()) emptyList() else known.filter { it.channel.substringBefore(" - Topic").trim().equals(artist, ignoreCase = true) }
             val rest = known.filter { it !in same }
             val local = listOfNotNull(
-                same.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("More by $artist heard here", it.take(12), null, 0) },
+                same.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("More by $artist", it.take(12), null, 0) },
                 rest.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("Heard on this TV", it.take(20), null, 0) }
             )
             if (local.isNotEmpty()) {
@@ -1081,14 +1081,17 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         list == null -> if (NeonOs.active) Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // (said under the spinner, as the lyrics' is: looks critic round 28, m-139)
             NeonSpinner(size = 32.dp)
-            Text("Looking for related songs \u2026", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
+            Text("Looking for related songs\u2026", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
         } else Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 32.dp) }
-        failed && !fromTv -> Column(Modifier.padding(8.dp)) {
+        // (centred where the spinner stood, as the lyrics pane's own notes are: looks critic round 29)
+        failed && !fromTv -> Column(Modifier.fillMaxWidth().padding(top = if (NeonOs.active) 40.dp else 8.dp, start = 8.dp, end = 8.dp), horizontalAlignment = if (NeonOs.active) Alignment.CenterHorizontally else Alignment.Start) {
             Text("Couldn\u2019t reach YouTube Music", style = Yt.body(14.sp, Yt.Muted))
             Spacer(Modifier.height(12.dp))
             TextChip("Try again") { tries++ }
         }
-        list.isEmpty() -> Text("Nothing related for this song", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(8.dp))
+        list.isEmpty() -> if (NeonOs.active) Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
+            Text("Nothing related for this song", style = Yt.body(14.sp, Yt.Muted))
+        } else Text("Nothing related for this song", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(8.dp))
         else -> {
             // (Neon Tokyo OS: a section with more than eight opens whole in place, the focus on its
             // ninth: function critic round 6 found the rest of "You might also like" out of reach)
@@ -1242,7 +1245,7 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onSeek: (Long) -> Uni
     when (val l = load) {
         LyricsLoad.Looking -> Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             NeonSpinner(size = 34.dp)
-            Text(osEn("Letar efter texten …", "Looking for lyrics …"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
+            Text(osEn("Letar efter texten…", "Looking for lyrics…"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
         }
         LyricsLoad.Missing -> if (unreached) Column(Modifier.padding(top = 24.dp, start = 4.dp)) {
             Text("Couldn\u2019t reach the lyrics", style = Yt.body(15.sp, Yt.Muted))

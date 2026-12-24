@@ -631,8 +631,21 @@ fun CardMenuSheet(
                     // looks critic round 27, m-133)
                     // (and the foot melting too while rows wait below it, so a row cut through its
                     // words never stands at the bottom: looks critic round 22, m-71)
+                    // (and a list longer than the room ends partway into a row, its words' top half
+                    // melting at the foot, so it reads as going on: looks critic round 29 found Now
+                    // Playing's More ending flush on Fade between songs with Share and Save queue
+                    // hidden under it, m-134)
                     if (com.lumera.app.os.NeonOs.active) Modifier.weight(1f, fill = false).osTopFade(30.dp, clear = 0.45f) { rowsScroll.value > 0 }
-                        .footFade(28.dp) { rowsScroll.value < rowsScroll.maxValue }.verticalScroll(rowsScroll) else Modifier
+                        .footFade(28.dp) { rowsScroll.value < rowsScroll.maxValue }
+                        .layout { m, c ->
+                            val pitch = 48.dp.roundToPx()
+                            val peek = 36.dp.roundToPx()
+                            val cap = if (paneWidth == null && c.hasBoundedHeight && actions.size * pitch > c.maxHeight)
+                                (((c.maxHeight - peek) / pitch).coerceAtLeast(1) * pitch + peek).coerceAtMost(c.maxHeight) else c.maxHeight
+                            val p = m.measure(c.copy(minHeight = minOf(c.minHeight, cap), maxHeight = cap))
+                            layout(p.width, p.height) { p.place(0, 0) }
+                        }
+                        .verticalScroll(rowsScroll) else Modifier
                 ) {
                     actions.forEachIndexed { i, (action, label) ->
                         // (the sleep timer as the player's settings have it: its name, what it is set

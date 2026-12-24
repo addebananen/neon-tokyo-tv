@@ -162,7 +162,12 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         // (a pause as the lyrics pane shows one, the three dots: looks critic round 17)
                         Text(if (lyricGap(line)) (if (os) "\u2022  \u2022  \u2022" else "\u266A") else line, style = Yt.body(size.sp, Color.White, FontWeight.SemiBold).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = if (os) 3 else 2, overflow = TextOverflow.Ellipsis,
                             onTextLayout = { r -> if (os && r.lineCount > 2 && size > 19) size -= 3 })
-                        if (!lyricGap(next)) Text(next, style = Yt.body(20.sp, Color.White.copy(alpha = 0.45f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        // (Neon Tokyo OS: the next line whole, a long one on two even lines, a step
+                        // smaller: cut with "…" it read as a line that never comes; looks critic round 29)
+                        if (!lyricGap(next)) Text(next,
+                            style = Yt.body(if (os && next.length > 34) 18.sp else 20.sp, Color.White.copy(alpha = 0.45f), FontWeight.Medium)
+                                .let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading, lineHeight = 24.sp) else it },
+                            maxLines = if (os) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
                     Spacer(Modifier.height(gap))
                     // A fine line for where the song is, read while drawing
