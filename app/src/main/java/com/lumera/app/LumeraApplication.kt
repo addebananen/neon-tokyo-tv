@@ -26,6 +26,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        // Neon Tokyo OS: newer emoji from the app's own font (a stand-in that does nothing in the
+        // Google TV app); set before the content providers start, so androidx.startup keeps it
+        com.lumera.app.os.emoji.OsEmoji.init(base)
 
         initAcra {
             buildConfigClass = BuildConfig::class.java
