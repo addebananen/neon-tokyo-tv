@@ -1046,7 +1046,14 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         }
         if (got.isFailure) android.util.Log.w("NeonYouTube", "related for ${v.id}: no answer (${got.exceptionOrNull()?.message})")
         failed = got.isFailure && NeonOs.active
-        value = got.getOrNull().orEmpty()
+        // (Neon Tokyo OS: no other take of the song playing among them, "(1985 Single Version)" and
+        // the like: looks critic round 30, m-139)
+        fun bare(t: String) = t.lowercase().replace(Regex("[(\\[].*?[)\\]]"), " ").filter { it.isLetterOrDigit() }
+        val playing = bare(v.title)
+        value = got.getOrNull().orEmpty().let { rows ->
+            if (!NeonOs.active || playing.length < 3) rows
+            else rows.map { r -> r.copy(items = r.items.filterNot { it.kind != YtVideo.Kind.Playlist && it.kind != YtVideo.Kind.Channel && bare(it.title) == playing }) }.filter { it.items.isNotEmpty() }
+        }
         if (NeonOs.active && value.orEmpty().isEmpty()) {
             val nope = com.lumera.app.youtube.MusicListens.disliked()
             val known = (com.lumera.app.youtube.MusicListens.liked() + com.lumera.app.youtube.MusicListens.all())

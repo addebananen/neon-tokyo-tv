@@ -971,6 +971,13 @@ internal fun ytShorter(parts: List<String>): List<String> {
     val first = parts.first()
     val joint = Regex("\\s+(and|&|feat\\.?|ft\\.)\\s+", RegexOption.IGNORE_CASE).find(first)
     if (joint != null && joint.range.first > 0 && first.length > 22) return listOf(first.substring(0, joint.range.first)) + parts.drop(1)
+    // (a list's kind, "Single", "Album", "EP", stays: the name gives way word by word before it;
+    // looks critic round 29 found "D-Man the…" with its kind gone)
+    val kinds = setOf("album", "single", "ep", "playlist")
+    if (parts.size == 2 && parts.last().lowercase() in kinds && first.split(' ').size >= 2) {
+        val words = first.split(' ')
+        return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026", parts.last())
+    }
     if (parts.size > 1) return parts.dropLast(1)
     val words = first.split(' ')
     if (words.size < 2) return parts

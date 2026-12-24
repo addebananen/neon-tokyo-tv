@@ -360,6 +360,26 @@ internal fun toggleChat(context: android.content.Context, now: com.lumera.app.yo
 }
 
 /**
+ * Neon Tokyo OS: the live chat's heading, a red LIVE mark and CHAT with how many watch: one for the
+ * chat and for its waiting panel, so nothing moves when the chat comes (looks critic round 30).
+ */
+@Composable
+internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Boolean = false, watching: String = "") {
+    if (!replay) {
+        Text(
+            "LIVE", style = YtType.eyebrow(11.sp, Color.White),
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+    }
+    Text(
+        if (replay) "CHAT REPLAY" else ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: "")),
+        style = YtType.eyebrow(11.sp, Yt.Muted),
+        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+    )
+}
+
+/**
  * Neon Tokyo OS: a live video's chat, as YouTube's TV app floats it: the last messages at the
  * right, newest at the foot, each on a small pool of its own (the video is never dimmed as a
  * whole). Fetched only while it shows.
@@ -461,20 +481,21 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 else Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
         ) {
             // (a finished stream's chat is no live one: no red LIVE mark over a replay)
-            if (replayAt == null) {
+            if (os) LiveChatHead(replay = replayAt != null, watching = watching)
+            else {
+                if (replayAt == null) {
+                    Text(
+                        "LIVE", style = YtType.eyebrow(11.sp, Color.White),
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
                 Text(
-                    "LIVE", style = YtType.eyebrow(11.sp, Color.White),
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+                    "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
+                    style = Yt.body(13.sp, Color.White, FontWeight.Medium),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.width(10.dp))
             }
-            Text(
-                if (os && replayAt != null) "CHAT REPLAY"
-                else if (os) ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: ""))
-                else "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
-                style = if (os) YtType.eyebrow(11.sp, Yt.Muted) else Yt.body(13.sp, Color.White, FontWeight.Medium),
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
         }
         pinned?.takeIf { os }?.let { pin ->
             Row(
@@ -576,8 +597,10 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     // (the row itself left to right, as the screen is: the name first beside its
                     // picture, the message in its own direction inside its isolate; looks critic
                     // round 21 found a right-to-left row moving "@name" to the line's far end, m-102)
+                    // (and its lines balanced, so no lone letter or word hangs on the last: looks
+                    // critic round 29, m-102)
                     style = Yt.body(if (big) 15.sp else 13.sp, Yt.Text).let { st ->
-                        if (os) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr) else st
+                        if (os) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else st
                     },
                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)

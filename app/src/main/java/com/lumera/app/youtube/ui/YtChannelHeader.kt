@@ -174,12 +174,15 @@ internal fun ChannelHeader(
             }
         )
         // (on the rows' own left line: the picture stood 16 dp right of the cards under it; looks critic round 8)
-        Row(Modifier.padding(start = LocalYtGutter.current, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (Neon Tokyo OS: the picture's top on the eyebrow's, as an album's cover stands by its
+        // heading: centred on the whole block, "CHANNEL" stood above it; looks critic round 29, m-103)
+        val topLine = com.lumera.app.os.NeonOs.active
+        Row(Modifier.padding(start = LocalYtGutter.current, top = 40.dp, end = 56.dp), verticalAlignment = if (topLine) Alignment.Top else Alignment.CenterVertically) {
             // (the channel's initial on its colour lies under the picture, so a channel whose
             // picture never comes shows a monogram, not a hole: looks critic round 7)
             val who = screen.title.trim()
             Box(
-                Modifier.size(104.dp).clip(CircleShape)
+                Modifier.padding(top = if (topLine) 4.dp else 0.dp).size(104.dp).clip(CircleShape)
                     .background(
                         if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
                         else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)

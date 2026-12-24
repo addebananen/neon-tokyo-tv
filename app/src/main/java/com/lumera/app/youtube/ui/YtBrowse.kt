@@ -237,7 +237,8 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     android.util.Log.i("NeonYouTube", "shorts tab: ${shorts.size} shorts")
                     onShorts?.invoke(shorts.first(), row.copy(items = shorts)) ?: open(shorts.first(), row.copy(items = shorts), false)
                 }
-            }, onSearchClick = { if (com.lumera.app.os.NeonOs.active) model.openSearch(music = model.searchMusic.value) else model.openSearch() })
+            }, onSearchClick = { if (com.lumera.app.os.NeonOs.active) model.openSearch(music = model.searchMusic.value) else model.openSearch() },
+                musicSearch = model.searchMusic.collectAsState().value)
         }
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
     }
@@ -284,7 +285,7 @@ private val railItems = listOf(
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit) {
+private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit, musicSearch: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     // Coming into the rail lands on the tab you are on, never on Search just because it is on top
     val requesters = remember { railItems.associate { it.tab to FocusRequester() } }
@@ -324,7 +325,9 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
     ) {
         // Neon Tokyo OS: on the Music tab (where YouTube Music opens) the mark and name are YouTube
         // Music's, as its own TV app shows them (round 39: "YT Music under YouTube's logo")
-        val music = com.lumera.app.os.NeonOs.active && selected == YtTab.Music
+        // (and while YouTube Music is searched: looks critic round 30 found YouTube's mark over a
+        // search for songs and albums, m-109)
+        val music = com.lumera.app.os.NeonOs.active && (selected == YtTab.Music || (selected == YtTab.Search && musicSearch))
         Row(Modifier.height(40.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             YtLogo(music = music)
             Text(

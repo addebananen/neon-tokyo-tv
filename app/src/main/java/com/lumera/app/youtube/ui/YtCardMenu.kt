@@ -640,7 +640,9 @@ fun CardMenuSheet(
                         .layout { m, c ->
                             val pitch = 48.dp.roundToPx()
                             val peek = 36.dp.roundToPx()
-                            val cap = if (paneWidth == null && c.hasBoundedHeight && actions.size * pitch > c.maxHeight)
+                            // (in Now Playing's pane too, where its More opens: run 679 still ended on a
+                            // whole row there, the next one's top under the foot's melt)
+                            val cap = if (c.hasBoundedHeight && actions.size * pitch > c.maxHeight)
                                 (((c.maxHeight - peek) / pitch).coerceAtLeast(1) * pitch + peek).coerceAtMost(c.maxHeight) else c.maxHeight
                             val p = m.measure(c.copy(minHeight = minOf(c.minHeight, cap), maxHeight = cap))
                             layout(p.width, p.height) { p.place(0, 0) }

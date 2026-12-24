@@ -231,9 +231,11 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
     // (the time as the panel opened: a link that changed under the camera would never be read)
     // (but the switch's time follows the video while it's off, as the card menu's does, and holds
     // from the second it's turned on: looks critic round 29 found it stood at the opening second)
-    var at by remember(id, active) { mutableStateOf((posMs() / 1000L).toInt()) }
+    // (kept with the switch, so a panel opened again with it on holds the second it was set to:
+    // function critic round 30)
+    var at by remember(id) { mutableStateOf((posMs() / 1000L).toInt()) }
     var fromHere by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, active, fromHere) { while (active && !fromHere) { delay(500); at = (posMs() / 1000L).toInt() } }
+    LaunchedEffect(id, active, fromHere) { while (active && !fromHere) { at = (posMs() / 1000L).toInt(); delay(500) } }
     // (a live stream has no time to start at, and a Short opens as a Short: function critic round 13)
     val timed = at >= 5 && now.video?.isLive != true && !now.shorts
     val url = if (now.shorts) "https://youtube.com/shorts/$id" else "https://youtu.be/$id" + if (fromHere && timed) "?t=$at" else ""
@@ -251,7 +253,7 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
             Column(Modifier.weight(1f)) {
                 Text(playerTitle(now.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(url.removePrefix("https://"), style = Yt.body(16.sp, Yt.Text, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
-                Text("Point a phone\u2019s camera at the code to open the video there.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+                Text("Point a phone\u2019s camera at the code to open the video on YouTube.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
                 // (the row's words on the column's line: its plate reaches out by its own 16 dp
                 // inset, looks critic round 16 found "Start at" 16 dp in from the title, m-85)
                 // (no room kept for a chosen mark either: "Start at" stood 20 dp in from the title;
@@ -710,38 +712,59 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
  * last frame isn't left alone once a note has gone (function and looks critics round 28, m-98/m-99).
  */
 @Composable
-internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}) {
-    val again = remember { FocusRequester() }
+internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}, still: String? = null, live: Boolean = false) {
+    val first = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { again.requestFocus() }; delay(50) } }
+    LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { first.requestFocus() }; delay(50) } }
     Column(
         modifier
-            .padding(end = 56.dp, bottom = 48.dp)
-            .width(420.dp)
+            // (the sheets' own foot and side lines: looks critic round 29 found 48 dp beside their 36)
+            .padding(end = 55.dp, bottom = 36.dp)
+            // (room for its three chips at their focused size: looks critic round 30)
+            .width(460.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
-            .padding(18.dp)
+            // (the chips' own 18 dp under them is the card's foot, as its top: looks critic round 30
+            // found 36 dp under them against 18 over the eyebrow)
+            .padding(start = 18.dp, top = 18.dp, end = 18.dp)
     ) {
         // (its words as sentences of their own, never read on from a title cut with "…": looks
         // critic round 29; with what would come next named when there is one)
-        Text(if (next != null) "VIDEO ENDED" else "NOTHING UP NEXT", style = YtType.eyebrow(11.sp))
+        // (with the video's own still beside its name, as YouTube's end screens show it: looks
+        // critic round 29)
+        // (the eyebrow says what happened, the line under the title what comes: "NOTHING UP NEXT"
+        // over the ended video's own name read as if it were next; looks critic round 30)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (still != null) {
+                AsyncImage(still, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)))
+                Spacer(Modifier.width(14.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(if (live) "STREAM ENDED" else "VIDEO ENDED", style = YtType.eyebrow(11.sp))
+                Spacer(Modifier.height(6.dp))
+                Text(playerTitle(title).ifBlank { if (live) "This stream" else "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
         Spacer(Modifier.height(8.dp))
-        Text(playerTitle(title).ifBlank { "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(4.dp))
         Text(
             when {
                 next != null && autoplayOff -> "Autoplay is off. Up next: ${playerTitle(next)}"
                 next != null -> "Up next: ${playerTitle(next)}"
-                else -> "YouTube sent nothing to play after it."
+                live -> "The live stream is over."
+                else -> "Nothing is set to play after it."
             },
             style = Yt.body(14.sp, Yt.Muted), maxLines = 2, overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(16.dp))
+        // ("Play now" for the next video, as the countdown card says it: "Play next" is the card
+        // menus' "after this one"; looks critic round 30)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextChip("Play again", lit = true, modifier = Modifier.focusRequester(again).onFocusChanged { has = it.hasFocus }) { onAgain() }
-            if (next != null) TextChip("Play next") { onNext() }
-            TextChip("More videos") { onMore() }
+            val focus = Modifier.focusRequester(first).onFocusChanged { has = it.hasFocus }
+            if (!live) TextChip("Play again", lit = true, modifier = focus) { onAgain() }
+            if (next != null) TextChip("Play now", lit = live, modifier = if (live) focus else Modifier) { onNext() }
+            TextChip("More videos", modifier = if (live && next == null) focus else Modifier) { onMore() }
         }
     }
 }

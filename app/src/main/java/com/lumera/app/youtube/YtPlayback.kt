@@ -370,6 +370,9 @@ object YtPlayback {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                // (Neon Tokyo OS: playing again by any way, a phone's or a remote's media key too,
+                // puts the end card away: it stayed over the video played again from the session)
+                if (isPlaying && _state.value.endedAlone) _state.update { it.copy(endedAlone = false) }
                 if (isPlaying) { startTicking(); failedInARow = 0; if (outputGoodSince == 0L) outputGoodSince = android.os.SystemClock.uptimeMillis() }
                 else { saveNow(); keepBandwidth(); outputGoodSince = 0L }
             }
@@ -593,7 +596,8 @@ object YtPlayback {
         if (os && music) scope.launch {
             delay(6_000)
             val s = _state.value
-            if (s.video?.id == video.id && s.songMode && s.upNext.size - s.queued < 3 && musicRadioFor != video.id) {
+            // (not behind a queue of one's own, nor over an ask still running: function critic round 30)
+            if (s.video?.id == video.id && s.songMode && s.queued < 5 && s.upNext.size - s.queued < 3 && musicRadioFor != video.id && musicRadioJob?.isActive != true) {
                 Log.i("NeonYouTube", "music radio: asked for ${video.id} without its details")
                 fetchMusicRadio(video)
             }
@@ -2448,6 +2452,22 @@ object YtPlayback {
             }
             Log.w("NeonYouTube", "details of ${video.id}: none after three more asks")
             if (_state.value.video?.id == video.id) detailsFailed.value = video.id
+            // (Neon Tokyo OS: a live stream's asked for every 30 s for as long as it plays, so its
+            // chat, which comes with them, still comes, as its waiting panel says: function critic
+            // round 30 found the panel promising an ask that never ran)
+            if (com.lumera.app.os.NeonOs.active && video.isLive) {
+                var tries = 0
+                while (tries < 20 && _state.value.video?.id == video.id && detailsFailed.value == video.id) {
+                    delay(30_000)
+                    tries++
+                    if (_state.value.video?.id != video.id) return@launch
+                    val meta = YtEngine.metadata(video) ?: continue
+                    if (_state.value.video?.id != video.id) return@launch
+                    applyMetadata(meta)
+                    detailsFailed.value = null
+                    Log.i("NeonYouTube", "details of the stream ${video.id} came on ask ${tries + 3}")
+                }
+            }
         }
     }
 
@@ -2736,6 +2756,13 @@ object YtPlayback {
             // its next one was turned down: the ended video stays, to play again or leave
             // (with the end card, never the last frame alone: function critic round 29)
             if (countdownRefusedFor == s.video?.id) { _state.update { if (it.video?.id == s.video?.id) it.copy(endedAlone = true) else it }; return }
+            // (a live stream that ends with nothing to count down to: the end card says so, never a
+            // frozen last frame; function critic round 30)
+            if (s.video != null && s.video.isLive && (s.upNext.isEmpty() || !YtSettings.get(ctx).autoplay)) {
+                Log.i("NeonYouTube", "end card: the stream ${s.video.id} ended")
+                _state.update { if (it.video?.id == s.video.id) it.copy(endedAlone = true) else it }
+                return
+            }
             // (Autoplay off: the end card too, with what would come next on it)
             if (s.video != null && !s.video.isLive && !YtSettings.get(ctx).autoplay) {
                 Log.i("NeonYouTube", "end card: ${s.video.id} ended with Autoplay off")
@@ -2799,8 +2826,19 @@ object YtPlayback {
                             it.id !in nope && it.id !in HomeRows.dropped &&
                             (ended.durationMs <= 0 || it.durationMs <= 0 || it.durationMs <= ended.durationMs * 3)
                     }
+                    // (and not another take of the one that ended: a title sharing most of its words
+                    // with it; function critic round 30 found the channel's top hit often the same song)
+                    fun words(t: String) = t.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }.toSet()
+                    val endedWords = words(ended.title.ifBlank { _state.value.title })
+                    fun sameSong(v: YtVideo): Boolean {
+                        if (endedWords.isEmpty()) return false
+                        val w = words(v.title)
+                        if (w.isEmpty()) return false
+                        return (w intersect endedWords).size >= 0.6f * minOf(w.size, endedWords.size)
+                    }
+                    val others = ok.filterNot { sameSong(it) }
                     val ownChannel = ended.channelId ?: _state.value.channelId
-                    val pick = ok.firstOrNull { ownChannel != null && it.channelId == ownChannel } ?: ok.firstOrNull()
+                    val pick = others.firstOrNull { ownChannel != null && it.channelId == ownChannel } ?: others.firstOrNull()
                     if (pick != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
                         Log.i("NeonYouTube", "up next: ${pick.id} from a search for \"$words\" after ${ended.id}")
                         _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(pick)) else it }
@@ -3125,6 +3163,13 @@ object YtPlayback {
     /** Pauses or carries on what plays, from anywhere (the menu's music button, the mini player, the remote). */
     fun togglePause() {
         val player = exo ?: return
+        // (Neon Tokyo OS: Play over the countdown at a video's end plays what it counts down to, as
+        // OK does: it played the video again and the count cut it off 8 s later; function critic
+        // round 30)
+        val cd = _state.value.countdown
+        if (com.lumera.app.os.NeonOs.active && cd != null && !cd.early && player.playbackState == Player.STATE_ENDED) { playCountdown(); return }
+        // (and at the end card it plays the video again, the card put away)
+        if (com.lumera.app.os.NeonOs.active && _state.value.endedAlone && _state.value.video?.isLive != true && player.playbackState == Player.STATE_ENDED) { playAgain(); return }
         if (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) {
             player.pause()
             return
