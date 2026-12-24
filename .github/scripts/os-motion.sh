@@ -657,6 +657,13 @@ with open(out + "/guide.xml", "w") as f:
             title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
             f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
             at += length; i += 1
+        if cid == "hockey":
+            # (each of its shows once more after that, as a channel repeats them: whatever is on
+            # when the walk opens its menu airs again, for "Also on"; no random draw, so the other
+            # channels' times stay as they were)
+            for title in shows[cid]:
+                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 1800), cid, title.replace("&", "&amp;")))
+                at += 1800
     f.write("</tv>\n")
 PY
 # A channel that really plays: a minute and a half of the test film as a transport stream
