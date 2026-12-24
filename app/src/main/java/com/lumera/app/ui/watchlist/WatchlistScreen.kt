@@ -334,7 +334,16 @@ fun WatchlistScreen(
                 // read as a second, lesser empty state, critic film round 35)
                 if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty()) {
                     Column(Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp, bottom = 14.dp)) {
-                        NeonText("Nothing on your list yet", style = NeonType.headline(24.sp).themed())
+                        // (a row's head, as Coming up's and Watched lately's, not a headline: at
+                        // title size over rows that have things in them the page read as empty,
+                        // critic film round 38)
+                        Text(
+                            "Nothing on your list yet",
+                            fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(

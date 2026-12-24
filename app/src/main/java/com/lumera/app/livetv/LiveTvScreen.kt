@@ -2229,13 +2229,16 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
     ) {
         // (recording in the red of LIVE: white, the dot and the square read as radio buttons,
         // critic film round 23)
-        val red = if (mark != null) mark == 'r' || mark == 'e' || mark == 'k' else (label.startsWith("Record") && !label.startsWith("Records repeats")) || label.startsWith("Stop recording")
+        // (red for a state only, recording, set or kept; an offer, "Record", "Record every",
+        // "Stop recording", in the line's own ink: offers in the states' red said they were already
+        // set, critic film round 38)
+        val red = mark != null && (mark == 'r' || mark == 'e' || mark == 'k')
         // (a record-every rule and a set recording in the guide's own red marks, a dot in a ring
         // and a ring: the menu's crescent icon and clock were two more marks for the same states,
         // critic film round 37)
-        val recMark = when {
-            mark == 'e' || (mark == null && label.startsWith("Record every")) -> 'e'
-            mark == 's' -> 's'
+        val recMark = when (mark) {
+            'e' -> 'e'
+            's' -> 's'
             else -> null
         }
         if (recMark != null) Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { OsRecMark(recMark, Modifier.size(15.dp)) }

@@ -760,7 +760,11 @@ internal fun behindOf(ms: Long): String {
  * first letter and the number ("N24" for News 24), and never letters that read as a label.
  */
 internal fun osChannelLetters(name: String): String {
+    // (a number in words is a number: "Neon One" is "N1", as "Kanal 5" is "K5"; its initials "NO"
+    // read as a word and fell back to "NEO", the one three-letter cut among two-letter ones,
+    // critic film round 38)
     val words = name.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        .mapIndexed { i, w -> if (i > 0) NUMBER_WORDS[w.lowercase()] ?: w else w }
     if (words.isEmpty()) return ""
     val number = words.drop(1).firstOrNull { w -> w.all { it.isDigit() } }
     if (number != null && !words.first().all { it.isDigit() }) return (words.first().take(1) + number).take(4).uppercase()
@@ -774,6 +778,12 @@ internal fun osChannelLetters(name: String): String {
     val one = words.first()
     return (if (one.length <= 4) one else one.take(3)).uppercase()
 }
+
+private val NUMBER_WORDS = mapOf(
+    "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5", "six" to "6",
+    "seven" to "7", "eight" to "8", "nine" to "9", "ten" to "10",
+    "ett" to "1", "tv\u00e5" to "2", "tre" to "3", "fyra" to "4", "fem" to "5"
+)
 
 private val LABEL_LETTERS = setOf("NEW", "TOP", "HOT", "ADS", "OFF", "BET", "NO", "OK", "ON", "GO", "UP", "AD")
 
@@ -814,6 +824,8 @@ internal fun OsChannelList(
         val seen = list.layoutInfo.visibleItemsInfo.size.coerceAtLeast(6)
         if (at < first + 2 || at > first + seen - 3) list.animateScrollToItem((at - 3).coerceAtLeast(0))
     }
+    // (a match on any channel listed: SHL asked for its score now and then, for its line)
+    OsScoresWhileMatches(channels.mapNotNull { c -> guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title }, now)
     Box(
         modifier
             .fillMaxSize()
@@ -947,14 +959,25 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
             if (on != null) {
                 Spacer(Modifier.height(1.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        on.title,
-                        style = words(13.sp, ink.copy(alpha = if (chosen) 0.82f else 0.6f)).copy(shadow = null),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        // (the bars in one column at the line's end: after each name they zig-zagged, round 3)
-                        modifier = Modifier.weight(1f)
-                    )
+                    // (a match on: its score after its name, grey, where matches are compared,
+                    // critic film round 38: only the banner had it)
+                    val score = if (com.lumera.app.os.NeonOs.active) OsLiveScore.of(on.title, OsLiveScore.seen, now, on.start, on.stop) else null
+                    // (the bars in one column at the line's end: after each name they zig-zagged, round 3)
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            on.title,
+                            style = words(13.sp, ink.copy(alpha = if (chosen) 0.82f else 0.6f)).copy(shadow = null),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (score != null) Text(
+                            "  \u00B7  ${score.words}",
+                            style = words(13.sp, ink.copy(alpha = if (chosen) 0.9f else 0.78f), FontWeight.SemiBold).copy(shadow = null, fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                     Spacer(Modifier.width(10.dp))
                     // what is left of it in words, then how far it has come, in the ink of the line
                     Text(

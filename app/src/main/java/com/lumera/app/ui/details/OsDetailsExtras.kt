@@ -140,8 +140,23 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 model = fallback,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.5f }
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.8f }
             )
+            // (the title's picture standing in reads as a picture, with a small play mark at its
+            // foot that says it is a video: dimmed to half under nothing, it read as an empty grey
+            // slab, critic film round 38)
+            if (standIn && !fallback.isNullOrBlank()) Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 12.dp)
+                    .graphicsLayer { alpha = 1f - lit }
+                    .size(26.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            }
             // Until its still has come (or with none), the card is set in type as an artless poster
             // is: a short rule over its own name in the display face, so two cards without stills no
             // longer show the same picture side by side (critic film round 21)

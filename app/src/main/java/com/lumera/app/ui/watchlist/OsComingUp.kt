@@ -121,7 +121,9 @@ internal fun osUpcomingWhen(u: OsUpcoming, now: Long, zone: ZoneId = ZoneId.syst
     val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     val gap = java.time.temporal.ChronoUnit.DAYS.between(today, at.toLocalDate())
     val day = when (gap) {
-        0L -> "Today"
+        // ("Tonight" from 17:00, the Recordings list's word for the same airing, critic film
+        // round 38: "Today 20:28" here, "Tonight 20:28" there)
+        0L -> if (u.kind != OsUpcoming.Kind.OUT && at.hour >= 17) "Tonight" else "Today"
         1L -> "Tomorrow"
         in 2L..6L -> at.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
         else -> at.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))

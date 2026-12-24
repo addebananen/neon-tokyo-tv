@@ -46,6 +46,8 @@ class OsComingUpTest {
         assertEquals("Today 15:00", osUpcomingWhen(today, now, zone))
         val tomorrow = today.copy(at = now + 24 * hour)
         assertEquals("Tomorrow 14:00", osUpcomingWhen(tomorrow, now, zone))
+        // (from 17:00 today it is "Tonight", as the Recordings list says it)
+        assertEquals("Tonight 20:00", osUpcomingWhen(today.copy(at = now + 6 * hour), now, zone))
         val out = OsUpcoming("b", OsUpcoming.Kind.OUT, "y", java.time.LocalDate.of(2027, 1, 8).atStartOfDay(zone).toInstant().toEpochMilli(), "Out")
         assertEquals("Fri 8 Jan", osUpcomingWhen(out, now, zone))
         assertEquals("Recording now", osUpcomingWhen(today.copy(kind = OsUpcoming.Kind.RECORDING), now, zone))

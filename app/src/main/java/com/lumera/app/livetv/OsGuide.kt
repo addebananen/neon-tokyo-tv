@@ -908,7 +908,9 @@ internal fun OsGuideRow(
             Spacer(Modifier.width(3.dp))
             Box(
                 Modifier
-                    .width(28.dp)
+                    // (a mark set later widens the row's own end cell to hold it and its time: a
+                    // chip over the last programme hid that programme's time, critic film round 38)
+                    .width(if (marked) 64.dp else 28.dp)
                     .fillMaxHeight()
                     .drawBehind {
                         drawRoundRect(
@@ -916,7 +918,7 @@ internal fun OsGuideRow(
                             size = Size(size.width, size.height),
                             cornerRadius = CornerRadius(10.dp.toPx())
                         )
-                        val cx = size.width / 2f + 1.dp.toPx()
+                        val cx = if (marked) size.width - 13.dp.toPx() else size.width / 2f + 1.dp.toPx()
                         val cy = size.height / 2f
                         val k = 4.5.dp.toPx()
                         val chevron = androidx.compose.ui.graphics.Path().apply {
@@ -933,26 +935,26 @@ internal fun OsGuideRow(
                 // (a chip of its own at the end of the last cell seen, the mark and when, the
                 // chevron's cell keeping the chevron alone: squeezed in over it, the bell and the
                 // ring read as part of the way on, critic film round 36)
-                if (marked) Row(
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                // (now inside the cell, on its left, the mark over when, the chevron on its right)
+                if (marked) Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .wrapContentWidth(align = Alignment.End, unbounded = true)
-                        .offset(x = (-37).dp)
-                        .height(20.dp)
-                        .background(Color(0xF00A1426), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                        .padding(horizontal = 7.dp)
+                        .align(Alignment.CenterStart)
+                        .width(40.dp)
                 ) {
-                    if (laterRec != null) OsRecMark(laterRec)
-                    if (laterBell) androidx.compose.material3.Icon(
-                        Icons.Filled.Notifications,
-                        contentDescription = "Reminder later",
-                        tint = NeonPalette.Cyan,
-                        modifier = Modifier.size(11.dp)
-                    )
-                    if (laterAt != 0L) Text(hhmm(laterAt), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
+                    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (laterRec != null) OsRecMark(laterRec)
+                        if (laterBell) androidx.compose.material3.Icon(
+                            Icons.Filled.Notifications,
+                            contentDescription = "Reminder later",
+                            tint = NeonPalette.Cyan,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                    if (laterAt != 0L) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(hhmm(laterAt), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }

@@ -1185,7 +1185,11 @@ private fun DetailsScreenBody(
                                 label = if (osHome) (if (waiting) "Reminder set  \u00B7  Out at home" else "Remind me when it\u2019s out at home")
                                     else if (waiting) "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay)
                                     else "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay),
-                                alsoFits = if (osHome) (if (waiting) "Remind me when it\u2019s out at home" else "Reminder set  \u00B7  Out at home")
+                                // (OS: fitted to its own words, as "Will record" is once set: kept
+                                // at the longer label's width it had 45 px spare each side, critic
+                                // film round 38)
+                                alsoFits = if (com.lumera.app.os.NeonOs.active) null
+                                    else if (osHome) (if (waiting) "Remind me when it\u2019s out at home" else "Reminder set  \u00B7  Out at home")
                                     else if (waiting) "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay)
                                     else "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay),
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
@@ -1827,16 +1831,19 @@ private fun OsOnTvButton(title: String) {
     val time = remember(show.start) { com.lumera.app.livetv.osAiringWhen(show.start, now) }
     // (with its day, "Today 15:23", where the bare time could be any day: the menu said 15:23
     // three times and never which day, critic film round 36)
-    val whenWords = if (time.firstOrNull()?.isDigit() == true) "Today $time" else time
+    // ("Tonight" from 17:00, as the Recordings list, the channel menu and Coming up say it: one
+    // airing read "Today 20:28" here and "Tonight 20:28" there, critic film round 38)
+    val today = remember(show.start) { if (java.util.Calendar.getInstance().apply { timeInMillis = show.start }.get(java.util.Calendar.HOUR_OF_DAY) >= 17) "Tonight" else "Today" }
+    val whenWords = if (time.firstOrNull()?.isDigit() == true) "$today $time" else time
     var reminded by remember(channel.id, show.start) { mutableStateOf(com.lumera.app.livetv.LiveReminders.has(channel.id, show.start)) }
     LaunchedEffect(channel.id, show.start) {
         android.util.Log.i("NeonFilm", "on tv: ${show.title} ${if (onNow) "now" else time} on ${channel.name}")
     }
     // (with its day, "On TV today 17:06", as its menu and "Will record · Today 17:06" say it,
     // critic film round 37)
-    val dayTime = if (time.firstOrNull()?.isDigit() == true) "today $time" else if (time.startsWith("Tomorrow")) "tomorrow" + time.removePrefix("Tomorrow") else time
+    val dayTime = if (time.firstOrNull()?.isDigit() == true) "${today.lowercase()} $time" else if (time.startsWith("Tomorrow")) "tomorrow" + time.removePrefix("Tomorrow") else time
     val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV $dayTime  \u00B7  ${channel.name}"
-    val set = "Reminder set  \u00B7  $time"
+    val set = "Reminder set  \u00B7  $whenWords"
     // (held: record it, as the guide's menu would, from the film's own page; the button then
     // says so, critic film round 35: Plex DVR and YouTube TV record from a title's page)
     val recId = com.lumera.app.livetv.LiveRecordings.idOf(channel.id, show.start)

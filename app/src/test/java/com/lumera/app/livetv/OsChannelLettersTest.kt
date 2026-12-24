@@ -23,11 +23,12 @@ class OsChannelLettersTest {
     fun `a number in the name is kept with the first letter`() {
         assertEquals("N24", osChannelLetters("News 24"))
         assertEquals("K5", osChannelLetters("Kanal 5"))
+        assertEquals("N1", osChannelLetters("Neon One"))
     }
 
     @Test
     fun `initials that read as a word fall back to the first word's letters`() {
-        assertEquals("NEO", osChannelLetters("Neon One"))
+        assertEquals("NEO", osChannelLetters("Neon Ok"))
         assertEquals("", osChannelLetters("  "))
     }
 }

@@ -110,6 +110,7 @@ internal fun OsMultiview(
     var adding by remember { mutableStateOf(false) }
     val choices = remember(others, channels) { others.filter { o -> channels.none { it.id == o.id } }.take(60) }
     val focus = remember { FocusRequester() }
+    OsScoresWhileMatches(channels.mapNotNull { c -> guide[c.epgId]?.firstOrNull { it.isOn(System.currentTimeMillis()) }?.title }, System.currentTimeMillis())
     LaunchedEffect(Unit) {
         delay(60)
         runCatching { focus.requestFocus() }
@@ -281,13 +282,17 @@ internal fun OsMultiview(
                         val w by androidx.compose.animation.core.animateDpAsState(spot.w.dp, glide, label = "mvW")
                         val t = System.currentTimeMillis()
                         Column(Modifier.offset(x = x, y = y).width(w)) {
+                            // (a match on: its score after its name, as the channel list has it,
+                            // critic film round 38)
+                            val onNowShow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }
                             MultiviewTile(
                                 channel = channel,
-                                onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
+                                onNow = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.let { sc -> "${p.title}  \u00B7  ${sc.words}" } ?: p.title },
                                 framed = i == framed && !onAddTile,
                                 sound = i == soundAt,
                                 onDead = { onDead(i) },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                left = if (!spot.info) onNowShow?.let { leftOf(it.stop - t) } else null
                             )
                             // (under a picture with room below it: how far it has got and what
                             // comes next, where the screen stood empty, critic film round 23)
@@ -474,7 +479,7 @@ private fun MultiviewStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .width(220.dp)
-                        .height(56.dp)
+                        .height(62.dp)
                         .clip(shape)
                         .background(if (on) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f))
                         .border(1.dp, if (on) Color.Transparent else Color.White.copy(alpha = 0.12f), shape)
@@ -488,10 +493,21 @@ private fun MultiviewStrip(
                         else Text(osChannelLetters(c.name), color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Spacer(Modifier.width(10.dp))
+                    // (its number, how long is left and a line of how far in, as the channel list
+                    // gives them, critic film round 38)
+                    val show = guide[c.epgId]?.firstOrNull { it.isOn(now) }
                     Column(Modifier.weight(1f)) {
-                        Text(c.name, color = if (on) Color(0xFF0A1530) else Color.White.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val onNow = guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title
-                        if (onNow != null) Text(onNow, color = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${c.number}  \u00B7  ${c.name}", color = if (on) Color(0xFF0A1530) else Color.White.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (show != null) Text(
+                            "${show.title}  \u00B7  ${leftOf(show.stop - now)}",
+                            color = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        if (show != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) Color(0x220A1530) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(1.dp))) {
+                                Box(Modifier.fillMaxWidth(show.progress(now)).height(2.dp).background(if (on) Color(0xFF0B8FB8) else com.lumera.app.ui.components.NeonPalette.Cyan, RoundedCornerShape(1.dp)))
+                            }
+                        }
                     }
                 }
             }
@@ -500,7 +516,7 @@ private fun MultiviewStrip(
         // (centred at the foot, where the multiview's own keys stand: at the strip's left edge the
         // keys moved sides as it opened, critic film round 28)
         Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.lumera.app.os.OsKeyHint("OK", "Swap it in")
+            com.lumera.app.os.OsKeyHint("OK", if (replacing.isEmpty()) "Add it" else "Swap it in")
             com.lumera.app.os.OsKeyHint("\u25B2", "Cancel")
         }
     }
@@ -508,7 +524,7 @@ private fun MultiviewStrip(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, sound: Boolean, onDead: () -> Unit, modifier: Modifier) {
+private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, sound: Boolean, onDead: () -> Unit, modifier: Modifier, left: String? = null) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -626,6 +642,13 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            // (a small picture with no lines under it says how long is left at its caption's end:
+            // with three, the small ones lost the line they had with two, critic film round 38)
+            if (left != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(left, color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp, maxLines = 1, softWrap = false)
+                Spacer(Modifier.width(8.dp))
+            }
             if (sound) Icon(
                 Icons.AutoMirrored.Rounded.VolumeUp,
                 contentDescription = "Sound",

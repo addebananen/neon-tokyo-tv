@@ -352,8 +352,15 @@ fun BasePlayerScaffold(
     // round 36: in the corner notice it stood 560 px from the knob it described)
     var numberJump by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(numberJump) {
-        if (numberJump == null) return@LaunchedEffect
-        delay(2_800)
+        val j = numberJump ?: return@LaunchedEffect
+        // (where it landed for a second, "50%  ·  3:00", then the knob's own time alone as it
+        // plays on: "50%  ·  3:08" paired the target with the time, critic film round 38)
+        if (j.contains('%')) {
+            delay(1_000)
+            numberJump = ""
+            return@LaunchedEffect
+        }
+        delay(if (j.isEmpty()) 1_800 else 2_800)
         numberJump = null
     }
     var showPauseOverlay by remember { mutableStateOf(false) }
@@ -1162,7 +1169,7 @@ fun BasePlayerScaffold(
                             val words = if (n == 0) "From the start" else "${n}0%  \u00B7  ${formatTime(to)}"
                             // (over the knob the time is the knob's own, read as it plays on: a
                             // fixed "3:00" stood beside 3:08 on the counter, critic film round 37)
-                            if (showControls) notify(words) else { numberJump = if (n == 0) words else "${n}0%" }
+                            if (showControls) notify(words) else { numberJump = words }
                             seekOverlayLong = true
                             if (showControls) scheduleHideControls() else showSeekOverlayTemporarily()
                             android.util.Log.i("NeonMoments", "number key $n: to ${to / 1000} s")
@@ -3675,7 +3682,7 @@ private fun SeekOverlay(
             var pillW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             Box(Modifier.fillMaxWidth().height(20.dp).onSizeChanged { barW = it.width }) {
                 ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = light)
-                val words = jump?.let { j -> if (j.endsWith("%")) "$j  \u00b7  ${formatTime(currentPositionMs)}" else j } ?: if (kotlin.math.abs(moved) >= 1_000L) {
+                val words = jump?.let { j -> if (j.isEmpty()) formatTime(currentPositionMs) else j } ?: if (kotlin.math.abs(moved) >= 1_000L) {
                     "${formatTime(currentPositionMs)}  \u00b7  ${if (moved > 0) "+" else "\u2212"}${formatTime(kotlin.math.abs(moved))}"
                 } else null
                 if (words != null && durationMs > 0L) {

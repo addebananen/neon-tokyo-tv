@@ -761,9 +761,12 @@ fun LiveTvPlayer(
                 val n = typed.toIntOrNull()
                 val dialled = channels.firstOrNull { it.number == n }
                 val onAt = dialled?.let { c -> guide[c.epgId]?.firstOrNull { it.isOn(System.currentTimeMillis()) } }
+                // (the channel already on: the banner under it says the rest, so the box only
+                // says it is the one playing, critic film round 38: the two said the same twice)
+                val here = dialled != null && dialled.id == channel.id
                 OsLiveDigits(
-                    typed, dialled?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp),
-                    on = onAt?.let { "${it.title}  ·  ${leftOf(it.stop - now)}" },
+                    typed, if (here) "Watching it now" else dialled?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp),
+                    on = if (here) null else onAt?.let { "${it.title}  ·  ${leftOf(it.stop - now)}" },
                     waitMs = typedWait,
                     final = typedWait < 1_500
                 )

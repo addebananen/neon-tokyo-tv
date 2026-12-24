@@ -192,3 +192,21 @@ internal fun OsScoreChip(score: OsLiveScore.Score, modifier: Modifier = Modifier
         )
     }
 }
+
+/**
+ * Asks SHL for the scores now and then while any of [titles] (the programmes on now on a page's
+ * channels) names a match, so the page's lines can carry them; nothing when none does.
+ */
+@Composable
+internal fun OsScoresWhileMatches(titles: List<String>, now: Long) {
+    if (!com.lumera.app.os.NeonOs.active) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val any = androidx.compose.runtime.remember(titles, now / 60_000L) { titles.any { OsTeams.teamsOf(it).size == 2 } }
+    androidx.compose.runtime.LaunchedEffect(any) {
+        if (!any) return@LaunchedEffect
+        while (true) {
+            OsLiveScore.games(context)
+            kotlinx.coroutines.delay(OsLiveScore.everyMs.coerceAtLeast(30_000L))
+        }
+    }
+}

@@ -110,19 +110,28 @@ internal object OsOnTvFocus {
  */
 @Composable
 private fun TileScore(score: com.lumera.app.livetv.OsLiveScore.Score, ink: Color, size: Int = 14) {
-    Text(
-        score.words,
-        fontFamily = GlassFamily,
-        fontSize = size.sp,
-        lineHeight = (size + 4).sp,
-        fontWeight = FontWeight.Bold,
-        color = ink,
-        maxLines = 1,
-        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-        modifier = Modifier
+    Row(
+        Modifier
             .background(ink.copy(alpha = 0.12f), RoundedCornerShape(50))
-            .padding(horizontal = 9.dp, vertical = 1.dp)
-    )
+            .padding(horizontal = 9.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // (the live dot the banner's chip has, critic film round 38: one chip, two looks)
+        if (score.live) {
+            Box(Modifier.size(6.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            score.words,
+            fontFamily = GlassFamily,
+            fontSize = size.sp,
+            lineHeight = (size + 4).sp,
+            fontWeight = FontWeight.Bold,
+            color = ink,
+            maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+        )
+    }
 }
 
 /**
@@ -208,7 +217,10 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 val extra = kotlin.math.round(p.width * (lift - 1f)).toInt().coerceAtLeast(0)
                 layout(p.width + extra, p.height) { p.place(if (first) 0 else extra / 2, 0) }
             }
-            .width(260.dp)
+            // (300 dp, so the third tile runs on past the screen's edge and the row says there are
+            // more channels: three whole tiles ending 12 px short of it read as all there was,
+            // critic film round 38)
+            .width(300.dp)
             .height(112.dp)
             .graphicsLayer {
                 scaleX = lift; scaleY = lift
