@@ -157,11 +157,13 @@ fun Modifier.osMoreBelow(on: () -> Boolean): Modifier =
     if (!NeonOs.active) this else drawWithContent {
         drawContent()
         if (!on()) return@drawWithContent
-        val w = 14.dp.toPx()
-        val h = 6.dp.toPx()
-        val cx = size.width / 2f
+        // (the up cue's twin, at the same right end and size: one centred at the foot and one at
+        // the head's right end read as two kinds of cue, critic film round 37)
+        val w = 12.dp.toPx()
+        val h = 5.dp.toPx()
+        val cx = size.width - 22.dp.toPx()
         val y0 = size.height - 10.dp.toPx() - h
-        val ink = Color.White.copy(alpha = 0.6f)
+        val ink = Color.White.copy(alpha = 0.5f)
         val stroke = 2.dp.toPx()
         drawLine(ink, Offset(cx - w / 2f, y0), Offset(cx, y0 + h), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         drawLine(ink, Offset(cx + w / 2f, y0), Offset(cx, y0 + h), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)

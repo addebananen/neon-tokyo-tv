@@ -2230,7 +2230,16 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         // (recording in the red of LIVE: white, the dot and the square read as radio buttons,
         // critic film round 23)
         val red = if (mark != null) mark == 'r' || mark == 'e' || mark == 'k' else (label.startsWith("Record") && !label.startsWith("Records repeats")) || label.startsWith("Stop recording")
-        if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+        // (a record-every rule and a set recording in the guide's own red marks, a dot in a ring
+        // and a ring: the menu's crescent icon and clock were two more marks for the same states,
+        // critic film round 37)
+        val recMark = when {
+            mark == 'e' || (mark == null && label.startsWith("Record every")) -> 'e'
+            mark == 's' -> 's'
+            else -> null
+        }
+        if (recMark != null) Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { OsRecMark(recMark, Modifier.size(15.dp)) }
+        else if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         // (a value line's words between ‹ ›: the chevrons say Left and Right step it, faint at
