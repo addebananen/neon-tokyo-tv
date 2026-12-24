@@ -370,6 +370,9 @@ object YtPlayback {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                // (Neon Tokyo OS: playing again by any way, a phone's or a remote's media key too,
+                // puts the end card away: it stayed over the video played again from the session)
+                if (isPlaying && _state.value.endedAlone) _state.update { it.copy(endedAlone = false) }
                 if (isPlaying) { startTicking(); failedInARow = 0; if (outputGoodSince == 0L) outputGoodSince = android.os.SystemClock.uptimeMillis() }
                 else { saveNow(); keepBandwidth(); outputGoodSince = 0L }
             }
