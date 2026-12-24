@@ -509,6 +509,20 @@ object YtParty {
                 Log.i(TAG, "library: liked songs sent again, ${minOf(now.size, LIKED_SENT_MAX)}")
             }
         }
+        // (an account with YouTube Music's own "Liked music": a like or unlike made here during the
+        // party reads that list again, at most every 30 s, so the phones' Liked follows; function
+        // critic round 30 found it never sent again)
+        if (NeonOs.active && !likedNarrowed && YtEngine.account.value != null) {
+            val ps = YtPlayback.state.value
+            val mark = ps.video?.id?.let { "$it:${ps.liked}" }
+            if (mark != null && likeMark != null && mark != likeMark && mark.substringBefore(':') == likeMark?.substringBefore(':')) likeChangedAt = System.currentTimeMillis()
+            likeMark = mark
+            if (likeChangedAt > likedSentAt && System.currentTimeMillis() - likedSentAt > 30_000 && System.currentTimeMillis() - likeChangedAt > 3_000) {
+                likedSentAt = System.currentTimeMillis()
+                Log.i(TAG, "library: a like changed here, Liked music read again")
+                scope?.launch { publishLibrary() }
+            }
+        }
         if (NeonOs.active && againSent != MusicListens.version) {
             val first = againSent < 0
             againSent = MusicListens.version
@@ -654,6 +668,9 @@ object YtParty {
     /** Neon Tokyo OS: the liked songs sent were the music tab's own list (not the liked videos' row narrowed). */
     @Volatile private var likedFromList = false
     @Volatile private var likedSentAt = 0L
+    /** Neon Tokyo OS: the playing item and whether it is liked, to see a like change here. */
+    @Volatile private var likeMark: String? = null
+    @Volatile private var likeChangedAt = 0L
     private const val LIKED_SENT_MAX = 200
 
     private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|videor jag gillar", RegexOption.IGNORE_CASE)
