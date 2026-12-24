@@ -426,7 +426,9 @@ private fun SearchFilters(chosen: Int, music: Boolean = false, onPick: (Int) -> 
                 val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
                 layout(c.maxWidth, p.height) { p.place(0, 0) }
             } else Modifier.fillMaxWidth())
-            .padding(top = 4.dp, bottom = 10.dp)
+            // (Neon Tokyo OS: centred on the query field's line beside them: looks critic round 18
+            // found the chips 8 px above it, m-107)
+            .padding(top = if (com.lumera.app.os.NeonOs.active) 9.dp else 4.dp, bottom = if (com.lumera.app.os.NeonOs.active) 8.dp else 10.dp)
             .osTrailingFade(64.dp, clear = 4.dp) { row.canScrollForward }
     ) {
         items(chips.size, key = { i -> "${if (music) "m" else "y"}$i" }) { i ->
