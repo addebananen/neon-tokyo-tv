@@ -616,6 +616,17 @@ class YouTubeActivity : ComponentActivity() {
                 val gone = YtPlayback.clearQueue()
                 model.toast(if (gone == 1) "1 song taken out of the queue" else "$gone songs taken out of the queue")
             }
+            com.lumera.app.youtube.ui.CardAction.SaveQueue -> {
+                val s = YtPlayback.state.value
+                val songs = listOfNotNull(s.video) + s.upNext
+                val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date())
+                val made = com.lumera.app.youtube.YtLocalLists.newListOf("Queue, $day", songs)
+                model.toast(when {
+                    made != null -> "Saved as \u201C${made.second}\u201D on this TV: ${songs.size.coerceAtMost(200)} songs"
+                    com.lumera.app.youtube.YtLocalLists.lists().size >= com.lumera.app.youtube.YtLocalLists.MAX_LISTS -> "This TV keeps ${com.lumera.app.youtube.YtLocalLists.MAX_LISTS} playlists: delete one first"
+                    else -> "Not saved, try again"
+                })
+            }
         }
     }
 

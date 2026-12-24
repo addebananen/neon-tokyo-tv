@@ -138,7 +138,9 @@ enum class CardAction {
     /** Neon Tokyo OS, signed out: the card taken out of the TV's own playlist it is in. */
     LeaveList,
     /** Neon Tokyo OS, signed out: the TV's own playlist the card is in let go whole (asked twice). */
-    DropList
+    DropList,
+    /** Neon Tokyo OS, signed out: the song now and what is up next kept as a playlist on this TV. */
+    SaveQueue
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -231,6 +233,8 @@ private fun actionsFor(
         if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         // (function critic round 7: no way to empty a long queue but one song at a time)
         if (com.lumera.app.os.NeonOs.active && now.queued > 0 && now.upNext.take(now.queued).any { !now.addedBy.containsKey(it.id) || !party }) add(CardAction.ClearQueue to "Clear your queue")
+        // (the evening's queue kept, as YouTube Music's "Save queue": function critic round 22)
+        if (com.lumera.app.os.NeonOs.active && !signedIn && now.upNext.isNotEmpty()) add(CardAction.SaveQueue to "Save queue as a playlist on this TV")
         return@buildList
     }
     if (place == YtCardMenu.Place.Queue) {

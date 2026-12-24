@@ -85,15 +85,37 @@ internal object YtLocalLists {
         val now = if (on) (listOf(video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)) + was.filter { it.id != video.id }).take(MAX)
             else was.filter { it.id != video.id }
         cache[key] = now
+        write(ctx, key, now)
+        changes.value = changes.value + 1
+        Log.i("NeonYouTube", "on this TV: ${video.title.take(40)} ${if (on) "kept in" else "taken out of"} ${nameOf(key)}, ${now.size} in all")
+        return on
+    }
+
+    private fun write(ctx: Context, key: String, now: List<YtVideo>) {
         val arr = JSONArray()
         now.forEach { v ->
             arr.put(JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel).put("ci", v.channelId.orEmpty())
                 .put("th", v.thumb.orEmpty()).put("d", v.durationMs).put("sh", v.isShorts).put("m", v.kind == YtVideo.Kind.Music))
         }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, arr.toString()).apply() }
+    }
+
+    /**
+     * A new playlist on this TV named [name] (a number after it when one has that name already)
+     * holding [videos] in their own order: the queue kept (function critic round 22); its key and
+     * name, or null when none could be made.
+     */
+    @Synchronized fun newListOf(name: String, videos: List<YtVideo>): Pair<String, String>? {
+        val taken = lists().map { it.second }.toSet()
+        val free = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name ($it)" }.first { it !in taken }
+        val key = newList(free, null) ?: return null
+        val ctx = app ?: return null
+        val now = videos.filter { it.playable }.distinctBy { it.id }.take(MAX).map { it.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0) }
+        cache[key] = now
+        write(ctx, key, now)
         changes.value = changes.value + 1
-        Log.i("NeonYouTube", "on this TV: ${video.title.take(40)} ${if (on) "kept in" else "taken out of"} ${nameOf(key)}, ${now.size} in all")
-        return on
+        Log.i("NeonYouTube", "on this TV: '$free' made of ${now.size} from the queue")
+        return key to free
     }
 
     private fun nameOf(key: String): String = when (key) {
