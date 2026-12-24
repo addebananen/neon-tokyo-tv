@@ -730,12 +730,24 @@ fun YtPlayerScreen(
                     // (over the sheet by the sheet's own top in the window and the words' own foot in it:
                     // a height taken from the box left Large words running under the sheet; looks
                     // critic round 29, m-79)
+                    // (a cue that carries its own line, as every WebVTT cue does once media3 has
+                    // stacked them (line -1) and YouTube's do, stands on the view's foot itself, not
+                    // 7 % over it: run 679's Large words still ran 30 px under the sheet)
                     val sheetLift = if (overSheet && captionSheetTop > 0f) {
                         val at = IntArray(2).also { sv.getLocationInWindow(it) }
-                        val inner = sv.height - sv.paddingTop - sv.paddingBottom
-                        val foot = at[1] - sv.translationY + sv.height - sv.paddingBottom - 0.07f * inner
+                        val top = at[1] - sv.translationY + sv.paddingTop
+                        val bottom = at[1] - sv.translationY + sv.height - sv.paddingBottom
+                        val inner = bottom - top
+                        val cues = cuesSent[0].orEmpty()
+                        val foot = if (cues.isEmpty()) bottom else cues.maxOf { c ->
+                            when {
+                                c.line == androidx.media3.common.text.Cue.DIMEN_UNSET -> bottom - 0.07f * inner
+                                c.lineType == androidx.media3.common.text.Cue.LINE_TYPE_FRACTION -> top + c.line.coerceIn(0f, 1f) * inner
+                                else -> bottom
+                            }
+                        }
                         captionSheetTop - 18f * dp - foot
-                    } else 0.07f * h - captionSheetH - 14f * dp
+                    } else -captionSheetH - 14f * dp
                     val lift = if (overSheet) sheetLift else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) (if (os) -0.09f * h else -0.06f * h) else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
