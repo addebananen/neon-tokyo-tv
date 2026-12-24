@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.VerticalAlignCenter
@@ -1475,6 +1476,14 @@ fun BasePlayerScaffold(
                 // Neon Tokyo OS: the same source once more first (a stall on the way is the usual cause)
                 onRetry = if (com.lumera.app.os.NeonOs.active && playbackController.canRetry) {
                     { playbackController.retry() }
+                } else null,
+                onPlainer = if (com.lumera.app.os.NeonOs.active) {
+                    osPlainerSource(uiState.errorMessage.orEmpty(), sources, uiState.currentSourceId)?.let { plain ->
+                        {
+                            android.util.Log.i("NeonMoments", "error: trying the 1080p source ${plain.label}")
+                            playbackController.selectSource(plain.id)
+                        }
+                    }
                 } else null,
                 onSwitchSource = if (sources.size > 1) {
                     {
@@ -3815,6 +3824,21 @@ private fun PauseBrandOverlay(
  * offer, "Try another source" pointed at a button that wasn't there, and the player's own code
  * name ("failed runtime check") said nothing to a viewer (whole-OS round 56).
  */
+/**
+ * Neon Tokyo OS: after the box could not decode a file, the first other source that says it is
+ * 1080p without HDR, Dolby Vision or 10-bit, which nearly every box decodes ("Try a 1080p
+ * source", critic film round 36). None when the error was not the decoder's or no source fits.
+ */
+internal fun osPlainerSource(message: String, sources: List<PlayerSourceOption>, currentId: String?): PlayerSourceOption? {
+    if (!message.contains("can\u2019t decode") && !message.contains("can't decode") && !message.contains("video's format")) return null
+    val rich = Regex("""(?i)\b(hdr|hdr10\+?|dv|dovi|dolby ?vision|10.?bit|hevc ?10|2160p?|4k|uhd)\b""")
+    return sources.firstOrNull { s ->
+        if (s.id == currentId) return@firstOrNull false
+        val words = listOfNotNull(s.label, s.name, s.title, s.description, s.fileName).joinToString(" ")
+        Regex("""(?i)\b1080p?\b""").containsMatchIn(words) && !rich.containsMatchIn(words)
+    }
+}
+
 internal fun osErrorWords(message: String, otherSources: Boolean): String {
     var words = message.replace('\'', '\u2019')
     words = words.replace(Regex("^Playback stopped \\([^)]*\\)"), "Playback stopped")
@@ -3834,7 +3858,9 @@ private fun PlayerErrorOverlay(
     aside: Boolean = false,
     what: String? = null,
     onRetry: (() -> Unit)? = null,
-    onSwitchSource: (() -> Unit)? = null
+    onSwitchSource: (() -> Unit)? = null,
+    /** Neon Tokyo OS: a 1080p source to try after the decoder gave up, in place of Try again. */
+    onPlainer: (() -> Unit)? = null
 ) {
     val firstFocus = remember { FocusRequester() }
     val secondFocus = remember { FocusRequester() }
@@ -3898,7 +3924,16 @@ private fun PlayerErrorOverlay(
                 // The way out of the problem comes first and holds the focus: the same source again,
                 // then another source, then back
                 val focusOrder = listOf(firstFocus, secondFocus, thirdFocus).iterator()
-                if (onRetry != null) {
+                if (onPlainer != null) {
+                    PlayerPillButton(
+                        label = "Try a 1080p source",
+                        icon = Icons.Default.Hd,
+                        onClick = onPlainer,
+                        focusRequester = focusOrder.next(),
+                        requestFocusOnShow = false,
+                        outerPadding = 0.dp
+                    )
+                } else if (onRetry != null) {
                     PlayerPillButton(
                         label = "Try again",
                         icon = Icons.Default.Refresh,
