@@ -221,21 +221,30 @@ private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, local: Bool
     }
 }
 
+/** The player's Share switch and the second it holds, kept while the panel comes and goes (function critic round 31). */
+internal class ShareHold {
+    var at by mutableStateOf(-1)
+    var fromHere by mutableStateOf(false)
+}
+
 /**
  * Neon Tokyo OS: YouTube's "Share" for a TV: the video's link as a QR a phone's camera opens, the
  * short link under it, and a switch to have it start where the TV is now.
  */
 @Composable
-internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, back: Boolean) {
+internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, back: Boolean, hold: ShareHold) {
     val id = now.video?.id ?: return
     // (the time as the panel opened: a link that changed under the camera would never be read)
     // (but the switch's time follows the video while it's off, as the card menu's does, and holds
     // from the second it's turned on: looks critic round 29 found it stood at the opening second)
     // (kept with the switch, so a panel opened again with it on holds the second it was set to:
     // function critic round 30)
-    var at by remember(id) { mutableStateOf((posMs() / 1000L).toInt()) }
-    var fromHere by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, active, fromHere) { while (active && !fromHere) { at = (posMs() / 1000L).toInt(); delay(500) } }
+    // (the switch and its second live in the player, not here: the panel goes from the screen when it
+    // closes, so it reopened Off every time; function critic round 31)
+    var live by remember(id) { mutableStateOf((posMs() / 1000L).toInt()) }
+    val fromHere = hold.fromHere
+    LaunchedEffect(id, active, fromHere) { while (active && !fromHere) { live = (posMs() / 1000L).toInt(); delay(500) } }
+    val at = if (fromHere && hold.at >= 0) hold.at else live
     // (a live stream has no time to start at, and a Short opens as a Short: function critic round 13)
     val timed = at >= 5 && now.video?.isLive != true && !now.shorts
     val url = if (now.shorts) "https://youtube.com/shorts/$id" else "https://youtu.be/$id" + if (fromHere && timed) "?t=$at" else ""
@@ -259,7 +268,10 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
                 // (no room kept for a chosen mark either: "Start at" stood 20 dp in from the title;
                 // looks critic round 20, m-85)
                 if (timed) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, dot = false, modifier = Modifier.offset(x = (-16).dp).focusRequester(me)) {
-                    if (active) { fromHere = !fromHere; android.util.Log.i("YtPlayer", "share: start at ${if (fromHere) "$at s" else "the start"}") }
+                    if (active) {
+                        if (!hold.fromHere) { hold.at = live; hold.fromHere = true } else hold.fromHere = false
+                        android.util.Log.i("YtPlayer", "share: start at ${if (hold.fromHere) "${hold.at} s" else "the start"}")
+                    }
                 }
                 // (with no switch to stand on, the panel itself holds the focus, so Back still closes it)
                 else Box(Modifier.size(1.dp).focusRequester(me).focusable())

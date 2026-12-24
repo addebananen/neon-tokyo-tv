@@ -1023,6 +1023,15 @@ class YtModel(private val scope: CoroutineScope) {
                 music.value = Feed(HomeRows.keepGrown(music.value.rows, kept.take(24)), loading = loading, loadedAt = System.currentTimeMillis())
                 landedMood = mood
             }
+            // (Neon Tokyo OS: Quick picks asked for again once the account's liked songs are read;
+            // MusicListens.picks makes them anew only when its seeds changed)
+            fun picksAgain() = launch {
+                val again = runCatching { MusicListens.picks() }.getOrNull() ?: return@launch
+                if (!isActive || again == picks) return@launch
+                picks = again
+                Log.i("NeonYouTube", "quick picks: made again with the account's liked songs")
+                publish(music.value.loading)
+            }
             if (mood == null && !moodSwitch) publish(true)
             // (Neon Tokyo OS: the TV's music videos wait for YouTube Music's own shelves, up to a few
             // seconds, so the tab opens on music, not on a row of videos that the shelves then push
@@ -1046,7 +1055,12 @@ class YtModel(private val scope: CoroutineScope) {
                         // by itself: its next page, unnarrowed, brought the memes back; function critic round 25)
                         // (and the rest of them read on page by page after the row shows, up to
                         // LIKED_SONGS_MAX songs, all of them on the row's See all page: likedSongsAll)
-                        if (HomeRows.isMusicLikes(card)) { likedSongs = emptyList(); liked = row.copy(title = osEn("Gillade låtar", "Liked songs")) }
+                        if (HomeRows.isMusicLikes(card)) {
+                            likedSongs = emptyList(); liked = row.copy(title = osEn("Gillade låtar", "Liked songs"))
+                            // (its first songs seed Quick picks too: function critic round 31)
+                            if (com.lumera.app.os.NeonOs.active) HomeRows.accountKey()?.let { k -> MusicListens.keepAccountSeeds(k, row.items) }
+                            if (com.lumera.app.os.NeonOs.active && mood == null) picksAgain()
+                        }
                         else {
                             // (the songs read before for this account stay, the new ones read in front of
                             // them until a known one comes: every reload began again from page one, and
@@ -1076,7 +1090,10 @@ class YtModel(private val scope: CoroutineScope) {
                                 prevKnown = at ?: -1
                                 songs.putIfAbsent(it.id, it)
                             }
-                            fun merged() = (songs.values + known.filterIndexed { i, it -> it.id !in songs && i > metUpTo }).take(LIKED_SONGS_MAX)
+                            // (with the whole list read to its end, it alone: known songs it no longer has
+                            // were unliked; function critic round 31 found them kept after the last met pair)
+                            var readAll = false
+                            fun merged() = (if (readAll) songs.values.toList() else songs.values + known.filterIndexed { i, it -> it.id !in songs && i > metUpTo }).take(LIKED_SONGS_MAX)
                             fun doneReading() = met && HomeRows.likedComplete
                             // (as songs: square, played as songs, its See all counting songs)
                             fun narrowed() = merged().takeIf { it.size >= 3 }?.let { all ->
@@ -1092,8 +1109,13 @@ class YtModel(private val scope: CoroutineScope) {
                                 take(page.items); seen += page.items.size; pages++
                             }
                             if (!isActive) return@launch
+                            readAll = !page.canGrow
                             likedSongs = merged()
                             liked = narrowed()
+                            // (Quick picks made again with them: read at the same time, they were still
+                            // empty when the picks were made on a fresh start; function critic round 31)
+                            if (com.lumera.app.os.NeonOs.active) HomeRows.accountKey()?.let { k -> MusicListens.keepAccountSeeds(k, likedSongs) }
+                            if (com.lumera.app.os.NeonOs.active && mood == null) picksAgain()
                             if (!page.canGrow) HomeRows.likedComplete = true
                             Log.i("NeonYouTube", "music: liked videos narrowed to ${songs.size} songs of $seen in $pages pages" + if (known.isNotEmpty()) " (${likedSongs.size} with the ${known.size} read before${if (doneReading()) ", none new after" else ""})" else "")
                             // (the rest after the tab has its last answer, never holding it back)
@@ -1103,6 +1125,7 @@ class YtModel(private val scope: CoroutineScope) {
                                     page = runCatching { YtEngine.more(page) }.getOrNull()?.takeIf { it.items.isNotEmpty() } ?: break
                                     take(page.items); seen += page.items.size; pages++
                                     if (!isActive) break
+                                    readAll = !page.canGrow
                                     likedSongs = merged()
                                     if (liked == null || (liked?.items?.size ?: 0) < LIKED_ROW_MAX) { liked = narrowed(); publish(music.value.loading) }
                                 }

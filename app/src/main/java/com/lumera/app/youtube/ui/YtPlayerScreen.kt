@@ -198,6 +198,8 @@ fun YtPlayerScreen(
     val capApplied = remember { floatArrayOf(0f) }
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
+    // (the Share panel's switch, kept per video while the panel comes and goes)
+    val shareHold = remember(now.video?.id) { ShareHold() }
     // Neon Tokyo OS: the next video's pictures fetched ahead, so the up-next card shows its still
     // at once (run 395's card stood black on the emulator's slow line)
     val nextUp = now.upNext.firstOrNull()
@@ -318,8 +320,10 @@ fun YtPlayerScreen(
     // (Neon Tokyo OS: buffering counts as playing, so a stream that rebuffers doesn't hold the
     // deck up for good: run 375's subtitles shot still had it after seven seconds)
     val goingOn by remember { derivedStateOf { clock.playing || (os && clock.buffering) } }
-    LaunchedEffect(controls, goingOn, upNext, menu) {
-        if (controls && goingOn && !upNext && menu == null) {
+    // (and over the end card, so the card comes back after Up showed the bar: function critic round 31)
+    val overEndCard = os && now.endedAlone && now.countdown == null
+    LaunchedEffect(controls, goingOn, upNext, menu, overEndCard) {
+        if (controls && (goingOn || overEndCard) && !upNext && menu == null) {
             androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
                 delay(controlsHideMs()); controls = false; runCatching { root.requestFocus() }
             }
@@ -461,7 +465,12 @@ fun YtPlayerScreen(
                         Key.Back, Key.Escape -> YtPlayback.endCardAway()
                         // (the remote's Play plays it again, as the card's first button does: function
                         // critic round 30 found two presses changing nothing at the end)
-                        Key.MediaPlayPause, Key.MediaPlay -> { if (repeat == 0 && now.video?.isLive != true) YtPlayback.playAgain(); return@onPreviewKeyEvent true }
+                        // (a stream that ended can't play again: Play goes on to what is next, when
+                        // something is; function critic round 31)
+                        Key.MediaPlayPause, Key.MediaPlay -> {
+                            if (repeat == 0) { if (now.video?.isLive != true) YtPlayback.playAgain() else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context) }
+                            return@onPreviewKeyEvent true
+                        }
                         // (Up shows the bar, the card kept, to seek back into the video; it comes again
                         // when the bar goes: function critic round 30 found no way back into the video)
                         Key.DirectionUp -> { if (repeat == 0) { toBar[0] = true; controls = true }; return@onPreviewKeyEvent true }
@@ -507,7 +516,9 @@ fun YtPlayerScreen(
                     // (Neon Tokyo OS: at the video's end, Play plays it again: flipping playWhenReady
                     // there does nothing; function critic round 30)
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
-                        if (os && player.playbackState == Player.STATE_ENDED && e.key != Key.MediaPause) YtPlayback.playAgain()
+                        if (os && player.playbackState == Player.STATE_ENDED && e.key != Key.MediaPause) {
+                            if (now.video?.isLive != true) YtPlayback.playAgain() else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context)
+                        }
                         else player.playWhenReady = !player.playWhenReady
                         if (!sheet) show(); true
                     }
@@ -529,7 +540,9 @@ fun YtPlayerScreen(
                             true
                         }
                         upNext -> { if (repeat == 0) { upNext = false; controls = true }; true }
-                        browse -> { if (repeat == 0) { browse = false; controls = true; android.util.Log.i("YtPlayer", "browse: back to the video") }; true }
+                        // (over the end card, back to the card itself, not a deck over the last frame:
+                        // function critic round 31)
+                        browse -> { if (repeat == 0) { browse = false; controls = !(os && now.endedAlone); android.util.Log.i("YtPlayer", "browse: back to the video") }; true }
                         // (still loading, Back leaves at once: nothing there yet to put away)
                         controls && canShow && !now.loading -> { if (repeat == 0) { controls = false; runCatching { root.requestFocus() } }; true }
                         seekBubble != null -> { if (repeat == 0) seekBubble = null; true }
@@ -852,6 +865,7 @@ fun YtPlayerScreen(
         else if (os && chat == null && now.video?.isLive == true && liveChatOn.value && !browseShown && menu == null &&
             com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value != now.video?.id) {
             val failed = com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value == now.video?.id
+            val asksOver = com.lumera.app.youtube.YtPlayback.liveAsksOver.collectAsState().value == now.video?.id
             Column(
                 // (on the foot line every panel at the lower right keeps, 36 dp: looks critic round 29)
                 Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 36.dp).width(340.dp)
@@ -861,7 +875,8 @@ fun YtPlayerScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) { LiveChatHead(watching = now.views) }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    if (failed) "YouTube didn\u2019t send the chat. It\u2019s asked for again every 30 seconds." else "Waiting for the chat\u2026",
+                    // (once the asks ran out, no promise of another: function critic round 31)
+                    if (failed && asksOver) "YouTube didn\u2019t send the chat." else if (failed) "YouTube didn\u2019t send the chat. It\u2019s asked for again every 30 seconds." else "Waiting for the chat\u2026",
                     style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 21.sp)
                 )
             }
@@ -900,7 +915,11 @@ fun YtPlayerScreen(
                 buffering = buffering || (waiting && now.problem == null),
                 // (Neon Tokyo OS: on a video that has ended, Play plays it again from its start: play()
                 // alone did nothing there; function critic round 29)
-                onPlayPause = { if (os && player.playbackState == Player.STATE_ENDED) YtPlayback.playAgain() else if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
+                onPlayPause = {
+                    if (os && player.playbackState == Player.STATE_ENDED) { if (now.video?.isLive != true) YtPlayback.playAgain() else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context) }
+                    else if (player.isPlaying) player.pause() else player.play()
+                    poke.longValue = System.currentTimeMillis()
+                },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
@@ -956,7 +975,7 @@ fun YtPlayerScreen(
             ChaptersSheet(now, { player.currentPosition }, active = menu == Menu.Chapters, back = viaSettings) { ms -> player.seekTo(ms); closeMenu() }
         }
         SidePanel(menu == Menu.Share && now.video != null) {
-            SharePanel(now, { player.currentPosition }, active = menu == Menu.Share, back = viaSettings)
+            SharePanel(now, { player.currentPosition }, active = menu == Menu.Share, back = viaSettings, hold = shareHold)
         }
         SidePanel(menu == Menu.Comments && now.commentsKey != null) {
             now.commentsKey?.let { k -> CommentsPanel(k, active = menu == Menu.Comments, back = viaSettings) }
@@ -1023,7 +1042,7 @@ fun YtPlayerScreen(
 
         // Neon Tokyo OS: the video ended with nothing found after it: Play again or more videos
         if (os && now.endedAlone && now.countdown == null && now.problem == null && !browseShown && !controls && menu == null)
-            EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { YtPlayback.endCardAway(); browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
+            EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
                 // (a next video with no name yet still offered: function critic round 30)
                 next = now.upNext.firstOrNull()?.let { v -> v.title.ifBlank { "the next video" } }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) },
                 still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, live = now.video?.isLive == true)

@@ -374,6 +374,7 @@ object YtPlayback {
                 // puts the end card away: it stayed over the video played again from the session)
                 if (isPlaying && _state.value.endedAlone) _state.update { it.copy(endedAlone = false) }
                 if (isPlaying) { startTicking(); failedInARow = 0; if (outputGoodSince == 0L) outputGoodSince = android.os.SystemClock.uptimeMillis() }
+                if (isPlaying && liveSince == 0L && _state.value.video?.isLive == true) liveSince = android.os.SystemClock.uptimeMillis()
                 else { saveNow(); keepBandwidth(); outputGoodSince = 0L }
             }
 
@@ -484,6 +485,7 @@ object YtPlayback {
         if (!video.isShorts) shortsMode = false
         // (a next video turned down once is offered again the next time anything plays)
         countdownRefusedFor = null
+        liveSince = 0L
         problemCode = null
         // (a step back is kept only for the video it led to; previous() sets it again after this)
         steppedBack = null
@@ -597,7 +599,7 @@ object YtPlayback {
             delay(6_000)
             val s = _state.value
             // (not behind a queue of one's own, nor over an ask still running: function critic round 30)
-            if (s.video?.id == video.id && s.songMode && s.queued < 5 && s.upNext.size - s.queued < 3 && musicRadioFor != video.id && musicRadioJob?.isActive != true) {
+            if (s.video?.id == video.id && s.songMode && s.queued < 5 && s.upNext.size - s.queued < 3 && musicRadioFor != video.id && !(musicRadioJob?.isActive == true && musicRadioJobFor == video.id)) {
                 Log.i("NeonYouTube", "music radio: asked for ${video.id} without its details")
                 fetchMusicRadio(video)
             }
@@ -748,6 +750,11 @@ object YtPlayback {
      */
     class StandIn(val url: String, val board: String?, val boardEachMs: Int, val vtt: String?, val short: String? = null)
     @Volatile var standIn: StandIn? = null
+    /** Words every upload of a song carries, left out when two titles are compared for the same song. */
+    private val SAME_SONG_STOP = setOf(
+        "official", "video", "music", "audio", "lyric", "lyrics", "visualizer", "visualiser", "hd", "4k", "hq",
+        "remaster", "remastered", "live", "mv", "ft", "feat", "the", "version", "clip", "performance"
+    )
     /** How often the stand-in was prepared again after a fault, per video. */
     private val standInTries = java.util.concurrent.ConcurrentHashMap<String, Int>()
     /** The stand-in plays now: its made-up 4K ladder stays as it is (the file has one size). */
@@ -821,7 +828,9 @@ object YtPlayback {
     /** Neon Tokyo OS: the end card's Play again: the ended video from its start. */
     fun playAgain() {
         val player = exo ?: return
-        _state.update { it.copy(endedAlone = false) }
+        // (a countdown over the end stops with it, or it cut the replay off: function critic round 31)
+        countdownJob?.cancel()
+        _state.update { it.copy(endedAlone = false, countdown = null) }
         endAskFor = null
         player.seekTo(0)
         player.playWhenReady = true
@@ -1634,6 +1643,15 @@ object YtPlayback {
             if (_state.value.video?.id != video.id) return@launch
             val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
+            // (Neon Tokyo OS: a stream that ended mostly says so as a refused stream, its fresh
+            // formats no longer live: the end card, as at an end that came as one; function critic
+            // round 31 found "It stopped playing" over a broadcast that had simply finished)
+            if (com.lumera.app.os.NeonOs.active && video.isLive && formats != null && (!formats.isLive || formats.isUnplayable) &&
+                liveSince > 0L && android.os.SystemClock.uptimeMillis() - liveSince >= 60_000L) {
+                Log.i("NeonYouTube", "end card: the stream ${video.id} ended (YouTube no longer sends it live)")
+                _state.update { if (it.video?.id == video.id) it.copy(loading = false, problem = null, endedAlone = true) else it }
+                return@launch
+            }
             if (source == null) {
                 _state.update { it.copy(loading = false, problem = stoppedText(error)) }
                 // (Neon Tokyo OS: a song refused twice goes on to the next, or waits for the
@@ -1935,6 +1953,8 @@ object YtPlayback {
     private var musicRadio: List<YtVideo> = emptyList()
     private var musicRadioFor: String? = null
     private var musicRadioJob: Job? = null
+    /** The song [musicRadioJob] asks for (an older song's ask still running never holds up a new one's: function critic round 31). */
+    private var musicRadioJobFor: String? = null
 
     /**
      * Neon Tokyo OS: the network came back: a song whose radio YouTube Music never answered asks
@@ -1963,6 +1983,7 @@ object YtPlayback {
         if (musicRadioFor == video.id) return
         musicRadioFor = video.id
         musicRadioJob?.cancel()
+        musicRadioJobFor = video.id
         musicRadioJob = scope.launch {
             var songs = YtMusicApi.radio(video.id)
             var stand = false
@@ -2459,6 +2480,9 @@ object YtPlayback {
                 var tries = 0
                 while (tries < 20 && _state.value.video?.id == video.id && detailsFailed.value == video.id) {
                     delay(30_000)
+                    // (only while it plays: a paused stream, or one behind another app, isn't asked
+                    // for every half minute; function critic round 31)
+                    if (exo?.isPlaying != true) continue
                     tries++
                     if (_state.value.video?.id != video.id) return@launch
                     val meta = YtEngine.metadata(video) ?: continue
@@ -2467,12 +2491,16 @@ object YtPlayback {
                     detailsFailed.value = null
                     Log.i("NeonYouTube", "details of the stream ${video.id} came on ask ${tries + 3}")
                 }
+                // (the asks ran out: the panel no longer promises another)
+                if (_state.value.video?.id == video.id && detailsFailed.value == video.id) liveAsksOver.value = video.id
             }
         }
     }
 
     /** Neon Tokyo OS: the video whose details YouTube never sent after the asks again (its panels say so, with a way to ask). */
     val detailsFailed = MutableStateFlow<String?>(null)
+    /** Neon Tokyo OS: the live stream whose details were asked for every 30 s until the asks ran out. */
+    val liveAsksOver = MutableStateFlow<String?>(null)
 
     /** Neon Tokyo OS: the details of what plays asked for again (a Short's that never came). */
     /** The ask [refreshDetails] has going, and for which video: one at a time (function critic round 15). */
@@ -2828,13 +2856,20 @@ object YtPlayback {
                     }
                     // (and not another take of the one that ended: a title sharing most of its words
                     // with it; function critic round 30 found the channel's top hit often the same song)
+                    // (the title's own words only, without the channel's name and the words every
+                    // upload of it carries: function critic round 31 found two songs of one artist,
+                    // "Name - Song (Official Video)", sharing most words and so taken for one)
                     fun words(t: String) = t.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }.toSet()
-                    val endedWords = words(ended.title.ifBlank { _state.value.title })
+                    val ownWords = words(_state.value.channel.ifBlank { ended.channel }) + words(ended.channel) + SAME_SONG_STOP
+                    fun core(t: String) = words(t) - ownWords
+                    val endedCore = core(ended.title.ifBlank { _state.value.title })
                     fun sameSong(v: YtVideo): Boolean {
-                        if (endedWords.isEmpty()) return false
-                        val w = words(v.title)
+                        if (endedCore.isEmpty()) return false
+                        val w = core(v.title)
                         if (w.isEmpty()) return false
-                        return (w intersect endedWords).size >= 0.6f * minOf(w.size, endedWords.size)
+                        val shared = (w intersect endedCore).size
+                        // (or the whole name of the one that ended, two words or more, inside the other's: "Glass Tide (Live at the Hall)")
+                        return shared >= 0.6f * maxOf(w.size, endedCore.size) || (endedCore.size >= 2 && shared == endedCore.size)
                     }
                     val others = ok.filterNot { sameSong(it) }
                     val ownChannel = ended.channelId ?: _state.value.channelId
@@ -2870,6 +2905,9 @@ object YtPlayback {
     }
 
     private var countdownJob: Job? = null
+
+    /** Neon Tokyo OS: since when the live stream playing first played (0: not yet, or not live). */
+    @Volatile private var liveSince = 0L
 
     /** Neon Tokyo OS: the video whose empty Up next was asked for again as it ended (once each). */
     private var endAskFor: String? = null
@@ -3170,6 +3208,8 @@ object YtPlayback {
         if (com.lumera.app.os.NeonOs.active && cd != null && !cd.early && player.playbackState == Player.STATE_ENDED) { playCountdown(); return }
         // (and at the end card it plays the video again, the card put away)
         if (com.lumera.app.os.NeonOs.active && _state.value.endedAlone && _state.value.video?.isLive != true && player.playbackState == Player.STATE_ENDED) { playAgain(); return }
+        // (a stream that ended goes on to what is next, never starts over: function critic round 31)
+        if (com.lumera.app.os.NeonOs.active && _state.value.endedAlone && _state.value.video?.isLive == true && player.playbackState != Player.STATE_READY) { app?.let { if (_state.value.upNext.isNotEmpty()) playEndNext(it) }; return }
         if (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) {
             player.pause()
             return
@@ -3178,6 +3218,10 @@ object YtPlayback {
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
         player.play()
     }
+
+    /** Neon Tokyo OS: how many likes and unlikes were made on this TV with an account (the party reads Liked music again on a change). */
+    @Volatile var likesMadeHere = 0
+        private set
 
     fun toggleLike() {
         val s = _state.value
@@ -3200,6 +3244,7 @@ object YtPlayback {
             return
         }
         _state.update { it.copy(liked = !s.liked, disliked = if (!s.liked) false else it.disliked) }
+        likesMadeHere++
         scope.launch {
             if (!YtEngine.like(video, !s.liked) && os) {
                 _state.update { if (it.video?.id == video.id) it.copy(liked = s.liked, disliked = s.disliked) else it }
@@ -3436,7 +3481,12 @@ object YtPlayback {
     private fun saveNow() {
         val player = exo ?: return
         val video = _state.value.video ?: return
-        if (video.isLive) return
+        // (Neon Tokyo OS: a live stream has no place to keep, but one watched half a minute is in
+        // History on this TV: function critic round 31)
+        if (video.isLive) {
+            if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode && liveSince > 0L && android.os.SystemClock.uptimeMillis() - liveSince >= 30_000L) LocalResume.watchedLive(video)
+            return
+        }
         val pos = player.currentPosition
         if (pos < 5_000) return
         lastSaveAt = System.currentTimeMillis()
