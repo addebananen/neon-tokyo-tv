@@ -46,6 +46,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,9 +103,24 @@ object NowPlayingMeta {
     /** The title's own colour, taken from its poster by the details page; null for the theme's. */
     @Volatile var accent: Int? = null
 
+    /** Who is in it (the title page's cast, best billed first), for the pause screen. */
+    @Volatile private var cast: List<com.lumera.app.data.tmdb.TmdbCastInfo> = emptyList()
+    @Volatile private var castOf: String? = null
+
     fun set(item: MetaItem, aliases: Set<String>) {
+        if (item.id != meta?.id) cast = emptyList()
         meta = item
         ids = (aliases + item.id).filter { it.isNotBlank() }.toSet()
+    }
+
+    fun setCast(metaId: String, members: List<com.lumera.app.data.tmdb.TmdbCastInfo>) {
+        castOf = metaId
+        cast = members
+    }
+
+    fun castFor(playbackId: String): List<com.lumera.app.data.tmdb.TmdbCastInfo> {
+        val m = forId(playbackId) ?: return emptyList()
+        return if (castOf == m.id) cast else emptyList()
     }
 
     fun forId(playbackId: String): MetaItem? {
@@ -122,8 +138,12 @@ data class PauseInfo(
     /** "2017 · 2 h 44 min · Sci-Fi, Drama" */
     val factsLine: String?,
     val description: String?,
-    val rating: String?
+    val rating: String?,
+    /** The best-billed faces (Neon Tokyo OS): name, part, photo */
+    val cast: List<PauseCast> = emptyList()
 )
+
+data class PauseCast(val name: String, val part: String?, val photo: String?)
 
 /** The player's remembered choices: night mode, sound sync, the stats panel, picture fit per title. */
 internal object PlayerPrefs {
@@ -187,6 +207,53 @@ fun durationWords(ms: Long): String {
  * The pause screen: after a few seconds paused, the film steps back behind a dark veil and the
  * title, a line of facts, what it is about and how much is left come up one after another.
  */
+/** One face on the pause screen: the photo in a disc (or the initials), the name, the part. */
+@Composable
+private fun PauseFace(face: PauseCast) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(88.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(60.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF1E2A3F))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+        ) {
+            val initials = face.name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+            Text(initials, color = Color.White.copy(alpha = 0.8f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            if (!face.photo.isNullOrBlank()) AsyncImage(
+                model = face.photo,
+                contentDescription = face.name,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            face.name,
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        face.part?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it.substringBefore(" / "),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
+
 @Composable
 internal fun CinematicPauseOverlay(
     info: PauseInfo,
@@ -244,7 +311,9 @@ internal fun CinematicPauseOverlay(
             color = Color.White.copy(alpha = 0.9f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 36.dp, end = 48.dp)
+                // (OS: its end on the player's keyline, where the bar and the time below end,
+                // critic film round 21: 9 px further out)
+                .padding(top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 48.dp)
                 .step(1)
         )
         Column(
@@ -254,7 +323,10 @@ internal fun CinematicPauseOverlay(
                 // pause screen 13 px in and its line two thirds as long)
                 // (OS: its line and time line where the controls have theirs, so nothing jumps as
                 // the controls melt into it, critic film round 4)
-                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = if (com.lumera.app.os.NeonOs.active) 39.dp else 56.dp)
+                // (OS: 59 dp, the controls' 40 plus the room of their "▼ Scenes" line, so the bar
+                // and its times stand on the controls' own lines: at 39 dp they sat 27 px lower,
+                // critic film round 22)
+                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = if (com.lumera.app.os.NeonOs.active) 59.dp else 56.dp)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.widthIn(max = 560.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -275,7 +347,9 @@ internal fun CinematicPauseOverlay(
                         style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        // (OS: clear of the faces, which rise beside the title at the far end)
+                        modifier = if (com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 600.dp) else Modifier
                     )
                 }
             }
@@ -313,15 +387,38 @@ internal fun CinematicPauseOverlay(
                 }
                 QualityChips(accent)
             }
-            if (!info.description.isNullOrBlank()) {
-                Text(
-                    text = info.description,
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 560.dp).step(3)
-                )
+            // (OS: the story, and beside it at the line's far end who is in it: a pause is when
+            // "who is that?" comes up, critic film rounds 18-20 asked for the cast on pause)
+            val faces = if (com.lumera.app.os.NeonOs.active) info.cast.take(4) else emptyList()
+            if (!info.description.isNullOrBlank() || faces.isNotEmpty()) Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (!info.description.isNullOrBlank()) {
+                    Text(
+                        text = info.description,
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 560.dp).step(3)
+                    )
+                }
+                if (faces.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    // (the faces take no height of the column's own: their foot on the story's, they
+                    // rise beside the title, and the story sits right under the facts; as tall as
+                    // the faces the row left 100 px of air above the story, critic film round 22)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.step(3).layout { m, c ->
+                            val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                            layout(p.width, 0) { p.place(0, -p.height) }
+                        }
+                    ) {
+                        faces.forEach { PauseFace(it) }
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
             if (durationMs > 0L) {
@@ -704,7 +801,7 @@ internal fun NextUpCard(
                     // (the series' name, not "S2 E5" again: the line beside says it, and the corner
                     // padding even, critic film round 19)
                     // (set in type as a poster with no art is: a short rule, the name in the display
-                    // face, the episode under it, critic film round 20)
+                    // face, critic film rounds 20-21)
                     Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                         Box(
                             Modifier
@@ -723,12 +820,8 @@ internal fun NextUpCard(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!seriesName.isNullOrBlank()) Text(
-                            "S${info.seasonNumber} E${info.episodeNumber}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                            color = Color.White.copy(alpha = 0.62f),
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
+                        // (the rule and the series' name alone: "S2 E5" under it said again what the
+                        // UP NEXT line beside says, critic film round 21)
                     }
                 }
             }
@@ -889,6 +982,27 @@ internal fun PlayerNoticePill(text: String, accent: Color, modifier: Modifier = 
  * Technical info: what the TV is really decoding and how the stream keeps up, refreshed once
  * a second. Handy to see why a source stutters.
  */
+/**
+ * Neon Tokyo OS: what is playing in one line, for Picture & sound's "Technical info" row:
+ * "1080p · SDR · H.264 · AAC stereo", "2160p · HDR10 · HEVC · TrueHD 7.1 to the soundbar"
+ * (critic film round 23: Infuse says it where the picture is set; the row said only Off).
+ */
+internal fun osNowPlayingLine(s: com.lumera.app.overlay.PlayingSignal?): String? {
+    if (s == null || s.height <= 0) return null
+    val lines = when {
+        s.height >= 2000 || s.width >= 3800 -> "2160p"
+        s.height >= 1400 -> "1440p"
+        s.height >= 1000 || s.width >= 1900 -> "1080p"
+        s.height >= 700 || s.width >= 1260 -> "720p"
+        else -> "${s.height}p"
+    }
+    val sound = s.audioCodec?.takeIf { it.isNotBlank() }?.let { codec ->
+        val ch = when (s.audioChannels) { 0 -> ""; 1 -> " mono"; 2 -> " stereo"; 6 -> " 5.1"; 8 -> " 7.1"; else -> " ${s.audioChannels} ch" }
+        codec + ch + if (s.audioPassthrough == true) " to the soundbar" else ""
+    }
+    return listOfNotNull(lines, s.hdr ?: "SDR", s.videoCodec?.takeIf { it.isNotBlank() }, sound).joinToString(" \u00B7 ")
+}
+
 @Composable
 internal fun PlayerStatsPanel(controller: PlayerPlaybackController, accent: Color, modifier: Modifier = Modifier) {
     var tick by remember { mutableStateOf(0) }

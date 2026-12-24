@@ -201,7 +201,8 @@ class TmdbMetadataService @Inject constructor(
                 countries = countries,
                 language = originalLanguage,
                 collectionId = collectionId,
-                collectionName = collectionName
+                collectionName = collectionName,
+                seasons = details?.numberOfSeasons?.takeIf { tmdbType == "tv" && it > 0 }
             )
             enrichmentCache[cacheKey] = enrichment
             enrichment
@@ -270,8 +271,17 @@ class TmdbMetadataService @Inject constructor(
                 else -> tmdbApi.getMovieRecommendations(numericId, apiKey, normalizedLanguage).body()
             }
 
-            val rawResults = recommendations?.results.orEmpty().filter { it.id > 0 }
             val languageCode = normalizedLanguage.substringBefore("-")
+            // Neon Tokyo OS: like this one first, then what was popular with its viewers
+            if (com.lumera.app.os.NeonOs.active) {
+                val ranked = osRankedLikeThis(numericId, tmdbType, normalizedLanguage, recommendations?.results.orEmpty())
+                if (ranked.isNotEmpty()) {
+                    val items = ranked.take(maxItems).mapNotNull { rec -> rec.toPreview(tmdbType) }
+                    recommendationsCache[cacheKey] = items
+                    return@withContext items
+                }
+            }
+            val rawResults = recommendations?.results.orEmpty().filter { it.id > 0 }
 
             val sorted = rawResults.sortedWith(
                 compareByDescending<TmdbRecommendationResult> {
@@ -315,6 +325,116 @@ class TmdbMetadataService @Inject constructor(
             Log.w(TAG, "Failed to fetch recommendations for $tmdbId: ${e.message}")
             emptyList()
         }
+    }
+
+    private fun TmdbRecommendationResult.toPreview(sourceType: String): TmdbMetaPreview? {
+        val title = title?.takeIf { it.isNotBlank() }
+            ?: name?.takeIf { it.isNotBlank() }
+            ?: originalTitle?.takeIf { it.isNotBlank() }
+            ?: originalName?.takeIf { it.isNotBlank() }
+            ?: return null
+        val recType = when (mediaType?.trim()?.lowercase()) {
+            "tv" -> "series"
+            "movie" -> "movie"
+            else -> if (sourceType == "tv") "series" else "movie"
+        }
+        return TmdbMetaPreview(
+            tmdbId = id,
+            type = recType,
+            name = title,
+            poster = buildImageUrl(posterPath, "w500"),
+            backdrop = buildImageUrl(backdropPath, "w1280"),
+            description = overview?.takeIf { it.isNotBlank() },
+            releaseInfo = releaseDate?.take(4) ?: firstAirDate?.take(4),
+            rating = voteAverage
+        )
+    }
+
+    /**
+     * Neon Tokyo OS: "More like this" ranked by how like this title each one is: its director's or
+     * creator's other work, TMDB's recommendations in their own order and its similar titles, each
+     * weighed by the genres it shares; what is barely known goes last. Sorted by votes alone the
+     * row for Dune: Part Two was Thor, X-Men and Star Wars (critic film round 22).
+     */
+    private suspend fun osRankedLikeThis(
+        id: Int,
+        tmdbType: String,
+        language: String,
+        recommended: List<TmdbRecommendationResult>
+    ): List<TmdbRecommendationResult> = coroutineScope {
+        val tv = tmdbType == "tv"
+        val similarD = async { runCatching { (if (tv) tmdbApi.getTvSimilar(id, apiKey, language) else tmdbApi.getMovieSimilar(id, apiKey, language)).body()?.results.orEmpty() }.getOrDefault(emptyList()) }
+        val detailsD = async { runCatching { (if (tv) tmdbApi.getTvDetails(id, apiKey, language) else tmdbApi.getMovieDetails(id, apiKey, language)).body() }.getOrNull() }
+        val makersD = async {
+            runCatching {
+                if (tv) emptyList()
+                else tmdbApi.getMovieCredits(id, apiKey, language).body()?.crew.orEmpty()
+                    .filter { it.job == "Director" }.mapNotNull { it.id }.distinct().take(2)
+            }.getOrDefault(emptyList())
+        }
+        val details = detailsD.await()
+        val genres = details?.genres.orEmpty().map { it.id }.toSet()
+        val makers = (makersD.await() + details?.createdBy.orEmpty().mapNotNull { it.id }).distinct().take(2)
+        val made = makers.map { person ->
+            async {
+                runCatching {
+                    tmdbApi.getPersonCombinedCredits(person, apiKey, language).body()?.crew.orEmpty()
+                        .filter { it.id != id && (if (tv) it.job == "Creator" && it.mediaType == "tv" else it.job == "Director" && it.mediaType == "movie") }
+                }.getOrDefault(emptyList())
+            }
+        }.awaitAll().flatten()
+        val similar = similarD.await()
+
+        val score = HashMap<Int, Double>()
+        val pick = HashMap<Int, TmdbRecommendationResult>()
+        fun shared(ids: List<Int>?): Double {
+            if (genres.isEmpty() || ids.isNullOrEmpty()) return 0.0
+            val both = ids.count { it in genres }
+            return both.toDouble() / (genres.size + ids.size - both).coerceAtLeast(1)
+        }
+        fun add(r: TmdbRecommendationResult, base: Double) {
+            if (r.id <= 0 || r.id == id) return
+            pick.putIfAbsent(r.id, r)
+            score[r.id] = (score[r.id] ?: 0.0) + base
+        }
+        recommended.forEachIndexed { i, r -> add(r, 1.0 - i / 40.0) }
+        similar.forEachIndexed { i, r -> add(r, 0.6 - i / 60.0) }
+        // The maker's best known other titles lead the row, by votes (critic film round 23: at
+        // +1.1 they sank under TMDB's first picks, X-Men above Arrival and no Sicario at all)
+        val today = java.time.LocalDate.now().toString()
+        val leading = made.distinctBy { it.id }
+            .filter { !it.posterPath.isNullOrBlank() && (it.voteCount ?: 0) >= 500 && (it.releaseDate ?: it.firstAirDate ?: "9999") <= today }
+            .sortedByDescending { it.voteCount ?: 0 }
+            .take(5)
+            // (all five ahead of anything ranked by fit: at 3.0 down, Episode III, picked by TMDB
+            // twice over, still came before Arrival, critic film round 24)
+            .mapIndexed { i, c -> c.id to 10.0 - i * 0.1 }
+            .toMap()
+        made.distinctBy { it.id }.forEach { c ->
+            add(
+                TmdbRecommendationResult(
+                    id = c.id, title = c.title, name = c.name, mediaType = c.mediaType,
+                    originalLanguage = c.originalLanguage, posterPath = c.posterPath, backdropPath = c.backdropPath,
+                    overview = c.overview, releaseDate = c.releaseDate, firstAirDate = c.firstAirDate,
+                    voteAverage = c.voteAverage, voteCount = c.voteCount, genreIds = c.genreIds
+                ),
+                leading[c.id] ?: 1.1
+            )
+        }
+        // (a pick that shares not even the title's first genre sinks: "Science Fiction" for Dune)
+        val primary = details?.genres?.firstOrNull()?.id
+        pick.values
+            .filter { !it.posterPath.isNullOrBlank() }
+            .map { r ->
+                val votes = r.voteCount ?: 0
+                val known = if (votes < 150) -0.6 else if (votes < 500) -0.3 else 0.0
+                val liked = if ((r.voteAverage ?: 0.0) >= 7.2) 0.2 else 0.0
+                val offGenre = if (primary != null && r.id !in leading && r.genreIds != null && primary !in r.genreIds) -0.5 else 0.0
+                r to (score[r.id] ?: 0.0) + 1.2 * shared(r.genreIds) + known + liked + offGenre
+            }
+            .sortedByDescending { it.second }
+            .also { list -> Log.i(TAG, "like this $id: " + list.take(6).joinToString { "${it.first.title ?: it.first.name} ${"%.2f".format(it.second)}" }) }
+            .map { it.first }
     }
 
     /**
@@ -632,6 +752,46 @@ class TmdbMetadataService @Inject constructor(
         } catch (e: Exception) {
             Log.w(TAG, "Failed to discover $mediaType for $kind $entityId: ${e.message}")
             Pair(emptyList(), 1)
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: the best known titles of [genreIds] (all of them), from [fromYear] to
+     * [toYear], films no longer than [maxMinutes]: what a search said as a wish finds.
+     */
+    suspend fun discoverWish(
+        series: Boolean,
+        genreIds: List<Int>,
+        fromYear: Int?,
+        toYear: Int?,
+        maxMinutes: Int?
+    ): List<TmdbMetaPreview> = withContext(Dispatchers.IO) {
+        try {
+            val genres = genreIds.distinct().joinToString(",").ifEmpty { null }
+            val resp = if (!series) tmdbApi.discoverWishMovies(
+                apiKey = apiKey, genres = genres,
+                from = fromYear?.let { "$it-01-01" }, to = toYear?.let { "$it-12-31" },
+                maxMinutes = maxMinutes, minMinutes = if (maxMinutes != null) 60 else null
+            ).body() else tmdbApi.discoverWishTv(
+                apiKey = apiKey, genres = genres,
+                from = fromYear?.let { "$it-01-01" }, to = toYear?.let { "$it-12-31" }
+            ).body()
+            resp?.results.orEmpty().mapNotNull { r ->
+                val title = (if (series) r.name ?: r.title else r.title ?: r.name) ?: return@mapNotNull null
+                val poster = buildImageUrl(r.posterPath, "w500") ?: return@mapNotNull null
+                TmdbMetaPreview(
+                    tmdbId = r.id, type = if (series) "series" else "movie",
+                    name = title, poster = poster,
+                    backdrop = buildImageUrl(r.backdropPath, "w1280"),
+                    description = r.overview?.takeIf { it.isNotBlank() },
+                    releaseInfo = (if (series) r.firstAirDate else r.releaseDate)?.take(4),
+                    rating = r.voteAverage,
+                    votes = r.voteCount ?: 0
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to find the wish: ${e.message}")
+            emptyList()
         }
     }
 

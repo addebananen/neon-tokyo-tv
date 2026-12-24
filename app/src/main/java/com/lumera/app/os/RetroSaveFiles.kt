@@ -58,6 +58,26 @@ object RetroSaveFiles {
             Found(slot, seconds * 1000L, parts.getOrNull(3)?.takeIf { it.isNotBlank() })
         }.distinctBy { it.slot }.sortedByDescending { it.at }.toList()
 
+    /**
+     * The shell script that says when [slot]'s save of [base] in [dir] was made: "at|<seconds>",
+     * "at|0" where there is none. Light: no picture, for asking again and again as a save is written.
+     */
+    fun stampScript(dir: String, base: String, slot: Int): String {
+        val f = "\"\$d\"/${quote(stateName(base, slot))}"
+        return "d=${quote(dir)}; if [ -f $f ]; then echo \"at|\$(stat -c %Y $f)\"; else echo 'at|0'; fi"
+    }
+
+    /** When the save [stampScript] asked about was made (ms), 0 for none, null when the answer isn't one. */
+    fun parseStamp(output: String): Long? =
+        output.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("at|") }
+            ?.removePrefix("at|")?.toLongOrNull()?.times(1000L)
+
+    /**
+     * Whether a save made at [at] (ms, to the second, as the file says) is the one asked for at
+     * [askedAt] (ms): made that second or after. A file's time keeps whole seconds only.
+     */
+    fun madeSince(at: Long, askedAt: Long): Boolean = at > 0L && at >= askedAt - Math.floorMod(askedAt, 1000L)
+
     /** When a save was made, as the menu says it ([now] and [at] in ms; [zoneOffsetMs]: the box's time zone). */
     fun whenSaid(at: Long, now: Long, zoneOffsetMs: Long = 0L): String {
         val ago = now - at

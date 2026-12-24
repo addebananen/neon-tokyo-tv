@@ -130,6 +130,18 @@ internal object SwitcherRules {
     /** What the card in front says of it: "Playing · <title>" or "Paused · <title>". */
     fun nowLine(playing: Boolean, title: String): String = (if (playing) "Playing" else "Paused") + " \u00b7 " + title
 
+    /**
+     * Neon Tokyo OS: how long a film or a long video has left, at the end of that line ("28 min
+     * left", "1 h 12 min left"), as tvOS's app switcher and player say it; nothing for a song or
+     * an unknown length.
+     */
+    fun left(duration: Long, position: Long): String? {
+        if (duration < 10L * 60_000L || position < 0) return null
+        val min = ((duration - position).coerceAtLeast(0L) + 59_999L) / 60_000L
+        if (min <= 0L) return null
+        return if (min < 60L) "$min min left" else "${min / 60L} h" + (if (min % 60L > 0L) " ${min % 60L} min" else "") + " left"
+    }
+
     /** The OS's own YouTube's window, as the system names its task. */
     const val YOUTUBE_ACTIVITY = "youtube.YouTubeActivity"
 

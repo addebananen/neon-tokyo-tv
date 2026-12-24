@@ -198,11 +198,17 @@ private fun ProfileList(
     FocusOnceShown(first) { landed }
     // (as the box wakes the sheet can come while the wake still has the screen: round t1 found no
     // face in focus, so the OS keeps asking for a few seconds more until one has it)
+    // (round t4: on the slow 4K emulator the sheet's window had the focus only after those few
+    // seconds, and the faces then stood with none in focus; so the OS asks whenever the window
+    // has the focus and no face does yet, for as long as the sheet is up, at most half a minute)
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current
+    // (for the CI, which shoots the sheet once a face has the focus)
+    if (OsPicker) LaunchedEffect(landed) { if (landed) android.util.Log.i("HomeProfiles", "face in focus") }
     if (OsPicker) LaunchedEffect(Unit) {
-        repeat(40) {
+        repeat(200) {
             kotlinx.coroutines.delay(150)
             if (landed) return@LaunchedEffect
-            runCatching { first.requestFocus() }
+            if (window.isWindowFocused) runCatching { first.requestFocus() }
         }
     }
     Column(
@@ -346,7 +352,9 @@ private fun ProfileCard(
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
                             )
                         }
-                        .graphicsLayer { alpha = 0.7f + 0.3f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
+                        // (the faces not in focus step back to 0.84, not 0.7: round t4 read their initials as
+                        // grey, under 3:1 on Sara's red)
+                        .graphicsLayer { alpha = 0.84f + 0.16f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
                     else Modifier
                 ),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
@@ -438,7 +446,7 @@ fun ProfileFace(profile: HomeProfile, modifier: Modifier = Modifier, letterSize:
         } else {
             BasicText(
                 profile.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "\u2022",
-                style = if (os) TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = letterSize, color = Color.White)
+                style = if (os) TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = letterSize, color = Color.White)
                 else TextStyle(fontFamily = look.font, fontWeight = look.weight, fontStyle = look.fontStyle, fontSize = letterSize, color = look.text)
             )
         }

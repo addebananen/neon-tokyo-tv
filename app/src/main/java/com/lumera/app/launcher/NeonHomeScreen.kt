@@ -338,6 +338,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var musicShelf by remember { mutableStateOf<List<String>?>(null) }
     // ...and YouTube's while the remote brought the focus onto the YouTube tile (YtShelf.kt)
     var ytShelf by remember { mutableStateOf(false) }
+    // (the video its shelf shows now, for the remote's play key)
+    val ytNow = remember { mutableStateOf<ContinueEntry?>(null) }
+    // (and the film shelf's, so the play key plays it too: h6 found the play key on the YouTube
+    // shelf alone)
+    val filmNow = remember { mutableStateOf<ContinueEntry?>(null) }
     fun focusMoved() {
         if (SystemClock.uptimeMillis() - lastArrow[0] < 400) sounds.move()
         shelfOn = false
@@ -994,6 +999,26 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     }
                     true
                 }
+                // Neon Tokyo OS: the remote's play key on the YouTube tile plays the video its Top
+                // Shelf shows, as tvOS's Top Shelf lets it (OK still opens the app); on Neon
+                // Tokyo's tile it plays the film or episode shown from where it was left
+                .onPreviewKeyEvent { event ->
+                    if (!com.lumera.app.os.NeonOs.active || lifted != null || switcher || tab != HomeTab.Home || !(ytShelf || shelfOn)) return@onPreviewKeyEvent false
+                    val code = event.nativeKeyEvent.keyCode
+                    if (code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && code != KeyEvent.KEYCODE_MEDIA_PLAY) return@onPreviewKeyEvent false
+                    val film = !ytShelf
+                    val entry = (if (film) filmNow.value else ytNow.value) ?: return@onPreviewKeyEvent false
+                    // (a film needs the profile it was watched in: the CI's stand-in titles have none)
+                    val profileId = if (film) {
+                        watching?.profileId?.takeIf { !TopShelfDemo.on } ?: return@onPreviewKeyEvent false
+                    } else -1
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                        sounds.select()
+                        android.util.Log.i("TopShelf", "play ${entry.name}")
+                        if (film) HomeWatchingSource.play(context, profileId, entry) else YtShelf.play(context, entry)
+                    }
+                    true
+                }
                 // Neon Tokyo OS: on a controller, as a console's home answers it: Y (Triangle) to
                 // search, Start (Options) to the Control Center
                 .onPreviewKeyEvent { event ->
@@ -1037,8 +1062,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val leanX = with(LocalDensity.current) { HomeMotion.leanNow.across.dp.toPx() }
             val leanY = with(LocalDensity.current) { HomeMotion.leanNow.down.dp.toPx() }
             // Neon Tokyo OS: the tabs a little higher, so Watch & listen has air under them
-            val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.4f else 0.415f)
-            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.47f else 0.485f)
+            // (and a little higher again, so Today's cards end inside the screen's title-safe
+            // edge: round 54 found the sky card's foot at y694 of 720)
+            val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.39f else 0.415f)
+            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.455f else 0.485f)
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
             val density = LocalDensity.current
@@ -1091,11 +1118,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             drawRect(breath)
                         }
                     })
-                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
+                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() }, now = filmNow)
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     val ytEntries by YtShelf.entries.collectAsState()
                     LaunchedEffect(ytShelf) { if (ytShelf) YtShelf.refresh(appContext) }
-                    TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf)
+                    TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf, now = ytNow)
                 }
 
                 Row(

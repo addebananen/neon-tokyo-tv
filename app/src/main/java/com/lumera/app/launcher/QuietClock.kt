@@ -185,6 +185,9 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
     val drifting: GraphicsLayerScope.() -> Unit = {
         layer()
         alpha *= night
+        // (the alpha laid on each thing drawn, not on a layer the size of the face: a layer's own
+        // bounds cut the neon face's wide glow into a box, round 54)
+        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
         translationX += driftX.dp.toPx()
         translationY += driftY.dp.toPx()
     }
@@ -420,11 +423,11 @@ private fun BoxScope.ClassicFace(time: String, date: String, line: String?, laye
 }
 
 @Composable
-private fun DayLine(line: String, modifier: Modifier, align: TextAlign = TextAlign.Start) {
+private fun DayLine(line: String, modifier: Modifier, align: TextAlign = TextAlign.Start, size: Float = 15f) {
     BasicText(
         line,
         // (brighter, on a closer shadow: round 23 found it weak over the bright looks)
-        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.74f), shadow = Shadow(Night.copy(alpha = 0.9f), blurRadius = 8f), textAlign = align),
+        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = size.sp, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.74f), shadow = Shadow(Night.copy(alpha = 0.9f), blurRadius = 8f), textAlign = align),
         modifier = modifier
     )
 }
@@ -453,7 +456,10 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
         // Home's margin as every other face's does, whatever the digit: a fixed 10 dp put a "1"
         // at x 60 of 1280 against the 75 of the rest, round 38)
         val lead = tubeLead(time)
-        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(-lead, 0) }.graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(-lead, 0) }.graphicsLayer {
+            alpha = 0.55f + 0.45f * flicker.value
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+        }) {
             val base = TextStyle(fontFamily = tube, fontSize = 92.sp, letterSpacing = 1.sp)
             // The light the tube throws on the air round it: a wide soft bloom, drawn as the glyphs'
             // own shadow (a blurred copy of the whole face took the 4K screen's renderer seconds a
@@ -486,12 +492,18 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
     val hour = time.substringBefore(':')
     val minutes = time.substringAfter(':', "")
     Column(
-        Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = LINE_FOOT).graphicsLayer(layer).then(calmsMotes()),
+        Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = LINE_FOOT).graphicsLayer(layer).then(calmsMotes())
+            // (a soft pool of night under the block: round t4 found the date on the brightest water)
+            .drawBehind {
+                val c = Offset(size.width * 0.62f, size.height * 0.5f)
+                val r = size.maxDimension * 0.95f
+                drawCircle(Brush.radialGradient(0f to Night.copy(alpha = 0.34f), 0.6f to Night.copy(alpha = 0.16f), 1f to Color.Transparent, center = c, radius = r), r, c)
+            },
         horizontalAlignment = Alignment.End
     ) {
         BasicText(
             date.uppercase(),
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
             modifier = Modifier.padding(end = 1.dp, bottom = 12.dp)
         )
         val big = TextStyle(fontFamily = OutfitSemi, fontWeight = FontWeight.SemiBold, fontSize = 132.sp, letterSpacing = (-4).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 36f), textAlign = TextAlign.End)
@@ -508,7 +520,8 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
         // The minutes the faintest shade softer, so the two read as one time and not two numbers
         // (round 35: at 0.78 they read grey, as if switched off)
         BasicText(minutes, style = big.copy(color = Color.White.copy(alpha = 0.92f)), modifier = digits)
-        if (line != null) DayLine(line, Modifier.padding(end = 1.dp, top = 14.dp), align = TextAlign.End)
+        // (larger beside digits this size: round t4 read 15 sp under 132 sp as a footnote)
+        if (line != null) DayLine(line, Modifier.padding(end = 1.dp, top = 16.dp), align = TextAlign.End, size = 20f)
     }
 }
 

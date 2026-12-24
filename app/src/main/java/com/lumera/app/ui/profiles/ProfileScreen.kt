@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
@@ -114,7 +115,10 @@ fun ProfileScreen(
                     0 -> {
                         // ZERO STATE or SELECTOR
                         if (profiles.isEmpty()) {
-                            WelcomeView(onStart = { viewModel.startWizard() })
+                            WelcomeView(
+                                onStart = { viewModel.startWizard() },
+                                onTrakt = if (com.lumera.app.os.NeonOs.active && viewModel.traktAvailable) ({ viewModel.startWizard(withTrakt = true) }) else null
+                            )
                         } else {
                             ProfileSelectorView(
                                 profiles = profiles,
@@ -141,6 +145,14 @@ fun ProfileScreen(
                         onFinish = { viewModel.setWizardTheme(it) },
                         onBack = { viewModel.goBackStep() }
                     )
+                    4 -> {
+                        val trakt by viewModel.traktState.collectAsState()
+                        OsTraktLinkStep(
+                            state = trakt,
+                            onRetry = { viewModel.startTraktLink() },
+                            onDone = { viewModel.finishTraktLink() }
+                        )
+                    }
                 }
             }
         }
@@ -151,7 +163,7 @@ fun ProfileScreen(
 
 // --- 1. WELCOME VIEW ---
 @Composable
-fun WelcomeView(onStart: () -> Unit) {
+fun WelcomeView(onStart: () -> Unit, onTrakt: (() -> Unit)? = null) {
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(100); requester.requestFocus() }
 
@@ -195,15 +207,25 @@ fun WelcomeView(onStart: () -> Unit) {
             Spacer(Modifier.height(40.dp))
 
             if (com.lumera.app.os.NeonOs.active) {
-                OsPill("Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester))
-                // (what the one way in leads to, so it reads as a short start and not a gate,
-                // critic film round 19: the welcome offered a single path and said nothing of it)
+                // (and a second way in for who already keeps a history: Trakt, linked once the
+                // profile is made, so its rows are theirs from the first Home, critic film round 20:
+                // "Create profile" was the only way in)
+                var traktFocused by remember { mutableStateOf(false) }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OsPill("Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester))
+                    if (onTrakt != null) OsPill("I use Trakt", onClick = onTrakt, modifier = Modifier.onFocusChanged { traktFocused = it.isFocused })
+                }
+                // (what the way in focus leads to, so it reads as a short start and not a gate,
+                // critic film round 19: the welcome offered a single path and said nothing of it;
+                // round 22: the line spoke of Create profile also with I use Trakt in focus)
                 Spacer(Modifier.height(16.dp))
-                Text(
-                    "Three short steps: your name, a picture and a look",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                    color = Color.White.copy(alpha = 0.5f)
-                )
+                androidx.compose.animation.Crossfade(targetState = traktFocused, animationSpec = tween(160), label = "welcomeLine") { trakt ->
+                    Text(
+                        if (trakt) "The same three steps, then your history from Trakt" else "Three short steps: your name, a picture and a look",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                        color = Color.White.copy(alpha = 0.5f)
+                    )
+                }
             } else {
                 VoidButton(
                     text = "Create First Profile",
@@ -213,6 +235,93 @@ fun WelcomeView(onStart: () -> Unit) {
                     focusRequester = requester
                 )
             }
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: after the welcome's "I use Trakt" and the profile's three steps, its Trakt link:
+ * the code to scan (or trakt.tv/activate) and the short code to type there, then on.
+ */
+@Composable
+private fun OsTraktLinkStep(state: com.lumera.app.data.trakt.DeviceAuthState, onRetry: () -> Unit, onDone: () -> Unit) {
+    val first = remember { FocusRequester() }
+    BackHandler { onDone() }
+    val waiting = state as? com.lumera.app.data.trakt.DeviceAuthState.WaitingForUser
+    val linked = state is com.lumera.app.data.trakt.DeviceAuthState.Success
+    val failed = state is com.lumera.app.data.trakt.DeviceAuthState.Error || state is com.lumera.app.data.trakt.DeviceAuthState.Expired
+    // (the lead key takes the focus again when the keys change: "Try again" comes in front)
+    LaunchedEffect(failed, linked) { delay(120); runCatching { first.requestFocus() } }
+    // linked: a moment to read it, then on to the profiles
+    LaunchedEffect(linked) { if (linked) { android.util.Log.i("NeonProfiles", "trakt linked"); delay(1_800); onDone() } }
+    val qr = remember(waiting?.verificationUrl) {
+        waiting?.verificationUrl?.let { qrCode(it, 360) }?.asImageBitmap()
+    }
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // (after "Step 1 of 3" and on, a "Step 4 of 4" counted the steps two ways: whole-OS round 55)
+        Text("One last step", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Bring your history from Trakt",
+            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+            color = Color.White
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "What you have watched, rated and saved, in your rows from the first Home",
+            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp,
+            color = Color.White.copy(alpha = 0.6f)
+        )
+        Spacer(Modifier.height(30.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(180.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(180.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (qr != null) Color.White else Color(0x330B1A33))
+            ) {
+                if (qr != null) androidx.compose.foundation.Image(qr, contentDescription = "Code for trakt.tv/activate", modifier = Modifier.fillMaxSize().padding(10.dp))
+                else if (!failed && !linked) androidx.compose.material3.CircularProgressIndicator(color = Color.White.copy(alpha = 0.8f), strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
+            }
+            Spacer(Modifier.width(36.dp))
+            Column(Modifier.width(380.dp)) {
+                Text(
+                    "Scan it, or go to " + (waiting?.verificationUrl?.removePrefix("https://")?.removePrefix("http://") ?: "trakt.tv/activate"),
+                    fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp,
+                    color = Color.White.copy(alpha = 0.78f)
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("and type this code there", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, color = Color.White.copy(alpha = 0.78f))
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    waiting?.userCode ?: "········",
+                    fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 44.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 6.sp, color = if (waiting != null) Color.White else Color.White.copy(alpha = 0.25f),
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    when {
+                        linked -> "Linked. Your history comes over as you start"
+                        state is com.lumera.app.data.trakt.DeviceAuthState.Expired -> "The code ran out. Get a new one"
+                        failed -> "Trakt didn't answer. Try again"
+                        waiting != null -> "Waiting for Trakt…"
+                        else -> "Getting a code…"
+                    },
+                    fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp,
+                    color = if (linked) NeonPalette.Cyan else if (failed) Color(0xFFFF9A9A) else Color.White.copy(alpha = 0.55f)
+                )
+            }
+        }
+        Spacer(Modifier.height(34.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (failed) OsPill("Try again", onClick = onRetry, modifier = Modifier.focusRequester(first))
+            OsPill(if (linked) "Continue" else "Skip for now", onClick = onDone, modifier = if (failed) Modifier else Modifier.focusRequester(first))
         }
     }
 }
@@ -1242,7 +1351,9 @@ private fun OsNeonWordmark() {
         letterSpacing = 9.sp,
         color = Color(0xFFF4FBFF)
     )
-    Box(Modifier.padding(vertical = 6.dp)) {
+    // (moved left by the half letter-space before the N and the N's own side bearing, so its stem
+    // stands on the column's line with "WELCOME TO" and the words under it, critic film round 21)
+    Box(Modifier.padding(vertical = 6.dp).offset(x = (-7).dp)) {
         // a wide soft halo, then the tube's own tight glow over it
         Text("NEON TOKYO", style = base.copy(color = Color(0xFF39C6FF).copy(alpha = 0.5f), shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF), blurRadius = 70f)), maxLines = 1, softWrap = false)
         Text("NEON TOKYO", style = base.copy(shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF).copy(alpha = 0.95f), blurRadius = 22f)), maxLines = 1, softWrap = false)
@@ -1251,6 +1362,8 @@ private fun OsNeonWordmark() {
     Text(
         "ネオン東京",
         style = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, letterSpacing = 6.sp, color = Color(0xFF39C6FF).copy(alpha = 0.8f)),
-        maxLines = 1
+        maxLines = 1,
+        // (its half letter-space before the first sign, as the wordmark's)
+        modifier = Modifier.offset(x = (-3).dp)
     )
 }

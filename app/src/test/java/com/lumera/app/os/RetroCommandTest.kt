@@ -84,4 +84,21 @@ class RetroCommandTest {
         assertTrue(RetroCommand.rewinds("NES"))
         assertTrue(!RetroCommand.rewinds("PS1"))
     }
+
+    @Test
+    fun theSlotIsFoundFromRetroArchsFloor() {
+        val keys = RetroCommand.slotKeys(2)
+        assertEquals(12, keys.count { it == "STATE_SLOT_MINUS" })
+        assertEquals(3, keys.count { it == "STATE_SLOT_PLUS" })
+        // (all the way down first, then up: never up before down)
+        assertEquals(List(12) { "STATE_SLOT_MINUS" }, keys.take(12))
+        assertEquals(List(1) { "STATE_SLOT_PLUS" }, RetroCommand.slotKeys(0).drop(12))
+    }
+
+    @Test
+    fun retroArchsOwnSettingsNeverMoveTheSlots() {
+        val lines = RetroCommand.settingsText(null, "SNES").lines()
+        assertTrue("savestate_auto_index = \"false\"" in lines)
+        assertTrue("savestate_max_keep = \"0\"" in lines)
+    }
 }

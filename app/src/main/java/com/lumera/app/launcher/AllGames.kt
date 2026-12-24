@@ -538,11 +538,14 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             // as bright strips beside "Back Close"; clear just under the focused cover's rim)
             // (games critic round 3: the next row was cut hard just over the hints: it melts out
             // over 40 dp now, clear of the 46 dp band the hints stand in)
-            val f = 86.dp.toPx()
+            // (whole-OS round 55: the next row's tops and their no-art plates still stood behind
+            // "OK Play": the covers end 80 dp over the foot, melted out over 28 dp, so the next
+            // group's name still peeks and the hints stand on the sheet alone)
+            val f = 108.dp.toPx()
             drawRect(
                 // (round 44: the next row's tops still showed faintly at the band's top: gone
                 // within a few pixels of the focused cover's rim)
-                Brush.verticalGradient(0f to Color.Black, 0.2f to Color.Black.copy(alpha = 0.55f), 0.465f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
+                Brush.verticalGradient(0f to Color.Black, 0.12f to Color.Black.copy(alpha = 0.6f), 0.26f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
                 topLeft = Offset(0f, size.height - f),
                 size = androidx.compose.ui.geometry.Size(size.width, f),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -1079,7 +1082,8 @@ internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boole
             art = art,
             tag = when {
                 g.classic != null -> cartridgeTag(g.classic.console)
-                wayIn -> "ON YOUR PC"
+                // (a way in says PC too, told by its light and its mark: whole-OS round 55 read
+                // two labels for one PC)
                 g.pc != null -> "PC"
                 else -> "GAME"
             },

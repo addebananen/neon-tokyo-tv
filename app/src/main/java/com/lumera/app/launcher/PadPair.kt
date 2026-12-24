@@ -665,7 +665,9 @@ internal class PadFinder(private val context: Context) {
                     val was = near.firstOrNull { it.address == d.address } ?: return
                     val state = when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
                         BluetoothDevice.BOND_BONDING -> NearPad.State.Pairing
-                        BluetoothDevice.BOND_BONDED -> if (connected(was)) NearPad.State.Connected else NearPad.State.Paired
+                        // (connected only once Android has it as an input of its own, [inputs]: a
+                        // second DualSense read "Connected" off the first one; function critic 9)
+                        BluetoothDevice.BOND_BONDED -> if (was.state == NearPad.State.Connected) NearPad.State.Connected else NearPad.State.Paired
                         else -> if (was.state == NearPad.State.Pairing) NearPad.State.Failed else was.state
                     }
                     android.util.Log.i("PadPair", "${was.name}: $state")
@@ -758,7 +760,6 @@ internal class PadFinder(private val context: Context) {
         runCatching { context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    private fun connected(n: NearPad): Boolean = OsGames.pads(context).any { it.kind == n.kind && it.id >= 0 }
 
     private fun put(n: NearPad) {
         val at = near.indexOfFirst { it.address == n.address }

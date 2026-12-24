@@ -16,7 +16,6 @@ import android.media.AudioManager
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
@@ -178,8 +177,15 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     // 5 s at boot. Stopping stays on the main thread, unless a start is still running: then it
     // goes in right after it on this thread; the lock keeps a stop from running into a start
     // half done.)
-    private val _serverThread = HandlerThread("airplay-server").apply { start() }
-    private val _serverHandler = Handler(_serverThread.looper)
+    // (an executor, not a HandlerThread: the Handler's looper waits for its thread to have
+    // started, and the service is made on the main thread: 5.2 s held there in the health pass's
+    // thread dump on a loaded chip, the speed critic, round 11)
+    private val _serverWork = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "airplay-server") }
+
+    /** [work] on the receiver's own thread; dropped once the service is gone (as a quit thread's post was). */
+    private fun _onServer(work: () -> Unit) {
+        try { _serverWork.execute { work() } } catch (_: java.util.concurrent.RejectedExecutionException) {}
+    }
     // (a lock that can be tried: the main thread does not wait out a start running on the server's thread)
     private val _startLock = java.util.concurrent.locks.ReentrantLock()
     @Volatile private var _destroyed = false
@@ -385,8 +391,8 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
 
     /** The start on the receiver's own thread; a start that fails stops the service, on the main thread. */
     private fun _startOffMain(ensureServiceStarted: Boolean, startId: Int?) {
-        _serverHandler.post {
-            if (_destroyed) return@post
+        _onServer {
+            if (_destroyed) return@_onServer
             val t0 = SystemClock.elapsedRealtime()
             _startServer(ensureServiceStarted)
             Log.i(TAG, "start took ${SystemClock.elapsedRealtime() - t0} ms off the main thread")
@@ -485,9 +491,16 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         NativeBridge.nativeSetDisplaySize(nativeHandle, w, h, maxFps)
 
         val requestedPort = prefs[Prefs.SERVER_PORT]
-        val port = NativeBridge.nativeStart(nativeHandle, requestedPort)
+        // (Neon Tokyo OS: another receiver on the box, AirScreen say, may hold 7000; the port is
+        // announced over Bonjour with the rest, so any free one serves an iPhone as well)
+        var port = -1
+        for (p in listOf(requestedPort, 7100, 7200, 7300, 7400).distinct()) {
+            port = NativeBridge.nativeStart(nativeHandle, p)
+            if (port >= 0) break
+            log("Port $p is taken, trying the next")
+        }
         if (port < 0) {
-            log("Failed to start on port $requestedPort")
+            log("Failed to start on port $requestedPort or the ones after it")
             _failStart()
             return
         }
@@ -593,7 +606,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         // Home's main thread for the rest of the start (the speed critic, round 4)
         if (Looper.myLooper() == Looper.getMainLooper()) {
             if (!_startLock.tryLock()) {
-                _serverHandler.post {
+                _onServer {
                     _startLock.lock()
                     try { _shutdownLocked() } finally { _startLock.unlock() }
                 }
@@ -706,7 +719,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     override fun onDestroy() {
         _destroyed = true
         stopServer()
-        _serverThread.quitSafely()
+        _serverWork.shutdown()
         dacpPlayer.release()
         mediaReceiver?.let {
             try { unregisterReceiver(it) } catch (_: Exception) {}

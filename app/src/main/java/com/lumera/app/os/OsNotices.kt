@@ -101,6 +101,13 @@ object OsNotices {
         save(context)
     }
 
+    /** Neon Tokyo OS: Clear all taken back: what it took comes back, read, by its time, among any new. */
+    fun restoreAll(context: Context, notices: List<Notice>) {
+        load(context)
+        list = (list + notices.filterNot { it in list }).sortedByDescending { it.at }.take(MAX)
+        save(context)
+    }
+
     fun clear(context: Context) {
         list = emptyList()
         unread = 0

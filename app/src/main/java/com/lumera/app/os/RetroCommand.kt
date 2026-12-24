@@ -35,6 +35,15 @@ object RetroCommand {
         }.onFailure { Log.w(TAG, "$command: ${it.message}") }
     }
 
+    /**
+     * The keys that put RetroArch's slot in use on [slot] wherever it stands: down to its floor,
+     * -1, where STATE_SLOT_MINUS stops, then up (RetroArch 1.22 has no command that saves into a
+     * slot by its number, and it sets the slot again as each game loads). The OS starts each game
+     * on slot 0 and asks for 0-3, so [floorSteps] is well past any slot it ever leaves it on.
+     */
+    fun slotKeys(slot: Int, floorSteps: Int = 12): List<String> =
+        List(floorSteps) { "STATE_SLOT_MINUS" } + List(slot.coerceAtLeast(-1) + 1) { "STATE_SLOT_PLUS" }
+
     /** Asks RetroArch what it is doing; null when it doesn't answer in [timeoutMs]. Never on the main thread. */
     fun status(timeoutMs: Int = 350): Status? = runCatching {
         DatagramSocket().use { s ->
@@ -156,7 +165,8 @@ object RetroCommand {
         console: String? = null,
         saves: String = "${GameDrop.ROOT_PATH}/$SAVES_FOLDER",
         system: String = "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}",
-        coreOptions: String? = null
+        coreOptions: String? = null,
+        picture: RetroPicture.Look = RetroPicture.Look.Sharp
     ): String = buildString {
         appendLine("# Neon Tokyo OS: RetroArch as a console. Written before each game from Games;")
         appendLine("# these few first, then RetroArch's own settings for everything else.")
@@ -232,6 +242,10 @@ object RetroCommand {
         appendLine("audio_latency = \"64\"")
         // Sharp pixels, never smeared; a handheld's small screen by whole steps
         appendLine("video_smooth = \"false\"")
+        // (the game's own picture, or the look chosen for it, [RetroPicture]: its preset beside
+        // this file, found by RetroArch as its "global" one)
+        appendLine("video_shader_enable = \"${picture != RetroPicture.Look.Sharp}\"")
+        appendLine("auto_shaders_enable = \"true\"")
         appendLine("video_scale_integer = \"${wholeSteps(console)}\"")
         // (RetroArch's "smart" whole steps: one step more where only the overscan is cut, so a
         // 240-line console fills a 1080 picture; builds before it read none and take fewer steps)
@@ -256,6 +270,13 @@ object RetroCommand {
         // Every game starts on save slot 0, so the game menu knows the slot RetroArch saves into
         // (RetroArch 1.22 saves by its slot in use only)
         appendLine("state_slot = \"0\"")
+        // (and nothing of RetroArch's own moves or thins the slots: no new slot number per save,
+        // none cleared away; function critic 7)
+        // (states written as they are, not packed: an N64's or a PlayStation's state written in a
+        // blink on the box's small cores, so the game menu's "Saved" comes at once; function critic 8)
+        appendLine("savestate_file_compression = \"false\"")
+        appendLine("savestate_auto_index = \"false\"")
+        appendLine("savestate_max_keep = \"0\"")
         // Each core's options in one file the box starts with what plays best on a TV
         // ([RetroStage.coreOptionsText]: a DS's two screens side by side, its touch on a stick)
         if (coreOptions != null) {

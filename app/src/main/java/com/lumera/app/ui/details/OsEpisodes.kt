@@ -95,7 +95,9 @@ internal fun OsEpisodeShelf(
     onPlay: (MetaVideo) -> Unit,
     /** Hold OK on an episode: its menu (a source, watched, watched up to here). */
     onHold: (MetaVideo) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** This profile keeps what lies ahead hidden: the stills and stories of the unseen episodes after [upNext]. */
+    hideAhead: Boolean = false
 ) {
     val seasons = remember(videos) { videos.filter { it.season > 0 }.groupBy { it.season }.toSortedMap() }
     if (seasons.isEmpty()) return
@@ -172,6 +174,12 @@ internal fun OsEpisodeShelf(
                     val key = "S${ep.season}:E${ep.episode}"
                     val p = progress[key]
                     val isUpNext = upNext != null && ep.season == upNext.season && ep.episode == upNext.episode
+                    // (ahead of the viewer: unseen, after the one Play starts, or after the first of
+                    // a series not begun; Plex's spoiler-free episodes, critic film round 22)
+                    val ahead = hideAhead && p?.watched != true && !isUpNext && (p?.progress ?: 0f) <= 0.01f && when {
+                        upNext != null -> ep.season > upNext.season || (ep.season == upNext.season && ep.episode > upNext.episode)
+                        else -> !(ep.season == seasons.firstKey() && index == 0)
+                    }
                     // (the ones after the card in focus part for it, its words with it, round 8:
                     // 236 dp grown by .12)
                     Box(Modifier.osMakeRoom(rowFocus, index, 28.dp)) {
@@ -196,7 +204,8 @@ internal fun OsEpisodeShelf(
                             }
                             .onPreviewKeyEvent { repeatGate.shouldConsume(it) },
                         onPlay = { onPlay(ep) },
-                        onChooseSource = { onHold(ep) }
+                        onChooseSource = { onHold(ep) },
+                        spoilerFree = ahead
                     )
                     }
                 }
@@ -255,7 +264,9 @@ private fun OsEpisodeCard(
     mark: String?,
     modifier: Modifier,
     onPlay: () -> Unit,
-    onChooseSource: () -> Unit
+    onChooseSource: () -> Unit,
+    /** Its still drawn from a tiny copy, soft as frosted glass, and its story kept back. */
+    spoilerFree: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Glass.CardCorner)
@@ -280,7 +291,19 @@ private fun OsEpisodeCard(
                 .okPress(onClick = onPlay, onHold = onChooseSource)
                 .focusable()
         ) {
-            if (picture != null) {
+            if (picture != null && spoilerFree) {
+                // (a 32 x 18 copy drawn large: only its light and colour are left, on every box,
+                // where a blur needs Android 12)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val tiny = remember(picture) { coil.request.ImageRequest.Builder(context).data(picture).size(32, 18).memoryCacheKey("$picture#ahead").build() }
+                AsyncImage(
+                    model = tiny,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (coming != null) 0.45f else 0.8f }
+                )
+            } else if (picture != null) {
                 AsyncImage(
                     model = picture,
                     contentDescription = title,
@@ -383,7 +406,19 @@ private fun OsEpisodeCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (story != null) {
+        if (story != null && spoilerFree) {
+            Spacer(Modifier.height(4.dp))
+            // (said on the card in focus only, with the way to the stories: the same line under
+            // every card read as a fault repeated, with no way out, critic film round 24)
+            Text(
+                text = "Story kept back \u00B7 Hold OK to show stories",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
+                color = Color.White.copy(alpha = 0.52f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer { alpha = textLit }
+            )
+        } else if (story != null) {
             Spacer(Modifier.height(4.dp))
             // (cut on a whole word: "naviga…", "s…" read as broken, critic film round 18)
             var shown by remember(story) { mutableStateOf(story) }

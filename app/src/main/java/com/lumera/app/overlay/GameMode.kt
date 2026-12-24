@@ -27,6 +27,15 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         if (pkg == context.packageName || pkg == "com.android.systemui" || pkg == "android") return
         // (a classic game the game menu left paused carries on as its RetroArch comes back)
         GameBar.cameBack(pkg)
+        // (and an app game quit from the menu, started again before its end came, is kept)
+        GameBar.calledOff(pkg)
+        // (Dolphin in front is never left held still: a menu of an OS app that ended while it
+        // held it can't let it go itself)
+        // (root possible, not only granted in this run: after the OS app has started again, a
+        // Dolphin it held still under its menu is let go as it comes to the front; function critic 8)
+        if (pkg == com.lumera.app.os.RetroLibrary.DOLPHIN && com.lumera.app.os.RootShell.possible && !GameBar.anyOpen) kotlin.concurrent.thread(name = "dolphin-go") {
+            com.lumera.app.os.RootShell.run("for p in \$(pidof '${pkg}'); do kill -CONT \$p; done; echo ok")
+        }
         if (com.lumera.app.os.PcLibrary.isMoonlight(pkg)) com.lumera.app.os.PcLibrary.stale()
         if (OsGames.isGame(context, pkg)) {
             OsGames.played(context, pkg)

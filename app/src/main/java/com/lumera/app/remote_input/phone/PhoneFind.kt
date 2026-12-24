@@ -6,6 +6,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -21,7 +22,8 @@ import java.net.URLEncoder
  * - the TV's apps that fit the words ([com.lumera.app.os.OneSearch], one slip forgiven);
  * - films and series from Cinemeta's search, with a poster the phone can load (wsrv.nl's copy:
  *   the home network may not reach the poster host itself);
- * - YouTube's videos about the words, from the box's own YouTube engine.
+ * - YouTube's videos about the words, from the box's own YouTube engine;
+ * - the household's live channels whose name fits, with what is on them now.
  *
  * A pick goes back as a link through /api/search ("stremio:///detail/movie/tt…" opens the
  * title's page, "https://youtu.be/…" plays), or as /api/open for an app, so nothing new opens
@@ -31,21 +33,129 @@ internal object PhoneFind {
     private const val TAG = "PhoneFind"
     private const val CINEMETA = "https://v3-cinemeta.strem.io"
 
-    fun find(context: Context, query: String): JsonObject {
+    fun find(context: Context, query: String, local: Boolean = false): JsonObject {
         val q = query.trim().take(120)
         val out = JsonObject().apply { addProperty("q", q) }
         if (q.length < 2) return out
+        // (what the box knows itself, at once: the phone shows the app or game while Cinemeta and
+        // YouTube still answer, then asks for the rest; "netf" waited up to 7 s for YouTube, fc4)
+        if (local) {
+            out.addProperty("local", true)
+            out.add("apps", apps(context, q))
+            out.add("games", games(context, q))
+            out.add("channels", channels(context, q))
+            out.add("shows", shows(q, out.getAsJsonArray("channels")))
+            return out
+        }
         val started = System.currentTimeMillis()
         runBlocking(Dispatchers.IO) {
             val films = async { withTimeoutOrNull(6_000) { titles(q) } }
             val tube = async { if (q.length >= 3) withTimeoutOrNull(7_000) { videos(context, q) } else null }
             out.add("apps", apps(context, q))
+            // (the games too, as the TV's own search has them: one search for everything)
+            out.add("games", games(context, q))
+            out.add("channels", channels(context, q))
+            out.add("shows", shows(q, out.getAsJsonArray("channels")))
             out.add("titles", films.await() ?: JsonArray())
             out.add("videos", tube.await() ?: JsonArray())
         }
-        Log.i(TAG, "\"$q\": ${out.getAsJsonArray("apps").size()} apps, ${out.getAsJsonArray("titles").size()} titles, " +
-            "${out.getAsJsonArray("videos").size()} videos in ${System.currentTimeMillis() - started} ms")
+        Log.i(TAG, "\"$q\": ${out.getAsJsonArray("apps").size()} apps, ${out.getAsJsonArray("games").size()} games, ${out.getAsJsonArray("titles").size()} titles, " +
+            "${out.getAsJsonArray("channels").size()} channels, ${out.getAsJsonArray("videos").size()} videos in ${System.currentTimeMillis() - started} ms")
         return out
+    }
+
+    /** The PC's and the classic games, read again at most every 10 minutes (a phone asks at every letter). */
+    @Volatile private var gamesKept: Pair<Long, List<com.lumera.app.launcher.AnyGame>>? = null
+
+    fun allGames(context: Context): List<com.lumera.app.launcher.AnyGame> {
+        val now = System.currentTimeMillis()
+        gamesKept?.let { (at, list) -> if (now - at < 10 * 60_000L) return list }
+        val list = runCatching {
+            val pc = com.lumera.app.os.PcLibrary.load(context, freshMs = 30 * 60_000L)
+            val classic = com.lumera.app.os.RetroLibrary.load(context, freshMs = 30 * 60_000L)
+            com.lumera.app.launcher.allGames(pc, classic, emptyList()).filter { !(it.pc?.isFrontEnd ?: false) }
+        }.getOrDefault(emptyList())
+        gamesKept = now to list
+        return list
+    }
+
+    private fun games(context: Context, q: String): JsonArray = JsonArray().apply {
+        com.lumera.app.os.OneSearch.best(allGames(context), q, most = 4) { it.title }.forEach { g ->
+            add(JsonObject().apply {
+                addProperty("key", g.key)
+                addProperty("title", g.title)
+                addProperty("where", g.group)
+                addProperty("pc", g.pc != null)
+            })
+        }
+    }
+
+    /** Loads the channels once in the background (a big service takes seconds; a letter never waits for it). */
+    private val loader = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    @Volatile private var loading = false
+
+    /**
+     * The live channels whose name fits, four at most, as the TV's own search finds them, with
+     * the programme on now from the guide. None while they are still being read (the next letter
+     * has them). The logo is the service's own address: the phone is on the same network.
+     */
+    private fun liveChannels(): List<com.lumera.app.livetv.IptvChannel> = when (val s = com.lumera.app.livetv.LiveTv.state.value) {
+        is com.lumera.app.livetv.LiveTv.State.Ready -> s.channels
+        is com.lumera.app.livetv.LiveTv.State.Failed -> s.channels
+        else -> emptyList()
+    }
+
+    /**
+     * "On TV": the programmes on now or in the next 12 hours whose name fits ("hockey", a series),
+     * four at most, as the TV's own search finds them; what is on now on a channel [listed] already
+     * says is left out. Each says its channel and times, and whether a reminder is set for it.
+     */
+    private fun shows(q: String, listed: JsonArray): JsonArray {
+        val list = liveChannels()
+        if (list.isEmpty()) return JsonArray()
+        val now = System.currentTimeMillis()
+        val ids = listed.mapNotNull { (it as? JsonObject)?.get("id")?.asString }.toSet()
+        return JsonArray().apply {
+            com.lumera.app.ui.search.osProgrammeHits(list, com.lumera.app.livetv.LiveTv.guide.value, q, now, most = 6)
+                .filterNot { (c, p) -> c.id in ids && p.isOn(now) }
+                .take(4)
+                .forEach { (c, p) ->
+                    add(JsonObject().apply {
+                        addProperty("id", c.id)
+                        addProperty("channel", c.name)
+                        addProperty("title", p.title)
+                        addProperty("start", p.start)
+                        addProperty("stop", p.stop)
+                        addProperty("on", p.isOn(now))
+                        addProperty("reminded", com.lumera.app.livetv.LiveReminders.has(c.id, p.start))
+                    })
+                }
+        }
+    }
+
+    private fun channels(context: Context, q: String): JsonArray {
+        val live = com.lumera.app.livetv.LiveTv
+        if (live.source(context) == null) return JsonArray()
+        val list = liveChannels()
+        if (list.isEmpty()) {
+            if (!loading) {
+                loading = true
+                loader.launch { try { runCatching { live.load(context) } } finally { loading = false } }
+            }
+            return JsonArray()
+        }
+        val guide = live.guide.value
+        val now = System.currentTimeMillis()
+        return JsonArray().apply {
+            com.lumera.app.os.OneSearch.best(list, q, most = 4) { it.name }.forEach { c ->
+                add(JsonObject().apply {
+                    addProperty("id", c.id)
+                    addProperty("name", c.name)
+                    guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title?.let { addProperty("now", it) }
+                    if (c.logo.startsWith("http")) addProperty("logo", c.logo)
+                })
+            }
+        }
     }
 
     private fun apps(context: Context, q: String): JsonArray {

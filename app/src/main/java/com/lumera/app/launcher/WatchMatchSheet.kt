@@ -86,7 +86,6 @@ private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
 private val Warm = Color(0xFFFFB86B)
 private val Cyan = Color(0xFF39C4FF)
-private val Pink = Color(0xFFFF6AD5)
 
 /** Each phone's colour by its seat, the same on the phones' own page. */
 internal val SeatColours = listOf(
@@ -331,8 +330,11 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             // line across the column, and how many said yes at the right (round 53: posters
                             // side by side cut the titles after six letters and broke "said yes" in two)
                             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                                val shown = closest.take(3)
-                                val rowH = ((maxHeight - 8.dp * (shown.size - 1)) / shown.size).coerceIn(40.dp, 60.dp)
+                                // (only the rows that fit whole: a third squeezed under the column's end came out
+                                // shorter, its poster narrower and its title out of line, round 56)
+                                val fits = ((maxHeight + 8.dp) / (44.dp + 8.dp)).toInt().coerceIn(1, 3)
+                                val shown = closest.take(fits)
+                                val rowH = ((maxHeight - 8.dp * (shown.size - 1)) / shown.size).coerceIn(44.dp, 60.dp)
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     shown.forEach { (t, yes) -> CloseRow(t, yes, inRoom, rowH) }
                                 }
@@ -540,7 +542,7 @@ private fun KindChip(label: String, chosen: Boolean, modifier: Modifier = Modifi
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (chosen) {
-                    Box(Modifier.size(6.dp).background(lerp(Pink, Color(0xFF0A1222), lit), CircleShape))
+                    Box(Modifier.size(6.dp).background(lerp(Cyan, Color(0xFF0A1222), lit), CircleShape))
                     Spacer(Modifier.width(8.dp))
                 }
                 BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = lerp(if (chosen) Color.White else Soft, Color(0xFF0A1222), lit)))

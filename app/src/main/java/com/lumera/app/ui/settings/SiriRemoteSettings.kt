@@ -78,6 +78,9 @@ fun SiriRemoteSettings(onGoBack: () -> Unit) {
                     osTv("Run the whole box with an Apple TV Siri Remote: swipe to scroll like on an Apple TV, click to pick, Power turns the TV off and on. Neon Tokyo OS starts the remote by itself when the box boots; if it is not up, restart the box.")
                 !status.running ->
                     "Run the whole TV with an Apple TV Siri Remote: swipe to scroll like on an Apple TV, click to pick, Power turns the TV off and on. Start it from your PC with the TV setup script's siri step, or with Shizuku below, with no PC."
+                // the module's siri=off: the bridge runs with no remote, for the phone's keys only
+                status.state == com.lumera.app.siri.SiriBridge.KEYS_ONLY ->
+                    "No Siri Remote on this box: siri=off in the box's settings file. Your phone's arrows and keyboard still reach every app. Take the line out and restart the box to use a remote."
                 status.connected ->
                     "Connected to ${status.remote.ifEmpty { "your Siri Remote" }}" +
                         (if (status.battery >= 0) ", battery ${status.battery}%." else ".") +
@@ -104,7 +107,7 @@ fun SiriRemoteSettings(onGoBack: () -> Unit) {
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
             }
-            if (status.running) {
+            if (status.running && status.state != com.lumera.app.siri.SiriBridge.KEYS_ONLY) {
                 VoidSegmentedControl(
                     options = listOf("Pair a remote" to 0, "TV Bluetooth settings" to 1, "Forget remote" to 2),
                     selectedOption = -1,

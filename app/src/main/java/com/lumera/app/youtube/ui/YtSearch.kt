@@ -208,7 +208,9 @@ fun YtSearch(
             .fillMaxSize()
             // (Neon Tokyo OS: the results end on the OS's right keyline, as the player's deck does:
             // looks critic round 8 found the grid running on to 30 dp from the edge)
-            .padding(start = 28.dp, top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) SEARCH_END else 24.dp)
+            // (a channel's own search has no menu at its left: it starts on the OS's 55 dp keyline,
+            // not 28 dp from the screen's edge; whole-OS critic round 56)
+            .padding(start = if (com.lumera.app.os.NeonOs.active && channel != null) YtPageGutter else 28.dp, top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) SEARCH_END else 24.dp)
             // A real keyboard types straight into the search
             .onPreviewKeyEvent { e ->
                 if (editing || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -329,17 +331,49 @@ private fun ChannelScope(channel: com.lumera.app.youtube.YtScreen.ChannelSearch)
     }
 }
 
-/** Neon Tokyo OS: the search filters, each one of SmartTube's search option bits (0: all). */
+private typealias SO = com.liskovsoft.mediaserviceinterfaces.data.SearchOptions
+
+/**
+ * Neon Tokyo OS: the search filters, each one of SmartTube's search option bits (0: all). They
+ * mix, one of each kind (what, when, how long, the order; Live and 4K both at once), as on
+ * YouTube's own filter page: the function critic's round 11 could pick only one at a time.
+ */
 private val FILTERS = listOf(
     "All" to 0,
-    "Videos" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.TYPE_VIDEO,
-    "Channels" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.TYPE_CHANNEL,
-    "Playlists" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.TYPE_PLAYLIST,
-    "Live" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_LIVE,
-    "This week" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.UPLOAD_DATE_THIS_WEEK,
-    "Over 20 min" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.DURATION_OVER_20,
-    "4K" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_4K
+    "Videos" to SO.TYPE_VIDEO,
+    "Channels" to SO.TYPE_CHANNEL,
+    "Playlists" to SO.TYPE_PLAYLIST,
+    "Live" to SO.FEATURE_LIVE,
+    "4K" to SO.FEATURE_4K,
+    "Today" to SO.UPLOAD_DATE_TODAY,
+    "This week" to SO.UPLOAD_DATE_THIS_WEEK,
+    "This month" to SO.UPLOAD_DATE_THIS_MONTH,
+    "Under 4 min" to SO.DURATION_UNDER_4,
+    "Over 20 min" to SO.DURATION_OVER_20,
+    "Newest first" to SO.SORT_BY_UPLOAD_DATE,
+    "Most viewed" to SO.SORT_BY_VIEW_COUNT
 )
+
+/** The kinds of filter: within one kind a new choice takes the place of the old. */
+private val FILTER_KINDS = listOf(
+    SO.TYPE_VIDEO or SO.TYPE_CHANNEL or SO.TYPE_PLAYLIST or SO.TYPE_MOVIE,
+    SO.UPLOAD_DATE_LAST_HOUR or SO.UPLOAD_DATE_TODAY or SO.UPLOAD_DATE_THIS_WEEK or SO.UPLOAD_DATE_THIS_MONTH or SO.UPLOAD_DATE_THIS_YEAR,
+    SO.DURATION_UNDER_4 or SO.DURATION_BETWEEN_4_20 or SO.DURATION_OVER_20,
+    SO.SORT_BY_RELEVANCE or SO.SORT_BY_UPLOAD_DATE or SO.SORT_BY_VIEW_COUNT or SO.SORT_BY_RATING
+)
+
+/** Neon Tokyo OS: [chosen] with the chip [bits] turned on (in place of its kind's other choice) or off again. */
+internal fun mixFilter(chosen: Int, bits: Int): Int {
+    if (bits == 0 || chosen < 0) return bits
+    if (chosen and bits == bits) return chosen and bits.inv()
+    val kind = FILTER_KINDS.firstOrNull { it and bits != 0 } ?: bits
+    // (channels and playlists have no date, length, feature or order YouTube filters them by: such
+    // a mix came back empty, read as "No results"; picking one clears the other, function critic
+    // round 12)
+    val lists = SO.TYPE_CHANNEL or SO.TYPE_PLAYLIST
+    if (bits and lists != 0) return bits
+    return ((chosen and lists.inv()) and kind.inv()) or bits
+}
 
 /**
  * Neon Tokyo OS: a music search's chips, YouTube Music's own kinds (numbers below 0, see
@@ -348,7 +382,13 @@ private val FILTERS = listOf(
 private val MUSIC_FILTERS = listOf("All" to 0, "Songs" to -1, "Albums" to -3, "Artists" to -4, "Playlists" to -5, "Videos" to -2)
 
 /** Neon Tokyo OS, for CI: a filter's bits by its chip's name ("Live", "4K"...). */
-internal fun searchFilterNamed(name: String, music: Boolean = false): Int? = (if (music) MUSIC_FILTERS else FILTERS).firstOrNull { it.first.equals(name.trim(), true) }?.second
+// ("Live+Most viewed": chips mixed, as picked one after the other)
+internal fun searchFilterNamed(name: String, music: Boolean = false): Int? {
+    val chips = if (music) MUSIC_FILTERS else FILTERS
+    val picked = name.split('+').mapNotNull { n -> chips.firstOrNull { it.first.equals(n.trim(), true) }?.second }
+    if (picked.isEmpty()) return null
+    return if (music) picked.first() else picked.fold(0) { acc, bits -> mixFilter(acc, bits) }
+}
 
 /** A row of small chips over the results; the chosen one lit. */
 @Composable
@@ -374,7 +414,9 @@ private fun SearchFilters(chosen: Int, music: Boolean = false, onPick: (Int) -> 
     ) {
         items(chips.size, key = { i -> "${if (music) "m" else "y"}$i" }) { i ->
             val (label, bits) = chips[i]
-            FilterChip(label, on = bits == chosen) { onPick(bits) }
+            // (YouTube's filters mix; YouTube Music's kinds are one at a time)
+            val on = if (music || bits == 0) bits == chosen else chosen > 0 && chosen and bits == bits
+            FilterChip(label, on = on) { onPick(if (music) bits else mixFilter(chosen, bits)) }
         }
     }
 }
@@ -389,7 +431,10 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .graphicsLayer { val k = 1f + 0.05f * f; scaleX = k; scaleY = k }
             .clip(RoundedCornerShape(18.dp))
-            .background(if (focused) Yt.GlowCore else if (on) Color.White.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.07f))
+            // (Neon Tokyo OS: the chosen one lit red as the channel's sort chips are, so it never reads
+            // as a dimmer focus: whole-OS critic round 55 read "All" mid-grey beside the focused
+            // near-white "Live" as two kinds of chosen, m-103/104)
+            .background(if (focused) Yt.GlowCore else if (on) (if (com.lumera.app.os.NeonOs.active) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.2f)) else Color.White.copy(alpha = 0.07f))
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
@@ -398,7 +443,7 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
 private const val KEY_COUNT = 32 + 6
 
 /** Neon Tokyo OS: the search page's own end line, off the screen's right edge. */
-private val SEARCH_END = 50.dp
+private val SEARCH_END = 55.dp
 
 /** What you typed, YouTube's red caret after it; becomes a real text field for the system keyboard. */
 @Composable
@@ -637,8 +682,14 @@ private fun SearchResults(
                 else Text(osEn("Prova andra ord, eller kolla stavningen", "Try other words, or check the spelling"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
             }
             else -> YtRowsPivot(at = 24.dp) {
+                // (Neon Tokyo OS: an answer of albums, playlists or songs alone, each with its square
+                // sleeve, stands as square sleeves four to a line, as YouTube Music lays them: looks
+                // critic round 11 found sleeves in wide cards on a wash)
+                val sleeves = com.lumera.app.os.NeonOs.active && hits.size >= 2 && hits.all { h ->
+                    h is Hit.Card && h.video.kind != YtVideo.Kind.Video && h.video.thumb?.contains("googleusercontent.com") == true
+                }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Fixed(if (sleeves) 4 else 3),
                     state = grid,
                     // room under the last row for the mini player
                     contentPadding = PaddingValues(top = 8.dp, bottom = 150.dp, start = 6.dp, end = 6.dp),
@@ -663,6 +714,7 @@ private fun SearchResults(
                                 onClick = { open(h.video, h.row, h.video.kind == YtVideo.Kind.Music) },
                                 onFocused = { onFocused(h.video) },
                                 modifier = m,
+                                square = sleeves,
                                 fill = true
                             )
                         }

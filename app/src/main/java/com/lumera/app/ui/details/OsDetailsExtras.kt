@@ -102,12 +102,16 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
     // (and the same under every still until it has come, the still fading in over it: the card
     // never shows as an empty plate, critic film round 17, where the still was slow or YouTube's
     // grey "no picture" stood in for one)
-    var stillGone by remember(video.key) { mutableStateOf(false) }
+    // (YouTube's sharp 16:9 still first, hq720, then the 4:3 one TMDB names, letterboxed and soft:
+    // that one alone read as washed out beside the page's art, critic film round 21)
+    var stillStage by remember(video.key) { mutableStateOf(0) }
+    val stillGone = stillStage >= 2 || (stillStage == 1 && video.thumbnail.isNullOrBlank())
     var stillIn by remember(video.key) { mutableStateOf(false) }
     val standIn = !stillIn
     val stillContext = androidx.compose.ui.platform.LocalContext.current
-    val stillRequest = remember(video.thumbnail) {
-        coil.request.ImageRequest.Builder(stillContext).data(video.thumbnail).crossfade(220).build()
+    val stillRequest = remember(video.key, video.thumbnail, stillStage) {
+        val url = if (stillStage == 0) "https://i.ytimg.com/vi/${video.key}/hq720.jpg" else video.thumbnail
+        coil.request.ImageRequest.Builder(stillContext).data(url).crossfade(220).build()
     }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
     val shape = RoundedCornerShape(Glass.CardCorner)
@@ -133,8 +137,31 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 model = fallback,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.5f }
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.34f }
             )
+            // Until its still has come (or with none), the card is set in type as an artless poster
+            // is: a short rule over its own name in the display face, so two cards without stills no
+            // longer show the same picture side by side (critic film round 21)
+            if (standIn) Column(
+                Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.Bottom
+            ) {
+                Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
+                Spacer(Modifier.height(8.dp))
+                // (what kind it is, "TRAILER 2": its name stands under the card, and set here too it
+                // was said twice, critic film round 22)
+                Text(
+                    osExtraKind(video.type, video.name),
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                    fontSize = 17.sp,
+                    lineHeight = 21.sp,
+                    letterSpacing = 1.6.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (!stillGone) AsyncImage(
                 model = stillRequest,
                 contentDescription = video.name,
@@ -142,9 +169,9 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 onSuccess = { st ->
                     // YouTube's own grey "no picture" (120 x 90) is no still
                     val w = st.result.drawable.intrinsicWidth
-                    if (w in 1..130) stillGone = true else stillIn = true
+                    if (w in 1..130) stillStage++ else stillIn = true
                 },
-                onError = { stillGone = true },
+                onError = { stillStage++ },
                 modifier = Modifier.fillMaxSize()
             )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
@@ -153,7 +180,8 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .graphicsLayer { val l = if (standIn) 1f else lit; val s = 0.8f + 0.2f * l; scaleX = s; scaleY = s; alpha = l }
+                    // (on every card alike, the stand-in too: in focus only, critic film round 21)
+                    .graphicsLayer { val s = 0.8f + 0.2f * lit; scaleX = s; scaleY = s; alpha = lit }
                     .size(42.dp)
                     .background(Color.Black.copy(alpha = 0.35f + 0.15f * lit), CircleShape),
                 contentAlignment = Alignment.Center
@@ -189,8 +217,17 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
  * Down reaches it, and its pane lights faintly while it has the focus.
  */
 @Composable
-internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier: Modifier = Modifier, story: String? = null) {
-    val facts = remember(enrichment, series) {
+internal fun OsInformation(
+    enrichment: TmdbEnrichment,
+    series: Boolean,
+    modifier: Modifier = Modifier,
+    story: String? = null,
+    /** What Play starts, in words ("4K  ·  Dolby Vision  ·  Atmos 7.1  ·  Remux"). */
+    bestSource: String? = null,
+    /** The languages of the subtitles the title's addons offer, in words. */
+    subtitles: String? = null
+) {
+    val facts = remember(enrichment, series, bestSource, subtitles) {
         buildList {
             enrichment.releaseInfo?.takeIf { it.isNotBlank() }?.let { add((if (series) "First aired" else "Released") to osLongDate(it)) }
             enrichment.runtimeMinutes?.takeIf { it > 0 }?.let { m ->
@@ -209,6 +246,11 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
             enrichment.writerMembers.takeIf { it.isNotEmpty() && !series }?.let { add("Written by" to it.take(2).joinToString(", ") { p -> p.name }) }
             val studios = if (series) enrichment.networks else enrichment.productionCompanies
             studios.takeIf { it.isNotEmpty() }?.let { add((if (series) "Network" else "Studio") to it.take(2).joinToString(", ") { c -> c.name }) }
+            // (and how it plays here: the best source's picture and sound, and the subtitles there
+            // are, as the Apple TV app's Information lists formats and languages, critic film
+            // round 21)
+            bestSource?.takeIf { it.isNotBlank() }?.let { add("Best source" to it) }
+            subtitles?.takeIf { it.isNotBlank() }?.let { add("Subtitles" to it) }
         }
     }
     val about = story?.trim()?.takeIf { it.length > 40 }
@@ -221,12 +263,9 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
             // the other cards, critic film round 6)
             .padding(horizontal = 30.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            // (lit as glass, as every other focus on the page fills, not a ring alone, round 5)
-            .background(Color.White.copy(alpha = 0.1f * lit))
-            // (only a faint hairline in focus, not the white ring of what OK acts on: here OK
-            // does nothing, the focus only brings the facts up, critic film round 17)
-            .border(1.dp, Color.White.copy(alpha = 0.22f * lit), RoundedCornerShape(18.dp))
+            // (open as the page's other sections are, no glass card round it: in focus only a
+            // cyan rule grows under its heading, as OK does nothing here, the focus only brings
+            // the facts up; critic film round 21: "only Information is boxed")
             .onFocusChanged { focused = it.isFocused }
             .focusable()
             .padding(horizontal = 18.dp, vertical = 16.dp)
@@ -234,9 +273,16 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
         Text(
             "Information",
             style = com.lumera.app.ui.components.NeonType.rowTitle().themed(),
-            color = Color.White.copy(alpha = 0.9f)
+            color = Color.White.copy(alpha = 0.9f + 0.1f * lit)
         )
-        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .padding(top = 6.dp)
+                .width(28.dp * lit)
+                .height(2.dp)
+                .background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f * lit), RoundedCornerShape(1.dp))
+        )
+        Spacer(Modifier.height(6.dp))
         // The whole story, which the top of the page cuts to three lines (critic round 2: "the
         // synopsis can never be read in full")
         if (about != null) {
@@ -289,4 +335,23 @@ internal fun osCountryName(code: String): String {
     if (c.length != 2 || !c.all { it.isLetter() }) return c
     val name = runCatching { java.util.Locale("", c.uppercase()).getDisplayCountry(java.util.Locale.ENGLISH) }.getOrNull()
     return name?.takeIf { it.isNotBlank() && !it.equals(c, true) } ?: c
+}
+
+/** Subtitle languages in words, the most offered first ("Swedish, English, Danish"), at most four. */
+internal fun osSubtitleLanguages(codes: List<String?>): String? {
+    val names = codes.mapNotNull { c ->
+        val code = c?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        when (code) {
+            "sv", "swe" -> "Swedish"
+            "en", "eng" -> "English"
+            "no", "nor", "nb", "nob", "nn", "nno" -> "Norwegian"
+            "da", "dan" -> "Danish"
+            "fi", "fin" -> "Finnish"
+            else -> runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
+                ?.takeIf { it.isNotBlank() && !it.equals(code, true) }
+                ?.replaceFirstChar { it.uppercase() }
+        }
+    }
+    if (names.isEmpty()) return null
+    return names.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(4).joinToString(", ") { it.key }
 }

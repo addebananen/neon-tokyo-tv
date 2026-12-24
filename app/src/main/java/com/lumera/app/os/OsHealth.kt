@@ -85,6 +85,9 @@ object OsHealth {
 
     /** Activities alive, and when the destroyed ones were destroyed (0 while alive). */
     private val activities = WeakHashMap<Activity, Long>()
+
+    /** Activities stopped (behind another screen or app), under the [activities] lock. */
+    private val stopped = WeakHashMap<Activity, Boolean>()
     private val strict = ConcurrentHashMap<String, AtomicInteger>()
     private val strictTotal = AtomicInteger()
     private val stallKinds = ConcurrentHashMap<String, AtomicInteger>()
@@ -115,6 +118,7 @@ object OsHealth {
         crashes()
         track()
         application.registerComponentCallbacks(trim)
+        if (NeonOs.box) OsMemory.onLow { main.post { finishBehind() } }
         io.execute {
             dir = runCatching { File(app.getExternalFilesDir(null) ?: app.filesDir, "health").apply { mkdirs() } }.getOrNull()
             write("start pid ${android.os.Process.myPid()} ${processName()}")
@@ -343,6 +347,24 @@ object OsHealth {
 
     // --- activities --------------------------------------------------------------------------------
 
+    /**
+     * The box ran low: the app's own screens left behind something else (the film app, YouTube),
+     * never Home, are finished, so their views and pictures go. The app's process is the box's
+     * Home and is never killed for memory, so the game or app in front would be instead; the
+     * film app then starts warm, from its first page (the speed critic, round 11).
+     */
+    private fun finishBehind() {
+        val behind = synchronized(activities) {
+            stopped.keys.filter { activities[it] == 0L && it.javaClass.name != HOME && !it.isFinishing }
+        }
+        behind.forEach {
+            val name = it.javaClass.simpleName
+            Log.i(TAG, "the box ran low: $name finished behind")
+            io.execute { write("MEMORY low: $name finished behind") }
+            it.finish()
+        }
+    }
+
     private fun track() {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -367,9 +389,15 @@ object OsHealth {
                 synchronized(activities) { activities[activity] = SystemClock.uptimeMillis() }
             }
 
-            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityStarted(activity: Activity) {
+                synchronized(activities) { stopped.remove(activity) }
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                synchronized(activities) { stopped[activity] = true }
+            }
+
             override fun onActivityPaused(activity: Activity) = Unit
-            override fun onActivityStopped(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         })
     }
@@ -406,6 +434,9 @@ object OsHealth {
     }
 
     private fun violation(where: String, v: Throwable) {
+        // (the test's own dumpsys gfxinfo / meminfo written to its pipe on the main thread: the
+        // harness, not the app, run 544's six DiskWrites, the speed critic, round 11)
+        if (v.stackTrace.any { it.className == "android.app.ActivityThread" && it.methodName.startsWith("handleDump") }) return
         strictTotal.incrementAndGet()
         // (a leaked file or closable is reported by its finalizer: where it was opened is the cause)
         val stack = (if (where == "vm") v.cause?.stackTrace?.takeIf { it.isNotEmpty() } else null) ?: v.stackTrace
@@ -426,6 +457,17 @@ object OsHealth {
                     "sample" -> io.execute { sample(label) }
                     "strict" -> io.execute { strictSummary() }
                     "heap" -> io.execute { heap() }
+                    // (the film app's warm start in the test: its screen finished in the running
+                    // process, as Android's "don't keep activities" would; the shell's setting of
+                    // it alone is only read as the system starts, run 544 found it brought HOT)
+                    "finish" -> {
+                        val name = intent.getStringExtra("screen")
+                        val live = synchronized(activities) { activities.entries.filter { it.value == 0L }.map { it.key } }
+                        live.filter { it.javaClass.name == name && !it.isFinishing }.forEach {
+                            Log.i(TAG, "finishing $name for the test")
+                            it.finish()
+                        }
+                    }
                 }
             }
         }

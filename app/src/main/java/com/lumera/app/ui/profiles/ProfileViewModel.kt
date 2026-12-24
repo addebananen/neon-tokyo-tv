@@ -74,7 +74,14 @@ class ProfileViewModel @Inject constructor(
 
     // --- WIZARD ACTIONS ---
 
-    fun startWizard() {
+    /** Neon Tokyo OS: the welcome's "I use Trakt": once the profile is made, its Trakt link (step 4). */
+    val traktAvailable: Boolean get() = com.lumera.app.BuildConfig.TRAKT_CLIENT_ID.isNotBlank()
+    private var traktAfter = false
+    private var traktJob: kotlinx.coroutines.Job? = null
+    val traktState: StateFlow<com.lumera.app.data.trakt.DeviceAuthState> = traktAuthManager.authState
+
+    fun startWizard(withTrakt: Boolean = false) {
+        traktAfter = withTrakt && traktAvailable
         editingProfileId = null
         avatarChosen = false
         tempName = ""
@@ -139,6 +146,16 @@ class ProfileViewModel @Inject constructor(
                 if (profileId > 0) {
                     profileConfigurationManager.markPendingSetup(profileId)
                 }
+                // (the welcome's "I use Trakt": the new profile's link, its history and ratings
+                // brought over before its first Home)
+                if (traktAfter && profileId > 0) {
+                    traktAfter = false
+                    editingProfileId = null
+                    pruneUnusedPhotos()
+                    _wizardStep.value = 4
+                    startTraktLink(profileId)
+                    return@launch
+                }
             }
             _wizardStep.value = 0
             editingProfileId = null
@@ -185,7 +202,28 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun goBackStep() {
+    private var traktProfileId: Int? = null
+
+    fun startTraktLink(profileId: Int? = traktProfileId) {
+        traktProfileId = profileId
+        traktJob?.cancel()
+        traktJob = viewModelScope.launch(Dispatchers.IO) {
+            android.util.Log.i("NeonProfiles", "trakt link for profile $profileId")
+            traktAuthManager.startDeviceAuth(forProfile = profileId)
+        }
+    }
+
+    /** Done with the Trakt step, linked or not: on to the profiles. */
+    fun finishTraktLink() {
+        traktJob?.cancel()
+        traktJob = null
+        traktAuthManager.resetAuthState()
+        traktAuthManager.refreshConnectionState()
+        traktProfileId = null
+        _wizardStep.value = 0
+    }
+
+        fun goBackStep() {
         if (_wizardStep.value > 0) _wizardStep.value -= 1
     }
 
