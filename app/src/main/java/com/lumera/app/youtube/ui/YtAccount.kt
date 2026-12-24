@@ -97,6 +97,8 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     // both ends; looks critic round 23)
     val os = com.lumera.app.os.NeonOs.active
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // (said once it is on screen: the CI walk reads it when the screen's text can't be read)
+    if (os) androidx.compose.runtime.LaunchedEffect(Unit) { android.util.Log.i("NeonYouTube", "account page shown") }
     Column(Modifier.fillMaxSize()) {
     // (the page's title as every page's, not one more eyebrow over the groups' eyebrows: looks
     // critic round 25 read "ACCOUNT" and "YOUR PHONE" as two headings in one, m-118)

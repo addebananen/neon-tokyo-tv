@@ -1295,12 +1295,19 @@ fi
 # (the tab opens with the rail in focus, open over the page: Right goes into the page first, as
 # run 628's shots showed the rail moving instead; four Downs reach Clear History, never pressed:
 # a slip onto the switch above it would pause what the later steps count on)
+acc_before=$(adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -c "account page shown" || true)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
 sleep 4
 # (asked once more when the tab didn't change: run 658 stayed on the Library)
-if ! wait_for "YOUR PHONE" 4; then
-  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
-  wait_for "YOUR PHONE" 6 || echo "::warning::The account tab never opened from its intent"
+# (the page's own log line counts too: run 669 showed the page while the screen's text dump failed)
+account_up() { [ "$(adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -c "account page shown" || true)" -gt "${acc_before:-0}" ] || screen_has "YOUR PHONE"; }
+if ! account_up; then
+  sleep 3
+  if ! account_up; then
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+    sleep 5
+    account_up || echo "::warning::The account tab never opened from its intent"
+  fi
 fi
 key DPAD_RIGHT; sleep 1.5
 yshot yt-account
