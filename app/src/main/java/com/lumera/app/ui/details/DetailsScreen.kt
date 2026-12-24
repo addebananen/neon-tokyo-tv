@@ -1824,10 +1824,42 @@ private fun OsOnTvButton(title: String) {
     }
     val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV $time  \u00B7  ${channel.name}"
     val set = "Reminder set  \u00B7  $time"
+    // (held: record it, as the guide's menu would, from the film's own page; the button then
+    // says so, critic film round 35: Plex DVR and YouTube TV record from a title's page)
+    val recId = com.lumera.app.livetv.LiveRecordings.idOf(channel.id, show.start)
+    val recording = com.lumera.app.livetv.LiveRecordings.isRecording(channel.id, show.start)
+    val recSet = com.lumera.app.livetv.LiveRecordings.has(channel.id, show.start)
+    val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $time"
+    var menu by remember { mutableStateOf(false) }
+    if (menu) com.lumera.app.livetv.ChoiceDialog(
+        title = show.title,
+        subtitle = "${channel.name}  \u00B7  ${if (onNow) "on now" else time}",
+        logo = channel.logo.takeIf { it.isNotBlank() },
+        logoName = channel.name,
+        choices = buildList {
+            if (recSet) add((if (recording) "Stop recording" else "Cancel recording") to {
+                com.lumera.app.livetv.LiveRecordings.cancel(recId)
+                android.util.Log.i("NeonFilm", "on tv: no longer recording ${show.title}")
+            }) else add((if (onNow) "Record the rest" else "Record  \u00B7  $time") to {
+                val ok = com.lumera.app.livetv.LiveRecordings.record(context, channel, show)
+                android.util.Log.i("NeonFilm", "on tv: ${if (ok) "recording" else "could not record"} ${show.title} on ${channel.name}")
+            })
+            if (!onNow) add((if (reminded) "Cancel reminder" else "Remind me  \u00B7  $time") to {
+                reminded = com.lumera.app.livetv.LiveReminders.toggle(
+                    com.lumera.app.livetv.LiveReminders.Reminder(channel.id, channel.name, show.title, show.start)
+                )
+            })
+        },
+        onDismiss = { menu = false }
+    )
     ExpandableIconButton(
-        label = if (reminded && !onNow) set else offer,
+        label = if (recSet) recWords else if (reminded && !onNow) set else offer,
         icon = Icons.Rounded.LiveTv,
-        alsoFits = if (onNow) null else if (reminded) offer else set,
+        alsoFits = (if (onNow) listOf(offer, recWords) else listOf(offer, set, recWords)).maxBy { it.length },
+        onHold = {
+            android.util.Log.i("NeonFilm", "on tv: menu for ${show.title}")
+            menu = true
+        },
         onClick = {
             if (onNow) {
                 android.util.Log.i("NeonFilm", "on tv: tune ${channel.name}")

@@ -1003,10 +1003,16 @@ if wait_for "Play\\|Resume" 30; then
   sleep 3
   if focus_seek "On TV" DPAD_RIGHT 6; then
     sleep 1; adb exec-out screencap -p > "$OUT/page-film-on-tv.png"
+    # Held: Record / Remind me for that airing; OK on "Record", and the button says "Will record"
+    hold_keys 23 1.4; sleep 1.5
+    adb exec-out screencap -p > "$OUT/page-film-on-tv-menu.png"
+    key DPAD_CENTER; sleep 1.5
+    adb exec-out screencap -p > "$OUT/page-film-on-tv-rec.png"
   fi
 fi
-adb logcat -d -s NeonFilm:I | grep "on tv:" | tail -n 2 > "$OUT/on-tv-log.txt"
+adb logcat -d -s NeonFilm:I | grep "on tv:" | tail -n 6 > "$OUT/on-tv-log.txt"
 grep -q "on tv: Dune" "$OUT/on-tv-log.txt" || echo "::warning::Dune's page never said it is on TV"
+grep -q "on tv: recording Dune" "$OUT/on-tv-log.txt" || echo "::warning::holding On TV recorded nothing"
 key BACK; sleep 1.5
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
