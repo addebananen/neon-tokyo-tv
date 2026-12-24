@@ -445,7 +445,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     "\u2068" + pl.question + "\u2069", style = Yt.body(13.sp, Yt.Text, FontWeight.SemiBold),
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
                 )
-                pl.choices.take(4).forEach { (choice, share) ->
+                pl.choices.take(if (compact) 2 else 4).forEach { (choice, share) ->
                     val part = share?.trimEnd('%')?.trim()?.replace(',', '.')?.toFloatOrNull()?.div(100f)?.coerceIn(0f, 1f)
                     Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
                         if (part != null && part > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(part).background(Yt.Red.copy(alpha = if (pollEnded) 0.2f else 0.34f)))
@@ -455,7 +455,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                         }
                     }
                 }
-                pl.note?.let { Text(it, style = Yt.body(11.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp)) }
+                if (!compact) pl.note?.let { Text(it, style = Yt.body(11.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp)) }
             }
         }
         if (lines.isEmpty()) Text(
