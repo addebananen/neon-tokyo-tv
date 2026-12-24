@@ -445,7 +445,10 @@ fun CardMenuSheet(
                     }
                     Column(Modifier.weight(1f)) {
                         Text(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (v.channel.isNotBlank() && !round) Text(v.channel, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // (Neon Tokyo OS: the channel alone, not YouTube's raw "• views • 12 hours ago"
+                        // line, which no card writes so: looks critic round 18, m-71/m-79)
+                        val who = if (com.lumera.app.os.NeonOs.active) channelName(v) else v.channel
+                        if (who.isNotBlank() && !round) Text(who, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(Modifier.height(10.dp))

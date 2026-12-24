@@ -465,7 +465,9 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
             comments.isEmpty() -> Text("No comments to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             else -> {
                 val list = rememberLazyListState(initialFirstVisibleItemIndex = (backAt - 1).coerceAtLeast(0))
-                LazyColumn(state = list, modifier = Modifier.onFocusChanged { inside = it.hasFocus }, contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // (Neon Tokyo OS: the rows past the panel's foot melt away, as the description's do,
+                // never a half row cut through: looks critic round 18, m-84)
+                LazyColumn(state = list, modifier = Modifier.onFocusChanged { inside = it.hasFocus }.then(if (com.lumera.app.os.NeonOs.active) Modifier.osBottomFade(56.dp) { list.canScrollForward } else Modifier), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = if (com.lumera.app.os.NeonOs.active) 24.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     itemsIndexed(comments, key = { i, _ -> "c$i" }) { i, c ->
                         CommentRow(
                             c, when (i) { backAt -> Modifier.focusRequester(returnTo); 0 -> Modifier.focusRequester(first); else -> Modifier },

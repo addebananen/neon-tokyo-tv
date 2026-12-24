@@ -546,7 +546,9 @@ private fun TrackLink(label: String, modifier: Modifier = Modifier, onClick: () 
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Spacer(Modifier.width(38.dp))
+        // (Neon Tokyo OS: on the titles' line, past the numbers and covers it ends: looks critic
+        // round 18 found it on the covers' line, m-120)
+        Spacer(Modifier.width(if (com.lumera.app.os.NeonOs.active) 96.dp else 38.dp))
         Text(label, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.SemiBold), modifier = Modifier.weight(1f))
         Text("\u203A", style = Yt.body(20.sp, ink(Yt.Muted, f), FontWeight.Medium))
     }
