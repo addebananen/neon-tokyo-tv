@@ -686,7 +686,17 @@ function drawResults(items, seq, scrollTo) {
   if (scrollTo && pane) pane.scrollTop = scrollTo;
 }
 let albumBack = null;
-window.addEventListener('popstate', () => { if (albumBack) albumBack(); else if (libOpen) renderLib(); });
+// (what each step the phone's Back can take back opened, the last last: with an album open in
+// Search and a list open under From the TV, Back closed the album first whatever was opened last;
+// function critic round 27)
+const backs = [];
+function dropBack(kind) { const i = backs.lastIndexOf(kind); if (i >= 0) backs.splice(i, 1); }
+window.addEventListener('popstate', () => {
+  const k = backs.pop();
+  if (k === 'album' && albumBack) albumBack();
+  else if (k === 'lib' && libOpen) renderLib();
+  else if (albumBack) albumBack(); else if (libOpen) renderLib();
+});
 function albumRow(a, i, items, seq) {
   const li = document.createElement('li');
   li.className = 'row album';
@@ -697,7 +707,7 @@ function albumRow(a, i, items, seq) {
     const at = $('results').closest('.pane')?.scrollTop || 0;
     // (the phone's own Back closes the album too, as its Back button does: function critic round 25)
     const back = () => { albumBack = null; if (seq === searchSeq) drawResults(items, seq, at); };
-    if (!albumBack) history.pushState({ album: a.id }, '', location.href);
+    if (!albumBack) { history.pushState({ album: a.id }, '', location.href); backs.push('album'); }
     albumBack = back;
     shown = [];
     $('results').innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`;
@@ -706,7 +716,7 @@ function albumRow(a, i, items, seq) {
     $('results').innerHTML = '';
     const head = document.createElement('li'); head.className = 'albumHead';
     head.innerHTML = `<button class="backBtn">${esc(T.back)}</button><b>${esc(a.t)}</b>`;
-    head.querySelector('.backBtn').onclick = () => { if (history.state?.album) history.back(); else back(); };
+    head.querySelector('.backBtn').onclick = () => { if (history.state?.album && backs[backs.length - 1] === 'album') history.back(); else { dropBack('album'); back(); } };
     $('results').append(head);
     if (!Array.isArray(got)) {
       const n = document.createElement('li'); n.className = 'emptyNote';
@@ -811,10 +821,10 @@ function redrawLibOpen() {
 }
 // (opening a list is a step the phone's own Back takes back, as an album's is: function critic round 26)
 function openLib(sub, kind) {
-  if (!libOpen) history.pushState({ lib: true }, '', location.href);
+  if (!libOpen) { history.pushState({ lib: true }, '', location.href); backs.push('lib'); }
   renderLib(sub, kind);
 }
-function closeLib() { if (history.state?.lib) history.back(); else renderLib(); }
+function closeLib() { if (history.state?.lib && backs[backs.length - 1] === 'lib') history.back(); else { dropBack('lib'); renderLib(); } }
 function renderLib(sub, kind) {
   const grid = $('lists'), list = $('libList');
   grid.innerHTML = ''; list.innerHTML = ''; shownLib = [];

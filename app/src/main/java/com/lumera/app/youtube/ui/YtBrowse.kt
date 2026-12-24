@@ -724,7 +724,9 @@ fun FeedScreen(
                         }) else null,
                         seeAllNote = if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs")) {
                             val reading by model.likedReading.collectAsState()
-                            remember(row.items.size, reading) { model.likedSongsNote() }
+                            // (counted as the songs come, past the row's 40: it stood at "40+"; function critic round 27)
+                            val count by model.likedCount.collectAsState()
+                            remember(count, reading) { model.likedSongsNote() }
                         } else null
                     )
                     }
