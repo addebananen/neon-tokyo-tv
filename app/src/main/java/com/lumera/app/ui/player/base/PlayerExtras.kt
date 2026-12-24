@@ -940,8 +940,26 @@ internal fun NextUpCard(
                 // (OK plays it now: said too, as the reminder and the film end say both keys,
                 // critic film round 4)
                 // (round 7: the OS's one keycap)
+                // (the countdown runs as a fill behind "OK Play now", left to right, with the
+                // seconds at its end: the ring stood at the card's far right, away from the key
+                // it counted down for, critic film round 35)
                 if (running) {
-                    com.lumera.app.os.OsKeyHint("OK", "Play now", wordColor = Color.White.copy(alpha = 0.66f))
+                    val fill = com.lumera.app.ui.components.NeonPalette.Cyan
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(15.dp))
+                            .drawBehind {
+                                drawRect(Color.White.copy(alpha = 0.08f))
+                                drawRect(fill.copy(alpha = 0.3f), size = Size(size.width * ring.coerceIn(0f, 1f), size.height))
+                            }
+                            .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
+                    ) {
+                        com.lumera.app.os.OsKeyHint(
+                            "OK",
+                            if (countdownSeconds > 0) "Play now  \u00b7  $countdownSeconds s" else "Play now",
+                            wordColor = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
                     Spacer(Modifier.width(14.dp))
                 }
                 // ("Watch the credits", as the film end says it: "Keep watching" meant going on to
@@ -954,7 +972,8 @@ internal fun NextUpCard(
             )
         }
         val counting = osCard && running && countdownSeconds > 0
-        Box(
+        // (OS: no ring, the fill behind "OK Play now" counts; the whole card is the button)
+        if (!osCard) Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(if (osCard) 44.dp else 38.dp)

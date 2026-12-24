@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -86,6 +87,10 @@ internal fun OsMultiview(
     onSwap: (Int, IptvChannel) -> Unit = { _, _ -> }
 ) {
     var framed by remember { mutableIntStateOf(0) }
+    // (two layouts, Play/Pause between them, as Apple TV's multiview: a grid, or the framed
+    // picture large with the others stacked beside it; two side by side left 40 % of the
+    // screen's height empty, critic film round 35)
+    var featured by remember { mutableStateOf(false) }
     // (the sound stays on a channel that plays: framed on one with no picture, the sound followed
     // the frame there and nothing was heard, critic film round 29)
     var soundAt by remember { mutableIntStateOf(0) }
@@ -110,9 +115,8 @@ internal fun OsMultiview(
             android.util.Log.i("NeonLive", "multiview: sound to ${channels[j].name}, ${channels.getOrNull(i)?.name} has no picture")
         }
     }
-    // Two side by side; three or four in a square of two by two
+    // Two side by side; three or four in a square of two by two (or the big picture)
     val columns = 2
-    val rows = (channels.size + columns - 1) / columns
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -143,13 +147,33 @@ internal fun OsMultiview(
                     }
                     return@onPreviewKeyEvent true
                 }
-                if (e.key == Key.DirectionDown && framed + columns >= n && choices.isNotEmpty()) {
+                if (e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause) {
+                    featured = !featured
+                    android.util.Log.i("NeonLive", "multiview: ${if (featured) "big picture, ${channels.getOrNull(framed)?.name} large" else "grid"}")
+                    return@onPreviewKeyEvent true
+                }
+                val lastRow = if (featured) framed == n - 1 else framed + columns >= n
+                if (e.key == Key.DirectionDown && lastRow && choices.isNotEmpty()) {
                     picking = true
                     pick = 0
                     android.util.Log.i("NeonLive", "multiview: channel strip for ${channels.getOrNull(framed)?.name}")
                     return@onPreviewKeyEvent true
                 }
-                val next = when (e.key) {
+                val next = if (featured) when (e.key) {
+                    // (large, then the stack beside it in its order: Right and Down go on to
+                    // the next, Left and Up back)
+                    Key.DirectionLeft, Key.DirectionUp -> (framed - 1).coerceAtLeast(0)
+                    Key.DirectionRight, Key.DirectionDown -> (framed + 1).coerceAtMost(n - 1)
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        channels.getOrNull(framed)?.let { c ->
+                            android.util.Log.i("NeonLive", "multiview: ${c.name} on the whole screen")
+                            onFull(c)
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    Key.Back, Key.Escape -> { onClose(); return@onPreviewKeyEvent true }
+                    else -> return@onPreviewKeyEvent false
+                } else when (e.key) {
                     Key.DirectionLeft -> if (framed % columns > 0) framed - 1 else framed
                     Key.DirectionRight -> if (framed % columns < columns - 1 && framed + 1 < n) framed + 1 else framed
                     Key.DirectionUp -> if (framed - columns >= 0) framed - columns else framed
@@ -198,43 +222,35 @@ internal fun OsMultiview(
             )
             Text(hhmm(clock), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         }
-        Column(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
-        ) {
-            for (r in 0 until rows) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
-                    for (c in 0 until columns) {
-                        val i = r * columns + c
-                        val channel = channels.getOrNull(i) ?: continue
+        // (every picture in one place, laid out by where it stands: moving between the grid and
+        // the big picture, each slides and grows to its new place, its player kept playing)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val spots = remember(channels.size, featured, framed, maxWidth, maxHeight) {
+                multiviewSpots(channels.size, featured, framed, maxWidth.value, maxHeight.value)
+            }
+            channels.forEachIndexed { i, channel ->
+                // (a picture swapped for another channel starts afresh: its own player, the old
+                // one let go)
+                androidx.compose.runtime.key(channel.id) {
+                    val spot = spots.getOrNull(i)
+                    if (spot != null) {
+                        val glide = androidx.compose.animation.core.spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.9f, stiffness = 380f)
+                        val x by androidx.compose.animation.core.animateDpAsState(spot.x.dp, glide, label = "mvX")
+                        val y by androidx.compose.animation.core.animateDpAsState(spot.y.dp, glide, label = "mvY")
+                        val w by androidx.compose.animation.core.animateDpAsState(spot.w.dp, glide, label = "mvW")
                         val t = System.currentTimeMillis()
-                        // (a picture swapped for another channel starts afresh: its own player,
-                        // the old one let go)
-                        androidx.compose.runtime.key(channel.id) {
-                        if (rows == 1) {
-                            // (two side by side: under each, how far it has got and what comes
-                            // next, where the screen stood empty, critic film round 23)
-                            Column(Modifier.weight(1f, fill = false).width(418.dp)) {
-                                MultiviewTile(
-                                    channel = channel,
-                                    onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
-                                    framed = i == framed,
-                                    sound = i == soundAt,
-                                    onDead = { onDead(i) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                MultiviewInfo(guide[channel.epgId], i == framed, hidden = picking)
-                            }
-                        } else MultiviewTile(
-                            channel = channel,
-                            onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
-                            framed = i == framed,
-                            sound = i == soundAt,
-                            onDead = { onDead(i) },
-                            // (four in a square that leaves the keys' line its room at the foot)
-                            // (200 dp, so the head over them keeps its room)
-                            modifier = Modifier.weight(1f, fill = false).height(200.dp)
-                        )
+                        Column(Modifier.offset(x = x, y = y).width(w)) {
+                            MultiviewTile(
+                                channel = channel,
+                                onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
+                                framed = i == framed,
+                                sound = i == soundAt,
+                                onDead = { onDead(i) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            // (under a picture with room below it: how far it has got and what
+                            // comes next, where the screen stood empty, critic film round 23)
+                            if (spot.info) MultiviewInfo(guide[channel.epgId], i == framed, hidden = picking)
                         }
                     }
                 }
@@ -249,7 +265,8 @@ internal fun OsMultiview(
         ) {
             com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", "Move the sound")
             com.lumera.app.os.OsKeyHint("OK", "Watch it alone")
-            if (choices.isNotEmpty() && framed + columns >= channels.size) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
+            PlayPauseHint(if (featured) "Grid" else "Big picture")
+            if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 else framed + columns >= channels.size)) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
             // (the words Back has everywhere else, critic film round 26: "Leave" only here)
             com.lumera.app.os.OsKeyHint("Back", "Close")
         }
@@ -261,6 +278,62 @@ internal fun OsMultiview(
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
+    }
+}
+
+/** Where a multiview picture stands, in dp from the pictures' area's top left, and whether its lines go under it. */
+internal data class MultiviewSpot(val x: Float, val y: Float, val w: Float, val info: Boolean)
+
+/** Every picture's height under its lines (the bar and "1 h left · Next …"). */
+private const val MV_INFO = 42f
+private const val MV_GAP = 14f
+
+/**
+ * The pictures' places in an area [full] x [tall] dp: the head over them takes the top 40 dp and
+ * the keys the foot's 40. The grid: two side by side, 418 dp wide with their lines, or four in a
+ * square 200 dp tall. The big picture ([featured]): the framed one large with its lines, the
+ * others stacked beside it, top-aligned, the whole centred.
+ */
+internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float, tall: Float): List<MultiviewSpot> {
+    if (n <= 0) return emptyList()
+    val zoneTop = 40f
+    val zone = (tall - 80f).coerceAtLeast(120f)
+    fun h(w: Float) = w * 9f / 16f
+    if (featured && n >= 2) {
+        val k = n - 1
+        var small = if (k <= 2) 276f else 222f
+        while (small > 120f && k * h(small) + (k - 1) * MV_GAP > zone) small -= 2f
+        var big = full - MV_GAP - small
+        // (lines under the stacked one too when it stands alone and has the room)
+        val smallInfo = k == 1
+        if (h(big) + MV_INFO > zone) big = (zone - MV_INFO) * 16f / 9f
+        val stack = k * h(small) + (k - 1) * MV_GAP + if (smallInfo) MV_INFO else 0f
+        val block = maxOf(h(big) + MV_INFO, stack)
+        val x0 = (full - (big + MV_GAP + small)) / 2f
+        val y0 = zoneTop + (zone - block) / 2f
+        val main = framed.coerceIn(0, n - 1)
+        var j = 0
+        return List(n) { i ->
+            if (i == main) MultiviewSpot(x0, y0, big, true)
+            else MultiviewSpot(x0 + big + MV_GAP, y0 + (j++) * (h(small) + MV_GAP), small, smallInfo)
+        }
+    }
+    if (n <= 2) {
+        val w = minOf(418f, (full - MV_GAP) / 2f)
+        val y0 = zoneTop + (zone - (h(w) + MV_INFO)) / 2f
+        val x0 = (full - (n * w + (n - 1) * MV_GAP)) / 2f
+        return List(n) { i -> MultiviewSpot(x0 + i * (w + MV_GAP), y0, w, true) }
+    }
+    // (four in a square that leaves the keys' line its room at the foot, 200 dp tall, so the head
+    // over them keeps its room)
+    val w = minOf(200f * 16f / 9f, (full - MV_GAP) / 2f)
+    val rowsTall = 2 * h(w) + MV_GAP
+    val y0 = (tall - rowsTall) / 2f
+    return List(n) { i ->
+        val r = i / 2
+        val inRow = if (r == 0) 2 else n - 2
+        val x0 = (full - (inRow * w + (inRow - 1) * MV_GAP)) / 2f
+        MultiviewSpot(x0 + (i % 2) * (w + MV_GAP), y0 + r * (h(w) + MV_GAP), w, false)
     }
 }
 

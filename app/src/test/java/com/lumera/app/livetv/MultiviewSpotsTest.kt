@@ -1,0 +1,52 @@
+package com.lumera.app.livetv
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MultiviewSpotsTest {
+    private val full = 850f
+    private val tall = 484f
+
+    private fun fits(spots: List<MultiviewSpot>) {
+        for (s in spots) {
+            val h = s.w * 9f / 16f + if (s.info) 42f else 0f
+            assertTrue("x ${s.x} w ${s.w}", s.x >= -0.01f && s.x + s.w <= full + 0.01f)
+            assertTrue("y ${s.y} h $h", s.y >= -0.01f && s.y + h <= tall + 0.01f)
+        }
+    }
+
+    @Test
+    fun twoSideBySideAsBefore() {
+        val s = multiviewSpots(2, featured = false, framed = 0, full = full, tall = tall)
+        assertEquals(418f, s[0].w, 0.01f)
+        assertEquals(s[0].y, s[1].y, 0.01f)
+        fits(s)
+    }
+
+    @Test
+    fun theBigPictureIsTheFramedOneAndFillsTheWidth() {
+        for (n in 2..4) for (framed in 0 until n) {
+            val s = multiviewSpots(n, featured = true, framed = framed, full = full, tall = tall)
+            val big = s[framed]
+            assertTrue(s.withIndex().all { (i, o) -> i == framed || o.w < big.w })
+            assertEquals(full, s.maxOf { it.x + it.w } - s.minOf { it.x }, 1f)
+            fits(s)
+        }
+    }
+
+    @Test
+    fun twoBigPictureIsFarLargerThanTheGrid() {
+        val grid = multiviewSpots(2, featured = false, framed = 0, full = full, tall = tall)
+        val big = multiviewSpots(2, featured = true, framed = 1, full = full, tall = tall)
+        assertTrue(big[1].w > grid[1].w * 1.3f)
+    }
+
+    @Test
+    fun fourInASquare() {
+        val s = multiviewSpots(4, featured = false, framed = 0, full = full, tall = tall)
+        assertEquals(s[0].y, s[1].y, 0.01f)
+        assertTrue(s[2].y > s[0].y)
+        fits(s)
+    }
+}

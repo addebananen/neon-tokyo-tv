@@ -625,7 +625,7 @@ internal fun OsLiveReminderLine(reminder: LiveReminders.Reminder, now: Long, mod
  * its mark drawn, a triangle and two bars, as no font of the box is sure to have them.
  */
 @Composable
-private fun PlayPauseHint(word: String) {
+internal fun PlayPauseHint(word: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         val shape = RoundedCornerShape(8.dp)
         Box(

@@ -179,7 +179,10 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
                 // film round 25: at 52 dp either side the ruler jumped from 21:51 to 22:30)
                 // (and 24 dp clear of it either way: "07:30" stood 11 px off the "07:20" pill,
                 // critic film round 32)
-                if (x + 30.dp > w || nearest > x || (shift == 0L && (x - xNow).value in -62f..62f)) continue
+                // (15 dp clear, 20 px: at 24 the half hour after now went missing for eight
+                // minutes of every half hour, and the first mark stood 300 px off the pill, critic
+                // film round 35; the pill reaches 22 dp back and 24 on, a mark 17 dp either way)
+                if (x + 30.dp > w || nearest > x || (shift == 0L && (x - xNow).value in -56f..56f)) continue
                 // Centred on its half hour, a short tick under it, so "20:30" reads at 20:30
                 Text(
                     hhmm(mark),

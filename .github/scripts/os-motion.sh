@@ -862,7 +862,11 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     adb exec-out screencap -p > "$OUT/live-multiview-strip.png"
     key DPAD_CENTER; sleep 5
     adb exec-out screencap -p > "$OUT/live-multiview-swapped.png"
-    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 14 > "$OUT/live-multiview-log.txt"
+    # Play/Pause: the big picture, the framed channel large and the other beside it (a bare cap)
+    key 85; sleep 1.8
+    adb exec-out screencap -p > "$OUT/live-multiview-big.png"
+    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 16 > "$OUT/live-multiview-log.txt"
+    grep -q "multiview: big picture" "$OUT/live-multiview-log.txt" || echo "::warning::Play/Pause gave the multiview no big picture"
     grep -q "multiview: playing" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview showed no picture"
     grep -q "swapped for" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's channel strip swapped nothing"
     key BACK; sleep 2
@@ -1082,12 +1086,11 @@ PY
   adb shell input keyevent DPAD_CENTER; sleep 2.5
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent DPAD_DOWN; sleep 1.5
-  for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.3; done
   # (the seek picture of that spot is decoded on the side meanwhile; a step back and forth
-  # keeps the scrub open past its 1.4 s and lands on the picture already made)
-  sleep 0.9
-  adb shell input keyevent DPAD_LEFT; sleep 0.6
-  adb shell input keyevent DPAD_RIGHT; sleep 0.5
+  # keeps the scrub open and lands on the picture already made. All in one shell, keys given
+  # together: one adb call per key took over 2.5 s on a busy emulator, the scrub closed between
+  # them and the shot showed a fresh scrub that had gone nowhere, no time pill, runs 640/646)
+  adb shell 'input keyevent 22 22 22 22; sleep 1.0; input keyevent 21 22'; sleep 0.5
   pshot player-scrub
   # Playing again (OK on the line), then left alone: the controls go, and Right alone brings
   # only the bar

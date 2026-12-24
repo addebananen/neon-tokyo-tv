@@ -319,17 +319,19 @@ internal fun OsSearch(
                 // (two lines from 23 letters: one line at 24 sp holds about that many, and past it
                 // the start scrolled away, "nny 90s films…", while the same words wrapped once
                 // recognised as a wish, critic film round 29)
-                val fieldSize = when { typed <= 14 -> 30; typed <= 44 -> 24; else -> 22 }
+                // (two lines at 20 sp, 25 high: at 24 sp the first line rose 20 dp into the room
+                // over the field, up to the screen's top edge, critic film round 35)
+                val fieldSize = when { typed <= 14 -> 30; typed <= 22 -> 24; else -> 20 }
                 if (typed > 22) {
                     // (two lines, the caret after the last letter; past two lines' worth, the
                     // newest words with "…" before them)
-                    val shownWords = if (typed > 64) "\u2026" + state.query.takeLast(63) else state.query
+                    val shownWords = if (typed > 52) "\u2026" + state.query.takeLast(51) else state.query
                     Text(
                         text = androidx.compose.ui.text.buildAnnotatedString {
                             append(shownWords)
                             withStyle(androidx.compose.ui.text.SpanStyle(color = NeonPalette.Cyan.copy(alpha = 0.9f), fontWeight = FontWeight.Normal)) { append("\u200A|") }
                         },
-                        fontFamily = GlassFamily, fontSize = fieldSize.sp, lineHeight = (fieldSize + 6).sp, fontWeight = FontWeight.SemiBold,
+                        fontFamily = GlassFamily, fontSize = fieldSize.sp, lineHeight = (fieldSize + 5).sp, fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                         maxLines = 2,
                         // (one line's height in the column, the first line rising into the room over
