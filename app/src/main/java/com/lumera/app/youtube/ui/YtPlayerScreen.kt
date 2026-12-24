@@ -189,6 +189,8 @@ fun YtPlayerScreen(
     val context = LocalContext.current
     // Neon Tokyo OS: the subtitles' size, picked under Captions (kept for the next videos)
     var capScale by remember { androidx.compose.runtime.mutableFloatStateOf(if (com.lumera.app.os.NeonOs.active) YtSettings.get(context).captionScale else 1f) }
+    /** Neon Tokyo OS: the captions' own sheet's height with its margin, in px (0: not laid out yet). */
+    var captionSheetH by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val capApplied = remember { floatArrayOf(0f) }
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
@@ -650,8 +652,13 @@ fun YtPlayerScreen(
                     // run 395's ran on under the panels and the card, cut off)
                     val dp = v.resources.displayMetrics.density
                     val tall = menu == Menu.Description || menu == Menu.Comments || menu == Menu.Share
+                    // (Neon Tokyo OS: with the captions' own sheet open the words stand over it, across
+                    // the picture's width, their lines as sent, so the size being picked is seen as it
+                    // will be: beside the sheet large words broke on three lines; looks critic rounds
+                    // 24 and 26, m-79. Not over a sheet so tall it would push them to the top.)
+                    val overSheet = os && !short && menu == Menu.Captions && captionSheetH > 0 && captionSheetH < 0.62f * h
                     val panelW = when {
-                        menu != null && menu != Menu.Stats && !tall -> if (os) 476f else 436f
+                        menu != null && menu != Menu.Stats && !tall && !overSheet -> if (os) 476f else 436f
                         // (only while the card shows: put away under the deck, it left the words
                         // standing left over an empty right; whole-OS critic round 54, m-93)
                         now.countdown != null && !browseShown && !(now.countdown?.early == true && (controls || upNext || menu != null)) ->
@@ -705,7 +712,7 @@ fun YtPlayerScreen(
                     // glow, and 0.44 beside a chip of the moment, the words' foot on the chip's: looks
                     // critic round 24 found them 14 px over the buttons and lower than the chip, m-87/m-96)
                     val deckLift = if (!os) 0.40f else if (momentChip) 0.44f else 0.42f
-                    val lift = if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) -0.06f * h else -0.05f * h
+                    val lift = if (overSheet) 0.07f * h - captionSheetH - 14f * dp else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -886,7 +893,7 @@ fun YtPlayerScreen(
             SpeedSheet(now.speed, active = menu == Menu.Speed, back = viaSettings) { v -> YtPlayback.setSpeed(v); closeMenu() }
         }
         SidePanel(menu == Menu.Captions && now.captions.isNotEmpty()) {
-            CaptionSheet(now.captions, now.caption, active = menu == Menu.Captions, back = viaSettings, scale = capScale) { i ->
+            Box(Modifier.onSizeChanged { captionSheetH = it.height }) { CaptionSheet(now.captions, now.caption, active = menu == Menu.Captions, back = viaSettings, scale = capScale) { i ->
                 // (Neon Tokyo OS: the size row steps through the sizes and leaves the panel open, so
                 // the words behind it show each size as it is picked)
                 if (i == CAPTION_SIZE_KEY) {
@@ -894,7 +901,7 @@ fun YtPlayerScreen(
                     YtSettings.get(context).captionScale = capScale
                     android.util.Log.i("NeonYouTube", "caption size ${captionScaleLabel(capScale)}")
                 } else { YtPlayback.selectCaption(context, i); closeMenu() }
-            }
+            } }
         }
 
         AnimatedVisibility(
