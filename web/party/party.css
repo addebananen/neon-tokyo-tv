@@ -79,8 +79,9 @@ input { font: inherit; color: inherit; }
 .npArtist .a { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .npArtist .k { flex: none; white-space: pre; }
 /* the dot between the artist and who picked it, the same room either side (looks critic round 19) */
-.npArtist .sep { margin: 0 .32em 0 .14em; }
-/* (the room an ellipsis leaves stands before the dot already: less margin there) */
+/* (a little less before it, where an ellipsis leaves room already, but not so little the dot
+   clings to a whole name, "Takeuchi·": looks critic round 20) */
+.npArtist .sep { margin: 0 .3em 0 .26em; }
 .bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,.12); margin-top: 8px; overflow: hidden; }
 /* the song on one's own phone, in YouTube Music (function critic round 15) */
 .npOpen { display: block; margin-top: 7px; font-size: 12.5px; font-weight: 500; color: var(--muted); text-decoration: none; padding: 2px 0;
