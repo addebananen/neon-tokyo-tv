@@ -248,8 +248,10 @@ internal fun OsLiveBanner(
                             // (played off the archive: how far behind live the picture is, beside the
                             // bar that shows it, where the pill far up in the corner said it alone,
                             // critic film round 10; live, what is left of it)
-                            if (fromStart != 0L && on.start == fromStart && behindMs >= 60_000L) Text(
-                                "${behindOf(behindMs)} behind live",
+                            // (catching up, said so here too and down to the last seconds: under a
+                            // minute it fell back to "1 h 4 min left" while still behind, batch 69)
+                            if (fromStart != 0L && on.start == fromStart && (behindMs >= 60_000L || catchUp == 2)) Text(
+                                if (catchUp == 2) "Catching up  \u00B7  ${osBehindShort(behindMs)} behind" else "${behindOf(behindMs)} behind live",
                                 style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium),
                                 maxLines = 1,
                                 softWrap = false
@@ -347,9 +349,12 @@ internal fun OsLiveBanner(
                         // first banners)
                         if (replayable && fromStart != 0L) add("◀◀ ▶▶" to "30 s back, on")
                         else if (replayable && hints) add("◀◀" to "Replay 30 s")
+                        // (behind live, Right goes back to it, and the key says so on every banner,
+                        // not only the first three: catching up it went from the banner while the
+                        // picture still ran behind, critic film batch 69 shots)
+                        if (!hints && fromStart != 0L) add("▶" to "Back to live")
                         if (hints) {
-                            // (behind live, Right goes back to it, and the key says so; looking ahead
-                            // only works on the live picture)
+                            // (looking ahead only works on the live picture)
                             add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
                             if (count > 1) add("▲ ▼" to "Change channel")
                             if (count > 1) add("◀" to "Channels")
@@ -697,6 +702,9 @@ internal fun startsIn(ms: Long): String {
 }
 
 /** "26 min", "1 h 4 min": how far behind live, as the guide writes a length. */
+/** "58 s", "3 min", "1 h 4 min": how far behind live while catching up, seconds under a minute. */
+internal fun osBehindShort(ms: Long): String = if (ms < 60_000L) "${(ms / 1000L).coerceAtLeast(1)} s" else behindOf(ms)
+
 internal fun behindOf(ms: Long): String {
     val m = (ms / 60_000L).coerceAtLeast(1)
     return if (m >= 60) "${m / 60} h ${m % 60} min".replace(" 0 min", "") else "$m min"
