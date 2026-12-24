@@ -98,7 +98,10 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             // is; looks critic round 28 found the frame's foot 102 px over the card's, m-140)
             Box(Modifier.fillMaxSize().padding(horizontal = 96.dp), contentAlignment = Alignment.CenterStart) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = if (wide && partyOn) Alignment.Bottom else Alignment.CenterVertically) {
-                val gap = if (partyOn) 20.dp else 28.dp
+                // (Neon Tokyo OS: with the party's card tighter still, so a sung line on two rows and the
+                // line after it leave the card's foot on the cover's: looks critic round 31 found the
+                // block 16 px past the cover at both ends, m-141)
+                val gap = if (partyOn && !wide) 14.dp else if (partyOn) 20.dp else 28.dp
                 Box(
                     Modifier
                         .size(width = if (wide) 400.dp else if (partyOn) 352.dp else 320.dp, height = if (wide) 225.dp else if (partyOn) 352.dp else 320.dp)
@@ -184,7 +187,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     if (com.lumera.app.os.NeonOs.active) {
                         val party by com.lumera.app.youtube.YtParty.info.collectAsState()
                         party?.let { p ->
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(if (partyOn && !wide) 14.dp else 24.dp))
                             if (partyOn && !wide) Spacer(Modifier.weight(1f))
                             // (as wide as the song's line over it, the QR at its right end: looks
                             // critic round 24 found the card stopping short of the line, m-140)

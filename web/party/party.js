@@ -972,3 +972,54 @@ function demo() {
 // The party page's own small worker (network first): guests always get the newest page, and it
 // still opens on a bad connection. It does not install the whole Neon Tokyo web app on their phone.
 if ('serviceWorker' in navigator && location.hash !== '#demo') navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+
+// A name too long for its line ends on a whole word and "…", as the TV's do, not cut mid-word
+// by the browser ("St…"): looks critic round 31. One pass a frame after the page changes or turns.
+(() => {
+  const SEL = '.npTitle, .row .t, .tile b, .albumHead b, .sheetSong b, .sheetSong span, .npArtist .a, .row .s .a';
+  const TRIM = /[\s·\-|,:;/&(\[【.–—+]+$/;
+  let queued = false;
+  function fit(el) {
+    if (el.childNodes.length !== 1 || el.firstChild.nodeType !== 3) return;
+    const now = el.textContent;
+    // (new words set by the page since the last cut: those are the whole name now)
+    const full = el.dataset.cut === now ? el.dataset.full : now;
+    if (el.dataset.cut === now) el.textContent = full;
+    delete el.dataset.cut;
+    if (el.clientWidth <= 0 || el.scrollWidth <= el.clientWidth + 1) return;
+    const words = full.split(' ');
+    if (words.length < 2) return;
+    const room = el.clientWidth + 1;
+    // (about how many letters the browser's own cut keeps: going back to a word's start may give
+    // up only a few of them, as on the TV, else its cut stands)
+    const fits = Math.max(1, Math.floor(full.length * room / el.scrollWidth) - 1);
+    let lo = 1, hi = words.length - 1, best = 0, shown = '';
+    while (lo <= hi) {
+      const k = (lo + hi) >> 1;
+      const head = words.slice(0, k).join(' ').replace(TRIM, '');
+      el.textContent = head + '\u2026';
+      if (head && el.scrollWidth <= room) { best = k; shown = el.textContent; lo = k + 1; } else hi = k - 1;
+    }
+    // (a first word too long alone: the browser's own cut, as before)
+    if (!best || fits - (shown.length - 1) > Math.max(4, fits * 0.4)) { el.textContent = full; delete el.dataset.full; return; }
+    el.textContent = shown;
+    el.dataset.full = full;
+    el.dataset.cut = shown;
+  }
+  let obs = null;
+  function pass() {
+    queued = false;
+    document.querySelectorAll(SEL).forEach(fit);
+    // (its own cuts are no change of the page's: dropped, so they wake no pass of their own)
+    if (obs) obs.takeRecords();
+  }
+  function later() { if (!queued) { queued = true; requestAnimationFrame(pass); } }
+  obs = new MutationObserver(() => later());
+  obs.observe(document.body, { childList: true, characterData: true, subtree: true });
+  addEventListener('resize', later);
+  // (and again once the page's own type has come: measured in the stand-in font, a name fitted
+  // that the real one then overran)
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+  addEventListener('load', later);
+  later();
+})();
