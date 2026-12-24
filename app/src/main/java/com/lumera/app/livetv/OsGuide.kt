@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -884,6 +885,10 @@ internal fun OsGuideRow(
             val laterRec = if (!com.lumera.app.BuildConfig.NEON_OS) null
                 else programmes.orEmpty().firstOrNull { p -> p.start >= visibleEnd && LiveRecordings.has(channel.id, p.start) }?.let { osRecKind(channel.id, it) }
             val marked = laterBell || laterRec != null
+            // (when the first of them starts, for the chip that says so)
+            val laterAt = if (!marked) 0L else programmes.orEmpty().filter { p ->
+                p.start >= visibleEnd && (LiveReminders.has(channel.id, p.start) || (com.lumera.app.BuildConfig.NEON_OS && LiveRecordings.has(channel.id, p.start)))
+            }.minOfOrNull { it.start } ?: 0L
             Spacer(Modifier.width(3.dp))
             Box(
                 Modifier
@@ -896,7 +901,7 @@ internal fun OsGuideRow(
                             cornerRadius = CornerRadius(10.dp.toPx())
                         )
                         val cx = size.width / 2f + 1.dp.toPx()
-                        val cy = size.height / 2f + (if (marked) 7.dp.toPx() else 0f)
+                        val cy = size.height / 2f
                         val k = 4.5.dp.toPx()
                         val chevron = androidx.compose.ui.graphics.Path().apply {
                             moveTo(cx - k * 0.5f, cy - k)
@@ -909,18 +914,29 @@ internal fun OsGuideRow(
                         )
                     }
             ) {
+                // (a chip of its own at the end of the last cell seen, the mark and when, the
+                // chevron's cell keeping the chevron alone: squeezed in over it, the bell and the
+                // ring read as part of the way on, critic film round 36)
                 if (marked) Row(
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.align(Alignment.Center).offset(x = 1.dp, y = (-8).dp)
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .wrapContentWidth(align = Alignment.End, unbounded = true)
+                        .offset(x = (-37).dp)
+                        .height(20.dp)
+                        .background(Color(0xF00A1426), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .padding(horizontal = 7.dp)
                 ) {
                     if (laterRec != null) OsRecMark(laterRec)
                     if (laterBell) androidx.compose.material3.Icon(
                         Icons.Filled.Notifications,
                         contentDescription = "Reminder later",
                         tint = NeonPalette.Cyan,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(11.dp)
                     )
+                    if (laterAt != 0L) Text(hhmm(laterAt), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
                 }
             }
         }
