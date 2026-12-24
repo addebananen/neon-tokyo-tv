@@ -40,7 +40,7 @@ const WORDS = {
       album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar i kväll', tvpause: 'Bara TV:n pausar musiken i kväll', slowpause: 'Vänta ett ögonblick',
       skipped: 'Någon hoppade precis över', unqueued: 'Borttagen ur kön', notyours: 'Bara den som lade till låten kan ta bort den',
       nothingnext: 'Inget i kön att hoppa till', ended: 'Den låten hade redan tagit slut', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
-    yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'Om en minut' : `Om ca ${n} min`),
+    yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'ca 1 min' : `ca ${n} min`),
   },
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
@@ -478,9 +478,11 @@ function renderNow(changed = false) {
   $('npOpen').hidden = !/^[\w-]{11}$/.test(np.id || '');
   $('npOpen').href = `https://music.youtube.com/watch?v=${encodeURIComponent(np.id || '')}`;
   $('npOpen').setAttribute('aria-label', T.openYtmLong);
-  $('npEyebrow').textContent = np.by ? T.pickedBy(np.by.toUpperCase()) : (np.pl ? T.nowPlaying : T.paused);
+  // (who picked it in amber beside the artist, as the TV and the queue's rows say it, not as
+  // the heading: looks critic round 17 found "PICKED BY SARA" unlike both)
+  $('npEyebrow').textContent = np.pl ? T.nowPlaying : T.paused;
   $('npTitle').textContent = np.t;
-  $('npArtist').textContent = np.c;
+  $('npArtist').innerHTML = esc(np.c || '') + (np.by ? `${np.c ? ' · ' : ''}<span class="by">♪ ${esc(np.by)}</span>` : '');
   if ($('npCover').dataset.id !== np.id + (np.th || '')) { $('npCover').style.visibility = ''; $('npCover').dataset.alt = thumb(np.id); $('npCover').src = cover(np); $('npCover').dataset.id = np.id + (np.th || ''); }
   clearInterval(progressTimer);
   const tick = () => {
@@ -521,7 +523,10 @@ function songRow(s, i, opts = {}) {
   li.style.setProperty('--i', Math.min(i, 12));
   // (your own song in the queue says when it plays in place of your own name)
   // (its length kept on one's own row too, as every other row has it: looks critic round 16)
-  const sub = [s.c && esc(s.c), s.d && fmt(s.d), s.by && !opts.mine && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).join(' · ');
+  // (the artist the one part that gives way: the length and who picked it never cut, looks
+  // critic round 17 found the length gone behind a wide "plays in" pill)
+  const sub = (s.c ? `<span class="a">${esc(s.c)}</span>` : '') +
+    [s.d && fmt(s.d), s.by && !opts.mine && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? ' · ' : ''}${x}</span>`).join('');
   li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
     (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +

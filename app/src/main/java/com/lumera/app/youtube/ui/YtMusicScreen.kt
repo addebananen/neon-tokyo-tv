@@ -1259,13 +1259,22 @@ private fun LyricsIntro(waiting: Boolean) {
             pulse.animateTo(0.4f, tween(800))
         }
     }
-    Text("•  •  •", style = Yt.body(26.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = pulse.value })
+    // (the dots of every gap at one size: looks critic round 17 found 26 here and 22 between lines)
+    Text("•  •  •", style = Yt.body(if (NeonOs.active) 22.sp else 26.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = pulse.value })
 }
+
+/**
+ * Neon Tokyo OS: a line of the words that is only a pause: empty, or only notes and dots ("♪",
+ * "…"), which some lyrics send for the instrumental parts (looks critic round 17 found a ♪ line
+ * among the words, m-135).
+ */
+internal fun lyricGap(text: String): Boolean =
+    text.isBlank() || (NeonOs.active && text.all { it.isWhitespace() || it in "\u266A\u266B\u266C\u2669\u2026.\u00B7" })
 
 @Composable
 private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
     val shown by animateFloatAsState(light(), tween(360), label = "line")
-    if (text.isBlank()) {
+    if (lyricGap(text)) {
         // a pause in the singing
         // (Neon Tokyo OS: white, so a pause being sung lights as a line does: run 527's current
         // line was a pause, grey at full strength, and the words read as never lit, m-125)

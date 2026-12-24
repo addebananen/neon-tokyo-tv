@@ -103,8 +103,10 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .row img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; flex: none; background: #241040; }
 .row .txt { flex: 1; min-width: 0; }
 .row .t { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .s { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .by { color: var(--sun); }
+.row .s { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; min-width: 0; }
+.row .s .a { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.row .s .k { flex: none; white-space: pre; }
+.row .by, .npArtist .by { color: var(--sun); }
 .row .eta { color: var(--text); font-weight: 500; white-space: nowrap; }
 .row.mine { background: rgba(255,61,154,.10); }
 .add { width: 44px; height: 44px; flex: none; border-radius: 50%; background: rgba(255,61,154,.16); color: var(--pink); font-size: 26px; line-height: 1; transition: transform .3s var(--spring), background .2s; }
