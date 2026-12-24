@@ -1038,7 +1038,9 @@ internal fun ytShorter(parts: List<String>): List<String> {
     // found "ForeverSongs" alone where its line said Album, m-110)
     if (com.lumera.app.os.NeonOs.active && parts.size == 2 && parts.last().lowercase() in kinds) {
         val bare = first.trimEnd('\u2026')
-        if (bare.length > 3) return listOf(bare.dropLast(maxOf(2, bare.length / 6)).trimEnd() + "\u2026", parts.last())
+        val cut = maxOf(2, bare.length / 6)
+        // (while five letters or more of it stay: a name cut shorter reads as no name)
+        if (bare.length - cut >= 5) return listOf(bare.dropLast(cut).trimEnd() + "\u2026", parts.last())
     }
     // (a longer line gives up its last part that is not the kind first: the year before "Album")
     if (com.lumera.app.os.NeonOs.active && parts.size > 2 && parts.any { it.lowercase() in kinds }) {
