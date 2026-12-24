@@ -359,8 +359,10 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
         Column(Modifier.fillMaxSize().padding(24.dp).graphicsLayer { alpha = 1f - picture }, verticalArrangement = Arrangement.Center) {
             Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
             Spacer(Modifier.size(8.dp))
+            // (what is on, when the guide knows: the foot names the channel already, and "Neon One"
+            // stood twice in one tile, critic film round 28)
             Text(
-                channel.name,
+                onNow ?: channel.name,
                 color = Color.White.copy(alpha = 0.88f),
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontSize = 20.sp,
@@ -401,7 +403,8 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             // (no red dot before the name: every tile is live, and the guide, its menus and
             // Recordings keep the bare red dot for "recording", critic film round 27)
             Text(
-                listOfNotNull(channel.name, onNow).joinToString("  \u00B7  "),
+                // (with no picture the middle names the programme, so the foot the channel alone)
+                (if (picture < 0.5f && onNow != null) listOf(channel.name) else listOfNotNull(channel.name, onNow)).joinToString("  \u00B7  "),
                 color = Color.White.copy(alpha = 0.9f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,

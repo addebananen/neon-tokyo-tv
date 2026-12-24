@@ -161,7 +161,9 @@ class DetailsViewModel @Inject constructor(
         /** This title's own TMDB id, to mark it in its collection's row ("This film"). */
         val tmdbSelfId: Int? = null,
         val bestSource: BestSource? = null,
-        val findingBestSource: Boolean = false
+        val findingBestSource: Boolean = false,
+        /** OS: every prefetched source's release name, for Information's Audio line before the list is opened */
+        val sourceNames: List<String> = emptyList(),
     )
 
     private val _state = MutableStateFlow(DetailsState())
@@ -860,7 +862,8 @@ class DetailsViewModel @Inject constructor(
             sourceNews[key]?.let { best.copy(news = it) } ?: best
         } else best
         if (prefetchedStreamKey != key) return
-        _state.value = _state.value.copy(bestSource = shown, findingBestSource = false)
+        val names = if (com.lumera.app.os.NeonOs.active) raw.map { st -> st.description ?: st.title ?: st.name ?: "" } else emptyList()
+        _state.value = _state.value.copy(bestSource = shown, findingBestSource = false, sourceNames = names)
         warmBestSource(key)
     }
 

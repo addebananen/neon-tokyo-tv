@@ -387,7 +387,10 @@ fun ProfileSelectorView(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        NeonText(if (isGlass) "Neon Tokyo" else "NEON TOKYO", style = NeonType.eyebrow(color = if (isGlass) Glass.Dim else NeonPalette.Cyan).themed())
+        // (OS: the welcome's own spaced capitals, in its cyan, small: a plain grey "Neon Tokyo" read
+        // as another app's, critic film round 28)
+        if (com.lumera.app.os.NeonOs.active) NeonText("NEON TOKYO", style = NeonType.eyebrow(color = NeonPalette.Cyan.copy(alpha = 0.9f)).themed().copy(letterSpacing = 4.sp))
+        else NeonText(if (isGlass) "Neon Tokyo" else "NEON TOKYO", style = NeonType.eyebrow(color = if (isGlass) Glass.Dim else NeonPalette.Cyan).themed())
         Spacer(Modifier.height(8.dp))
         NeonText(if (com.lumera.app.os.NeonOs.active) "Who\u2019s watching?" else "Who's watching?", style = NeonType.headline(36.sp).themed())
 

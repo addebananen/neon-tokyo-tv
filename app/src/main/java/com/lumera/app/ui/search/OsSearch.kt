@@ -1092,14 +1092,25 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
         }
         refocus = null
     }
+    // (the chip in focus by its place in the row, not by its word: the row is laid out anew
+    // after OK, the focus stays on the chip in that place, and a mark kept per word was lost, so
+    // the chip in focus showed no plate and the hint named the chip gone, critic film round 28)
+    var focusedAt by remember { mutableStateOf(-1) }
     Column(Modifier.padding(start = 4.dp, bottom = 2.dp)) {
-        Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = NeonPalette.Cyan.copy(alpha = 0.9f))
-        Spacer(Modifier.height(8.dp))
+        // (the key's hint on the head's own line: at the row's end it ran off the screen, "OK L")
+        Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = NeonPalette.Cyan.copy(alpha = 0.9f))
+            val shown = parts.getOrNull(focusedAt)
+            if (shown != null && (shown.second || words.size > 1)) {
+                Spacer(Modifier.width(18.dp))
+                com.lumera.app.os.OsKeyHint("OK", if (shown.second) "Put ${shown.first} back" else "Leave out ${shown.first}")
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            var inFocus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
             parts.forEachIndexed { index, part ->
                 val (word, out) = part
-                var focused by remember(part) { mutableStateOf(false) }
+                val focused = focusedAt == index
                 val canDrop = !out && words.size > 1
                 val shape = RoundedCornerShape(50)
                 Row(
@@ -1112,9 +1123,8 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
                         // (a part left out: an outline only, "+ 1990s", there to put back)
                         .border(1.dp, if (focused) Color.Transparent else Color.White.copy(alpha = if (out) 0.3f else 0.14f), shape)
                         .onFocusChanged {
-                            focused = it.isFocused
-                            if (it.isFocused) { inFocus = part; anyFocused = true }
-                            else if (inFocus == part) { inFocus = null; anyFocused = false }
+                            if (it.isFocused) { focusedAt = index; anyFocused = true }
+                            else if (focusedAt == index) { focusedAt = -1; anyFocused = false }
                         }
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                             if (out) { refocus = index; onRestore(word) }
@@ -1137,11 +1147,6 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
                         )
                     }
                 }
-            }
-            val shown = inFocus
-            if (shown != null && (shown.second || words.size > 1)) {
-                Spacer(Modifier.width(6.dp))
-                com.lumera.app.os.OsKeyHint("OK", if (shown.second) "Put it back" else "Leave it out")
             }
         }
         // (what the posters under it are, in a sentence: "Comedy films from the 1990s, under 2 h,

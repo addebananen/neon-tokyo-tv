@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -284,6 +285,10 @@ private fun OsWatchedRow(
     // (OK stays held after a title is taken off: the rest of that hold, on whichever card the
     // focus has gone to, is swallowed until the key comes up, so one hold takes off one title)
     var swallowUntilUp by remember { mutableStateOf(false) }
+    // (the title goes when the key comes up, not while it is held: taken off at once, the last
+    // one left the row empty, the focus fell to the rail's profile and the key's release opened
+    // "Who's watching?", critic film round 28; held, the card dims to say it is going)
+    var going by remember { mutableStateOf<OsWatched?>(null) }
     LaunchedEffect(list) {
         val at = refocus ?: return@LaunchedEffect
         refocus = null
@@ -311,7 +316,7 @@ private fun OsWatchedRow(
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             itemsIndexed(list, key = { _, w -> w.item.id }) { i, w ->
-                Column(Modifier.width(140.dp)) {
+                Column(Modifier.width(140.dp).graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }) {
                     com.lumera.app.ui.components.LumeraCard(
                         title = w.item.name,
                         posterUrl = w.item.poster,
@@ -327,12 +332,24 @@ private fun OsWatchedRow(
                                 val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
                                 when {
                                     !ok -> false
-                                    swallowUntilUp -> { if (n.action == android.view.KeyEvent.ACTION_UP) swallowUntilUp = false; true }
+                                    swallowUntilUp -> {
+                                        if (n.action == android.view.KeyEvent.ACTION_UP) {
+                                            swallowUntilUp = false
+                                            going?.let { g ->
+                                                going = null
+                                                // (the last one: the focus to this page's place in the rail
+                                                // first, before the row goes)
+                                                if (list.size <= 1) runCatching { drawerRequester.requestFocus() }
+                                                onForget(g)
+                                            }
+                                        }
+                                        true
+                                    }
                                     // (held some 0.8 s: the key's repeats have begun)
                                     n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount >= 6 -> {
                                         swallowUntilUp = true
                                         refocus = i
-                                        onForget(w)
+                                        going = w
                                         true
                                     }
                                     else -> false

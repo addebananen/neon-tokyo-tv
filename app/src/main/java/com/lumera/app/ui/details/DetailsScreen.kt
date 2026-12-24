@@ -1129,7 +1129,10 @@ private fun DetailsScreenBody(
                                 // (the guide's words for the same thing, and one width either way:
                                 // "Notify me" grew into "We'll tell you" and pushed the row 62 px,
                                 // critic film round 24)
-                                label = if (waiting) "Reminder set" else "Remind me",
+                                // (a film only in cinemas says what the reminder is for: on its day
+                                // in cinemas, "In cinemas now" comes up; a bare "Remind me" left it
+                                // open, critic film round 28)
+                                label = if (waiting) "Reminder set" else if (osComing?.second == true) "Remind me on the day" else "Remind me",
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
                                 isActive = waiting,
                                 alwaysLabel = true,
@@ -1460,12 +1463,15 @@ private fun DetailsScreenBody(
                             state.bestSource?.labels?.filterNot { osSourceChipOnly(it) }?.joinToString("  ·  ")?.takeIf { it.isNotBlank() }
                         }
                         val osSubWords = remember(state.addonSubtitles) { osSubtitleLanguages(state.addonSubtitles.map { it.lang }) }
-                        val osAudioWords = remember(enrichment.language, state.availableStreams) {
+                        val osAudioWords = remember(enrichment.language, state.availableStreams, state.sourceNames) {
                             val made = enrichment.language?.let { code ->
                                 runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
                                     ?.takeIf { it.isNotBlank() && !it.equals(code, true) }?.replaceFirstChar { c -> c.uppercase() }
                             }
+                            // (the sources fetched for the page when the list was never opened: the
+                            // line was missing until it was, critic film round 28)
                             val names = state.availableStreams.map { st -> osReleaseName(st.description ?: st.title ?: st.name ?: "") }
+                                .ifEmpty { state.sourceNames.map { osReleaseName(it) } }
                             if (names.isEmpty()) null else osAudioLanguages(made, names)
                         }
                         OsInformation(

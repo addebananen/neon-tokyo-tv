@@ -88,6 +88,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -254,6 +255,9 @@ fun BasePlayerScaffold(
     val subtitleTracks by playbackController.subtitleTracks.collectAsState()
 
     val currentSourceUrl = sources.firstOrNull { it.id == uiState.currentSourceId }?.url
+    // (OS: the subtitle button says when subtitles are on, as the audio popover's tick does)
+    val subsOnNow = uiState.selectedSubtitleTrackId != null
+    SideEffect { OsSubtitlesOn.value = subsOnNow }
 
     // Neon Tokyo OS: the languages picked by hand on an episode, kept for its series: the next
     // one starts in them once its tracks are known (Netflix; critic film round 27)
@@ -2563,7 +2567,7 @@ private fun OsPlayerControls(
                         iconSize = 24.dp,
                         glass = true
                     ) }
-                    if (showSubtitleControl) Box(Modifier.osRise(enter, 0.09f)) { ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.SUBTITLES) }
+                    if (showSubtitleControl) Box(Modifier.osRise(enter, 0.09f)) { ControlButton(Icons.Default.ClosedCaption, if (OsSubtitlesOn.value) "Subtitles on" else "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.SUBTITLES, on = OsSubtitlesOn.value) }
                     if (showAudioControl) Box(Modifier.osRise(enter, 0.12f)) { ControlButton(Icons.Default.RecordVoiceOver, "Audio and language", onShowAudioPanel, focusRequester = audioButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.AUDIO) }
                     if (showEpisodesControl) Box(Modifier.osRise(enter, 0.15f)) { ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                     if (showToolsControl) Box(Modifier.osRise(enter, 0.18f)) { ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, focusRequester = toolsButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.TOOLS) }
@@ -2644,6 +2648,8 @@ private fun Modifier.osRise(enter: androidx.compose.animation.core.Animatable<Fl
 
 /** Neon Tokyo OS: true while the seek bar shows the time over its playhead. */
 private val OsScrubbing = mutableStateOf(false)
+/** Neon Tokyo OS: subtitles are on (any track, the phone's too): the subtitle button's cyan dot. */
+private val OsSubtitlesOn = mutableStateOf(false)
 /**
  * Where the scrub under way set out from, read off the player when its first press came (the bar's
  * own idea of the time had already moved on by then: the first CI run showed no start, critic film
@@ -2680,7 +2686,11 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
             val endTime = remember(remainingMs / 60_000, minute) { clockIn(context, remainingMs) }
             Text("Ends at $endTime", style = timeStyle, color = Color.White.copy(alpha = 0.72f))
             Spacer(Modifier.width(16.dp))
-            Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
+            // (while scrubbing the time left stands back: counted from where the scrub lands, beside
+            // the time it set out from on the left, the two never added up, critic film round 28;
+            // "Ends at" already says where the landing leaves the film)
+            val leftAlpha by androidx.compose.animation.core.animateFloatAsState(if (keepsStart) 0f else 0.86f, androidx.compose.animation.core.tween(160), label = "osTimeLeft")
+            Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = Color.White.copy(alpha = leftAlpha))
         }
     }
 }
@@ -3117,7 +3127,9 @@ private fun ControlButton(
     buttonSize: Dp = 40.dp,
     iconSize: Dp = 20.dp,
     glass: Boolean = false,
-    open: Boolean = false
+    open: Boolean = false,
+    /** On (subtitles showing): a small cyan dot under the button (critic film round 28: on and off looked the same). */
+    on: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
     Box(contentAlignment = Alignment.TopCenter) {
@@ -3154,6 +3166,16 @@ private fun ControlButton(
                 modifier = Modifier.size(iconSize)
             )
         }
+        // (over the button, in its foot)
+        if (on && glass) Box(
+            Modifier
+                .layout { m, _ ->
+                    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(5.dp.roundToPx(), 5.dp.roundToPx()))
+                    layout(0, 0) { p.place(-p.width / 2, buttonSize.roundToPx() - 9.dp.roundToPx()) }
+                }
+                .graphicsLayer { alpha = if (focused || open) 0f else 1f }
+                .background(com.lumera.app.ui.components.NeonPalette.Cyan, CircleShape)
+        )
         // Neon Tokyo OS: the button in focus says what it does under it, as YouTube's players do
         // (round 21: the film player's buttons were the only ones without words). Laid out at no
         // size of its own, so the row never moves when it comes.

@@ -39,7 +39,7 @@ class OsComingSoonTest {
         assertEquals("In cinemas tomorrow", OsComingSoon.outLine(today.plusDays(1), today, cinema = true))
         assertEquals("In cinemas on Saturday", OsComingSoon.outLine(today.plusDays(3), today, cinema = true))
         assertEquals("In cinemas 13 Feb", OsComingSoon.outLine(LocalDate.of(2027, 2, 13), today, cinema = true))
-        assertEquals("Cinemas tomorrow", OsComingSoon.badge(today.plusDays(1), today, cinema = true))
+        assertEquals("Cinemas Thu", OsComingSoon.badge(today.plusDays(1), today, cinema = true))
         assertEquals("Cinemas Fri", OsComingSoon.badge(today.plusDays(2), today, cinema = true))
     }
 

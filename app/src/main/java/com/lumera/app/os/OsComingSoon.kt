@@ -115,9 +115,10 @@ object OsComingSoon {
     /** The card's corner: "Tomorrow", "Friday", "13 Feb"; to cinemas "Cinemas tomorrow", "Cinemas Fri", "Cinemas 13 Feb". */
     fun badge(date: LocalDate, today: LocalDate = LocalDate.now(), cinema: Boolean = false): String {
         val days = ChronoUnit.DAYS.between(today, date)
+        // (the day's short name from tomorrow on: "Cinemas tomorrow" ran past the poster's chip,
+        // which showed "Cinemas" alone stretched across the card, critic film round 28)
         if (cinema) return "Cinemas " + when {
-            days == 1L -> "tomorrow"
-            days in 2..6 -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+            days in 1..6 -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
             else -> date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
         }
         return when {

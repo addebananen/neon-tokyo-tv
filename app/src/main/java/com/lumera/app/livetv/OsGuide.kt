@@ -348,7 +348,15 @@ internal fun OsGuideRow(
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
     val at = guideAt(now, shift)
-    val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH } }
+    // (the tail of a programme that began before the line, left with under 44 dp of it, is left
+    // out, and the one after it reaches back to the line's start as [lead] below: a blank stub
+    // at the row's start read as something broken, critic film round 28; never the one on at
+    // the row's time, which the plate in focus names)
+    val shows = remember(programmes, start, at) {
+        val window = programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH }
+        val stub = window.firstOrNull { it.start < start && guideX(it.stop, start) < 44.dp && !it.isOn(at) && window.any { o -> o.start >= it.stop } }
+        if (stub == null) window else window.filter { it !== stub }
+    }
     var visibleEnd by remember { androidx.compose.runtime.mutableLongStateOf(Long.MAX_VALUE) }
     // The first programme, when the guide has nothing for the few minutes before it at the line's
     // start: its block reaches back to the start, so the row never opens on a hole too narrow to
@@ -466,7 +474,7 @@ internal fun OsGuideRow(
                     val w = size.width
                     val h = size.height
                     val half = GUIDE_HALF_HOUR.toPx()
-                    val tail = tailOf(w, half, 40.dp.toPx())
+                    val tail = tailOf(w, half, 56.dp.toPx())
                     val gap = 3.dp.toPx()
                     val r = CornerRadius(10.dp.toPx())
                     fun x(time: Long) = (time - start).toFloat() / HALF_HOUR * half
@@ -561,7 +569,7 @@ internal fun OsGuideRow(
                 val endsAt = start + (w / GUIDE_HALF_HOUR * HALF_HOUR).toLong()
                 androidx.compose.runtime.SideEffect { if (visibleEnd != endsAt) visibleEnd = endsAt }
                 val density = androidx.compose.ui.platform.LocalDensity.current
-                val tail = with(density) { tailOf(constraints.maxWidth.toFloat(), GUIDE_HALF_HOUR.toPx(), 40.dp.toPx()) }
+                val tail = with(density) { tailOf(constraints.maxWidth.toFloat(), GUIDE_HALF_HOUR.toPx(), 56.dp.toPx()) }
                 // The programme in focus, on a block too narrow for its whole name and when: it
                 // stands over the next on a plate as wide as its words, as YouTube TV's guide
                 // does, so the focus never reads "Hockey Hi…" (critic film round 17); the block
@@ -661,7 +669,8 @@ internal fun OsGuideRow(
                     // it does not read as the ruler's: "Ski J…", "Rob…", "Worl…" said nothing,
                     // critic film round 25; the name is in the head once the row is in focus)
                     if (!back && !under && bw < GUIDE_TIME_ONLY) {
-                        if (bw >= 40.dp) Text(
+                        // (from 54 dp, where "04:06" fits whole: at 40 it was cut to "04:0", critic film round 28)
+                        if (bw >= 54.dp) Text(
                             if (onNow) leftOf(p.stop - now) else hhmm(p.start),
                             color = lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), plate),
                             fontSize = 12.sp,
@@ -703,9 +712,9 @@ internal fun OsGuideRow(
                             // (and a kept airing a small grey play mark, critic film round 27)
                             val recKind = if (!com.lumera.app.BuildConfig.NEON_OS) null
                                 else if (LiveRecordings.has(channel.id, p.start)) osRecKind(channel.id, p)
-                                else if (p.start < now && LiveRecordings.isKept(channel.id, p.start)) 'k' else null
+                                else if (LiveRecordings.isKept(channel.id, p.start)) 'k' else null
                             if (recKind != null) {
-                                OsRecMark(recKind)
+                                OsRecMark(recKind, onPlate = plate > 0.5f)
                                 Spacer(Modifier.width(5.dp))
                             }
                             if (reminded) {
@@ -776,9 +785,11 @@ internal fun OsGuideRow(
                             // mark, critic film round 26)
                             val liftedKind = if (!com.lumera.app.BuildConfig.NEON_OS) null
                                 else if (LiveRecordings.has(channel.id, lifted.start)) osRecKind(channel.id, lifted)
-                                else if (lifted.start < now && LiveRecordings.isKept(channel.id, lifted.start)) 'k' else null
+                                else if (LiveRecordings.isKept(channel.id, lifted.start)) 'k' else null
                             if (liftedKind != null) {
-                                OsRecMark(liftedKind)
+                                // (the kept mark in the plate's ink: white on the white plate it was
+                                // gone, leaving the line under the name indented, critic film round 28)
+                                OsRecMark(liftedKind, onPlate = true)
                                 Spacer(Modifier.width(5.dp))
                             }
                             if (LiveReminders.has(channel.id, lifted.start)) {
@@ -876,7 +887,7 @@ internal fun osRecKind(channelId: String, p: Programme): Char = when {
  * time); 'k', a kept airing, a small grey play mark.
  */
 @Composable
-internal fun OsRecMark(kind: Char, modifier: Modifier = Modifier) {
+internal fun OsRecMark(kind: Char, modifier: Modifier = Modifier, onPlate: Boolean = false) {
     androidx.compose.foundation.Canvas(modifier.size(if (kind == 'e') 10.dp else 8.dp)) {
         val r = size.minDimension / 2f
         when (kind) {
@@ -884,7 +895,7 @@ internal fun OsRecMark(kind: Char, modifier: Modifier = Modifier) {
                 androidx.compose.ui.graphics.Path().apply {
                     moveTo(size.width * 0.18f, 0f); lineTo(size.width, size.height / 2f); lineTo(size.width * 0.18f, size.height); close()
                 },
-                Color.White.copy(alpha = 0.55f)
+                if (onPlate) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.55f)
             )
             'r' -> drawCircle(OsRecRed, r)
             's' -> drawCircle(OsRecRed, r - 0.75.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))

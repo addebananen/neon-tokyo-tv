@@ -839,18 +839,18 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     key BACK; sleep 1
     adb logcat -d -s NeonRecord:* | tail -n 10 > "$OUT/live-record-every-log.txt"
     grep -q "every: " "$OUT/live-record-every-log.txt" || echo "::warning::Record every kept no rule"
-    # The rule's own choices under it: OK on "Keep only the last 5", then the menu again with the
-    # focus on that line, now "Keep every one, ..." (a bare cap and the log)
+    # The rule's own choices under it, each saying what is set: OK on "Keeps every one", then the
+    # menu again with the focus on that line, now "Keeps the last 5" (a bare cap and the log)
     hold_keys 23 1.4; sleep 1.5
-    if tap_seek "Keep only the last"; then
+    if tap_seek "Keeps every one"; then
       sleep 1.5
       hold_keys 23 1.4; sleep 1.5
-      focus_seek "Keep every one" DPAD_DOWN 16 || echo "::warning::the focus never reached the rule's keep line"
+      focus_seek "Keeps the last" DPAD_DOWN 16 || echo "::warning::the focus never reached the rule's keep line"
       adb exec-out screencap -p > "$OUT/live-record-rule.png"
       key BACK; sleep 1
       adb logcat -d -s NeonRecord:* | grep -q "keep the last" || echo "::warning::the rule took no keep-the-last choice"
     else
-      echo "::warning::no Keep only the last under the record-every rule"
+      echo "::warning::no Keeps every one under the record-every rule"
       key BACK; sleep 1
     fi
   else

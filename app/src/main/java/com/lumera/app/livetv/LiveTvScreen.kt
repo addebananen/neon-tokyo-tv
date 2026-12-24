@@ -51,6 +51,8 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RemoveDone
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.NotificationAdd
@@ -755,6 +757,11 @@ fun LiveTvScreen(
                     // rows not laid out yet: the first CI run landed three rows short)
                     val pageRequesters = remember(list) { HashMap<String, FocusRequester>() }
                     fun pageRequester(id: String) = pageRequesters.getOrPut(id) { FocusRequester() }
+                    // (the row a page down landed on and how many rows it went: a page up from
+                    // there goes back by as many, so the two keys undo each other; counted afresh
+                    // the rows seen whole can be one fewer once the row in focus is second from the
+                    // top, and channel up stopped a row short of the top)
+                    var pageBack by remember(list) { mutableStateOf(-1 to 0) }
                     // OS: back from the whole screen after zapping, the focus goes to the channel
                     // that was playing (it plays on in the window), not the row first clicked
                     if (osGuide) LaunchedEffect(playedOn, playing == null) {
@@ -823,7 +830,9 @@ fun LiveTvScreen(
                                                     val info = listState.layoutInfo
                                                     val page = info.visibleItemsInfo.count { it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset }
                                                         .takeIf { it > 1 } ?: GUIDE_PAGE
-                                                    val target = (if (down) at + page else at - page).coerceIn(0, list.lastIndex.coerceAtLeast(0))
+                                                    val step = if (!down && pageBack.first == at && pageBack.second > 0) pageBack.second else page
+                                                    val target = (if (down) at + step else at - step).coerceIn(0, list.lastIndex.coerceAtLeast(0))
+                                                    pageBack = if (down) target to (target - at) else -1 to 0
                                                     if (target != at && list.isNotEmpty()) scope.launch {
                                                         // (second from the top, where the guide keeps the row in focus)
                                                         listState.scrollToItem((target - 1).coerceAtLeast(0))
@@ -1055,10 +1064,13 @@ fun LiveTvScreen(
                         })
                         // (the rule's own choices under it, as Plex DVR and YouTube TV have them:
                         // the newest five only, and no repeats, critic film round 26)
-                        add((if (rule.keep > 0) "Keep every one, not only the last ${rule.keep}" else "Keep only the last ${LiveRecordings.KEEP_LAST}") to {
+                        // (each line says what is set, and under it what OK makes of it: worded as the
+                        // other way round, "Keep every one, not only the last 5" never said which was
+                        // set, critic film round 28)
+                        add((if (rule.keep > 0) "Keeps the last ${rule.keep}\nOK keeps every one instead" else "Keeps every one\nOK keeps only the last ${LiveRecordings.KEEP_LAST}") to {
                             LiveRecordings.keepLast(channel.id, p.title, rule.keep == 0)
                         })
-                        add((if (rule.newOnly) "Record repeats too" else "Skip repeats") to {
+                        add((if (rule.newOnly) "Skips repeats\nOK records repeats too" else "Records repeats too\nOK skips them") to {
                             LiveRecordings.newOnly(context, channel, p.title, !rule.newOnly, guide[channel.epgId])
                         })
                     } else add("Record every \u201C${p.title}\u201D" to {
@@ -1128,6 +1140,9 @@ fun LiveTvScreen(
                             is LiveTv.State.Failed -> s.index.channels
                             else -> emptyList()
                         }
+                        // (under their own head, the match they come from: under "Next · Hockey
+                        // Highlights" they read as that programme's, critic film round 28)
+                        add("${CHOICE_HEAD}Teams  ·  ${m.title}" to {})
                         OsTeams.teamsOf(m.title).forEach { team ->
                             val on = OsTeams.follows(team)
                             add((if (on) "Stop reminding me of $team matches" else "Remind me of every $team match") to {
@@ -1827,6 +1842,9 @@ internal fun ChoiceDialog(
                         // critic film round 25)
                         .osMoreBelow { linesScroll.canScrollForward }
                         .osBottomFade(48.dp) { linesScroll.canScrollForward }
+                        // (scrolled on, the lines melt in under the menu's head: a section's head
+                        // stood cut in half against it, critic film round 28)
+                        .osTopFade(24.dp, clear = 0f) { linesScroll.value > 0 }
                         .verticalScroll(linesScroll)
                 ) {
                 choices.forEachIndexed { index, (label, action) ->
@@ -1915,8 +1933,10 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         mark == 'w' -> Icons.Rounded.CheckCircleOutline
         mark == 'x' -> Icons.Rounded.Close
         mark != null -> null
-        label.startsWith("Keep every one") || label.startsWith("Keep only the last") -> Icons.Rounded.History
-        label == "Skip repeats" || label == "Record repeats too" -> Icons.Rounded.NewReleases
+        // (a stack for how many are kept and the repeat arrows for repeats: the clock is "Earlier
+        // on" and the alert badge read as a warning, critic film round 28)
+        label.startsWith("Keeps every one") || label.startsWith("Keeps the last") -> Icons.Rounded.Layers
+        label.startsWith("Skips repeats") || label.startsWith("Records repeats") -> Icons.Rounded.Repeat
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
         label.startsWith("Open multiview") -> Icons.Rounded.GridView
@@ -1973,7 +1993,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     ) {
         // (recording in the red of LIVE: white, the dot and the square read as radio buttons,
         // critic film round 23)
-        val red = if (mark != null) mark == 'r' || mark == 'e' else (label.startsWith("Record") && label != "Record repeats too") || label.startsWith("Stop recording")
+        val red = if (mark != null) mark == 'r' || mark == 'e' else (label.startsWith("Record") && !label.startsWith("Records repeats")) || label.startsWith("Stop recording")
         if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
