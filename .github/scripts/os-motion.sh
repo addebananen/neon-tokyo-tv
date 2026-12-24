@@ -1250,6 +1250,32 @@ PY
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
   adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
   grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
+  # Picture in picture: from the film app's home, the film's controls' last button, "In the
+  # corner", puts it top right and the home comes back under it with the keys; Down and Right
+  # walk the rows while it plays on; Play/Pause brings it back full screen; in the corner again,
+  # Back held stops it, its place kept (bare caps, and the log). The walk to the button goes in
+  # one shell: the controls hide while the film plays, faster than one adb call per key
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home > /dev/null 2>&1
+  sleep 4
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 3
+  corner() { adb shell 'input keyevent 19; sleep 1.5; input keyevent 19; sleep 1.0; input keyevent 22 22 22 22 22 22; sleep 1.0; input keyevent 23'; }
+  corner; sleep 3.5
+  adb exec-out screencap -p > "$OUT/player-corner.png"
+  key DPAD_DOWN DPAD_RIGHT; sleep 1.5
+  adb exec-out screencap -p > "$OUT/player-corner-browse.png"
+  key MEDIA_PLAY_PAUSE; sleep 2.5
+  adb exec-out screencap -p > "$OUT/player-corner-full.png"
+  sleep 5
+  corner; sleep 3.5
+  hold_keys 4 1.2; sleep 2.5
+  adb exec-out screencap -p > "$OUT/player-corner-stopped.png"
+  adb logcat -d -s NeonMoments:I | grep "corner film" | tail -n 10 > "$OUT/corner-log.txt"
+  grep -q "playing in the corner" "$OUT/corner-log.txt" || echo "::warning::the player's In the corner button never put the film in the corner"
+  grep -q "corner film: full screen" "$OUT/corner-log.txt" || echo "::warning::Play/Pause never brought the corner film back full screen"
+  grep -q "stopped (Back held)" "$OUT/corner-log.txt" || echo "::warning::Back held never stopped the corner film"
   key BACK; sleep 1
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null

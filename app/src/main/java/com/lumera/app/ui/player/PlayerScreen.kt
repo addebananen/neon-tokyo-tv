@@ -34,6 +34,9 @@ import com.lumera.app.data.torrent.TorrentProgress
 import com.lumera.app.launcher.CinemaLights
 import com.lumera.app.ui.player.base.NowPlayingMeta
 import com.lumera.app.ui.player.base.PauseInfo
+import com.lumera.app.ui.player.os.OsMiniShadow
+import com.lumera.app.ui.player.os.OsMiniStrip
+import com.lumera.app.ui.player.os.osMiniLayer
 
 data class PlayerSessionResult(
     val positionMs: Long,
@@ -79,8 +82,28 @@ fun PlayerScreen(
     profileId: Int? = null,
     /** Neon Tokyo OS: open another title's page from the film's end ("More like this") */
     onOpenTitle: ((type: String, id: String, name: String, poster: String?, backdrop: String?) -> Unit)? = null,
+    /** Neon Tokyo OS: the film plays on in the corner of the film app ([com.lumera.app.ui.player.os.OsMini]). */
+    mini: Boolean = false,
+    /** Neon Tokyo OS: the player's "In the corner" button: the film app shows its page again. */
+    onMini: (() -> Unit)? = null,
     viewModel: PlayerViewModel = hiltViewModel()
 ) {
+    // Neon Tokyo OS: in the corner the film keeps what it was started with, whatever page the
+    // viewer opens under it (opening a page picks that title in the film app)
+    val holder = remember { HeldBox() }
+    if (mini) {
+        if (holder.args == null) holder.args = HeldArgs(videoUrl, trailerAudioUrl, title, seriesTitle, logoUrl, poster, movieId, mediaType, currentPlaybackId)
+    } else holder.args = null
+    val held = holder.args
+    @Suppress("NAME_SHADOWING") val videoUrl = held?.videoUrl ?: videoUrl
+    @Suppress("NAME_SHADOWING") val trailerAudioUrl = if (held != null) held.trailerAudioUrl else trailerAudioUrl
+    @Suppress("NAME_SHADOWING") val title = held?.title ?: title
+    @Suppress("NAME_SHADOWING") val seriesTitle = if (held != null) held.seriesTitle else seriesTitle
+    @Suppress("NAME_SHADOWING") val logoUrl = if (held != null) held.logoUrl else logoUrl
+    @Suppress("NAME_SHADOWING") val poster = held?.poster ?: poster
+    @Suppress("NAME_SHADOWING") val movieId = held?.movieId ?: movieId
+    @Suppress("NAME_SHADOWING") val mediaType = held?.mediaType ?: mediaType
+    @Suppress("NAME_SHADOWING") val currentPlaybackId = if (held != null) held.currentPlaybackId else currentPlaybackId
     val context = LocalContext.current
     val hostView = LocalView.current
     val isTrailer = movieId.startsWith("trailer_")
@@ -418,7 +441,27 @@ fun PlayerScreen(
         onDispose { if (lightsAvailable) CinemaLights.restore(context) }
     }
 
+    // Neon Tokyo OS: the corner film ends as Back would end it (place, Trakt, the source kept), and
+    // its strip names it; the whole player screen glides into the corner and back
+    val osMini = com.lumera.app.ui.player.os.OsMini
+    androidx.compose.runtime.SideEffect {
+        osMini.stop = persistAndBack
+        osMini.title = pauseInfo.title
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            osMini.stop = null
+            osMini.on = false
+        }
+    }
+    val miniK by androidx.compose.animation.core.animateFloatAsState(
+        if (mini) 1f else 0f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 260f),
+        label = "osMini"
+    )
+    LaunchedEffect(mini) { if (mini) android.util.Log.i("NeonMoments", "corner film: playing in the corner (${pauseInfo.title})") }
     Box(modifier = Modifier.fillMaxSize()) {
+        if (miniK > 0.001f) OsMiniShadow(miniK)
         BasePlayerScaffold(
             playbackController = playbackController,
             renderSurface = renderSurface,
@@ -469,6 +512,9 @@ fun PlayerScreen(
                 lightsOn = on
                 CinemaLights.setEnabled(context, profileId, on)
             },
+            mini = mini,
+            onMini = onMini?.takeIf { !isTrailer },
+            modifier = Modifier.osMiniLayer { miniK },
             onSleepNow = {
                 hostView.keepScreenOn = false
                 // Neon Tokyo's helper can put the TV to sleep; without it the TV's own timer does
@@ -478,7 +524,25 @@ fun PlayerScreen(
                 }
             }
         )
+        if (miniK > 0.001f) OsMiniStrip(miniK, pauseInfo.title)
     }
+}
+
+/** What a corner film was started with (see [PlayerScreen]'s mini). */
+private class HeldArgs(
+    val videoUrl: String,
+    val trailerAudioUrl: String?,
+    val title: String,
+    val seriesTitle: String?,
+    val logoUrl: String?,
+    val poster: String,
+    val movieId: String,
+    val mediaType: String,
+    val currentPlaybackId: String?
+)
+
+private class HeldBox {
+    var args: HeldArgs? = null
 }
 
 private fun clockFor(ms: Long): String {

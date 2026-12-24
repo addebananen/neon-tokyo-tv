@@ -150,6 +150,7 @@ import coil.compose.AsyncImage
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 
 // Up a few seconds after the last button, as in YouTube's TV app (and Neon Tokyo's YouTube mode)
 private const val CONTROLS_AUTO_HIDE_MS = 5_000L
@@ -243,6 +244,10 @@ fun BasePlayerScaffold(
     /** Neon Tokyo OS: what the profile thought of the film (-1, 1, 2; 0 unsaid), and saying it at its end. */
     filmRating: Int = 0,
     onRateFilm: ((Int) -> Unit)? = null,
+    /** Neon Tokyo OS: the film plays on in the corner of the film app (no keys, no focus, no overlays). */
+    mini: Boolean = false,
+    /** Neon Tokyo OS: the controls' "In the corner" button puts the film there. */
+    onMini: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -567,12 +572,17 @@ fun BasePlayerScaffold(
     var filmEndDismissed by remember(playbackController) { mutableStateOf(false) }
     val filmEndOpen = com.lumera.app.os.NeonOs.active && !isTrailer && onFilmEndOpen != null &&
         filmEndItems.isNotEmpty() && nextEpisodeInfo == null && !mediaType.equals("series", ignoreCase = true) &&
-        isNearCompletion && !filmEndDismissed && !hasError && !askStillWatching
+        isNearCompletion && !filmEndDismissed && !hasError && !askStillWatching && !mini
     val filmEnd by animateFloatAsState(
         if (filmEndOpen) 1f else 0f,
         tween(if (filmEndOpen) 700 else 420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "filmEnd"
     )
+    // (in the corner, a film's end or an episode's next one brings it back full screen, where
+    // what comes next is offered)
+    LaunchedEffect(mini, isNearCompletion, shouldShowNextEpisode) {
+        if (mini && (isNearCompletion || shouldShowNextEpisode)) com.lumera.app.ui.player.os.OsMini.toFull()
+    }
     fun followOn() {
         if (com.lumera.app.os.NeonOs.active) {
             if (com.lumera.app.ui.player.os.StillWatching.shouldAsk) {
@@ -620,8 +630,8 @@ fun BasePlayerScaffold(
     }
 
     // Re-focus buttons when controls hide
-    LaunchedEffect(showControls, overlayVisible, showPlayNextButton) {
-        if (!showControls) {
+    LaunchedEffect(showControls, overlayVisible, showPlayNextButton, mini) {
+        if (!showControls && !mini) {
             when {
                 overlayVisible -> runCatching { nextEpisodeFocusRequester.requestFocus() }
                 showPlayNextButton -> runCatching { playNextFocusRequester.requestFocus() }
@@ -631,8 +641,8 @@ fun BasePlayerScaffold(
     }
 
     // Also re-focus skip intro when it first appears and controls are not showing
-    LaunchedEffect(showSkipIntro) {
-        if (showSkipIntro && !showControls && !overlayVisible) {
+    LaunchedEffect(showSkipIntro, mini) {
+        if (showSkipIntro && !showControls && !overlayVisible && !mini) {
             runCatching { skipIntroFocusRequester.requestFocus() }
         }
     }
@@ -700,7 +710,7 @@ fun BasePlayerScaffold(
             osCurtainDone = true
         }
     }
-    val canShowPauseOverlay = !isPlaybackIntended &&
+    val canShowPauseOverlay = !isPlaybackIntended && !mini &&
         !uiState.isBuffering &&
         uiState.isReady &&
         uiState.hasRenderedFirstFrame &&
@@ -845,7 +855,7 @@ fun BasePlayerScaffold(
         showSeekOverlayTemporarily()
     }
 
-    BackHandler {
+    BackHandler(enabled = !mini) {
         if (consumeNextBackHandler) {
             consumeNextBackHandler = false
         } else {
@@ -889,7 +899,9 @@ fun BasePlayerScaffold(
         }
     }
 
-    LaunchedEffect(showControls, panelOpen, showSubtitleOffsetBar, showSubtitleSizeBar, showSubtitleDelayBar, showSubtitleColorBar, showAudioDelayBar, hasError, episodeSwitchOpen) {
+    LaunchedEffect(showControls, panelOpen, showSubtitleOffsetBar, showSubtitleSizeBar, showSubtitleDelayBar, showSubtitleColorBar, showAudioDelayBar, hasError, episodeSwitchOpen, mini) {
+        // (in the corner the page has the focus)
+        if (mini) return@LaunchedEffect
         if (showSubtitleOffsetBar || showSubtitleSizeBar || showSubtitleDelayBar || showSubtitleColorBar || showAudioDelayBar) return@LaunchedEffect
         if (overlayVisible || showPlayNextButton || showSkipIntro || showSkipRecap || hasError) return@LaunchedEffect
         if (episodeSwitchOpen) return@LaunchedEffect
@@ -908,7 +920,8 @@ fun BasePlayerScaffold(
 
     // The pills over the film hold the focus while they show; when one goes away (skipped, or its
     // moment passed) the focus must come back to the player, or the next press does nothing
-    LaunchedEffect(overlayVisible, showPlayNextButton, showSkipIntro, showSkipRecap) {
+    LaunchedEffect(overlayVisible, showPlayNextButton, showSkipIntro, showSkipRecap, mini) {
+        if (mini) return@LaunchedEffect
         if (overlayVisible || showPlayNextButton || showSkipIntro || showSkipRecap) return@LaunchedEffect
         if (showControls || panelOpen || hasError || episodeSwitchOpen || filmEndOpen) return@LaunchedEffect
         if (showSubtitleOffsetBar || showSubtitleSizeBar || showSubtitleDelayBar || showSubtitleColorBar || showAudioDelayBar) return@LaunchedEffect
@@ -926,13 +939,32 @@ fun BasePlayerScaffold(
     LaunchedEffect(Unit) {
         runCatching { containerFocusRequester.requestFocus() }
     }
+    // Neon Tokyo OS: into the corner, everything over the film goes (the page under it takes the
+    // keys); back full screen, the controls come up a moment so the viewer sees where it is
+    var wasMini by remember { mutableStateOf(false) }
+    LaunchedEffect(mini) {
+        if (mini) {
+            wasMini = true
+            activePanel = PlayerPanel.NONE
+            subtitleStyleOpen = false
+            scenesOpen = false
+            showControls = false
+            showSeekOverlay = false
+            showPauseOverlay = false
+            pendingPreviewSeekPosition = null
+        } else if (wasMini) {
+            wasMini = false
+            runCatching { containerFocusRequester.requestFocus() }
+            showControlsTemporarily()
+        }
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(containerFocusRequester)
-            .focusable()
+            .focusable(enabled = !mini)
             .onPreviewKeyEvent { keyEvent ->
                 if (isBackKey(keyEvent.nativeKeyEvent.keyCode)) {
                     // One step back per press: a held Back key repeats, and must not run through
@@ -1132,7 +1164,7 @@ fun BasePlayerScaffold(
     ) {
         // Neon Tokyo OS: paused, the film steps back. It shrinks a touch into a rounded frame on
         // black and dims, so the pause reads at a glance; playing again it comes forward fast
-        val recedeOn = com.lumera.app.os.NeonOs.active && !isTrailer && curtainLifted &&
+        val recedeOn = com.lumera.app.os.NeonOs.active && !isTrailer && curtainLifted && !mini &&
             !isPlaybackIntended && uiState.hasRenderedFirstFrame && uiState.errorMessage.isNullOrBlank()
         val recede by animateFloatAsState(
             targetValue = if (recedeOn) 1f else 0f,
@@ -1317,6 +1349,12 @@ fun BasePlayerScaffold(
                     showControls = true
                     showSeekOverlay = false
                 },
+                // Neon Tokyo OS: the film plays on in the corner while the viewer looks round
+                onCorner = if (com.lumera.app.os.NeonOs.active && !isTrailer && onMini != null && !isNearCompletion && !shouldShowNextEpisode && !hasError) ({
+                    markInteraction()
+                    android.util.Log.i("NeonMoments", "corner film: into the corner")
+                    onMini()
+                }) else null,
                 currentPositionMs = displayPositionMs(),
                 durationMs = uiState.durationMs,
                 isPlaying = isPlaybackIntended,
@@ -1942,7 +1980,7 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = noticeText != null && !goodNight,
+            visible = noticeText != null && !goodNight && !mini,
             enter = fadeIn(tween(200)),
             exit = fadeOut(tween(300)),
             // (OS: its end on the player's keyline with the buttons and the clock, critic film
@@ -1967,7 +2005,7 @@ fun BasePlayerScaffold(
 
         // Skip intro button
         AnimatedVisibility(
-            visible = showSkipIntro && introAutoSkipAt == 0L && !overlayVisible,
+            visible = showSkipIntro && introAutoSkipAt == 0L && !overlayVisible && !mini,
             enter = fadeIn(animationSpec = tween(300)),
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
@@ -1998,7 +2036,7 @@ fun BasePlayerScaffold(
 
         // Skip recap button
         AnimatedVisibility(
-            visible = showSkipRecap && recapAutoSkipAt == 0L && !showSkipIntro && !overlayVisible,
+            visible = showSkipRecap && recapAutoSkipAt == 0L && !showSkipIntro && !overlayVisible && !mini,
             enter = fadeIn(animationSpec = tween(300)),
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
@@ -2024,7 +2062,7 @@ fun BasePlayerScaffold(
 
         // Next episode countdown button
         AnimatedVisibility(
-            visible = countdownActive && nextEpisodeInfo != null && !autoplayCancelled,
+            visible = countdownActive && nextEpisodeInfo != null && !autoplayCancelled && !mini,
             enter = fadeIn(animationSpec = tween(300)),
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
@@ -2054,7 +2092,7 @@ fun BasePlayerScaffold(
 
         // Play next episode button (shown after ended + user cancelled countdown)
         AnimatedVisibility(
-            visible = showPlayNextButton,
+            visible = showPlayNextButton && !mini,
             enter = fadeIn(animationSpec = tween(300)),
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
@@ -2084,7 +2122,7 @@ fun BasePlayerScaffold(
             startOverOffered = false
         }
         AnimatedVisibility(
-            visible = startOverOffered && !filmEndOpen && !showSkipIntro && !showSkipRecap && !overlayVisible && !askStillWatching && !hasError &&
+            visible = !mini && startOverOffered && !filmEndOpen && !showSkipIntro && !showSkipRecap && !overlayVisible && !askStillWatching && !hasError &&
                 !com.lumera.app.os.OsPlayerPreview.on,
             enter = fadeIn(animationSpec = tween(300)),
             exit = fadeOut(animationSpec = tween(200)),
@@ -2332,6 +2370,8 @@ private fun PlayerControlsOverlay(
     onShowToolsPanel: () -> Unit,
     /** Neon Tokyo OS, a film: Down on the line opens its scenes */
     onShowScenes: (() -> Unit)? = null,
+    /** Neon Tokyo OS: the film plays on in the corner of the film app */
+    onCorner: (() -> Unit)? = null,
     currentPositionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
@@ -2360,7 +2400,8 @@ private fun PlayerControlsOverlay(
             onShowAudioPanel, onShowSubtitlePanel, showEpisodesControl, onShowEpisodesPanel, onResetHideTimer,
             subtitleButtonFocusRequester, audioButtonFocusRequester, osOpen,
             toolsButtonFocusRequester = toolsButtonFocusRequester,
-            onShowScenes = onShowScenes
+            onShowScenes = onShowScenes,
+            onCorner = onCorner
         )
         return
     }
@@ -2542,7 +2583,8 @@ private fun OsPlayerControls(
     audioButtonFocusRequester: FocusRequester?,
     open: PlayerPanel = PlayerPanel.NONE,
     toolsButtonFocusRequester: FocusRequester? = null,
-    onShowScenes: (() -> Unit)? = null
+    onShowScenes: (() -> Unit)? = null,
+    onCorner: (() -> Unit)? = null
 ) {
     // The controls come up in a short cascade: the shade, the title, each button a beat after the
     // one before, the line last. A layer move only (nothing lays out again), so it costs the SK3's
@@ -2657,6 +2699,8 @@ private fun OsPlayerControls(
                     if (showEpisodesControl) Box(Modifier.osRise(enter, 0.15f)) { ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                     if (showToolsControl) Box(Modifier.osRise(enter, 0.18f)) { ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, focusRequester = toolsButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.TOOLS) }
                     if (showSourceControl) Box(Modifier.osRise(enter, 0.21f)) { ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
+                    // (last, where tvOS keeps its picture in picture button)
+                    if (onCorner != null) Box(Modifier.osRise(enter, 0.24f)) { ControlButton(Icons.Default.PictureInPictureAlt, "In the corner", onCorner, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                 }
             }
             // (room over the line for the time pill a skip raises over the playhead: round 30 found
