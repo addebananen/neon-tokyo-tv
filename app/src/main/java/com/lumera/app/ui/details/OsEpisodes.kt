@@ -436,16 +436,18 @@ private fun OsEpisodeCard(
             Spacer(Modifier.height(4.dp))
             // (said on the card in focus only, with the way to the stories: the same line under
             // every card read as a fault repeated, with no way out, critic film round 24)
-            Text(
-                // (en spaces round the dot: at 12.5 sp the font's own space read as none, "back·Hold",
-                // critic film round 25)
-                text = "Story kept back\u2002\u00B7\u2002Hold OK to show stories",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
-                color = Color.White.copy(alpha = 0.52f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.graphicsLayer { alpha = textLit }
-            )
+            // (the hold told with the OK keycap, as the Watchlist and the search tell theirs: in
+            // words alone it was a third way of saying it, critic film round 29)
+            Column(Modifier.graphicsLayer { alpha = textLit }) {
+                Text(
+                    text = "Story kept back",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
+                    color = Color.White.copy(alpha = 0.52f),
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(6.dp))
+                com.lumera.app.os.OsKeyHint("OK", "Hold to show stories", wordColor = Color.White.copy(alpha = 0.6f))
+            }
         } else if (story != null) {
             Spacer(Modifier.height(4.dp))
             // (cut on a whole word: "naviga…", "s…" read as broken, critic film round 18)

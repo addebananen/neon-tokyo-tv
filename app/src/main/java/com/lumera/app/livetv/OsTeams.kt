@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
  * Neon Tokyo OS: a team followed in the guide, as YouTube TV follows one: hold OK on a channel
  * showing "SHL: Luleå – Frölunda" and "Remind me of every Luleå match" sets a reminder on every
  * match of theirs the guide has, on any channel, and on each one the guide brings later (critic
- * film round 27). "Stop reminding me of Luleå matches" takes the rule and its reminders back.
+ * film round 27). "Stop reminding me of every Luleå match" takes the rule and its reminders back.
  */
 object OsTeams {
     private const val PREFS = "neon_live_teams"

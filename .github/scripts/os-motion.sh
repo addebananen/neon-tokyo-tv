@@ -882,7 +882,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # A team followed: up to the top row and down to the hockey channel (its match on now, "SHL:
   # Luleå – Frölunda"), OK held, "Remind me of every Luleå match" (tapped by its words): every
   # match of theirs in the guide gets a reminder (logged); the menu again, the focus on the line
-  # now "Stop reminding me of Luleå matches" (a bare cap), which OK takes back with its reminders
+  # now "Stop reminding me of every Luleå match" (a bare cap), which OK takes back with its reminders
   # (so none comes up over the walk's later steps)
   quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
   key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
@@ -891,11 +891,11 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   if tap_seek "Remind me of every Lule"; then
     sleep 1.5
     hold_keys 23 1.4; sleep 1.5
-    if focus_seek "Stop reminding me of Lule" DPAD_DOWN 18; then
+    if focus_seek "Stop reminding me of every Lule" DPAD_DOWN 18; then
       adb exec-out screencap -p > "$OUT/live-team.png"
       key DPAD_CENTER; sleep 1.5
     else
-      echo "::warning::the menu never showed Stop reminding me of Luleå matches"
+      echo "::warning::the menu never showed Stop reminding me of every Luleå match"
       key BACK; sleep 1
     fi
     adb logcat -d -s NeonLive:* | grep "teams:" | tail -n 4 > "$OUT/live-team-log.txt"

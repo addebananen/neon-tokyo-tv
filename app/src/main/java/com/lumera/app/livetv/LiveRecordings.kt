@@ -131,11 +131,21 @@ object LiveRecordings {
     fun ruleOf(channelId: String, title: String): Rule? = rules.firstOrNull { it.channelId == channelId && it.title.equals(title, ignoreCase = true) }
 
     /** Keeps only the newest [KEEP_LAST] of a followed programme ([on]), or every one again. */
-    fun keepLast(channelId: String, title: String, on: Boolean) {
-        rules = rules.map { if (it.channelId == channelId && it.title.equals(title, ignoreCase = true)) it.copy(keep = if (on) KEEP_LAST else 0) else it }
+    fun keepLast(channelId: String, title: String, on: Boolean) = keepAt(channelId, title, if (on) KEEP_LAST else 0)
+
+    /**
+     * The next of the keep choices for a followed programme, every one, the last 10, 5, 3, the
+     * newest only, then every one again (critic film round 29: one choice of five was not a rule
+     * of one's own, as Channels DVR and TiVo let you pick how many).
+     */
+    fun keepNext(channelId: String, title: String) =
+        keepAt(channelId, title, osKeepAfter(ruleOf(channelId, title)?.keep ?: 0))
+
+    private fun keepAt(channelId: String, title: String, keep: Int) {
+        rules = rules.map { if (it.channelId == channelId && it.title.equals(title, ignoreCase = true)) it.copy(keep = keep) else it }
         saveRules()
-        Log.i(TAG, "${if (on) "keep the last $KEEP_LAST" else "keep every one"}: $title")
-        if (on) prune(channelId, title)
+        Log.i(TAG, "${if (keep > 0) "keep the last $keep" else "keep every one"}: $title")
+        if (keep > 0) prune(channelId, title)
     }
 
     /** Leaves repeats of a followed programme ([on]): airings telling a story already kept or set. */
@@ -508,4 +518,21 @@ object LiveRecordings {
     private fun resolve(base: String, ref: String): String =
         if (ref.startsWith("http://") || ref.startsWith("https://")) ref
         else base.toHttpUrlOrNull()?.resolve(ref)?.toString() ?: ref
+}
+
+/** The keep choices of a followed programme in turn: 0 (every one), 10, 5, 3, 1, then 0 again. */
+internal val OS_KEEP_STEPS = listOf(0, 10, 5, 3, 1)
+
+internal fun osKeepAfter(keep: Int): Int {
+    val at = OS_KEEP_STEPS.indexOf(keep)
+    // (a number kept from before the choices, 5 from the first rule or any other, steps on to the next smaller)
+    if (at < 0) return OS_KEEP_STEPS.drop(1).firstOrNull { it < keep } ?: 0
+    return OS_KEEP_STEPS[(at + 1) % OS_KEEP_STEPS.size]
+}
+
+/** "the last 5", "only the newest": how many of a followed programme are kept, said in words. */
+internal fun osKeepWords(keep: Int): String = when {
+    keep <= 0 -> "every one"
+    keep == 1 -> "only the newest"
+    else -> "the last $keep"
 }

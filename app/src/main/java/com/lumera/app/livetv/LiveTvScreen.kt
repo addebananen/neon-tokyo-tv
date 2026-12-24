@@ -1068,8 +1068,11 @@ fun LiveTvScreen(
                         // (each line says what is set, and under it what OK makes of it: worded as the
                         // other way round, "Keep every one, not only the last 5" never said which was
                         // set, critic film round 28)
-                        add((if (rule.keep > 0) "Keeps the last ${rule.keep}\nOK keeps every one instead" else "Keeps every one\nOK keeps only the last ${LiveRecordings.KEEP_LAST}") to {
-                            LiveRecordings.keepLast(channel.id, p.title, rule.keep == 0)
+                        // (OK steps through every one, the last 10, 5, 3 and the newest only,
+                        // critic film round 29)
+                        val keepNext = osKeepAfter(rule.keep)
+                        add(("Keeps ${osKeepWords(rule.keep)}\nOK keeps ${osKeepWords(keepNext)}" + if (keepNext == 0) " instead" else "") to {
+                            LiveRecordings.keepNext(channel.id, p.title)
                         })
                         add((if (rule.newOnly) "Skips repeats\nOK records repeats too" else "Records repeats too\nOK skips them") to {
                             LiveRecordings.newOnly(context, channel, p.title, !rule.newOnly, guide[channel.epgId])
@@ -1146,7 +1149,7 @@ fun LiveTvScreen(
                         add("${CHOICE_HEAD}Teams  ·  ${m.title}" to {})
                         OsTeams.teamsOf(m.title).forEach { team ->
                             val on = OsTeams.follows(team)
-                            add((if (on) "Stop reminding me of $team matches" else "Remind me of every $team match") to {
+                            add((if (on) "Stop reminding me of every $team match" else "Remind me of every $team match") to {
                                 OsTeams.follow(context, team, !on, every, guide)
                             })
                         }
@@ -1971,7 +1974,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         mark != null -> null
         // (a stack for how many are kept and the repeat arrows for repeats: the clock is "Earlier
         // on" and the alert badge read as a warning, critic film round 28)
-        label.startsWith("Keeps every one") || label.startsWith("Keeps the last") -> Icons.Rounded.Layers
+        label.startsWith("Keeps every one") || label.startsWith("Keeps the last") || label.startsWith("Keeps only the newest") -> Icons.Rounded.Layers
         label.startsWith("Skips repeats") || label.startsWith("Records repeats") -> Icons.Rounded.Repeat
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
