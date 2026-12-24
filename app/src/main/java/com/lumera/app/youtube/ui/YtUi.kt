@@ -505,15 +505,35 @@ fun YtCard(
         Spacer(Modifier.height(8.dp))
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
+        val osTitle = com.lumera.app.os.NeonOs.active && !vertical
+        var plainTitle by remember(video.title) { mutableStateOf(false) }
+        val cjkTitle = remember(video.title) { osTitle && video.title.any { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL } } }
         Text(
             // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
             // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
             // (only a short last word kept with the one before it, and the two lines balanced:
             // "Don't / Get Comfortable" stood one word over two, looks critic round 16, m-116)
-            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(ytKeepLastWord(video.title))).let(::titleBreaks) } else video.title,
-            style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st -> if (com.lumera.app.os.NeonOs.active && !vertical) st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else st },
+            // (balanced and with its last word kept only when the whole title fits in two lines and
+            // leaves no first line of a short word alone; else broken simply, Japanese by phrase:
+            // looks critic round 17 found "Mariya" alone over a cut line, "The" alone, and the
+            // word for Japan split, m-107/m-109)
+            if (osTitle) remember(video.title, plainTitle) { hangulKeepAll(cjkKeepEnd(if (plainTitle) video.title else ytKeepLastWord(video.title))).let(::titleBreaks) } else video.title,
+            style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st ->
+                when {
+                    !osTitle -> st
+                    cjkTitle -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak(
+                        androidx.compose.ui.text.style.LineBreak.Strategy.Balanced, androidx.compose.ui.text.style.LineBreak.Strictness.Strict,
+                        androidx.compose.ui.text.style.LineBreak.WordBreak.Phrase
+                    ))
+                    plainTitle -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple)
+                    else -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
+                }
+            },
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { r ->
+                if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4))) plainTitle = true
+            },
             modifier = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * lift; translationY = 4.dp.toPx() * lift }
         )
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line

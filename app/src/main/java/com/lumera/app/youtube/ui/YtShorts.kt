@@ -219,7 +219,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             // "Subscribe" 4 px apart and the last disc past the title-safe edge, m-107)
             if (acts != null) Row(
                 horizontalArrangement = if (subscribe) androidx.compose.foundation.layout.Arrangement.SpaceBetween else androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
-                modifier = Modifier.padding(top = 18.dp).then(if (subscribe) Modifier.offset(x = (-14).dp).then(Modifier.width(column)) else Modifier)
+                // (on the words' own column, first disc to last: looks critic round 17 found the row
+                // 22 px left of it and past the title's right edge, m-112)
+                modifier = Modifier.padding(top = 18.dp).then(if (subscribe) Modifier.width(column) else Modifier)
             ) {
                 DeckButton(
                     if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,

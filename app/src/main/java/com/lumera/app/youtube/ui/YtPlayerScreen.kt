@@ -744,7 +744,8 @@ fun YtPlayerScreen(
         // (Neon Tokyo OS: at the left, where the ask and the deck's Undo skip stand, in the same two
         // words as Now Playing's; away while the deck, which has Undo skip, or a panel shows: looks
         // critic round 8 found it top right with the deck's chip bottom left, and over the comments)
-        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp), hidden = controls || menu != null || browseShown, shortWords = true, fromStart = true)
+        // (and kept away while the end's card shows, never beside it: looks critic round 17, m-99)
+        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp), hidden = controls || menu != null || browseShown || now.countdown != null, shortWords = true, fromStart = true)
         else SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = 36.dp, bottom = 36.dp, top = 36.dp))
         // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
         // "Skip intro" first in focus; OK there skips it)
@@ -1419,6 +1420,9 @@ private fun SeekBar(
             if (s.startMs >= dur) return@forEach
             val x0 = (size.width * (s.startMs.toFloat() / dur)).coerceIn(0f, size.width)
             val x1 = (size.width * (s.endMs.toFloat() / dur)).coerceIn(0f, size.width)
+            // (Neon Tokyo OS: a part under a second, or too narrow to read, not drawn: looks critic
+            // round 17 found a stray 2 px green tick at the bar's start, m-87/88/95)
+            if (com.lumera.app.os.NeonOs.active && (s.endMs - s.startMs < 1_000L || x1 - x0 < 4.dp.toPx())) return@forEach
             if (com.lumera.app.os.NeonOs.active) {
                 // Neon Tokyo OS: a skipped part is a thin green band under the line, and a tint on
                 // the line only where it is still to play: the played part stays YouTube's red
@@ -1811,7 +1815,7 @@ private fun osSkipped(category: String): String = when (category) {
 }
 
 /** Neon Tokyo OS: the same, in two words, for Now Playing (beside the cover, where a sentence won't fit). */
-private fun osSkippedShort(category: String): String = when (category) {
+internal fun osSkippedShort(category: String): String = when (category) {
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SPONSOR -> "Sponsor skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SELF_PROMO -> "Promo skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTERACTION -> "Reminder skipped"

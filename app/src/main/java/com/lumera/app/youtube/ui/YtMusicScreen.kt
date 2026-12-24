@@ -80,6 +80,8 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.repeatOnLifecycle
@@ -568,7 +570,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
         // (Neon Tokyo OS: in the gap between the cover and the queue, short words: run 395's
         // sentence lay over the cover's corner; a wide video still fills that gap, so there it
         // sits on the still's own corner as a badge)
-        SkipToast(now, if (NeonOs.active) Modifier.align(Alignment.TopStart).padding(start = if (cover?.contains("ytimg") == true) 72.dp else 330.dp, top = if (cover?.contains("ytimg") == true) 48.dp else 40.dp) else Modifier.align(Alignment.TopEnd).padding(28.dp), compact = NeonOs.active)
+        // (Neon Tokyo OS: said on the time line instead, where the sleep timer's words sit: looks
+        // critic round 17 found it floating between the cover and the pane, m-130)
+        if (!NeonOs.active) SkipToast(now, Modifier.align(Alignment.TopEnd).padding(28.dp))
         if (NeonOs.active) MusicAmbient(resting && active, now, cover, { tone?.value ?: Yt.GlowDeep }, { pos.longValue }, { dur.longValue })
     }
 }
@@ -818,11 +822,27 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
             val timeColor = if (NeonOs.active) Color.White.copy(alpha = 0.8f) else Yt.Muted
             Text(shownPos, style = Yt.body(13.sp, timeColor))
             Spacer(Modifier.weight(1f))
-            // (Neon Tokyo OS: the sleep timer, while it runs, between the times)
+            // (Neon Tokyo OS: the sleep timer, while it runs, between the times; a part just skipped
+            // said there for a moment first)
             if (NeonOs.active) {
                 val sleep by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
+                val skipped by remember { com.lumera.app.youtube.YtPlayback.state.map { it.skipped }.distinctUntilChanged() }.collectAsState(null)
+                var skipSaid by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(skipped) {
+                    val sk = skipped ?: return@LaunchedEffect
+                    if (System.currentTimeMillis() - sk.second > 3000) return@LaunchedEffect
+                    skipSaid = osSkippedShort(sk.first)
+                    delay(2600)
+                    skipSaid = null
+                }
                 val s = sleep
-                if (s != null) {
+                val said = skipSaid
+                if (said != null) {
+                    Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(15.dp).align(Alignment.CenterVertically))
+                    Spacer(Modifier.width(6.dp))
+                    Text(said, style = Yt.body(13.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
+                    Spacer(Modifier.weight(1f))
+                } else if (s != null) {
                     val left by androidx.compose.runtime.produceState(sleepLeft(s), s) { while (true) { value = sleepLeft(s); delay(10_000) } }
                     Text("\u263E  $left", style = Yt.body(13.sp, timeColor, FontWeight.Medium), maxLines = 1)
                     Spacer(Modifier.weight(1f))
@@ -971,6 +991,17 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         if (got.isFailure) android.util.Log.w("NeonYouTube", "related for ${v.id}: no answer (${got.exceptionOrNull()?.message})")
         failed = got.isFailure && NeonOs.active
         value = got.getOrNull().orEmpty()
+        // (Neon Tokyo OS: the songs' lengths asked after, as the queue's are, so the column on the
+        // right is never empty: looks critic round 17 found Related without any, m-132)
+        val shown = value.orEmpty()
+        if (NeonOs.active && shown.isNotEmpty()) {
+            val need = shown.flatMap { it.items }.filter { it.playable && it.durationMs <= 0 && it.kind != YtVideo.Kind.Playlist && it.kind != YtVideo.Kind.Channel }
+                .map { it.id }.distinct().take(60)
+            if (need.isNotEmpty()) {
+                val lens = runCatching { com.lumera.app.youtube.YtMusicApi.lengths(need) }.getOrDefault(emptyMap())
+                if (lens.isNotEmpty()) value = shown.map { r -> r.copy(items = r.items.map { v -> lens[v.id]?.let { v.copy(durationMs = it) } ?: v }) }
+            }
+        }
     }
     val list = rows
     when {
@@ -1357,7 +1388,7 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         itemsIndexed(shown, key = { _, v -> v.id }) { i, v ->
             Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(160), placementSpec = spring(dampingRatio = 0.72f, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
                 if (i == now.queued && now.queued > 0) {
-                    Text(osEn("Sen spelar YouTube", "THEN YOUTUBE PLAYS"), style = YtType.eyebrow(if (NeonOs.active) 11.sp else 10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    Text(osEn("Sen spelar YouTube", "THEN YOUTUBE PLAYS"), style = YtType.eyebrow(if (NeonOs.active) 11.sp else 10.sp, Yt.Muted), modifier = Modifier.padding(start = if (NeonOs.active) 8.dp else 0.dp, top = 12.dp, bottom = 4.dp)) // (on the covers' line, as Related's headings: looks critic round 17, m-121)
                 }
                 QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, onPick)
             }

@@ -771,6 +771,13 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     var loading by remember(screen) { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
+    // (Neon Tokyo OS: the corner video small on a playlist's page too: its grid runs under the
+    // corner whatever has the focus, the head's Play all too; looks critic round 17 found it over
+    // the last card's picture and name, m-90)
+    if (com.lumera.app.os.NeonOs.active) {
+        val me = remember { Any() }
+        androidx.compose.runtime.DisposableEffect(Unit) { YtFocusSpot.holdSmall(me, true); onDispose { YtFocusSpot.holdSmall(me, false) } }
+    }
     // (Neon Tokyo OS: a page that didn't come offers Try again, and loads by itself when the
     // network comes back, as the tabs do: function critic round 11 found it a dead end)
     var attempt by remember(screen) { mutableStateOf(0) }

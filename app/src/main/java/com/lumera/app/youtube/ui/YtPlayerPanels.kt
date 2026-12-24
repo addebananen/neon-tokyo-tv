@@ -537,7 +537,10 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
     val play = remember { FocusRequester() }
     // (Neon Tokyo OS: over a video still playing, the card takes no focus: it only says what comes)
     val passive = com.lumera.app.os.NeonOs.active && countdown.early
-    LaunchedEffect(countdown) { if (!passive) repeat(10) { delay(60); runCatching { play.requestFocus() } } }
+    // (asked at once, the card's first frame already with Play now in focus, and only until it
+    // has it: looks critic round 17 caught Play now unlit, m-99)
+    var playHas by remember(countdown) { mutableStateOf(false) }
+    LaunchedEffect(countdown) { if (!passive) repeat(12) { if (playHas) return@LaunchedEffect; runCatching { play.requestFocus() }; delay(50) } }
     var left by remember(countdown) { mutableStateOf(1f) }
     LaunchedEffect(countdown) {
         while (true) {
@@ -586,7 +589,8 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                 Column {
                     Text("Up next", style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold))
                     // (the ring already says the seconds: "Plays in 7 s" beside it said it twice, looks critic round 13)
-                    Text(if (passive) "Plays when this one ends" else "Starts on its own", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                    // (one line for both cards: looks critic round 17 read two wordings, m-97/m-99)
+                    Text("Starts on its own", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
                 }
             }
         } else Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
@@ -614,9 +618,18 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         Text(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (v.channel.isNotBlank()) Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
         Spacer(Modifier.height(14.dp))
-        if (passive) Text("Back to keep watching", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+        // (the Back key shown as a key and what it does, not an order: looks critic round 17 read
+        // "Back to keep watching" as one, m-97)
+        if (passive) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Back", style = Yt.body(11.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1,
+                modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp)
+            )
+            Spacer(Modifier.width(9.dp))
+            Text("Stay on this video", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+        }
         else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play)) { onPlay() }
+            TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play).onFocusChanged { playHas = it.hasFocus }) { onPlay() }
             TextChip("Cancel") { onCancel() }
         }
     }
