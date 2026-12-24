@@ -904,7 +904,7 @@ hold_controls 40
 # (counted from the device's own time before the keys, not from a count of the whole log: run
 # 633's log buffer turned over meanwhile, the count never grew by two, and the shot came 36 s on,
 # the picture long gone)
-scrub_t0=$(adb shell date +'%m-%d %H:%M:%S.000' 2>/dev/null | tr -d '\r')
+scrub_t0=$(adb shell "date +'%m-%d %H:%M:%S.000'" 2>/dev/null | tr -d '\r')
 key DPAD_RIGHT; sleep 1.5
 quick DPAD_RIGHT DPAD_RIGHT
 # (the shot waits for the last press to land: the picture goes 2 s after it, and with keys taking
