@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -155,6 +156,15 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 com.lumera.app.youtube.YtPlayback.likesCleared()
                 model.toast("Likes and dislikes on this TV cleared")
             } }
+            // (signed in, the account's own history is YouTube's, and said where it is kept:
+            // function critic round 22 found these rows reading as if they cleared it)
+            if (account != null) item(key = "account-history") {
+                Text(
+                    "Your account\u2019s own watch and search history is kept by YouTube: pause or clear it from a phone or computer at myactivity.google.com",
+                    style = Yt.body(14.sp, Yt.Muted),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp).widthIn(max = 720.dp)
+                )
+            }
         }
 
         item { Group("SPONSORBLOCK") }
