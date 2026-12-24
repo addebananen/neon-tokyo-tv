@@ -30,7 +30,9 @@ shot() {
   ui_dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
 }
-key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
+# (each press given at most 20 s: run 690's walk stood still for 27 minutes after a step, the part's
+# whole time, with nothing more said)
+key() { for k in "$@"; do timeout 20 adb shell input keyevent "$k"; sleep 0.8; done; }
 quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
@@ -848,12 +850,12 @@ fi
 adb logcat -G 16M > /dev/null 2>&1 || true
 # Plain screencaps while something plays (a uiautomator dump waits for an idle screen that a playing
 # video never gives, up to 20 s, and the controls are gone by then)
-yshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; ycrash "$1"; }
+yshot() { step=$((step + 1)); timeout 30 adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; ycrash "$1"; }
 # (run 615: the Library closed the app, a later step's logcat -c wiped the crash, and the run went
 # green with a launcher shot; each YouTube shot now looks for a crash since the last one and fails)
 ycrash() {
   local c
-  c=$(adb logcat -d -b crash 2>/dev/null | grep -A12 "Process: com.neontokyo.os" | head -n 30)
+  c=$(timeout 20 adb logcat -d -b crash 2>/dev/null | grep -A12 "Process: com.neontokyo.os" | head -n 30)
   [ -z "$c" ] && return 0
   printf '%s\n' "$c" > "$OUT/crash-$1.txt"
   adb logcat -c -b crash > /dev/null 2>&1 || true
@@ -865,11 +867,13 @@ ycrash() {
 # past its forty; a live file never loses a line and is read at once)
 YT_LIVE="$OUT/.yt-live.log"
 adb logcat -T 1 -s NeonYouTube:I > "$YT_LIVE" 2> /dev/null & YT_LIVE_PID=$!
+# (and started again, adding on, should it have stopped)
+yt_live_on() { kill -0 "$YT_LIVE_PID" 2> /dev/null && return 0; adb logcat -T 1 -s NeonYouTube:I >> "$YT_LIVE" 2> /dev/null & YT_LIVE_PID=$!; echo "the YouTube steps' live log started again"; }
 yt_seen() { grep -c 'stand-in for' "$YT_LIVE" 2> /dev/null || true; }
 # (and the steps' own checks read it too, each at once where a dump of the ring took seconds)
 yt_log() { cat "$YT_LIVE" 2> /dev/null || true; }
 # Waits until the stand-in plays the [n]th time (its log line), then a moment for the first frames
-standin_wait() { local i; for i in $(seq 1 40); do [ "$(yt_seen)" -ge "$1" ] && { sleep "${2:-3}"; return 0; }; sleep 1; done; echo "::warning::the YouTube stand-in never played ($1)"; return 1; }
+standin_wait() { local i; yt_live_on; for i in $(seq 1 40); do [ "$(yt_seen)" -ge "$1" ] && { sleep "${2:-3}"; return 0; }; sleep 1; done; echo "::warning::the YouTube stand-in never played ($1)"; return 1; }
 ytn=$(yt_seen)
 
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
@@ -1218,7 +1222,7 @@ yshot yt-channel-down
 key DPAD_UP; sleep 1
 [ "$sorts" = 1 ] && { key DPAD_UP; sleep 1; }
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
-adb shell input text "never"; sleep 6
+timeout 20 adb shell input text "never"; sleep 6
 yshot yt-channel-search
 key BACK; sleep 1.5
 yt_log | grep -E "channel" | tail -n 8 > "$OUT/yt-channel.txt" 2>&1 || true
