@@ -36,6 +36,10 @@ shot() {
   local name
   name=$(printf "%02d-%s" "$step" "$1")
   adb exec-out screencap -p > "$OUT/$name.png"
+  # (the last dump taken away first: a dump that can't get an idle screen says "could not get idle
+  # state" and still exits 0, and the step before's file was pulled as this one's; run 441's
+  # console card was on screen, its dump was scene 8's)
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
   if timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; then
     adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   fi
@@ -1410,6 +1414,10 @@ adb shell am start --activity-clear-task -n "$PKG/com.lumera.app.launcher.NeonHo
 adb shell screenrecord --time-limit 7 --size 1280x720 --bit-rate 6000000 /sdcard/console-wake.mp4 > "$OUT/wake-record.txt" 2>&1 &
 recorder=$!
 sleep 2
+# (the card is in by now: its breathing ring stopped for the dump, which waits for a still
+# screen and gave up within its 20 s while the ring breathed, run 441; the film keeps the slide)
+adb shell settings put global animator_duration_scale 0
+sleep 1
 shot console-wake
 # The card goes by itself after 14 s and each UI dump waits out its breathing ring, so the
 # checks read the one dump the shot made and Back comes before the time runs out
@@ -1425,6 +1433,7 @@ shot console-wake-away
 if screen_has "Switch 2 is on"; then fail "Back did not put the console's card away"; fi
 label=$(focused_label)
 [ "$label" = "YouTube" ] || fail "the focus did not go back to YouTube when the console's card went ($label has it)"
+adb shell settings put global animator_duration_scale 1
 # A paired headphone switched on near the TV: its card slides in at the bottom corner with the
 # focus on Connect, and Back puts it away. The emulator has no Bluetooth devices, so the preview
 # shows the card for a made-up pair of AirPods (one word: adb shell splits the extra at spaces)
