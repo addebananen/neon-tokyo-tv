@@ -1274,6 +1274,25 @@ PY
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
   adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
   grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
+  # The film home's "On TV now": after its first row, what is on across the test channels (the
+  # match first), a tile in focus and the hero saying the programme; OK tunes the channel (bare
+  # caps, and the log). Down from the first row, or Up from a row further down
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home > /dev/null 2>&1
+  sleep 5
+  for k in DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; do
+    adb logcat -d -s NeonFilm:* | grep -q "on tv now: focus" && break
+    key "$k"; sleep 1.2
+  done
+  sleep 1.5
+  adb exec-out screencap -p > "$OUT/film-on-tv-now.png"
+  if adb logcat -d -s NeonFilm:* | grep -q "on tv now: focus"; then
+    key DPAD_CENTER; sleep 4
+    adb exec-out screencap -p > "$OUT/film-on-tv-tuned.png"
+  fi
+  adb logcat -d -s NeonFilm:* | grep "on tv now:" | tail -n 4 > "$OUT/on-tv-now-log.txt"
+  grep -q "on tv now: focus" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home showed no On TV now row"
+  grep -q "on tv now: tune" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home's On TV now never tuned a channel"
   # Picture in picture: from the film app's home, the film's controls' last button, "In the
   # corner", puts it top right and the home comes back under it with the keys; Down and Right
   # walk the rows while it plays on; Play/Pause brings it back full screen; in the corner again,

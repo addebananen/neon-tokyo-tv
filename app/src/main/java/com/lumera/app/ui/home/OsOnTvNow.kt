@@ -1,0 +1,264 @@
+package com.lumera.app.ui.home
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.lumera.app.livetv.IptvChannel
+import com.lumera.app.livetv.OsTeams
+import com.lumera.app.livetv.Programme
+import com.lumera.app.livetv.hhmm
+import com.lumera.app.ui.components.NeonPalette
+import com.lumera.app.ui.theme.GlassFamily
+import com.lumera.app.ui.theme.themed
+
+/** A programme on now on one of the household's channels, and the one after it. */
+internal data class OsLiveNow(val channel: IptvChannel, val show: Programme, val next: Programme?)
+
+/** Not for a film home: an adult channel or one with nothing named on. */
+private val osHiddenGroups = Regex("(?i)adult|xxx|18\\+|porn")
+
+/**
+ * Neon Tokyo OS: what is on now across the household's channels, for the film home's "On TV now"
+ * row (Google TV and YouTube TV put live programmes beside the catalog, critic film round 36):
+ * matches first (a programme naming two sides, "SHL: Luleå – Frölunda"), then by channel number.
+ */
+internal fun osOnTvNow(
+    channels: List<IptvChannel>,
+    guide: Map<String, List<Programme>>,
+    now: Long,
+    max: Int = 10
+): List<OsLiveNow> {
+    val on = ArrayList<OsLiveNow>()
+    for (c in channels.sortedBy { it.number }) {
+        if (osHiddenGroups.containsMatchIn(c.group) || osHiddenGroups.containsMatchIn(c.name)) continue
+        val shows = guide[c.epgId] ?: continue
+        val at = shows.indexOfFirst { it.isOn(now) }
+        if (at < 0) continue
+        val show = shows[at]
+        if (show.title.isBlank() || show.title.length < 2) continue
+        on += OsLiveNow(c, show, shows.getOrNull(at + 1))
+    }
+    val (matches, rest) = on.partition { OsTeams.teamsOf(it.show.title).isNotEmpty() }
+    return (matches + rest).take(max)
+}
+
+/** "5 min left", "1 h 12 min left": the end of a programme on now, as the guide says it. */
+internal fun osLeftWords(stop: Long, now: Long): String {
+    val min = ((stop - now + 59_999L) / 60_000L).coerceAtLeast(1L)
+    return if (min < 60L) "$min min left" else if (min % 60L == 0L) "${min / 60L} h left" else "${min / 60L} h ${min % 60L} min left"
+}
+
+/** The tile in focus, for the hero: the programme it shows. */
+internal object OsOnTvFocus {
+    var live by mutableStateOf<OsLiveNow?>(null)
+    const val ROW_ID = "os_on_tv_now"
+}
+
+/**
+ * The film home's "On TV now": a glass tile per programme on now, its channel, name, times and
+ * how far it has run; in focus a white plate, as the Watchlist's tiles. OK tunes the channel.
+ */
+@Composable
+internal fun OsOnTvNowRow(
+    list: List<OsLiveNow>,
+    startPadding: Dp,
+    drawerRequester: FocusRequester,
+    now: Long,
+    onFocused: (OsLiveNow) -> Unit,
+    onTune: (OsLiveNow) -> Unit
+) {
+    if (list.isEmpty()) return
+    Column(Modifier.graphicsLayer { clip = false }) {
+        Text(
+            "On TV now",
+            color = Color.White.copy(0.9f),
+            style = com.lumera.app.ui.components.NeonType.rowTitle().themed(),
+            modifier = Modifier.padding(start = startPadding, bottom = 18.dp)
+        )
+        LazyRow(
+            contentPadding = PaddingValues(start = startPadding, end = 160.dp, top = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            itemsIndexed(list, key = { _, l -> l.channel.id }) { i, l ->
+                OnTvTile(
+                    l, now, first = i == 0,
+                    modifier = Modifier
+                        .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
+                        .onFocusChanged { s ->
+                            if (s.isFocused) {
+                                android.util.Log.i("NeonFilm", "on tv now: focus ${l.show.title} on ${l.channel.name}")
+                                onFocused(l)
+                            }
+                        },
+                    onClick = {
+                        android.util.Log.i("NeonFilm", "on tv now: tune ${l.channel.name}")
+                        onTune(l)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val lift by animateFloatAsState(if (focused) 1.06f else 1f, label = "onTvLift")
+    val plate by animateColorAsState(if (focused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f), label = "onTvPlate")
+    val ink = if (focused) Color(0xFF0A1426) else Color.White
+    val shape = RoundedCornerShape(14.dp)
+    val run = l.show.progress(now)
+    Box(
+        modifier
+            .width(260.dp)
+            .height(112.dp)
+            .graphicsLayer {
+                scaleX = lift; scaleY = lift
+                if (first) transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+            .background(plate, shape)
+            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.14f), shape)
+            .clickable(interactionSource = source, indication = null) { onClick() }
+            .focusable(interactionSource = source)
+            // (how far it has run, a line along the foot as the guide's now line: cyan on glass,
+            // navy on the white plate)
+            .drawBehind {
+                val inset = 16.dp.toPx()
+                val y = size.height - 10.dp.toPx()
+                val w = (size.width - inset * 2f).coerceAtLeast(0f)
+                drawLine(ink.copy(alpha = 0.16f), Offset(inset, y), Offset(inset + w, y), 3.dp.toPx(), StrokeCap.Round)
+                drawLine(if (focused) Color(0xFF0A1426) else NeonPalette.Cyan, Offset(inset, y), Offset(inset + w * run, y), 3.dp.toPx(), StrokeCap.Round)
+            }
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp)
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    "${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
+                    fontFamily = GlassFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
+                    color = ink.copy(alpha = 0.62f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                l.show.title,
+                fontFamily = GlassFamily,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "${hhmm(l.show.start)}\u2013${hhmm(l.show.stop)}  \u00B7  ${osLeftWords(l.show.stop, now)}",
+                fontFamily = GlassFamily,
+                fontSize = 13.sp,
+                color = ink.copy(alpha = if (focused) 0.7f else 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** The hero over "On TV now": the programme in focus, where it is, until when and what comes next. */
+@Composable
+internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) {
+    Column(modifier.padding(top = 28.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
+            Spacer(Modifier.width(9.dp))
+            com.lumera.app.ui.components.NeonText(
+                "ON TV NOW  \u00B7  ${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
+                style = com.lumera.app.ui.components.NeonType.eyebrow(13.sp).themed()
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        com.lumera.app.ui.components.NeonText(
+            text = l.show.title,
+            style = com.lumera.app.ui.components.NeonType.display(48.sp).themed(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(620.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            listOfNotNull(
+                "${hhmm(l.show.start)}\u2013${hhmm(l.show.stop)}",
+                osLeftWords(l.show.stop, now),
+                l.next?.let { "Next ${hhmm(it.start)} ${it.title}" }
+            ).joinToString("  \u00B7  "),
+            fontFamily = GlassFamily,
+            fontSize = 16.sp,
+            color = Color.White.copy(alpha = 0.85f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(620.dp)
+        )
+        val story = l.show.description.trim()
+        if (story.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                story,
+                fontFamily = GlassFamily,
+                fontSize = 14.sp,
+                lineHeight = 17.sp,
+                color = Color.White.copy(alpha = 0.72f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(400.dp)
+            )
+        }
+    }
+}
