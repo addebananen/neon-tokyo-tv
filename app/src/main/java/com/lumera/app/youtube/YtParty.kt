@@ -597,7 +597,13 @@ object YtParty {
             ?: withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
         val o = JSONObject().put("v", 1)
         if (again.isNotEmpty()) o.put("again", JSONArray().apply { again.forEach { put(song(it)) } })
-        o.put("liked", JSONArray().apply { liked?.items?.filter { it.playable }?.take(80)?.forEach { put(song(it)) } })
+        // (only music, as on the TV's music tab: an account with no "Liked music" has its liked videos
+        // narrowed to the songs among them; Adrian, 24 Dec)
+        val likedSongs = liked?.items?.filter { it.playable }.orEmpty().let { all ->
+            if (!NeonOs.active || (likedCard != null && com.lumera.app.youtube.HomeRows.isMusicLikes(likedCard))) all
+            else all.filter { com.lumera.app.youtube.HomeRows.looksLikeMusic(it) }
+        }
+        o.put("liked", JSONArray().apply { likedSongs.take(80).forEach { put(song(it)) } })
         o.put("lists", JSONArray().apply {
             playlists?.items?.filterNot { it === likedCard }?.take(30)?.forEach { pl ->
                 val id = pl.playlistId ?: pl.id
@@ -711,7 +717,7 @@ object YtParty {
                 albums.forEach { a ->
                     // (kept for the phone's "list" ask, a few hundred at most over a party)
                     if (lists.size > 300) lists.keys.firstOrNull { it.startsWith("MPRE") }?.let { lists.remove(it) }
-                    lists[a.id] = a
+                    lists.remove(a.id); lists[a.id] = a
                     albumsOut.put(JSONObject().put("id", a.id).put("t", a.title).put("s", a.channel.ifBlank { a.subtitle }).apply { a.thumb?.let { put("th", it) } })
                 }
                 if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music, ${albums.size} albums" + if (!answered) ", YouTube didn't answer" else "")
@@ -723,8 +729,11 @@ object YtParty {
             "list" -> {
                 // (a list the TV no longer knows, after a restart, is answered as no answer: the phone
                 // waited out its own timeout before; function critic round 24)
+                // ("gone", not "no answer": asking again can't bring it back; the phone says so and
+                // reads the TV's library afresh; function critic round 25)
                 val pl = lists[m.optString("id")] ?: run {
-                    reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("noanswer", true))
+                    reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("gone", true))
+                    if (NeonOs.active) lastLib?.let { send("lib", it, retained = true) }
                     return
                 }
                 if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }

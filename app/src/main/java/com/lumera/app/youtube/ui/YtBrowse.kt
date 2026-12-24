@@ -938,7 +938,10 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                 else -> {
                     // (and a page of album sleeves, an artist's discography: square, as its shelf
                     // had them; function critic round 23)
-                    val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2 ||
+                    // (but an artist's Videos and Live performances keep their 16:9 frames: function
+                    // critic round 25 found them cut to squares)
+                    val music = (r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2 &&
+                        !(com.lumera.app.os.NeonOs.active && WIDE_MUSIC.containsMatchIn(screen.title) && r.items.count { it.thumb?.contains("ytimg.com") == true } > r.items.size / 2)) ||
                         (com.lumera.app.os.NeonOs.active && r.items.isNotEmpty() && r.items.all { it.kind == YtVideo.Kind.Playlist && it.thumb?.contains("googleusercontent.com") == true })
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     LazyVerticalGrid(
@@ -1294,9 +1297,12 @@ private fun musicSquare(music: Boolean, row: com.lumera.app.youtube.YtRow): Bool
     if (!music || first?.kind == YtVideo.Kind.Channel) return false
     // (a "Music videos" shelf of songs that are videos too: wide, as YouTube Music shows them;
     // looks critic round 23 found square tiles cut from 16:9 frames, m-122)
-    if (com.lumera.app.os.NeonOs.active && (first?.kind == YtVideo.Kind.Video || first?.kind == YtVideo.Kind.Music) && row.title.contains("video", ignoreCase = true)) return false
+    if (com.lumera.app.os.NeonOs.active && (first?.kind == YtVideo.Kind.Video || first?.kind == YtVideo.Kind.Music) && WIDE_MUSIC.containsMatchIn(row.title)) return false
     return true
 }
+
+/** Neon Tokyo OS: music shelves of videos, drawn wide: music videos, an artist's Videos and Live performances. */
+internal val WIDE_MUSIC = Regex("video|\\blive\\b|framträdande", RegexOption.IGNORE_CASE)
 
 /** Neon Tokyo OS: why a page shows nothing, and Try again under it (the focus starts there). */
 @Composable

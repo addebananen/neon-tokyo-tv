@@ -846,12 +846,11 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
                     // (one notice at a time: a party's news just said, "Erik skipped ...", has its
                     // moment first; looks critic round 23 read both at once, m-136)
                     // (and waits until the party's line has gone, PARTY_NEWS_MS: function critic round 24
-                    // still read both together; one that would wait long is left out, the party's
-                    // line has told the change)
+                    // still read both together; never left out, the party's line tells of guests, not
+                    // of a part skipped: function critic round 25)
                     val partyAt = YtParty.info.value?.lastEventAt ?: 0L
                     val wait = if (partyAt > 0) PARTY_NEWS_MS + 300L - (android.os.SystemClock.uptimeMillis() - partyAt) else 0L
-                    if (wait > 5_000L) return@LaunchedEffect
-                    if (wait > 0) delay(wait)
+                    if (wait > 0) delay(minOf(wait, PARTY_NEWS_MS + 300L))
                     skipSaid = osSkipped(sk.first)
                     delay(2600)
                     skipSaid = null
@@ -961,7 +960,10 @@ private fun PartyCard(info: YtParty.Info) {
             if (left > 0) delay(left)
             value = false
         }
-        AnimatedContent(info.lastEvent?.takeIf { newsOn }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
+        // (Neon Tokyo OS: its line keeps its room, so the card holds its height as news comes and
+        // goes: function critic round 25 saw the card jump)
+        AnimatedContent(info.lastEvent?.takeIf { newsOn }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent",
+            modifier = if (NeonOs.active) Modifier.height(22.dp) else Modifier) { e ->
             if (e != null) Text("♪ $e", style = Yt.body(13.sp, Yt.Sun, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
@@ -1286,7 +1288,10 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                 })
             }
         }
-        Text(osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, start = if (NeonOs.active) 16.dp else 6.dp))
+        // (Neon Tokyo OS: the credit apart from the words, a hairline over it, so the last line's
+        // fade ends before it: looks critic round 25 read the two run together)
+        if (NeonOs.active) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
+        Text(osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = if (NeonOs.active) 8.dp else 6.dp, start = if (NeonOs.active) 16.dp else 6.dp))
     }
 }
 

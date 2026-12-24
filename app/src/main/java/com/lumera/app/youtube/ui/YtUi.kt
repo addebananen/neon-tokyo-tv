@@ -1199,7 +1199,8 @@ internal fun titleBreaks(t: String): String =
 /** Neon Tokyo OS: no space after a full-width closing bracket ("【MV】 Song" as "【MV】Song"), which carries its own. */
 internal fun fullWidthGaps(t: String): String = t.replace(FULL_CLOSE_GAP, "$1")
 
-private val FULL_CLOSE_GAP = Regex("([\u3011\u300D\u300F\uFF09\u3009\u300B\u3015])[ \u00A0]+(?=\\S)")
+// (never before a dash or a bar, "【MV】 - Song" keeps its spaced dash: function critic round 25)
+private val FULL_CLOSE_GAP = Regex("([\u3011\u300D\u300F\uFF09\u3009\u300B\u3015])[ \u00A0]+(?=[^\\s\\-\u2013\u2014|\uFF5C/\u00B7])")
 
 /** The last channel name's pattern: a page asks for one name on every card of it (function critic round 24). */
 @Volatile private var ownNamePattern: Pair<String, Regex>? = null

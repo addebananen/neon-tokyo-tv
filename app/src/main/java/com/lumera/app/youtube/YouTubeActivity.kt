@@ -641,14 +641,24 @@ class YouTubeActivity : ComponentActivity() {
                 // made, the rest added one by one; function critic round 24)
                 if (YtEngine.account.value != null) {
                     if (saveQueueJob?.isActive == true) return
-                    val name = "Queue, $day"
+                    // (the time in its name, and the new one found as the list that wasn't there before:
+                    // two saves on one day found the first one's list; function critic round 25)
+                    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
+                    val name = "Queue, $day $time"
                     val first = songs.firstOrNull() ?: return
                     saveQueueJob = lifecycleScope.launch {
                         model.toast("Saving the queue to your playlists\u2026")
+                        val before = runCatching { YtEngine.playlistsFor(first.id) }.getOrDefault(emptyList()).map { it.id }.toSet()
                         if (!YtEngine.newPlaylist(name, first.id)) { model.toast("YouTube didn\u2019t make the playlist, try again"); return@launch }
-                        val id = YtEngine.playlistsFor(first.id).firstOrNull { it.title == name && it.has }?.id
+                        var id: String? = null
+                        for (wait in longArrayOf(0L, 1_500L, 3_000L)) {
+                            if (wait > 0) kotlinx.coroutines.delay(wait)
+                            val now = runCatching { YtEngine.playlistsFor(first.id) }.getOrDefault(emptyList())
+                            id = (now.firstOrNull { it.id !in before && it.title == name } ?: now.firstOrNull { it.id !in before && it.has })?.id
+                            if (id != null) break
+                        }
                         var kept = 1
-                        if (id != null) for (v in songs.drop(1).distinctBy { it.id }.take(199)) if (YtEngine.keepIn(id, v.id, true)) kept++
+                        if (id != null) for (v in songs.drop(1).distinctBy { it.id }.filter { it.id != first.id }.take(199)) if (YtEngine.keepIn(id, v.id, true)) kept++
                         android.util.Log.i("NeonYouTube", "save queue: \"$name\" ${if (id == null) "made, its id not found" else "with $kept of ${songs.size} songs"}")
                         model.toast(if (id == null && songs.size > 1) "Saved \u201C$name\u201D with its first song: YouTube didn\u2019t say where the rest go"
                             else "Saved as \u201C$name\u201D in your playlists: ${if (kept == 1) "1 song" else "$kept songs"}")

@@ -481,7 +481,8 @@ private fun ArtistPage(
 private fun squareFor(row: YtRow): Boolean {
     val first = row.items.firstOrNull() ?: return true
     if (first.kind == YtVideo.Kind.Channel) return false
-    return !(row.title.contains("video", ignoreCase = true) && first.kind == YtVideo.Kind.Music)
+    // (Neon Tokyo OS: and Live performances, videos too: function critic round 25)
+    return !((if (com.lumera.app.os.NeonOs.active) WIDE_MUSIC.containsMatchIn(row.title) else row.title.contains("video", ignoreCase = true)) && first.kind == YtVideo.Kind.Music)
 }
 
 /** One song in an album's or a playlist's list: its number (or cover), name, singer, time. */
