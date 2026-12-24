@@ -899,6 +899,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
         if (gaveUp && attempt == 0) { attempt++; return@LaunchedEffect }
         if (!gaveUp) reader.join()
         feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) osEn("Kanalen gick inte att öppna", "Couldn't open the channel") else null)
+        // (Neon Tokyo OS: the channel's own titles, for its search's suggestions: function critic
+        // round 17 found it suggesting what all of YouTube searches for)
+        if (com.lumera.app.os.NeonOs.active && rows.isNotEmpty()) model.channelTitles[screen.channelId] = rows.flatMap { it.items }.filter { it.playable }.map { it.title }.distinct().take(200)
     }
     val state by feed.collectAsState()
     // (Neon Tokyo OS: a channel whose page is slow to come shows its latest uploads from its public

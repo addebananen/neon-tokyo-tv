@@ -401,6 +401,8 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** Neon Tokyo OS: the results of a search in one channel ([YtScreen.ChannelSearch]). */
     val channelResults = MutableStateFlow(Feed())
+    /** Neon Tokyo OS: the titles each channel's page showed this session, for its own search's suggestions. */
+    val channelTitles = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
     private var channelSearched = ""
 
     fun searchChannel(channelId: String, title: String, query: String) {

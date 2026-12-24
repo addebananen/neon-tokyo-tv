@@ -158,7 +158,14 @@ fun YtSearch(
     LaunchedEffect(query) {
         if (query.isBlank()) { suggestions = emptyList(); return@LaunchedEffect }
         delay(200)
-        suggestions = YtEngine.suggestions(query).take(6)
+        // (Neon Tokyo OS: a channel's search suggests the channel's own titles that hold every
+        // word typed, then YouTube's; function critic round 17, m-106)
+        val own = if (com.lumera.app.os.NeonOs.active && channel != null) {
+            val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            model.channelTitles[channel.channelId].orEmpty().filter { t -> val l = t.lowercase(); words.all { it in l } }
+                .map { it.take(60) }.take(6)
+        } else emptyList()
+        suggestions = if (own.size >= 6) own else (own + YtEngine.suggestions(query).filter { s -> own.none { it.equals(s, true) } }).take(6)
     }
     // ...and so do the results, once you stop typing for a moment
     LaunchedEffect(query) {
