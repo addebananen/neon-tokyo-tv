@@ -462,7 +462,13 @@ fun LiveTvScreen(
                     return@LaunchedEffect
                 }
                 val channel = byId[asked] ?: return@LaunchedEffect
-                val among = favouriteChannels.takeIf { channel in it } ?: listOf(channel)
+                // (OS: one not among the favourites plays among all the channels, so its banner
+                // counts them and Up and Down change channel, as one tuned from the guide: tuned
+                // from the film home's On TV now it stood alone, "OK Start over" and the clock,
+                // critic film rounds 39-40)
+                val among = favouriteChannels.takeIf { channel in it }
+                    ?: channels.takeIf { osGuide && channel in it }
+                    ?: listOf(channel)
                 playing = among to among.indexOf(channel)
                 LiveTv.want(null)
             }
@@ -1207,7 +1213,9 @@ fun LiveTvScreen(
                         }
                         // (under their own head, the match they come from: under "Next · Hockey
                         // Highlights" they read as that programme's, critic film round 28)
-                        add("${CHOICE_HEAD}Teams  ·  ${m.title}" to {})
+                        // (the sides by name, "Teams · Luleå and Frölunda": the match's title
+                        // again said what the NOW head over it says, critic film round 40)
+                        add("${CHOICE_HEAD}Teams  ·  ${OsTeams.teamsOf(m.title).joinToString(" and ").ifEmpty { m.title }}" to {})
                         OsTeams.teamsOf(m.title).forEach { team ->
                             val on = OsTeams.follows(team)
                             add((if (on) "Stop reminding me of every $team match" else "Remind me of every $team match") to {

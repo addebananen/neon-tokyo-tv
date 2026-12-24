@@ -5,7 +5,9 @@ package com.lumera.app.livetv
  * (before it, or already past),
  * "Tomorrow", "Yesterday", the weekday within the week, else [far] ("Thu 31 Dec").
  */
-internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
+// [lateNight]: tomorrow's small hours (to 05:00) are tonight's, "Tonight 00:17": at 21:30
+// "Tomorrow 00:17" read as tomorrow evening, critic film round 40
+internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zone: java.util.TimeZone = java.util.TimeZone.getDefault(), lateNight: Boolean = true): String {
     val day = { t: Long -> java.util.Calendar.getInstance(zone).apply { timeInMillis = t; set(java.util.Calendar.HOUR_OF_DAY, 12); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis }
     val gap = Math.round((day(at) - day(now)) / 86_400_000.0).toInt()
     val hour = java.util.Calendar.getInstance(zone).apply { timeInMillis = at }.get(java.util.Calendar.HOUR_OF_DAY)
@@ -15,6 +17,7 @@ internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zon
         // (and "Tonight" only for what is still to come: a kept recording from 19:07 said
         // "Tonight" where Watched lately said "Today" of the same evening, critic film round 39)
         gap == 0 -> if (hour >= 17 && at >= now) "Tonight" else "Today"
+        gap == 1 && lateNight && hour < 5 -> "Tonight"
         gap == 1 -> "Tomorrow"
         gap == -1 -> "Yesterday"
         gap in -6..6 -> java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(at))
@@ -24,7 +27,7 @@ internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zon
 
 /** The day of [at] when it is not [now]'s ("Tomorrow", "Sat"), else null: the guide moved on past midnight says it. */
 internal fun osOtherDayWord(at: Long, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String? =
-    osDayWord(at, now, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH), zone).takeUnless { it == "Today" || it == "Tonight" }
+    osDayWord(at, now, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH), zone, lateNight = false).takeUnless { it == "Today" || it == "Tonight" }
 
 /** A place in a recording as a clock: "12:30", "1:02:30". */
 internal fun clockOf(ms: Long): String {

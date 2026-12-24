@@ -142,6 +142,7 @@ object OsMini {
     internal val TOP = 40.dp
     internal val WIDTH = 320.dp
     internal val HEIGHT = 180.dp
+    internal val CORNER = 16.dp
     private const val HOLD_MS = 600L
 }
 
@@ -155,6 +156,10 @@ internal fun Modifier.osMiniLayer(k: () -> Float): Modifier = graphicsLayer {
     scaleY = s
     translationX = -OsMini.RIGHT.toPx() * t
     translationY = OsMini.TOP.toPx() * t
+    // (rounded as it goes, 16 dp on the screen once in the corner: in the layer's own size, before
+    // its scale)
+    shape = androidx.compose.foundation.shape.RoundedCornerShape(OsMini.CORNER.toPx() * t / s)
+    clip = true
 }
 
 /** Under the corner film: its shadow on the page (drawn before the player). */
@@ -166,7 +171,7 @@ internal fun BoxScope.OsMiniShadow(k: Float) {
             .padding(top = OsMini.TOP, end = OsMini.RIGHT)
             .size(OsMini.WIDTH, OsMini.HEIGHT)
             .graphicsLayer { alpha = k }
-            .shadow(30.dp, RoundedCornerShape(4.dp), ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(30.dp, RoundedCornerShape(OsMini.CORNER), ambientColor = Color.Black, spotColor = Color.Black)
     )
 }
 
@@ -197,8 +202,10 @@ internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float
             .padding(top = OsMini.TOP, end = OsMini.RIGHT)
             .size(OsMini.WIDTH, OsMini.HEIGHT)
             .graphicsLayer { alpha = k }
-            .clip(RoundedCornerShape(2.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(2.dp))
+            // (16 dp, the cards' corners: the corner film was the one square surface, critic film
+            // round 40)
+            .clip(RoundedCornerShape(OsMini.CORNER))
+            .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(OsMini.CORNER))
     ) {
         // (the scrim: the picture's foot dark enough for its name and keys)
         Box(
@@ -224,7 +231,8 @@ internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float
                     // (the live banner's Play/Pause keycap, drawn, one key everywhere)
                     com.lumera.app.livetv.PlayPauseHint("Full screen")
                     Spacer(Modifier.weight(1f))
-                    com.lumera.app.os.OsKeyHint("Back", "Hold to stop")
+                    // (round: a hold, as every hold hint is drawn)
+                    com.lumera.app.os.OsHoldHint("Hold to stop", key = "Back", wordColor = Color.White.copy(alpha = 0.85f))
                 }
                 Spacer(Modifier.height((8f * keysK).dp))
             }

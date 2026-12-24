@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.sp
  * square OK cap read as a press there, critic film round 31).
  */
 @Composable
-internal fun OsHoldHint(word: String, modifier: Modifier = Modifier, wordColor: Color = Color.White.copy(alpha = 0.72f)) {
+// [key]: the key held, OK unless said ("Back" for the corner film's stop, critic film round 40:
+// a square Back cap read as a press)
+internal fun OsHoldHint(word: String, modifier: Modifier = Modifier, wordColor: Color = Color.White.copy(alpha = 0.72f), key: String = "OK") {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             contentAlignment = Alignment.Center,
@@ -36,7 +38,7 @@ internal fun OsHoldHint(word: String, modifier: Modifier = Modifier, wordColor: 
                     drawCircle(Color.White.copy(alpha = 0.3f), radius = (size.minDimension - ring) / 2f, style = Stroke(ring))
                 }
         ) {
-            Text("OK", color = Color.White.copy(alpha = 0.92f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
+            Text(key, color = Color.White.copy(alpha = 0.92f), fontSize = if (key.length > 2) 7.5.sp else 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false)
         }
         Spacer(Modifier.width(8.dp))
         Text(word, style = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, color = wordColor)), maxLines = 1)

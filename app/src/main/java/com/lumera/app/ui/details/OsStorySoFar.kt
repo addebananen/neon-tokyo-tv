@@ -62,6 +62,8 @@ internal fun OsStorySoFar(
      *  cards say: "Tomorrow is Tomorrow" here against "Tomorrow Is Tomorrow" on the card,
      *  critic film round 30. */
     cards: Map<String, TmdbEpisodeEnrichment> = emptyMap(),
+    /** Plays [before]: read up, OK goes on to it (critic film round 40: the sheet ended in Close). */
+    onPlay: (() -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val scroll = rememberScrollState()
@@ -110,7 +112,7 @@ internal fun OsStorySoFar(
                             when (e.key) {
                                 Key.DirectionDown -> { scope.launch { scroll.animateScrollBy(180f) }; true }
                                 Key.DirectionUp -> { scope.launch { scroll.animateScrollBy(-180f) }; true }
-                                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { onClose(); true }
+                                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { onPlay?.invoke() ?: onClose(); true }
                                 Key.DirectionLeft, Key.DirectionRight -> true
                                 else -> false
                             }
@@ -150,6 +152,10 @@ internal fun OsStorySoFar(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     val quiet = Color.White.copy(alpha = 0.6f)
+                    if (onPlay != null) {
+                        OsKeyHint("OK", "Play E${before.episode}")
+                        Spacer(Modifier.width(24.dp))
+                    }
                     if (scroll.maxValue > 0) {
                         OsKeyHint("▲ ▼", "Read on", wordColor = quiet)
                         Spacer(Modifier.width(24.dp))

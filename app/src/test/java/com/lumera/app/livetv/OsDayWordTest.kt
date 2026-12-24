@@ -24,6 +24,14 @@ class OsDayWordTest {
         assertEquals("Tonight", osDayWord(t("2026-12-24 21:22"), evening, far, zone))
     }
 
+    @Test fun tomorrowsSmallHoursAreTonight() {
+        val evening = t("2026-12-24 21:30")
+        assertEquals("Tonight", osDayWord(t("2026-12-25 00:17"), evening, far, zone))
+        assertEquals("Tomorrow", osDayWord(t("2026-12-25 06:00"), evening, far, zone))
+        // (the guide past midnight still says the day it moved to)
+        assertEquals("Tomorrow", osOtherDayWord(t("2026-12-25 00:17"), evening, zone))
+    }
+
     @Test fun dayTimeIsToday() = assertEquals("Today", osDayWord(t("2026-12-24 12:00"), now, far, zone))
 
     @Test fun neighbours() {

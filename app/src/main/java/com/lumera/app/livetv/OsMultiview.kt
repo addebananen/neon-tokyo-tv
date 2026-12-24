@@ -395,7 +395,8 @@ private fun MultiviewAddTile(focused: Boolean, hint: String, modifier: Modifier)
             )
             if (!focused) {
                 Spacer(Modifier.height(2.dp))
-                Text(hint, color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp, lineHeight = 15.sp)
+                // (as a keycap, as every other hint: a bare glyph only here, critic film round 40)
+                com.lumera.app.os.OsKeyHint(hint.substringBefore("  "), hint.substringAfter("  "), wordColor = Color.White.copy(alpha = 0.5f))
             }
         }
     }
@@ -660,26 +661,37 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
         ) {
             // (no red dot before the name: every tile is live, and the guide, its menus and
             // Recordings keep the bare red dot for "recording", critic film round 27)
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    // (with no picture the middle names the programme, so the foot the channel alone)
-                    (if (picture < 0.5f && onNow != null) listOf(channel.name) else listOfNotNull(channel.name, onNow)).joinToString("  \u00B7  "),
-                    color = Color.White.copy(alpha = 0.9f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (score != null) Text(
-                    "  \u00B7  $score",
-                    color = Color.White.copy(alpha = 0.9f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
-                )
+            // (the caption cut at a whole word, never on a dash or two letters, and the score after
+            // it with no hole between: "SH…", "SHL: Luleå –…" and a gap before "· 3 – 1", critic
+            // film round 40)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val style = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+                val scoreWords = score?.let { "  \u00B7  $it" }
+                // (with no picture the middle names the programme, so the foot the channel alone)
+                val programme = if (picture < 0.5f && onNow != null) null else onNow
+                val room = constraints.maxWidth
+                val words = remember(channel.name, programme, scoreWords, room) {
+                    val scorePx = scoreWords?.let { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width } ?: 0
+                    osCaptionFit(channel.name, programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        words,
+                        color = Color.White.copy(alpha = 0.9f),
+                        style = style,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (scoreWords != null) Text(
+                        scoreWords,
+                        color = Color.White.copy(alpha = 0.9f),
+                        style = style,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
             // (a small picture with no lines under it says how long is left at its caption's end:
             // with three, the small ones lost the line they had with two, critic film round 38)
@@ -688,6 +700,8 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 Text(left, color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp, maxLines = 1, softWrap = false)
                 Spacer(Modifier.width(8.dp))
             }
+            // (the speaker in a slot of its own: it touched the score's last digit, critic film round 40)
+            if (left == null && (sound || (framed && failed))) Spacer(Modifier.width(10.dp))
             if (sound) Icon(
                 Icons.AutoMirrored.Rounded.VolumeUp,
                 contentDescription = "Sound",
@@ -737,4 +751,23 @@ private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean, hidden:
         overflow = TextOverflow.Ellipsis
     )
     }
+}
+
+/**
+ * A multiview caption that fits ([fits]): "Hockey Live · SHL: Luleå – Frölunda" whole, else the
+ * programme cut at a whole word with the dots ("SHL: Luleå…", never on its dash or colon, never
+ * under six letters), else the channel alone.
+ */
+internal fun osCaptionFit(channel: String, programme: String?, fits: (String) -> Boolean): String {
+    if (programme.isNullOrBlank()) return channel
+    val whole = "$channel  \u00B7  $programme"
+    if (fits(whole)) return whole
+    val words = programme.split(' ').filter { it.isNotBlank() }
+    for (k in words.size - 1 downTo 1) {
+        val part = words.take(k).joinToString(" ").trimEnd(' ', '\u2013', '\u2014', '-', ':', ',', ';', '\u00B7')
+        if (part.count { it.isLetterOrDigit() } < 6) continue
+        val cut = "$channel  \u00B7  $part\u2026"
+        if (fits(cut)) return cut
+    }
+    return channel
 }

@@ -169,33 +169,23 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
             modifier = Modifier.fillMaxSize()
         )
         // The channel's logo (or its name) while nothing plays
-        else if (channel != null) Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.Center) {
-            if (channel.logo.isNotBlank()) AsyncImage(
+        else if (channel != null && channel.logo.isNotBlank()) Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.Center) {
+            AsyncImage(
                 model = channel.logo,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f * (1f - picture) }
-            ) else androidx.compose.foundation.layout.Column(
-                // (set in type as an artless poster is, a short rule over the name in the display
-                // face: a bare grey name in the window was a third kind of empty art, critic film
-                // round 20)
-                Modifier.fillMaxSize().graphicsLayer { alpha = 1f - picture },
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
-            ) {
-                Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    channel.name,
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontFamily = com.lumera.app.ui.theme.GlassFamily,
-                    fontSize = 17.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            )
         }
+        // (no logo: the same card, its letters over its name, until the picture comes; a cyan
+        // dash over a left-set name was a second card for one window, critic film round 40)
+        else if (channel != null) OsNoPicture(
+            letters = osChannelLetters(channel.name),
+            name = channel.name,
+            big = big,
+            sub = null,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - picture }
+        )
         // a TextureView, so the window's rounded corners clip the picture
         AndroidView(
             factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
@@ -243,7 +233,7 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
  * card for it, in the guide's window, the film home's On TV window and the multiview.
  */
 @Composable
-internal fun OsNoPicture(letters: String, name: String, modifier: Modifier = Modifier, big: Boolean = false) {
+internal fun OsNoPicture(letters: String, name: String, modifier: Modifier = Modifier, big: Boolean = false, sub: String? = "No picture right now") {
     androidx.compose.foundation.layout.Column(
         modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -271,8 +261,8 @@ internal fun OsNoPicture(letters: String, name: String, modifier: Modifier = Mod
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 12.dp)
         )
-        Text(
-            "No picture right now",
+        if (sub != null) Text(
+            sub,
             color = Color.White.copy(alpha = 0.55f),
             fontSize = if (big) 13.sp else 11.sp,
             lineHeight = if (big) 16.sp else 14.sp,

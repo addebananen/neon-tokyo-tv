@@ -124,7 +124,8 @@ internal fun osUpcomingWhen(u: OsUpcoming, now: Long, zone: ZoneId = ZoneId.syst
         // ("Tonight" from 17:00, the Recordings list's word for the same airing, critic film
         // round 38: "Today 20:28" here, "Tonight 20:28" there)
         0L -> if (u.kind != OsUpcoming.Kind.OUT && at.hour >= 17) "Tonight" else "Today"
-        1L -> "Tomorrow"
+        // (tomorrow's small hours are tonight's, as the guide's words say them, critic film round 40)
+        1L -> if (u.kind != OsUpcoming.Kind.OUT && at.hour < 5) "Tonight" else "Tomorrow"
         in 2L..6L -> at.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
         else -> at.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))
     }
@@ -269,7 +270,9 @@ private fun ComingUpTile(
                 Text(
                     when (u.kind) {
                         OsUpcoming.Kind.RECORDING -> "RECORDING"
-                        OsUpcoming.Kind.RECORD -> "WILL RECORD"
+                        // (a rule says so in the head, which has the room: "· every time" on the
+                        // line under it was cut to "· ev…", critic film round 40)
+                        OsUpcoming.Kind.RECORD -> if (every) "WILL RECORD  \u00B7  EVERY TIME" else "WILL RECORD"
                         OsUpcoming.Kind.REMIND -> "REMINDER"
                         OsUpcoming.Kind.OUT -> "OUT"
                     },
@@ -295,7 +298,7 @@ private fun ComingUpTile(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                "$whenWords  \u00B7  ${u.where}" + if (every) "  \u00B7  every time" else "",
+                "$whenWords  \u00B7  ${u.where}",
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,

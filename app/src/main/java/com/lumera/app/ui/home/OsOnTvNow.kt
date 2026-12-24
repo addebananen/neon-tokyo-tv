@@ -329,7 +329,8 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
             }
             Text(
                 listOfNotNull(
-                    "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}",
+                    // (no range: the tile in focus under it gives it, and with the score the
+                    // line ran out at "SHL Stu…", critic film round 40)
                     osLeftWords(l.show.stop, now),
                     // ("Next 20:42 · SHL Studio", as the guide and the banner say it, critic film round 39)
                     l.next?.let { "Next ${hhmm(it.start)}  \u00B7  ${it.title}" }

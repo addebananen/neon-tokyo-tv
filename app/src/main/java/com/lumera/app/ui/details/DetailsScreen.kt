@@ -604,7 +604,14 @@ private fun DetailsScreenBody(
             osStoryFor?.let { ep ->
                 val told = remember(ep, currentMovie.videos) { osStoryBefore(currentMovie.videos, ep.season, ep.episode) }
                 if (told.isEmpty()) osStoryFor = null
-                else OsStorySoFar(series = currentMovie.name, before = ep, episodes = told, onClose = { osStoryFor = null }, cards = state.episodeEnrichmentMap)
+                else OsStorySoFar(
+                    series = currentMovie.name, before = ep, episodes = told, onClose = { osStoryFor = null }, cards = state.episodeEnrichmentMap,
+                    onPlay = {
+                        osStoryFor = null
+                        android.util.Log.i("NeonFilm", "story so far: play S${ep.season} E${ep.episode}")
+                        osPlayEpisode(ep, false)
+                    }
+                )
             }
             // Neon Tokyo OS: the page's own "How was it?" (critic film round 18), read again each
             // time the page takes focus back, so a rating given at the film's end shows here
@@ -1182,14 +1189,14 @@ private fun DetailsScreenBody(
                                 // (one only to cinemas is asked about for its day at home, which the
                                 // box can play: on its cinema day the reminder aimed at a day nothing
                                 // would play it, critic film round 34)
-                                label = if (osHome) (if (waiting) "Reminder set  \u00B7  Out at home" else "Remind me when it\u2019s out at home")
+                                label = if (osHome) (if (waiting) "Reminder set  \u00B7  For its home release" else "Remind me when it\u2019s out at home")
                                     else if (waiting) "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay)
                                     else "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay),
                                 // (OS: fitted to its own words, as "Will record" is once set: kept
                                 // at the longer label's width it had 45 px spare each side, critic
                                 // film round 38)
                                 alsoFits = if (com.lumera.app.os.NeonOs.active) null
-                                    else if (osHome) (if (waiting) "Remind me when it\u2019s out at home" else "Reminder set  \u00B7  Out at home")
+                                    else if (osHome) (if (waiting) "Remind me when it\u2019s out at home" else "Reminder set  \u00B7  For its home release")
                                     else if (waiting) "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay)
                                     else "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay),
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
@@ -1850,7 +1857,9 @@ private fun OsOnTvButton(title: String) {
     val recId = com.lumera.app.livetv.LiveRecordings.idOf(channel.id, show.start)
     val recording = com.lumera.app.livetv.LiveRecordings.isRecording(channel.id, show.start)
     val recSet = com.lumera.app.livetv.LiveRecordings.has(channel.id, show.start)
-    val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $whenWords"
+    // (with the channel, as "On TV tonight 22:47 · Cinema Blue" had it before Record, critic
+    // film round 40)
+    val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $whenWords  \u00B7  ${channel.name}"
     var menu by remember { mutableStateOf(false) }
     if (menu) com.lumera.app.livetv.ChoiceDialog(
         title = show.title,
