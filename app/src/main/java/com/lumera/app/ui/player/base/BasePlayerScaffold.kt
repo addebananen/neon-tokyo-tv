@@ -1103,6 +1103,23 @@ fun BasePlayerScaffold(
                         true
                     }
 
+                    // Neon Tokyo OS: the number keys jump through the film, 1 to a tenth of it, 5
+                    // to the middle, 0 to the start, as Infuse and YouTube do (critic film round 33)
+                    in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
+                        val dur = uiState.durationMs
+                        if (!com.lumera.app.os.NeonOs.active || isTrailer || dur <= 0L || keyEvent.nativeKeyEvent.repeatCount > 0) false
+                        else {
+                            val n = keyEvent.nativeKeyEvent.keyCode - KeyEvent.KEYCODE_0
+                            val to = dur * n / 10
+                            markInteraction()
+                            playbackController.seekTo(to)
+                            notify(if (n == 0) "From the start" else "${n}0 %  \u00B7  ${formatTime(to)}")
+                            if (showControls) scheduleHideControls() else showSeekOverlayTemporarily()
+                            android.util.Log.i("NeonMoments", "number key $n: to ${to / 1000} s")
+                            true
+                        }
+                    }
+
                     else -> false
                 }
             }

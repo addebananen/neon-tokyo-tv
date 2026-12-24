@@ -1042,6 +1042,12 @@ PY
   adb shell input keyevent DPAD_RIGHT; sleep 0.8
   adb shell input keyevent DPAD_RIGHT; sleep 1
   pshot player-seekbar
+  # The number keys jump through the film: 5 to its middle, said in the notice (a bare cap, so
+  # the numbered shots after it keep their numbers)
+  sleep 2.5
+  adb shell input keyevent 12; sleep 1.4
+  adb exec-out screencap -p > "$OUT/player-number-key.png"
+  sleep 3
   # Paused and left alone for ten seconds: the pause screen over the dimmed frame; then the
   # Picture and sound panel (Up out of it, Up to the buttons, along to the last but one)
   adb shell input keyevent DPAD_CENTER; sleep 12
