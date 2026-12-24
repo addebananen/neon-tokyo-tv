@@ -52,6 +52,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.Videocam
@@ -1866,7 +1868,13 @@ private fun OsOnTvButton(title: String) {
         label = if (recSet) recWords else if (reminded && !onNow) set else offer,
         // (set to record: the red dot the menu showed, and a pill fitted to its own words, not
         // the TV mark at the width of the offer it no longer makes, critic film round 36)
-        icon = if (recSet) Icons.Rounded.FiberManualRecord else Icons.Rounded.LiveTv,
+        // (the guide's own red marks: a dot while it records, a ring when set, a dot in a ring
+        // for every time: a dot for "Will record" said "recording" in the guide's words, critic
+        // film round 36)
+        icon = if (!recSet) Icons.Rounded.LiveTv
+            else if (recording) Icons.Rounded.FiberManualRecord
+            else if (com.lumera.app.livetv.LiveRecordings.follows(channel.id, show.title)) Icons.Rounded.RadioButtonChecked
+            else Icons.Rounded.RadioButtonUnchecked,
         iconTint = if (recSet) com.lumera.app.livetv.OsRecRed else null,
         // (its words at rest too: a bare TV mark said nothing of the airing until the focus came
         // to it, critic film round 36)
