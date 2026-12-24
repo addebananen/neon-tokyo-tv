@@ -411,7 +411,9 @@ internal fun OsSearch(
                     if (q.isEmpty()) emptyList()
                     else state.results.asSequence().filter { !it.poster.isNullOrBlank() }
                         .map { it.name.trim() to it.imdbRating?.trim()?.toFloatOrNull() }
-                        .filter { (n, r) -> n.contains(q, ignoreCase = true) && !n.equals(q, ignoreCase = true) && n.lowercase() !in shown && (r == null || r >= 6f) }
+                        // (a rating known and fair: with none they still came, "Dune Drifter" and
+                        // "Dune Warriors" are unrated, critic film round 34)
+                        .filter { (n, r) -> n.contains(q, ignoreCase = true) && !n.equals(q, ignoreCase = true) && n.lowercase() !in shown && r != null && r >= 6.5f }
                         .distinctBy { it.first.lowercase() }.take(8).toList()
                         .sortedWith(compareBy<Pair<String, Float?>> { if (it.first.startsWith(q, ignoreCase = true)) 0 else 1 }.thenByDescending { it.second ?: 0f })
                         .map { it.first }.take(2)
@@ -621,7 +623,9 @@ internal fun OsSearch(
                         note = state.query.trim().length.takeIf { !searching && it in 1..2 }?.let { n ->
                             (if (n == 1) "Two more letters" else "One more letter") + " to search for \u201C${state.query.trim()}\u201D"
                         },
-                        tube = if (searching) tube else emptyList(), onTube = ::openTube,
+                        // (none under a wish: "funny" brought "2 Hours of BrewStew" and fail clips
+                        // under the comedies it was read as, critic film round 34)
+                        tube = if (searching && state.wish.isEmpty()) tube else emptyList(), onTube = ::openTube,
                         wish = if (searching) state.wish else emptyList(),
                         onDropWish = viewModel::dropWishWord,
                         wishLeftOut = if (searching) state.wishLeftOut else emptyList(),
@@ -1386,6 +1390,9 @@ private fun OsPosterCell(
         // (a short name over its short part, "Dune:" over "Part Three": balanced breaking still
         // made "Dune: Part" over "Three" beside "Dune:" over "Part Two", critic film round 33)
         val shown = remember(name) { osCaptionBreak(name) }
+        // (balanced breaking gives up when the balance runs to a third line: "The Big" over
+        // "Bang Theo…", where "The Big Bang" over "Theory" fits, critic film round 34)
+        var plainBreak by remember(name) { mutableStateOf(false) }
         Text(
             shown,
             fontFamily = GlassFamily, fontSize = nameSize.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
@@ -1394,10 +1401,12 @@ private fun OsPosterCell(
             // in five were cut, "Dune: Part …", critic round 3)
             // (broken in balance, "Dune:" over "Part Two", not "Dune: Part" over "Two", critic
             // film round 32)
-            style = androidx.compose.ui.text.TextStyle(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+            style = androidx.compose.ui.text.TextStyle(lineBreak = if (plainBreak) androidx.compose.ui.text.style.LineBreak.Simple else androidx.compose.ui.text.style.LineBreak.Heading),
             maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
-                if (r.lineCount > 1 && nameSize > 10.5f) {
+                if (r.hasVisualOverflow) {
+                    if (!plainBreak) plainBreak = true else if (nameSize > 10.5f) nameSize -= 1f
+                } else if (r.lineCount > 1 && nameSize > 10.5f) {
                     val end = r.getLineEnd(0)
                     if (end in 1 until shown.length && !shown[end - 1].isWhitespace() && !shown[end].isWhitespace() && shown[end - 1] != '-') nameSize -= 1f
                 }

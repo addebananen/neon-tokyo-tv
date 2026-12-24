@@ -179,6 +179,25 @@ internal fun OsMultiview(
             // pictures began at 58 px against their 74, critic film round 23)
             .padding(horizontal = 55.dp, vertical = 28.dp)
     ) {
+        // (a head over the pictures, what this is and where the sound comes from, the clock on
+        // its right as the channel banner has it: the pictures floated under an empty black band,
+        // critic film round 34)
+        val clock by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+            while (true) { kotlinx.coroutines.delay(15_000L); value = System.currentTimeMillis() }
+        }
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                listOfNotNull("MULTIVIEW", channels.getOrNull(soundAt)?.name?.let { "SOUND FROM ${it.uppercase()}" }).joinToString("  \u00B7  "),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(hhmm(clock), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        }
         Column(
             Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
@@ -213,7 +232,8 @@ internal fun OsMultiview(
                             sound = i == soundAt,
                             onDead = { onDead(i) },
                             // (four in a square that leaves the keys' line its room at the foot)
-                            modifier = Modifier.weight(1f, fill = false).height(212.dp)
+                            // (200 dp, so the head over them keeps its room)
+                            modifier = Modifier.weight(1f, fill = false).height(200.dp)
                         )
                         }
                     }

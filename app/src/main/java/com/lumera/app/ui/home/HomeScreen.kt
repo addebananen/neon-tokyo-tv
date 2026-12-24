@@ -1685,5 +1685,4 @@ private fun extractHomePrimaryYear(releaseInfo: String?): String {
     return Regex("\\d{4}").find(releaseInfo)?.value ?: releaseInfo.take(4)
 }
 
-/** Neon Tokyo OS: Home's hero logos, about 300 × 64 dp to the eye, within 380 × 80 dp. */
-private val HeroLogoFit = com.lumera.app.ui.components.LogoFit(380.dp, 80.dp, 19_200f)
+private val HeroLogoFit = com.lumera.app.ui.components.OsHeroLogoFit

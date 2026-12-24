@@ -144,7 +144,7 @@ fun WatchlistScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f))
                     Spacer(Modifier.height(8.dp))
-                    NeonText(if (osAfter) "Nothing on your list" else "Nothing saved yet", style = NeonType.headline(30.sp).themed())
+                    NeonText(if (osAfter) "Nothing on your list" else "Nothing on your list yet", style = NeonType.headline(30.sp).themed())
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = when {
@@ -247,7 +247,7 @@ fun WatchlistScreen(
                 // empty, critic film round 32)
                 if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty()) {
                     Text(
-                        "Nothing saved yet. Press the bookmark on a film or series to save one here.",
+                        "Nothing on your list yet. Press the bookmark on a film or series to save one here.",
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
                         color = Color.White.copy(alpha = 0.62f),
                         maxLines = 1,
@@ -416,6 +416,8 @@ private fun OsWatchedRow(
         ) {
             itemsIndexed(list, key = { _, w -> w.item.id }) { i, w ->
                 Column(Modifier.width(140.dp).graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }) {
+                    // (the first grows to the right only, on the head's line, critic film round 34)
+                    androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides (i == 0)) {
                     com.lumera.app.ui.components.LumeraCard(
                         title = w.item.name,
                         posterUrl = w.item.poster,
@@ -455,6 +457,7 @@ private fun OsWatchedRow(
                                 }
                             }
                     )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         osWatchedWhen(w.at, now),

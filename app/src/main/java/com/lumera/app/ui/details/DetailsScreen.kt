@@ -695,6 +695,8 @@ private fun DetailsScreenBody(
                         modifier = Modifier
                             .widthIn(max = 450.dp)
                             .heightIn(max = 90.dp),
+                        // (OS: as large as Home showed it, by the same measure, critic film round 34)
+                        fit = if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.components.OsHeroLogoFit else null,
                         fallback = {
                             NeonText(
                                 text = currentMovie.name,

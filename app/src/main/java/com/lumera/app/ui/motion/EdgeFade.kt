@@ -135,6 +135,24 @@ fun Modifier.osBottomFade(height: Dp, clearFoot: Dp = 0.dp, on: () -> Boolean = 
  * it: a fade alone that fell on a gap between lines read as the card's own padding (critic film
  * round 25: the channel menu and Picture & sound looked to end where they went on).
  */
+/**
+ * Neon Tokyo OS: an up chevron at a scrolled list's top right, the [osMoreBelow] cue's twin: the
+ * foot said more was below, the top said nothing of what had gone up (critic film round 34).
+ */
+fun Modifier.osMoreAbove(on: () -> Boolean): Modifier =
+    if (!NeonOs.active) this else drawWithContent {
+        drawContent()
+        if (!on()) return@drawWithContent
+        val w = 12.dp.toPx()
+        val h = 5.dp.toPx()
+        val cx = size.width - 22.dp.toPx()
+        val y0 = 6.dp.toPx()
+        val ink = Color.White.copy(alpha = 0.5f)
+        val stroke = 2.dp.toPx()
+        drawLine(ink, Offset(cx - w / 2f, y0 + h), Offset(cx, y0), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(ink, Offset(cx + w / 2f, y0 + h), Offset(cx, y0), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+
 fun Modifier.osMoreBelow(on: () -> Boolean): Modifier =
     if (!NeonOs.active) this else drawWithContent {
         drawContent()

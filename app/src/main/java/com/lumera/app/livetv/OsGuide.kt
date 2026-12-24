@@ -934,26 +934,31 @@ internal fun osRecKind(channelId: String, p: Programme): Char = when {
 
 /**
  * The guide's small red mark of a recording: a dot (now), a ring (set), a dot in a ring (every
- * time); 'k', a kept airing, a small grey play mark.
+ * time); 'k', a kept airing, the dot with a white tick in it.
  */
 @Composable
 internal fun OsRecMark(kind: Char, modifier: Modifier = Modifier, onPlate: Boolean = false) {
     // (kept: 13 dp in the red of the others: a 10 dp grey tray was unreadable at three metres
     // and unlike the row's own red marks, critic film round 31)
-    androidx.compose.foundation.Canvas(modifier.size(if (kind == 'k') 13.dp else if (kind == 'e') 10.dp else 8.dp)) {
+    androidx.compose.foundation.Canvas(modifier.size(if (kind == 'k') 12.dp else if (kind == 'e') 10.dp else 8.dp)) {
         val r = size.minDimension / 2f
         when (kind) {
             // (kept: a tray, what is in Recordings; a ▶ beside LIVE and LAST WATCHED read as
             // "playing here", and ▶ is Play's alone, critic film round 29)
+            // (now the red dot of a recording with a white tick in it, recorded and kept: the tray
+            // read as a battery or a stop sign, critic film rounds 33 and 34)
             'k' -> {
-                val ink = OsRecRed
-                val w = size.width; val h = size.height; val st = 1.8.dp.toPx()
+                drawCircle(OsRecRed, r)
+                val st = 1.6.dp.toPx()
                 drawPath(
-                    androidx.compose.ui.graphics.Path().apply { moveTo(st / 2f, h * 0.3f); lineTo(st / 2f, h - st / 2f); lineTo(w - st / 2f, h - st / 2f); lineTo(w - st / 2f, h * 0.3f) },
-                    ink,
+                    androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width * 0.28f, size.height * 0.52f)
+                        lineTo(size.width * 0.44f, size.height * 0.68f)
+                        lineTo(size.width * 0.73f, size.height * 0.36f)
+                    },
+                    Color.White,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(st, join = androidx.compose.ui.graphics.StrokeJoin.Round, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
-                drawRect(ink, topLeft = androidx.compose.ui.geometry.Offset(w * 0.28f, h * 0.48f), size = androidx.compose.ui.geometry.Size(w * 0.44f, h * 0.24f))
             }
             'r' -> drawCircle(OsRecRed, r)
             's' -> drawCircle(OsRecRed, r - 0.75.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))

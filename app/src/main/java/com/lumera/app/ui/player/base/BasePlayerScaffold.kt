@@ -2856,7 +2856,9 @@ private fun BoxScope.OsScenesStrip(
         modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
     ) {
         val count = 10
-        val starts = remember(durationMs) { List(count) { i -> durationMs * i / count } }
+        // (on whole seconds, and "Now" by the second shown: at 3:36 on the bar, Scene 7 "3:36"
+        // began at 3:36.3 and "Now" stood on Scene 6, critic film round 34)
+        val starts = remember(durationMs) { List(count) { i -> durationMs * i / count / 1000L * 1000L } }
         // each scene's picture from a little way into it, past a cut at its start
         val stills = remember(durationMs) { starts.map { it + durationMs / count / 3 } }
         val version = thumbnailer?.version?.collectAsState()?.value ?: 0
@@ -2873,7 +2875,7 @@ private fun BoxScope.OsScenesStrip(
                 "scenes: ${stills.count { t.frameAt(it) != null }} of $count stills" + if (t.broken) " (pictures off for this source)" else ""
             )
         }
-        val playing = remember { starts.indexOfLast { it <= atMs() }.coerceAtLeast(0) }
+        val playing = remember { starts.indexOfLast { it / 1000L <= atMs() / 1000L }.coerceAtLeast(0) }
         val requesters = remember { List(count) { FocusRequester() } }
         // (the scene playing on the key line, under the label: one before it there left a sliver
         // at the screen's edge and the tiles 10 px off the label's line, critic film round 22)

@@ -132,6 +132,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.motion.osMoreBelow
+import com.lumera.app.ui.motion.osMoreAbove
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -1906,7 +1907,12 @@ internal fun ChoiceDialog(
                         // the lines melting in over a longer reach under it: at 48 dp the first line
                         // stood whole 25 dp under the pinned head, closer than any head to its lines,
                         // critic film round 31)
-                        .osTopFade(if (pinned != null) 68.dp else 40.dp, clear = if (pinned != null) 0.38f else 0.3f) { linesScroll.value > 0 }
+                        // (with a head pinned, the lines go out under it over a short 12 dp, whole
+                        // below that: over 68 dp the row just under the head stood at half ink and
+                        // read as an action turned off, critic film round 34; an up chevron at the
+                        // top right says what went up)
+                        .osMoreAbove { linesScroll.value > 0 }
+                        .osTopFade(if (pinned != null) 38.dp else 40.dp, clear = if (pinned != null) 0.68f else 0.3f) { linesScroll.value > 0 }
                         .verticalScroll(linesScroll)
                         .onPlaced { lines[0] = it }
                 ) {
@@ -1952,7 +1958,7 @@ internal fun ChoiceDialog(
                         letterSpacing = 1.2.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp)
+                        modifier = Modifier.padding(start = 12.dp, end = 40.dp, top = 2.dp)
                     )
                 }
                 }
