@@ -201,8 +201,12 @@ internal fun OsLiveBanner(
                                 // (up to 260 dp, short of it where "1 h 4 min behind live" needs
                                 // the room beside it on one line: "live" stood alone under "26
                                 // min behind", critic film round 30)
+                                // (one width in every state, the words after it: as wide as
+                                // the words left it, the bar ended 67 px apart between "26 min
+                                // behind live" and "Catching up · 58 s behind", critic film
+                                // round 32)
                                 androidx.compose.foundation.layout.BoxWithConstraints(
-                                    Modifier.weight(1f, fill = false).widthIn(max = 260.dp),
+                                    Modifier.width(204.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     val barW = maxWidth
@@ -322,10 +326,13 @@ internal fun OsLiveBanner(
                 // its states, laid out unseen under the clock: as wide as the keys of the moment,
                 // the key chips slid 25 px between "Catch up at 1.25×" and "Normal speed", and
                 // again looking ahead, critic film round 31)
-                val ghosts = remember(catchUp != 0, replayable, count > 1) {
+                // (catch-up said for any channel that can go behind live, not only once behind:
+                // live, it was left out and the keys stood 5 px apart, critic film round 32)
+                val behindable = catchUp != 0 || replayable || startOver
+                val ghosts = remember(behindable, replayable, count > 1) {
                     buildList {
                         add("What's on later"); add("Cancel reminder")
-                        if (catchUp != 0) add("Catch up at 1.25\u00D7")
+                        if (behindable) add("Catch up at 1.25\u00D7")
                         if (replayable) add("30 s back, on")
                         if (count > 1) add("Change channel")
                     }
@@ -441,7 +448,9 @@ internal fun OsLiveDigits(
     modifier: Modifier = Modifier,
     on: String? = null,
     /** How long the typing waits before it tunes (the line under the number runs down over it). */
-    waitMs: Int = 1_500
+    waitMs: Int = 1_500,
+    /** No longer number can match: it tunes in a moment, with no cursor and no key to press. */
+    final: Boolean = false
 ) {
     val shape = RoundedCornerShape(18.dp)
     // (a line under the number that runs down while the box waits, and the key that goes at once,
@@ -461,7 +470,9 @@ internal fun OsLiveDigits(
         horizontalAlignment = Alignment.End
     ) {
         Text(
-            typed + if (typed.length < 4) "_" else "",
+            // (no cursor where no next digit can come: "4_" waited in a line-up of ten, critic
+            // film round 32)
+            typed + if (typed.length < 4 && !final) "_" else "",
             style = words(40.sp, Color.White, FontWeight.SemiBold),
             maxLines = 1
         )
@@ -495,7 +506,7 @@ internal fun OsLiveDigits(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 300.dp)
         )
-        if (name != null) {
+        if (name != null && !final) {
             Spacer(Modifier.height(10.dp))
             com.lumera.app.os.OsKeyHint("OK", "Go now")
         }

@@ -205,7 +205,29 @@ fun LumeraCard(
                 )
 
                 // Watched badge — corner triangle with checkmark
-                if (isWatched) {
+                if (isWatched && com.lumera.app.os.NeonOs.active) {
+                    // Neon Tokyo OS: a round cyan badge with a dark tick, 8 dp in at the top
+                    // right as the day chips are: a thin white tick on a pale folded corner hardly
+                    // read and looked like no other mark, critic film round 32
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 8.dp, end = 8.dp)
+                            .size(22.dp)
+                    ) {
+                        drawCircle(Color.Black.copy(alpha = 0.35f), radius = size.minDimension / 2f + 1.5.dp.toPx())
+                        drawCircle(com.lumera.app.ui.components.NeonPalette.Cyan)
+                        val st = 2.2.dp.toPx()
+                        val w = size.width
+                        drawPath(
+                            androidx.compose.ui.graphics.Path().apply {
+                                moveTo(w * 0.28f, w * 0.52f); lineTo(w * 0.44f, w * 0.68f); lineTo(w * 0.73f, w * 0.36f)
+                            },
+                            Color(0xFF06101F),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(st, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                        )
+                    }
+                } else if (isWatched) {
                     val badgeColor = MaterialTheme.colorScheme.primary
                     Canvas(
                         modifier = Modifier

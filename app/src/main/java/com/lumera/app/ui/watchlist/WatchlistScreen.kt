@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.input.key.type
@@ -236,6 +237,20 @@ fun WatchlistScreen(
                                 else -> false
                             }
                         }
+                    )
+                }
+
+                // (OS: nothing saved, only what was watched lately: the page says so first, as the
+                // empty list does: WATCHLIST over "Watched lately" alone never said the list was
+                // empty, critic film round 32)
+                if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty()) {
+                    Text(
+                        "Nothing saved yet. Press the bookmark on a film or series to save one here.",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                        color = Color.White.copy(alpha = 0.62f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp, bottom = 10.dp)
                     )
                 }
 

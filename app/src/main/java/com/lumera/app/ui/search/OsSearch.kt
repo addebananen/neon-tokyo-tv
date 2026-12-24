@@ -615,6 +615,12 @@ internal fun OsSearch(
                             },
                             state.selectedGenre
                         ).joinToString(" · "),
+                        // (a letter or two typed, the popular titles still stand, and the page
+                        // says why: "fu" with "Popular films" under it read as a search that
+                        // found nothing, critic film round 32)
+                        note = state.query.trim().length.takeIf { !searching && it in 1..2 }?.let { n ->
+                            (if (n == 1) "Two more letters" else "One more letter") + " to search for \u201C${state.query.trim()}\u201D"
+                        },
                         tube = if (searching) tube else emptyList(), onTube = ::openTube,
                         wish = if (searching) state.wish else emptyList(),
                         onDropWish = viewModel::dropWishWord,
@@ -1122,7 +1128,12 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
             Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = NeonPalette.Cyan.copy(alpha = 0.9f))
             val shown = parts.getOrNull(focusedAt)
             if (shown != null && (shown.second || words.size > 1)) {
-                Spacer(Modifier.weight(1f).widthIn(min = 18.dp))
+                // (near the chips it acts on, a hairline keeping it apart from the label, as the
+                // title page sets its hold hint apart: at the line's far end it stood 265 px from
+                // the chip in focus, critic film round 32)
+                Spacer(Modifier.width(16.dp))
+                Box(Modifier.size(width = 1.dp, height = 14.dp).background(Color.White.copy(alpha = 0.28f)))
+                Spacer(Modifier.width(16.dp))
                 com.lumera.app.os.OsKeyHint("OK", if (shown.second) "Put ${shown.first} back" else "Leave out ${shown.first}")
             }
         }
@@ -1378,6 +1389,9 @@ private fun OsPosterCell(
             color = Color.White.copy(alpha = if (focused) 0.96f else 0.74f),
             // (two lines, kept for every name so the year lines stand level: on one, four names
             // in five were cut, "Dune: Part …", critic round 3)
+            // (broken in balance, "Dune:" over "Part Two", not "Dune: Part" over "Two", critic
+            // film round 32)
+            style = androidx.compose.ui.text.TextStyle(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
             maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
                 if (r.lineCount > 1 && nameSize > 10.5f) {

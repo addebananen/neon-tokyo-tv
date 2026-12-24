@@ -1166,6 +1166,8 @@ private fun DetailsScreenBody(
                                 // said it, critic film round 31)
                                 label = if (waiting) "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay)
                                     else "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay),
+                                alsoFits = if (waiting) "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay)
+                                    else "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay),
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
                                 isActive = waiting,
                                 alwaysLabel = true,
@@ -1779,7 +1781,9 @@ private fun ExpandableIconButton(
     /** The page's main button keeps its words when not in focus (Neon Tokyo OS: Play / Resume). */
     alwaysLabel: Boolean = false,
     /** A button held to one width either way sets its icon and words in the middle of it. */
-    centred: Boolean = false
+    centred: Boolean = false,
+    /** The other words the button can say, so it is as wide for both and never jumps. */
+    alsoFits: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val holdScope = rememberCoroutineScope()
@@ -1840,7 +1844,10 @@ private fun ExpandableIconButton(
 
     // Estimate expanded width: icon(18) + padding(12+12) + gap(8) + text
     // ~8dp per uppercase character, minimum 110dp to fit short labels like RESUME/WATCHED
-    val expandedWidth = (42 + 8 + (shownLabel.length * (if (glass) 9 else 8))).coerceIn(110, 220).dp
+    // (Neon Tokyo OS: up to 300 dp, as wide as the longer of its two sayings: "Reminder set ·
+    // Tomorrow" was cut to "Tomorr…" at 220, critic film round 32)
+    val longest = maxOf(shownLabel.length, alsoFits?.length ?: 0)
+    val expandedWidth = (42 + 8 + (longest * (if (glass) 9 else 8))).coerceIn(110, if (com.lumera.app.os.NeonOs.active) 300 else 220).dp
 
     // Bubble width: icon-only → icon + label
     val bubbleWidth = animateDpAsState(
@@ -2495,7 +2502,7 @@ private fun RecommendationRow(
                                 lineHeight = 16.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.graphicsLayer { alpha = shown }
+                                modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = 176.dp).graphicsLayer { alpha = shown }
                             )
                         }
                     } else RecommendationCard(

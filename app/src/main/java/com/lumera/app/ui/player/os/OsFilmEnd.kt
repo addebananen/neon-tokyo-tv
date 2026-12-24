@@ -198,14 +198,15 @@ internal fun OsFilmEnd(
                 Text(facts, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
                 p.description?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(5.dp))
-                    // (on a whole word, critic film round 19: "finds hi…"; one line since the
-                    // WATCH NEXT head: two ran down level with the row's head, round 24)
+                    // (on a whole word, critic film round 19: "finds hi…"; two lines, the
+                    // column no taller than the still beside it: one said nothing, "Paul
+                    // Atreides, a brilliant and…", critic film round 32)
                     com.lumera.app.os.OsWholeWordText(
                         it,
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 13.sp,
                         lineHeight = 17.sp,
-                        maxLines = 1
+                        maxLines = 2
                     )
                 }
                 }

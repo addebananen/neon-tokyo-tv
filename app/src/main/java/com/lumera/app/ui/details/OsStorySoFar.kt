@@ -83,8 +83,19 @@ internal fun OsStorySoFar(
             ) {
                 Text("Story so far", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Spacer(Modifier.height(4.dp))
+                // (which episodes it tells, then before which: "before S1 E6" over E3 to E5 left
+                // E1 and E2 seeming lost, critic film round 32)
+                val told = episodes.firstOrNull()?.let { f ->
+                    val l = episodes.last()
+                    when {
+                        episodes.size == 1 -> "S${f.season} E${f.episode}"
+                        f.season == l.season -> "S${f.season} E${f.episode}\u2013${l.episode}"
+                        else -> "S${f.season} E${f.episode} \u2013 S${l.season} E${l.episode}"
+                    }
+                }
+                val beforeWords = if (episodes.lastOrNull()?.season == before.season) "before E${before.episode}" else "before S${before.season} E${before.episode}"
                 Text(
-                    "$series  \u00B7  before S${before.season} E${before.episode}",
+                    "$series  \u00B7  " + (told?.let { "$it, $beforeWords" } ?: "before S${before.season} E${before.episode}"),
                     color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, lineHeight = 20.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )

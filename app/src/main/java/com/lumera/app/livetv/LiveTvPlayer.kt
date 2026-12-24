@@ -720,7 +720,8 @@ fun LiveTvPlayer(
                 OsLiveDigits(
                     typed, dialled?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp),
                     on = onAt?.let { "${it.title}  ·  ${leftOf(it.stop - now)}" },
-                    waitMs = typedWait
+                    waitMs = typedWait,
+                    final = typedWait < 1_500
                 )
             }
             if (due != null && typed.isEmpty()) OsLiveReminder(

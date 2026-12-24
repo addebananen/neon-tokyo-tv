@@ -2067,11 +2067,16 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label == "Play" || label.startsWith("Play the recording") || label.startsWith("Play from ") -> Icons.Rounded.PlayArrow
         else -> null
     }
+    // (a second line shown on the line in focus only lets the line be one line tall without it:
+    // held at two lines' height, the bell floated under "Today 14:10", critic film round 32)
+    val onFocusOnly = below?.startsWith(CHOICE_ON_FOCUS) == true
+    val twoLines = below != null && (!onFocusOnly || focused)
+    val rowHeight by androidx.compose.animation.core.animateDpAsState(if (twoLines) 56.dp else 42.dp, androidx.compose.animation.core.tween(150), label = "choiceRowHeight")
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .height(if (below != null) 56.dp else 42.dp)
+            .height(rowHeight)
             .clip(RoundedCornerShape(12.dp))
             .background(androidx.compose.ui.graphics.lerp(Color.Transparent, Color(0xF2F4F9FF), lit))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -2084,12 +2089,11 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        if (below == null) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (below == null || !twoLines) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         else Column {
             Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // (a key's words only on the line in focus: "OK reminds you of this one" stood
-            // under every airing, critic film round 31; the line keeps its height)
-            val onFocusOnly = below.startsWith(CHOICE_ON_FOCUS)
+            // under every airing, critic film round 31)
             Text(
                 below.removePrefix(CHOICE_ON_FOCUS),
                 color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
