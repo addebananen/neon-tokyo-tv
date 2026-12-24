@@ -21,7 +21,8 @@ internal object YtFollows {
     private const val KEY = "channels"
     private const val MAX = 60
 
-    data class Followed(val id: String, val name: String, val thumb: String?)
+    /** [music]: the artist's YouTube Music page, when followed from it (their row on the music tab). */
+    data class Followed(val id: String, val name: String, val thumb: String?, val music: String? = null)
 
     @Volatile private var app: Context? = null
     @Volatile private var cache: List<Followed>? = null
@@ -39,7 +40,7 @@ internal object YtFollows {
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.startsWith("UC") } ?: return@mapNotNull null
-                Followed(id, o.optString("n").ifBlank { id }, o.optString("th").takeIf { it.isNotBlank() })
+                Followed(id, o.optString("n").ifBlank { id }, o.optString("th").takeIf { it.isNotBlank() }, o.optString("m").takeIf { it.isNotBlank() })
             }
         }.getOrDefault(emptyList())
         cache = list
@@ -49,15 +50,15 @@ internal object YtFollows {
     fun isFollowed(id: String?): Boolean = id != null && all().any { it.id == id }
 
     /** [id] followed here, or let go when it already is; true: followed now, null: not a channel that can be followed. */
-    @Synchronized fun toggle(id: String, name: String, thumb: String?): Boolean? {
+    @Synchronized fun toggle(id: String, name: String, thumb: String?, music: String? = null): Boolean? {
         val ctx = app ?: return null
         if (!id.startsWith("UC")) return null
         val was = all()
         val on = was.none { it.id == id }
-        val now = if (on) (listOf(Followed(id, name.ifBlank { id }, thumb)) + was).take(MAX) else was.filter { it.id != id }
+        val now = if (on) (listOf(Followed(id, name.ifBlank { id }, thumb, music)) + was).take(MAX) else was.filter { it.id != id }
         cache = now
         val arr = JSONArray()
-        now.forEach { f -> arr.put(JSONObject().put("id", f.id).put("n", f.name).put("th", f.thumb.orEmpty())) }
+        now.forEach { f -> arr.put(JSONObject().put("id", f.id).put("n", f.name).put("th", f.thumb.orEmpty()).put("m", f.music.orEmpty())) }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
         changes.value = changes.value + 1
         // (the player's Follow for that channel's video says so too, wherever it was followed:
@@ -71,6 +72,24 @@ internal object YtFollows {
      * The Subscriptions tab's rows signed out: the channels followed here, then their newest
      * videos, newest first whichever channel they are from (empty: none followed).
      */
+    /**
+     * Neon Tokyo OS, the music tab: the artists followed here from their YouTube Music pages, as
+     * cards that open those pages (null: none). Function critic round 19 found nothing of the
+     * listener's own artists on the music tab.
+     */
+    fun artistsRow(): YtRow? {
+        val artists = all().filter { it.music != null }.take(20)
+        if (artists.isEmpty()) return null
+        return YtRow(osEn("Artister du följer", "Artists you follow"), artists.map { f ->
+            YtMusicApi.notePage(f.music!!, YtMusicParse.Type.Artist)
+            YtVideo(
+                id = f.music, title = f.name, subtitle = osEn("Artist", "Artist"), channel = f.name, channelId = f.id, thumb = f.thumb,
+                durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                kind = YtVideo.Kind.Channel, playlistId = null, playlistIndex = -1, raw = null
+            )
+        }, null, 0)
+    }
+
     /** The last [rows] made, the follows they were made for, and when: Home and Subscriptions share them for ten minutes. */
     @Volatile private var rowsKept: Triple<List<String>, Long, List<YtRow>>? = null
 

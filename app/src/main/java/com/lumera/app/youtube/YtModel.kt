@@ -787,7 +787,9 @@ class YtModel(private val scope: CoroutineScope) {
                     // after Listen again: function critic round 17 found them some 13 rows down)
                     val saved = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) MusicListens.savedRow() else null
                     val likedHere = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) MusicListens.likedRow() else null
-                    val mine = listOfNotNull(again, saved, likedHere)
+                    // (and the artists followed here, signed out: function critic round 19)
+                    val artistsHere = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) YtFollows.artistsRow() else null
+                    val mine = listOfNotNull(again, saved, likedHere, artistsHere)
                     if (mine.isNotEmpty() && picks != null) { addAll(mine); addAll(musicHome) }
                     else if (mine.isNotEmpty() && musicHome.isNotEmpty()) { add(musicHome.first()); addAll(mine); addAll(musicHome.drop(1)) }
                     else { addAll(musicHome); addAll(mine) }
