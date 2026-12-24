@@ -316,8 +316,11 @@ internal fun OsSearch(
                 // (and a long one steps its type down, then takes a second line, before anything
                 // scrolls out: "films under two hours" lost its start, "fi…", critic film round 25)
                 val typed = state.query.length
-                val fieldSize = when { typed <= 14 -> 30; typed <= 30 -> 24; else -> 22 }
-                if (typed > 30) {
+                // (two lines from 23 letters: one line at 24 sp holds about that many, and past it
+                // the start scrolled away, "nny 90s films…", while the same words wrapped once
+                // recognised as a wish, critic film round 29)
+                val fieldSize = when { typed <= 14 -> 30; typed <= 44 -> 24; else -> 22 }
+                if (typed > 22) {
                     // (two lines, the caret after the last letter; past two lines' worth, the
                     // newest words with "…" before them)
                     val shownWords = if (typed > 64) "\u2026" + state.query.takeLast(63) else state.query
@@ -338,7 +341,10 @@ internal fun OsSearch(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     // (the fade first, so it stays on the field's left edge as the words scroll under it)
+                    // (one height whatever the size, the two-line field's: the keys stood 13 px
+                    // higher under a 24 sp query than under a long one, critic film round 29)
                     modifier = Modifier
+                        .height(40.dp)
                         .then(if (fieldScroll.maxValue > 0) Modifier.osLeadingFade(clearUntil = 0.dp, opaqueAt = 28.dp) else Modifier)
                         .horizontalScroll(fieldScroll, enabled = false, reverseScrolling = true)
                 ) {
@@ -560,7 +566,9 @@ internal fun OsSearch(
                     searching && state.results.isEmpty() && popular.isNotEmpty() -> OsResults(
                         items = popular,
                         topHit = false,
-                        title = "No films or series for “${state.query.trim()}”  ·  Popular right now",
+                        // (what the row is first, so a long query never cuts it to "· …", critic
+                        // film round 29)
+                        title = "Popular right now  ·  nothing found for “${state.query.trim()}”",
                         tube = tube, onTube = ::openTube,
                         entryRequester = resultsRequester,
                         lastFocusedId = lastFocusedId,

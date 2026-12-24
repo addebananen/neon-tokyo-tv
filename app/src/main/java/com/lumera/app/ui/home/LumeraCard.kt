@@ -252,14 +252,20 @@ fun LumeraCard(
                 if (!badge.isNullOrBlank()) {
                     // Neon Tokyo OS: low on the left and a little see-through, off the poster's own title
                     val os = com.lumera.app.os.NeonOs.active
+                    // (a day to come stands at the poster's top, its own night there: at the foot
+                    // it covered the title art, "Golmaal 5", critic film round 29)
+                    val atTop = os && badge.startsWith(com.lumera.app.os.OsComingSoon.TOP)
                     // The poster's foot goes to night under the chip, so the poster's own small
                     // print (dates, credits) never runs into it
                     if (os) Box(
                         Modifier
-                            .align(Alignment.BottomCenter)
+                            .align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .fillMaxHeight(0.3f)
-                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.85f))))
+                            .fillMaxHeight(if (atTop) 0.22f else 0.3f)
+                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                                if (atTop) listOf(Color.Black.copy(alpha = 0.7f), Color.Black.copy(alpha = 0.35f), Color.Transparent)
+                                else listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.85f))
+                            ))
                     )
                     // Neon Tokyo OS: a place in a top list is its number, large, on the poster's
                     // night foot, as the TV apps' top charts write it (critic round 0: "#1" in a
@@ -281,14 +287,14 @@ fun LumeraCard(
                             .padding(start = 8.dp, bottom = if (progress > 0f) 10.dp else 2.dp)
                     ) else Box(
                         modifier = Modifier
-                            .align(if (os) Alignment.BottomStart else Alignment.TopStart)
+                            .align(if (os && !atTop) Alignment.BottomStart else Alignment.TopStart)
                             .padding(start = 5.dp, top = 5.dp, end = 5.dp, bottom = if (os && progress > 0f) 12.dp else 5.dp)
                                                         .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
                             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (isFocused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            badge,
+                            badge.removePrefix(com.lumera.app.os.OsComingSoon.TOP),
                             color = Color.White,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,

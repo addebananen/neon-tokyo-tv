@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -85,6 +86,10 @@ internal fun OsMultiview(
     onSwap: (Int, IptvChannel) -> Unit = { _, _ -> }
 ) {
     var framed by remember { mutableIntStateOf(0) }
+    // (the sound stays on a channel that plays: framed on one with no picture, the sound followed
+    // the frame there and nothing was heard, critic film round 29)
+    var soundAt by remember { mutableIntStateOf(0) }
+    val dead = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     // Down from the lower pictures: a strip of the other channels, OK swaps the one picked in for
     // the framed picture, without leaving (critic film round 23: YouTube TV changes a picture in
     // place; here channels came only from the guide's menu)
@@ -96,6 +101,14 @@ internal fun OsMultiview(
         delay(60)
         runCatching { focus.requestFocus() }
         android.util.Log.i("NeonLive", "multiview: ${channels.joinToString { it.name }}")
+    }
+    // (a picture that fails while it has the sound hands it to the first that plays)
+    val onDead: (Int) -> Unit = { i ->
+        channels.getOrNull(i)?.let { c -> if (c.id !in dead) dead.add(c.id) }
+        if (i == soundAt) channels.indices.firstOrNull { j -> channels[j].id !in dead }?.let { j ->
+            soundAt = j
+            android.util.Log.i("NeonLive", "multiview: sound to ${channels[j].name}, ${channels.getOrNull(i)?.name} has no picture")
+        }
     }
     // Two side by side; three or four in a square of two by two
     val columns = 2
@@ -120,6 +133,8 @@ internal fun OsMultiview(
                             choices.getOrNull(pick)?.let { c ->
                                 android.util.Log.i("NeonLive", "multiview: ${channels.getOrNull(framed)?.name} swapped for ${c.name}")
                                 onSwap(framed, c)
+                                // (the channel swapped in is heard, as the framed one is)
+                                soundAt = framed
                             }
                             picking = false
                         }
@@ -151,7 +166,11 @@ internal fun OsMultiview(
                 }
                 if (next != framed) {
                     framed = next
-                    android.util.Log.i("NeonLive", "multiview: sound from ${channels.getOrNull(next)?.name}")
+                    val c = channels.getOrNull(next)
+                    if (c != null && c.id !in dead) {
+                        soundAt = next
+                        android.util.Log.i("NeonLive", "multiview: sound from ${c.name}")
+                    } else android.util.Log.i("NeonLive", "multiview: ${c?.name} has no picture, the sound stays on ${channels.getOrNull(soundAt)?.name}")
                 }
                 true
             }
@@ -181,6 +200,8 @@ internal fun OsMultiview(
                                     channel = channel,
                                     onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
                                     framed = i == framed,
+                                    sound = i == soundAt,
+                                    onDead = { onDead(i) },
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 MultiviewInfo(guide[channel.epgId], i == framed, hidden = picking)
@@ -189,6 +210,8 @@ internal fun OsMultiview(
                             channel = channel,
                             onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
                             framed = i == framed,
+                            sound = i == soundAt,
+                            onDead = { onDead(i) },
                             // (four in a square that leaves the keys' line its room at the foot)
                             modifier = Modifier.weight(1f, fill = false).height(212.dp)
                         )
@@ -298,10 +321,11 @@ private fun MultiviewStrip(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, modifier: Modifier) {
+private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, sound: Boolean, onDead: () -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    val deadNow by androidx.compose.runtime.rememberUpdatedState(onDead)
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -333,6 +357,7 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             override fun onPlayerError(error: PlaybackException) {
                 failed = true
                 shown = false
+                deadNow()
                 android.util.Log.i("NeonLive", "multiview: no picture on ${channel.name} (${error.errorCodeName})")
             }
         }
@@ -344,8 +369,8 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             player.release()
         }
     }
-    // The sound follows the frame
-    LaunchedEffect(framed) { player.volume = if (framed) 1f else 0f }
+    // The sound follows the frame, to a channel that plays
+    LaunchedEffect(sound) { player.volume = if (sound) 1f else 0f }
     val lit by animateFloatAsState(if (framed) 1f else 0f, tween(180), label = "multiview")
     val picture by animateFloatAsState(if (shown) 1f else 0f, tween(380), label = "multiviewPicture")
     val shape = RoundedCornerShape(14.dp)
@@ -414,10 +439,16 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (framed) Icon(
+            if (sound) Icon(
                 Icons.AutoMirrored.Rounded.VolumeUp,
                 contentDescription = "Sound",
                 tint = com.lumera.app.ui.components.NeonPalette.Cyan,
+                modifier = Modifier.size(16.dp)
+            ) else if (framed && failed) Icon(
+                // (framed with nothing to hear: the speaker struck through, the sound left where it plays)
+                Icons.AutoMirrored.Rounded.VolumeOff,
+                contentDescription = "No sound",
+                tint = Color.White.copy(alpha = 0.55f),
                 modifier = Modifier.size(16.dp)
             )
         }

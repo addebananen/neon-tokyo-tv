@@ -256,7 +256,9 @@ fun BasePlayerScaffold(
 
     val currentSourceUrl = sources.firstOrNull { it.id == uiState.currentSourceId }?.url
     // (OS: the subtitle button says when subtitles are on, as the audio popover's tick does)
-    val subsOnNow = uiState.selectedSubtitleTrackId != null
+    // (on only for a real track that plays: the "Off" entry has an id of its own, so the button
+    // said "Subtitles on" while the list said Off, critic film round 29)
+    val subsOnNow = uiState.selectedSubtitleTrackId?.let { id -> id != SUBTITLE_OFF_TRACK_ID && subtitleTracks.any { it.id == id && !isSubtitleOffTrack(it) } } == true
     SideEffect { OsSubtitlesOn.value = subsOnNow }
 
     // Neon Tokyo OS: the languages picked by hand on an episode, kept for its series: the next
@@ -2867,8 +2869,10 @@ private fun BoxScope.OsScenesStrip(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PlayerEdge),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                     // (nothing left of the key line: the scene before it showed there as a sliver)
+                    // (the left edge only: the default top cut the scene in focus as it grew, its
+                    // rim and corners off, critic film round 29)
                     modifier = Modifier.drawWithContent {
-                        clipRect(left = PlayerEdge.toPx() - 8.dp.toPx()) { this@drawWithContent.drawContent() }
+                        clipRect(left = PlayerEdge.toPx() - 8.dp.toPx(), top = -24.dp.toPx(), right = size.width + 24.dp.toPx(), bottom = size.height + 24.dp.toPx()) { this@drawWithContent.drawContent() }
                     }
                 ) {
                     items(count) { i ->
@@ -5217,7 +5221,7 @@ private fun BoxScope.SelectionSidePanel(
                 verticalArrangement = Arrangement.spacedBy(if (osCard) 2.dp else 10.dp),
                 modifier = if (osCard) Modifier
                     .osMoreBelow { panelRows.canScrollForward }
-                    .osBottomFade(48.dp) { panelRows.canScrollForward } else Modifier.fillMaxHeight()
+                    .osBottomFade(56.dp, clearFoot = 22.dp) { panelRows.canScrollForward } else Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
                     // (OS: the focus stays in the card, now that the controls stand under it)

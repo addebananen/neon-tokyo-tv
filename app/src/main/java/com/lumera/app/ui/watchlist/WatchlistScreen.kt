@@ -111,6 +111,11 @@ fun WatchlistScreen(
     val startPadding = if (isTopNav) 50.dp else 120.dp
     val topPadding = if (isTopNav) 24.dp else 16.dp
 
+    // (a list that had titles a moment ago is not "Nothing saved yet": the last one was taken off
+    // here, critic film round 29)
+    var hadTitles by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (movies.isNotEmpty() || series.isNotEmpty()) hadTitles = true
+
     androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides watchedIds) {
     Box(modifier = Modifier.fillMaxSize()) {
         if (movies.isEmpty() && series.isEmpty() && !showWatched) {
@@ -118,14 +123,16 @@ fun WatchlistScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed())
                     Spacer(Modifier.height(8.dp))
-                    NeonText("Nothing saved yet", style = NeonType.headline(30.sp).themed())
+                    NeonText(if (hadTitles && com.lumera.app.os.NeonOs.active) "Nothing on your list" else "Nothing saved yet", style = NeonType.headline(30.sp).themed())
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "Press the bookmark on a film or series and it waits for you here.",
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
+                        text = if (hadTitles && com.lumera.app.os.NeonOs.active) "That was the last one. Press the bookmark on a film or series to add one again."
+                            else "Press the bookmark on a film or series and it waits for you here.",
+                        // (lines of even length: "here." stood alone on the second, critic film round 29)
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                         color = NeonPalette.Lilac,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(max = 420.dp)
+                        modifier = Modifier.widthIn(max = 460.dp)
                     )
                 }
             }

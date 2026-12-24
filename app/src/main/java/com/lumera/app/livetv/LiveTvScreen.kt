@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -1268,8 +1269,10 @@ fun LiveTvScreen(
                 // (two lines, the title in white over its when in grey: on one, the focused row
                 // cut "every ti…", the one word that said it is a rule; and "Tonight 02:40" in the
                 // guide's own words, not "Thu 24 Dec 02:40" for today, critic film round 27)
-                fun at(r: LiveRecordings.Recording) = "${osDayWord(r.start, System.currentTimeMillis(), day)} ${hhmm(r.start)}"
-                group("Recording now", now) { r -> 'r' to "${r.title}\nUntil ${hhmm(r.stop)}" }
+                // (the channel first: "Nordic Sport · Today 02:13", a list of programmes from
+                // many channels named none, critic film round 29)
+                fun at(r: LiveRecordings.Recording) = "${r.channelName}  \u00B7  ${osDayWord(r.start, System.currentTimeMillis(), day)} ${hhmm(r.start)}"
+                group("Recording now", now) { r -> 'r' to "${r.title}\n${r.channelName}  \u00B7  until ${hhmm(r.stop)}" }
                 group("Set", set) { r ->
                     val every = LiveRecordings.follows(r.channelId, r.title)
                     (if (every) 'e' else 's') to "${r.title}\n${at(r)}${if (every) "  \u00B7  every time" else ""}"
@@ -1868,10 +1871,11 @@ internal fun ChoiceDialog(
                         // (and a chevron there: the fade fell on a gap and read as padding,
                         // critic film round 25)
                         .osMoreBelow { linesScroll.canScrollForward }
-                        .osBottomFade(48.dp) { linesScroll.canScrollForward }
+                        .osBottomFade(64.dp, clearFoot = 24.dp) { linesScroll.canScrollForward }
                         // (scrolled on, the lines melt in under the menu's head: a section's head
-                        // stood cut in half against it, critic film round 28)
-                        .osTopFade(24.dp, clear = 0f) { linesScroll.value > 0 }
+                        // stood cut in half against it, critic film round 28; over 40 dp, none of
+                        // it in the top 12, so no half line can be read there, round 29)
+                        .osTopFade(40.dp, clear = 0.3f) { linesScroll.value > 0 }
                         .verticalScroll(linesScroll)
                 ) {
                 choices.forEachIndexed { index, (label, action) ->
@@ -1956,7 +1960,8 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         mark == 'r' -> Icons.Rounded.FiberManualRecord
         mark == 'e' -> Icons.Rounded.FiberSmartRecord
         mark == 's' -> Icons.Rounded.Schedule
-        mark == 'k' -> Icons.Rounded.PlayArrow
+        // (kept: a tray, as the guide marks it; ▶ is Play's alone, critic film round 29)
+        mark == 'k' -> Icons.Rounded.Inbox
         mark == 'w' -> Icons.Rounded.CheckCircleOutline
         mark == 'x' -> Icons.Rounded.Close
         // (another airing: a bell to set, a struck bell once set)

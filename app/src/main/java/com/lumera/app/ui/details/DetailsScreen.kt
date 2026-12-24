@@ -1480,7 +1480,9 @@ private fun DetailsScreenBody(
                             // line was missing until it was, critic film round 28)
                             val names = state.availableStreams.map { st -> osReleaseName(st.description ?: st.title ?: st.name ?: "") }
                                 .ifEmpty { state.sourceNames.map { osReleaseName(it) } }
-                            if (names.isEmpty()) null else osAudioLanguages(made, names)
+                            // (a part to a line, as the cell holds two: wrapped, a line ended on
+                            // its "·", "English as made ·", critic film round 29)
+                            if (names.isEmpty()) null else osAudioLanguages(made, names)?.split("  \u00B7  ")?.take(2)?.joinToString("\n")
                         }
                         OsInformation(
                             enrichment,

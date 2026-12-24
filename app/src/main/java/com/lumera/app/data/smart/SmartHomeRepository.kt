@@ -291,7 +291,9 @@ class SmartHomeRepository @Inject constructor(
                         description = r.overview,
                         releaseInfo = day.year.toString(),
                         addonBaseUrl = NeonTokyoStarterPack.CINEMETA_URL,
-                        badge = com.lumera.app.os.OsComingSoon.badge(day, today, cinema)
+                        // (marked to stand at the poster's top: at its foot the day covered the
+                        // poster's own title art, critic film round 29)
+                        badge = com.lumera.app.os.OsComingSoon.TOP + com.lumera.app.os.OsComingSoon.badge(day, today, cinema)
                     )
                 }
             }

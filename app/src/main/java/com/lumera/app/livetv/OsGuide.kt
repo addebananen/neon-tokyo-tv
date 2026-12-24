@@ -890,15 +890,21 @@ internal fun osRecKind(channelId: String, p: Programme): Char = when {
  */
 @Composable
 internal fun OsRecMark(kind: Char, modifier: Modifier = Modifier, onPlate: Boolean = false) {
-    androidx.compose.foundation.Canvas(modifier.size(if (kind == 'e') 10.dp else 8.dp)) {
+    androidx.compose.foundation.Canvas(modifier.size(if (kind == 'e' || kind == 'k') 10.dp else 8.dp)) {
         val r = size.minDimension / 2f
         when (kind) {
-            'k' -> drawPath(
-                androidx.compose.ui.graphics.Path().apply {
-                    moveTo(size.width * 0.18f, 0f); lineTo(size.width, size.height / 2f); lineTo(size.width * 0.18f, size.height); close()
-                },
-                if (onPlate) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.55f)
-            )
+            // (kept: a tray, what is in Recordings; a ▶ beside LIVE and LAST WATCHED read as
+            // "playing here", and ▶ is Play's alone, critic film round 29)
+            'k' -> {
+                val ink = if (onPlate) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f)
+                val w = size.width; val h = size.height; val st = 1.4.dp.toPx()
+                drawPath(
+                    androidx.compose.ui.graphics.Path().apply { moveTo(st / 2f, h * 0.3f); lineTo(st / 2f, h - st / 2f); lineTo(w - st / 2f, h - st / 2f); lineTo(w - st / 2f, h * 0.3f) },
+                    ink,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(st, join = androidx.compose.ui.graphics.StrokeJoin.Round, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
+                drawRect(ink, topLeft = androidx.compose.ui.geometry.Offset(w * 0.28f, h * 0.48f), size = androidx.compose.ui.geometry.Size(w * 0.44f, h * 0.24f))
+            }
             'r' -> drawCircle(OsRecRed, r)
             's' -> drawCircle(OsRecRed, r - 0.75.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
             else -> {

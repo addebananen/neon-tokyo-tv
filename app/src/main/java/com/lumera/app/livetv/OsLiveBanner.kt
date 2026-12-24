@@ -194,25 +194,28 @@ internal fun OsLiveBanner(
                                 // (cyan as far as the picture is, the stretch on to live a quieter
                                 // white with a cyan tick at live: cyan ahead of the mark read as
                                 // already watched, critic film round 7)
-                                Box(Modifier.width(180.dp), contentAlignment = Alignment.CenterStart) {
+                                // (longer, so the way from the start to live reads: at a fifth of
+                                // the banner it was a stub, critic film round 29)
+                                val barW = 260.dp
+                                Box(Modifier.width(barW), contentAlignment = Alignment.CenterStart) {
                                     val at = on.progress(now - behindMs)
                                     val live = on.progress(now)
                                     Progress(at, Modifier.fillMaxWidth())
                                     if (live > at) Box(
                                         Modifier
-                                            .offset(x = 180.dp * at)
-                                            .size(width = 180.dp * (live - at), height = 3.dp)
+                                            .offset(x = barW * at)
+                                            .size(width = barW * (live - at), height = 3.dp)
                                             .background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
                                     )
                                     if (live < 1f) Box(
                                         Modifier
-                                            .offset(x = 180.dp * live - 1.dp)
+                                            .offset(x = barW * live - 1.dp)
                                             .size(width = 2.dp, height = 10.dp)
                                             .background(NeonPalette.Cyan, RoundedCornerShape(1.dp))
                                     )
                                     Box(
                                         Modifier
-                                            .offset(x = 180.dp * at - 5.dp)
+                                            .offset(x = barW * at - 5.dp)
                                             .size(10.dp)
                                             .background(Color.White, androidx.compose.foundation.shape.CircleShape)
                                     )
@@ -220,13 +223,15 @@ internal fun OsLiveBanner(
                                     // told how far behind, never where the playhead stood,
                                     // critic film round 20; laid out at no size, so the line
                                     // keeps its height)
-                                    Text(
+                                    // (not at the bar's start, where it said the start time the
+                                    // range beside it says, critic film round 29)
+                                    if (barW * at >= 40.dp && hhmm(now - behindMs) != hhmm(on.start)) Text(
                                         hhmm(now - behindMs),
                                         style = words(11.sp, Color.White.copy(alpha = 0.82f), FontWeight.Medium),
                                         maxLines = 1,
                                         modifier = Modifier.layout { m, _ ->
                                             val p = m.measure(androidx.compose.ui.unit.Constraints())
-                                            layout(0, 0) { p.place((180.dp * at).roundToPx() - p.width / 2, -p.height - 7.dp.roundToPx()) }
+                                            layout(0, 0) { p.place((barW * at).roundToPx() - p.width / 2, -p.height - 7.dp.roundToPx()) }
                                         }
                                     )
                                 }

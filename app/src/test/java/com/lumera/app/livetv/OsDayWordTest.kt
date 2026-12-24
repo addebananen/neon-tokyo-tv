@@ -12,8 +12,9 @@ class OsDayWordTest {
     private fun t(s: String) = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ENGLISH).apply { timeZone = zone }.parse(s)!!.time
     private val now = t("2026-12-24 01:17")
 
-    @Test fun smallHoursAndEveningAreTonight() {
-        assertEquals("Tonight", osDayWord(t("2026-12-24 02:40"), now, far, zone))
+    @Test fun eveningIsTonightTheSmallHoursToday() {
+        assertEquals("Today", osDayWord(t("2026-12-24 02:40"), now, far, zone))
+        assertEquals("Today", osDayWord(t("2026-12-24 05:13"), now, far, zone))
         assertEquals("Tonight", osDayWord(t("2026-12-24 21:00"), now, far, zone))
     }
 

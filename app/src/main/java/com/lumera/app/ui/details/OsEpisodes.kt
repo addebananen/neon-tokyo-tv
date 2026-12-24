@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -136,8 +138,10 @@ internal fun OsEpisodeShelf(
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold).themed(),
                     color = Color.White.copy(alpha = 0.92f)
                 )
+                // (the row's 8 dp and the line's own spaces made the gap before the dot twice the
+                // one after it, as "Filmography · 65 titles" is not, critic film round 29)
                 Text(
-                    text = "  ·  ${episodes.size} episode" + if (episodes.size == 1) "" else "s",
+                    text = "·  ${episodes.size} episode" + if (episodes.size == 1) "" else "s",
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp).themed(),
                     color = Color.White.copy(alpha = 0.55f)
                 )
@@ -295,14 +299,32 @@ private fun OsEpisodeCard(
             if (picture != null && spoilerFree) {
                 // (a 32 x 18 copy drawn large: only its light and colour are left, on every box,
                 // where a blur needs Android 12)
+                // (a real blur where the box has one, Android 12 on; before it, the tiny copy
+                // smoothed bicubic: drawn plain it showed as blocks, a mosaic that read as a broken
+                // picture, critic film round 29)
                 val context = androidx.compose.ui.platform.LocalContext.current
-                val tiny = remember(picture) { coil.request.ImageRequest.Builder(context).data(picture).size(32, 18).memoryCacheKey("$picture#ahead").build() }
+                val blur = android.os.Build.VERSION.SDK_INT >= 31
+                val tiny = remember(picture, blur) {
+                    if (blur) coil.request.ImageRequest.Builder(context).data(picture).size(240, 135).memoryCacheKey("$picture#ahead-blur").build()
+                    else coil.request.ImageRequest.Builder(context).data(picture).size(24, 14).memoryCacheKey("$picture#ahead").build()
+                }
                 AsyncImage(
                     model = tiny,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (coming != null) 0.45f else 0.8f }
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (blur) Modifier.blur(24.dp) else Modifier)
+                        .graphicsLayer { alpha = if (coming != null) 0.45f else 0.8f }
+                )
+                // (a veil and, off focus, the mark that it is kept back on purpose)
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
+                Icon(
+                    androidx.compose.material.icons.Icons.Outlined.VisibilityOff,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.align(Alignment.Center).size(26.dp).graphicsLayer { alpha = 1f - textLit }
                 )
             } else if (picture != null) {
                 AsyncImage(

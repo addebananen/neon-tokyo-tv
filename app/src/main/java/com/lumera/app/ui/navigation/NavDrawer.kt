@@ -367,6 +367,7 @@ fun SidebarItem(
         // widens with the menu
         val osNarrow = glass && com.lumera.app.os.NeonOs.active
         val wide by animateFloatAsState(if (isMenuExpanded || !osNarrow) 1f else 0f, tween(300), label = "capsuleWide")
+        val railIn = if (osNarrow) 10.dp else 0.dp
         Surface(
             onClick = { onNavigate(screen) },
             modifier = Modifier
@@ -380,7 +381,9 @@ fun SidebarItem(
                         layout(w, placeable.height) { placeable.place(0, 0) }
                     } else Modifier.fillMaxWidth()
                 )
-                .padding(horizontal = inset, vertical = if (glass) 3.dp else 0.dp)
+                // (the open menu's capsule further in, inside title-safe: lifted on focus it began
+                // 6 px from the screen's edge; the icon keeps its place, critic film round 29)
+                .padding(start = inset + railIn * wide, end = inset, top = if (glass) 3.dp else 0.dp, bottom = if (glass) 3.dp else 0.dp)
                 .onFocusChanged { isFocused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(if (glass) CircleShape else RoundedCornerShape(12.dp)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) Glass.LIFT_SMALL else 1.0f),
@@ -406,7 +409,7 @@ fun SidebarItem(
                     contentDescription = displayText,
                     tint = contentColor,
                     modifier = Modifier
-                        .padding(start = iconStartPadding - inset)
+                        .padding(start = (iconStartPadding - inset - railIn * wide).coerceAtLeast(0.dp))
                         .size(screen.iconSize)
                 )
 
