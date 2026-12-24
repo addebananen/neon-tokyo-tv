@@ -298,7 +298,8 @@ object YtMusicApi {
             allSongsId = page.shelves.getOrNull(songsAt)?.moreId?.takeIf { type == YtMusicParse.Type.Artist && it != browseId },
             shuffleId = page.shuffleId, radioId = page.radioId,
             artistId = page.artistId?.takeIf { type != YtMusicParse.Type.Artist && it != browseId },
-            channelId = page.channelId?.takeIf { type == YtMusicParse.Type.Artist }, audience = page.audience.takeIf { type == YtMusicParse.Type.Artist }.orEmpty())
+            channelId = page.channelId?.takeIf { type == YtMusicParse.Type.Artist }, audience = page.audience.takeIf { type == YtMusicParse.Type.Artist }.orEmpty(),
+            more = if (type == YtMusicParse.Type.Artist) page.shelves.filter { it.moreId?.startsWith("MPAD") == true }.associate { it.title to (it.moreId!! to it.moreParams) } else emptyMap())
     }
 
     /** Music search: YouTube Music's top result and its shelves of songs, albums, artists, videos, playlists. */
@@ -386,8 +387,22 @@ object YtMusicApi {
         val artistId: String? = null,
         /** Neon Tokyo OS: an artist's YouTube channel (what Follow and Subscribe take) and their audience ("7.7M subscribers"). */
         val channelId: String? = null,
-        val audience: String = ""
+        val audience: String = "",
+        /** Neon Tokyo OS: an artist's shelves that have a whole page of their own (Albums, Singles & EPs): title to browse id and params. */
+        val more: Map<String, Pair<String, String?>> = emptyMap()
     )
+
+    /**
+     * Neon Tokyo OS: an artist's whole discography of one kind (the Albums or Singles shelf's
+     * page, MPAD… with its params), as one row of album cards (function critic round 23: an
+     * artist's shelves stopped at their first ten).
+     */
+    suspend fun discography(title: String, browseId: String, params: String?): YtRow? = withContext(Dispatchers.IO) {
+        val root = post("browse", "\"browseId\":${quote(browseId)}" + (params?.let { ",\"params\":${quote(it)}" } ?: "")) ?: return@withContext null
+        val items = YtMusicParse.shelves(root).flatMap { it.items }.mapNotNull { videoOf(it) }.distinctBy { it.key }
+        Log.i(TAG, "discography $browseId: ${items.size} for '$title'")
+        if (items.isEmpty()) null else YtRow(title, items, null, 0)
+    }
 
     // ── Reading into the app's cards ──────────────────────────────────────────────────
 

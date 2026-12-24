@@ -740,7 +740,9 @@ fun YtRowView(
     firstRequester: FocusRequester? = null,
     vertical: Boolean = false,
     /** Neon Tokyo OS: the row ends in "See all", its page with Play all (the library's rows). */
-    onSeeAll: (() -> Unit)? = null
+    onSeeAll: (() -> Unit)? = null,
+    /** Neon Tokyo OS: what the See all tile says under it, where the row's own count isn't the whole (an artist's albums). */
+    seeAllNote: String? = null
 ) {
     val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
     val gutter = LocalYtGutter.current
@@ -806,7 +808,7 @@ fun YtRowView(
                 }
                 // (a row YouTube still has more of says so, "40+ videos": function critic round 23
                 // read its first page's count as the whole)
-                SeeAllTile("${row.items.size}${if (row.canGrow) "+" else ""} $noun", square, vertical, onSeeAll)
+                SeeAllTile(seeAllNote ?: "${row.items.size}${if (row.canGrow) "+" else ""} $noun", square, vertical, onSeeAll)
             }
         }
         }

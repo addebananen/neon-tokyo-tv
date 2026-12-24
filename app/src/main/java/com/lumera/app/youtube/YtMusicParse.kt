@@ -38,7 +38,7 @@ object YtMusicParse {
     )
 
     /** A shelf; [moreId] is the page its title or "See all" leads to (an artist's every song), if any. */
-    data class Shelf(val title: String, val items: List<Item>, val moreId: String? = null)
+    data class Shelf(val title: String, val items: List<Item>, val moreId: String? = null, val moreParams: String? = null)
 
     data class Page(
         val title: String,
@@ -180,7 +180,7 @@ object YtMusicParse {
                 "gridRenderer", "gridContinuation" -> shelf.arr("items")?.mapNotNull { item(it) }.orEmpty()
                 else -> shelf.arr("contents")?.mapNotNull { item(it) }.orEmpty()
             }
-            if (items.isNotEmpty()) out += Shelf(title, items, moreOf(shelf))
+            if (items.isNotEmpty()) out += Shelf(title, items, moreOf(shelf), moreParamsOf(shelf))
             false
         }
         if (loose.isNotEmpty()) {
@@ -195,6 +195,13 @@ object YtMusicParse {
     )
     /** Results that aren't music: a podcast's episode, a podcast, a person's own channel. */
     private val NOT_MUSIC = setOf("episode", "podcast", "profile")
+
+    /** The params of the page [moreOf] leads to (an artist's discography: albums or singles), if any. */
+    private fun moreParamsOf(shelf: JsonObject): String? {
+        val title = shelf["title"] ?: shelf.obj("header")?.let { h -> findFirst(h) { _, o -> o.has("title") }?.get("title") }
+        runs(title).firstNotNullOfOrNull { it.second?.obj("browseEndpoint")?.takeIf { e -> e.str("browseId") != null } }?.let { return it.str("params") }
+        return shelf.obj("bottomEndpoint")?.obj("browseEndpoint")?.str("params")
+    }
 
     /** Where a shelf's title (or its "See all" at the foot) leads: a page's browse id, or null. */
     private fun moreOf(shelf: JsonObject): String? {

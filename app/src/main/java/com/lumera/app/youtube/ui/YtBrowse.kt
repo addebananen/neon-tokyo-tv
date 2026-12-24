@@ -923,7 +923,10 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                 r == null -> EmptyNote(osEn("Det här gick inte att hämta just nu", "Couldn't load this right now"))
                 listEmpty -> EmptyNote("Nothing in this playlist yet. Hold OK on a video or song and choose Save to a playlist on this TV.")
                 else -> {
-                    val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2
+                    // (and a page of album sleeves, an artist's discography: square, as its shelf
+                    // had them; function critic round 23)
+                    val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2 ||
+                        (com.lumera.app.os.NeonOs.active && r.items.isNotEmpty() && r.items.all { it.kind == YtVideo.Kind.Playlist && it.thumb?.contains("googleusercontent.com") == true })
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     LazyVerticalGrid(
                         state = gridState,

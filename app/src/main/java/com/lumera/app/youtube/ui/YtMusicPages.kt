@@ -453,7 +453,17 @@ private fun ArtistPage(
                     onFocused = { model.focused.value = it },
                     onNeedMore = { },
                     square = squareFor(row),
-                    firstRequester = if (i == 0 && page.songs.isEmpty()) first else null
+                    firstRequester = if (i == 0 && page.songs.isEmpty()) first else null,
+                    // (Neon Tokyo OS: Albums and Singles & EPs end in See all, the artist's whole
+                    // discography of that kind: function critic round 23)
+                    onSeeAll = page.more[row.title]?.takeIf { com.lumera.app.os.NeonOs.active }?.let { (id, params) ->
+                        { model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, page.title.uppercase()) { com.lumera.app.youtube.YtMusicApi.discography(row.title, id, params) }) }
+                    },
+                    seeAllNote = if (page.more[row.title] == null) null else when {
+                        row.title.startsWith("Album", true) -> "Every album"
+                        row.title.startsWith("Single", true) -> "Every single and EP"
+                        else -> "All of them"
+                    }
                 )
             }
         }
