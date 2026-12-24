@@ -112,6 +112,7 @@ class YouTubeActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (model.pendingAdd.value != null) { closeAddSheet(); return }
+                if (NeonOs.active && com.lumera.app.youtube.ui.YtCardMenu.shown.value != null && com.lumera.app.youtube.ui.YtCardMenu.sharing.value) { com.lumera.app.youtube.ui.YtCardMenu.sharing.value = false; android.util.Log.i("NeonYouTube", "card menu: back to its rows"); return }
                 if (com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) { closeCardMenu(); android.util.Log.i("NeonYouTube", "card menu: closed by Back"); return }
                 if (model.partySheet.value) { model.partySheet.value = false; android.util.Log.i("NeonYouTube", "party sheet: closed by Back"); return }
                 val top = model.stack.value.lastOrNull()
@@ -533,7 +534,7 @@ class YouTubeActivity : ComponentActivity() {
                 })
             }
             // (the menu opens the playlists in its own place)
-            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep -> {}
+            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep, com.lumera.app.youtube.ui.CardAction.SongFade -> {}
             // (a song card listened to starts with nothing queued, so YouTube's radio follows it)
             com.lumera.app.youtube.ui.CardAction.StartRadio -> {
                 if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Card) openCard(video, null, true)
@@ -648,7 +649,9 @@ class YouTubeActivity : ComponentActivity() {
                     val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
                     val name = "Queue, $day $time"
                     val first = songs.firstOrNull() ?: return
-                    saveQueueJob = lifecycleScope.launch {
+                    // (on the app's own scope, not this screen's: leaving YouTube while 200 songs go in
+                    // one by one cut the list short; function critic round 27)
+                    saveQueueJob = saveScope.launch {
                         model.toast("Saving the queue to your playlists\u2026")
                         // (null when YouTube didn't say: then only the list of that very name is taken,
                         // never one that only holds the first song, which may be an old list of the
@@ -656,7 +659,8 @@ class YouTubeActivity : ComponentActivity() {
                         val before = runCatching { YtEngine.playlistsOrNull(first.id) }.getOrNull()?.map { it.id }?.toSet()
                         if (!YtEngine.newPlaylist(name, first.id)) { model.toast("YouTube didn\u2019t make the playlist, try again"); return@launch }
                         var id: String? = null
-                        for (wait in longArrayOf(0L, 1_500L, 3_000L)) {
+                        // (looked for a little longer: YouTube can take some seconds to list a new one)
+                        for (wait in longArrayOf(0L, 1_500L, 3_000L, 5_000L, 8_000L)) {
                             if (wait > 0) kotlinx.coroutines.delay(wait)
                             val now = runCatching { YtEngine.playlistsFor(first.id) }.getOrDefault(emptyList())
                             id = (now.firstOrNull { (before == null || it.id !in before) && it.title == name }
@@ -685,8 +689,6 @@ class YouTubeActivity : ComponentActivity() {
     /** Neon Tokyo OS: a TV playlist asked to be deleted, and when: a second ask within 5 s deletes it. */
     private var followBusy = false
 
-    /** Neon Tokyo OS: the account's "Save queue" while it adds the songs one by one (a second ask meanwhile does nothing). */
-    private var saveQueueJob: kotlinx.coroutines.Job? = null
 
     /** Neon Tokyo OS: one card menu's ask for a page's songs at a time (a second OK while it loads does nothing). */
     private var pageJob: kotlinx.coroutines.Job? = null
@@ -1312,6 +1314,10 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Neon Tokyo OS: the account's "Save queue" while it adds the songs one by one (a second ask meanwhile does nothing). */
+        private var saveQueueJob: kotlinx.coroutines.Job? = null
+        private val saveScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+
         const val EXTRA_TAB = "tab"
         const val EXTRA_VIDEO = "video"
         const val EXTRA_SIGN_IN = "signin"

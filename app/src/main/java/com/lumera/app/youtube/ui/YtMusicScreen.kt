@@ -62,6 +62,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -280,6 +281,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
         // m-127); function critic round 9)
         value = v?.let { com.lumera.app.youtube.CoverArt.known(it) }
         if (v != null && value == null) value = com.lumera.app.youtube.CoverArt.find(v)
+        // (Neon Tokyo OS: none found, the square cover of the video's own record on YouTube Music,
+        // not the video's still with its burned-in marks: looks critic round 27, m-140)
+        if (NeonOs.active && v != null && value == null) value = com.lumera.app.youtube.YtMusicApi.recordCover(v)
     }
     val cover = realCover ?: video?.let { "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" }
     // Neon Tokyo OS: the cover's own colour, washed softly over the night behind everything
@@ -1139,8 +1143,19 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(v.thumb, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(if (NeonOs.active) 48.dp else 44.dp).clip(if (artist) CircleShape else RoundedCornerShape(6.dp)))
+        // (Neon Tokyo OS: on a soft square of its own, a song's picture that doesn't come gives way to
+        // its video's still: looks critic round 27 found two of Related's rows with an empty hole, m-139)
+        if (NeonOs.active) {
+            val playable = v.kind == YtVideo.Kind.Music || v.kind == YtVideo.Kind.Video
+            var failed by remember(v.key) { mutableStateOf(false) }
+            val pic = if ((failed || v.thumb.isNullOrBlank()) && playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb
+            Box(Modifier.size(48.dp).clip(if (artist) CircleShape else RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f)), contentAlignment = Alignment.Center) {
+                if (pic == null || (failed && !playable)) Icon(if (artist) Icons.Rounded.Person else Icons.Rounded.MusicNote, null, tint = Yt.Muted, modifier = Modifier.size(22.dp))
+                else AsyncImage(pic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(if (failed) Modifier.graphicsLayer { val z = barsZoom(pic); scaleX = z; scaleY = z } else Modifier),
+                    onError = { if (!failed) failed = true })
+            }
+        } else AsyncImage(v.thumb, null, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(44.dp).clip(if (artist) CircleShape else RoundedCornerShape(6.dp)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(com.lumera.app.launcher.keepLastWord(v.title), style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1516,8 +1531,12 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
         // (round 7: still empty, a cover found for the song that never loaded held the square:
         // the video's own still now lies under it, and the square cover lays over it once it comes)
         if (NeonOs.active) Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f))) {
-            val still = v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg"
-            AsyncImage(still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(still); scaleX = z; scaleY = z })
+            // (and a still that doesn't come gives way to YouTube's own: the comment promised one, and
+            // the square stayed empty; function critic round 27)
+            var stillFailed by remember(v.id) { mutableStateOf(false) }
+            val still = v.thumb?.takeIf { it.isNotBlank() && !stillFailed } ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg"
+            AsyncImage(still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(still); scaleX = z; scaleY = z },
+                onError = { if (!stillFailed && !still.contains("i.ytimg.com")) stillFailed = true })
             // (a song whose cover isn't known yet is looked up while its row is on screen, as a
             // card's is: function critic round 22 found the queue showing video stills only)
             val queueCover by androidx.compose.runtime.produceState(com.lumera.app.youtube.CoverArt.known(v), v.id) {

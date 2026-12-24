@@ -142,7 +142,21 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         val column = min(side - gap - 36.dp, 300.dp)
 
         // The line under the video, as long as the video is wide
-        Box(
+        // (Neon Tokyo OS: over the video's foot inside the screen's safe area, on a soft night of
+        // its own, rounded: on the screen's very edge a TV's overscan could cut it; looks critic round 26)
+        if (com.lumera.app.os.NeonOs.active) Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 26.dp)
+                .width(frame - 36.dp)
+                .height(4.dp)
+                .drawBehind {
+                    val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                    drawRoundRect(Color.Black.copy(alpha = 0.32f), topLeft = Offset(-1.dp.toPx(), -1.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 2.dp.toPx(), size.height + 2.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
+                    drawRoundRect(Color.White.copy(alpha = 0.3f), cornerRadius = r)
+                    if (done > 0f) drawRoundRect(Yt.Red, size = size.copy(width = (size.width * done).coerceAtLeast(size.height)), cornerRadius = r)
+                }
+        ) else Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .width(frame)
@@ -160,7 +174,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = side + frame + gap)
-                .width(column)
+                // (Neon Tokyo OS: the words end on the safe line too, where the buttons under them end:
+                // looks critic round 27 found the title running to x1223, m-111)
+                .width(if (com.lumera.app.os.NeonOs.active) column - 20.dp else column)
                 .graphicsLayer { alpha = words() }
                 .padding(bottom = 48.dp)
         ) {
@@ -208,7 +224,8 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                     Text(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
                 Text(
-                    playerTitle(title),
+                    // (a closing emoji kept on its word's line, never alone on one: looks critic round 27, m-112)
+                    playerTitle(title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
                     style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 4, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 12.dp)
                 )
@@ -285,9 +302,28 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
     }
 }
 
+/** Neon Tokyo OS: the emoji (and their joiners) a title ends with, and the gap before them. */
+private val TRAILING_EMOJI = Regex("""\s+((?:[\p{So}\p{Sk}\uFE0F\u200D]|[\uD800-\uDBFF][\uDC00-\uDFFF])+)\s*$""")
+
 @Composable
 private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, shown: Boolean = true) {
     val ink = if (enabled) Yt.Text else Yt.Muted.copy(alpha = 0.5f)
+    // (Neon Tokyo OS: a key to press, not a pill: drawn as buttons they never took the focus, so
+    // they read as broken; the remote's key in a keycap, what it does beside it; looks critic round 26)
+    if (com.lumera.app.os.NeonOs.active) {
+        Row(
+            Modifier.graphicsLayer { alpha = if (shown) 1f else 0f }.padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(label, style = Yt.body(13.sp, if (enabled) Yt.Muted else Yt.Muted.copy(alpha = 0.5f), FontWeight.Medium), textAlign = TextAlign.End)
+            Box(
+                Modifier.size(26.dp).border(1.dp, ink.copy(alpha = if (enabled) 0.45f else 0.25f), RoundedCornerShape(7.dp)),
+                contentAlignment = Alignment.Center
+            ) { Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp)) }
+        }
+        return
+    }
     Row(
         Modifier
             .graphicsLayer { alpha = if (shown) 1f else 0f }

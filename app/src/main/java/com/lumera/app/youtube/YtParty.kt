@@ -490,6 +490,19 @@ object YtParty {
             againSent = MusicListens.version
             scope?.launch { publishLibrary() }
         } else if (listsSent < 0) listsSent = listsNow
+        // (signed in, the liked songs the music tab read on since: sent again, at most every 5 s)
+        if (NeonOs.active && likedNarrowed && likedSent < LIKED_SENT_MAX && YtEngine.account.value != null && System.currentTimeMillis() - likedSentAt > 5_000) {
+            val now = com.lumera.app.youtube.HomeRows.likedSongsFor(com.lumera.app.youtube.HomeRows.accountKey())
+            val base = lastLib
+            if (base != null && now.size > likedSent) {
+                likedSent = now.size
+                likedSentAt = System.currentTimeMillis()
+                val o = JSONObject(base.toString()).put("liked", JSONArray().apply { now.take(LIKED_SENT_MAX).forEach { put(song(it)) } })
+                lastLib = o
+                scope?.launch { send("lib", o, retained = true) }
+                Log.i(TAG, "library: liked songs sent again, ${minOf(now.size, LIKED_SENT_MAX)}")
+            }
+        }
         if (NeonOs.active && againSent != MusicListens.version) {
             val first = againSent < 0
             againSent = MusicListens.version
@@ -604,10 +617,14 @@ object YtParty {
         // (the songs the music tab read from all the pages, where it has: function critic round 26)
         val likedSongs = liked?.items?.filter { it.playable }.orEmpty().let { all ->
             if (!NeonOs.active || (likedCard != null && com.lumera.app.youtube.HomeRows.isMusicLikes(likedCard))) all
-            else com.lumera.app.youtube.HomeRows.likedSongsNow.takeIf { it.size >= all.count { v -> com.lumera.app.youtube.HomeRows.looksLikeMusic(v) } }
+            else com.lumera.app.youtube.HomeRows.likedSongsFor(com.lumera.app.youtube.HomeRows.accountKey()).takeIf { it.size >= all.count { v -> com.lumera.app.youtube.HomeRows.looksLikeMusic(v) } }
                 ?: all.filter { com.lumera.app.youtube.HomeRows.looksLikeMusic(it) }
         }
-        o.put("liked", JSONArray().apply { likedSongs.take(80).forEach { put(song(it)) } })
+        // (Neon Tokyo OS: up to 200, and sent again as the music tab reads more: function critic round 27)
+        likedNarrowed = NeonOs.active && !(likedCard != null && com.lumera.app.youtube.HomeRows.isMusicLikes(likedCard))
+        likedSent = likedSongs.size
+        likedSentAt = System.currentTimeMillis()
+        o.put("liked", JSONArray().apply { likedSongs.take(if (NeonOs.active) LIKED_SENT_MAX else 80).forEach { put(song(it)) } })
         o.put("lists", JSONArray().apply {
             playlists?.items?.filterNot { it === likedCard }?.take(30)?.forEach { pl ->
                 val id = pl.playlistId ?: pl.id
@@ -621,6 +638,11 @@ object YtParty {
 
     /** Neon Tokyo OS: the library last sent, for a broker that connects after it was made. */
     @Volatile private var lastLib: JSONObject? = null
+    /** Neon Tokyo OS: the liked songs sent were narrowed from liked videos (the music tab reads more of them on). */
+    @Volatile private var likedNarrowed = false
+    @Volatile private var likedSent = 0
+    @Volatile private var likedSentAt = 0L
+    private const val LIKED_SENT_MAX = 200
 
     private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|videor jag gillar", RegexOption.IGNORE_CASE)
 

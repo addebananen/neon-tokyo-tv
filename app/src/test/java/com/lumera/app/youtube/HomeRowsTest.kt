@@ -102,6 +102,15 @@ class HomeRowsTest {
         assertTrue(HomeRows.looksLikeMusic(liked("Mira Vale - Chain Reaction (Official Video)", "MiraValeVEVO", 240_000)))
         assertTrue(HomeRows.looksLikeMusic(liked("How to Fall", "Ola Berg - Topic", 200_000)))
         assertTrue(HomeRows.looksLikeMusic(liked("Ola Berg - Review the Night", "Ola Berg", 230_000)))
+        // (a Topic channel's short interlude is a song too; Japanese and Korean uploads in their own
+        // forms are music, a motorbike called MV or a trip's "day 3" are not: function critic round 27)
+        assertTrue(HomeRows.looksLikeMusic(liked("Interlude", "Mira Vale - Topic", 48_000)))
+        assertTrue(HomeRows.looksLikeMusic(liked("\u3010MV\u3011Paper Lanterns", "Some Label", 230_000)))
+        assertTrue(HomeRows.looksLikeMusic(liked("Mira Vale\u300CPaper Lanterns\u300D", "Mira Vale", 230_000)))
+        assertTrue(HomeRows.looksLikeMusic(liked("Mira Vale / Paper Lanterns", "Mira Vale Official", 230_000)))
+        assertTrue(HomeRows.looksLikeMusic(liked("Paper Lanterns MV", "Some Label", 230_000)))
+        assertTrue(!HomeRows.looksLikeMusic(liked("MV Agusta ride on the coast", "Moto Ola", 600_000)))
+        assertTrue(!HomeRows.looksLikeMusic(liked("Our trip / day 3", "Ola Berg", 600_000)))
         assertTrue(HomeRows.isMusicTitle("Liked music") && !HomeRows.isMusicTitle("Liked videos"))
     }
 }
