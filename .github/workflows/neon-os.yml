@@ -367,7 +367,9 @@ jobs:
     needs: [plan, apk]
     if: needs.plan.outputs.motion != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # (48: part b's walk runs some 38 min on a good day, and a slow emulator took it past 40 with
+    # the film end and the Watchlist still to shoot, run 678)
+    timeout-minutes: 48
     strategy:
       fail-fast: false
       matrix:
