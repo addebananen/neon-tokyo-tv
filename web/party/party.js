@@ -6,6 +6,11 @@
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ALPHABET = /[^ABCDEFGHJKMNPQRSTUVWXYZ23456789]/g;
 const $ = (id) => document.getElementById(id);
+// A song's name without the tags in brackets that only say what kind of upload it is ("(Official
+// Video)", "[4K Remaster]"), as the TV's player shows it, so one song reads the same on every tab:
+// looks critic round 31 found two names for one song
+const TAG = /\s*[\(\[][^\)\]]*(official|video|audio|4k|hd|hq|remaster|lyric|visuali[sz]er|music video|mv)[^\)\]]*[\)\]]/gi;
+const tidy = t => { const c = String(t || '').replace(TAG, '').trim(); return c || String(t || ''); };
 const store = {
   get(k, d = null) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -483,7 +488,7 @@ function renderNow(changed = false) {
   // (who picked it in amber beside the artist, as the TV and the queue's rows say it, not as
   // the heading: looks critic round 17 found "PICKED BY SARA" unlike both)
   $('npEyebrow').textContent = np.pl ? T.nowPlaying : T.paused;
-  $('npTitle').textContent = np.t;
+  $('npTitle').textContent = tidy(np.t);
   // (the artist gives way, never who picked it: looks and function critics round 18 found "♪ Sara" cut off)
   $('npArtist').innerHTML = `<span class="a">${esc(np.c || '')}</span>` + (np.by ? `<span class="k">${np.c ? '<span class="sep">·</span>' : ''}<span class="by">♪ ${esc(np.by)}</span></span>` : '');
   if ($('npCover').dataset.id !== np.id + (np.th || '')) { $('npCover').style.visibility = ''; $('npCover').dataset.alt = thumb(np.id); $('npCover').src = cover(np); $('npCover').dataset.id = np.id + (np.th || ''); }
@@ -533,7 +538,7 @@ function songRow(s, i, opts = {}) {
     // (but not where the row says when it plays, "ca 12 min": the length there cut the artist,
     // looks critic round 24)
     [!opts.mine && s.d && fmt(s.d), opts.mine ? `<span class="by">♪ ${esc(T.you)}</span>` : s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? ' · ' : ''}${x}</span>`).join('');
-  li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}" data-key="${esc(s.id || s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
+  li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(tidy(s.t))}" data-key="${esc(s.id || s.t)}"><div class="txt"><div class="t">${esc(tidy(s.t))}</div><div class="s">${sub}</div></div>` +
     (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +
     (opts.remove ? `<button class="rm" aria-label="${esc(T.takeBack)}">×</button>` : '');
@@ -555,7 +560,7 @@ const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0'
 let sheetSong = null, sheetBtn = null;
 function openSheet(s, btn) {
   sheetSong = s; sheetBtn = btn;
-  $('shCover').style.visibility = ''; $('shCover').dataset.alt = thumb(s.id); $('shCover').src = cover(s); $('shTitle').textContent = s.t; $('shArtist').textContent = s.c || '';
+  $('shCover').style.visibility = ''; $('shCover').dataset.alt = thumb(s.id); $('shCover').src = cover(s); $('shTitle').textContent = tidy(s.t); $('shArtist').textContent = s.c || '';
   $('sheet').hidden = false;
 }
 const closeSheet = () => { $('sheet').hidden = true; };
@@ -574,7 +579,7 @@ async function addSong(s, next, btn) {
   if (how !== 'tv-away' && how !== 'later') setTimeout(() => { if (waiting.get(s.id) === btn) settle(s.id, false); }, 15000);
   if (how === 'tv-away') toast(T.songAway);
   else if (how === 'later') { toast(T.songLater); room.kick(); }
-  else toast(next ? T.plays(s.t) : T.sent(s.t));
+  else toast(next ? T.plays(tidy(s.t)) : T.sent(tidy(s.t)));
 }
 
 const waiting = new Map();
@@ -591,7 +596,7 @@ function onReply(m) {
   // (the TV's albums for a search ride along on the songs: function critic round 23)
   if (m.op === 'results') { pending.get(m.r)?.(m.slow ? 'slow' : m.gone ? 'gone' : m.noanswer ? 'noanswer' : Object.assign(m.items || [], { albums: Array.isArray(m.albums) ? m.albums : [] })); pending.delete(m.r); }
   else if (m.op === 'added') {
-    toast(m.pos > 0 ? T.queuedAt(m.pos, m.t) : T.playingNow(m.t)); buzz(25);
+    toast(m.pos > 0 ? T.queuedAt(m.pos, tidy(m.t)) : T.playingNow(tidy(m.t))); buzz(25);
     if (m.id) settle(m.id, true);
     // a song is this phone's once the TV has taken it (its × to take it back shows then)
     if (m.id) { mine.add(m.id); saveMine(); renderQueue(); }
