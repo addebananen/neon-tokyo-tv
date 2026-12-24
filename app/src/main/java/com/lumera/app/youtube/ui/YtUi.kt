@@ -779,7 +779,15 @@ fun YtRowView(
                 )
             }
             if (onSeeAll != null && row.items.size > 1) item(key = "see-all") {
-                SeeAllTile(row.items.size, square, vertical, onSeeAll)
+                val noun = remember(row.items) {
+                    val half = row.items.size / 2
+                    when {
+                        row.items.count { it.kind == com.lumera.app.youtube.YtVideo.Kind.Music } > half -> "songs"
+                        row.items.count { it.kind == com.lumera.app.youtube.YtVideo.Kind.Playlist } > half -> "lists"
+                        else -> "videos"
+                    }
+                }
+                SeeAllTile("${row.items.size} $noun", square, vertical, onSeeAll)
             }
         }
         }
@@ -792,7 +800,7 @@ fun YtRowView(
  * long rows, History and Liked, with no way to play them through).
  */
 @Composable
-private fun SeeAllTile(count: Int, square: Boolean, vertical: Boolean, onClick: () -> Unit) {
+private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val width = if (vertical) Yt.ShortCard else if (square) Yt.SquareCard else Yt.CardWidth
     val ratio = if (vertical) 9f / 16f else if (square) 1f else 16f / 9f
@@ -813,7 +821,7 @@ private fun SeeAllTile(count: Int, square: Boolean, vertical: Boolean, onClick: 
             val ink = androidx.compose.ui.graphics.lerp(Yt.Text, Color(0xFF0F0F0F), lit)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("See all", style = Yt.body(17.sp, ink, FontWeight.SemiBold))
-                Text("$count in all", style = Yt.body(13.sp, ink.copy(alpha = 0.66f)).copy(fontFeatureSettings = "tnum"))
+                Text(count, style = Yt.body(13.sp, ink.copy(alpha = 0.66f)).copy(fontFeatureSettings = "tnum"))
             }
         }
     }
