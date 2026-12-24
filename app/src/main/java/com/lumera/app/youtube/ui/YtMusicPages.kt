@@ -191,11 +191,11 @@ private fun AlbumPage(
                     Spacer(Modifier.width(28.dp))
                     Column(Modifier.weight(1f)) {
                         Text(eyebrowOf(page.id, page), style = YtType.eyebrow(11.sp))
-                        Text(
+                        CutText(
                             com.lumera.app.launcher.keepLastWord(page.title), style = YtType.headline(30.sp),
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
                         )
-                        Text(factsOf(page), style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        CutText(factsOf(page), style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                         if (page.description.isNotBlank()) CutText(
                             page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2,
                             modifier = Modifier.padding(top = 8.dp).widthIn(max = 560.dp)
@@ -333,7 +333,7 @@ private fun ArtistPage(
                     Spacer(Modifier.width(28.dp))
                     Column(Modifier.weight(1f)) {
                         Text("ARTIST", style = YtType.eyebrow(11.sp))
-                        Text(page.title, style = YtType.headline(34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        CutText(page.title, style = YtType.headline(34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         if (com.lumera.app.os.NeonOs.active && page.audience.isNotBlank()) Text(
                             page.audience, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(top = 4.dp)
                         )
@@ -539,11 +539,11 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
         ) else Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(28.dp))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CutText(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             // (on the artist's own page: what YouTube Music says under it there, the plays and the
             // album, with the artist's name left out)
             val second = if (hideArtist && numbered) v.subtitle.split(" \u2022 ").map { it.trim() }.filter { it.isNotEmpty() && !it.equals(v.channel, true) }.joinToString("  \u00B7  ") else v.channel.takeIf { !hideArtist }.orEmpty()
-            if (second.isNotBlank()) Text(second, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (second.isNotBlank()) CutText(second, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // (no empty column where YouTube Music gives no length)
         if (v.durationMs > 0 || !numbered) {

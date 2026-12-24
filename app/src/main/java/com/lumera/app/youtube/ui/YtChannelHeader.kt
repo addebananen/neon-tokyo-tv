@@ -202,7 +202,7 @@ internal fun ChannelHeader(
             Spacer(Modifier.width(26.dp))
             Column(Modifier.weight(1f)) {
                 Text("CHANNEL", style = YtType.eyebrow(11.sp))
-                Text(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CutText(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) null /* (no count of the loaded page: "24 latest videos" read as all there were, function critic round 11; nor the sort, said by its chip and the row's title: looks critic round 16) */ else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
                 Text(facts.ifEmpty { " " }, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

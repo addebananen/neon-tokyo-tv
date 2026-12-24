@@ -346,7 +346,7 @@ private fun ChannelScope(channel: com.lumera.app.youtube.YtScreen.ChannelSearch)
         Spacer(Modifier.width(14.dp))
         Column {
             Text("SEARCHING IN", style = YtType.eyebrow(11.sp))
-            Text(who, style = YtType.headline(20.sp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            CutText(who, style = YtType.headline(20.sp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -519,9 +519,9 @@ private fun QueryBox(
                 val caret = @Composable { Box(Modifier.padding(horizontal = 1.dp).width(2.dp).height(22.dp).background(Yt.Glow)) }
                 if (query.isEmpty()) {
                     caret()
-                    Text(hint, style = Yt.body(18.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    CutText(hint, style = Yt.body(18.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
-                    Text(
+                    CutText(
                         query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -654,19 +654,26 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
             os -> Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(start), RegexOption.IGNORE_CASE).find(shown)?.range?.first ?: -1
             else -> -1
         }
+        // (a suggestion too long for its line ends on its last whole word, no space before the dots:
+        // looks critic round 31, m-107)
+        var cut by remember(shown) { mutableStateOf<String?>(null) }
+        val body = cut ?: shown
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
                 val bold = androidx.compose.ui.text.SpanStyle(fontWeight = if (at >= 0) FontWeight.Bold else FontWeight.Medium)
-                if (at > 0) { pushStyle(bold); append(shown.substring(0, at)); pop() }
+                val a0 = at.coerceAtMost(body.length)
+                val a1 = (at + start.length).coerceAtMost(body.length)
+                if (at > 0) { pushStyle(bold); append(body.substring(0, a0)); pop() }
                 if (at >= 0) {
                     pushStyle(androidx.compose.ui.text.SpanStyle(color = lerp(Yt.Muted, Yt.Night.copy(alpha = 0.6f), f)))
-                    append(shown.substring(at, at + start.length)); pop()
+                    append(body.substring(a0, a1)); pop()
                 }
                 pushStyle(bold)
-                append(shown.substring(if (at >= 0) at + start.length else 0)); pop()
+                append(body.substring(if (at >= 0) a1 else 0)); pop()
             },
             // (a line opening with a full-width bracket set flush with the others: looks critic round 26, m-106)
-            style = Yt.body(15.sp, ink).let { if (os && opensFullWidth(shown)) it.copy(fontFeatureSettings = "halt") else it }, maxLines = 1, overflow = TextOverflow.Ellipsis
+            style = Yt.body(15.sp, ink).let { if (os && opensFullWidth(shown)) it.copy(fontFeatureSettings = "halt") else it }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { r -> if (os && cut == null && r.lineCount > 0 && r.isLineEllipsized(0)) cutAtWord(shown, 0, r.getLineEnd(0, visibleEnd = true))?.let { cut = it } }
         )
     }
 }
@@ -804,8 +811,8 @@ private fun ChannelHit(video: YtVideo, modifier: Modifier, onClick: () -> Unit) 
         AsyncImage(video.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(CircleShape).background(Yt.Raised))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text(video.title, style = Yt.body(19.sp, Yt.Text, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (video.subtitle.isNotBlank()) Text(video.subtitle, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CutText(video.title, style = Yt.body(19.sp, Yt.Text, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (video.subtitle.isNotBlank()) CutText(video.subtitle, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(com.lumera.app.os.osEn("KANAL", "CHANNEL"), style = YtType.eyebrow(10.sp))
     }

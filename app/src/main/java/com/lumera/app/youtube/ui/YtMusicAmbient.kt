@@ -138,10 +138,10 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)), maxLines = 1
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text(
+                    CutText(
                         playerTitle(now.title.ifBlank { video?.title.orEmpty() }), style = YtType.display(40.sp), maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
-                    Text(
+                    CutText(
                         now.channel.ifBlank { video?.channel.orEmpty() }, style = Yt.body(20.sp, Color.White.copy(alpha = 0.78f), FontWeight.Medium),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
                     )
@@ -164,7 +164,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             onTextLayout = { r -> if (os && r.lineCount > 2 && size > 19) size -= 3 })
                         // (Neon Tokyo OS: the next line whole, a long one on two even lines, a step
                         // smaller: cut with "…" it read as a line that never comes; looks critic round 29)
-                        if (!lyricGap(next)) Text(next,
+                        if (!lyricGap(next)) CutText(next,
                             style = Yt.body(if (os && next.length > 34) 18.sp else 20.sp, Color.White.copy(alpha = 0.45f), FontWeight.Medium)
                                 .let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading, lineHeight = 24.sp) else it },
                             maxLines = if (os) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
