@@ -369,7 +369,14 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                         append("\u2066" + line.author + "\u2069"); append("  "); pop()
                         append("\u2068" + line.text + "\u2069")
                     },
-                    style = Yt.body(13.sp, Yt.Text), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis
+                    // (Neon Tokyo OS: an Arabic or Hebrew message read as its own script runs, right to
+                    // left, its lines wrapping from the right: looks critic round 18 found them
+                    // starting at the left, m-102)
+                    style = Yt.body(13.sp, Yt.Text).let { st ->
+                        val rtl = os && remember(line.text) { runCatching { !java.text.Bidi(line.text, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight() }.getOrDefault(false) }
+                        if (rtl) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Rtl) else st
+                    },
+                    maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis
                 )
             }
         }
