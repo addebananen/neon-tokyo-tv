@@ -64,7 +64,9 @@ internal object LocalResume {
     /** The videos watched here, newest first, at most [max]; one seen to its end shows as whole. */
     @Synchronized fun history(max: Int = 40): List<YtVideo> {
         load()
-        return hist.reversed().asSequence().mapNotNull { id ->
+        // (toList() first: a LinkedHashSet's own reversed() is Android 15's SequencedSet member, which
+        // older boxes lack, and the Library closed the app on opening; run 615, m-115)
+        return hist.toList().asReversed().asSequence().mapNotNull { id ->
             val v = cards[id] ?: return@mapNotNull null
             val pos = places[id]
             v.copy(watchedPercent = when {
