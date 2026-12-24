@@ -21,7 +21,7 @@ const LANG = ((new URLSearchParams(location.search).get('lang') || navigator.lan
 const WORDS = {
   sv: {
     lede: 'Lägg till låtar på TV:n från mobilen. Koden står på TV:n.', lblCode: 'Rumskod', lblName: 'Ditt namn', namePh: 'Så ser andra vem som valde låten',
-    joinBtn: 'Gå med', changeRoom: 'Byt rum', skip: 'Hoppa över', pauseBtn: 'Pausa', playBtn: 'Spela', qPh: 'Sök låt, artist eller video', search: 'Sök', queue: 'Kön', back: '‹ Tillbaka',
+    joinBtn: 'Gå med', changeRoom: 'Byt rum', skip: 'Hoppa över', pauseBtn: 'Pausa', playBtn: 'Spela', qPh: 'Sök låt, artist eller video', search: 'Sök', queue: 'Kö', back: '‹ Tillbaka',
     fromTv: 'Från TV:n', linkTitle: 'Från Spotify eller YouTube', linkLede: 'Dela eller kopiera en låt i Spotify, YouTube eller YouTube Music, och lägg in den här. TV:n hittar låten.',
     paste: 'Klistra in länk', addToQueue: 'Lägg i kön', how1: 'Spotify: <b>⋯</b> på låten → <b>Dela</b> → <b>Kopiera länk</b>', how2: 'YouTube: <b>Dela</b> → <b>Kopiera länk</b>',
     how3: 'Spara den här sidan på hemskärmen, så finns Neon Party i dela-menyn på Android.', tabSearch: 'Sök', tabLink: 'Länk', playNextBtn: 'Spela härnäst', cancel: 'Avbryt', turnsHint: 'Alla turas om: din låt spelas när det är din tur.',
@@ -686,7 +686,20 @@ function drawResults(items, seq, scrollTo) {
   if (scrollTo && pane) pane.scrollTop = scrollTo;
 }
 let albumBack = null;
-window.addEventListener('popstate', () => { if (albumBack) albumBack(); else if (libOpen) renderLib(); });
+// (what each step the phone's Back can take back opened, the last last: with an album open in
+// Search and a list open under From the TV, Back closed the album first whatever was opened last;
+// function critic round 27)
+const backs = [];
+function dropBack(kind) { const i = backs.lastIndexOf(kind); if (i >= 0) backs.splice(i, 1); }
+window.addEventListener('popstate', () => {
+  const k = backs.pop();
+  if (k === 'album' && albumBack) albumBack();
+  else if (k === 'lib' && libOpen) renderLib();
+  else if (albumBack) albumBack(); else if (libOpen) renderLib();
+  // (nothing open to close: a step whose list was closed by its own button, so this Back goes on
+  // to the step before it rather than doing nothing; function critic round 28)
+  else history.back();
+});
 function albumRow(a, i, items, seq) {
   const li = document.createElement('li');
   li.className = 'row album';
@@ -697,7 +710,7 @@ function albumRow(a, i, items, seq) {
     const at = $('results').closest('.pane')?.scrollTop || 0;
     // (the phone's own Back closes the album too, as its Back button does: function critic round 25)
     const back = () => { albumBack = null; if (seq === searchSeq) drawResults(items, seq, at); };
-    if (!albumBack) history.pushState({ album: a.id }, '', location.href);
+    if (!albumBack) { history.pushState({ album: a.id }, '', location.href); backs.push('album'); }
     albumBack = back;
     shown = [];
     $('results').innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`;
@@ -706,7 +719,7 @@ function albumRow(a, i, items, seq) {
     $('results').innerHTML = '';
     const head = document.createElement('li'); head.className = 'albumHead';
     head.innerHTML = `<button class="backBtn">${esc(T.back)}</button><b>${esc(a.t)}</b>`;
-    head.querySelector('.backBtn').onclick = () => { if (history.state?.album) history.back(); else back(); };
+    head.querySelector('.backBtn').onclick = () => { if (history.state?.album && backs[backs.length - 1] === 'album') history.back(); else { dropBack('album'); back(); } };
     $('results').append(head);
     if (!Array.isArray(got)) {
       const n = document.createElement('li'); n.className = 'emptyNote';
@@ -811,10 +824,10 @@ function redrawLibOpen() {
 }
 // (opening a list is a step the phone's own Back takes back, as an album's is: function critic round 26)
 function openLib(sub, kind) {
-  if (!libOpen) history.pushState({ lib: true }, '', location.href);
+  if (!libOpen) { history.pushState({ lib: true }, '', location.href); backs.push('lib'); }
   renderLib(sub, kind);
 }
-function closeLib() { if (history.state?.lib) history.back(); else renderLib(); }
+function closeLib() { if (history.state?.lib && backs[backs.length - 1] === 'lib') history.back(); else { dropBack('lib'); renderLib(); } }
 function renderLib(sub, kind) {
   const grid = $('lists'), list = $('libList');
   grid.innerHTML = ''; list.innerHTML = ''; shownLib = [];

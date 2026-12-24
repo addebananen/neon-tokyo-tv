@@ -1551,12 +1551,19 @@ fi
 # (the tab opens with the rail in focus, open over the page: Right goes into the page first, as
 # run 628's shots showed the rail moving instead; four Downs reach Clear History, never pressed:
 # a slip onto the switch above it would pause what the later steps count on)
+acc_before=$(adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -c "account page shown" || true)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
 sleep 4
 # (asked once more when the tab didn't change: run 658 stayed on the Library)
-if ! wait_for "YOUR PHONE" 4; then
-  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
-  wait_for "YOUR PHONE" 6 || echo "::warning::The account tab never opened from its intent"
+# (the page's own log line counts too: run 669 showed the page while the screen's text dump failed)
+account_up() { [ "$(adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -c "account page shown" || true)" -gt "${acc_before:-0}" ] || screen_has "YOUR PHONE"; }
+if ! account_up; then
+  sleep 3
+  if ! account_up; then
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+    sleep 5
+    account_up || echo "::warning::The account tab never opened from its intent"
+  fi
 fi
 key DPAD_RIGHT; sleep 1.5
 yshot yt-account
@@ -1766,11 +1773,31 @@ if [ -n "$sln" ]; then
 else
   echo "::warning::Now Playing's More has no Sleep timer row"
 fi
+# (then the fade between songs, function critic round 26: OK once is 3 s, three more go round to
+# off again, so later steps hear the songs as they are)
+fdn=$(printf '%s\n' "$rows" | grep -n "^Fade between songs" | head -n 1 | cut -d: -f1)
+if [ -n "$fdn" ]; then
+  for _ in $(seq $((at + 1)) "$fdn"); do key DPAD_DOWN; done
+  at=$fdn
+  key DPAD_CENTER; sleep 1
+  adb logcat -d -s NeonYouTube:I | grep "fade between songs:" | tail -n 1 | grep -q "fade between songs: 3 s" || echo "::warning::Now Playing's Fade between songs did not step to 3 s"
+  for _ in 1 2 3; do key DPAD_CENTER; sleep 0.4; done
+  sleep 0.6
+  adb logcat -d -s NeonYouTube:I | grep "fade between songs:" | tail -n 1 | grep -q "fade between songs: off" || echo "::warning::Fade between songs did not go round to off"
+else
+  echo "::warning::Now Playing's More has no Fade between songs row"
+fi
 if [ -n "$shn" ]; then
   for _ in $(seq $((at + 1)) "$shn"); do key DPAD_DOWN; done
   key DPAD_CENTER; sleep 2
   yshot ytm-share
   adb logcat -d -s NeonYouTube:I | grep -q "card menu: share link for" || echo "::warning::The song's Share showed no link (Now Playing's More)"
+  # (the song playing can be shared from where it is, and Back goes back to the menu's rows:
+  # looks critic round 26)
+  key DPAD_CENTER; sleep 0.8
+  adb logcat -d -s NeonYouTube:I | grep -q "card menu: share start at" || echo "::warning::The song's Share had no Start at switch"
+  key BACK; sleep 1
+  adb logcat -d -s NeonYouTube:I | grep -q "card menu: back to its rows" || echo "::warning::Back on the song's Share did not go back to the menu's rows"
 else
   echo "::warning::Now Playing's More has no Share row"
 fi
@@ -1785,7 +1812,7 @@ adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot ytm-queue-menu
 adb logcat -d -s NeonYouTube:I | grep -q "card menu: .*(Queue)" || echo "::warning::OK held on a queue song did not open its menu (run 375: Back left the focus on Play, Right went to Next)"
 key BACK; sleep 1.5
-adb logcat -d -s NeonYouTube:I | grep -E "repeat|shuffle|card menu|radio" | tail -n 12 > "$OUT/ytm-modes.txt" 2>&1 || true
+adb logcat -d -s NeonYouTube:I | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
 # Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they
 # came over the brokers): the host's sheet with the night's rules and the guests, then a guest's
 # skip taking the song away at once (no votes, no reactions: Adrian 2026-12-22)
@@ -1877,7 +1904,7 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   adb logcat -d -s NeonYouTube:I | grep -E "music rows=|quick picks" | tail -n 6 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   # (the radios the picks come from: run 563's YouTube Music answered "next" with 403 Forbidden)
   adb logcat -d -s NeonYtMusic:I | grep -E "radio from|next: HTTP|next failed" | tail -n 4 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
-  grep -qE "quick picks: [0-9]+ songs from (the radios|YouTube.s picks)" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"
+  grep -qE "quick picks: [0-9]+ songs from (the radios|YouTube.s picks|YouTube Music.s search)" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"
   key BACK; sleep 1; key BACK; sleep 1
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"

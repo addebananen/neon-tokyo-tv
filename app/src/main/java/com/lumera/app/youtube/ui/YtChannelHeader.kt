@@ -108,6 +108,18 @@ internal fun ChannelHeader(
             if (subscribed == null) subscribed = meta.isSubscribed
             if (!com.lumera.app.os.NeonOs.active || (avatar != null && subscribers != null)) break
         }
+        // (Neon Tokyo OS: no picture from the videos' details (refused, or none sent): the artist's
+        // own round picture from YouTube Music's Artists search, the same channel or the same name;
+        // looks and function critics round 28 found a letter where a face was to be had, m-103)
+        if (com.lumera.app.os.NeonOs.active && avatar == null && screen.title.isNotBlank()) {
+            val artists = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(screen.title, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
+            val same = artists.firstOrNull { it.id == screen.channelId } ?: artists.firstOrNull { it.title.trim().equals(screen.title.substringBefore(" - Topic").trim(), ignoreCase = true) }
+            same?.thumb?.takeIf { it.isNotBlank() }?.replace(Regex("""=w\d+-h\d+"""), "=w544-h544")?.let {
+                avatar = it
+                ChannelPictures.keep(screen.channelId, it)
+                Log.i("NeonYouTube", "channel ${screen.title}: picture from YouTube Music's artist")
+            }
+        }
         // Only when the video is the channel's own (a "featured" row can lead with someone else's)
         if (!any) return@LaunchedEffect
         avatar?.let { ChannelPictures.keep(screen.channelId, it) }
@@ -127,11 +139,14 @@ internal fun ChannelHeader(
                 model = ImageRequest.Builder(context).data(b).size(1600, 330).crossfade(500).build(),
                 contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize()
-                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.55f }
+                    // (dimmer, and melting over most of its height and from further left on a soft
+                    // curve: a bright artist picture ended in a hard band at the head's foot and a cut
+                    // at its left; looks critic round 28, m-103/m-104)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.4f }
                     .drawWithContent {
                         drawContent()
-                        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.34f to Color.Transparent, 0.78f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.28f to Color.Transparent, 0.55f to Color.Black.copy(alpha = 0.45f), 0.88f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 0.3f to Color.Black.copy(alpha = 0.85f), 0.65f to Color.Black.copy(alpha = 0.35f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }
             )
         }
@@ -159,12 +174,15 @@ internal fun ChannelHeader(
             }
         )
         // (on the rows' own left line: the picture stood 16 dp right of the cards under it; looks critic round 8)
-        Row(Modifier.padding(start = LocalYtGutter.current, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (Neon Tokyo OS: the picture's top on the eyebrow's, as an album's cover stands by its
+        // heading: centred on the whole block, "CHANNEL" stood above it; looks critic round 29, m-103)
+        val topLine = com.lumera.app.os.NeonOs.active
+        Row(Modifier.padding(start = LocalYtGutter.current, top = 40.dp, end = 56.dp), verticalAlignment = if (topLine) Alignment.Top else Alignment.CenterVertically) {
             // (the channel's initial on its colour lies under the picture, so a channel whose
             // picture never comes shows a monogram, not a hole: looks critic round 7)
             val who = screen.title.trim()
             Box(
-                Modifier.size(104.dp).clip(CircleShape)
+                Modifier.padding(top = if (topLine) 4.dp else 0.dp).size(104.dp).clip(CircleShape)
                     .background(
                         if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
                         else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)

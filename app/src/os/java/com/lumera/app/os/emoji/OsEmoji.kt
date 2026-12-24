@@ -30,5 +30,17 @@ internal object OsEmoji {
                     })
             )
         }.onFailure { Log.w("NeonEmoji", "bundled emoji not set up", it) }
+        // (loaded by itself too, a moment after the start, should androidx.startup's own load never
+        // come: run 665 logged neither loaded nor failed 12 s after the music tab's fresh start)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            runCatching {
+                val e = EmojiCompat.get()
+                val state = e.loadState
+                if (state == EmojiCompat.LOAD_STATE_DEFAULT || state == EmojiCompat.LOAD_STATE_FAILED) {
+                    Log.i("NeonEmoji", "bundled emoji font: loading (state was $state)")
+                    e.load()
+                }
+            }.onFailure { Log.w("NeonEmoji", "bundled emoji font could not be loaded", it) }
+        }, 1_500L)
     }
 }

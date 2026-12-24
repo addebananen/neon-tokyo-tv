@@ -364,7 +364,14 @@ internal object MusicListens {
      */
     suspend fun picks(): YtRow? {
         val heardAll = all()
-        if (heardAll.size < ROW_AT) return null
+        // (signed in, the account's liked songs seed it too, two artists of them, so a box new to
+        // an account has Quick picks from its first start and a like made on a phone counts:
+        // function critic round 30)
+        val accountLoved = if (com.lumera.app.os.NeonOs.active) runCatching {
+            HomeRows.likedSongsFor(HomeRows.accountKey()).filter { it.playable && it.id !in disliked() }
+                .distinctBy { it.channel.ifBlank { it.id } }.take(2)
+        }.getOrDefault(emptyList()) else emptyList()
+        if (heardAll.size < ROW_AT && accountLoved.isEmpty()) return null
         // the two most heard artists first (a tie goes to the one heard last), one seed song each,
         // then the last two songs heard by others, so one artist heard most doesn't fill the row
         // (function critic round 14: run 570's row came from Queen's radio alone)
@@ -377,7 +384,8 @@ internal object MusicListens {
         // play; function critic round 18 found likes changing nothing in Quick picks)
         val picked = (top + lately).map { it.channel.ifBlank { it.id } }.toSet()
         val loved = liked().filter { it.channel.ifBlank { it.id } !in picked && it.id !in disliked() }.distinctBy { it.channel.ifBlank { it.id } }.take(2)
-        val seeds = top + lately + loved
+        val lovedWho = (picked + loved.map { it.channel.ifBlank { it.id } }).toSet()
+        val seeds = top + lately + loved + accountLoved.filter { it.channel.ifBlank { it.id } !in lovedWho }
         if (picksRow == null) loadPicks()
         val key = seeds.joinToString(",") { it.channel.ifBlank { it.id } }
         val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L
@@ -422,6 +430,25 @@ internal object MusicListens {
                 j++
             }
             from = "YouTube's picks"
+        }
+        // (and YouTube Music's Songs search for the seeds' artists, which still answered while its
+        // radios and YouTube's details were refused: function critic round 28 found no row then)
+        if (out.size < 6) {
+            val artists = seeds.map { it.channel.substringBefore(" - Topic").trim() }.filter { it.isNotBlank() }.distinct().take(4)
+            val found = kotlinx.coroutines.coroutineScope {
+                artists.map { a ->
+                    async {
+                        runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.searchKind(a, -1) } }.getOrNull().orEmpty().flatMap { it.items }
+                            .filter { it.playable && it.kind == YtVideo.Kind.Music && !it.isLive && it.id !in heard }
+                    }
+                }.awaitAll()
+            }
+            var k = 0
+            while (out.size < 20 && found.any { k < it.size }) {
+                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = v.channel.ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                k++
+            }
+            if (out.size >= 6) from = "YouTube Music's search for ${artists.joinToString { it.take(20) }}"
         }
         if (out.size < 6) {
             Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios and YouTube's picks, no row")

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -97,6 +98,8 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     // both ends; looks critic round 23)
     val os = com.lumera.app.os.NeonOs.active
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // (said once it is on screen: the CI walk reads it when the screen's text can't be read)
+    if (os) androidx.compose.runtime.LaunchedEffect(Unit) { android.util.Log.i("NeonYouTube", "account page shown") }
     Column(Modifier.fillMaxSize()) {
     // (the page's title as every page's, not one more eyebrow over the groups' eyebrows: looks
     // critic round 25 read "ACCOUNT" and "YOUR PHONE" as two headings in one, m-118)
@@ -110,9 +113,16 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 if (account?.avatar != null) {
                     AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape))
                     Spacer(Modifier.width(20.dp))
+                } else if (os && account == null) {
+                    // (Neon Tokyo OS: signed out, a plain person in a disc beside a status line, not a
+                    // second headline as large as the page's own: looks critic round 28, m-119)
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Person, null, tint = Yt.Muted, modifier = Modifier.size(30.dp))
+                    }
+                    Spacer(Modifier.width(18.dp))
                 }
                 Column {
-                    Text(account?.name?.ifBlank { null } ?: osEn("Inte inloggad", "Not signed in"), style = YtType.headline(30.sp))
+                    Text(account?.name?.ifBlank { null } ?: osEn("Inte inloggad", "Not signed in"), style = if (os && account == null) Yt.body(22.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.SemiBold) else YtType.headline(30.sp))
                     Text(account?.email?.ifBlank { null } ?: osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
                 }
             }

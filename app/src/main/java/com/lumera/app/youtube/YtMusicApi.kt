@@ -205,8 +205,23 @@ object YtMusicApi {
                 (lengthMs <= 0 || s.durationMs <= 0 || kotlin.math.abs(s.durationMs - lengthMs) <= maxOf(20_000L, lengthMs / 8))
         }
         records[videoId] = hit?.id.orEmpty()
+        hit?.thumb?.takeIf { it.isNotBlank() }?.let { recordCovers[videoId] = YtMusicParse.sharper(it) }
         Log.i(TAG, "record of $videoId: ${hit?.let { "${it.id} (${it.title} / ${it.channel})" } ?: "none found"}")
         return hit?.id
+    }
+
+    private val recordCovers = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Neon Tokyo OS: the square cover of a music video's own record on YouTube Music, for Now
+     * Playing when no album cover was found: the video's still, burned-in "HD" and label marks and
+     * all, stood at rest and on the deck (looks and function critics round 27, m-140). Null: none.
+     */
+    suspend fun recordCover(v: YtVideo): String? = withContext(Dispatchers.IO) {
+        recordCovers[v.id]?.let { return@withContext it }
+        if (records[v.id] == "") return@withContext null
+        runCatching { recordOf(v.id, v.title, v.channel, v.durationMs) }.getOrNull()
+        recordCovers[v.id]
     }
 
     private val relatedIds = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -483,6 +498,12 @@ object YtMusicApi {
     suspend fun channelBanner(channelId: String): String? {
         if (!channelId.startsWith("UC")) return null
         banners[channelId]?.let { return it.ifEmpty { null } }
+        // (read and searched off the main thread: the channel's answer is over a megabyte, and the
+        // first visit to a channel hitched; function critic round 27)
+        return withContext(Dispatchers.Default) { bannerFetched(channelId) }
+    }
+
+    private suspend fun bannerFetched(channelId: String): String? {
         val web = "2." + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(System.currentTimeMillis() - 4 * 86_400_000L)) + ".01.00"
         val body = "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"$web\",\"hl\":\"en\",\"gl\":\"$region\"},\"user\":{}},\"browseId\":${quote(channelId)}}"
         val request = Request.Builder().url("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")
@@ -506,15 +527,26 @@ object YtMusicApi {
             }
         } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null } ?: return null
         val root = YtMusicParse.parse(text)
-        val url = root?.let { YtMusicParse.bannerOf(it) }
+        var url = root?.let { YtMusicParse.bannerOf(it) }
+        // (an artist's channel: YouTube Music's wide picture of them when YouTube's answer has no
+        // banner; run 665's channel answer came with none at all)
+        var fromMusic = false
+        var musicAnswered = false
+        if (url == null) {
+            val music = runCatching { post("browse", "\"browseId\":${quote(channelId)}") }.getOrNull()
+            musicAnswered = music != null
+            url = music?.let { YtMusicParse.immersiveBannerOf(it) }
+            fromMusic = url != null
+        }
         // (kept as "none" only when the answer had a page header without one: an answer of another
         // shape is asked again next time; function critic round 26)
-        if (url != null || root?.takeIf { it.isJsonObject }?.asJsonObject?.has("header") == true) banners[channelId] = url.orEmpty()
+        // (and only when YouTube Music answered too: a failed ask is asked again; round 27)
+        if (url != null || (musicAnswered && root?.takeIf { it.isJsonObject }?.asJsonObject?.has("header") == true)) banners[channelId] = url.orEmpty()
         // (what came instead, to tell a channel with none from an answer of another shape)
         val shape = if (url != null) "" else " (${text.length} chars; " + (root?.takeIf { it.isJsonObject }?.asJsonObject?.let { o ->
             o.keySet().joinToString(",") + "; header " + (o.get("header")?.takeIf { it.isJsonObject }?.asJsonObject?.keySet()?.joinToString(",") ?: "none")
         } ?: "not JSON") + "; " + listOf("imageBannerViewModel", "tvBanner", "\"banner\"").filter { text.contains(it) }.joinToString(",").ifEmpty { "no banner keys" } + ")"
-        Log.i(TAG, "channel $channelId: ${if (url != null) "banner" else "no banner$shape"}")
+        Log.i(TAG, "channel $channelId: ${if (url != null) (if (fromMusic) "banner from YouTube Music" else "banner") else "no banner$shape"}")
         return url
     }
 

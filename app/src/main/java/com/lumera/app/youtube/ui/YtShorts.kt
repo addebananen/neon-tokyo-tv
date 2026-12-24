@@ -142,7 +142,21 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         val column = min(side - gap - 36.dp, 300.dp)
 
         // The line under the video, as long as the video is wide
-        Box(
+        // (Neon Tokyo OS: over the video's foot inside the screen's safe area, on a soft night of
+        // its own, rounded: on the screen's very edge a TV's overscan could cut it; looks critic round 26)
+        if (com.lumera.app.os.NeonOs.active) Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 26.dp)
+                .width(frame - 36.dp)
+                .height(4.dp)
+                .drawBehind {
+                    val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                    drawRoundRect(Color.Black.copy(alpha = 0.32f), topLeft = Offset(-1.dp.toPx(), -1.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 2.dp.toPx(), size.height + 2.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
+                    drawRoundRect(Color.White.copy(alpha = 0.3f), cornerRadius = r)
+                    if (done > 0f) drawRoundRect(Yt.Red, size = size.copy(width = (size.width * done).coerceAtLeast(size.height)), cornerRadius = r)
+                }
+        ) else Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .width(frame)
@@ -160,7 +174,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = side + frame + gap)
-                .width(column)
+                // (Neon Tokyo OS: the words end on the safe line too, where the buttons under them end:
+                // looks critic round 27 found the title running to x1223, m-111)
+                .width(if (com.lumera.app.os.NeonOs.active) column - 20.dp else column)
                 .graphicsLayer { alpha = words() }
                 .padding(bottom = 48.dp)
         ) {
@@ -189,7 +205,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 asking = false
             }
             if (title.isBlank() && channel.isBlank() && gaveUp) {
-                Text(if (asking) "Asking YouTube again for this Short\u2019s details \u2026" else "Couldn\u2019t load this Short\u2019s details",
+                Text(if (asking) "Asking YouTube again for this Short\u2019s details\u2026" else "Couldn\u2019t load this Short\u2019s details",
                     style = Yt.body(15.sp, Yt.Muted), maxLines = 2)
                 if (!asking) Text("Down plays the next Short", style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.7f)), modifier = Modifier.padding(top = 6.dp))
             } else if (title.isBlank() && channel.isBlank()) {
@@ -208,7 +224,8 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                     Text(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
                 Text(
-                    playerTitle(title),
+                    // (a closing emoji kept on its word's line, never alone on one: looks critic round 27, m-112)
+                    playerTitle(title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
                     style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 4, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 12.dp)
                 )
@@ -285,9 +302,28 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
     }
 }
 
+/** Neon Tokyo OS: the emoji (and their joiners) a title ends with, and the gap before them. */
+private val TRAILING_EMOJI = Regex("""\s+((?:[\p{So}\p{Sk}\uFE0F\u200D]|[\uD800-\uDBFF][\uDC00-\uDFFF])+)\s*$""")
+
 @Composable
 private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, shown: Boolean = true) {
     val ink = if (enabled) Yt.Text else Yt.Muted.copy(alpha = 0.5f)
+    // (Neon Tokyo OS: a key to press, not a pill: drawn as buttons they never took the focus, so
+    // they read as broken; the remote's key in a keycap, what it does beside it; looks critic round 26)
+    if (com.lumera.app.os.NeonOs.active) {
+        Row(
+            Modifier.graphicsLayer { alpha = if (shown) 1f else 0f }.padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(label, style = Yt.body(13.sp, if (enabled) Yt.Muted else Yt.Muted.copy(alpha = 0.5f), FontWeight.Medium), textAlign = TextAlign.End)
+            Box(
+                Modifier.size(26.dp).border(1.dp, ink.copy(alpha = if (enabled) 0.45f else 0.25f), RoundedCornerShape(7.dp)),
+                contentAlignment = Alignment.Center
+            ) { Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp)) }
+        }
+        return
+    }
     Row(
         Modifier
             .graphicsLayer { alpha = if (shown) 1f else 0f }
@@ -321,6 +357,26 @@ internal fun toggleChat(context: android.content.Context, now: com.lumera.app.yo
     val settings = com.lumera.app.youtube.YtSettings.get(context)
     if (chatIsReplay(now)) { chatReplayOn.value = !chatReplayOn.value; settings.chatReplay = chatReplayOn.value }
     else { liveChatOn.value = !liveChatOn.value; settings.liveChat = liveChatOn.value }
+}
+
+/**
+ * Neon Tokyo OS: the live chat's heading, a red LIVE mark and CHAT with how many watch: one for the
+ * chat and for its waiting panel, so nothing moves when the chat comes (looks critic round 30).
+ */
+@Composable
+internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Boolean = false, watching: String = "") {
+    if (!replay) {
+        Text(
+            "LIVE", style = YtType.eyebrow(11.sp, Color.White),
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+    }
+    Text(
+        if (replay) "CHAT REPLAY" else ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: "")),
+        style = YtType.eyebrow(11.sp, Yt.Muted),
+        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+    )
 }
 
 /**
@@ -425,20 +481,21 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 else Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
         ) {
             // (a finished stream's chat is no live one: no red LIVE mark over a replay)
-            if (replayAt == null) {
+            if (os) LiveChatHead(replay = replayAt != null, watching = watching)
+            else {
+                if (replayAt == null) {
+                    Text(
+                        "LIVE", style = YtType.eyebrow(11.sp, Color.White),
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
                 Text(
-                    "LIVE", style = YtType.eyebrow(11.sp, Color.White),
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+                    "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
+                    style = Yt.body(13.sp, Color.White, FontWeight.Medium),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.width(10.dp))
             }
-            Text(
-                if (os && replayAt != null) "CHAT REPLAY"
-                else if (os) ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: ""))
-                else "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
-                style = if (os) YtType.eyebrow(11.sp, Yt.Muted) else Yt.body(13.sp, Color.White, FontWeight.Medium),
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
         }
         pinned?.takeIf { os }?.let { pin ->
             Row(
@@ -480,7 +537,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
             }
         }
         if (lines.isEmpty()) Text(
-            if (replayAt != null) "No messages here yet" else "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),
+            if (replayAt != null) "No messages here yet" else "Waiting for messages…", style = Yt.body(13.sp, Yt.Muted),
             modifier = if (os) Modifier.padding(horizontal = 22.dp, vertical = 6.dp)
                 else Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 7.dp)
         )
@@ -540,8 +597,10 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     // (the row itself left to right, as the screen is: the name first beside its
                     // picture, the message in its own direction inside its isolate; looks critic
                     // round 21 found a right-to-left row moving "@name" to the line's far end, m-102)
+                    // (and its lines balanced, so no lone letter or word hangs on the last: looks
+                    // critic round 29, m-102)
                     style = Yt.body(if (big) 15.sp else 13.sp, Yt.Text).let { st ->
-                        if (os) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr) else st
+                        if (os) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else st
                     },
                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)

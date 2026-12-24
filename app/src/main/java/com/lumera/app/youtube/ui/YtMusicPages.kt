@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osBottomFade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -175,7 +176,9 @@ private fun AlbumPage(
         LazyColumn(
             state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
             // (Neon Tokyo OS: the songs scrolled up pass under a soft edge, not a hard cut at the top)
-            modifier = Modifier.osTopFade(56.dp, clear = 0.25f) { list.canScrollBackward }
+            // (and melt at the foot while more wait below, as the queue and Related do: looks critic
+            // round 27 found the album's seventh song cut at the screen's edge, m-124)
+            modifier = Modifier.osTopFade(56.dp, clear = 0.25f) { list.canScrollBackward }.osBottomFade(56.dp) { list.canScrollForward }
         ) {
             item(key = "head") {
                 Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
