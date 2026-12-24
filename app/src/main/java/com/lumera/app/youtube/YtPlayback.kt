@@ -523,6 +523,8 @@ object YtPlayback {
         skippedOnce.clear()
         recoverJob?.cancel()
         recoveries = 0
+        // (the stand-in's two fresh starts are per opening, not for the whole run: function critic round 19)
+        standInTries.remove(video.id)
         ensureSession(context)
         val type = if (music) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE
         // Songs as music, videos as films: the TV's sound modes and the audio focus treat them right
