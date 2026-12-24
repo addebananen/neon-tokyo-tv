@@ -78,9 +78,12 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     val b = Offset(w * (0.72f + 0.1f * sin(t)), h * (0.6f + 0.12f * cos(t * 1.5f)))
                     // (a faint wash of it over the whole night first, so no corner stays cold navy
                     // beside the warm pools: looks critic round 20, m-135)
-                    if (com.lumera.app.os.NeonOs.active) drawRect(c.copy(alpha = 0.12f))
-                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = 0.55f), Color.Transparent), center = a, radius = w * 0.55f))
-                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = 0.32f), Color.Transparent), center = b, radius = w * 0.45f))
+                    // (Neon Tokyo OS: softer all round, the wash and the pools: a small blue label
+                    // in the picture turned the whole screen royal blue; looks critic round 22, m-137)
+                    val os = com.lumera.app.os.NeonOs.active
+                    if (os) drawRect(c.copy(alpha = 0.06f))
+                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = if (os) 0.40f else 0.55f), Color.Transparent), center = a, radius = w * 0.55f))
+                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = if (os) 0.24f else 0.32f), Color.Transparent), center = b, radius = w * 0.45f))
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f))))
                 }
         ) {

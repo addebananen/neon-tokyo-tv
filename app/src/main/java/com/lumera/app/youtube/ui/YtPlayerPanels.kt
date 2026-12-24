@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -338,7 +339,10 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
                     failed -> "YouTube didn\u2019t send the description. OK asks again."
                     else -> "The description hasn\u2019t come from YouTube yet. Asking again\u2026"
                 }) else words,
-                style = Yt.body(16.sp, Yt.Text).copy(lineHeight = 24.sp)
+                // (Neon Tokyo OS: a reading line of about seventy letters, a size up: ninety-five
+                // to a line across the panel read as a wall; looks critic round 22, m-83)
+                style = if (os) Yt.body(17.sp, Yt.Text).copy(lineHeight = 26.sp) else Yt.body(16.sp, Yt.Text).copy(lineHeight = 24.sp),
+                modifier = if (os) Modifier.widthIn(max = 540.dp) else Modifier
             )
             Spacer(Modifier.height(12.dp))
         }

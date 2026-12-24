@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.focusable
@@ -547,7 +548,10 @@ fun CardMenuSheet(
                     // the screen's foot with no way to them)
                     // (and melting under the header once scrolled: the first row slid under it
                     // whole; looks critic round 20, m-128)
-                    if (com.lumera.app.os.NeonOs.active) Modifier.weight(1f, fill = false).osTopFade(22.dp, clear = 0.15f) { rowsScroll.value > 0 }.verticalScroll(rowsScroll) else Modifier
+                    // (and the foot melting too while rows wait below it, so a row cut through its
+                    // words never stands at the bottom: looks critic round 22, m-71)
+                    if (com.lumera.app.os.NeonOs.active) Modifier.weight(1f, fill = false).osTopFade(22.dp, clear = 0.15f) { rowsScroll.value > 0 }
+                        .footFade(28.dp) { rowsScroll.value < rowsScroll.maxValue }.verticalScroll(rowsScroll) else Modifier
                 ) {
                     actions.forEachIndexed { i, (action, label) ->
                         // (the sleep timer as the player's settings have it: its name, what it is set
@@ -648,4 +652,22 @@ private fun savedLabel(video: YtVideo, signedIn: Boolean): String = when {
     signedIn || !com.lumera.app.os.NeonOs.active -> "Save to your library"
     com.lumera.app.youtube.MusicListens.isSaved(video) -> "Take out of Saved on this TV"
     else -> "Save on this TV"
+}
+
+/** Neon Tokyo OS: a list that runs on below its foot melts away over [height] there, while [on]. */
+private fun Modifier.footFade(height: androidx.compose.ui.unit.Dp, on: () -> Boolean): Modifier = drawWithContent {
+    if (!on()) { drawContent(); return@drawWithContent }
+    val h = height.toPx().coerceAtMost(size.height)
+    val top = size.height - h
+    val reach = 96.dp.toPx()
+    androidx.compose.ui.graphics.drawscope.clipRect(-reach, -reach, size.width + reach, top) { this@drawWithContent.drawContent() }
+    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(-reach, top, size.width + reach, size.height), androidx.compose.ui.graphics.Paint())
+    androidx.compose.ui.graphics.drawscope.clipRect(-reach, top, size.width + reach, size.height) { this@drawWithContent.drawContent() }
+    drawRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Black, 0.85f to androidx.compose.ui.graphics.Color.Transparent, startY = top, endY = size.height),
+        topLeft = androidx.compose.ui.geometry.Offset(-reach, top),
+        size = androidx.compose.ui.geometry.Size(size.width + 2 * reach, h),
+        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+    )
+    drawContext.canvas.restore()
 }

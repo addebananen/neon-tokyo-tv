@@ -162,8 +162,11 @@ fun YtSearch(
         // word typed, then YouTube's; function critic round 17, m-106)
         val own = if (com.lumera.app.os.NeonOs.active && channel != null) {
             val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            // (the channel's own name taken off each title's front: inside its search every line
+            // began "Rick Astley -" and was cut; looks critic round 22, m-106)
+            val who = Regex("^" + Regex.escape(channel.title.trim()) + "\\s*[-\u2013\u2014:|]\\s*", RegexOption.IGNORE_CASE)
             model.channelTitles[channel.channelId].orEmpty().filter { t -> val l = t.lowercase(); words.all { it in l } }
-                .map { it.take(60) }.take(6)
+                .map { t -> t.replace(who, "").ifBlank { t }.take(60) }.distinct().take(6)
         } else emptyList()
         suggestions = if (own.size >= 6) own else (own + YtEngine.suggestions(query).filter { s -> own.none { it.equals(s, true) } }).take(6)
     }

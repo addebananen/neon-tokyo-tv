@@ -682,11 +682,15 @@ fun YtPlayerScreen(
                     // (and over the "Skip intro" pill at the foot while it shows: looks critic round 9
                     // found the pill on the words' line, m-85)
                     val pill = now.asking != null && !controls && menu == null && !browseShown
+                    // (Neon Tokyo OS: with the deck up and a chip of the moment in its row over it
+                    // (Skip intro, Undo skip, Start over, Play next now), the words go over that row
+                    // too: they shared its band; looks critic round 22, m-87)
+                    val momentRow = os && controls && !browseShown && (now.asking != null || now.skippedFrom >= 0 || now.resumedFrom > 0 || now.countdown?.early == true)
                     // (0.20: at 0.14 the words still touched the pill's top corner, looks critic round 10, m-85)
                     // (Neon Tokyo OS: a video with chapters carries the chapter's name over the line,
                     // which lifts the deck by its height: run 570's words sat on Previous and Pause, m-98)
                     val chapterLine = if (os && controls && now.chapters.isNotEmpty()) 30f * dp else 0f
-                    val lift = if (controls && !browseShown) -0.40f * h - chapterLine else if (pill) -0.20f * h else if (short) -0.06f * h else -0.05f * h
+                    val lift = if (controls && !browseShown) -(if (momentRow) 0.54f else 0.40f) * h - chapterLine else if (pill) -0.20f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -1672,7 +1676,12 @@ fun DeckButton(
                 .graphicsLayer { alpha = 1f - f }.clip(CircleShape).background(LitRed)
         )
         // Still loading: a ring round the button rather than one over the picture
-        if (busy) NeonSpinner(Modifier.align(Alignment.Center).graphicsLayer { scaleX = 1.32f; scaleY = 1.32f }, size = size)
+        // (Neon Tokyo OS: only a wait that lasts: the short one after a skip or a seek drew a ring
+        // round Pause that read as a timer; looks critic round 22, m-88/m-96)
+        val busyShown by androidx.compose.runtime.produceState(false, busy) {
+            if (busy && com.lumera.app.os.NeonOs.active) { delay(800); value = true } else value = busy
+        }
+        if (busyShown) NeonSpinner(Modifier.align(Alignment.Center).graphicsLayer { scaleX = 1.32f; scaleY = 1.32f }, size = size)
         if (badge != null) {
             // the badge rides on the button's top right edge, outside its clip
             Text(
