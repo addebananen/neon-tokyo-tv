@@ -527,7 +527,9 @@ fun CinematicLayout(
             onHeroRest(item)
         }
         val heroKey = heroTrailer?.takeIf { com.lumera.app.BuildConfig.NEON_OS && it.first == shownId && focusedHub == null }?.second
-        CinematicBackground(backdropShown, motion = if (heroKey == null) null else { m ->
+        // (On TV now in focus: no film's picture behind a live programme, the last poster held
+        // under it showed through the channel's night, CI run 668)
+        CinematicBackground(if (focusedHub?.rowId == OsOnTvFocus.ROW_ID) null else backdropShown, motion = if (heroKey == null) null else { m ->
             com.lumera.app.ui.details.OsHeroMotion(heroKey, active = true, keys = osHomeKeys, modifier = m)
         })
         Crossfade(targetState = focusedHub?.let { Triple(it.title, it.serviceCode, it.rowId) }, animationSpec = tween(400), label = "HubGlow") { hub ->
