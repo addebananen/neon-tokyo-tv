@@ -425,6 +425,9 @@ fun YtCard(
             .crossfade(180)
             .build()
     }
+    val waitTint = if (com.lumera.app.os.NeonOs.active) remember(video.channel, video.title) {
+        androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Yt.Raised, 0.8f)
+    } else Yt.Raised
     Column(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier.width(width))
@@ -458,10 +461,14 @@ fun YtCard(
                 )
                 .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { lift }
                 .clip(cardShape)
-                .background(Yt.Raised)
                 // Neon Tokyo OS: until the picture comes, a quiet card rather than an empty box:
                 // a little light from the top and a faint play mark (a channel: a faint face)
-                .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind { ytWaiting(channel) } else Modifier)
+                // (on a night plate faintly lit in the channel's own colour, so a row still loading
+                // reads as cards on their way, not empty navy squares: looks critic round 22)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
+                    drawRect(waitTint)
+                    ytWaiting(channel, Color.White.copy(alpha = 0.13f), waitTint)
+                } else Modifier.background(Yt.Raised))
         ) {
             // Neon Tokyo OS: an album's square picture on a wide card (a YouTube Music song or
             // album among search results) shows whole, on a dim copy of itself, not cut to 16:9
