@@ -468,8 +468,12 @@ fun CardMenuSheet(
                     if (com.lumera.app.os.NeonOs.active) Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier
                 ) {
                     actions.forEachIndexed { i, (action, label) ->
+                        // (the sleep timer as the player's settings have it: its name, what it is set
+                        // to on the right, a chevron; looks critic round 16 found "Sleep timer: 15 min")
+                        val sleepRow = com.lumera.app.os.NeonOs.active && action == CardAction.Sleep
                         PickRow(
-                            PickItem(i, label, null), on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share,
+                            if (sleepRow) PickItem(i, "Sleep timer", label.substringAfter(": ", "Off").replaceFirstChar { it.uppercase() }) else PickItem(i, label, null),
+                            on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow,
                             modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).padding(horizontal = 10.dp)
                         ) {
                             when (action) {

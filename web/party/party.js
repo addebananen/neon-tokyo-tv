@@ -520,7 +520,8 @@ function songRow(s, i, opts = {}) {
   if (opts.add) li.dataset.mark = there;
   li.style.setProperty('--i', Math.min(i, 12));
   // (your own song in the queue says when it plays in place of your own name)
-  const sub = [s.c && esc(s.c), s.d && !opts.mine && fmt(s.d), s.by && !opts.mine && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).join(' · ');
+  // (its length kept on one's own row too, as every other row has it: looks critic round 16)
+  const sub = [s.c && esc(s.c), s.d && fmt(s.d), s.by && !opts.mine && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).join(' · ');
   li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
     (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +

@@ -989,7 +989,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                                     .focusGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(osEn("SORTERA", "SORT BY"), style = YtType.eyebrow(11.sp), modifier = Modifier.padding(end = 6.dp))
+                                // (the chips carry 18 dp of air under them: the same here, so the words
+                                // sit on the chips' middle line; looks critic round 16, m-104)
+                                Text(osEn("SORTERA", "SORT BY"), style = YtType.eyebrow(11.sp), modifier = Modifier.padding(end = 6.dp, bottom = 18.dp))
                                 sorts.forEachIndexed { i, (name, _) ->
                                     TextChip(if (sorting && sortPick == i) "$name\u2026" else name, lit = sortPick == i) { pickSort(i) }
                                 }

@@ -132,7 +132,7 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
             SponsorSegment.CATEGORY_OUTRO to osEn("Eftertexter", "End credits"),
             SponsorSegment.CATEGORY_PREVIEW_RECAP to osEn("Förhandstitt och repris", "Preview and recap"),
             SponsorSegment.CATEGORY_FILLER to osEn("Utfyllnad", "Filler"),
-            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to osEn("Prat i musikvideor", "Talk in music videos")
+            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to osEn("Prat i musikvideor", "Non-music part") // (the name the skip note gives it too: looks critic round 16)
         )
 
         val QUALITIES = listOf(0 to osEn("Bästa (upp till 4K)", "Best (up to 4K)"), 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")

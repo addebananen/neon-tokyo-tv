@@ -1188,7 +1188,10 @@ private fun ControlDeck(
                 val shownPos by remember { derivedStateOf { formatDuration((scrubTarget.longValue.takeIf { it >= 0 } ?: clock().pos).coerceAtLeast(1)) } }
                 // Neon Tokyo OS: the length's place is held ("--:--") until the video tells it
                 val shownDur by remember { derivedStateOf { clock().dur.let { if (it <= 0 && osDeck) "--:--" else formatDuration(it) } } }
-                Text(shownPos, style = Yt.body(14.sp, Yt.Text).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it })
+                // (Neon Tokyo OS: while the picture over the knob shows, its bubble says the time:
+                // this one rests, so the time isn't said twice; looks critic round 16, m-74)
+                val timeAlpha by animateFloatAsState(if (osDeck && scrubShown) 0f else 1f, tween(160), label = "timeAlpha")
+                Text(shownPos, style = Yt.body(14.sp, Yt.Text).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it }, modifier = Modifier.graphicsLayer { alpha = timeAlpha })
                 // (Neon Tokyo OS: the green under the bar named, the part still to come or playing:
                 // whole-OS critic round 55 found the band with no word for it, m-86)
                 val bandName by remember(now.segments) {
@@ -1565,7 +1568,9 @@ fun DeckButton(
                     // room; the dot alone under it was not: looks critic round 13, m-119)
                     if (com.lumera.app.os.NeonOs.active) {
                         drawCircle(androidx.compose.ui.graphics.lerp(rest ?: if (lit) Color(0x4DFFFFFF) else Color(0x99101318), Yt.GlowCore, f))
-                        if (f < 0.99f) drawCircle(Color.White.copy(alpha = (if (lit) 0.55f else 0.18f) * (1f - f)), this.size.minDimension / 2f - (if (lit) 1f else 0.5f).dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke((if (lit) 2f else 1f).dp.toPx()))
+                        // (on: the light plate and the dot under it, the white rim left to the focus
+                        // that rims cards and chips; looks critic round 16 read a lit CC as focused)
+                        if (f < 0.99f) drawCircle(Color.White.copy(alpha = (if (lit) 0.26f else 0.18f) * (1f - f)), this.size.minDimension / 2f - 0.5f.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1f.dp.toPx()))
                     } else drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.GlowCore, f))
                 }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
@@ -1979,7 +1984,8 @@ private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolea
  */
 @Composable
 private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, active: Boolean, back: Boolean, onPick: (Int) -> Unit) {
-    val items = listOf(PickItem(0, "Auto", osEn("Bästa nätet klarar", "Best your network handles") + (now.playingQuality?.let { osEn(" · nu ${it.label}", " · now ${it.label}") } ?: ""))) +
+    // (Neon Tokyo OS: what Auto plays now, plainly: looks critic round 16 read "Best your network handles · now 4K60" as one clumsy line)
+    val items = listOf(PickItem(0, "Auto", if (com.lumera.app.os.NeonOs.active) now.playingQuality?.let { "Playing ${it.label}" } ?: "Picks for your network" else osEn("Bästa nätet klarar", "Best your network handles") + (now.playingQuality?.let { osEn(" · nu ${it.label}", " · now ${it.label}") } ?: ""))) +
         now.qualities.map { PickItem(it.height, it.label, it.note) }
     val current = if (now.qualityPick > 0) now.qualities.firstOrNull { it.height <= now.qualityPick }?.height ?: 0 else 0
     PickSheet(osEn("VIDEOKVALITET", "VIDEO QUALITY"), items, current, active, back = back, onPick = onPick)

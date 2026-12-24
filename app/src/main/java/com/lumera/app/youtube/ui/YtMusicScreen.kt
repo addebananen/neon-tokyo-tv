@@ -375,7 +375,10 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                                 )
                                 now.video?.let { v -> now.addedBy[v.id] }?.let { by ->
                                     Spacer(Modifier.width(12.dp))
-                                    Pill("♪ $by", Yt.Sun, dark = true)
+                                    // (Neon Tokyo OS: who picked it in the party's amber words, as the
+                                    // queue's rows say it, not a filled chip here alone: looks critic round 16)
+                                    if (NeonOs.active) Text("♪ $by", style = Yt.body(16.sp, Yt.Sun, FontWeight.Medium), maxLines = 1)
+                                    else Pill("♪ $by", Yt.Sun, dark = true)
                                 }
                             }
                         }
@@ -458,7 +461,8 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                             Text(now.channel, style = Yt.body(19.sp, Yt.Muted, FontWeight.Medium), maxLines = 1)
                             now.video?.let { v -> now.addedBy[v.id] }?.let { by ->
                                 Spacer(Modifier.width(12.dp))
-                                Pill("♪ $by", Yt.Sun, dark = true)
+                                if (NeonOs.active) Text("♪ $by", style = Yt.body(19.sp, Yt.Sun, FontWeight.Medium), maxLines = 1)
+                                else Pill("♪ $by", Yt.Sun, dark = true)
                             }
                         }
                     }
@@ -974,10 +978,19 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             var whole by remember(list) { mutableStateOf(emptySet<Int>()) }
             val ninth = remember { FocusRequester() }
             var opened by remember { mutableStateOf(-1) }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // (Neon Tokyo OS: on the queue's own inset, its shelves' names as the pane's other
+            // headings, tracked capitals: looks critic round 16 set Related beside Up next, m-132/m-121)
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = if (NeonOs.active) PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 40.dp) else PaddingValues(0.dp)
+            ) {
                 list.forEachIndexed { r, row ->
                     item(key = "h$r") {
-                        Text(
+                        if (NeonOs.active) Text(
+                            row.title.uppercase(), style = YtType.eyebrow(11.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 8.dp, top = if (r == 0) 0.dp else 14.dp, bottom = 4.dp)
+                        )
+                        else Text(
                             row.title, style = Yt.body(12.sp, Color.White.copy(alpha = 0.62f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 8.dp, top = if (r == 0) 0.dp else 14.dp, bottom = 4.dp)
                         )
@@ -1033,7 +1046,7 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         AsyncImage(v.thumb, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(44.dp).clip(if (artist) CircleShape else RoundedCornerShape(6.dp)))
+            modifier = Modifier.size(if (NeonOs.active) 48.dp else 44.dp).clip(if (artist) CircleShape else RoundedCornerShape(6.dp)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(com.lumera.app.launcher.keepLastWord(v.title), style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1043,6 +1056,11 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
                 else -> v.channel
             }
             if (second.isNotBlank()) Text(second, style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        // (a song's length at the row's end, as the queue's rows have it: looks critic round 16)
+        if (NeonOs.active && v.durationMs > 0) {
+            Spacer(Modifier.width(16.dp))
+            Text(formatDuration(v.durationMs), style = Yt.body(12.sp, plateInk(Yt.Muted, f)), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(56.dp))
         }
     }
 }
@@ -1211,7 +1229,10 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
         // a pause in the singing
         // (Neon Tokyo OS: white, so a pause being sung lights as a line does: run 527's current
         // line was a pause, grey at full strength, and the words read as never lit, m-125)
-        Text("♪", style = Yt.body(18.sp, if (NeonOs.active) Yt.Text else Yt.Muted), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
+        // (and the same three dots as before the first line, one mark for every gap: looks
+        // critic round 16 found a note here and dots there)
+        if (NeonOs.active) Text("•  •  •", style = Yt.body(22.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
+        else Text("♪", style = Yt.body(18.sp, Yt.Muted), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
         return
     }
     // (Neon Tokyo OS: a long line breaks into even halves, no single word left on a line of its

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -256,7 +258,10 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 Text("SHORTS", style = YtType.eyebrow(12.sp, Yt.Text))
             }
             Spacer(Modifier.height(16.dp))
-            ShortsHint(Icons.Rounded.KeyboardArrowUp, "Previous", enabled = now.history.firstOrNull()?.isShorts == true)
+            // (nothing before the first Short: its Previous is not drawn at all, its place kept so
+            // Next stays put; a greyed pill read as broken, looks critic round 16)
+            val before = now.history.firstOrNull()?.isShorts == true
+            ShortsHint(Icons.Rounded.KeyboardArrowUp, "Previous", enabled = before, shown = before || !com.lumera.app.os.NeonOs.active)
             Spacer(Modifier.height(8.dp))
             ShortsHint(Icons.Rounded.KeyboardArrowDown, "Next", enabled = now.queued > 0)
         }
@@ -264,10 +269,11 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
 }
 
 @Composable
-private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean) {
+private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, shown: Boolean = true) {
     val ink = if (enabled) Yt.Text else Yt.Muted.copy(alpha = 0.5f)
     Row(
         Modifier
+            .graphicsLayer { alpha = if (shown) 1f else 0f }
             .clip(RoundedCornerShape(18.dp))
             .background(Color.White.copy(alpha = if (enabled) 0.1f else 0.04f))
             .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
@@ -320,11 +326,19 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         )
         // (with the deck up the chat sits above it, under the title: the newest four only; run 326's
         // nine lines climbed over the title and the clock)
+        // (Neon Tokyo OS: the messages as rows of one column on one pool, its width fixed, not a
+        // pile of bubbles each as wide as its words: looks critic round 16, m-102)
+        val os = com.lumera.app.os.NeonOs.active
+        if (lines.isNotEmpty()) Column(
+            if (os) Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xB0000000)).padding(vertical = 6.dp) else Modifier,
+            verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)
+        ) {
         lines.takeLast(if (compact) 4 else 7).forEach { line ->
             Row(
                 // (a firmer pool and lighter names: looks critic round 8 read grey names on
                 // see-through bubbles)
-                Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xB8000000)).padding(horizontal = 10.dp, vertical = 6.dp),
+                if (os) Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
+                else Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xB8000000)).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 // (the writer's initial on their colour under the picture, as channels have it: an
@@ -350,6 +364,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     style = Yt.body(13.sp, Yt.Text), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis
                 )
             }
+        }
         }
     }
 }

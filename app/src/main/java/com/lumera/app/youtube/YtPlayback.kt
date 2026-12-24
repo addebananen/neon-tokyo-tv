@@ -184,6 +184,9 @@ data class YtQuality(val height: Int, val fps: Int, val hdr: Boolean = false) {
         height >= 1440 -> "Quad HD"
         height >= 1080 -> "Full HD"
         height >= 720 -> "HD"
+        // (Neon Tokyo OS: every row named, the small ones too: looks critic round 16 found 480p and 360p bare)
+        com.lumera.app.os.NeonOs.active && height >= 480 -> "SD"
+        com.lumera.app.os.NeonOs.active -> "Data saver"
         else -> null
     }
 

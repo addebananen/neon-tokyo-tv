@@ -508,8 +508,10 @@ fun YtCard(
         Text(
             // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
             // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
-            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))).let(::titleBreaks) } else video.title,
-            style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
+            // (only a short last word kept with the one before it, and the two lines balanced:
+            // "Don't / Get Comfortable" stood one word over two, looks critic round 16, m-116)
+            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(ytKeepLastWord(video.title))).let(::titleBreaks) } else video.title,
+            style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st -> if (com.lumera.app.os.NeonOs.active && !vertical) st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else st },
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * lift; translationY = 4.dp.toPx() * lift }
@@ -533,7 +535,8 @@ fun YtCard(
                         // (a name once: round 34 read "Faouzia · Faouzia" under a music video)
                         .distinctBy { p -> p.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { p } }
                         // (a bare "CC" mark is no part of the line: looks critic round 13, m-104)
-                        .filterNot { it == "CC" }
+                        // (nor a quality mark, "4K" first in the line read as a count: looks critic round 16, m-94)
+                        .filterNot { it == "CC" || it.uppercase() in setOf("4K", "8K", "HD", "HDR", "4K HDR", "8K HDR", "VR180", "360°") }
                         // (never a year, nor on music: an album's "1981" read "1981 views"; function critic round 8)
                         .mapIndexed { i, part -> if (i > 0 && video.kind == YtVideo.Kind.Video && !Regex("(19|20)\\d\\d").matches(part) && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
                         // (ages read one way, "17y ago" as "3y ago" beside it: looks critic round 12, m-102)
@@ -998,3 +1001,12 @@ internal fun titleBreaks(t: String): String =
         .replace(NUMBERED) { m -> m.groupValues[1] + "\u00A0" + m.groupValues[2] }
 
 private val NUMBERED = Regex("""\b(Season|Part|Pt\.|Episode|Ep\.|Vol\.|Volume|Chapter|Book|Act|Day|Week|Round|Game|Level|No\.)\s+(\d+)""", RegexOption.IGNORE_CASE)
+
+
+/** Neon Tokyo OS: a card title's last word kept with the one before it only when it is short (six letters at most). */
+internal fun ytKeepLastWord(title: String): String {
+    val t = title.trimEnd()
+    val at = t.lastIndexOf(' ')
+    if (at <= 0 || t.length - at - 1 > 6) return title
+    return com.lumera.app.launcher.keepLastWord(title)
+}
