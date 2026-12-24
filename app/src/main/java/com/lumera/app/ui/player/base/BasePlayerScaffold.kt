@@ -5257,6 +5257,13 @@ private fun BoxScope.SelectionSidePanel(
             // (OS: the rows below the card's foot melt out there, so it shows there are more:
             // Sleep and Technical info stood hidden under Sound sync, critic film round 24)
             val panelRows = androidx.compose.foundation.lazy.rememberLazyListState()
+            // (OS: the list moves only when the row in focus would leave it: the TV's own pivot
+            // scrolled it at the third row already, "Picture" gone under the head's fade and an
+            // empty band left there, critic film round 30 shots)
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
+                    if (osCard) OsShowOnlySpec else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+            ) {
             LazyColumn(
                 state = panelRows,
                 verticalArrangement = Arrangement.spacedBy(if (osCard) 2.dp else 10.dp),
@@ -5296,6 +5303,23 @@ private fun BoxScope.SelectionSidePanel(
                     Spacer(modifier = Modifier.height(20.dp))
                 }
             }
+            }
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: a list's bring-into-view that scrolls only as far as the row in focus needs to
+ * be whole, as a short menu does, where the TV's default pivots each row towards the middle.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private val OsShowOnlySpec = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val end = offset + size
+        return when {
+            offset >= 0f && end <= containerSize -> 0f
+            offset < 0f || size > containerSize -> offset
+            else -> end - containerSize
         }
     }
 }
