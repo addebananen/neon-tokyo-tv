@@ -428,9 +428,7 @@ fun CinematicLayout(
         FocusPivotSpec(
             customOffset = titleHeadroomPx,
             skipScrollProvider = { skipVerticalScroll },
-            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() },
-            // (the poster's and the landscape card's heights at rest: 140 dp wide at 2:3, 190 dp at 16:9)
-            restHeights = if (com.lumera.app.ui.motion.NeonMotion.enabled) with(density) { floatArrayOf(210.dp.toPx(), (190f * 9f / 16f).dp.toPx()) } else null
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
     

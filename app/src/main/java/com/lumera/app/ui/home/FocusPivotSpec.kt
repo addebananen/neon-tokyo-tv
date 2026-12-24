@@ -45,14 +45,7 @@ class FocusPivotSpec(
     private val pivotFraction: Float = 0.1f,
     private val customOffset: Float? = null,
     private val skipScrollProvider: (() -> Boolean)? = null,
-    private val stiffnessProvider: (() -> Float)? = null,
-    // Neon Tokyo OS: the poster in focus lifts (NeonMotion, 1.08) and tips towards the side the
-    // remote came from, on a layer over its own place, and the rect asked into view is that
-    // layer's: lifted and tipped, its top stood up to 8 dp off the poster's own, so a row walked
-    // down to landed 7.5 dp under where one reached at once stood ("Coming soon" under "Popular
-    // films", critic film rounds 30 and 31). With the cards' heights at rest given here, a rect
-    // of about one of them is read from its middle, which the lift and the tip leave in place.
-    private val restHeights: FloatArray? = null
+    private val stiffnessProvider: (() -> Float)? = null
 ) : BringIntoViewSpec {
 
 
@@ -82,14 +75,9 @@ class FocusPivotSpec(
         // Calculate the target pivot position (where item's left edge should land)
         val targetOffset = customOffset ?: (containerSize * pivotFraction)
 
-        // (the poster's top at rest, from the middle of its lifted, tipped layer)
-        var lead = offset
-        restHeights?.firstOrNull { h -> size >= h * 0.94f && size <= h * 1.14f }?.let { h ->
-            lead = offset + size / 2f - h / 2f
-        }
-
         // Calculate scroll delta: how far the item is from the pivot
-        val scrollDelta = lead - targetOffset
+        // (a Neon Tokyo OS poster asks for its own place, not its lifted layer's: osRestHeightInView)
+        val scrollDelta = offset - targetOffset
 
         // Safety: If item is already at or very close to pivot, don't scroll
         // This prevents micro-adjustments and jitter
