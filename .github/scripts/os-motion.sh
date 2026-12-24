@@ -954,8 +954,11 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # The guide to the catalog: into the channels, up to the top and down to Cinema Blue (next on it,
   # "Dune: Part Two"), OK held, the focus down to "About the film · Dune: Part Two" (a bare cap),
   # OK opens the film's page (a bare cap once Play shows; logged)
+  # (back down to "All channels" first: the seek for Recordings went past "Swedish hockey", which
+  # a group in focus shows, and Hockey Live alone was in the list, run 646)
   adb logcat -c
-  key DPAD_RIGHT; sleep 1
+  focus_seek "All channels" DPAD_DOWN 8 || echo "::warning::the focus never reached All channels"
+  sleep 1; key DPAD_RIGHT; sleep 1
   quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
   if focus_seek "Cinema Blue" DPAD_DOWN 10; then
     hold_keys 23 1.4; sleep 3
