@@ -2228,7 +2228,9 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
         )
         // (Neon Tokyo OS: a row that is a switch, On or Off, shows a switch, not the word: looks
         // critic round 14 read Share's "Start at" as a row of text, m-85)
-        val switchOn = if (com.lumera.app.os.NeonOs.active && item.toggle) when (item.note) { "On" -> true; "Off" -> false; else -> null } else null
+        // (a row that cycles through values says its value in words, "Off" too, never as a switch:
+        // run 669 drew "Fade between songs" at Off as a switch beside its chevron)
+        val switchOn = if (com.lumera.app.os.NeonOs.active && item.toggle && !item.cycles) when (item.note) { "On" -> true; "Off" -> false; else -> null } else null
         if (switchOn != null) {
             Spacer(Modifier.width(12.dp))
             val knob by animateFloatAsState(if (switchOn) 1f else 0f, Yt.focusSpring, label = "switch")
