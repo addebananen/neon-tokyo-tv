@@ -255,7 +255,8 @@ internal fun osWishLine(words: List<String>): String {
  */
 internal fun osCaptionBreak(name: String, fits: Int = 14): String {
     val at = name.indexOf(": ")
-    if (at < 0 || name.length <= fits) return name
+    // ("Dune: Part Two", 14 letters, already wrapped in a cell: shorter ones keep one line)
+    if (at < 0 || name.length < fits) return name
     val head = name.substring(0, at + 1)
     val tail = name.substring(at + 2)
     return if (head.length <= fits && tail.length <= fits) "$head\n$tail" else name
