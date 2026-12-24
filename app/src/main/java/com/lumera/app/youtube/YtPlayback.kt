@@ -2775,7 +2775,7 @@ object YtPlayback {
     private fun fetchDislikes(video: YtVideo) {
         if (!com.lumera.app.os.NeonOs.active || video.isLive) return
         scope.launch {
-            val n = YtEngine.dislikes(video.id) ?: return@launch
+            val n = YtEngine.dislikes(video.id)?.let { realCount(it) }?.ifBlank { null } ?: return@launch
             _state.update { if (it.video?.id == video.id) it.copy(dislikeCount = n) else it }
         }
     }
@@ -3301,5 +3301,9 @@ object YtPlayback {
 internal fun realCount(text: String): String {
     val t = text.trim()
     if (t.isEmpty() || t.equals("N/A", ignoreCase = true) || t == "-" || t == "0" || t.equals("null", ignoreCase = true)) return ""
-    return if (t.any { it.isDigit() }) t else ""
+    if (!t.any { it.isDigit() }) return ""
+    // (a tenth only under ten, as YouTube writes counts: "524K", not "524.4K"; looks critic round 25)
+    return TENTH_COUNT.matchEntire(t)?.let { m -> if (m.groupValues[1].length >= 2) m.groupValues[1] + m.groupValues[3] else null } ?: t
 }
+
+private val TENTH_COUNT = Regex("""(\d+)[.,](\d)\s?([KMB])""", RegexOption.IGNORE_CASE)

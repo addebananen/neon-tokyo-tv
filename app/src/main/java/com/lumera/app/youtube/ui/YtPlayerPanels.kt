@@ -351,14 +351,20 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
     }
 }
 
+private val INNER_SPACES = Regex("[ \u00A0]{2,}")
+
 /**
  * Neon Tokyo OS: a description as it reads best on a TV: runs of empty lines (and lines of only
  * spaces) close to one empty line, and web links go quieter than the words round them, as there
  * is nothing to click (looks critic round 12 found four empty lines in a row, m-83).
  */
 internal fun tidyDescription(raw: String): androidx.compose.ui.text.AnnotatedString {
-    val text = raw.replace("\r\n", "\n").lines().joinToString("\n") { it.trimEnd() }
-        .replace(Regex("\n{3,}"), "\n\n").trim()
+    // (and two or more spaces inside a line as one, never at its start, where they may indent a
+    // list: looks critic round 25 read double spaces as gaps in the words)
+    val text = raw.replace("\r\n", "\n").lines().joinToString("\n") { l ->
+        val lead = if (l.isBlank()) "" else l.takeWhile { it == ' ' || it == '\t' }
+        lead + l.substring(lead.length).trimEnd().replace(INNER_SPACES, " ")
+    }.replace(Regex("\n{3,}"), "\n\n").trim()
     return androidx.compose.ui.text.buildAnnotatedString {
         append(text)
         Regex("https?://\\S+").findAll(text).forEach { m ->

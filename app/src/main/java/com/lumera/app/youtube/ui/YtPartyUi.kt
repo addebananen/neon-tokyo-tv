@@ -71,7 +71,9 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
         // (a deeper scrim: the cover and its letters peeked at the edges; looks critic round 5)
         // (round 7: the cover's grey edge still showed at the sheet's corner: deeper in the OS)
         // (round 18: the song's white title and red line still showed beside the sheet, m-129)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.975f else 0.84f)), contentAlignment = Alignment.Center) {
+        // (round 25: the cover's grey plate still showed at the sheet's left as a strip, m-135: the
+        // OS's night all round it, the sheet a room of its own)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (com.lumera.app.os.NeonOs.active) 1f else 0.84f)), contentAlignment = Alignment.Center) {
             val pop = remember { Animatable(0.94f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
             // (Neon Tokyo OS: the two sides end level, the left's buttons at the foot beside the last
