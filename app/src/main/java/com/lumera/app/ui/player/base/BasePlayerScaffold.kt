@@ -5264,10 +5264,7 @@ private fun BoxScope.SelectionSidePanel(
             // (OS: the list moves only when the row in focus would leave it: the TV's own pivot
             // scrolled it at the third row already, "Picture" gone under the head's fade and an
             // empty band left there, critic film round 30 shots)
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
-                    if (osCard) OsShowOnlySpec else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
-            ) {
+            OsShowOnly(osCard) {
             LazyColumn(
                 state = panelRows,
                 verticalArrangement = Arrangement.spacedBy(if (osCard) 2.dp else 10.dp),
@@ -5310,6 +5307,17 @@ private fun BoxScope.SelectionSidePanel(
             }
         }
     }
+}
+
+/** (OS: lists in it scroll only when the row in focus would leave them, critic film round 30) */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun OsShowOnly(on: Boolean, content: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
+            if (on) OsShowOnlySpec else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current,
+        content = content
+    )
 }
 
 /**
