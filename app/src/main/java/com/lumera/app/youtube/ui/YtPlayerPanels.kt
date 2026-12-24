@@ -716,7 +716,8 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
     LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { again.requestFocus() }; delay(50) } }
     Column(
         modifier
-            .padding(end = 56.dp, bottom = 48.dp)
+            // (the sheets' own foot and side lines: looks critic round 29 found 48 dp beside their 36)
+            .padding(end = 55.dp, bottom = 36.dp)
             .width(420.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Yt.Panel.copy(alpha = 0.985f))

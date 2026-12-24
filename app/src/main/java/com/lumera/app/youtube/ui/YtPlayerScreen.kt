@@ -811,7 +811,7 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
         if (os && chat != null && chatShown(now) && !browseShown && menu == null) {
-            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views,
+            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else if (os) 36.dp else 48.dp), compact = controls, watching = now.views,
                 replayAt = if (chatIsReplay(now)) ({ player.currentPosition }) else null)
         }
         // (a live video with its chat on whose details haven't come: the chat's place says so, as the
@@ -824,7 +824,8 @@ fun YtPlayerScreen(
             com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value != now.video?.id) {
             val failed = com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value == now.video?.id
             Column(
-                Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 48.dp).width(340.dp)
+                // (on the foot line every panel at the lower right keeps, 36 dp: looks critic round 29)
+                Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 36.dp).width(340.dp)
                     .clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp)).padding(horizontal = 22.dp, vertical = 16.dp)
             ) {
