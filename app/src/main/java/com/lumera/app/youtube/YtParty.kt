@@ -527,12 +527,14 @@ object YtParty {
         // TV with no account still gives the phones something of its own to pick from)
         val again = if (NeonOs.active) MusicListens.all().take(40) else emptyList()
         if (YtEngine.account.value == null) {
-            if (again.isEmpty()) return
+            // (and the songs liked on this TV, as the phones' Liked songs: function critic round 17)
+            val likedHere = if (NeonOs.active) MusicListens.liked().take(80) else emptyList()
+            if (again.isEmpty() && likedHere.isEmpty()) return
             val o = JSONObject().put("v", 1).put("again", JSONArray().apply { again.forEach { put(song(it)) } })
-                .put("liked", JSONArray()).put("lists", JSONArray())
+                .put("liked", JSONArray().apply { likedHere.forEach { put(song(it)) } }).put("lists", JSONArray())
             lastLib = o
             send("lib", o, retained = true)
-            Log.i(TAG, "library: ${again.size} songs played lately, no account")
+            Log.i(TAG, "library: ${again.size} songs played lately, ${likedHere.size} liked here, no account")
             return
         }
         val playlists = runCatching { withTimeoutOrNull(15_000) { YtEngine.playlists() } }.getOrNull()
