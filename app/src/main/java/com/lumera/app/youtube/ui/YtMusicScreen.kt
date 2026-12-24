@@ -917,7 +917,8 @@ private fun PartyCard(info: YtParty.Info) {
                 Text(info.pretty, style = YtType.display(if (NeonOs.active) 34.sp else 44.sp, Yt.Text), maxLines = 1, softWrap = false)
                 // (Neon Tokyo OS: the whole address, on two lines where it needs them: never cut;
                 // looks critic round 6 found it ending in "…")
-                Text(info.shortUrl, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = if (NeonOs.active) 2 else 1, overflow = TextOverflow.Ellipsis)
+                // (quiet, broken after the host's name: looks critic round 17, m-130)
+                Text(if (NeonOs.active) info.shortUrl.replaceFirst(".io/", ".io/\u200B") else info.shortUrl, style = Yt.body(if (NeonOs.active) 13.sp else 14.sp, if (NeonOs.active) Yt.Muted else Yt.Text, if (NeonOs.active) FontWeight.Normal else FontWeight.Medium), maxLines = if (NeonOs.active) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
             if (NeonOs.active) Spacer(Modifier.width(12.dp))
             if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(if (NeonOs.active) 84.dp else 96.dp).clip(RoundedCornerShape(10.dp)))
@@ -926,7 +927,7 @@ private fun PartyCard(info: YtParty.Info) {
         val g = info.guests
         Text(
             if (g.isEmpty()) osEn("Öppna adressen i mobilen och skriv koden, eller skanna. Funkar på 4G också.", "Open the address on your phone and enter the code, or scan. Works on 4G too.")
-            else osEn("${g.size} med: ", "${g.size} in: ") + g.take(5).joinToString(", ") + if (g.size > 5) " +${g.size - 5}" else "",
+            else osEn("${g.size} med: ", "${g.size} here: ") + g.take(5).joinToString(", ") + if (g.size > 5) " +${g.size - 5}" else "",
             style = Yt.body(13.sp, Yt.Muted), maxLines = 2
         )
         AnimatedContent(info.lastEvent, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->

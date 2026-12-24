@@ -310,7 +310,9 @@ private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
                 Text(info.pretty, style = YtType.display(40.sp, if (info.scanOnly) Yt.Muted else Yt.Text), maxLines = 1)
                 // (the whole address, on two lines where it needs them: run 395's showed only its
                 // first part, the rest cut off)
-                Text(info.shortUrl, style = Yt.body(13.sp, Yt.Text, FontWeight.Medium), maxLines = 2)
+                // (quiet, so the code is the one thing read first, broken after the host's name:
+                // looks critic round 17 found two bold lines competing with it, m-129)
+                Text(info.shortUrl.replaceFirst(".io/", ".io/\u200B"), style = Yt.body(13.sp, if (com.lumera.app.os.NeonOs.active) Yt.Muted else Yt.Text, if (com.lumera.app.os.NeonOs.active) FontWeight.Normal else FontWeight.Medium), maxLines = 2)
             }
             if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(104.dp).clip(RoundedCornerShape(10.dp)))
         }
