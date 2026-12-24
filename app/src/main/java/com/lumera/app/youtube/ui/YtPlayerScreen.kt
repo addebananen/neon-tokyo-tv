@@ -1738,6 +1738,8 @@ fun SkipToast(
     fromStart: Boolean = false
 ) {
     var shown by remember { mutableStateOf<String?>(null) }
+    // (the words kept while it slides away: run 585 caught a pill of the mark alone as it went, m-97)
+    var said by remember { mutableStateOf("") }
     LaunchedEffect(now.skipped) {
         val s = now.skipped ?: return@LaunchedEffect
         if (System.currentTimeMillis() - s.second > 3000) return@LaunchedEffect
@@ -1763,7 +1765,8 @@ fun SkipToast(
             if (com.lumera.app.os.NeonOs.active) Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(if (compact) 16.dp else 18.dp))
             else Box(Modifier.size(if (compact) 8.dp else 10.dp).background(Yt.Sponsor, CircleShape))
             Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
-            Text(shown ?: "", style = Yt.body(if (compact) 14.sp else 16.sp, Color.White, FontWeight.Medium), maxLines = 1)
+            shown?.let { said = it }
+            Text(shown ?: said, style = Yt.body(if (compact) 14.sp else 16.sp, Color.White, FontWeight.Medium), maxLines = 1)
         }
     }
 }
