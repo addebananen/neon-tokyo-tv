@@ -76,6 +76,7 @@ class YouTubeActivity : ComponentActivity() {
         com.lumera.app.os.OsAppLooks.load(this)
         MusicListens.init(this)
         YtFollows.init(this)
+        YtReminders.init(this)
         LocalResume.init(this)
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
@@ -95,6 +96,18 @@ class YouTubeActivity : ComponentActivity() {
         applyIntent(intent)
         if (NeonOs.active) watchNetwork()
         if (NeonOs.active) lifecycleScope.launch { YtCast.stopped.collect { id -> castStopped(id) } }
+        // (Neon Tokyo OS: a premiere asked to be reminded of says so as it begins, here and in the
+        // Control Center's notices: function critic round 17)
+        if (NeonOs.active) lifecycleScope.launch {
+            while (true) {
+                YtReminders.due().forEach { r ->
+                    android.util.Log.i("NeonYouTube", "reminder: ${r.id} begins")
+                    model.toast("Starting now: ${r.title.take(60)}")
+                    runCatching { com.lumera.app.os.OsNotices.add(this@YouTubeActivity, com.lumera.app.launcher.Glyph.Bell, "Starting now on YouTube", listOf(r.title, r.channel).filter { it.isNotBlank() }.joinToString(" \u00B7 ")) }
+                }
+                kotlinx.coroutines.delay(20_000)
+            }
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

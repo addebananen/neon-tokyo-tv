@@ -2232,6 +2232,16 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
         val buttons: @Composable () -> Unit = {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.onFocusChanged { inside = it.hasFocus }) {
                 TextChip(if (os && upcomingAt > 0L) "Check now" else osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
+                // (Neon Tokyo OS: a stream still to come can be kept as a reminder: said as it begins,
+                // and in the Control Center's notices; function critic round 17)
+                if (os && upcomingAt > System.currentTimeMillis() + 60_000L && video != null) {
+                    val tick by com.lumera.app.youtube.YtReminders.changes.collectAsState()
+                    val set = remember(tick, video.id) { com.lumera.app.youtube.YtReminders.isSet(video.id) }
+                    TextChip(if (set) "Reminder set" else "Remind me", lit = set, chosen = set) {
+                        val on = com.lumera.app.youtube.YtReminders.toggle(video, upcomingAt)
+                        YtPlayback.say(if (on) "We\u2019ll say when it begins" else "Reminder taken back")
+                    }
+                }
                 // (Neon Tokyo OS: offered only where Google's app is on the box: on one without it the
                 // chip did nothing at all)
                 val ytApp = remember { runCatching { context.packageManager.getPackageInfo("com.google.android.youtube.tv", 0); true }.getOrDefault(false) }

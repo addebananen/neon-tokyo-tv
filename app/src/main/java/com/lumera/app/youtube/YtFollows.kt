@@ -89,3 +89,65 @@ internal object YtFollows {
         listOf(channels) + chunks
     }
 }
+
+/**
+ * Neon Tokyo OS: premieres and streams still to come that the viewer asked to be reminded of: when
+ * one begins while the app is on the box, it says so and leaves a notice in the Control Center
+ * (function critic round 17: the upcoming page only started it if it was still open).
+ */
+internal object YtReminders {
+    private const val PREFS = "yt_reminders"
+    private const val KEY = "r"
+
+    data class Reminder(val id: String, val title: String, val channel: String, val at: Long)
+
+    @Volatile private var app: Context? = null
+    @Volatile private var cache: List<Reminder>? = null
+    val changes = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    fun init(context: Context) { if (app == null) app = context.applicationContext }
+
+    private fun all(): List<Reminder> {
+        cache?.let { return it }
+        val ctx = app ?: return emptyList()
+        val list = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.length == 11 } ?: return@mapNotNull null
+                Reminder(id, o.optString("t"), o.optString("c"), o.optLong("at"))
+            }
+        }.getOrDefault(emptyList())
+        cache = list
+        return list
+    }
+
+    private fun save(list: List<Reminder>) {
+        val ctx = app ?: return
+        cache = list
+        val arr = JSONArray()
+        list.forEach { r -> arr.put(JSONObject().put("id", r.id).put("t", r.title).put("c", r.channel).put("at", r.at)) }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
+        changes.value = changes.value + 1
+    }
+
+    fun isSet(id: String?): Boolean = id != null && all().any { it.id == id }
+
+    /** A reminder for [video], starting at [at], set or taken back; true: set now. */
+    @Synchronized fun toggle(video: YtVideo, at: Long): Boolean {
+        val was = all()
+        val on = was.none { it.id == video.id }
+        save(if (on) (was + Reminder(video.id, video.title, video.channel, at)).takeLast(30) else was.filter { it.id != video.id })
+        Log.i("NeonYouTube", "reminder for ${video.id}: ${if (on) "set" else "taken back"}")
+        return on
+    }
+
+    /** The reminders whose start has come (within the last six hours), taken out as they are handed over. */
+    @Synchronized fun due(now: Long = System.currentTimeMillis()): List<Reminder> {
+        val was = all()
+        val (ready, rest) = was.partition { it.at <= now + 30_000L }
+        if (ready.isEmpty()) return emptyList()
+        save(rest)
+        return ready.filter { now - it.at < 6 * 3_600_000L }
+    }
+}
