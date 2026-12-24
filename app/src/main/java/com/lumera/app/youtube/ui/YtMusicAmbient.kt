@@ -89,12 +89,15 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f))))
                 }
         ) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalAlignment = Alignment.CenterVertically) {
-                val wide = cover?.contains("ytimg") == true
-                // (Neon Tokyo OS: with the party's card under the words the cover grows a little and
-                // the gaps close up, so the words stand about as tall as the cover beside them: looks
-                // critic round 25 found the block hanging over the cover at both ends, m-139)
-                val partyOn = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtParty.info.collectAsState().value != null
+            val wide = cover?.contains("ytimg") == true
+            // (Neon Tokyo OS: with the party's card under the words the cover grows a little and
+            // the gaps close up, so the words stand about as tall as the cover beside them: looks
+            // critic round 25 found the block hanging over the cover at both ends, m-139)
+            val partyOn = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtParty.info.collectAsState().value != null
+            // (a wide picture with the party's card: its foot on the card's foot, as a square one's
+            // is; looks critic round 28 found the frame's foot 102 px over the card's, m-140)
+            Box(Modifier.fillMaxSize().padding(horizontal = 96.dp), contentAlignment = Alignment.CenterStart) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = if (wide && partyOn) Alignment.Bottom else Alignment.CenterVertically) {
                 val gap = if (partyOn) 20.dp else 28.dp
                 Box(
                     Modifier
@@ -109,7 +112,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         }
                         .background(Yt.Raised)
                 ) {
-                    AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    // (a video's still a little larger than its frame, as Now Playing's is, so the marks
+                    // old music videos carry in their corners stay outside it: looks critic round 28, m-140)
+                    AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.12f; scaleY = 1.12f } })
                 }
                 Spacer(Modifier.width(56.dp))
                 // (Neon Tokyo OS: with the party's card, the words at least as tall as the cover, the
@@ -182,6 +187,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         }
                     }
                 }
+            }
             }
             // A party going on keeps its code on the screen at rest, so a guest who comes late can
             // still join without waking the TV (looks critic round 5: the code went with the buttons)
