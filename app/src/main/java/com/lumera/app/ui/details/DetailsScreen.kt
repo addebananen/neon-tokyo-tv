@@ -1833,7 +1833,8 @@ private fun OsOnTvButton(title: String) {
     // three times and never which day, critic film round 36)
     // ("Tonight" from 17:00, as the Recordings list, the channel menu and Coming up say it: one
     // airing read "Today 20:28" here and "Tonight 20:28" there, critic film round 38)
-    val today = remember(show.start) { if (java.util.Calendar.getInstance().apply { timeInMillis = show.start }.get(java.util.Calendar.HOUR_OF_DAY) >= 17) "Tonight" else "Today" }
+    // (and only while still to come: one on since 19:07 is "today", critic film round 39)
+    val today = remember(show.start) { if (java.util.Calendar.getInstance().apply { timeInMillis = show.start }.get(java.util.Calendar.HOUR_OF_DAY) >= 17 && show.start >= System.currentTimeMillis()) "Tonight" else "Today" }
     val whenWords = if (time.firstOrNull()?.isDigit() == true) "$today $time" else time
     var reminded by remember(channel.id, show.start) { mutableStateOf(com.lumera.app.livetv.LiveReminders.has(channel.id, show.start)) }
     LaunchedEffect(channel.id, show.start) {
@@ -1855,7 +1856,9 @@ private fun OsOnTvButton(title: String) {
         title = show.title,
         // (the airing said once, in the head, as the guide's menu says it; the rows the bare
         // actions)
-        subtitle = "${channel.name}  \u00B7  ${if (onNow) "On now, until ${com.lumera.app.livetv.hhmm(show.stop)}" else "$whenWords \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"}",
+        // (the time first, the channel after it, as the button and Coming up say it, critic film
+        // round 39)
+        subtitle = "${if (onNow) "On now, until ${com.lumera.app.livetv.hhmm(show.stop)}" else "$whenWords \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"}  \u00B7  ${channel.name}",
         logo = channel.logo.takeIf { it.isNotBlank() },
         logoName = channel.name,
         choices = buildList<Pair<String, () -> Unit>> {

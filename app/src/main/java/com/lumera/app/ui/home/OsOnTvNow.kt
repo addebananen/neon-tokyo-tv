@@ -331,7 +331,8 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
                 listOfNotNull(
                     "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}",
                     osLeftWords(l.show.stop, now),
-                    l.next?.let { "Next ${hhmm(it.start)} ${it.title}" }
+                    // ("Next 20:42 · SHL Studio", as the guide and the banner say it, critic film round 39)
+                    l.next?.let { "Next ${hhmm(it.start)}  \u00B7  ${it.title}" }
                 ).joinToString("  \u00B7  "),
                 fontFamily = GlassFamily,
                 fontSize = 16.sp,
@@ -395,6 +396,7 @@ internal fun OsOnTvBackdrop(l: OsLiveNow) {
         com.lumera.app.livetv.OsGuidePreview(
             l.channel,
             active = true,
+            big = true,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 56.dp, end = 40.dp)

@@ -250,6 +250,8 @@ private fun ComingUpTile(
             .focusable(interactionSource = source)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
+        // (a record-every rule says so on its line, as Recordings says it, critic film round 39)
+        val every = u.kind == OsUpcoming.Kind.RECORD && u.channelId != null && com.lumera.app.livetv.LiveRecordings.follows(u.channelId, u.title)
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when (u.kind) {
@@ -257,9 +259,7 @@ private fun ComingUpTile(
                     // a ring for a record-every rule; a dot for "WILL RECORD" said "recording now"
                     // in the guide's words, critic film round 37)
                     OsUpcoming.Kind.RECORDING -> com.lumera.app.livetv.OsRecMark('r')
-                    OsUpcoming.Kind.RECORD -> com.lumera.app.livetv.OsRecMark(
-                        if (u.channelId != null && com.lumera.app.livetv.LiveRecordings.follows(u.channelId, u.title)) 'e' else 's'
-                    )
+                    OsUpcoming.Kind.RECORD -> com.lumera.app.livetv.OsRecMark(if (every) 'e' else 's')
                     OsUpcoming.Kind.REMIND ->
                         Icon(Icons.Outlined.NotificationsActive, null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
                     OsUpcoming.Kind.OUT ->
@@ -295,7 +295,7 @@ private fun ComingUpTile(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                "$whenWords  \u00B7  ${u.where}",
+                "$whenWords  \u00B7  ${u.where}" + if (every) "  \u00B7  every time" else "",
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,

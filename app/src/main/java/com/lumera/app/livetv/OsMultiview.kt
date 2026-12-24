@@ -300,7 +300,10 @@ internal fun OsMultiview(
                             val onNowShow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }
                             MultiviewTile(
                                 channel = channel,
-                                onNow = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.takeIf { !OsLiveScore.hidden }?.let { sc -> "${p.title}  \u00B7  ${sc.words}" } ?: p.title },
+                                onNow = onNowShow?.title,
+                                // (the score its own words at the caption's end, never cut: in a
+                                // small picture "… · 3…" lost it, critic film round 39)
+                                score = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.takeIf { !OsLiveScore.hidden }?.words },
                                 framed = i == framed && !onAddTile,
                                 sound = i == soundAt,
                                 onDead = { onDead(i) },
@@ -449,9 +452,11 @@ internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float,
     }
     // (four in a square that leaves the keys' line its room at the foot, 200 dp tall, so the head
     // over them keeps its room)
-    val w = minOf(200f * 16f / 9f, (full - MV_GAP) / 2f)
+    // (184 dp: at 200 the square met the head over it and stood 10 px over the keys, critic film
+    // round 39; centred in the zone between them)
+    val w = minOf(184f * 16f / 9f, (full - MV_GAP) / 2f)
     val rowsTall = 2 * h(w) + MV_GAP
-    val y0 = (tall - rowsTall) / 2f
+    val y0 = zoneTop + (zone - rowsTall) / 2f
     return List(n) { i ->
         val r = i / 2
         // (three with a place to add a fourth: the third at the left, as in the square of four)
@@ -524,10 +529,14 @@ private fun MultiviewStrip(
                     val show = guide[c.epgId]?.firstOrNull { it.isOn(now) }
                     Column(Modifier.weight(1f)) {
                         Text("${c.number}  \u00B7  ${c.name}", color = if (on) Color(0xFF0A1530) else Color.White.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (show != null) Text(
-                            "${show.title}  \u00B7  ${leftOf(show.stop - now)}",
-                            color = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
+                        // (the time left in a slot of its own at the end, the name cut before it:
+                        // "58 min l…" kept the name and lost the time, critic film round 39)
+                        if (show != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                            val grey = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f)
+                            Text(show.title, color = grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Spacer(Modifier.width(6.dp))
+                            Text(leftOf(show.stop - now).removeSuffix(" left"), color = grey, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        }
                         if (show != null) {
                             Spacer(Modifier.height(4.dp))
                             Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) Color(0x220A1530) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(1.dp))) {
@@ -550,7 +559,7 @@ private fun MultiviewStrip(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, sound: Boolean, onDead: () -> Unit, modifier: Modifier, left: String? = null) {
+private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, sound: Boolean, onDead: () -> Unit, modifier: Modifier, left: String? = null, score: String? = null) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -611,8 +620,16 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             .background(Color(0xFF050B1E))
             .border(if (framed) 3.dp else 1.dp, Color.White.copy(alpha = 0.14f + 0.8f * lit), shape)
     ) {
-        // The channel's name while its picture comes (or when it has none)
-        Column(Modifier.fillMaxSize().padding(24.dp).graphicsLayer { alpha = 1f - picture }, verticalArrangement = Arrangement.Center) {
+        // (no picture: the one card for it, the guide window's, its letters over what is on,
+        // critic film round 39)
+        if (failed) OsNoPicture(
+            letters = osChannelLetters(channel.name),
+            name = onNow ?: channel.name,
+            big = true,
+            modifier = Modifier.fillMaxSize().padding(bottom = 26.dp)
+        )
+        // The channel's name while its picture comes
+        else Column(Modifier.fillMaxSize().padding(24.dp).graphicsLayer { alpha = 1f - picture }, verticalArrangement = Arrangement.Center) {
             Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
             Spacer(Modifier.size(8.dp))
             // (what is on, when the guide knows: the foot names the channel already, and "Neon One"
@@ -627,21 +644,6 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        // (one way of saying a channel has no picture, the guide window's: its name as it waits,
-        // and a small "No picture" chip in the corner, critic film round 26: here it was part of
-        // the headline)
-        if (failed) Text(
-            "No picture",
-            color = Color.White.copy(alpha = 0.92f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(8.dp)
-                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
-                .padding(horizontal = 7.dp, vertical = 2.dp)
-        )
         AndroidView(
             factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
             onRelease = { player.clearVideoTextureView(it) },
@@ -658,16 +660,27 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
         ) {
             // (no red dot before the name: every tile is live, and the guide, its menus and
             // Recordings keep the bare red dot for "recording", critic film round 27)
-            Text(
-                // (with no picture the middle names the programme, so the foot the channel alone)
-                (if (picture < 0.5f && onNow != null) listOf(channel.name) else listOfNotNull(channel.name, onNow)).joinToString("  \u00B7  "),
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    // (with no picture the middle names the programme, so the foot the channel alone)
+                    (if (picture < 0.5f && onNow != null) listOf(channel.name) else listOfNotNull(channel.name, onNow)).joinToString("  \u00B7  "),
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (score != null) Text(
+                    "  \u00B7  $score",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                )
+            }
             // (a small picture with no lines under it says how long is left at its caption's end:
             // with three, the small ones lost the line they had with two, critic film round 38)
             if (left != null) {

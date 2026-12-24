@@ -32,5 +32,9 @@ class OsCaptionBreakTest {
         assertEquals(null, osMiddleCut("A", "Longestwordever Twowordsatleast", 9))
         // (an end too short to tell anything: the end cut keeps "The Empire S…")
         assertEquals(null, osMiddleCut("Star Wars:", "The Empire Strikes Back", 12))
+        // (never a typed word cut out: "funny 90" found it by "Funny")
+        assertEquals("The '90s:\n\u2026 and Loud", osMiddleCut("The '90s:", "Funny and Loud", 10))
+        assertEquals(null, osMiddleCut("The '90s:", "Funny and Loud", 10, typed = "funny 90"))
+        assertEquals("Home Alone 2:\n\u2026 New York", osMiddleCut("Home Alone 2:", "Lost in New York", 10, typed = "funny 90s films under two hours"))
     }
 }

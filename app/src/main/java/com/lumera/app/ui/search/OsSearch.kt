@@ -157,6 +157,7 @@ internal fun OsSearch(
     }
 
     val searching = state.query.length >= 3
+    androidx.compose.runtime.SideEffect { OsSearchTyped.words = state.query }
     val popular: List<MetaItem> = remember(state.discoverItems, state.decade, state.minRating) {
         state.discoverItems.filteredFor(decade = state.decade, minRating = state.minRating)
     }
@@ -1436,10 +1437,10 @@ private fun OsPosterCell(
                         cutHead = shown.take(first).trimEnd()
                         cutRest = shown.drop(first).trim()
                         cutCap = end - r.getLineStart(1)
-                        cut = osMiddleCut(cutHead, cutRest, cutCap) ?: cutEnd
+                        cut = osMiddleCut(cutHead, cutRest, cutCap, OsSearchTyped.words) ?: cutEnd
                     } else if (cut != cutEnd && cutCap > 4) {
                         cutCap -= 2
-                        cut = osMiddleCut(cutHead, cutRest, cutCap) ?: cutEnd
+                        cut = osMiddleCut(cutHead, cutRest, cutCap, OsSearchTyped.words) ?: cutEnd
                     }
                 }
             },
@@ -2026,4 +2027,9 @@ private fun OsPhoneTypeHint(qr: androidx.compose.ui.graphics.ImageBitmap) {
             Text("Scan with your phone\u2019s camera, then type on it", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
         }
     }
+}
+
+/** The search as typed, for the captions' cuts to keep its words (set as the screen composes). */
+internal object OsSearchTyped {
+    @Volatile var words: String = ""
 }

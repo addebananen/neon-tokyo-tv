@@ -1,7 +1,8 @@
 package com.lumera.app.livetv
 
 /**
- * When a recording is, in the guide's words: "Tonight" (today from 17:00), "Today" (before it),
+ * When a recording is, in the guide's words: "Tonight" (still to come today from 17:00), "Today"
+ * (before it, or already past),
  * "Tomorrow", "Yesterday", the weekday within the week, else [far] ("Thu 31 Dec").
  */
 internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
@@ -11,7 +12,9 @@ internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zon
     return when {
         // (the small hours are today's: "Tonight 02:13" beside "Today 05:13" in one list read as
         // two days, critic film round 29)
-        gap == 0 -> if (hour >= 17) "Tonight" else "Today"
+        // (and "Tonight" only for what is still to come: a kept recording from 19:07 said
+        // "Tonight" where Watched lately said "Today" of the same evening, critic film round 39)
+        gap == 0 -> if (hour >= 17 && at >= now) "Tonight" else "Today"
         gap == 1 -> "Tomorrow"
         gap == -1 -> "Yesterday"
         gap in -6..6 -> java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(at))

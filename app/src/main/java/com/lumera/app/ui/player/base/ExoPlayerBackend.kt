@@ -389,6 +389,11 @@ class ExoPlayerBackend(
             PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
                 "The sound wouldn't start. Try another audio track or source."
             in 6000..6999 -> "This video is copy protected and can't be played here."
+            // (a decoder that fell over partway, said as that: "Playback stopped (failed runtime
+            // check)" gave no cause, critic film round 39)
+            PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK ->
+                if (codecFault(error)) "The decoder stopped partway through. Trying again usually works."
+                else "Playback stopped (" + error.errorCodeName.removePrefix("ERROR_CODE_").lowercase(Locale.US).replace('_', ' ') + "). Try another source."
             else -> "Playback stopped (" +
                 error.errorCodeName.removePrefix("ERROR_CODE_").lowercase(Locale.US).replace('_', ' ') +
                 "). Try another source."
@@ -1665,6 +1670,18 @@ class ExoPlayerBackend(
 
     private var codecRecoveredAt = 0L
 
+    /** Whether MediaCodec itself fell over (a CodecException, or its IllegalStateException on a flush or stop). */
+    private fun codecFault(error: PlaybackException): Boolean {
+        var cause: Throwable? = error.cause
+        while (cause != null) {
+            if (cause is android.media.MediaCodec.CodecException ||
+                (cause is IllegalStateException && cause.stackTrace.any { it.className.startsWith("android.media.MediaCodec") })
+            ) return true
+            cause = cause.cause
+        }
+        return false
+    }
+
     /**
      * A decoder that fell over in the middle (MediaCodec's IllegalStateException on a flush or
      * stop, as after the app went to the background and came back): the film prepared once more
@@ -1675,14 +1692,7 @@ class ExoPlayerBackend(
         if (error.errorCode != PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK &&
             error.errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED
         ) return false
-        var cause: Throwable? = error.cause
-        var codec = false
-        while (cause != null && !codec) {
-            codec = cause is android.media.MediaCodec.CodecException ||
-                (cause is IllegalStateException && cause.stackTrace.any { it.className.startsWith("android.media.MediaCodec") })
-            cause = cause.cause
-        }
-        if (!codec) return false
+        if (!codecFault(error)) return false
         val now = android.os.SystemClock.elapsedRealtime()
         if (codecRecoveredAt != 0L && now - codecRecoveredAt < 60_000L) return false
         codecRecoveredAt = now

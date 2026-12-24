@@ -1475,6 +1475,11 @@ fun BasePlayerScaffold(
             )
         }
 
+        // (an error closes Picture & sound and the other panels, which stood open beside it;
+        // Sources stays, the way on from an error, critic film round 39)
+        if (com.lumera.app.os.NeonOs.active) LaunchedEffect(uiState.errorMessage.isNullOrBlank()) {
+            if (!uiState.errorMessage.isNullOrBlank() && activePanel != PlayerPanel.NONE && activePanel != PlayerPanel.SOURCES) activePanel = PlayerPanel.NONE
+        }
         if (!uiState.errorMessage.isNullOrBlank()) {
             PlayerErrorOverlay(
                 errorMessage = uiState.errorMessage.orEmpty(),

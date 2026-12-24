@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.FiberSmartRecord
+import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.MoreTime
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -1369,11 +1370,15 @@ fun LiveTvScreen(
                 // guide's own words, not "Thu 24 Dec 02:40" for today, critic film round 27)
                 // (the channel first: "Nordic Sport · Today 02:13", a list of programmes from
                 // many channels named none, critic film round 29)
-                fun at(r: LiveRecordings.Recording) = "${r.channelName}  \u00B7  ${osDayWord(r.start, System.currentTimeMillis(), day)} ${hhmm(r.start)}"
-                group("Recording now", now) { r -> 'r' to "${r.title}\n${r.channelName}  \u00B7  until ${hhmm(r.stop)}" }
+                // (the time first, the channel after it, as Coming up and the title page say an
+                // airing: "Tonight 21:22 · Cinema Blue", critic film round 39)
+                fun at(r: LiveRecordings.Recording) = "${osDayWord(r.start, System.currentTimeMillis(), day)} ${hhmm(r.start)}  \u00B7  ${r.channelName}"
+                group("Recording now", now) { r -> 'r' to "${r.title}\nUntil ${hhmm(r.stop)}  \u00B7  ${r.channelName}" }
                 // ("To record": a bare "SET" over the recordings to come read as a word missing,
                 // critic film round 30)
-                group("To record", set) { r ->
+                // ("Will record", as Coming up and the title page say it: "TO RECORD" here alone,
+                // critic film round 39)
+                group("Will record", set) { r ->
                     val every = LiveRecordings.follows(r.channelId, r.title)
                     (if (every) 'e' else 's') to "${r.title}\n${at(r)}${if (every) "  \u00B7  every time" else ""}"
                 }
@@ -2020,7 +2025,10 @@ internal fun ChoiceDialog(
                         // (clear down to 30 dp, the room a head has over its first row at rest:
                         // at 26 the row stood 14 px under the pinned head, against 40 at rest,
                         // critic film round 35)
-                        .osTopFade(32.dp, clear = if (pinned != null) 0.72f else 0.375f) { linesScroll.value > 0 }
+                        // (with a head pinned, nothing of a line above the first whole one's place:
+                        // clear to 30 dp, at 23 the foot of "Play the recording" still printed under
+                        // the pinned head, critic film round 39)
+                        .osTopFade(32.dp, clear = if (pinned != null) 0.94f else 0.375f) { linesScroll.value > 0 }
                         .verticalScroll(linesScroll)
                         .onPlaced { lines[0] = it }
                 ) {
@@ -2202,7 +2210,9 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         // (a recording's lines, OS on the box)
         // (every airing: a dot in its ring, one airing the dot alone: the two read the same,
         // critic film round 25)
-        label.startsWith("Record every") -> Icons.Rounded.FiberSmartRecord
+        // (the offer in the legend's rule shape, a dot in a full ring, in the line's own ink: the
+        // dot with its crescent read as a switch, critic film round 39)
+        label.startsWith("Record every") -> Icons.Rounded.RadioButtonChecked
         label == "Keep recording 30 min past the end" -> Icons.Rounded.MoreTime
         label == "End the recording on time" -> Icons.Rounded.Schedule
         label.startsWith("Record") -> Icons.Rounded.FiberManualRecord

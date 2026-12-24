@@ -1306,6 +1306,10 @@ PY
   # The film home's "On TV now": after its first row, what is on across the test channels (the
   # match first), a tile in focus and the hero saying the programme; OK tunes the channel (bare
   # caps, and the log). Down from the first row, or Up from a row further down
+  # (the test channels' streams again for this step, so the hero's live window has a picture:
+  # the server stopped after the Live TV steps, and run 684's window said No picture)
+  (cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
+  adb reverse tcp:8091 tcp:8091 > /dev/null
   adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home > /dev/null 2>&1
   sleep 5
@@ -1325,6 +1329,8 @@ PY
   adb logcat -d -s NeonFilm:* | grep "on tv now:" | tail -n 8 > "$OUT/on-tv-now-log.txt"
   grep -q "on tv now: focus" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home showed no On TV now row"
   grep -q "on tv now: tune" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home's On TV now never tuned a channel"
+  kill "$IPTV" 2> /dev/null
+  adb reverse --remove tcp:8091 > /dev/null 2>&1
   # Picture in picture: from the film app's home, the film's controls' last button, "In the
   # corner", puts it top right and the home comes back under it with the keys; Down and Right
   # walk the rows while it plays on; Play/Pause brings it back full screen; in the corner again,

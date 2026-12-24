@@ -18,6 +18,12 @@ class OsDayWordTest {
         assertEquals("Tonight", osDayWord(t("2026-12-24 21:00"), now, far, zone))
     }
 
+    @Test fun anEveningAlreadyPastIsToday() {
+        val evening = t("2026-12-24 20:15")
+        assertEquals("Today", osDayWord(t("2026-12-24 19:07"), evening, far, zone))
+        assertEquals("Tonight", osDayWord(t("2026-12-24 21:22"), evening, far, zone))
+    }
+
     @Test fun dayTimeIsToday() = assertEquals("Today", osDayWord(t("2026-12-24 12:00"), now, far, zone))
 
     @Test fun neighbours() {

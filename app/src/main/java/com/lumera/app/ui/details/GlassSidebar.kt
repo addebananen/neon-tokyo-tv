@@ -1166,7 +1166,9 @@ private fun OsSourceItem(
                 // (the release's own words read in full on the card in focus, faint on the others:
                 // on every card at half ink, the list read as rows of jargon, critic film round 35;
                 // kept on all, so no card changes height as the focus moves)
-                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.3f),
+                // (at .3 about 3.3:1 on navy, under the 4.5 text needs: the panel's quiet grey,
+                // still a step under the card's name, critic film round 39)
+                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.52f),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )

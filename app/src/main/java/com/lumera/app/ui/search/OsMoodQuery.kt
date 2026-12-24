@@ -271,7 +271,9 @@ internal fun osCaptionBreak(name: String, fits: Int = 14): String {
  */
 // (the end cut fell on exactly the words that told the titles apart, "Back to the Future Par…",
 // "Spider-Man: Brand Ne…", critic film round 38)
-internal fun osMiddleCut(head: String, rest: String, cap: Int): String? {
+// (never cutting out a word that was typed: "The '90s … and Loud" for "funny 90" took away
+// "Funny", the word that found it, critic film round 39; [typed] is the search as typed)
+internal fun osMiddleCut(head: String, rest: String, cap: Int, typed: String = ""): String? {
     val words = rest.split(' ', '\n').filter { it.isNotBlank() }
     if (words.size < 2 || cap < 4) return null
     fun from(i: Int) = words.subList(i, words.size).joinToString(" ")
@@ -280,5 +282,8 @@ internal fun osMiddleCut(head: String, rest: String, cap: Int): String? {
     if (tailFrom == words.size) return null
     val tail = from(tailFrom)
     if (tail.length * 2 < cap) return null
+    val asked = typed.lowercase().split(' ', ',').map { it.trim('\'', '"') }.filter { it.length >= 2 }
+    fun bare(w: String) = w.lowercase().trim(',', '.', ':', ';', '!', '?', '\'', '"', '(', ')')
+    if (asked.isNotEmpty() && words.subList(0, tailFrom).any { w -> asked.any { a -> bare(w).startsWith(a) || (bare(w).length >= 3 && a.startsWith(bare(w))) } }) return null
     return if (head.isBlank()) "\u2026 $tail" else "${head.trimEnd()}\n\u2026 $tail"
 }

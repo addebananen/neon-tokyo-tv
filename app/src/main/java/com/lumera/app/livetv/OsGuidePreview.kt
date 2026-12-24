@@ -67,12 +67,14 @@ internal val GUIDE_PREVIEW_HEIGHT: Dp = 100.dp
  * the guide left), so there is never a second picture decoding behind the one you watch.
  * Until its first frame, and for a channel that doesn't play, the window shows the channel's logo.
  */
+// [big]: a window larger than the guide's (the film home's On TV window), its no-picture card in
+// larger type
 // [warm]: the channel just watched on the whole screen, back in the guide: it plays on in the
 // window at once and with its sound, as a small picture of what you were watching, until the
 // focus moves to another channel (which plays silent, as ever) or the guide is left
 @OptIn(UnstableApi::class)
 @Composable
-internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Modifier = Modifier, warm: Boolean = false) {
+internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Modifier = Modifier, warm: Boolean = false, big: Boolean = false) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -158,8 +160,16 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
             .background(Color(0xFF050B1E))
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
     ) {
+        // A channel that doesn't play: its letters over its name, said in words, centred (a dash
+        // and the name in the top half over an empty foot read as a slab, critic film round 39)
+        if (channel != null && failed) OsNoPicture(
+            letters = osChannelLetters(channel.name),
+            name = channel.name,
+            big = big,
+            modifier = Modifier.fillMaxSize()
+        )
         // The channel's logo (or its name) while nothing plays
-        if (channel != null) Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.Center) {
+        else if (channel != null) Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.Center) {
             if (channel.logo.isNotBlank()) AsyncImage(
                 model = channel.logo,
                 contentDescription = null,
@@ -192,8 +202,8 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
             onRelease = { player.clearVideoTextureView(it) },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture }
         )
-        // LIVE, once the picture is in (and "No picture" for a channel that doesn't play)
-        if (picture > 0.01f || failed) Row(
+        // LIVE, once the picture is in (a channel that doesn't play says so in its card)
+        if (picture > 0.01f && !failed) Row(
             Modifier
                 .align(Alignment.TopStart)
                 .padding(8.dp)
@@ -224,5 +234,49 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
                 )
             }
         }
+    }
+}
+
+/**
+ * A live picture that doesn't come: the channel's letters in a small tile, as the guide's rows
+ * wear them, over its [name] and "No picture right now", centred in the window or tile. The one
+ * card for it, in the guide's window, the film home's On TV window and the multiview.
+ */
+@Composable
+internal fun OsNoPicture(letters: String, name: String, modifier: Modifier = Modifier, big: Boolean = false) {
+    androidx.compose.foundation.layout.Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+    ) {
+        val tile = RoundedCornerShape(8.dp)
+        Box(
+            Modifier
+                .size(width = if (big) 60.dp else 46.dp, height = if (big) 36.dp else 28.dp)
+                .background(Color.White.copy(alpha = 0.08f), tile)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), tile),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(letters, color = Color.White.copy(alpha = 0.86f), fontSize = if (big) 14.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Spacer(Modifier.size(if (big) 10.dp else 7.dp))
+        Text(
+            name,
+            color = Color.White.copy(alpha = 0.9f),
+            fontFamily = com.lumera.app.ui.theme.GlassFamily,
+            fontSize = if (big) 18.sp else 14.sp,
+            lineHeight = if (big) 22.sp else 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        Text(
+            "No picture right now",
+            color = Color.White.copy(alpha = 0.55f),
+            fontSize = if (big) 13.sp else 11.sp,
+            lineHeight = if (big) 16.sp else 14.sp,
+            maxLines = 1
+        )
     }
 }
