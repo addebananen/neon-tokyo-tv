@@ -305,6 +305,11 @@ data class TmdbPersonCreditCrew(
     @SerializedName("original_language") val originalLanguage: String? = null
 )
 
+/** search/multi: films, series and people (the same fields as a person's credits). */
+data class TmdbMultiSearchResponse(
+    @SerializedName("results") val results: List<TmdbPersonCreditCast>? = null
+)
+
 /** search/person: the people whose name fits a search, the best known first. */
 data class TmdbPersonSearchResponse(
     @SerializedName("results") val results: List<TmdbPersonSearchResult>? = null

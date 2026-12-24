@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RemoveDone
 import androidx.compose.material.icons.rounded.Tune
@@ -165,7 +166,9 @@ fun LiveTvScreen(
     entryRequester: FocusRequester,
     drawerRequester: FocusRequester,
     /** Neon Tokyo OS on the box: plays a recording (its file's address) in the film player. */
-    onPlayRecording: ((String) -> Unit)? = null
+    onPlayRecording: ((String) -> Unit)? = null,
+    /** Neon Tokyo OS: opens the page of the film or series a programme is. */
+    onOpenTitle: ((com.lumera.app.data.tmdb.TmdbTitleHit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     // Neon Tokyo OS on the box: recordings kept to its storage (and those set for later going again)
@@ -1024,6 +1027,16 @@ fun LiveTvScreen(
         val onNowP = if (guideShift > 0L) null else guide[channel.epgId]?.firstOrNull { it.isOn(tMenu) }
         val nextP = remindable?.takeIf { it.start != onNowP?.start }
         val grouped = osGuide && !aboutLater && onNowP != null && nextP != null && (replayable != null || recordable)
+        // (OS: the film or series a programme here is, to open its page: the title page said
+        // "On TV Fri 21:00", the guide never led back to the title, critic film round 34)
+        val pageTitles = remember(onNowP?.title, nextP?.title, remindable?.title) {
+            listOfNotNull(onNowP, nextP ?: remindable).map { it.title }.distinct()
+        }
+        val pages by produceState(emptyMap<String, com.lumera.app.data.tmdb.TmdbTitleHit>(), pageTitles) {
+            if (!osGuide || onOpenTitle == null) return@produceState
+            value = pageTitles.mapNotNull { t -> osFindTitle(context, t)?.let { t to it } }.toMap()
+            android.util.Log.i("NeonLive", "menu: pages for ${pageTitles.joinToString()}: ${value.keys.joinToString().ifEmpty { "none" }}")
+        }
         ChoiceDialog(
             title = if (aboutLater) remindable!!.title else channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
@@ -1191,6 +1204,14 @@ fun LiveTvScreen(
                             })
                         }
                     }
+                }
+                // (last of the programme's lines, so a line come in late moves none above it)
+                pages.forEach { (t, hit) ->
+                    add("${if (hit.type == "series") "About the series" else "About the film"}  \u00B7  $t" to {
+                        android.util.Log.i("NeonLive", "menu: open the page of $t (${hit.type} ${hit.tmdbId})")
+                        onOpenTitle?.invoke(hit)
+                        Unit
+                    })
                 }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
                 // (OS on the box: up to four channels at once, as sport is watched, critic film
@@ -2039,6 +2060,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.startsWith("Earlier on ") -> Icons.Rounded.History
         // (a programme from the archive: "18:00  ·  Morning Skate")
         label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
+        label.startsWith("About the ") -> Icons.Outlined.Info
         label.startsWith("Remind me") -> Icons.Outlined.NotificationAdd
         label.startsWith("Cancel reminder") -> Icons.Outlined.NotificationsOff
         label.startsWith("Stop reminding") -> Icons.Outlined.NotificationsOff

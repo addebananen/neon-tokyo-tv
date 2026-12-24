@@ -199,6 +199,15 @@ interface TmdbApiService {
         @Query("language") language: String? = null
     ): Response<TmdbPersonCreditsResponse>
 
+    /** search/multi: films, series and people by a name, for a guide programme's own page. */
+    @GET("search/multi")
+    suspend fun searchMulti(
+        @Query("api_key") apiKey: String,
+        @Query("query") query: String,
+        @Query("language") language: String? = null,
+        @Query("include_adult") includeAdult: Boolean = false
+    ): Response<com.lumera.app.data.model.tmdb.TmdbMultiSearchResponse>
+
     @GET("search/person")
     suspend fun searchPerson(
         @Query("api_key") apiKey: String,

@@ -1489,7 +1489,19 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = liveTvEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.LiveTv]!!,
                                                         // (the box's recordings play in Neon's own film player, as a file)
-                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null
+                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null,
+                                                        // (OS: a programme's own film or series page, from the channel menu)
+                                                        onOpenTitle = if (com.lumera.app.os.NeonOs.active) { hit ->
+                                                            pendingOpen.value = OpenRequest(
+                                                                profileId = OPEN_ANY_PROFILE,
+                                                                type = hit.type,
+                                                                id = "tmdb:${hit.tmdbId}",
+                                                                name = hit.name,
+                                                                poster = hit.poster.orEmpty(),
+                                                                background = hit.background.orEmpty(),
+                                                                logo = ""
+                                                            )
+                                                        } else null
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {
@@ -1676,7 +1688,19 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = liveTvEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.LiveTv]!!,
                                                         // (the box's recordings play in Neon's own film player, as a file)
-                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null
+                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null,
+                                                        // (OS: a programme's own film or series page, from the channel menu)
+                                                        onOpenTitle = if (com.lumera.app.os.NeonOs.active) { hit ->
+                                                            pendingOpen.value = OpenRequest(
+                                                                profileId = OPEN_ANY_PROFILE,
+                                                                type = hit.type,
+                                                                id = "tmdb:${hit.tmdbId}",
+                                                                name = hit.name,
+                                                                poster = hit.poster.orEmpty(),
+                                                                background = hit.background.orEmpty(),
+                                                                logo = ""
+                                                            )
+                                                        } else null
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {

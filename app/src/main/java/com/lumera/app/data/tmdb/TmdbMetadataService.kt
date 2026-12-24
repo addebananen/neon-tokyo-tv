@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import java.util.Optional
 import javax.inject.Singleton
 
 private const val TAG = "TmdbMetadataService"
@@ -531,6 +532,37 @@ class TmdbMetadataService @Inject constructor(
             Log.w(TAG, "Failed to fetch collection $collectionId: ${e.message}")
             emptyList()
         }
+    }
+
+    private val titleHitCache = ConcurrentHashMap<String, Optional<TmdbTitleHit>>()
+
+    /**
+     * A guide programme as a film or series, by its name written as both write it ("Dune: Part
+     * Two" and "DUNE - Part Two (2024)"), the best known if several share it; null for a news
+     * show or a match, which no title fits whole, or a title too little known to be the one.
+     */
+    suspend fun findTitle(name: String): TmdbTitleHit? = withContext(Dispatchers.IO) {
+        val key = com.lumera.app.livetv.osTitleKey(name)
+        if (key.length < 3) return@withContext null
+        titleHitCache[key]?.let { return@withContext it.orElse(null) }
+        val hit = runCatching {
+            tmdbApi.searchMulti(apiKey, name.replace(Regex("""\((19|20)\d\d\)"""), " ").trim(), "en-US").body()?.results.orEmpty()
+                .asSequence()
+                .filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                .filter { r -> com.lumera.app.livetv.osTitleKey(r.title ?: r.name ?: "") == key && (r.voteCount ?: 0) >= 50 }
+                .maxByOrNull { it.voteCount ?: 0 }
+                ?.let { r ->
+                    TmdbTitleHit(
+                        tmdbId = r.id,
+                        type = if (r.mediaType == "tv") "series" else "movie",
+                        name = (r.title ?: r.name).orEmpty().trim(),
+                        poster = buildImageUrl(r.posterPath, "w342"),
+                        background = buildImageUrl(r.backdropPath, "w1280")
+                    )
+                }
+        }.getOrElse { e -> Log.w(TAG, "findTitle($name) failed: ${e.message}"); return@withContext null }
+        titleHitCache[key] = Optional.ofNullable(hit)
+        hit
     }
 
     /**

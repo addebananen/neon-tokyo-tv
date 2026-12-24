@@ -141,3 +141,13 @@ data class TmdbVideoInfo(
     /** Put out by the studio itself. */
     val official: Boolean = false
 )
+
+/** A guide programme found as a film or series: what its page opens with. */
+data class TmdbTitleHit(
+    val tmdbId: Int,
+    /** "movie" or "series", as the app's pages take it. */
+    val type: String,
+    val name: String,
+    val poster: String?,
+    val background: String?
+)

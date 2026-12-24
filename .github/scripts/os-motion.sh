@@ -670,6 +670,9 @@ with open(out + "/guide.xml", "w") as f:
         while at < now + 5 * 3600:
             length = random.choice([30, 45, 60, 60, 90, 120]) * 60
             title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
+            # (what comes next on Cinema Blue is a film of the catalog, so the channel menu offers
+            # its page, "About the film · Dune: Part Two"; the title alone, no time moves)
+            if cid == "cinema" and i == 1: title = "Dune: Part Two"
             f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
             at += length; i += 1
         if cid == "hockey":
@@ -944,6 +947,28 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   else
     echo "::warning::no Recordings among the Live TV groups"
   fi
+  # The guide to the catalog: into the channels, up to the top and down to Cinema Blue (next on it,
+  # "Dune: Part Two"), OK held, the focus down to "About the film · Dune: Part Two" (a bare cap),
+  # OK opens the film's page (a bare cap once Play shows; logged)
+  adb logcat -c
+  key DPAD_RIGHT; sleep 1
+  quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
+  if focus_seek "Cinema Blue" DPAD_DOWN 10; then
+    hold_keys 23 1.4; sleep 3
+    if focus_seek "About the film" DPAD_DOWN 24; then
+      adb exec-out screencap -p > "$OUT/live-about-film.png"
+      key DPAD_CENTER
+      if wait_for "Play\\|Resume" 30; then sleep 3; adb exec-out screencap -p > "$OUT/page-from-live.png"; fi
+      key BACK; sleep 1.5
+    else
+      echo "::warning::Cinema Blue's menu offered no About the film"
+      key BACK; sleep 1
+    fi
+  else
+    echo "::warning::the focus never reached Cinema Blue"
+  fi
+  adb logcat -d -s NeonLive:* | grep "menu: pages\|menu: open the page" | tail -n 3 > "$OUT/about-film-log.txt"
+  grep -q "menu: open the page of Dune" "$OUT/about-film-log.txt" || echo "::warning::the channel menu never opened Dune's page"
 fi
 key BACK; sleep 1; key BACK; sleep 1
 # The one search finds the live channels too, with what is on them now, and the programmes on
