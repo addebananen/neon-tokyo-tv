@@ -95,17 +95,18 @@ class HomeStyleTest {
     }
 
     @Test
-    fun theBoxHasItsOwnFilmsAndNoneOfThePaintingsTakenOffIt() {
+    fun theFilmsAreEverywhereAndThePaintingsLeaveTheBoxOnly() {
         val films = listOf(HomeStyle.Falls, HomeStyle.SakuraTree, HomeStyle.BlockSunset, HomeStyle.Synthwave)
         val gone = listOf(HomeStyle.Aurora, HomeStyle.Dusk, HomeStyle.Nature, HomeStyle.Clean)
         // The SK3
         films.forEach { assertEquals(it.name, true, HomeStyle.offered(it, active = true, box = true)) }
         gone.forEach { assertEquals(it.name, false, HomeStyle.offered(it, active = true, box = true)) }
         listOf(HomeStyle.DeepBlue, HomeStyle.IceLake, HomeStyle.Neon).forEach { assertEquals(it.name, true, HomeStyle.offered(it, active = true, box = true)) }
-        // The Google TV app, in the OS look and classic: never the box's films, still the paintings
+        // The Google TV app, in the OS look and classic: the films too (lighter 1080p copies from
+        // src/tv/res, Adrian 2026-12-24), and still the paintings
         films.forEach {
-            assertEquals(it.name, false, HomeStyle.offered(it, active = true, box = false))
-            assertEquals(it.name, false, HomeStyle.offered(it, active = false, box = false))
+            assertEquals(it.name, true, HomeStyle.offered(it, active = true, box = false))
+            assertEquals(it.name, true, HomeStyle.offered(it, active = false, box = false))
         }
         listOf(HomeStyle.Dusk, HomeStyle.Nature, HomeStyle.Clean).forEach { assertEquals(it.name, true, HomeStyle.offered(it, active = false, box = false)) }
         assertEquals(true, HomeStyle.offered(HomeStyle.Aurora, active = true, box = false))

@@ -38,8 +38,9 @@ android {
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none
     sourceSets["main"].java.srcDir(if ((project.findProperty("ntEdition") as String?) == "os") "src/os/java" else "src/tv/java")
-    // The SK3's own live wallpapers (films of 10-40 MB) in src/os/res; the Google TV app gets
-    // src/tv/res's tiny stand-ins of the same names, which it never offers (HomeStyle.boxOnly)
+    // Adrian's four live wallpapers: the SK3's 4K films (10-40 MB each) in src/os/res; the Google TV
+    // app gets src/tv/res's lighter 1080p copies of the same names (2-7 MB each, its own TV decodes
+    // them on the video plane like Ice Lake)
     sourceSets["main"].res.srcDir(if ((project.findProperty("ntEdition") as String?) == "os") "src/os/res" else "src/tv/res")
 
     defaultConfig {

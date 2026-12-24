@@ -280,8 +280,7 @@ enum class HomeStyle(
         video = R.raw.home_style_falls,
         glass = HomeGlass.Liquid,
         rowsDown = true,
-        namesAlways = false,
-        boxOnly = true
+        namesAlways = false
     ),
     SakuraTree(
         "sakuratree", "Sakura Tree", "A cherry tree in full bloom under a summer sky, petals on the wind",
@@ -299,8 +298,7 @@ enum class HomeStyle(
         video = R.raw.home_style_sakuratree,
         glass = HomeGlass.Liquid,
         rowsDown = true,
-        namesAlways = false,
-        boxOnly = true
+        namesAlways = false
     ),
     BlockSunset(
         "blocksunset", "Block Sunset", "The sun going down over a world built of blocks, leaves stirring in the warm light",
@@ -317,8 +315,7 @@ enum class HomeStyle(
         video = R.raw.home_style_blocksunset,
         glass = HomeGlass.Liquid,
         rowsDown = true,
-        namesAlways = false,
-        boxOnly = true
+        namesAlways = false
     ),
     Synthwave(
         "synthwave", "Synthwave", "A night drive into a striped sun, palm trees and a neon grid rolling past",
@@ -335,16 +332,16 @@ enum class HomeStyle(
         video = R.raw.home_style_synthwave,
         glass = HomeGlass.Liquid,
         rowsDown = true,
-        namesAlways = false,
-        boxOnly = true
+        namesAlways = false
     );
 
     companion object {
         fun of(key: String?): HomeStyle = choices.firstOrNull { it.key == key } ?: BASE
 
         /**
-         * The styles this app offers: the OS-only ones only on Neon Tokyo OS, the SK3's own films only
-         * there, and on the SK3 none of those taken off it (a profile on one wakes up in [BASE]).
+         * The styles this app offers: the OS-only ones only on Neon Tokyo OS, and on the SK3 none of
+         * those taken off it (a profile on one wakes up in [BASE]). Adrian's four films are in both:
+         * 4K on the SK3, lighter 1080p copies in the Google TV app (2026-12-24).
          */
         val choices: List<HomeStyle> get() = entries.filter { offered(it, com.lumera.app.os.NeonOs.active, com.lumera.app.os.NeonOs.box) }
 
