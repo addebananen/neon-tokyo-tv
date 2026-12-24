@@ -710,7 +710,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
  * last frame isn't left alone once a note has gone (function and looks critics round 28, m-98/m-99).
  */
 @Composable
-internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}) {
+internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}, still: String? = null) {
     val again = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { again.requestFocus() }; delay(50) } }
@@ -725,9 +725,20 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
     ) {
         // (its words as sentences of their own, never read on from a title cut with "…": looks
         // critic round 29; with what would come next named when there is one)
-        Text(if (next != null) "VIDEO ENDED" else "NOTHING UP NEXT", style = YtType.eyebrow(11.sp))
-        Spacer(Modifier.height(8.dp))
-        Text(playerTitle(title).ifBlank { "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // (with the video's own still beside its name, as YouTube's end screens show it: looks
+        // critic round 29)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (still != null) {
+                AsyncImage(still, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)))
+                Spacer(Modifier.width(14.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(if (next != null) "VIDEO ENDED" else "NOTHING UP NEXT", style = YtType.eyebrow(11.sp))
+                Spacer(Modifier.height(6.dp))
+                Text(playerTitle(title).ifBlank { "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
         Spacer(Modifier.height(4.dp))
         Text(
             when {

@@ -67,9 +67,9 @@ class TitleWordsTest {
     @Test
     fun aDateInTheLastWeekReadsLikeTheCards() {
         val today = java.time.LocalDate.of(2026, 12, 24)
-        assertEquals("1 day ago", osDate("Dec 23, 2026", today))
+        assertEquals("1d ago", osDate("Dec 23, 2026", today))
         assertEquals("Today", osDate("Published on Dec 24, 2026", today))
-        assertEquals("6 days ago", osDate("Dec 18, 2026", today))
+        assertEquals("6d ago", osDate("Dec 18, 2026", today))
         assertEquals("17 Dec 2026", osDate("Dec 17, 2026", today))
         assertEquals("25 Oct 2009", osDate("Published on Oct 25, 2009", today))
         assertEquals("3 hours ago", osDate("3 hours ago", today))

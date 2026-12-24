@@ -576,8 +576,10 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     // (the row itself left to right, as the screen is: the name first beside its
                     // picture, the message in its own direction inside its isolate; looks critic
                     // round 21 found a right-to-left row moving "@name" to the line's far end, m-102)
+                    // (and its lines balanced, so no lone letter or word hangs on the last: looks
+                    // critic round 29, m-102)
                     style = Yt.body(if (big) 15.sp else 13.sp, Yt.Text).let { st ->
-                        if (os) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr) else st
+                        if (os) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else st
                     },
                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)

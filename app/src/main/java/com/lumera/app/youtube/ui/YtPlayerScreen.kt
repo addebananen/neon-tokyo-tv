@@ -998,7 +998,8 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: the video ended with nothing found after it: Play again or more videos
         if (os && now.endedAlone && now.countdown == null && now.problem == null && !browseShown && !controls && menu == null)
             EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { YtPlayback.endCardAway(); browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
-                next = now.upNext.firstOrNull()?.title?.ifBlank { null }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) })
+                next = now.upNext.firstOrNull()?.title?.ifBlank { null }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) },
+                still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" })
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
         if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
@@ -2556,7 +2557,9 @@ internal fun osDate(published: String, today: java.time.LocalDate = java.time.Lo
         val month = java.time.Month.values().first { it.name.startsWith(m.groupValues[1].uppercase()) }
         java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.of(m.groupValues[3].toInt(), month, m.groupValues[2].toInt()), today)
     }.getOrNull()
-    if (days != null && days in 0..6) return when (days) { 0L -> "Today"; 1L -> "1 day ago"; else -> "$days days ago" }
+    // (in the cards' own short form, "3d ago": looks critic round 29 found "3 days ago" in the
+    // player beside "3d ago" on the cards)
+    if (days != null && days in 0..6) return if (days == 0L) "Today" else "${days}d ago"
     return "${m.groupValues[2]} ${m.groupValues[1]} ${m.groupValues[3]}"
 }
 
