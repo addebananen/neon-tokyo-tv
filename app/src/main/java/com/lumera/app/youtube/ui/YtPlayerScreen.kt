@@ -1348,12 +1348,16 @@ private fun ControlDeck(
                 // Whole seconds: the text changes once a second, not on every clock read
                 // (Neon Tokyo OS: while scrubbing, the time where it will land, as the knob and the
                 // picture over it show: looks critic round 8 found 1:21 under a picture at 1:31)
-                val shownPos by remember { derivedStateOf { formatDuration((scrubTarget.longValue.takeIf { it >= 0 } ?: clock().pos).coerceAtLeast(1)) } }
+                // (but with the picture's bubble over the knob saying the target, the foot keeps the
+                // time the video is at, as YouTube's TV app does: blanked, the slot read as missing;
+                // looks critic round 30, m-74)
+                val bubbleUp = androidx.compose.runtime.rememberUpdatedState(osDeck && scrubShown)
+                val shownPos by remember { derivedStateOf { formatDuration((scrubTarget.longValue.takeIf { it >= 0 && !bubbleUp.value } ?: clock().pos).coerceAtLeast(1)) } }
                 // Neon Tokyo OS: the length's place is held ("--:--") until the video tells it
                 val shownDur by remember { derivedStateOf { clock().dur.let { if (it <= 0 && osDeck) "--:--" else formatDuration(it) } } }
                 // (Neon Tokyo OS: while the picture over the knob shows, its bubble says the time:
                 // this one rests, so the time isn't said twice; looks critic round 16, m-74)
-                val timeAlpha by animateFloatAsState(if (osDeck && scrubShown) 0f else 1f, tween(160), label = "timeAlpha")
+                val timeAlpha by animateFloatAsState(1f, tween(160), label = "timeAlpha")
                 Text(shownPos, style = Yt.body(14.sp, Yt.Text).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it }, modifier = Modifier.graphicsLayer { alpha = timeAlpha })
                 // (Neon Tokyo OS: the green under the bar named, the part still to come or playing:
                 // whole-OS critic round 55 found the band with no word for it, m-86)
@@ -2139,7 +2143,7 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         else if (com.lumera.app.os.NeonOs.active && now.video?.isLive != true) add(PickItem(Menu.Playlists.ordinal, "Save to a playlist on this TV"))
         // (Neon Tokyo OS: signed out too, kept on this TV: function critic round 18)
         if (signedIn || (com.lumera.app.os.NeonOs.active && now.video?.isLive != true)) add(PickItem(MORE_WATCH_LATER, if (now.inWatchLater == true) "In Watch later" else "Save to Watch later", if (now.inWatchLater == true) "✓" else null, toggle = true))
-        add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { "$it dislikes" }, toggle = true))
+        add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { if (com.lumera.app.os.NeonOs.active) "\u2248$it dislikes" else "$it dislikes" }, toggle = true))
         // (fewer like this, as a card's menu says it: function critic round 16 found a Short without it)
         // (signed out too, kept off this TV's rows: function critic round 21)
         if (com.lumera.app.os.NeonOs.active && (now.video?.raw?.feedbackToken != null || (!signedIn && now.video != null && !now.music))) add(PickItem(MORE_NOT_INTERESTED, "Not interested"))
