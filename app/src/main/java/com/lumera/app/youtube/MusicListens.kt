@@ -36,19 +36,277 @@ internal object MusicListens {
     /** [v] heard as music: first in the list (once), the oldest past [MAX] let go. */
     fun add(v: YtVideo) {
         val ctx = app ?: return
-        if (!v.playable || v.isLive || v.isShorts || v.title.isBlank()) return
+        // (not while what is heard here is paused: function critic round 21)
+        if (com.lumera.app.os.NeonOs.active && !YtSettings.get(ctx).keepHistory) return
+        if (!v.playable || v.isLive || v.isShorts || v.title.isBlank() || v.id in disliked()) return
         val kept = v.copy(raw = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, badge = null)
         val now = (listOf(kept) + all()).distinctBy { it.id }.take(MAX)
+        heardAt[kept.id] = System.currentTimeMillis()
+        // (heard as part of the album or playlist playing, or on its own: a song outside it ends
+        // the page's play; function critic round 16 found a time window guessing it)
+        // (a song outside the page (a Play next, a guest's) no longer ends the page's play: the
+        // rest of the album still counts as the album; function critic round 17)
+        val page = playingPage?.takeIf { System.currentTimeMillis() - playingPageAt < 3 * 3_600_000L }
+        // (the three hours run from the page's last song heard, not from its start: a long party
+        // playlist kept counting as the playlist; function critic round 18)
+        if (page != null && kept.id in page.second) { heardFrom[kept.id] = page.first; playingPageAt = System.currentTimeMillis() }
+        else heardFrom.remove(kept.id)
+        pageKnown.add(kept.id)
         cache = now
         version++
         changes.value = version
         val arr = JSONArray()
         now.forEach { s ->
             arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
+                .put("th", s.thumb.orEmpty()).put("d", s.durationMs).put("w", heardAt[s.id] ?: 0L).put("pg", heardFrom[s.id].orEmpty()))
+        }
+        // (each play counted per artist, so "most heard" means plays, not songs: function critic round 13)
+        val counts = plays()
+        val who = v.channel.ifBlank { v.id }
+        counts[who] = (counts[who] ?: 0) + 1
+        if (counts.size > 200) counts.entries.minByOrNull { it.value }?.key?.let { counts.remove(it) }
+        val playsJson = JSONObject().apply { counts.forEach { (k, n) -> put(k, n) } }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).putString(PLAYS, playsJson.toString()).apply() }
+        Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
+    }
+
+    /**
+     * Neon Tokyo OS: the songs heard here let go (Listen again, the plays behind Quick picks, the
+     * picks kept), from the YouTube settings (function critic round 21).
+     */
+    @Synchronized fun clearHeard() {
+        val ctx = app ?: return
+        cache = emptyList()
+        playsCache = null
+        pagesCache = null
+        picksRow = null
+        heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).remove(PLAYS).remove(PICKS).remove(PAGES).apply() }
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "listen again: all heard songs let go")
+    }
+
+    /** Neon Tokyo OS: the songs liked and disliked here let go (function critic round 21). */
+    @Synchronized fun clearLikes() {
+        val ctx = app ?: return
+        likedCache = emptyList()
+        nopeCache = emptySet()
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(LIKED).remove(NOPE).apply() }
+        version++
+        changes.value = version
+    }
+
+    // ---- Albums and playlists saved on this box, signed out (function critic round 16: Save led only to "sign in") ----
+
+    private const val SAVED = "saved"
+    @Volatile private var savedCache: List<YtVideo>? = null
+    /** The saved lists that are YouTube's video playlists: they open as videos, not as music (function critic round 18). */
+    @Volatile private var videoLists: Set<String> = emptySet()
+
+    /** [id] is a saved YouTube video playlist: it opens as a page of videos and plays with its picture. */
+    fun isVideoList(id: String): Boolean { saved(); return id in videoLists }
+
+    /** The albums and playlists saved on this TV, newest first. */
+    fun saved(): List<YtVideo> {
+        savedCache?.let { return it }
+        val ctx = app ?: return emptyList()
+        val videos = HashSet<String>()
+        val list = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SAVED, "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = o.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                if (o.optString("src") == "yt") videos.add(id)
+                // (known again as the page it is, after a restart too, so it opens as one and its
+                // menu offers Play and Shuffle: function critic round 17 found it opening nowhere)
+                YtMusicApi.notePage(id, if (o.optString("ty") == "al" || (o.optString("ty").isBlank() && id.startsWith("MPRE"))) YtMusicParse.Type.Album else YtMusicParse.Type.Playlist)
+                YtVideo(
+                    id = id, title = title, subtitle = o.optString("st"), channel = o.optString("c"),
+                    channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
+                    durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                    kind = YtVideo.Kind.Playlist, playlistId = o.optString("pl").takeIf { it.isNotBlank() }, playlistIndex = -1, raw = null
+                )
+            }
+        }.getOrDefault(emptyList())
+        videoLists = videos
+        savedCache = list
+        return list
+    }
+
+    /**
+     * The page [card] is kept as: a YouTube Music album or playlist by its own id, a YouTube
+     * playlist as the music page of its list ("VL" + its id), which opens without the card YouTube
+     * gave (function critic round 17: a saved YouTube playlist had nothing left to open it by).
+     * Null: nothing that can be opened again from what is kept.
+     */
+    fun savedKey(card: YtVideo): String? = when {
+        YtMusicApi.pageOf(card) != null || card.id.startsWith("MPRE") || card.id.startsWith("VL") -> card.id.takeUnless { mixOf(it) }
+        // (a Mix is made for the video it started from and can't be opened again as a list:
+        // function critic round 18 found "VLRD…" kept and never opening)
+        card.playlistId?.isNotBlank() == true && !mixOf(card.playlistId) -> "VL" + card.playlistId
+        else -> null
+    }
+
+    /**
+     * A Mix: made for the song or video it began from ("RD…"), never one list to open again. YouTube
+     * Music's own editorial playlists share the "RD" start ("RDCLAK5uy…": The Hits, Christmas Hits…)
+     * yet are lists like any other (function critic round 20: none of them could be kept signed out).
+     */
+    internal fun mixOf(id: String): Boolean = id.removePrefix("VL").let { it.startsWith("RD") && !it.startsWith("RDCLAK5uy") }
+
+    /** A YouTube video playlist, kept from YouTube's own tab: not one of YouTube Music's pages. */
+    private fun fromVideos(card: YtVideo): Boolean =
+        YtMusicApi.pageOf(card) == null && !card.id.startsWith("MPRE") && !card.id.startsWith("VL") && card.playlistId?.isNotBlank() == true
+
+    fun isSaved(id: String): Boolean = saved().any { it.id == id }
+    fun isSaved(card: YtVideo): Boolean = savedKey(card)?.let { k -> saved().any { it.id == k } } == true
+
+    /** [card] saved on this TV, or taken out when it already is; true: saved now, null: it can't be kept. */
+    @Synchronized fun toggleSaved(card: YtVideo): Boolean? {
+        val ctx = app ?: return null
+        val key = savedKey(card) ?: return null
+        val type = if (key.startsWith("MPRE") || YtMusicApi.pageTypeOf(key) == YtMusicParse.Type.Album) YtMusicParse.Type.Album else YtMusicParse.Type.Playlist
+        YtMusicApi.notePage(key, type)
+        val was = saved()
+        val on = was.none { it.id == key }
+        val now = if (on) (listOf(card.copy(id = key, raw = null, badge = null, watchedPercent = 0, kind = YtVideo.Kind.Playlist)) + was).take(60) else was.filter { it.id != key }
+        if (on && fromVideos(card)) videoLists = videoLists + key
+        savedCache = now
+        val arr = JSONArray()
+        now.forEach { v ->
+            arr.put(JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel).put("ci", v.channelId.orEmpty())
+                .put("th", v.thumb.orEmpty()).put("pl", v.playlistId.orEmpty())
+                .put("ty", if (YtMusicApi.pageTypeOf(v.id) == YtMusicParse.Type.Album) "al" else "pl")
+                .put("src", if (v.id in videoLists) "yt" else "ytm"))
+        }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(SAVED, arr.toString()).apply() }
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "saved on this TV: ${card.title.take(40)} ${if (on) "kept" else "taken out"}, ${now.size} in all")
+        return on
+    }
+
+    /** The music tab's row of what was saved on this TV (null: nothing saved). */
+    fun savedRow(): YtRow? = saved().takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Sparat på TV:n", "Saved on this TV"), it, null, 0) }
+
+    // ---- Songs turned down here (function critic round 16: Dislike changed nothing in the music) ----
+
+    private const val NOPE = "disliked"
+    @Volatile private var nopeCache: Set<String>? = null
+
+    /** The songs disliked on this box, signed in or not: left out of the radios, picks and Listen again. */
+    fun disliked(): Set<String> {
+        nopeCache?.let { return it }
+        val ctx = app ?: return emptySet()
+        val set = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NOPE, "[]") ?: "[]")
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
+        }.getOrDefault(emptySet())
+        nopeCache = set
+        return set
+    }
+
+    /** [v] disliked here ([on]) or taken back: out of Listen again, its play no longer counted for its artist. */
+    @Synchronized fun dislike(v: YtVideo, on: Boolean) {
+        val ctx = app ?: return
+        val now = (if (on) listOf(v.id) + disliked().filter { it != v.id } else disliked().filter { it != v.id }).take(300)
+        nopeCache = now.toSet()
+        val edit = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NOPE, JSONArray(now).toString())
+        if (on) {
+            val songs = all()
+            if (songs.any { it.id == v.id }) {
+                val left = songs.filter { it.id != v.id }
+                cache = left
+                val arr = JSONArray()
+                left.forEach { s ->
+                    arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
+                        .put("th", s.thumb.orEmpty()).put("d", s.durationMs).put("w", heardAt[s.id] ?: 0L).put("pg", heardFrom[s.id].orEmpty()))
+                }
+                edit.putString(KEY, arr.toString())
+            }
+            val counts = plays()
+            val who = v.channel.ifBlank { v.id }
+            counts[who]?.let { n -> if (n <= 1) counts.remove(who) else counts[who] = n - 1 }
+            edit.putString(PLAYS, JSONObject().apply { counts.forEach { (k, n) -> put(k, n) } }.toString())
+            picksRow = picksRow?.let { r -> r.copy(items = r.items.filter { it.id != v.id }) }
+        }
+        runCatching { edit.apply() }
+        // (disliked, it is no longer liked: function critic round 18 found it kept in Liked on this
+        // TV and sent to the party phones as liked)
+        if (on && liked().any { it.id == v.id }) like(v, false)
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "disliked here: ${v.title.take(40)} ${if (on) "left out from now on" else "taken back"}")
+    }
+
+    // ---- Songs liked here, signed out (function critic round 17: Dislike worked on the box, Like only said "sign in") ----
+
+    private const val LIKED = "liked"
+    @Volatile private var likedCache: List<YtVideo>? = null
+
+    /** The songs liked on this TV while signed out, newest first. */
+    fun liked(): List<YtVideo> {
+        likedCache?.let { return it }
+        val ctx = app ?: return emptyList()
+        val list = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(LIKED, "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = o.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                YtVideo(
+                    id = id, title = title, subtitle = o.optString("c"), channel = o.optString("c"),
+                    channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
+                    durationMs = o.optLong("d"), badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                    kind = YtVideo.Kind.Music, playlistId = null, playlistIndex = -1, raw = null
+                )
+            }
+        }.getOrDefault(emptyList())
+        likedCache = list
+        return list
+    }
+
+    fun isLiked(id: String): Boolean = liked().any { it.id == id }
+
+    /** [v] liked here ([on]) or taken back; liked, it is no longer disliked. */
+    @Synchronized fun like(v: YtVideo, on: Boolean) {
+        val ctx = app ?: return
+        val was = liked()
+        val now = if (on) (listOf(v.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = -1)) + was.filter { it.id != v.id }).take(200)
+            else was.filter { it.id != v.id }
+        likedCache = now
+        val arr = JSONArray()
+        now.forEach { s ->
+            arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
                 .put("th", s.thumb.orEmpty()).put("d", s.durationMs))
         }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
-        Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(LIKED, arr.toString()).apply() }
+        if (on && v.id in disliked()) dislike(v, false)
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "liked here: ${v.title.take(40)} ${if (on) "kept" else "taken back"}, ${now.size} in all")
+    }
+
+    /** The music tab's row of the songs liked on this TV (null: none yet). */
+    /** [max]: the music tab shows the newest 40; the Library (and its See all) all of them (function critic round 23). */
+    fun likedRow(max: Int = 40): YtRow? = liked().takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Gillat på TV:n", "Liked on this TV"), it.take(max), null, 0) }
+
+    private const val PLAYS = "plays"
+    @Volatile private var playsCache: MutableMap<String, Int>? = null
+
+    /** Plays per artist (their channel name), kept on the box. */
+    @Synchronized private fun plays(): MutableMap<String, Int> {
+        playsCache?.let { return it }
+        // (written as songs play, read by the picks on another thread: function critic round 14)
+        val m = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        runCatching {
+            val o = JSONObject(app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(PLAYS, "{}") ?: "{}")
+            o.keys().forEach { k -> m[k] = o.optInt(k) }
+        }
+        playsCache = m
+        return m
     }
 
     fun all(): List<YtVideo> {
@@ -62,8 +320,25 @@ internal object MusicListens {
         return list
     }
 
+    /** When each kept song was last heard (0: kept before this was written down). */
+    private val heardAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** The album or playlist each kept song was last heard as part of (none: heard on its own). */
+    private val heardFrom = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** The page playing now (its id and its songs), from [addPage] until a song outside it is heard. */
+    @Volatile private var playingPage: Pair<String, Set<String>>? = null
+    /** A song picked afresh (not a queue's next): the page's play is over unless the song is in it. */
+    fun pickedAfresh(id: String) { val p = playingPage ?: return; if (id !in p.second) playingPage = null }
+    /** When [playingPage]'s last song was heard: a page's play is over three hours after, whatever came between. */
+    @Volatile private var playingPageAt = 0L
+    /** The songs kept since each song's page was written down (the others keep the old guess). */
+    private val pageKnown: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     private fun song(o: JSONObject): YtVideo? {
         val id = o.optString("id").takeIf { it.length == 11 } ?: return null
+        o.optLong("w").takeIf { it > 0 }?.let { heardAt.putIfAbsent(id, it) }
+        o.optString("pg").takeIf { it.isNotBlank() }?.let { heardFrom.putIfAbsent(id, it) }
+        // (kept since pages were written down: no page said means heard on its own)
+        if (o.has("pg")) pageKnown.add(id)
         val title = o.optString("t").takeIf { it.isNotBlank() } ?: return null
         val channel = o.optString("c")
         return YtVideo(
@@ -89,15 +364,35 @@ internal object MusicListens {
      */
     suspend fun picks(): YtRow? {
         val heardAll = all()
-        if (heardAll.size < ROW_AT) return null
-        // the most heard artists first (a tie goes to the one heard last), one seed song each
-        val seeds = heardAll.groupBy { it.channel.ifBlank { it.id } }.entries
-            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { it.value.size }.thenBy { e -> heardAll.indexOfFirst { it.channel.ifBlank { it.id } == e.key } })
-            .take(3).map { it.value.first() }
+        // (signed in, the account's liked songs seed it too, two artists of them, so a box new to
+        // an account has Quick picks from its first start and a like made on a phone counts:
+        // function critic round 30)
+        val accountLoved = if (com.lumera.app.os.NeonOs.active) runCatching {
+            HomeRows.likedSongsFor(HomeRows.accountKey()).filter { it.playable && it.id !in disliked() }
+                .distinctBy { it.channel.ifBlank { it.id } }.take(2)
+        }.getOrDefault(emptyList()) else emptyList()
+        if (heardAll.size < ROW_AT && accountLoved.isEmpty()) return null
+        // the two most heard artists first (a tie goes to the one heard last), one seed song each,
+        // then the last two songs heard by others, so one artist heard most doesn't fill the row
+        // (function critic round 14: run 570's row came from Queen's radio alone)
+        val counts = plays()
+        val top = heardAll.groupBy { it.channel.ifBlank { it.id } }.entries
+            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { counts[it.key] ?: it.value.size }.thenBy { e -> heardAll.indexOfFirst { it.channel.ifBlank { it.id } == e.key } })
+            .take(2).map { it.value.first() }
+        val lately = heardAll.filter { h -> top.none { it.channel.ifBlank { it.id } == h.channel.ifBlank { h.id } } }.distinctBy { it.channel.ifBlank { it.id } }.take(2)
+        // (and the two newest songs liked here, by artists not seeded yet: a like says more than a
+        // play; function critic round 18 found likes changing nothing in Quick picks)
+        val picked = (top + lately).map { it.channel.ifBlank { it.id } }.toSet()
+        val loved = liked().filter { it.channel.ifBlank { it.id } !in picked && it.id !in disliked() }.distinctBy { it.channel.ifBlank { it.id } }.take(2)
+        val lovedWho = (picked + loved.map { it.channel.ifBlank { it.id } }).toSet()
+        val seeds = top + lately + loved + accountLoved.filter { it.channel.ifBlank { it.id } !in lovedWho }
+        if (picksRow == null) loadPicks()
         val key = seeds.joinToString(",") { it.channel.ifBlank { it.id } }
         val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L
-        picksRow?.let { if (picksFor == key || fresh) return it }
-        val heard = heardAll.map { it.id }.toSet()
+        val heard = heardAll.map { it.id }.toSet() + disliked()
+        // (kept while the same artists lead and six hours haven't passed, the songs heard since
+        // left out; made again when either changes: function critic round 13 found it never remade)
+        picksRow?.let { r -> if (picksFor == key && fresh) { val left = r.items.filter { it.id !in heard }; if (left.size >= 6) return withFamiliar(r.copy(items = left), heardAll, counts) } }
         val radios = kotlinx.coroutines.coroutineScope {
             seeds.map { s ->
                 async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.radio(s.id) } }.getOrNull().orEmpty() }
@@ -115,18 +410,195 @@ internal object MusicListens {
             }
             i++
         }
+        // (YouTube Music's radios refused or thin, as when it answered the CI with 403: YouTube's
+        // own picks for the same songs, music-length ones, stand in; function critic round 13)
+        var from = "the radios"
         if (out.size < 6) {
-            Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios, no row")
-            return picksRow
+            Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios, YouTube's picks asked")
+            val picks = kotlinx.coroutines.coroutineScope {
+                seeds.map { s ->
+                    async {
+                        runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtEngine.metadata(s.copy(kind = YtVideo.Kind.Video)) } }.getOrNull()
+                            ?.suggestions.orEmpty().flatMap { g -> g.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) } }
+                            .filter { it.playable && !it.isLive && !it.isShorts && it.id !in heard && it.durationMs in 60_000L..12 * 60_000L }
+                    }
+                }.awaitAll()
+            }
+            var j = 0
+            while (out.size < 20 && picks.any { j < it.size }) {
+                picks.forEach { l -> l.getOrNull(j)?.let { v -> val who = v.channel.ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                j++
+            }
+            from = "YouTube's picks"
+        }
+        // (and YouTube Music's Songs search for the seeds' artists, which still answered while its
+        // radios and YouTube's details were refused: function critic round 28 found no row then)
+        if (out.size < 6) {
+            val artists = seeds.map { it.channel.substringBefore(" - Topic").trim() }.filter { it.isNotBlank() }.distinct().take(4)
+            val found = kotlinx.coroutines.coroutineScope {
+                artists.map { a ->
+                    async {
+                        runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.searchKind(a, -1) } }.getOrNull().orEmpty().flatMap { it.items }
+                            .filter { it.playable && it.kind == YtVideo.Kind.Music && !it.isLive && it.id !in heard }
+                    }
+                }.awaitAll()
+            }
+            var k = 0
+            while (out.size < 20 && found.any { k < it.size }) {
+                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = v.channel.ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                k++
+            }
+            if (out.size >= 6) from = "YouTube Music's search for ${artists.joinToString { it.take(20) }}"
+        }
+        if (out.size < 6) {
+            Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios and YouTube's picks, no row")
+            return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }?.let { withFamiliar(it, heardAll, counts) }
         }
         val row = YtRow(osEn("Snabbval", "Quick picks"), out.values.toList(), null, 0)
         picksFor = key
         picksRow = row
         picksAt = System.currentTimeMillis()
-        Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from the radios of ${seeds.joinToString { it.channel.ifBlank { it.title }.take(24) }}")
-        return row
+        savePicks()
+        Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from $from of ${seeds.joinToString { it.channel.ifBlank { it.title }.take(24) }}")
+        return withFamiliar(row, heardAll, counts)
     }
 
-    /** The music tab's row of this box's own songs, or null with fewer than [ROW_AT]. */
-    fun row(): YtRow? = all().takeIf { it.size >= ROW_AT }?.let { YtRow(osEn("Lyssna igen", "Listen again"), it.take(20), null, 0) }
+    /**
+     * A few songs already loved here among the new ones, as YouTube Music's own Quick picks mix the
+     * familiar in (function critic round 15 found only songs never heard): one each of the artists
+     * heard most, not one of the last five heard, at every fourth place from the second on.
+     */
+    private fun withFamiliar(row: YtRow, heardAll: List<YtVideo>, counts: Map<String, Int>): YtRow {
+        val recent = heardAll.take(5).map { it.id }.toSet()
+        val nope = disliked()
+        val known = heardAll.filter { it.id !in recent && it.id !in nope && row.items.none { r -> r.id == it.id } }
+            .groupBy { it.channel.ifBlank { it.id } }.entries
+            .sortedByDescending { counts[it.key] ?: it.value.size }
+            .mapNotNull { e -> e.value.firstOrNull() }.take(4)
+        if (known.isEmpty()) return row
+        val items = row.items.toMutableList()
+        known.forEachIndexed { i, v -> items.add((1 + i * 4).coerceAtMost(items.size), v) }
+        Log.i("NeonYouTube", "quick picks: ${known.size} familiar songs among them")
+        return row.copy(items = items.take(20))
+    }
+
+    private const val PICKS = "picks"
+
+    /**
+     * Neon Tokyo OS: the last Quick picks kept on the box, so the row shows at once after a start
+     * instead of waiting on three radios (function critic round 14).
+     */
+    private fun savePicks() {
+        val row = picksRow ?: return
+        val arr = JSONArray()
+        row.items.forEach { v -> arr.put(JSONObject().put("id", v.id).put("t", v.title).put("c", v.channel).put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs)) }
+        val o = JSONObject().put("k", picksFor.orEmpty()).put("at", picksAt).put("s", arr)
+        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(PICKS, o.toString())?.apply() }
+    }
+
+    private fun loadPicks() {
+        val o = runCatching { JSONObject(app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(PICKS, null) ?: return) }.getOrNull() ?: return
+        val arr = o.optJSONArray("s") ?: return
+        val songs = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { song(it) } }
+        if (songs.size < 6) return
+        picksRow = YtRow(osEn("Snabbval", "Quick picks"), songs, null, 0)
+        picksFor = o.optString("k")
+        picksAt = o.optLong("at")
+        Log.i("NeonYouTube", "quick picks: ${songs.size} songs kept from before")
+    }
+
+    /** The picks kept on the box, at once, before [picks] asks anything (null: none kept yet). */
+    fun keptPicks(): YtRow? {
+        if (picksRow == null) loadPicks()
+        val heard = all().map { it.id }.toSet() + disliked()
+        return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }
+    }
+
+    // ---- Albums and playlists played (function critic round 14: Listen again held songs alone) ----
+
+    private const val PAGES = "pages"
+    private const val MAX_PAGES = 12
+    private class Heard(val card: YtVideo, val at: Long, val songs: Set<String>)
+    @Volatile private var pagesCache: List<Heard>? = null
+
+    /** [page], an album or a playlist, played from its page or its card: first among the pages (once). */
+    fun addPage(page: YtMusicApi.MusicPage) {
+        val ctx = app ?: return
+        if (page.type != YtMusicParse.Type.Album && page.type != YtMusicParse.Type.Playlist) return
+        if (page.title.isBlank() || page.songs.size < 2) return
+        val card = YtVideo(
+            id = page.id, title = page.title, subtitle = page.subtitle, channel = page.artist,
+            channelId = page.artistId, thumb = page.thumb, durationMs = 0, badge = null, watchedPercent = 0,
+            isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Playlist,
+            playlistId = null, playlistIndex = -1, raw = null
+        )
+        YtMusicApi.notePage(page.id, page.type)
+        val heard = Heard(card, System.currentTimeMillis(), page.songs.take(100).map { it.id }.toSet())
+        playingPage = page.id to page.songs.map { it.id }.toSet()
+        playingPageAt = System.currentTimeMillis()
+        val now = (listOf(heard) + pages()).distinctBy { it.card.id }.take(MAX_PAGES)
+        pagesCache = now
+        version++
+        changes.value = version
+        val arr = JSONArray()
+        now.forEach { h ->
+            arr.put(JSONObject().put("id", h.card.id).put("t", h.card.title).put("st", h.card.subtitle).put("c", h.card.channel)
+                .put("ci", h.card.channelId.orEmpty()).put("th", h.card.thumb.orEmpty()).put("w", h.at)
+                .put("al", YtMusicApi.pageTypeOf(h.card.id) == YtMusicParse.Type.Album).put("s", JSONArray(h.songs.toList())))
+        }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PAGES, arr.toString()).apply() }
+        Log.i("NeonYouTube", "listen again: ${page.type.name.lowercase()} ${page.title.take(40)} kept, ${now.size} pages")
+    }
+
+    private fun pages(): List<Heard> {
+        pagesCache?.let { return it }
+        val ctx = app ?: return emptyList()
+        val list = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PAGES, "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = o.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                YtMusicApi.notePage(id, if (o.optBoolean("al")) YtMusicParse.Type.Album else YtMusicParse.Type.Playlist)
+                val ids = o.optJSONArray("s")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty()
+                Heard(
+                    YtVideo(
+                        id = id, title = title, subtitle = o.optString("st"), channel = o.optString("c"),
+                        channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
+                        durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                        kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = -1, raw = null
+                    ),
+                    o.optLong("w"), ids
+                )
+            }
+        }.getOrDefault(emptyList())
+        pagesCache = list
+        return list
+    }
+
+    /**
+     * The music tab's row of this box's own: the songs heard and the albums and playlists played,
+     * newest first, a song played from a page in the row shown by the page alone; null with fewer
+     * than [ROW_AT] in it.
+     */
+    fun row(max: Int = 20): YtRow? {
+        val songs = all()
+        val pages = pages()
+        // (a song is shown by its page only when it was heard as part of it, within three hours of
+        // the page's playing; heard on its own another time, it shows itself: function critic
+        // round 15 found a song hidden for good once any kept album held it)
+        // (by the page it was heard from, written as it played; songs kept before that knew no
+        // page keep the old guess: heard within three hours of the page's playing)
+        fun fromPage(id: String): Boolean {
+            heardFrom[id]?.let { pg -> return pages.any { it.card.id == pg } }
+            // (written down with no page: heard on its own; the old guess only for songs kept
+            // before pages were written down, function critic round 17)
+            if (id in pageKnown) return false
+            val at = heardAt[id] ?: return false
+            return pages.any { p -> id in p.songs && at >= p.at && at - p.at < 3 * 3_600_000L }
+        }
+        val mixed = (pages.map { it.card to it.at } + songs.filter { !fromPage(it.id) }.mapIndexed { i, v -> v to (heardAt[v.id] ?: (-i).toLong()) })
+            .sortedByDescending { it.second }.map { it.first }
+        return mixed.takeIf { it.size >= ROW_AT }?.let { YtRow(osEn("Lyssna igen", "Listen again"), it.take(max), null, 0) }
+    }
 }

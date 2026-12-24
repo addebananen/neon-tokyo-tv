@@ -75,6 +75,23 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("live_chat", true)
         set(value) = prefs.edit().putBoolean("live_chat", value).apply()
 
+    /**
+     * Neon Tokyo OS: a finished stream's chat replay shows beside it; off unless turned on, as
+     * YouTube's TV app has it (function critic round 22: it shared the live chat's switch and
+     * covered every past stream's picture).
+     */
+    var chatReplay: Boolean
+        get() = prefs.getBoolean("chat_replay", false)
+        set(value) = prefs.edit().putBoolean("chat_replay", value).apply()
+
+    /**
+     * Neon Tokyo OS: seconds one song fades out and the next fades in over, as YouTube Music's
+     * crossfade on a phone (0: off, songs run into each other as they are).
+     */
+    var songFade: Int
+        get() = prefs.getInt("song_fade", 0)
+        set(value) = prefs.edit().putInt("song_fade", value).apply()
+
     /** The music player shows the song's words instead of the queue. */
     var showLyrics: Boolean
         get() = prefs.getBoolean(KEY_LYRICS, false)
@@ -85,10 +102,20 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getString(KEY_HISTORY, "").orEmpty().split('\u001F').filter { it.isNotBlank() }
         set(value) = prefs.edit().putString(KEY_HISTORY, value.take(MAX_HISTORY).joinToString("\u001F")).apply()
 
+    /**
+     * Neon Tokyo OS: whether the TV keeps what is watched and heard here (History on this TV, the
+     * songs behind Listen again and Quick picks, searches); off pauses it, as YouTube's own
+     * "Pause watch history" (function critic round 21).
+     */
+    var keepHistory: Boolean
+        get() = prefs.getBoolean("keep_history", true)
+        set(value) = prefs.edit().putBoolean("keep_history", value).apply()
+
     /** Puts [query] first in the search history (once, whatever its case). */
     fun rememberSearch(query: String) {
         val q = query.trim()
         if (q.length < 2) return
+        if (com.lumera.app.os.NeonOs.active && !keepHistory) return
         searchHistory = listOf(q) + searchHistory.filterNot { it.equals(q, ignoreCase = true) }
     }
 
@@ -132,7 +159,7 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
             SponsorSegment.CATEGORY_OUTRO to osEn("Eftertexter", "End credits"),
             SponsorSegment.CATEGORY_PREVIEW_RECAP to osEn("Förhandstitt och repris", "Preview and recap"),
             SponsorSegment.CATEGORY_FILLER to osEn("Utfyllnad", "Filler"),
-            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to osEn("Prat i musikvideor", "Talk in music videos")
+            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to osEn("Prat i musikvideor", "Non-music part") // (the name the skip note gives it too: looks critic round 16)
         )
 
         val QUALITIES = listOf(0 to osEn("Bästa (upp till 4K)", "Best (up to 4K)"), 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")

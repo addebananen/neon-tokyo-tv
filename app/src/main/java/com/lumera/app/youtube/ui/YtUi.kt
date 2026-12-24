@@ -17,6 +17,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -297,6 +300,60 @@ internal fun cjkKeepEnd(title: String): String {
 }
 
 /**
+ * Neon Tokyo OS: Japanese and Chinese words kept whole: a word joiner between the characters of
+ * each word the platform's word breaker finds (ICU's dictionary), so a line never ends inside one.
+ * Phrase breaking needs API 33 and the box's text stack still split the word for Japan; this works
+ * on every level (looks critic round 19, m-107).
+ */
+internal fun cjkKeepWords(raw0: String): String {
+    // (a letter-spaced word, "K Y O T O  1 9 8 0", held whole: its spaces no-break ones; looks
+    // critic round 21 found it broken inside, m-107)
+    val raw = holdSpacedLetters(raw0)
+    fun cj(c: Char) = Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA }
+    // (a run of fullwidth letters or digits held as one word too: "１９８０" broke after its "８";
+    // looks critic round 20, m-107)
+    fun wide(c: Char) = c in '\uFF10'..'\uFF19' || c in '\uFF21'..'\uFF3A' || c in '\uFF41'..'\uFF5A'
+    val text = if (raw.none(::wide)) raw else buildString(raw.length + 8) {
+        raw.forEachIndexed { i, c -> if (i > 0 && wide(c) && wide(raw[i - 1])) append('\u2060'); append(c) }
+    }
+    if (text.none { cj(it) }) return text
+    return runCatching {
+        val words = java.text.BreakIterator.getWordInstance(java.util.Locale.JAPANESE)
+        words.setText(text)
+        val b = StringBuilder(text.length + 16)
+        var start = words.first()
+        var end = words.next()
+        while (end != java.text.BreakIterator.DONE) {
+            val word = text.substring(start, end)
+            // (a word of up to eight such characters only: a breaker that found none gives the whole run)
+            if (word.length in 2..8 && word.all { cj(it) || it == 'ー' }) word.forEachIndexed { i, c -> if (i > 0) b.append('⁠'); b.append(c) }
+            else b.append(word)
+            start = end
+            end = words.next()
+        }
+        b.toString()
+    }.getOrDefault(text)
+}
+
+/**
+ * Neon Tokyo OS: three or more single letters or digits in a row, each after a plain space (a
+ * word spelled out letter by letter), joined by no-break spaces, so a line never breaks inside it.
+ */
+internal fun holdSpacedLetters(s: String): String {
+    if (s.indexOf(' ') < 0) return s
+    val parts = s.split(' ')
+    val out = StringBuilder(s.length)
+    var i = 0
+    while (i < parts.size) {
+        var j = i
+        while (j < parts.size && parts[j].length == 1 && parts[j][0].isLetterOrDigit()) j++
+        if (j - i >= 3) { out.append(parts.subList(i, j).joinToString("\u00A0")); i = j } else { out.append(parts[i]); i++ }
+        if (i < parts.size) out.append(' ')
+    }
+    return out.toString()
+}
+
+/**
  * Neon Tokyo OS: Korean breaks between words only, as CSS's keep-all has it: a word joiner between
  * the syllables of a word (looks critic round 8: a Short's title broke "강남스 / 타일").
  */
@@ -341,6 +398,8 @@ fun YtCard(
     var focused by remember { mutableStateOf(false) }
     val selfRequester = remember { FocusRequester() }
     val focusSink = LocalFocusSink.current
+    val rowTypeNow = LocalYtRowType.current
+    val listPageNow = LocalYtListPage.current
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
     val channel = video.kind == YtVideo.Kind.Channel
     val width = if (vertical) Yt.ShortCard else if (square || channel) Yt.SquareCard else Yt.CardWidth
@@ -368,6 +427,9 @@ fun YtCard(
             .crossfade(180)
             .build()
     }
+    val waitTint = if (com.lumera.app.os.NeonOs.active) remember(video.channel, video.title) {
+        androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Yt.Raised, 0.8f)
+    } else Yt.Raised
     Column(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier.width(width))
@@ -379,7 +441,8 @@ fun YtCard(
                 }
             }
             // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
-            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video) } else Modifier)
+            // (with the TV's own playlist the card is shown in, when it is: function critic round 21)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow) } else Modifier)
             // Neon Tokyo OS: the corner video steps out of the way of the card in focus
             .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -400,10 +463,14 @@ fun YtCard(
                 )
                 .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { lift }
                 .clip(cardShape)
-                .background(Yt.Raised)
                 // Neon Tokyo OS: until the picture comes, a quiet card rather than an empty box:
                 // a little light from the top and a faint play mark (a channel: a faint face)
-                .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind { ytWaiting(channel) } else Modifier)
+                // (on a night plate faintly lit in the channel's own colour, so a row still loading
+                // reads as cards on their way, not empty navy squares: looks critic round 22)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
+                    drawRect(waitTint)
+                    ytWaiting(channel, Color.White.copy(alpha = 0.13f), waitTint)
+                } else Modifier.background(Yt.Raised))
         ) {
             // Neon Tokyo OS: an album's square picture on a wide card (a YouTube Music song or
             // album among search results) shows whole, on a dim copy of itself, not cut to 16:9
@@ -499,22 +566,59 @@ fun YtCard(
             )
             // (OS music covers wear no pill: the line under the card says what the list is, round
             // 31's PLAYLIST chips still sat on the charts' lettering)
-            CardBadges(video, quiet = com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist)
+            // (and a song's square sleeve wears no length either, as YouTube Music's own covers
+            // never carry one: looks critic round 17 found one cover with a length in a row, m-136)
+            CardBadges(video, quiet = com.lumera.app.os.NeonOs.active && square && (video.kind == YtVideo.Kind.Playlist || video.kind == YtVideo.Kind.Music))
         }
         Spacer(Modifier.height(8.dp))
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
+        val osTitle = com.lumera.app.os.NeonOs.active && !vertical
+        val ownName = LocalYtOwnChannel.current
+        var plainTitle by remember(video.title) { mutableStateOf(false) }
+        val cjkTitle = remember(video.title) { osTitle && video.title.any { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL } } }
         Text(
             // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
             // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
-            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { hangulKeepAll(cjkKeepEnd(com.lumera.app.launcher.keepLastWord(video.title))).replace(" - ", " -\u00A0").replace(" \u2013 ", " \u2013\u00A0").replace(" | ", " |\u00A0") } else video.title,
-            style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
-            maxLines = if (vertical) 1 else 2,
+            // (only a short last word kept with the one before it, and the two lines balanced:
+            // "Don't / Get Comfortable" stood one word over two, looks critic round 16, m-116)
+            // (balanced and with its last word kept only when the whole title fits in two lines and
+            // leaves no first line of a short word alone; else broken simply, Japanese by phrase:
+            // looks critic round 17 found "Mariya" alone over a cut line, "The" alone, and the
+            // word for Japan split, m-107/m-109)
+            // (broken simply, without the glue round its dashes and bars either: "Season 2 | Official"
+            // held as one word left "3 Body Problem:" alone over a cut line; looks critic round 21, m-90/m-107)
+            // (a live video's title without its own red dot and "LIVE", which its badge says: looks
+            // critic round 21, m-92)
+            // (and on a channel's own page, or in its search, without the channel's name at its front,
+            // after a bracketed mark too: every card there read "Rick Astley - ..." and was cut;
+            // looks critic round 23, m-102/m-106)
+            if (osTitle) remember(video.title, plainTitle, ownName) { val t0 = halfWidthLatin(withoutOwnName(video.title, ownName)); val t = if (video.isLive) liveTitle(t0) else t0; hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) it else titleBreaks(it) } } else video.title,
+            style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st ->
+                when {
+                    !osTitle -> st
+                    // (in the title's own language, which phrase breaking needs: looks critic round 18
+                    // found the word for Japan still split, m-107)
+                    cjkTitle -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak(
+                        androidx.compose.ui.text.style.LineBreak.Strategy.Balanced, androidx.compose.ui.text.style.LineBreak.Strictness.Strict,
+                        androidx.compose.ui.text.style.LineBreak.WordBreak.Phrase
+                    ), localeList = androidx.compose.ui.text.intl.LocaleList(if (video.title.any { it in '\uAC00'..'\uD7A3' } && video.title.none { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA } }) "ko" else "ja"))
+                    plainTitle -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple)
+                    else -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
+                }.let { s2 -> if (osTitle && opensFullWidth(video.title)) s2.copy(fontFeatureSettings = "halt") else s2 }
+            },
+            // (Neon Tokyo OS: a Short's title on two lines as well: one line cut nearly every one;
+            // looks critic round 23)
+            maxLines = if (vertical && !com.lumera.app.os.NeonOs.active) 1 else 2,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { r ->
+                if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
+            },
             modifier = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * lift; translationY = 4.dp.toPx() * lift }
         )
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
         val ownChannel = LocalYtOwnChannel.current
+        val rowWordNow = LocalYtRowWord.current
         val sub = when {
             channel -> video.subtitle
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
@@ -530,12 +634,17 @@ fun YtCard(
                     else sub.split(Regex("\\s*[•·]\\s*|\\s{2,}|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
                         // (a name once: round 34 read "Faouzia · Faouzia" under a music video)
                         .distinctBy { p -> p.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { p } }
+                        // (a bare "CC" mark is no part of the line: looks critic round 13, m-104)
+                        // (nor a quality mark, "4K" first in the line read as a count: looks critic round 16, m-94)
+                        .filterNot { it == "CC" || it.uppercase() in setOf("4K", "8K", "HD", "HDR", "4K HDR", "8K HDR", "VR180", "360°") }
                         // (never a year, nor on music: an album's "1981" read "1981 views"; function critic round 8)
                         .mapIndexed { i, part -> if (i > 0 && video.kind == YtVideo.Kind.Video && !Regex("(19|20)\\d\\d").matches(part) && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
                         // (ages read one way, "17y ago" as "3y ago" beside it: looks critic round 12, m-102)
                         .map { part -> if (Regex("\\d+(s| min|h|d|w|mo|y)").matches(part)) "$part ago" else part }
                         // (the channel's own name left out on its own page, where every card is its: m-102)
                         .let { p -> if (ownChannel != null && p.size > 1) p.filterNot { it.equals(ownChannel, ignoreCase = true) } else p }
+                        // (the row's own kind of list, once in its name, not on every card)
+                        .let { p -> if (rowWordNow != null && p.size > 1) p.filterNot { it.equals(rowWordNow, ignoreCase = true) } else p }
                         // a music list says what it is first, as its cover no longer does
                         .let { p -> if (square && video.kind == YtVideo.Kind.Playlist && !saysItsKind(video)) listOf(playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP")) + p else p }
                 )
@@ -592,7 +701,7 @@ private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVide
     }
     // (Neon Tokyo OS: where it was left on this box when YouTube gives no mark, as signed out)
     val watched = if (video.watchedPercent > 0 || !com.lumera.app.os.NeonOs.active || video.durationMs <= 180_000 || video.kind != YtVideo.Kind.Video) video.watchedPercent
-        else remember(video.id) { com.lumera.app.youtube.LocalResume.get(video.id)?.let { (it * 100 / video.durationMs).toInt().coerceIn(0, 100) } ?: 0 }
+        else com.lumera.app.youtube.LocalResume.version.collectAsState().value.let { v -> remember(video.id, v) { com.lumera.app.youtube.LocalResume.get(video.id)?.let { (it * 100 / video.durationMs).toInt().coerceIn(0, 100) } ?: 0 } }
     if (watched > 0) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x59FFFFFF))) {
             Box(
@@ -629,7 +738,11 @@ fun YtRowView(
     modifier: Modifier = Modifier,
     square: Boolean = false,
     firstRequester: FocusRequester? = null,
-    vertical: Boolean = false
+    vertical: Boolean = false,
+    /** Neon Tokyo OS: the row ends in "See all", its page with Play all (the library's rows). */
+    onSeeAll: (() -> Unit)? = null,
+    /** Neon Tokyo OS: what the See all tile says under it, where the row's own count isn't the whole (an artist's albums). */
+    seeAllNote: String? = null
 ) {
     val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
     val gutter = LocalYtGutter.current
@@ -651,7 +764,19 @@ fun YtRowView(
         // The focused card glides to one place at the row's start, as in the film rows
         val density = LocalDensity.current
         val pivot = remember(density, gutter) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { gutter.toPx() }) }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
+        // (Neon Tokyo OS: a "More from <channel>" row is that channel's, its name left off its
+        // cards as on its own page: every title there began with it and was cut; looks critic
+        // round 23, m-95)
+        val ownBefore = LocalYtOwnChannel.current
+        val own = if (com.lumera.app.os.NeonOs.active && row.title.startsWith("More from ")) row.title.removePrefix("More from ").trim().ifBlank { null } ?: ownBefore else ownBefore
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtOwnChannel provides own) {
+        // (Neon Tokyo OS: a card keeps its key whatever its place, a repeat counted apart, so a new
+        // first card, a song just heard in Listen again, never takes the focus off the card in
+        // it: function critic round 26)
+        val cardKeys = remember(row.items) {
+            if (!com.lumera.app.os.NeonOs.active) null
+            else { val seen = HashMap<String, Int>(); row.items.map { v -> val n = seen.merge(v.key, 1, Int::plus)!!; if (n == 1) v.key else "${v.key}#$n" } }
+        }
         LazyRow(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
@@ -663,8 +788,13 @@ fun YtRowView(
             contentPadding = PaddingValues(start = gutter, end = gutter, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {
-            itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
-                val m = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
+            // (Neon Tokyo OS: Right at the row's end stays there, as on YouTube's TV app: run 636's
+            // walk left the row for the header's search pill, where OK opened the search; function
+            // critic round 23)
+            val seeAllShown = onSeeAll != null && row.items.size > 1
+            itemsIndexed(row.items, key = { i, v -> cardKeys?.getOrNull(i) ?: "${v.key}#$i" }) { i, v ->
+                val m = (if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
+                    .then(if (com.lumera.app.os.NeonOs.active && i == row.items.lastIndex && !seeAllShown) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
                 YtCard(
                     v,
                     onClick = { onOpen(v, row) },
@@ -674,7 +804,55 @@ fun YtRowView(
                     modifier = m
                 )
             }
+            if (seeAllShown) item(key = "see-all") {
+                val noun = remember(row.items) {
+                    val half = row.items.size / 2
+                    when {
+                        row.items.count { it.kind == com.lumera.app.youtube.YtVideo.Kind.Music } > half -> "songs"
+                        row.items.count { it.kind == com.lumera.app.youtube.YtVideo.Kind.Playlist } > half -> "lists"
+                        else -> "videos"
+                    }
+                }
+                // (a row YouTube still has more of says so, "40+ videos": function critic round 23
+                // read its first page's count as the whole)
+                SeeAllTile(seeAllNote ?: "${row.items.size}${if (row.canGrow) "+" else ""} $noun", square, vertical, onSeeAll)
+            }
         }
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: a row's last tile, as big as its cards' pictures: the row's own page, where all
+ * of it shows at once with Play all and Shuffle (function critic round 22 found the library's
+ * long rows, History and Liked, with no way to play them through).
+ */
+@Composable
+private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val width = if (vertical) Yt.ShortCard else if (square) Yt.SquareCard else Yt.CardWidth
+    val ratio = if (vertical) 9f / 16f else if (square) 1f else 16f / 9f
+    val lit by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "seeAll")
+    Column(Modifier.width(width)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+                .graphicsLayer { val z = 1f + 0.06f * lit; scaleX = z; scaleY = z }
+                .clip(RoundedCornerShape(Yt.CardCorner))
+                .background(androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, lit))
+                // (no rim at rest, a plate like a card's picture: beside a focused card its line read
+                // as a second focus ring; looks critic round 26, m-116)
+                .onFocusChanged { focused = it.isFocused }
+                .focusProperties { right = FocusRequester.Cancel }
+                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            val ink = androidx.compose.ui.graphics.lerp(Yt.Text, Color(0xFF0F0F0F), lit)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("See all", style = Yt.body(17.sp, ink, FontWeight.SemiBold))
+                Text(count, style = Yt.body(13.sp, ink.copy(alpha = 0.66f)).copy(fontFeatureSettings = "tnum"))
+            }
         }
     }
 }
@@ -793,6 +971,13 @@ internal fun ytShorter(parts: List<String>): List<String> {
     val first = parts.first()
     val joint = Regex("\\s+(and|&|feat\\.?|ft\\.)\\s+", RegexOption.IGNORE_CASE).find(first)
     if (joint != null && joint.range.first > 0 && first.length > 22) return listOf(first.substring(0, joint.range.first)) + parts.drop(1)
+    // (a list's kind, "Single", "Album", "EP", stays: the name gives way word by word before it;
+    // looks critic round 29 found "D-Man the…" with its kind gone)
+    val kinds = setOf("album", "single", "ep", "playlist")
+    if (parts.size == 2 && parts.last().lowercase() in kinds && first.split(' ').size >= 2) {
+        val words = first.split(' ')
+        return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026", parts.last())
+    }
     if (parts.size > 1) return parts.dropLast(1)
     val words = first.split(' ')
     if (words.size < 2) return parts
@@ -962,4 +1147,125 @@ internal val LocalYtGutter = androidx.compose.runtime.staticCompositionLocalOf {
 
 /** Neon Tokyo OS: the channel whose own page this is (its name is left off its cards there). */
 internal val LocalYtOwnChannel = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
+/**
+ * Neon Tokyo OS: the one kind of list a row holds, by its name ("Albums": "album"), left off its
+ * cards' lines, where every card said it again ("Album · 2019" under "Albums": looks critic round 13).
+ */
+internal val LocalYtRowWord = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
+/** Neon Tokyo OS: the [YtRow.type] of the row a card stands in (one of the TV's own playlists says which). */
+internal val LocalYtRowType = androidx.compose.runtime.staticCompositionLocalOf { 0 }
+
+/** Neon Tokyo OS: the card stands on its own list's page (its menu leaves out "Open"). */
+internal val LocalYtListPage = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+internal fun rowWord(title: String): String? = when (title.trim().lowercase()) {
+    "albums" -> "album"
+    "singles" -> "single"
+    "eps" -> "ep"
+    "playlists", "featured on", "community playlists" -> "playlist"
+    else -> null
+}
 internal val YtPageGutter = 55.dp
+
+/**
+ * Neon Tokyo OS: a title's spaced dashes and bars held to the words on both sides, so no line
+ * starts or ends with one: held to the word after, a line began with a blank or a dash (looks
+ * critic round 13: " Official Trailer | Netflix", "- Official Trailer"), held to the word before, a
+ * line ended with one (whole-OS critic round 55: "(Part 2) -" over "Rick Astley"). The word joiner
+ * keeps the break out of the gap between the mark and the no-break space after it.
+ */
+/**
+ * Neon Tokyo OS: a card title broken inside a word, between two letters ("Se / lf-Made"): a glued
+ * last run wider than the card was split to fit (looks critic round 18, m-109).
+ */
+/**
+ * Neon Tokyo OS: a live video's title without the red dot and "LIVE" it starts with ("🔴LIVE |
+ * Name" → "Name"), its badge saying so already; the title as it was if nothing would be left.
+ */
+internal fun liveTitle(t: String): String {
+    val cut = t.replaceFirst(Regex("^\\s*(?:\uD83D\uDD34|\u2B55|\u25CF)?\\s*(?:[\\[(]?LIVE(?:\\s*NOW)?\\b[\\])]?\\s*(?:[|:\\-\u2013\u2014!]+\\s*)?)?", RegexOption.IGNORE_CASE), "")
+    return cut.ifBlank { t }
+}
+
+internal fun brokeInWord(r: androidx.compose.ui.text.TextLayoutResult): Boolean {
+    val t = r.layoutInput.text.text
+    for (i in 0 until r.lineCount - 1) {
+        val e = r.getLineEnd(i, visibleEnd = false)
+        if (e in 1 until t.length && t[e - 1].isLetterOrDigit() && t[e].isLetterOrDigit()) return true
+    }
+    return false
+}
+
+internal fun titleBreaks(t0: String): String = halfWidthLatin(t0).let { t ->
+    // (with the bars of other scripts too, "\u2502" and the full-width "\uFF5C": run 636's countdown
+    // card began its second line with one; looks critic round 23, m-98)
+    listOf(" - ", " \u2013 ", " \u2014 ", " | ", " \u2502 ", " \uFF5C ", " \u00A6 ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + "\u2060\u00A0") }
+        // (a full-width bar set close, as East Asian titles have it, keeps to the word before)
+        .replace(CLOSE_BAR) { m -> "\u2060" + m.value }
+        // (and a number kept with the word it counts, "Season 2", "Part 3", "Ep. 12", never "Season"
+        // at a line's end and "2" alone under it: looks critic round 14)
+        .replace(NUMBERED) { m -> m.groupValues[1] + "\u00A0" + m.groupValues[2] }
+        // (a full-width closing bracket has its own space: one more after it read as a double gap;
+        // looks critic round 24, m-106)
+        .let { fullWidthGaps(it) }
+}
+
+/**
+ * Neon Tokyo OS: full-width Latin letters and digits ("ＫＹＯＴＯ １９８０") set as plain ones, the
+ * Japanese and Chinese around them left as they are: wide digits broke inside "1980" and read as
+ * spaced letters; looks critic round 28, m-107.
+ */
+internal fun halfWidthLatin(t: String): String {
+    if (!com.lumera.app.os.NeonOs.active || t.none { it in '\uFF10'..'\uFF19' || it in '\uFF21'..'\uFF3A' || it in '\uFF41'..'\uFF5A' }) return t
+    val b = StringBuilder(t.length)
+    for (c in t) b.append(if (c in '\uFF10'..'\uFF19' || c in '\uFF21'..'\uFF3A' || c in '\uFF41'..'\uFF5A') (c.code - 0xFEE0).toChar() else c)
+    return b.toString()
+}
+
+/**
+ * Neon Tokyo OS: whether a title opens with a full-width bracket ("【MV】..."), whose own half-blank
+ * pushed its first line right of its column; such titles are set with the font's half-width
+ * punctuation ("halt"): looks critic round 26, m-106.
+ */
+internal fun opensFullWidth(t: String): Boolean = t.trimStart().firstOrNull()?.let { it in "\u3010\u300C\u300E\uFF08\u3008\u300A\u3014" } == true
+
+/** Neon Tokyo OS: no space after a full-width closing bracket ("【MV】 Song" as "【MV】Song"), which carries its own. */
+internal fun fullWidthGaps(t: String): String = t.replace(FULL_CLOSE_GAP, "$1")
+
+// (never before a dash or a bar, "【MV】 - Song" keeps its spaced dash: function critic round 25)
+private val FULL_CLOSE_GAP = Regex("([\u3011\u300D\u300F\uFF09\u3009\u300B\u3015])[ \u00A0]+(?=[^\\s\\-\u2013\u2014|\uFF5C/\u00B7])")
+
+/** The last channel name's pattern: a page asks for one name on every card of it (function critic round 24). */
+@Volatile private var ownNamePattern: Pair<String, Regex>? = null
+
+/**
+ * Neon Tokyo OS: [title] without the channel [own]'s name at its front ("Name - Song" as "Song"),
+ * after a leading bracketed mark too ("[4K] Name - Song" as "[4K] Song"); unchanged when nothing
+ * would be left.
+ */
+internal fun withoutOwnName(title: String, own: String?): String {
+    val name = own?.trim().orEmpty()
+    if (name.length < 2) return title
+    val re = ownNamePattern?.takeIf { it.first == name }?.second
+        ?: Regex("^(\\s*[\\[(\u3010][^\\])\u3011]{1,24}[\\])\u3011]\\s*)?" + Regex.escape(name) + "\\s*[-\u2013\u2014:|\u2502\uFF5C]\\s*", RegexOption.IGNORE_CASE).also { ownNamePattern = name to it }
+    val m = re.find(title) ?: return title
+    val rest = title.substring(m.range.last + 1).trim()
+    if (rest.length < 2) return title
+    val mark = m.groupValues[1].trim()
+    // (a full-width bracket carries its own space)
+    return if (mark.isEmpty()) rest else if (mark.last() == '\u3011') "$mark$rest" else "$mark $rest"
+}
+
+private val CLOSE_BAR = Regex("""(?<=\S)[\u2502\uFF5C]""")
+private val NUMBERED = Regex("""\b(Season|Part|Pt\.|Episode|Ep\.|Vol\.|Volume|Chapter|Book|Act|Day|Week|Round|Game|Level|No\.)\s+(\d+)""", RegexOption.IGNORE_CASE)
+
+
+/** Neon Tokyo OS: a card title's last word kept with the one before it only when it is short (six letters at most). */
+internal fun ytKeepLastWord(title: String): String {
+    val t = title.trimEnd()
+    val at = t.lastIndexOf(' ')
+    if (at <= 0 || t.length - at - 1 > 6) return title
+    return com.lumera.app.launcher.keepLastWord(title)
+}

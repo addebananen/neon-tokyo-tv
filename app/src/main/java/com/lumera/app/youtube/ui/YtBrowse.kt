@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -104,6 +106,7 @@ import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
@@ -153,9 +156,13 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     }) {
                     when (t) {
                         YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
-                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
+                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions, or Follow a channel on its page"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = osEn("Ingen musik just nu", "No music right now"))
-                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
+                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = if (com.lumera.app.os.NeonOs.active && account == null)
+                            // (signed out, what this TV keeps by itself comes first, Sign in after it: function critic round 19)
+                            osEn("Inget sparat på TV:n än\nVideor du tittar på här, gillningar och Se senare hamnar här. Logga in för ditt YouTube-bibliotek",
+                                "Nothing kept on this TV yet\nVideos you watch here, your likes and Watch later show up here. Sign in for your YouTube library")
+                            else osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Explore -> FeedScreen(model, model.explore, open, hero = true, music = false, empty = osEn("Inget att utforska just nu", "Nothing to explore right now"))
                         YtTab.Search -> YtSearch(model, open)
                         YtTab.Account -> YtAccountScreen(model, account)
@@ -214,7 +221,9 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                 shortsJob[0] = shortsScope.launch {
                     val known = model.homeExtras.value.shorts
                     if (known == null) com.lumera.app.youtube.YtPlayback.say("Loading Shorts\u2026")
+                    // (signed out, without the Shorts disliked or turned down on this TV: function critic round 21)
                     val row = known ?: runCatching { com.lumera.app.youtube.YtEngine.shorts() }.getOrNull()
+                        ?.let { r -> com.lumera.app.youtube.YtLocalLists.without(listOf(r)).firstOrNull() }
                     if (known == null && (model.stack.value != stackWas || model.tab.value != tabWas)) {
                         android.util.Log.i("NeonYouTube", "shorts tab: came after you moved on, not opened")
                         return@launch
@@ -228,7 +237,8 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     android.util.Log.i("NeonYouTube", "shorts tab: ${shorts.size} shorts")
                     onShorts?.invoke(shorts.first(), row.copy(items = shorts)) ?: open(shorts.first(), row.copy(items = shorts), false)
                 }
-            }, onSearchClick = { if (com.lumera.app.os.NeonOs.active) model.openSearch(music = model.searchMusic.value) else model.openSearch() })
+            }, onSearchClick = { if (com.lumera.app.os.NeonOs.active) model.openSearch(music = model.searchMusic.value) else model.openSearch() },
+                musicSearch = model.searchMusic.collectAsState().value)
         }
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
     }
@@ -238,6 +248,22 @@ private val RailClosed = 84.dp
 private val RailOpen = 248.dp
 
 private data class RailItem(val tab: YtTab, val icon: ImageVector)
+
+/** Neon Tokyo OS: the Shorts tab's mark: a tall rounded frame with a play mark inside. */
+private val ShortsGlyph: ImageVector by lazy {
+    ImageVector.Builder("Shorts", 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(
+            androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+                "M9.5,2.75h5c1.8,0 3.25,1.45 3.25,3.25v12c0,1.8 -1.45,3.25 -3.25,3.25h-5c-1.8,0 -3.25,-1.45 -3.25,-3.25v-12c0,-1.8 1.45,-3.25 3.25,-3.25z"
+            ).toNodes(),
+            fill = null, stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 2f
+        )
+        addPath(
+            androidx.compose.ui.graphics.vector.PathParser().parsePathString("M10.6,8.7L15.3,12L10.6,15.3Z").toNodes(),
+            fill = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+    }.build()
+}
 
 private val railItems = listOf(
     RailItem(YtTab.Search, Icons.Rounded.Search),
@@ -259,7 +285,7 @@ private val railItems = listOf(
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit) {
+private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit, musicSearch: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     // Coming into the rail lands on the tab you are on, never on Search just because it is on top
     val requesters = remember { railItems.associate { it.tab to FocusRequester() } }
@@ -299,7 +325,9 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
     ) {
         // Neon Tokyo OS: on the Music tab (where YouTube Music opens) the mark and name are YouTube
         // Music's, as its own TV app shows them (round 39: "YT Music under YouTube's logo")
-        val music = com.lumera.app.os.NeonOs.active && selected == YtTab.Music
+        // (and while YouTube Music is searched: looks critic round 30 found YouTube's mark over a
+        // search for songs and albums, m-109)
+        val music = com.lumera.app.os.NeonOs.active && (selected == YtTab.Music || (selected == YtTab.Search && musicSearch))
         Row(Modifier.height(40.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             YtLogo(music = music)
             Text(
@@ -450,8 +478,13 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
                     drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.22f * lit, style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
                     drawRoundRect(Yt.GlowCore, cornerRadius = r, alpha = lit)
                 }
-                val quiet = (if (selected) 1f else 0f) * (1f - lit) * (1f - labels())
-                if (quiet > 0.01f) drawRoundRect(Yt.Glow, size = androidx.compose.ui.geometry.Size(size.height, size.height), cornerRadius = r, alpha = 0.12f * quiet)
+                // (Neon Tokyo OS: the same faint plate with the menu open, grown to the whole pill
+                // under the name: looks critic round 17 found the tab marked by a plate closed and
+                // by bold words alone open, m-78/m-110)
+                val os = com.lumera.app.os.NeonOs.active
+                val quiet = (if (selected) 1f else 0f) * (1f - lit) * (if (os) 1f else 1f - labels())
+                val w = if (os) size.height + (size.width - size.height) * labels() else size.height
+                if (quiet > 0.01f) drawRoundRect(Yt.Glow, size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = r, alpha = 0.12f * quiet)
             }
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(item.tab); if (item.tab == YtTab.Search) onSearchClick() },
@@ -461,7 +494,9 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
             if (item.tab == YtTab.Account && account?.avatar != null) {
                 AsyncImage(account.avatar, null, Modifier.size(26.dp).clip(CircleShape))
             } else {
-                Icon(item.icon, null, tint = ink, modifier = Modifier.size(24.dp))
+                // (Neon Tokyo OS: Shorts with a glyph of its own, a tall frame that plays, not the
+                // bolt, which read as a setting or power: looks critic round 26)
+                Icon(if (com.lumera.app.os.NeonOs.active && item.tab == YtTab.Shorts) ShortsGlyph else item.icon, null, tint = ink, modifier = Modifier.size(24.dp))
             }
         }
         Text(
@@ -474,11 +509,15 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
     }
     // Moving along the rail switches tabs as the YouTube TV app does, once focus rests on one:
     // passing over three tabs no longer builds three whole pages on the way
-    LaunchedEffect(focused, selected) {
+    // (Neon Tokyo OS: only as the focus comes to the tab, not again when the tab changes under a
+    // focus resting there: a link opening another tab (the Home's music shortcut, the CI's account
+    // tab) was put back to the tab the rail's focus rested on 220 ms later; run 665)
+    val selectedNow by androidx.compose.runtime.rememberUpdatedState(selected)
+    LaunchedEffect(focused, if (com.lumera.app.os.NeonOs.active) Unit else selected) {
         // (Shorts opens a player, not a page: only OK opens it; run 369's walk opened it by passing by)
-        if (focused && !selected && item.tab != YtTab.Account && item.tab != YtTab.Shorts) {
+        if (focused && !selectedNow && item.tab != YtTab.Account && item.tab != YtTab.Shorts) {
             delay(220)
-            onPick(item.tab)
+            if (!com.lumera.app.os.NeonOs.active || !selectedNow) onPick(item.tab)
         }
     }
 }
@@ -545,6 +584,8 @@ fun FeedScreen(
             }
         }
     }
+    // (whether the focus is in the rows: the Library's Sign in under them takes it only from there)
+    var feedFocused by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val moodsFirst = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -631,11 +672,14 @@ fun FeedScreen(
             // (Neon Tokyo OS: the first row of the music, with the moods over it, stays where it is
             // drawn, the tab's name and the moods in sight; looks critic round 7 found the music tab
             // opening with both scrolled away, the first row pulled up to where deeper rows rest)
-            else -> YtRowsPivot(at = if (hero) HEADER_H + 37.dp else 48.dp, skip = { moodsShown && rowZero[0] }) { LazyColumn(
+            // (Neon Tokyo OS: on any tab with its name on top, the first row stays where it is drawn:
+            // pulled 7 dp up to the pivot, the list counted as scrolled and its top fade wiped the
+            // tab's name and search away; looks critic round 19 found Explore with no name, m-114)
+            else -> YtRowsPivot(at = if (hero) HEADER_H + 37.dp else 48.dp, skip = { (moodsShown || (hero && com.lumera.app.os.NeonOs.active)) && rowZero[0] }) { LazyColumn(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
                 // (OS: once scrolled, the rows melt into the top of the screen)
-                modifier = Modifier.focusRestorer().osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
+                modifier = Modifier.onFocusChanged { feedFocused = it.hasFocus }.focusRestorer().osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {
@@ -662,13 +706,54 @@ fun FeedScreen(
                         onFocused = {
                             model.focused.value = it; focusedKey = rowKeys[i]
                             rowZero[0] = i == 0
-                            if (moodsShown && i == 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.animateScrollToItem(0) }
+                            // (back up to the first row from deeper ones: the list to its top, the tab's name in sight)
+                            if ((moodsShown || (hero && com.lumera.app.os.NeonOs.active)) && i == 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.animateScrollToItem(0) }
                         },
                         onNeedMore = { model.more(feed, it) },
                         square = squareRow,
                         vertical = shortsRow,
-                        firstRequester = if (i == 0) first else null
+                        firstRequester = if (i == 0) first else null,
+                        // (Neon Tokyo OS: each library row ends in its own page, with Play all:
+                        // function critic round 22; a TV playlist's page is the live one)
+                        onSeeAll = if (com.lumera.app.os.NeonOs.active && feed === model.library && !shortsRow) ({
+                            val key = com.lumera.app.youtube.YtLocalLists.keyOfType(row.type)
+                            if (key != null) model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "ON THIS TV") { com.lumera.app.youtube.YtLocalLists.listRow(key) })
+                            else model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, LIBRARY_PAGE, library = true) { model.libraryRow(row.title, row.type) })
+                        })
+                        // (Neon Tokyo OS: the music tab's Liked songs, narrowed from liked videos, end in
+                        // a page of every song found, as many as were read: Adrian's liked music, 24 Dec)
+                        else if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs") && model.likedSongsAll() != null) ({
+                            model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "YOUR MUSIC", grows = model.likedCount) { model.likedSongsAll() })
+                        }) else null,
+                        seeAllNote = if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs")) {
+                            val reading by model.likedReading.collectAsState()
+                            // (counted as the songs come, past the row's 40: it stood at "40+"; function critic round 27)
+                            val count by model.likedCount.collectAsState()
+                            remember(count, reading) { model.likedSongsNote() }
+                        } else null
                     )
+                    }
+                }
+                // (Neon Tokyo OS: signed out, a library of what this TV kept says under its few rows
+                // what signing in adds, with the way in: one short row over an empty screen read as
+                // a page that hadn't loaded; looks critic round 23, m-115)
+                if (com.lumera.app.os.NeonOs.active && feed === model.library && onSignIn != null && !state.loading && state.rows.size <= 3) item(key = "lib-sign-in") {
+                    // (the chip under the words, on their left edge: beside them it lined up with
+                    // nothing; looks critic round 24, m-116)
+                    Row(Modifier.padding(start = LocalYtGutter.current, top = 22.dp, end = 55.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Rounded.AccountCircle, null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.padding(top = 1.dp).size(30.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.widthIn(max = 600.dp)) {
+                            Text("Your YouTube library comes with signing in", style = Yt.body(16.sp, Yt.Text, FontWeight.Medium))
+                            Text("Playlists, liked videos and history from any screen, plus what\u2019s saved on this TV", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 2.dp))
+                            // (reached from the rows only: Right from the menu's Library, level with it, landed
+                            // here instead of on the first card; run 643, m-116; and Right from it goes
+                            // nowhere: it went on to the header's Search, function critic round 24)
+                            TextChip("Sign in", lit = true, modifier = Modifier.padding(top = 14.dp).focusProperties {
+                                canFocus = feedFocused
+                                right = FocusRequester.Cancel
+                            }) { onSignIn() }
+                        }
                     }
                 }
                 if (state.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
@@ -763,14 +848,26 @@ private fun SearchPill(onClick: () -> Unit, music: Boolean = false) {
 }
 
 /** A grid of one group: a playlist, history, a channel's videos. */
+/** The eyebrow of a Library row's own page (its See all). */
+private const val LIBRARY_PAGE = "LIBRARY"
+
 @Composable
 fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
+    // (Neon Tokyo OS: on the line every page without the rail has, 55 dp: looks critic round 26 measured 54 px against 75, m-118)
+    val gridGutter = if (com.lumera.app.os.NeonOs.active) YtPageGutter else Yt.Gutter
     var row by remember(screen) { mutableStateOf<YtRow?>(null) }
     // The page being fetched: the last eight cards each asked for it, up to eight times at once
     var paging by remember(screen) { mutableStateOf<String?>(null) }
     var loading by remember(screen) { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
+    // (Neon Tokyo OS: the corner video small on a playlist's page too: its grid runs under the
+    // corner whatever has the focus, the head's Play all too; looks critic round 17 found it over
+    // the last card's picture and name, m-90)
+    if (com.lumera.app.os.NeonOs.active) {
+        val me = remember { Any() }
+        androidx.compose.runtime.DisposableEffect(Unit) { YtFocusSpot.holdSmall(me, true); onDispose { YtFocusSpot.holdSmall(me, false) } }
+    }
     // (Neon Tokyo OS: a page that didn't come offers Try again, and loads by itself when the
     // network comes back, as the tabs do: function critic round 11 found it a dead end)
     var attempt by remember(screen) { mutableStateOf(0) }
@@ -782,30 +879,141 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
         row = runCatching { screen.load() }.getOrNull()
         loading = false
     }
+    // (Neon Tokyo OS: one of the TV's own playlists: read again as it changes, and the page let go
+    // once the list is deleted; function critic round 21 found a removed card still there and Play
+    // all playing a deleted list)
+    val listKey = row?.type?.let { com.lumera.app.youtube.YtLocalLists.keyOfType(it) }
+    if (com.lumera.app.os.NeonOs.active && listKey != null) LaunchedEffect(screen, listKey) {
+        com.lumera.app.youtube.YtLocalLists.changes.drop(1).collect {
+            val now = runCatching { screen.load() }.getOrNull()
+            if (now == null) { if (model.stack.value.lastOrNull() == screen) model.pop() } else row = now
+        }
+    }
+    // (a Library row's own page: read again as what the TV keeps changes, and let go once the row
+    // is empty: function critic round 23 found a card taken out of History still on its page)
+    // (only a row of the TV's own: an account's row pages on, and function critic round 24 found
+    // a signed-in History page put back to its first page every 30 s; marked on the page, not by
+    // its eyebrow, which an artist named "Library" would share)
+    if (com.lumera.app.os.NeonOs.active && screen.library) LaunchedEffect(screen) {
+        kotlinx.coroutines.flow.merge(
+            com.lumera.app.youtube.LocalResume.version.drop(1),
+            com.lumera.app.youtube.MusicListens.changes.drop(1),
+            com.lumera.app.youtube.YtLocalLists.changes.drop(1)
+        ).collect {
+            if (row?.raw != null) return@collect
+            val now = runCatching { screen.load() }.getOrNull()
+            if (now == null || now.items.isEmpty()) { if (model.stack.value.lastOrNull() == screen) model.pop() } else row = now
+        }
+    }
+    // (a page still being read, Liked songs: opens with what is known and grows as more come, the
+    // cards already there kept with the focus: function critic round 26 found it waited up to 15 s)
+    val grows = screen.grows
+    if (com.lumera.app.os.NeonOs.active && grows != null) LaunchedEffect(screen) {
+        grows.drop(1).collect {
+            if (row == null) return@collect
+            val now = runCatching { screen.load() }.getOrNull() ?: return@collect
+            if (now.items.size != row?.items?.size) row = now
+        }
+    }
+    val listEmpty = listKey != null && row?.items?.isEmpty() == true
+    var renaming by remember(screen) { mutableStateOf(false) }
+    val renameChip = remember { FocusRequester() }
     LaunchedEffect(row != null) { if (row != null) runCatching { delay(60); first.requestFocus() } }
+    // (Neon Tokyo OS: a card taken out of the TV's own list hands the focus to the one that came
+    // into its place, or to Delete playlist once none is left: function critic round 22 found the
+    // focus lost with the last card)
+    // (and a card moved up or down keeps the focus where it went)
+    var focusedAt by remember(screen) { mutableStateOf(0) }
+    var focusedId by remember(screen) { mutableStateOf<String?>(null) }
+    var refocusAt by remember(screen) { mutableStateOf(-1) }
+    var sizeWas by remember(screen) { mutableStateOf(-1) }
+    val again = remember { FocusRequester() }
+    if (com.lumera.app.os.NeonOs.active && (listKey != null || screen.library)) LaunchedEffect(row) {
+        val items = row?.items ?: return@LaunchedEffect
+        val n = items.size
+        val was = sizeWas
+        sizeWas = n
+        if (was < 0) return@LaunchedEffect
+        val movedTo = focusedId?.let { id -> items.indexOfFirst { it.id == id } } ?: -1
+        when {
+            n == was && movedTo >= 0 && movedTo != focusedAt -> refocusAt = movedTo
+            n < was -> if (n > 0) refocusAt = focusedAt.coerceAtMost(n - 1)
+            else -> return@LaunchedEffect
+        }
+        delay(80)
+        runCatching { if (n == 0) first.requestFocus() else again.requestFocus() }
+    }
     Box(Modifier.fillMaxSize()) {
         YtBackground()
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-            SectionTitle(screen.title, screen.eyebrow, Modifier.padding(start = Yt.Gutter, bottom = 12.dp))
+            // (a TV playlist's page carries its name as it is now: it can be renamed here)
+            // (Neon Tokyo OS: how many it holds beside its eyebrow once it is all there, as an album's
+            // page says "12 songs": looks critic round 27 found the grid page with no count, m-118)
+            val countNote = row?.takeIf { com.lumera.app.os.NeonOs.active && !it.canGrow && it.items.isNotEmpty() && it.items.all { v -> v.playable } }?.let { r0 ->
+                val songs = r0.items.count { it.kind == YtVideo.Kind.Music } > r0.items.size / 2
+                "${r0.items.size} " + if (songs) (if (r0.items.size == 1) "SONG" else "SONGS") else (if (r0.items.size == 1) "VIDEO" else "VIDEOS")
+            }
+            val eyebrowShown = if (countNote != null) listOfNotNull(screen.eyebrow, countNote).joinToString("  \u00B7  ") else screen.eyebrow
+            SectionTitle(if (listKey != null) row?.title ?: screen.title else screen.title, eyebrowShown, Modifier.padding(start = gridGutter, bottom = 12.dp))
             val r = row
             // A playlist plays straight through, or mixed up, from here
             val playable = r?.items?.filter { it.playable }.orEmpty()
-            if (playable.size > 1) {
+            if (playable.size > 1 || listKey != null) {
                 val asMusic = playable.count { it.kind == YtVideo.Kind.Music } > playable.size / 2
-                Row(Modifier.padding(start = Yt.Gutter, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextChip(osEn("▶  Spela allt", "▶  Play all"), lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
-                    TextChip(osEn("⤮  Blanda", "⤮  Shuffle")) { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }
+                Row(Modifier.padding(start = gridGutter, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (playable.size > 1) {
+                        TextChip(osEn("▶  Spela allt", "▶  Play all"), lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
+                        // (Neon Tokyo OS: "Shuffle" in words alone, as the channel's and the albums' are: the
+                        // small mark sat low beside it, looks critic round 18, m-90)
+                        TextChip(if (com.lumera.app.os.NeonOs.active) "Shuffle" else osEn("⤮  Blanda", "⤮  Shuffle")) { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }
+                    }
+                    // (the TV's own list let go from its page, an emptied one too: OK once says what
+                    // it does, OK again does it; function critic round 21)
+                    if (listKey != null) {
+                        // (renamed from its page: function critic round 22)
+                        TextChip("Rename", modifier = Modifier.focusRequester(renameChip)) { renaming = true }
+                        var armed by remember(listKey) { mutableStateOf(false) }
+                        // (the ask lapses after a few seconds or when the focus leaves: function critic round 22)
+                        LaunchedEffect(armed) { if (armed) { delay(4_000); armed = false } }
+                        TextChip(if (armed) "Press OK again to delete" else "Delete playlist",
+                            modifier = (if (listEmpty) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (!it.isFocused && armed) armed = false }) {
+                            if (armed) {
+                                com.lumera.app.youtube.YtLocalLists.dropList(listKey)
+                                model.toast("“${screen.title.take(40)}” deleted from this TV")
+                            } else armed = true
+                        }
+                    }
                 }
             }
             when {
                 r == null && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
                 r == null && com.lumera.app.os.NeonOs.active -> RetryNote("Couldn\u2019t load this right now") { attempt++ }
                 r == null -> EmptyNote(osEn("Det här gick inte att hämta just nu", "Couldn't load this right now"))
+                listEmpty -> EmptyNote("Nothing in this playlist yet. Hold OK on a video or song and choose Save to a playlist on this TV.")
                 else -> {
-                    val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2
+                    // (and a page of album sleeves, an artist's discography: square, as its shelf
+                    // had them; function critic round 23)
+                    // (but an artist's Videos and Live performances keep their 16:9 frames: function
+                    // critic round 25 found them cut to squares)
+                    val music = (r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2 &&
+                        !(com.lumera.app.os.NeonOs.active && WIDE_MUSIC.containsMatchIn(screen.title) && r.items.count { it.thumb?.contains("ytimg.com") == true } > r.items.size / 2)) ||
+                        (com.lumera.app.os.NeonOs.active && r.items.isNotEmpty() && r.items.all { it.kind == YtVideo.Kind.Playlist && it.thumb?.contains("googleusercontent.com") == true })
+                    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     LazyVerticalGrid(
+                        state = gridState,
+                        // (Neon Tokyo OS: rows scrolled up melt under the page's head, never sliced
+                        // to a sliver of lengths at its edge: looks critic round 18, m-91/m-92)
+                        modifier = if (com.lumera.app.os.NeonOs.active) Modifier
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                if (gridState.canScrollBackward) drawRect(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            } else Modifier,
                         columns = GridCells.Fixed(if (music) 5 else 4),
-                        contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 12.dp, bottom = 96.dp),
+                        contentPadding = PaddingValues(start = gridGutter, end = gridGutter, top = 12.dp, bottom = 96.dp),
                         horizontalArrangement = Arrangement.spacedBy(22.dp),
                         verticalArrangement = Arrangement.spacedBy(26.dp)
                     ) {
@@ -823,17 +1031,70 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                                     row = r.grownBy(more)
                                 }
                             }
-                            YtCard(
-                                v,
-                                onClick = { open(v, r, music) },
-                                onFocused = { model.focused.value = v },
-                                square = music,
-                                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
-                                fill = true
-                            )
+                            // (the list it stands in for its menu, on its own page: function critic round 21)
+                            androidx.compose.runtime.CompositionLocalProvider(LocalYtRowType provides r.type, LocalYtListPage provides (listKey != null)) {
+                                YtCard(
+                                    v,
+                                    onClick = { open(v, r, music) },
+                                    onFocused = { model.focused.value = v; focusedAt = i; focusedId = v.id },
+                                    square = music,
+                                    modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier)
+                                        .then(if (i == refocusAt) Modifier.focusRequester(again) else Modifier),
+                                    fill = true
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+        if (renaming && listKey != null) RenameSheet(row?.title ?: screen.title) { name ->
+            renaming = false
+            if (name != null) model.toast(if (com.lumera.app.youtube.YtLocalLists.rename(listKey, name)) "Renamed on this TV" else "Not renamed, try again")
+            scope.launch { delay(80); runCatching { renameChip.requestFocus() } }
+        }
+    }
+}
+
+/** Neon Tokyo OS: a TV playlist's new name, typed over its page (OK on Done, Back leaves it as it was). */
+@Composable
+private fun RenameSheet(was: String, onDone: (String?) -> Unit) {
+    var name by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(was, androidx.compose.ui.text.TextRange(was.length))) }
+    val field = remember { FocusRequester() }
+    var typing by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler { onDone(null) }
+    LaunchedEffect(Unit) { delay(120); runCatching { field.requestFocus() } }
+    val done = { if (name.text.isNotBlank()) onDone(name.text.trim().take(150)) }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .width(480.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Yt.Panel)
+                .border(1.dp, Yt.Line, RoundedCornerShape(24.dp))
+                .padding(horizontal = 24.dp, vertical = 20.dp)
+        ) {
+            Text("RENAME PLAYLIST", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 12.dp))
+            androidx.compose.foundation.text.BasicTextField(
+                value = name, onValueChange = { name = it.copy(text = it.text.take(150)) }, singleLine = true,
+                textStyle = Yt.body(17.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.Medium),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Yt.Red),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { typing = it.isFocused },
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = if (typing) 0.14f else 0.08f))
+                            .border(if (typing) 2.dp else 1.dp, Color.White.copy(alpha = if (typing) 0.7f else 0.16f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) { inner() }
+                }
+            )
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextChip("Done", lit = name.text.isNotBlank()) { done() }
+                TextChip("Cancel") { onDone(null) }
             }
         }
     }
@@ -844,6 +1105,12 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
 fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, onPlayAll: (List<YtVideo>, Boolean) -> Unit = { _, _ -> }) {
     val feed = remember(screen) { MutableStateFlow(Feed(loading = true)) }
     val scope = rememberCoroutineScope()
+    // (Neon Tokyo OS: the corner video small on a channel: its rows run under the corner whatever
+    // has the focus, its head's buttons too; looks critic round 14, m-102/103)
+    if (com.lumera.app.os.NeonOs.active) {
+        val me = remember { Any() }
+        androidx.compose.runtime.DisposableEffect(Unit) { YtFocusSpot.holdSmall(me, true); onDispose { YtFocusSpot.holdSmall(me, false) } }
+    }
     // Neon Tokyo OS: Try again (or the network coming back) reads the channel afresh
     var attempt by remember(screen) { mutableStateOf(0) }
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) {
@@ -881,6 +1148,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
         if (gaveUp && attempt == 0) { attempt++; return@LaunchedEffect }
         if (!gaveUp) reader.join()
         feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) osEn("Kanalen gick inte att öppna", "Couldn't open the channel") else null)
+        // (Neon Tokyo OS: the channel's own titles, for its search's suggestions: function critic
+        // round 17 found it suggesting what all of YouTube searches for)
+        if (com.lumera.app.os.NeonOs.active && rows.isNotEmpty()) model.channelTitles[screen.channelId] = rows.flatMap { it.items }.filter { it.playable }.map { it.title }.distinct().take(200)
     }
     val state by feed.collectAsState()
     // (Neon Tokyo OS: a channel whose page is slow to come shows its latest uploads from its public
@@ -904,7 +1174,12 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     // (once the page's own Videos row is there, it takes the feed row's place, the first row's slot
     // and key kept: the same uploads twice, the feed's without lengths, read as a fault; function
     // critic round 12)
-    val ownVideos = if (uploads != null) state.rows.firstOrNull { it.title.contains("video", ignoreCase = true) && !com.lumera.app.youtube.HomeRows.isShorts(it) } else null
+    // (the row that holds the same uploads, by their ids, not by a name with "video" in it, which
+    // "Popular videos" or "Music videos" also has; function critic round 13)
+    val ownVideos = uploads?.let { up ->
+        val ids = up.items.map { it.id }.toHashSet()
+        state.rows.firstOrNull { r -> !com.lumera.app.youtube.HomeRows.isShorts(r) && r.items.count { it.id in ids } * 2 >= minOf(ids.size, r.items.size).coerceAtLeast(1) }
+    }
     val pageRows = when {
         uploads == null -> state.rows
         ownVideos != null -> listOf(ownVideos) + state.rows.filter { it !== ownVideos }
@@ -951,7 +1226,14 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
             // (the head stays whole while its buttons have the focus: the rows' pivot would lift
             // Play all to the top line and cut the picture and the name off; run 326)
             val channelList = rememberLazyListState()
-            YtRowsPivot { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            // (the focused row's cards lower down, so its name sits below the top fade, read whole:
+            // at 48 dp "Videos · Oldest" stood half faded, looks critic round 13, m-103)
+            // (at 116 dp the head's chips go wholly under the fade, not as half arcs at the screen's
+            // top: looks critic round 14, m-104)
+            // (the sort chips hold the head whole above them, the picture and name in view: the
+            // rows' pivot lifted them to its line and cut the head in half; looks critic round 15, m-103)
+            var chipsFocused by remember { mutableStateOf(false) }
+            YtRowsPivot(at = 116.dp, skip = { chipsFocused }) { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
                 // (Neon Tokyo OS: what scrolls up fades out under the screen's top, never cut
                 // through: whole-OS critic round 55 found the sort chips sliced at y 0, m-100)
                 modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytTopFade { channelList.canScrollBackward } else Modifier) {
@@ -962,13 +1244,25 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                         Column {
                             ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, sortedRow = sorted, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
                             // (the orders under the head, quiet chips, the chosen one lit)
+                            // (gone whole once the page has scrolled on, the chosen one's dot with
+                            // them: the top fade left the dot bright under a faded chip, looks
+                            // critic round 18, m-105)
+                            val chipsShown by androidx.compose.animation.core.animateFloatAsState(if (channelList.canScrollBackward && !chipsFocused) 0f else 1f, androidx.compose.animation.core.tween(220), label = "sortChips")
                             if (sorts.size > 1 && pageRows.isNotEmpty()) Row(
-                                Modifier.padding(start = LocalYtGutter.current, top = 4.dp, bottom = 4.dp).focusGroup(),
+                                Modifier.padding(start = LocalYtGutter.current, top = 4.dp, bottom = 4.dp)
+                                    .graphicsLayer { alpha = chipsShown }
+                                    .onFocusChanged { f ->
+                                        chipsFocused = f.hasFocus
+                                        if (f.hasFocus) scope.launch { delay(16); channelList.animateScrollToItem(0) }
+                                    }
+                                    .focusGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(osEn("SORTERA", "SORT BY"), style = YtType.eyebrow(11.sp), modifier = Modifier.padding(end = 6.dp))
+                                // (the chips carry 18 dp of air under them: the same here, so the words
+                                // sit on the chips' middle line; looks critic round 16, m-104)
+                                Text(osEn("SORTERA", "SORT BY"), style = YtType.eyebrow(11.sp), modifier = Modifier.padding(end = 6.dp, bottom = 18.dp))
                                 sorts.forEachIndexed { i, (name, _) ->
-                                    TextChip(if (sorting && sortPick == i) "$name\u2026" else name, lit = sortPick == i) { pickSort(i) }
+                                    TextChip(if (sorting && sortPick == i) "$name\u2026" else name, lit = sortPick == i, chosen = sortPick == i) { pickSort(i) }
                                 }
                             }
                         }
@@ -1035,9 +1329,13 @@ private fun SignInNote(text: String, onSignIn: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.size(56.dp))
             Spacer(Modifier.height(16.dp))
-            Text(text, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium))
+            // (a second line, after a line break, says more in place of how to sign in)
+            Text(text.substringBefore('\n'), style = Yt.body(20.sp, Yt.Text, FontWeight.Medium))
             Spacer(Modifier.height(6.dp))
-            Text("With a code at youtube.com/activate on your phone or computer", style = Yt.body(15.sp, Yt.Muted))
+            Text(
+                text.substringAfter('\n', "").ifBlank { "With a code at youtube.com/activate on your phone or computer" },
+                style = Yt.body(15.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 620.dp)
+            )
             Spacer(Modifier.height(22.dp))
             TextChip("Sign in", lit = true, onClick = onSignIn)
         }
@@ -1052,9 +1350,14 @@ private fun SignInNote(text: String, onSignIn: () -> Unit) {
 private fun musicSquare(music: Boolean, row: com.lumera.app.youtube.YtRow): Boolean {
     val first = row.items.firstOrNull()
     if (!music || first?.kind == YtVideo.Kind.Channel) return false
-    if (com.lumera.app.os.NeonOs.active && first?.kind == YtVideo.Kind.Video && row.title.contains("video", ignoreCase = true)) return false
+    // (a "Music videos" shelf of songs that are videos too: wide, as YouTube Music shows them;
+    // looks critic round 23 found square tiles cut from 16:9 frames, m-122)
+    if (com.lumera.app.os.NeonOs.active && (first?.kind == YtVideo.Kind.Video || first?.kind == YtVideo.Kind.Music) && WIDE_MUSIC.containsMatchIn(row.title)) return false
     return true
 }
+
+/** Neon Tokyo OS: music shelves of videos, drawn wide: music videos, an artist's Videos and Live performances. */
+internal val WIDE_MUSIC = Regex("video|\\blive\\b|framträdande", RegexOption.IGNORE_CASE)
 
 /** Neon Tokyo OS: why a page shows nothing, and Try again under it (the focus starts there). */
 @Composable
@@ -1092,16 +1395,33 @@ private fun MoodChips(model: YtModel, first: FocusRequester? = null) {
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)
             .osTrailingFade(72.dp, clear = 8.dp) { chips.canScrollForward }
     ) {
-        item(key = "all") { TextChip("All", lit = picked == null, modifier = if (first != null) Modifier.focusRequester(first) else Modifier) { if (picked != null) model.pickMood(null) } }
+        item(key = "all") { TextChip("All", lit = picked == null, chosen = picked == null, modifier = if (first != null) Modifier.focusRequester(first) else Modifier) { if (picked != null) model.pickMood(null) } }
         items(moods.size, key = { "mood-" + moods[it].name }) { i ->
             val m = moods[i]
-            TextChip(m.name, lit = picked == m) { model.pickMood(m) }
+            TextChip(m.name, lit = picked == m, chosen = picked == m) { model.pickMood(m) }
         }
         if (feed.loading && feed.rows.isNotEmpty()) item(key = "mood-loading") {
             Box(Modifier.height(46.dp).padding(start = 6.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 20.dp) }
         }
     }
 }
+
+/** Neon Tokyo OS: a list that runs on below the screen melts away over its last [height], while [on]
+ * (more below): a row cut flat at the screen's foot read as broken (looks critic round 23, search). */
+internal fun Modifier.ytFootFade(height: androidx.compose.ui.unit.Dp = 64.dp, on: () -> Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (on()) {
+            val h = height.toPx().coerceAtMost(size.height)
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - h, endY = size.height),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h),
+                size = androidx.compose.ui.geometry.Size(size.width, h),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+            )
+        }
+    }
 
 /** Neon Tokyo OS: a scrolled list fades out over its top 44 dp, while [on] (it has scrolled). */
 internal fun Modifier.ytTopFade(on: () -> Boolean): Modifier = this
@@ -1111,7 +1431,9 @@ internal fun Modifier.ytTopFade(on: () -> Boolean): Modifier = this
         if (on()) drawRect(
             // (the top 22 dp clear, then over 52 dp more: at 44 dp the tops of the head's buttons stood as
             // ghost arcs at the screen's edge, looks critic round 12, m-102)
-            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 74.dp.toPx()),
+            // (and the top 44 dp wholly clear, then over 42 more: the chips' feet still stood as faint
+            // arcs in the ramp, looks critic round 14, m-104)
+            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.51f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 86.dp.toPx()),
             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
         )
     }

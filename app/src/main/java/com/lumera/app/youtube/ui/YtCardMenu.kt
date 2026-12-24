@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -15,7 +16,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +58,7 @@ import coil.compose.AsyncImage
 import com.lumera.app.youtube.YtPlayback
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.Job
+import com.lumera.app.ui.motion.osTopFade
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -77,9 +84,22 @@ object YtCardMenu {
     var onPage = false
         private set
 
-    fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false) {
+    /** Neon Tokyo OS: the TV's own playlist the card was shown in (its menu acts on that one). */
+    var listKey: String? = null
+        private set
+    /** Neon Tokyo OS: asked on that list's own page ("Open" left out). */
+    var listPage = false
+        private set
+
+    /** Neon Tokyo OS: the menu shows Share's code in its rows' place (Back goes back to the rows). */
+    val sharing = MutableStateFlow(false)
+
+    fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false) {
+        sharing.value = false
         place = from
         onPage = page
+        listKey = list
+        this.listPage = listPage
         shown.value = video
         android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
     }
@@ -90,6 +110,7 @@ object YtCardMenu {
     fun close() {
         val was = shown.value
         shown.value = null
+        sharing.value = false
         if (was != null) closedFrom.tryEmit(place)
     }
 }
@@ -108,7 +129,33 @@ enum class CardAction {
      */
     PagePlay, PageShuffle, PagePlayNext, PageAddToQueue, PageRadio,
     /** Neon Tokyo OS: the songs queued by hand taken out at once (a party's guests' songs stay). */
-    ClearQueue
+    ClearQueue,
+    /** Neon Tokyo OS: the song's link as a QR a phone's camera opens (the menu shows it in its own place). */
+    Share,
+    /** Neon Tokyo OS: Now Playing's sleep timer; OK steps it on and the menu stays open. */
+    Sleep,
+    /** Neon Tokyo OS: Now Playing's fade between songs; OK steps it on (Off, 3, 6, 10 s) and the menu stays open. */
+    SongFade,
+    /** Neon Tokyo OS, signed out: a channel's card followed on this TV, or let go. */
+    Follow,
+    /** Neon Tokyo OS, signed out: a song taken out of Liked on this TV. */
+    Unlike,
+    /** Neon Tokyo OS, signed out: a video taken out of History on this TV. */
+    Forget,
+    /** Neon Tokyo OS, signed out: the TV's own playlist the card is in, opened as a page (Play all, Shuffle). */
+    OpenList,
+    /** Neon Tokyo OS, signed out: the card taken out of the TV's own playlist it is in. */
+    LeaveList,
+    /** Neon Tokyo OS, signed out: the TV's own playlist the card is in let go whole (asked twice). */
+    DropList,
+    /** Neon Tokyo OS, signed out: the song now and what is up next kept as a playlist on this TV. */
+    SaveQueue,
+    /** Neon Tokyo OS, signed out: a video turned down or disliked on this TV let back into the rows. */
+    Restore,
+    /** Neon Tokyo OS, signed out: the card one place up or down in the TV's own playlist whose page it is on. */
+    ListUp, ListDown,
+    /** Neon Tokyo OS: a card of the TV's own playlist played from its first (the Library's row of them). */
+    PlayList
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -174,6 +221,13 @@ internal fun artistOf(video: YtVideo): Pair<String, String>? {
 internal fun channelName(video: YtVideo): String =
     video.channel.split(Regex("\\s*[\u2022\u00B7]\\s*")).firstOrNull()?.trim().orEmpty()
 
+/** "Sleep timer", "Sleep timer: 30 min" (what is left, rounded up), "Sleep timer: end of song". */
+internal fun sleepLabel(s: com.lumera.app.youtube.YtPlayback.Sleep?): String = when {
+    s == null -> "Sleep timer"
+    s.endOfSong -> "Sleep timer: end of song"
+    else -> "Sleep timer: ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} min"
+}
+
 private fun actionsFor(
     video: YtVideo, playing: Boolean, signedIn: Boolean, place: YtCardMenu.Place,
     now: com.lumera.app.youtube.YtNowPlaying, party: Boolean
@@ -185,11 +239,20 @@ private fun actionsFor(
         add(CardAction.StartRadio to "Start radio from this song")
         add(CardAction.Party to if (party) "Party options" else "Listen together") // (the name the music tab and the party card give it: looks critic round 10)
         add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
-        if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        // (function critic round 14: no sleep timer, which YouTube Music has on a phone)
+        if (com.lumera.app.os.NeonOs.active) add(CardAction.Sleep to sleepLabel(com.lumera.app.youtube.YtPlayback.sleep.value))
+        // (function critic round 26: no crossfade, which YouTube Music has on a phone)
+        if (com.lumera.app.os.NeonOs.active) add(CardAction.SongFade to "Fade between songs: " + com.lumera.app.youtube.YtPlayback.songFadeSeconds.value.let { if (it == 0) "Off" else "$it s" })
+        // (as the video player's More has it: function critic round 13 found no way to send the song to a phone)
+        if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         // (function critic round 7: no way to empty a long queue but one song at a time)
         if (com.lumera.app.os.NeonOs.active && now.queued > 0 && now.upNext.take(now.queued).any { !now.addedBy.containsKey(it.id) || !party }) add(CardAction.ClearQueue to "Clear your queue")
+        // (the evening's queue kept, as YouTube Music's "Save queue": function critic round 22)
+        // (signed in, to the account's playlists, as YouTube Music's own does: function critic round 24)
+        if (com.lumera.app.os.NeonOs.active && now.upNext.isNotEmpty()) add(CardAction.SaveQueue to if (signedIn) "Save queue as a playlist" else "Save queue as a playlist on this TV")
         return@buildList
     }
     if (place == YtCardMenu.Place.Queue) {
@@ -201,9 +264,11 @@ private fun actionsFor(
         if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
         if (at >= 0) add(CardAction.Remove to "Remove from queue")
         add(CardAction.StartRadio to "Start radio from this song")
-        if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        // (as Now Playing's own More: function critic round 14 found no way to send a queued song to a phone)
+        if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         return@buildList
     }
     val page = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtMusicApi.pageOf(video) else null
@@ -216,6 +281,15 @@ private fun actionsFor(
         if (!YtCardMenu.onPage) add(CardAction.Open to "Open the $noun")
         add(CardAction.PagePlay to "Play")
         add(CardAction.PageShuffle to "Shuffle")
+        // (a YouTube video playlist kept on this TV: its videos queued as videos, and no radio of
+        // songs from it; function critic round 19 found them queued as songs)
+        val videoList = com.lumera.app.youtube.MusicListens.isVideoList(video.id)
+        if (videoList) {
+            add(CardAction.PagePlayNext to "Play next")
+            add(CardAction.PageAddToQueue to "Add to queue")
+            if (!signedIn) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
+            return@buildList
+        }
         // (Neon Tokyo OS: with nothing playing too, the first song then starting: function critic round 9)
         if ((playing || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) {
             add(CardAction.PagePlayNext to "Play next")
@@ -223,35 +297,93 @@ private fun actionsFor(
         }
         add(CardAction.PageRadio to "Start radio")
         // (signed out too in the OS: it then says to sign in, rather than the row missing)
-        if ((signedIn || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to "Save to your library")
+        // (never a Mix signed out: made for the song it began from, it can't be kept, and signing
+        // in wouldn't help either; function critic round 19)
+        if ((signedIn || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist &&
+            (signedIn || com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
         return@buildList
     }
     when (video.kind) {
-        YtVideo.Kind.Channel -> add(CardAction.Open to "Open the channel")
+        YtVideo.Kind.Channel -> {
+            add(CardAction.Open to "Open the channel")
+            // (Neon Tokyo OS: signed out, followed from its card too, as from its page: function
+            // critic round 18)
+            if (com.lumera.app.os.NeonOs.active && !signedIn && (video.channelId ?: video.id).startsWith("UC"))
+                add(CardAction.Follow to if (com.lumera.app.youtube.YtFollows.isFollowed(video.channelId ?: video.id) || com.lumera.app.youtube.YtFollows.byMusic(video.id) != null) "Stop following" else "Follow")
+        }
+        // (Neon Tokyo OS: a card of this TV's own playlist: opened, played or deleted from it;
+        // function critic round 23)
         YtVideo.Kind.Playlist -> {
+            val tvKey = com.lumera.app.youtube.YtLocalLists.keyOfCard(video.id)
             add(CardAction.Open to "Open the playlist")
-            if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToLibrary to "Save to your library")
+            if (tvKey != null) {
+                val n = com.lumera.app.youtube.YtLocalLists.listName(tvKey)?.take(32) ?: video.title.take(32)
+                if (com.lumera.app.youtube.YtLocalLists.items(tvKey).isNotEmpty()) add(CardAction.PlayList to "Play all")
+                add(CardAction.DropList to "Delete the playlist “$n”")
+            } else if (signedIn || (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
         }
         else -> {
             add(CardAction.Play to "Play")
             add(CardAction.Listen to "Listen (sound only)")
-            // (Neon Tokyo OS: a song's with nothing playing too, then starting it; a video's waits
-            // for something playing, as an idle queue would play it as sound only)
-            if ((playing || (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Music)) && !video.isLive) {
+            // (Neon Tokyo OS: with nothing playing too, then starting it, a video as a video:
+            // function critic round 15 found a video's queue rows missing until something played)
+            if ((playing || com.lumera.app.os.NeonOs.active) && !video.isLive) {
                 add(CardAction.PlayNext to "Play next")
                 add(CardAction.AddToQueue to "Add to queue")
             }
             if (signedIn) {
                 add(CardAction.WatchLater to "Save to Watch later")
                 add(CardAction.SaveToPlaylist to "Save to playlist")
+            } else if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive) {
+                // (signed out, this TV's own Watch later: function critic round 18)
+                add(CardAction.WatchLater to if (com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.WATCH_LATER, video.id)) "Remove from Watch later" else "Save to Watch later")
+                // (and this TV's own playlists: function critic round 19)
+                add(CardAction.SaveToPlaylist to "Save to a playlist on this TV")
+            } else if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Music && video.playable) {
+                add(CardAction.SaveToPlaylist to "Save to a playlist on this TV")
             }
             if (video.kind == YtVideo.Kind.Music) add(CardAction.StartRadio to "Start radio")
             if (album) add(CardAction.Album to "Go to album")
             if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
             // (Neon Tokyo OS: a card that names its channel but not its page still leads to more of
             // it: looks critic round 7 found a signed-out card's menu with Play and Listen alone)
-            else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "More from ${channelName(video).take(40)}")
+            // (a video's goes to the channel's own page, found from the video's details: function
+            // critic round 16 found "More from" only a search for the name)
+            else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to (if (video.kind == YtVideo.Kind.Video && video.playable) "Go to ${channelName(video).take(40)}" else "More from ${channelName(video).take(40)}"))
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
+            // (Neon Tokyo OS, signed out: a video YouTube gave no way to turn down is turned down on
+            // this TV, and one watched here can leave its history: function critic round 20)
+            else if (com.lumera.app.os.NeonOs.active && !signedIn && video.kind == YtVideo.Kind.Video && video.playable) add(CardAction.NotInterested to "Not interested")
+            if (com.lumera.app.os.NeonOs.active && !signedIn && com.lumera.app.youtube.LocalResume.inHistory(video.id)) add(CardAction.Forget to "Remove from History on this TV")
+            // (one turned down here, found again by a search or in the library's Turned down row,
+            // can be let back: function critic round 22 found Not interested with no way back)
+            if (com.lumera.app.os.NeonOs.active && !signedIn && video.id in com.lumera.app.youtube.YtLocalLists.nope())
+                add(CardAction.Restore to if (com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video.id)) "Undo Not interested" else "Remove dislike")
+            // (the TV's own playlist it is in: opened whole, the card taken out, or the list let go;
+            // function critic round 20 found those lists rows with nothing more to do)
+            // (only for a card shown in that list's own row or page, and that list: function critic
+            // round 21 found the first list holding it changed, and any card offering Delete)
+            val listKey = YtCardMenu.listKey
+            if (com.lumera.app.os.NeonOs.active && !signedIn && listKey != null && com.lumera.app.youtube.YtLocalLists.has(listKey, video.id)) com.lumera.app.youtube.YtLocalLists.listName(listKey)?.let { name ->
+                val n = name.take(32)
+                if (!YtCardMenu.listPage) add(CardAction.OpenList to "Open “$n”")
+                // (on the list's own page, its order changed a place at a time: function critic round 22)
+                if (YtCardMenu.listPage) {
+                    val items = com.lumera.app.youtube.YtLocalLists.items(listKey)
+                    val at = items.indexOfFirst { it.id == video.id }
+                    if (at > 0) add(CardAction.ListUp to "Move up")
+                    if (at in 0 until items.size - 1) add(CardAction.ListDown to "Move down")
+                }
+                add(CardAction.LeaveList to "Remove from “$n”")
+                add(CardAction.DropList to "Delete the playlist “$n”")
+            }
+            // (a video's or song's link for a phone, from its card too: function critic round 15)
+            if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
+            // (a song liked here can be taken back from its card, the Liked row's own too:
+            // function critic round 18 found no way out of Liked on this TV but playing it)
+            // (a video liked here too, from Liked videos on this TV: function critic round 19)
+            if (com.lumera.app.os.NeonOs.active && !signedIn && (com.lumera.app.youtube.MusicListens.isLiked(video.id) ||
+                    com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.LIKED, video.id))) add(CardAction.Unlike to "Remove from Liked on this TV")
         }
     }
 }
@@ -273,6 +405,12 @@ fun CardMenuSheet(
     var last by remember { mutableStateOf(video) }
     if (video != null) last = video
     var playlists by remember(video?.key) { mutableStateOf(false) }
+    // (Neon Tokyo OS: Share shows the link's code in the menu's place of its rows)
+    val sharing by YtCardMenu.sharing.collectAsState()
+    var dropArmed by remember(video?.key) { mutableStateOf(false) }
+    // (the ask lapses after a few seconds, so a stray OK later can't delete the list: function
+    // critic round 22)
+    LaunchedEffect(dropArmed) { if (dropArmed) { delay(4_000); dropArmed = false } }
     Box(Modifier.fillMaxSize()) {
         // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
         // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
@@ -300,7 +438,10 @@ fun CardMenuSheet(
                     val at = androidx.compose.ui.geometry.Offset(anchor.left - pad, anchor.top - pad)
                     val box = androidx.compose.ui.geometry.Size(anchor.width + 2 * pad, anchor.height + 2 * pad)
                     if (scrim) {
-                        drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f))
+                        // (0.55: at 0.42 the cards behind still read as in play; looks critic round 23, m-71)
+                        // (0.62, the open menu's own shade: looks critic round 24 still read the
+                        // cards at the sides near full brightness)
+                        drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f))
                         drawRoundRect(androidx.compose.ui.graphics.Color.Black, at, box, r, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
                     }
                     drawRoundRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), at, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
@@ -343,9 +484,14 @@ fun CardMenuSheet(
             val v = last ?: return@AnimatedVisibility
             val party by com.lumera.app.youtube.YtParty.info.collectAsState()
             val place = YtCardMenu.place
-            val actions = remember(v.key, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null) {
+            val menuContext = androidx.compose.ui.platform.LocalContext.current
+            val sleepNow by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
+            val fadeNow by com.lumera.app.youtube.YtPlayback.songFadeSeconds.collectAsState()
+            val actions = remember(v.key, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null, sleepNow, fadeNow) {
                 actionsFor(v, now.video != null, account != null, place, now, party != null)
             }
+            // (Neon Tokyo OS: the rows as they stand, so the CI finds a row by its name, not its place)
+            if (com.lumera.app.os.NeonOs.active) LaunchedEffect(v.key, place) { android.util.Log.i("NeonYouTube", "card menu rows: " + actions.joinToString("|") { it.second }) }
             // (Neon Tokyo OS: Now Playing's menus open inside its queue pane, the pane's width,
             // clear of the buttons below: whole-OS critic round 55 found them spilling over the
             // pane, cutting its names and covering the YouTube button, m-120/121)
@@ -353,6 +499,7 @@ fun CardMenuSheet(
             // (on the pane's own edges, its own hairline: 6 dp in, two outlines ran side by side, looks critic round 12)
             val paneWidth = pane?.let { with(density) { it.width.toDp() } }
             val first = remember { FocusRequester() }
+            val rowsScroll = androidx.compose.foundation.rememberScrollState()
             var inside by remember { mutableStateOf(false) }
             // (OK was still held when the panel came: its repeats and its lift must not press a row)
             var armed by remember(v.key) { mutableStateOf(false) }
@@ -360,6 +507,14 @@ fun CardMenuSheet(
             // from More, and the screen then put it on Play, so Right went to Next; run 375)
             val open by androidx.compose.runtime.rememberUpdatedState(video != null && !playlists)
             LaunchedEffect(v.key) { while (true) { delay(if (inside) 400 else 60); if (!inside && open) runCatching { first.requestFocus() } } }
+            // (back from Share's own page, the focus on Share again, not on the first row: function
+            // critic round 28)
+            val shareRow = remember { FocusRequester() }
+            var shared by remember(v.key) { mutableStateOf(false) }
+            LaunchedEffect(sharing) {
+                if (sharing) shared = true
+                else if (shared) repeat(6) { delay(50); runCatching { shareRow.requestFocus() } }
+            }
             Column(
                 Modifier
                     .onFocusChanged { inside = it.hasFocus }
@@ -380,7 +535,11 @@ fun CardMenuSheet(
                     .border(1.dp, if (paneWidth != null) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f) else Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
                     .padding(vertical = 14.dp)
             ) {
-                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                // (Neon Tokyo OS: a header of words alone, beside its card, on the rows' words' line:
+                // looks critic round 19 found it 26 dp left of them, m-71)
+                // (in Now Playing's pane, the picture and the rows' words both on the pane's cover
+                // line, as Your queue and Related have theirs: looks critic round 20, m-127/130)
+                Row(Modifier.padding(start = if (com.lumera.app.os.NeonOs.active && anchor != null) 46.dp else if (paneWidth != null) 28.dp else 20.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     val round = v.kind == YtVideo.Kind.Channel
                     // Neon Tokyo OS: a song whose square cover is known (Now Playing shows it) wears
                     // that cover here too, not its video's still (round 306: Queen II's still over
@@ -389,32 +548,153 @@ fun CardMenuSheet(
                     val shape = if (round) CircleShape else RoundedCornerShape(if (cover != null) 10.dp else 12.dp)
                     // (beside its card, the card itself is the picture: the header names it alone;
                     // looks critic round 8 found the same still twice side by side)
-                    if (anchor == null) {
+                    // (Neon Tokyo OS, in Now Playing's queue: square whatever the song wears, its
+                    // video's still cropped to the middle, so the header keeps one shape and the
+                    // title one place; looks critic round 13, m-123/m-124)
+                    val squareHere = com.lumera.app.os.NeonOs.active && paneWidth != null
+                    // (Neon Tokyo OS: nor beside Now Playing's own big cover, from its More button:
+                    // looks critic round 26 found the cover twice, m-132..134)
+                    if (anchor == null && !(com.lumera.app.os.NeonOs.active && YtCardMenu.place == YtCardMenu.Place.Playing)) {
                         AsyncImage(
                             cover ?: if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.width(if (round) 64.dp else if (cover != null) 64.dp else 112.dp)
-                                .aspectRatio(if (round || cover != null) 1f else 16f / 9f).clip(shape).background(Color08)
+                            modifier = Modifier.width(if (round || cover != null || squareHere) 64.dp else 112.dp)
+                                .aspectRatio(if (round || cover != null || squareHere) 1f else 16f / 9f).clip(if (squareHere && !round) RoundedCornerShape(10.dp) else shape).background(Color08)
                         )
                         Spacer(Modifier.width(14.dp))
                     }
                     Column(Modifier.weight(1f)) {
                         Text(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (v.channel.isNotBlank() && !round) Text(v.channel, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // (Neon Tokyo OS: the channel alone, not YouTube's raw "• views • 12 hours ago"
+                        // line, which no card writes so: looks critic round 18, m-71/m-79)
+                        val who = if (com.lumera.app.os.NeonOs.active) channelName(v) else v.channel
+                        if (who.isNotBlank() && !round) Text(who, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                actions.forEachIndexed { i, (action, label) ->
-                    PickRow(
-                        PickItem(i, label, null), on = false, more = action == CardAction.SaveToPlaylist,
-                        modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).padding(horizontal = 10.dp)
-                    ) {
-                        if (action == CardAction.SaveToPlaylist) playlists = true else onAction(v, action)
+                if (sharing) {
+                    // (a song opens in YouTube Music on the phone, a video on YouTube)
+                    // (the song playing in Now Playing is music whatever its card was: run 570's
+                    // Bohemian Rhapsody came as a video and shared a youtu.be link, m-125)
+                    val asSong = v.kind == YtVideo.Kind.Music || (YtCardMenu.place != YtCardMenu.Place.Card && now.music)
+                    // (Neon Tokyo OS: the song playing can be shared from where it is, as the player's
+                    // Share has it: looks critic round 26)
+                    val playingHere = com.lumera.app.os.NeonOs.active && YtCardMenu.place == YtCardMenu.Place.Playing && now.video?.id == v.id
+                    var at by remember(v.id) { androidx.compose.runtime.mutableIntStateOf(if (playingHere) (com.lumera.app.youtube.YtPlayback.positionNowMs() / 1000L).toInt() else 0) }
+                    var fromHere by remember(v.id) { mutableStateOf(false) }
+                    // (the time follows the song until the switch holds it: it read 1:26 with the song
+                    // at 1:29; looks critic round 28, m-134)
+                    LaunchedEffect(v.id, fromHere, playingHere) { while (playingHere && !fromHere) { at = (com.lumera.app.youtube.YtPlayback.positionNowMs() / 1000L).toInt(); delay(1_000) } }
+                    val timed = playingHere && at >= 5 && !v.isLive
+                    val base = if (asSong) "https://music.youtube.com/watch?v=${v.id}" else "https://youtu.be/${v.id}"
+                    val url = if (timed && fromHere) base + (if (asSong) "&t=$at" else "?t=$at") else base
+                    val qr = remember(url) { com.lumera.app.ui.profiles.qrCode(url, 300) }
+                    LaunchedEffect(url) { android.util.Log.i("NeonYouTube", "card menu: share link for ${v.id}") }
+                    // (named as the player's Share panel is, the link whole on one line under the code:
+                    // looks critic round 14 found it broken at "/" beside the code, m-125)
+                    // (in Now Playing's pane on the line its rows' words start on: looks critic round 21, m-129)
+                    // (the "‹" hung before the word, as the player's panels have it, Back going back to
+                    // the menu's rows: looks critic round 26)
+                    val os = com.lumera.app.os.NeonOs.active
+                    Column(Modifier.padding(horizontal = if (paneWidth != null) 28.dp else 20.dp, vertical = 6.dp).then(if (timed) Modifier else Modifier.focusRequester(first).focusable())) {
+                        Text((if (os) "‹  " else "") + "SHARE", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp).then(if (os) Modifier.offset(x = (-14).dp) else Modifier))
+                        // (the code, its link under it, and what to do in two lines under that, one
+                        // column: the words in a narrow strip beside the code ran to five lines;
+                        // looks critic round 15, m-126)
+                        Box(Modifier.size(176.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(9.dp)) {
+                            if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the link", Modifier.fillMaxSize())
+                        }
+                        Text(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
+                        Text(
+                            if (asSong) "Point a phone\u2019s camera at the code to open the song in YouTube Music." else "Point a phone\u2019s camera at the code to open the video on YouTube.",
+                            style = Yt.body(14.sp, Yt.Muted), maxLines = 3, modifier = Modifier.padding(top = 6.dp)
+                        )
+                        if (timed) PickRow(
+                            PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, dot = false,
+                            // (as wide as the menu's other rows, its plate from their edge to their edge:
+                            // looks critic round 28 found it 43 px short at the right, m-134)
+                            modifier = Modifier.padding(top = 10.dp).layout { m, c ->
+                                val extra = 32.dp.roundToPx()
+                                val w = if (c.hasBoundedWidth) c.maxWidth + extra else m.maxIntrinsicWidth(c.maxHeight)
+                                val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+                                layout(if (c.hasBoundedWidth) c.maxWidth else p.width, p.height) { p.place(-16.dp.roundToPx(), 0) }
+                            }.focusRequester(first)
+                        ) { fromHere = !fromHere; android.util.Log.i("NeonYouTube", "card menu: share start at ${if (fromHere) "$at s" else "the start"}") }
+                    }
+                } else Column(
+                    // (Neon Tokyo OS: the rows scroll inside the menu, the focused one brought into
+                    // view, so a long list keeps to the pane or the screen: looks critic round 15
+                    // found the menu 9 px past Now Playing's pane, the function critic rows past
+                    // the screen's foot with no way to them)
+                    // (and melting under the header once scrolled: the first row slid under it
+                    // whole; looks critic round 20, m-128)
+                    // (and no sliver of a row above the first left at the top: the clear band deeper;
+                    // looks critic round 27, m-133)
+                    // (and the foot melting too while rows wait below it, so a row cut through its
+                    // words never stands at the bottom: looks critic round 22, m-71)
+                    // (and a list longer than the room ends partway into a row, its words' top half
+                    // melting at the foot, so it reads as going on: looks critic round 29 found Now
+                    // Playing's More ending flush on Fade between songs with Share and Save queue
+                    // hidden under it, m-134)
+                    if (com.lumera.app.os.NeonOs.active) Modifier.weight(1f, fill = false).osTopFade(30.dp, clear = 0.45f) { rowsScroll.value > 0 }
+                        .footFade(28.dp) { rowsScroll.value < rowsScroll.maxValue }
+                        .layout { m, c ->
+                            val pitch = 48.dp.roundToPx()
+                            val peek = 36.dp.roundToPx()
+                            // (in Now Playing's pane too, where its More opens: run 679 still ended on a
+                            // whole row there, the next one's top under the foot's melt)
+                            val cap = if (c.hasBoundedHeight && actions.size * pitch > c.maxHeight)
+                                (((c.maxHeight - peek) / pitch).coerceAtLeast(1) * pitch + peek).coerceAtMost(c.maxHeight) else c.maxHeight
+                            val p = m.measure(c.copy(minHeight = minOf(c.minHeight, cap), maxHeight = cap))
+                            layout(p.width, p.height) { p.place(0, 0) }
+                        }
+                        .verticalScroll(rowsScroll) else Modifier
+                ) {
+                    actions.forEachIndexed { i, (action, label) ->
+                        // (the sleep timer as the player's settings have it: its name, what it is set
+                        // to on the right, a chevron; looks critic round 16 found "Sleep timer: 15 min")
+                        val sleepRow = com.lumera.app.os.NeonOs.active && action == CardAction.Sleep
+                        // (Delete the playlist asks once more right here: the first OK says so on
+                        // the row itself, a second deletes; function critic round 21 found the
+                        // menu had to be opened again for the second ask)
+                        val shown = if (action == CardAction.DropList && dropArmed) "Press OK again to delete “" + label.substringAfter("“") else label
+                        val fadeRow = action == CardAction.SongFade
+                        PickRow(
+                            if (sleepRow) PickItem(i, "Sleep timer", label.substringAfter(": ", "Off").replaceFirstChar { it.uppercase() })
+                            else if (fadeRow) PickItem(i, "Fade between songs", label.substringAfter(": "), toggle = true, cycles = true)
+                            else PickItem(i, shown, null),
+                            on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow,
+                            // (in the pane no room kept for a chosen mark, which a menu never shows)
+                            dot = paneWidth == null,
+                            modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).let { if (action == CardAction.Share) it.focusRequester(shareRow) else it }.padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
+                                .let { m -> if (action == CardAction.DropList) m.onFocusChanged { if (!it.isFocused && dropArmed) dropArmed = false } else m }
+                        ) {
+                            when (action) {
+                                CardAction.SaveToPlaylist -> playlists = true
+                                CardAction.Share -> YtCardMenu.sharing.value = true
+                                CardAction.Sleep -> com.lumera.app.youtube.YtPlayback.sleepNext()
+                                CardAction.SongFade -> com.lumera.app.youtube.YtPlayback.songFadeNext(menuContext)
+                                CardAction.DropList -> if (dropArmed) onAction(v, action) else dropArmed = true
+                                else -> onAction(v, action)
+                            }
+                        }
                     }
                 }
             }
         } }, modifier = Modifier.fillMaxSize()) { ms, c ->
             // (a hidden AnimatedVisibility lays out nothing at all)
-            val panel = ms.firstOrNull()?.measure(c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
+            // (Neon Tokyo OS: inside Now Playing's queue pane the menu is the pane's own height, top
+            // to foot, so no dimmed row peeks out under it: looks critic round 14, m-124/m-125)
+            // (a list longer than the pane, which has no scroll, still runs on below it whole)
+            val paneRect = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && anchor == null && (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing) }
+            val paneFill = paneRect?.height?.toInt()?.takeIf { it in 1..c.maxHeight }
+            val paneRoom = paneRect?.let { (c.maxHeight - it.top.toInt()).coerceAtLeast(paneFill ?: 0) }
+            // (the pane's own height exactly, its rows scrolling inside: looks critic round 15)
+            // (beside a card, never past the screen's foot: 36 dp of air above and below, its rows
+            // scrolling inside; looks critic round 21 found Share at the very edge, m-71)
+            val besideCard = com.lumera.app.os.NeonOs.active && anchor != null && paneRect == null
+            val airPx = with(density) { 36.dp.roundToPx() }
+            val panel = ms.firstOrNull()?.measure(if (paneFill != null && paneRoom != null) c.copy(minWidth = 0, minHeight = paneFill, maxHeight = paneFill)
+                else c.copy(minWidth = 0, minHeight = 0, maxHeight = if (besideCard) (c.maxHeight - 2 * airPx).coerceAtLeast(0) else c.maxHeight)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
             layout(c.maxWidth, c.maxHeight) {
                 val a = anchor
                 val gap = with(density) { 18.dp.toPx() }
@@ -428,11 +708,8 @@ fun CardMenuSheet(
                 val above = YtCardMenu.playingButton.takeIf { com.lumera.app.os.NeonOs.active && a == null && YtCardMenu.place == YtCardMenu.Place.Playing }
                 val pane = YtCardMenu.queuePane.takeIf { com.lumera.app.os.NeonOs.active && a == null && (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing) }
                 if (pane != null) {
-                    // (inside the pane, its foot no lower than four fifths down the screen, above
-                    // the row of buttons; a list too long for that keeps a little air at the top)
-                    val foot = minOf(pane.bottom, c.maxHeight * 0.79f)
-                    val y = (foot - h).coerceAtLeast(maxOf(pane.top, with(density) { 20.dp.toPx() }))
-                    panel.place(pane.left.toInt(), y.toInt())
+                    // (on the pane itself, its top to its foot)
+                    panel.place(pane.left.toInt(), pane.top.toInt())
                 } else if (above != null) {
                     // (Neon Tokyo OS: Now Playing's More opens above its button, its foot clear of the
                     // buttons' row, at the screen's right as before; a list too long to fit there
@@ -455,7 +732,11 @@ fun CardMenuSheet(
             modifier = Modifier.align(Alignment.BottomEnd)
         ) {
             val v = last ?: return@AnimatedVisibility
-            PlaylistsSheet(v.id, active = playlists, back = false) { id, on ->
+            // (over Now Playing, a song kept as a song, whatever card it came from, so its list
+            // reaches the party's phones: function critic round 20 found a linked song kept as a video)
+            val asSong = com.lumera.app.os.NeonOs.active && YtPlayback.state.value.songMode && v.kind == com.lumera.app.youtube.YtVideo.Kind.Video &&
+                (YtCardMenu.place == YtCardMenu.Place.Queue || YtCardMenu.place == YtCardMenu.Place.Playing)
+            PlaylistsSheet(v.id, active = playlists, back = false, video = if (asSong) v.copy(kind = com.lumera.app.youtube.YtVideo.Kind.Music) else v) { id, on ->
                 if (id == "WL" && YtPlayback.state.value.video?.id == v.id) YtPlayback.markWatchLater(on)
             }
         }
@@ -464,3 +745,29 @@ fun CardMenuSheet(
 }
 
 private val Color08 = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f)
+
+
+/** Neon Tokyo OS: signed out, Save keeps an album or playlist on this TV (and takes it out again). */
+private fun savedLabel(video: YtVideo, signedIn: Boolean): String = when {
+    signedIn || !com.lumera.app.os.NeonOs.active -> "Save to your library"
+    com.lumera.app.youtube.MusicListens.isSaved(video) -> "Take out of Saved on this TV"
+    else -> "Save on this TV"
+}
+
+/** Neon Tokyo OS: a list that runs on below its foot melts away over [height] there, while [on]. */
+private fun Modifier.footFade(height: androidx.compose.ui.unit.Dp, on: () -> Boolean): Modifier = drawWithContent {
+    if (!on()) { drawContent(); return@drawWithContent }
+    val h = height.toPx().coerceAtMost(size.height)
+    val top = size.height - h
+    val reach = 96.dp.toPx()
+    clipRect(-reach, -reach, size.width + reach, top) { this@drawWithContent.drawContent() }
+    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(-reach, top, size.width + reach, size.height), androidx.compose.ui.graphics.Paint())
+    clipRect(-reach, top, size.width + reach, size.height) { this@drawWithContent.drawContent() }
+    drawRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Black, 0.85f to androidx.compose.ui.graphics.Color.Transparent, startY = top, endY = size.height),
+        topLeft = androidx.compose.ui.geometry.Offset(-reach, top),
+        size = androidx.compose.ui.geometry.Size(size.width + 2 * reach, h),
+        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+    )
+    drawContext.canvas.restore()
+}

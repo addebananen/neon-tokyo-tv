@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -90,16 +93,36 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     var rev by remember { mutableIntStateOf(0) }
     val accounts = remember(account, rev) { YtEngine.allAccounts() }
 
-    LazyColumn(contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // (Neon Tokyo OS: the page's heading stays put over its rows, which melt away under it and at
+    // the screen's foot, the focused row held about half way down: the list ran cut flat at
+    // both ends; looks critic round 23)
+    val os = com.lumera.app.os.NeonOs.active
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // (said once it is on screen: the CI walk reads it when the screen's text can't be read)
+    if (os) androidx.compose.runtime.LaunchedEffect(Unit) { android.util.Log.i("NeonYouTube", "account page shown") }
+    Column(Modifier.fillMaxSize()) {
+    // (the page's title as every page's, not one more eyebrow over the groups' eyebrows: looks
+    // critic round 25 read "ACCOUNT" and "YOUR PHONE" as two headings in one, m-118)
+    if (os) Text("Account", style = YtType.headline(28.sp), modifier = Modifier.padding(start = Yt.Gutter, top = 40.dp, bottom = 4.dp))
+    val listMod = if (os) Modifier.weight(1f).accountFades({ list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }, { list.canScrollForward }) else Modifier.weight(1f)
+    val body: @Composable () -> Unit = {
+    LazyColumn(state = list, modifier = listMod, contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = if (os) 12.dp else 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("KONTO", style = YtType.eyebrow(12.sp))
+            if (!os) Text(osEn("KONTO", "ACCOUNT"), style = YtType.eyebrow(12.sp))
             Row(Modifier.padding(top = 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (account?.avatar != null) {
                     AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape))
                     Spacer(Modifier.width(20.dp))
+                } else if (os && account == null) {
+                    // (Neon Tokyo OS: signed out, a plain person in a disc beside a status line, not a
+                    // second headline as large as the page's own: looks critic round 28, m-119)
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Person, null, tint = Yt.Muted, modifier = Modifier.size(30.dp))
+                    }
+                    Spacer(Modifier.width(18.dp))
                 }
                 Column {
-                    Text(account?.name?.ifBlank { null } ?: osEn("Inte inloggad", "Not signed in"), style = YtType.headline(30.sp))
+                    Text(account?.name?.ifBlank { null } ?: osEn("Inte inloggad", "Not signed in"), style = if (os && account == null) Yt.body(22.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.SemiBold) else YtType.headline(30.sp))
                     Text(account?.email?.ifBlank { null } ?: osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
                 }
             }
@@ -132,6 +155,38 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
             item {
                 SettingRow(osEn("Länka med TV-kod", "Link with TV code"), osEn("En gång per mobil, fungerar även hemifrån", "Once per phone, works away from home too")) { model.push(YtScreen.LinkPhone) }
+            }
+        }
+
+        // Neon Tokyo OS: what the TV keeps of what is watched and heard here, paused or let go, as
+        // YouTube's own history settings have it (function critic round 21 found no way to either)
+        if (com.lumera.app.os.NeonOs.active) {
+            item { Group("ON THIS TV") }
+            item {
+                ToggleRow("Keep history on this TV", "Videos watched, songs heard and searches, for History, Listen again and Quick picks", settings.keepHistory.also { rev }) {
+                    settings.keepHistory = !settings.keepHistory; rev++
+                }
+            }
+            item(key = "clear-history") { ClearRow("Clear history on this TV", "Videos watched here, where each was left, and searches") {
+                com.lumera.app.youtube.LocalResume.clearHistory(); settings.searchHistory = emptyList(); model.toast("History on this TV cleared")
+            } }
+            item(key = "clear-heard") { ClearRow("Clear songs heard on this TV", "Listen again and the songs behind Quick picks") {
+                com.lumera.app.youtube.MusicListens.clearHeard(); model.toast("Songs heard on this TV cleared")
+            } }
+            item(key = "clear-likes") { ClearRow("Clear likes and dislikes on this TV", "Songs and videos liked, disliked or turned down here") {
+                com.lumera.app.youtube.MusicListens.clearLikes()
+                listOf(com.lumera.app.youtube.YtLocalLists.LIKED, com.lumera.app.youtube.YtLocalLists.DISLIKED, com.lumera.app.youtube.YtLocalLists.NOT_WANTED).forEach { com.lumera.app.youtube.YtLocalLists.clear(it) }
+                com.lumera.app.youtube.YtPlayback.likesCleared()
+                model.toast("Likes and dislikes on this TV cleared")
+            } }
+            // (signed in, the account's own history is YouTube's, and said where it is kept:
+            // function critic round 22 found these rows reading as if they cleared it)
+            if (account != null) item(key = "account-history") {
+                Text(
+                    "Your account\u2019s own watch and search history is kept by YouTube: pause or clear it from a phone or computer at myactivity.google.com",
+                    style = Yt.body(14.sp, Yt.Muted),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp).widthIn(max = 720.dp)
+                )
             }
         }
 
@@ -175,6 +230,38 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 style = Yt.body(12.sp, Yt.Muted), modifier = Modifier.padding(top = 24.dp)
             )
         }
+    }
+    }
+    // (held low enough that the section's heading and a row or two stay in sight over the focus:
+    // at 150 dp run 643's walk scrolled ON THIS TV away above the row it was on)
+    if (os) YtRowsPivot(at = 260.dp, content = body) else body()
+    }
+}
+
+/** Neon Tokyo OS: the account list melts away over 40 dp under its heading once scrolled, and over
+ * 64 dp at the screen's foot while more is below. */
+private fun Modifier.accountFades(top: () -> Boolean, foot: () -> Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (top()) {
+            val h = 40.dp.toPx().coerceAtMost(size.height / 2)
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h), size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }
+        if (foot()) {
+            val h = 64.dp.toPx().coerceAtMost(size.height / 2)
+            drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - h, endY = size.height), topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }
+    }
+
+/** Neon Tokyo OS: a row that lets something go: OK once says so on the row, OK again does it. */
+@Composable
+private fun ClearRow(title: String, subtitle: String, onClear: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    // (the ask lapses after a few seconds, as the party's End party does)
+    LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4_000); armed = false } }
+    SettingRow(if (armed) "Press OK again to clear" else title, if (armed) title else subtitle) {
+        if (armed) { armed = false; onClear() } else armed = true
     }
 }
 
@@ -226,7 +313,7 @@ private fun NeonSwitch(on: Boolean) {
             .width(54.dp)
             .height(30.dp)
             .clip(RoundedCornerShape(15.dp))
-            .background(androidx.compose.ui.graphics.lerp(Color(0xFF5A5A5A), Color(0xFF34C759), t))
+            .background(androidx.compose.ui.graphics.lerp(Color(0xFF5A5A5A), if (com.lumera.app.os.NeonOs.active) Yt.Red else Color(0xFF34C759), t)) // (OS: YouTube's red, as every lit thing in it; green read as another app's: looks critic round 23)
     ) {
         Box(
             Modifier

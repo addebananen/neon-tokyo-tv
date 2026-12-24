@@ -1097,7 +1097,10 @@ internal fun StartCurtain(
 ) {
     // (with Reduce motion on, the OS opens films on the quiet curtain below: the film start flickers)
     if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsAccess.load(androidx.compose.ui.platform.LocalContext.current.applicationContext)
-    if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.OsAccess.still) {
+    // (the box alone: on the TCL the start's glowing street is drawn on the CPU at a few frames a
+    // second, and its clock waits for every frame, so the film sat behind a dark start for up to
+    // 25 s; the TV opens films on the quiet curtain below, which lifts on the first picture)
+    if (com.lumera.app.os.NeonOs.box && !com.lumera.app.os.OsAccess.still) {
         // Neon Tokyo OS: the neon film start (a Tokyo street lit by a tube that tears open on the film)
         com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier, skip = skip, mood = mood)
         return
@@ -1107,6 +1110,15 @@ internal fun StartCurtain(
         animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
         label = "curtain_lift"
     )
+    // (lifted on the film, the start has ended: the player's controls, resume note and the rest
+    // wait for this, as they wait for the neon start's end)
+    val doneNow by androidx.compose.runtime.rememberUpdatedState(onDone)
+    LaunchedEffect(lifted) {
+        if (!lifted) return@LaunchedEffect
+        kotlinx.coroutines.delay(750L)
+        android.util.Log.i("NeonStart", "done quiet curtain")
+        doneNow()
+    }
     if (lift >= 0.999f) return
     val breathe = remember { Animatable(0f) }
     LaunchedEffect(Unit) {

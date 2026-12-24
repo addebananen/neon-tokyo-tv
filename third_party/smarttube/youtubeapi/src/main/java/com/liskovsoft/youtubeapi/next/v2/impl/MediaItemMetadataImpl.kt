@@ -258,6 +258,8 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
         return liveChatKeyItem
     }
 
+    override fun isLiveChatReplay(): Boolean = watchNextResult.isLiveChatReplay()
+
     override fun getCommentsKey(): String? {
         return commentsKeyItem
     }

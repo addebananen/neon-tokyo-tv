@@ -26,7 +26,17 @@ class SubtitleBalanceTest {
     }
 
     @Test
-    fun tooLongForTwoLinesIsLeftToTheView() {
+    fun pastTwoLinesItMakesThreeEvenOnes() {
+        val t = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima"
+        val b = balancedLine(t, 30)
+        val lines = b.split('\n')
+        assertEquals("three lines: $b", 3, lines.size)
+        assertTrue("each fits: $b", lines.all { it.length <= 30 })
+        assertTrue("even lines: $b", lines.maxOf { it.length } - lines.minOf { it.length } <= 10)
+    }
+
+    @Test
+    fun tooLongForThreeLinesIsLeftToTheView() {
         val t = "a ".repeat(60).trim()
         assertEquals(t, balancedLine(t, 30))
     }
