@@ -59,6 +59,7 @@ import coil.compose.AsyncImage
 import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtPlayback
 import kotlinx.coroutines.delay
+import androidx.compose.ui.text.withStyle
 
 /**
  * Neon Tokyo OS: what a key shows beside a Short, in place of the long video's deck: Like,
@@ -309,14 +310,19 @@ internal val liveChatOn = androidx.compose.runtime.mutableStateOf(false)
 @Composable
 internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "") {
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
+    // (Neon Tokyo OS: the message pinned over the chat, on its own line at the panel's top, as
+    // YouTube's TV app keeps it, not again and again among the messages: function critic round 20)
+    var pinned by remember(chatKey) { androidx.compose.runtime.mutableStateOf<com.lumera.app.youtube.YtChatLine?>(null) }
+    val os = com.lumera.app.os.NeonOs.active
     LaunchedEffect(chatKey) {
         com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { line ->
-            if (line.text.isBlank() || lines.any { it.id == line.id && line.id.isNotEmpty() }) return@collect
+            if (os && line.pinned) { if (line.text.isNotBlank()) pinned = line; return@collect }
+            // (a membership has its own line where it has no message: kept)
+            if ((line.text.isBlank() && (!os || (line.note == null && line.amount == null))) || lines.any { it.id == line.id && line.id.isNotEmpty() }) return@collect
             lines.add(line)
             while (lines.size > 9) lines.removeAt(0)
         }
     }
-    val os = com.lumera.app.os.NeonOs.active
     // (Neon Tokyo OS: one panel on the player sheets' night glass, their 24 dp corner and glow edge,
     // its LIVE line its eyebrow inside, on the 22 dp inset: the see-through pool, its own corner
     // and a black header floating apart read as three things; looks critic round 20, m-102)
@@ -345,6 +351,22 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
+        pinned?.takeIf { os }?.let { pin ->
+            Row(
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.07f)).padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Text("PINNED", style = YtType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 2.dp, end = 8.dp))
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = chatNameInk(pin.role), fontWeight = FontWeight.SemiBold)) { append("\u2066" + pin.author + "\u2069  ") }
+                        append("\u2068" + pin.text + "\u2069")
+                    },
+                    style = Yt.body(13.sp, Yt.Text), maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         if (lines.isEmpty()) Text(
             "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),
             modifier = if (os) Modifier.padding(horizontal = 22.dp, vertical = 6.dp)
@@ -359,10 +381,15 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
             verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)
         ) {
         lines.takeLast(if (compact) 4 else 7).forEach { line ->
+            // (Neon Tokyo OS: a Super Chat on a pool of its own colour, its amount first: function
+            // critic round 20 found Super Chats, memberships and badges all read as plain lines)
+            val paid = if (os && line.color != 0L) Color(line.color.toInt()) else null
             Row(
                 // (a firmer pool and lighter names: looks critic round 8 read grey names on
                 // see-through bubbles)
-                if (os) Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 5.dp)
+                if (os && paid != null) Modifier.padding(horizontal = 14.dp, vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(paid.copy(alpha = 0.22f)).padding(horizontal = 8.dp, vertical = 5.dp)
+                else if (os) Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 5.dp)
                 else Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xB8000000)).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.Top
             ) {
@@ -379,11 +406,17 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 Spacer(Modifier.width(8.dp))
                 Text(
                     androidx.compose.ui.text.buildAnnotatedString {
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.66f), fontWeight = FontWeight.SemiBold))
+                        // (the channel's owner, its moderators and members named in YouTube's own
+                        // colours, a Super Chat's amount and a membership's line after the name)
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = if (os) chatNameInk(line.role) else Color.White.copy(alpha = 0.66f), fontWeight = FontWeight.SemiBold))
                         // (the name kept left to right and the message on its own direction, so an
                         // Arabic or Hebrew line no longer carries the @name to its far end: looks
                         // critic round 12, m-100)
-                        append("\u2066" + line.author + "\u2069"); append("  "); pop()
+                        append("\u2066" + line.author + "\u2069")
+                        if (os && line.role == "verified") append(" \u2713")
+                        append("  "); pop()
+                        if (os && line.amount != null) withStyle(androidx.compose.ui.text.SpanStyle(color = paid?.let { androidx.compose.ui.graphics.lerp(it, Color.White, 0.45f) } ?: Yt.Sun, fontWeight = FontWeight.Bold)) { append(line.amount + "  ") }
+                        if (os && line.note != null) withStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF5DD37A), fontWeight = FontWeight.SemiBold)) { append(line.note + if (line.text.isNotBlank()) "  " else "") }
                         append("\u2068" + line.text + "\u2069")
                     },
                     // (Neon Tokyo OS: an Arabic or Hebrew message read as its own script runs, right to
@@ -399,4 +432,12 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         }
         }
     }
+}
+
+/** Neon Tokyo OS: a chat writer's name in YouTube's own colours for the owner, moderators and members. */
+private fun chatNameInk(role: String?): Color = when (role) {
+    "owner" -> Color(0xFFFFD54F)
+    "moderator" -> Color(0xFF8AB4FF)
+    "member" -> Color(0xFF5DD37A)
+    else -> Color.White.copy(alpha = 0.66f)
 }

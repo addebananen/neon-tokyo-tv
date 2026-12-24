@@ -1548,8 +1548,13 @@ key BACK; sleep 1; key BACK; sleep 1
 # after YouTube Music's first shelf (YouTube Music no longer lets the TV account into its own home)
 adb logcat -d -s NeonYouTube:I | grep -E "listen again" | tail -n 4 > "$OUT/ytm-listen-again.txt" 2>&1 || true
 if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
+  # (the box's Quick picks come a little after the tab: waited for, so the step down doesn't
+  # land on a row they then push away; function critic round 20, m-138)
+  qp=$(adb logcat -d -s NeonYouTube:I | grep -c "quick picks:" || true)
   adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
-  sleep 12
+  sleep 8
+  for i in $(seq 1 20); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c 'quick picks:' || true)" -gt "$qp" ] && break; sleep 1; done
+  sleep 2
   # (one step down: the row is the second, under YouTube Music's first shelf or under the box's
   # own Quick picks, and run 527's two steps put it above the screen's top)
   key DPAD_DOWN; sleep 2.5

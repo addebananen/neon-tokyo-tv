@@ -18,7 +18,10 @@ internal data class AddChatItemAction(
 )
 
 internal data class LiveChatTextMessageRendererItem(
-    val liveChatTextMessageRenderer: LiveChatTextMessageRenderer?
+    val liveChatTextMessageRenderer: LiveChatTextMessageRenderer?,
+    // Neon Tokyo: Super Chats and memberships, as YouTube's TV app shows them
+    val liveChatPaidMessageRenderer: LiveChatPaidMessageRenderer?,
+    val liveChatMembershipItemRenderer: LiveChatMembershipItemRenderer?
 )
 
 internal data class LiveChatTextMessageRenderer(
@@ -26,7 +29,38 @@ internal data class LiveChatTextMessageRenderer(
     val authorName: TextItem?,
     val authorPhoto: ThumbnailItem?,
     val id: String?,
-    val authorExternalChannelId: String?
+    val authorExternalChannelId: String?,
+    val authorBadges: List<LiveChatAuthorBadge?>?
+)
+
+internal data class LiveChatPaidMessageRenderer(
+    val id: String?,
+    val message: TextItem?,
+    val authorName: TextItem?,
+    val authorPhoto: ThumbnailItem?,
+    val purchaseAmountText: TextItem?,
+    val bodyBackgroundColor: Long?,
+    val authorBadges: List<LiveChatAuthorBadge?>?
+)
+
+internal data class LiveChatMembershipItemRenderer(
+    val id: String?,
+    val headerPrimaryText: TextItem?,
+    val headerSubtext: TextItem?,
+    val message: TextItem?,
+    val authorName: TextItem?,
+    val authorPhoto: ThumbnailItem?,
+    val authorBadges: List<LiveChatAuthorBadge?>?
+)
+
+internal data class LiveChatAuthorBadge(
+    val liveChatAuthorBadgeRenderer: LiveChatAuthorBadgeRenderer?
+)
+
+internal data class LiveChatAuthorBadgeRenderer(
+    val icon: com.liskovsoft.youtubeapi.common.models.gen.IconItem?,
+    val tooltip: String?,
+    val customThumbnail: ThumbnailItem?
 )
 
 internal data class LiveChatBannerHeaderRendererItem(

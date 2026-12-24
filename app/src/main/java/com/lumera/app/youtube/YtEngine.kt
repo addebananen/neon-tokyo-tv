@@ -439,7 +439,7 @@ object YtEngine {
      * stream; quiet on any failure (a stream without chat, a dropped connection).
      */
     fun liveChat(key: String): Flow<YtChatLine> = manager.liveChatService.openLiveChatObserve(key).asFlow()
-        .map { YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty()) }
+        .map { YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty(), it.amount, it.color, it.role, it.note, it.isPinned) }
         .catch { Log.w(TAG, "Live chat ended: ${it.message}") }
         .flowOn(Dispatchers.IO)
 
@@ -529,7 +529,17 @@ data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGrou
 }
 
 /** Neon Tokyo OS: one message in a live video's chat. */
-data class YtChatLine(val id: String, val author: String, val photo: String?, val text: String)
+data class YtChatLine(
+    val id: String, val author: String, val photo: String?, val text: String,
+    /** Neon Tokyo OS: a Super Chat's amount and colour (ARGB, 0 none). */
+    val amount: String? = null, val color: Long = 0L,
+    /** Neon Tokyo OS: "owner", "moderator", "verified" or "member". */
+    val role: String? = null,
+    /** Neon Tokyo OS: a membership message's own line ("New member"). */
+    val note: String? = null,
+    /** Neon Tokyo OS: the message pinned over the chat. */
+    val pinned: Boolean = false
+)
 
 /** One card: a video, a song, a channel or a playlist. */
 data class YtVideo(
