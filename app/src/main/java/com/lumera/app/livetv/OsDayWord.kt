@@ -29,6 +29,17 @@ internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zon
 internal fun osOtherDayWord(at: Long, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String? =
     osDayWord(at, now, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH), zone, lateNight = false).takeUnless { it == "Today" || it == "Tonight" }
 
+/**
+ * The guide's own day word for [at]: as [osOtherDayWord], but tomorrow's small hours (to 05:00)
+ * are "Tonight", as Coming up, Recordings and the menus say them: the ruler's "Tomorrow · from
+ * 00:00" stood beside "Tonight 01:28" for the same hours, critic film round 41.
+ */
+internal fun osGuideDayWord(at: Long, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String? {
+    val other = osOtherDayWord(at, now, zone)
+    if (other != "Tomorrow") return other
+    return if (osDayWord(at, now, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH), zone) == "Tonight") "Tonight" else other
+}
+
 /** A place in a recording as a clock: "12:30", "1:02:30". */
 internal fun clockOf(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0L)

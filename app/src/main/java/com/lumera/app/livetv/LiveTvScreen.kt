@@ -2291,11 +2291,33 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
             head()
             // (a key's words only on the line in focus: "OK reminds you of this one" stood
             // under every airing, critic film round 31)
-            Text(
-                below.removePrefix(CHOICE_ON_FOCUS),
-                color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // (a line that opens with the arrow keys draws them as a small keycap, as every other
+            // hint does: "◄ ► changes how many are kept" was two bare glyphs, critic film round 41)
+            val line = below.removePrefix(CHOICE_ON_FOCUS)
+            val arrows = "\u25C0 \u25B6 "
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = if (onFocusOnly) Modifier.graphicsLayer { alpha = lit } else Modifier
-            )
+            ) {
+                if (line.startsWith(arrows)) {
+                    Box(
+                        Modifier
+                            .padding(top = 2.dp)
+                            .height(18.dp)
+                            .background(ink.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
+                            .border(1.dp, ink.copy(alpha = 0.16f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("\u25C0 \u25B6", color = ink.copy(alpha = 0.78f), fontSize = 8.sp, maxLines = 1, softWrap = false)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    line.removePrefix(arrows),
+                    color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

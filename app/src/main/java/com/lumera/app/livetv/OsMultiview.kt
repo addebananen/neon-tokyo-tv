@@ -553,7 +553,8 @@ private fun MultiviewStrip(
         // keys moved sides as it opened, critic film round 28)
         Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
             com.lumera.app.os.OsKeyHint("OK", if (replacing.isEmpty()) "Add it" else "Swap it in")
-            com.lumera.app.os.OsKeyHint("\u25B2", "Cancel")
+            // (Back, as every other panel closes: "▲ Cancel" was the one, critic film round 41; Up still works)
+            com.lumera.app.os.OsKeyHint("Back", "Cancel")
         }
     }
 }
@@ -666,7 +667,11 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             // film round 40)
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
                 val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-                val style = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+                // (on the screen's own text style: a bare TextStyle set the caption in Roboto beside
+                // the OS face under it, critic film round 41; measured with the same one)
+                val style = androidx.compose.material3.LocalTextStyle.current.merge(
+                    androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+                )
                 val scoreWords = score?.let { "  \u00B7  $it" }
                 // (with no picture the middle names the programme, so the foot the channel alone)
                 val programme = if (picture < 0.5f && onNow != null) null else onNow

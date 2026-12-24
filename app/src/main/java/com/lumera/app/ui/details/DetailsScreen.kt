@@ -2013,7 +2013,9 @@ private fun ExpandableIconButton(
             .maxOf { measurer.measure(it, labelStyle, softWrap = false, maxLines = 1).size.width }
             .let { with(pillDensity) { it.toDp() } }
     }
-    val expandedWidth = if (measuredText != null) (measuredText + 42.dp + 8.dp + 6.dp).coerceIn(110.dp, 300.dp)
+    // (380 dp: "Will record · Tonight 23:58 · Cinema Blue" was cut to "Cine…" at 300 with 218 dp
+    // free beside the round buttons, critic film round 41)
+    val expandedWidth = if (measuredText != null) (measuredText + 42.dp + 8.dp + 6.dp).coerceIn(110.dp, 380.dp)
         else (42 + 8 + (longest * (if (glass) 9 else 8))).coerceIn(110, 220).dp
 
     // Bubble width: icon-only → icon + label
@@ -2577,10 +2579,12 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
                 style = if (osGlass) MaterialTheme.typography.labelMedium.copy(
                     fontSize = nameSize.sp,
                     lineHeight = (nameSize + 3f).sp,
-                    fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
+                    // (white semibold, as the white logos beside it: grey "Gate 34" by the FX and
+                    // hulu logos read as disabled, critic film round 41)
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ) else MaterialTheme.typography.labelMedium,
-                color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.66f) else if (isFocused) accentColor else Color.Black,
+                color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.9f) else if (isFocused) accentColor else Color.Black,
                 maxLines = if (osGlass) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp)

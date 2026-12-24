@@ -1046,10 +1046,15 @@ grep -q "programmes: .*News at Eight" "$OUT/search-live.txt" || echo "::warning:
 key BACK; sleep 1
 # A film of the catalog on a channel later (the guide's last airing on Cinema Blue): its page
 # says so beside Play, "On TV ... · Cinema Blue" (a bare cap with the button in focus)
+# (the made-up sources addon again for it: killed after the series' page, the page had no
+# source line under its buttons, critic film rounds 40-41)
+(cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
+adb reverse tcp:8092 tcp:8092 > /dev/null
+sleep 1
 adb logcat -c
 open_title movie tt15239678 "Dune: Part Two"
 if wait_for "Play\\|Resume" 30; then
-  sleep 3
+  sleep 4
   if focus_seek "On TV" DPAD_RIGHT 6; then
     sleep 1; adb exec-out screencap -p > "$OUT/page-film-on-tv.png"
     # Held: Record / Remind me for that airing; OK on "Record", and the button says "Will record"
@@ -1060,6 +1065,8 @@ if wait_for "Play\\|Resume" 30; then
   fi
 fi
 adb logcat -d -s NeonFilm:I | grep "on tv:" | tail -n 6 > "$OUT/on-tv-log.txt"
+kill "$ADDON" 2> /dev/null
+adb reverse --remove tcp:8092 > /dev/null 2>&1
 grep -q "on tv: Dune" "$OUT/on-tv-log.txt" || echo "::warning::Dune's page never said it is on TV"
 grep -q "on tv: recording Dune" "$OUT/on-tv-log.txt" || echo "::warning::holding On TV recorded nothing"
 key BACK; sleep 1.5

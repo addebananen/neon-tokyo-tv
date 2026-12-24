@@ -388,7 +388,13 @@ internal fun OsLiveBanner(
                         // (behind live, Right goes back to it, and the key says so on every banner,
                         // not only the first three: catching up it went from the banner while the
                         // picture still ran behind, critic film batch 69 shots)
-                        if (!hints && fromStart != 0L) add("▶" to "Back to live")
+                        // (the two ways on, the later programmes and the next channel, kept past the
+                        // first banners: a fresh tune showed "OK Start over" alone where the others
+                        // had three, critic film round 41)
+                        if (!hints) {
+                            add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
+                            if (count > 1) add("▲ ▼" to "Change channel")
+                        }
                         if (hints) {
                             // (looking ahead only works on the live picture)
                             add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
@@ -971,12 +977,28 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (score != null) Text(
-                            "  \u00B7  ${score.words}",
-                            style = words(13.sp, ink.copy(alpha = if (chosen) 0.9f else 0.78f), FontWeight.SemiBold).copy(shadow = null, fontFeatureSettings = "tnum"),
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        // (in the small pill the On TV now tiles have, its live dot first: bold
+                        // "· 3 – 1" was the one score not in a pill, critic film round 41)
+                        if (score != null) {
+                            Spacer(Modifier.width(8.dp))
+                            Row(
+                                Modifier
+                                    .background(ink.copy(alpha = 0.12f), RoundedCornerShape(50))
+                                    .padding(horizontal = 8.dp, vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (score.live) {
+                                    Box(Modifier.size(5.dp).background(OsRecRed, androidx.compose.foundation.shape.CircleShape))
+                                    Spacer(Modifier.width(5.dp))
+                                }
+                                Text(
+                                    score.words,
+                                    style = words(12.sp, ink.copy(alpha = if (chosen) 0.9f else 0.8f), FontWeight.Bold).copy(shadow = null, fontFeatureSettings = "tnum"),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.width(10.dp))
                     // what is left of it in words, then how far it has come, in the ink of the line

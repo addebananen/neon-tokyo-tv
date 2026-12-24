@@ -209,7 +209,7 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
             // (past midnight the day itself, "Tomorrow · from 01:00": the times alone read as
             // tonight's, critic film round 29)
             if (shift > 0L) Text(
-                "${osOtherDayWord(start, now) ?: "Later"}  ·  from ${hhmm(start)}",
+                "${osGuideDayWord(start, now) ?: "Later"}  ·  from ${hhmm(start)}",
                 color = NeonPalette.Cyan,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -300,7 +300,7 @@ internal fun OsGuideHero(
         Row(Modifier.height(21.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on != null && on.start > now) {
                 // later: when it starts (the day too, once it is another), and how soon
-                Text("${osOtherDayWord(on.start, now)?.let { "$it  " } ?: ""}${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
+                Text("${osGuideDayWord(on.start, now)?.let { "$it  " } ?: ""}${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
                 Spacer(Modifier.width(12.dp))
                 val wait = ((on.start - now) / 60_000L).coerceAtLeast(1)
                 // (in the cyan the banner and the reminder say it in, critic film round 19)

@@ -355,12 +355,14 @@ fun BasePlayerScaffold(
         val j = numberJump ?: return@LaunchedEffect
         // (where it landed for a second, "50%  ·  3:00", then the knob's own time alone as it
         // plays on: "50%  ·  3:08" paired the target with the time, critic film round 38)
+        // (then the key it came from with the time, "Key 5  ·  3:08": the time alone repeated the
+        // counter at the left and said nothing of the jump, critic film round 41)
         if (j.contains('%')) {
             delay(1_000)
-            numberJump = ""
+            numberJump = "#" + j.takeWhile { it.isDigit() }.dropLast(1)
             return@LaunchedEffect
         }
-        delay(if (j.isEmpty()) 1_800 else 2_800)
+        delay(if (j.startsWith("#")) 1_800 else 2_800)
         numberJump = null
     }
     var showPauseOverlay by remember { mutableStateOf(false) }
@@ -3687,7 +3689,7 @@ private fun SeekOverlay(
             var pillW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             Box(Modifier.fillMaxWidth().height(20.dp).onSizeChanged { barW = it.width }) {
                 ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = light)
-                val words = jump?.let { j -> if (j.isEmpty()) formatTime(currentPositionMs) else j } ?: if (kotlin.math.abs(moved) >= 1_000L) {
+                val words = jump?.let { j -> if (j.startsWith("#")) "Key ${j.drop(1)}  \u00B7  ${formatTime(currentPositionMs)}" else j } ?: if (kotlin.math.abs(moved) >= 1_000L) {
                     "${formatTime(currentPositionMs)}  \u00b7  ${if (moved > 0) "+" else "\u2212"}${formatTime(kotlin.math.abs(moved))}"
                 } else null
                 if (words != null && durationMs > 0L) {
