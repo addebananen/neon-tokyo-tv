@@ -1410,21 +1410,24 @@ done
 # boots in neon on it and it takes the focus, so OK switches to it; Back puts it away. The
 # emulator has no HDMI inputs, so the preview shows the card as if Switch 2 had just come on
 adb shell settings put global animator_duration_scale 1
+cw0=$(adb logcat -d -s ConsoleWake:I | grep -c "ConsoleWake")
 adb shell am start --activity-clear-task -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es wake switch2 >/dev/null 2>&1
 adb shell screenrecord --time-limit 7 --size 1280x720 --bit-rate 6000000 /sdcard/console-wake.mp4 > "$OUT/wake-record.txt" 2>&1 &
 recorder=$!
 sleep 2
-# (the card is in by now: its breathing ring stopped for the dump, which waits for a still
-# screen and gave up within its 20 s while the ring breathed, run 441; the film keeps the slide)
-adb shell settings put global animator_duration_scale 0
-sleep 1
-shot console-wake
-# The card goes by itself after 14 s and each UI dump waits out its breathing ring, so the
-# checks read the one dump the shot made and Back comes before the time runs out
-wake_xml="$OUT/$(printf "%02d" "$step")-console-wake.xml"
-grep -q "Switch 2 is on" "$wake_xml" 2>/dev/null || fail "the card of a console that was just switched on did not show"
-label=$(focused_text < "$wake_xml" 2>/dev/null)
-case "$label" in *Play*) ;; *) fail "the card of a console that was just switched on does not have the focus on Play ($label has it)" ;; esac
+# (a plain screencap, no UI dump: a dump waits for a still screen, and while the card's ring
+# breathes it could take its whole 20 s, so Back came after the card had gone by itself and left
+# Home, runs 441/442; the card says itself in the log when it is up and has the focus)
+step=$((step + 1))
+adb exec-out screencap -p > "$OUT/$(printf "%02d" "$step")-console-wake.png"
+echo "step $(printf "%02d" "$step")-console-wake"
+# (this card's lines alone: those after the count taken before it was asked for)
+cw_log() { adb logcat -d -s ConsoleWake:I | grep "ConsoleWake" | tail -n +$((cw0 + 1)); }
+for _ in $(seq 1 20); do cw_log | grep -q "card up: Switch 2" && break; sleep 0.5; done
+cw_log > "$OUT/console-wake-log.txt"
+grep -q "card up: Switch 2 is on" "$OUT/console-wake-log.txt" || fail "the card of a console that was just switched on did not show"
+grep -q "card up: Switch 2 is on, Play has the focus" "$OUT/console-wake-log.txt" || fail "the card of a console that was just switched on does not have the focus on Play ($(tail -n 1 "$OUT/console-wake-log.txt"))"
+if grep -q "card went by itself" "$OUT/console-wake-log.txt"; then fail "the console's card went by itself before Back"; fi
 key BACK
 sleep 2
 wait "$recorder" 2>/dev/null || true
@@ -1433,7 +1436,6 @@ shot console-wake-away
 if screen_has "Switch 2 is on"; then fail "Back did not put the console's card away"; fi
 label=$(focused_label)
 [ "$label" = "YouTube" ] || fail "the focus did not go back to YouTube when the console's card went ($label has it)"
-adb shell settings put global animator_duration_scale 1
 # A paired headphone switched on near the TV: its card slides in at the bottom corner with the
 # focus on Connect, and Back puts it away. The emulator has no Bluetooth devices, so the preview
 # shows the card for a made-up pair of AirPods (one word: adb shell splits the extra at spaces)
