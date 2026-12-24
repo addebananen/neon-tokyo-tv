@@ -761,7 +761,8 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
         if (os && chat != null && liveChatOn.value && !browseShown && menu == null) {
-            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views)
+            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views,
+                replayAt = if (now.chatReplay && now.video?.isLive != true) ({ player.currentPosition }) else null)
         }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
@@ -1991,7 +1992,7 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
             failedFor -> "Didn\u2019t load · ask again"
             else -> "Not loaded yet"
         }, toggle = true))
-        if (now.chatKey != null) add(PickItem(MORE_CHAT, "Live chat", if (liveChatOn.value) "On" else "Off", toggle = true))
+        if (now.chatKey != null) add(PickItem(MORE_CHAT, if (now.chatReplay && now.video?.isLive != true) "Chat replay" else "Live chat", if (liveChatOn.value) "On" else "Off", toggle = true))
         // (the link as a QR for a phone, as YouTube's own Share)
         if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))
         if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))

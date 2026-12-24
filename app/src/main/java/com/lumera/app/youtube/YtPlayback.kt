@@ -123,7 +123,9 @@ data class YtNowPlaying(
     /** Neon Tokyo OS: a Short played among Shorts: upright, looping, Up and Down for the one before and after. */
     val shorts: Boolean = false,
     /** Neon Tokyo OS: a live video's chat key (null: not live, or no chat). */
-    val chatKey: String? = null
+    val chatKey: String? = null,
+    /** Neon Tokyo OS: [chatKey] is a finished stream's chat, replayed with the video. */
+    val chatReplay: Boolean = false
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -1800,6 +1802,7 @@ object YtPlayback {
                 dislikeCount = meta.dislikeCount.orEmpty().let { if (com.lumera.app.os.NeonOs.active) realCount(it) else it }.ifBlank { s.dislikeCount },
                 commentsKey = meta.commentsKey?.takeIf { it.isNotBlank() },
                 chatKey = meta.liveChatKey?.takeIf { it.isNotBlank() && com.lumera.app.os.NeonOs.active },
+                chatReplay = com.lumera.app.os.NeonOs.active && meta.isLiveChatReplay,
                 subscribed = meta.isSubscribed || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && YtFollows.isFollowed(meta.channelId ?: s.channelId)),
                 chapters = meta.chapters.orEmpty().map { YtChapter(it.title.orEmpty(), it.startTimeMs) },
                 upNext = upNext

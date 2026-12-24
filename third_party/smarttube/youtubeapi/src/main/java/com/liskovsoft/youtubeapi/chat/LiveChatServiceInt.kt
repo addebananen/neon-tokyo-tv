@@ -62,6 +62,29 @@ internal object LiveChatServiceInt {
         }
     }
 
+    /**
+     * Neon Tokyo: one part of a finished stream's chat replay from [offsetMs] on: the TV's own
+     * client first, the website's where the TV's gives nothing.
+     */
+    fun getReplay(chatKey: String, offsetMs: Long): com.liskovsoft.mediaserviceinterfaces.data.ChatReplay? {
+        for (web in listOf(false, true)) {
+            val result = try { RetrofitHelper.get(mApi.getLiveChatReplay(LiveChatApiParams.getLiveChatReplayQuery(chatKey, offsetMs, web))) }
+                catch (e: Throwable) { Log.e(TAG, "chat replay: " + e.message); null } ?: continue
+            val items = result.getActions().orEmpty().flatMap { a ->
+                val replay = a?.replayChatItemAction ?: return@flatMap emptyList<ChatItem>()
+                val at = replay.videoOffsetTimeMsec?.toLongOrNull() ?: return@flatMap emptyList<ChatItem>()
+                replay.actions.orEmpty().mapNotNull { it?.let { inner -> ChatItemImpl(inner, at) } }
+            }
+            val next = result.continuationContents?.liveChatContinuation?.continuations?.firstNotNullOfOrNull { it?.liveChatReplayContinuationData?.continuation }
+            if (items.isEmpty() && next == null) continue
+            return object : com.liskovsoft.mediaserviceinterfaces.data.ChatReplay {
+                override fun getItems(): List<ChatItem> = items
+                override fun getNextKey(): String? = next
+            }
+        }
+        return null
+    }
+
     private fun getLiveChatResult(chatKey: String): LiveChatResult? {
         val chatQuery = LiveChatApiParams.getLiveChatQuery(chatKey)
         val wrapper = mApi.getLiveChat(chatQuery)

@@ -8,7 +8,9 @@ import com.liskovsoft.youtubeapi.common.models.gen.getText
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 
-internal data class ChatItemImpl(val liveChatAction: LiveChatAction): ChatItem {
+internal data class ChatItemImpl(val liveChatAction: LiveChatAction, private val offsetMs: Long = -1L): ChatItem {
+    override fun getOffsetMs(): Long = offsetMs
+
     private val item by lazy {
         liveChatAction.addChatItemAction?.item ?: liveChatAction.addBannerToLiveChatCommand?.bannerRenderer?.liveChatBannerRenderer?.contents
     }

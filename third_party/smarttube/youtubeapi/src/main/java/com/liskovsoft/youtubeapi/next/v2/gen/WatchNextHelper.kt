@@ -47,6 +47,7 @@ internal fun WatchNextResult.getReplayItemWrapper() = getWatchNextResults()?.aut
 internal fun WatchNextResult.getButtonStateItem() = transportControls?.transportControlsRenderer
 internal fun WatchNextResult.getLiveChatToken() =
     getWatchNextResults()?.conversationBar?.liveChatRenderer?.continuations?.getOrNull(0)?.reloadContinuationData?.continuation
+internal fun WatchNextResult.isLiveChatReplay() = getWatchNextResults()?.conversationBar?.liveChatRenderer?.isReplay == true
 internal fun WatchNextResult.getPlaylistInfo() = getWatchNextResults()?.playlist?.playlist
 internal fun WatchNextResult.getChapters() = getPlayerOverlays()?.decoratedPlayerBarRenderer?.decoratedPlayerBarRenderer
     ?.playerBar?.multiMarkersPlayerBarRenderer?.markersMap?.firstOrNull()?.value?.chapters

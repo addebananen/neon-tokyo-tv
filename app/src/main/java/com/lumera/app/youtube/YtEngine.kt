@@ -440,17 +440,35 @@ object YtEngine {
      */
     fun liveChat(key: String): Flow<YtChatLine> = manager.liveChatService.openLiveChatObserve(key).asFlow()
         .map {
-            val poll = it.pollQuestion?.let { q ->
-                val shares = it.pollShares.orEmpty()
-                YtChatPoll(q, it.pollChoices.orEmpty().mapIndexed { i, c -> c to shares.getOrNull(i)?.takeIf { s -> s.isNotBlank() } }, it.pollNote)
+            chatLine(it).also { l ->
+                if (l.poll != null) Log.i(TAG, "live chat: a poll with ${l.poll.choices.size} choices${if (l.poll.choices.any { c -> c.second != null }) ", its shares" else ""}")
+                if (l.sticker != null) Log.i(TAG, "live chat: a Super Sticker")
             }
-            if (poll != null) Log.i(TAG, "live chat: a poll with ${poll.choices.size} choices${if (poll.choices.any { c -> c.second != null }) ", its shares" else ""}")
-            if (it.sticker != null) Log.i(TAG, "live chat: a Super Sticker")
-            YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty(), it.amount, it.color, it.role, it.note, it.isPinned, it.isUnpinned,
-                sticker = it.sticker, bannerId = it.bannerId, poll = poll, pollClosed = it.isPollClosed)
         }
         .catch { Log.w(TAG, "Live chat ended: ${it.message}") }
         .flowOn(Dispatchers.IO)
+
+    /**
+     * Neon Tokyo OS: one part of a finished stream's chat replay from [offsetMs] in the video on:
+     * its messages with their place in the video, and the next part's key (null at the end).
+     * Null when YouTube gave nothing (function critic round 21: a replay's chat waited for ever).
+     */
+    suspend fun chatReplay(key: String, offsetMs: Long): Pair<List<Pair<Long, YtChatLine>>, String?>? = withContext(Dispatchers.IO) {
+        val part = runCatching { manager.liveChatService.getChatReplay(key, offsetMs) }.onFailure { Log.w(TAG, "chat replay: ${it.message}") }.getOrNull()
+            ?: return@withContext null
+        val lines = part.items.orEmpty().map { c -> c.offsetMs to chatLine(c) }
+        Log.i(TAG, "chat replay: ${lines.size} messages from ${offsetMs / 1000} s${if (part.nextKey == null) ", the end" else ""}")
+        lines to part.nextKey
+    }
+
+    private fun chatLine(it: com.liskovsoft.mediaserviceinterfaces.data.ChatItem): YtChatLine {
+        val poll = it.pollQuestion?.let { q ->
+            val shares = it.pollShares.orEmpty()
+            YtChatPoll(q, it.pollChoices.orEmpty().mapIndexed { i, c -> c to shares.getOrNull(i)?.takeIf { s -> s.isNotBlank() } }, it.pollNote)
+        }
+        return YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty(), it.amount, it.color, it.role, it.note, it.isPinned, it.isUnpinned,
+            sticker = it.sticker, bannerId = it.bannerId, poll = poll, pollClosed = it.isPollClosed)
+    }
 
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 

@@ -34,4 +34,6 @@ public interface ChatItem {
     default String getPollNote() { return null; }
     /** The poll's panel closed. */
     default boolean isPollClosed() { return false; }
+    /** In a finished stream's chat replay: where in the video it was written (ms), -1 live. */
+    default long getOffsetMs() { return -1; }
 }

@@ -313,7 +313,7 @@ internal val liveChatOn = androidx.compose.runtime.mutableStateOf(false)
  * whole). Fetched only while it shows.
  */
 @Composable
-internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "") {
+internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null) {
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
     // (Neon Tokyo OS: the message pinned over the chat, on its own line at the panel's top, as
     // YouTube's TV app keeps it, not again and again among the messages: function critic round 20)
@@ -325,26 +325,66 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
     var pollEnded by remember(chatKey) { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(pollEnded) { if (pollEnded) { delay(20_000); poll = null; pollBanner = null; pollEnded = false } }
     val os = com.lumera.app.os.NeonOs.active
-    LaunchedEffect(chatKey) {
-        com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { line ->
-            if (os && line.poll != null) {
-                if (line.poll.choices.isNotEmpty()) { poll = line.poll; pollEnded = false; line.bannerId?.let { pollBanner = it } }
-                return@collect
+    fun take(line: com.lumera.app.youtube.YtChatLine) {
+        if (os && line.poll != null) {
+            if (line.poll.choices.isNotEmpty()) { poll = line.poll; pollEnded = false; line.bannerId?.let { pollBanner = it } }
+            return
+        }
+        if (os && line.pollClosed) { if (poll != null) pollEnded = true; return }
+        if (os && line.pinned) { if (line.text.isNotBlank()) pinned = line; return }
+        // (and gone once the channel takes it down: it stayed for good; function critic round 21)
+        // (the poll's banner taken down ends the poll, not the pinned message)
+        if (os && line.unpinned) {
+            val id = line.bannerId
+            if (id != null && id == pollBanner) pollEnded = true
+            else if (id == null || pinned?.bannerId == null || pinned?.bannerId == id) pinned = null
+            return
+        }
+        // (a membership has its own line where it has no message: kept)
+        if ((line.text.isBlank() && (!os || (line.note == null && line.amount == null))) || lines.any { it.id == line.id && line.id.isNotEmpty() }) return
+        lines.add(line)
+        while (lines.size > 9) lines.removeAt(0)
+    }
+    LaunchedEffect(chatKey, replayAt != null) {
+        if (replayAt == null) {
+            com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { take(it) }
+            return@LaunchedEffect
+        }
+        // Neon Tokyo OS: a finished stream's chat, said as the video reaches each message: a part
+        // fetched ahead of where it plays, started afresh from the video's key on a jump (function
+        // critic round 21 found a replay's chat waiting for messages for ever)
+        val ahead = ArrayList<Pair<Long, com.lumera.app.youtube.YtChatLine>>()
+        var key: String? = chatKey
+        var fetchedTo = -1L
+        var last = replayAt()
+        var misses = 0
+        while (true) {
+            val at = replayAt()
+            if (at < last - 3_000L || at > last + 20_000L) {
+                ahead.clear(); lines.clear(); pinned = null; poll = null; pollEnded = false
+                key = chatKey; fetchedTo = -1L; misses = 0
             }
-            if (os && line.pollClosed) { if (poll != null) pollEnded = true; return@collect }
-            if (os && line.pinned) { if (line.text.isNotBlank()) pinned = line; return@collect }
-            // (and gone once the channel takes it down: it stayed for good; function critic round 21)
-            // (the poll's banner taken down ends the poll, not the pinned message)
-            if (os && line.unpinned) {
-                val id = line.bannerId
-                if (id != null && id == pollBanner) pollEnded = true
-                else if (id == null || pinned?.bannerId == null || pinned?.bannerId == id) pinned = null
-                return@collect
+            last = at
+            val k = key
+            if (k != null && misses < 3 && (ahead.isEmpty() || ahead[ahead.lastIndex].first < at + 8_000L)) {
+                val part = com.lumera.app.youtube.YtEngine.chatReplay(k, if (fetchedTo < 0L) at else fetchedTo)
+                if (part == null) misses++
+                else {
+                    misses = 0
+                    val newest = ahead.lastOrNull()?.first ?: fetchedTo
+                    part.first.filter { it.first >= newest }.sortedBy { it.first }.forEach { ahead.add(it) }
+                    fetchedTo = maxOf(fetchedTo, part.first.maxOfOrNull { it.first } ?: at)
+                    key = part.second
+                }
             }
-            // (a membership has its own line where it has no message: kept)
-            if ((line.text.isBlank() && (!os || (line.note == null && line.amount == null))) || lines.any { it.id == line.id && line.id.isNotEmpty() }) return@collect
-            lines.add(line)
-            while (lines.size > 9) lines.removeAt(0)
+            // (what was written before this point shows at once, the last few; then each in its turn)
+            var shown = 0
+            while (ahead.isNotEmpty() && ahead[0].first <= at) {
+                val (when_, line) = ahead.removeAt(0)
+                if (at - when_ < 30_000L || ahead.isEmpty() || ahead[0].first > at) take(line)
+                if (++shown > 40) break
+            }
+            delay(400)
         }
     }
     // (Neon Tokyo OS: one panel on the player sheets' night glass, their 24 dp corner and glow edge,
@@ -363,13 +403,17 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
             modifier = if (os) Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp)
                 else Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
         ) {
+            // (a finished stream's chat is no live one: no red LIVE mark over a replay)
+            if (replayAt == null) {
+                Text(
+                    "LIVE", style = YtType.eyebrow(11.sp, Color.White),
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+            }
             Text(
-                "LIVE", style = YtType.eyebrow(11.sp, Color.White),
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                if (os) ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: ""))
+                if (os && replayAt != null) "CHAT REPLAY"
+                else if (os) ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: ""))
                 else "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
                 style = if (os) YtType.eyebrow(11.sp, Yt.Muted) else Yt.body(13.sp, Color.White, FontWeight.Medium),
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -415,7 +459,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
             }
         }
         if (lines.isEmpty()) Text(
-            "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),
+            if (replayAt != null) "No messages here yet" else "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),
             modifier = if (os) Modifier.padding(horizontal = 22.dp, vertical = 6.dp)
                 else Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 7.dp)
         )

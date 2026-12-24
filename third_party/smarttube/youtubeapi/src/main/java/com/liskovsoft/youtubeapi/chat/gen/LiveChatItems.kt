@@ -13,7 +13,14 @@ internal data class LiveChatAction(
     // as plain JSON, so a shape YouTube changes never costs the chat itself
     val showLiveChatActionPanelAction: com.google.gson.JsonElement? = null,
     val updateLiveChatPollAction: com.google.gson.JsonElement? = null,
-    val closeLiveChatActionPanelAction: com.google.gson.JsonElement? = null
+    val closeLiveChatActionPanelAction: com.google.gson.JsonElement? = null,
+    // Neon Tokyo: a chat replay's own wrapper round the same actions, with their place in the video
+    val replayChatItemAction: ReplayChatItemAction? = null
+)
+
+internal data class ReplayChatItemAction(
+    val actions: List<LiveChatAction?>?,
+    val videoOffsetTimeMsec: String?
 )
 
 internal data class RemoveBannerForLiveChatCommand(
