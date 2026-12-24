@@ -5,6 +5,8 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -65,12 +67,30 @@ internal val GUIDE_PREVIEW_HEIGHT: Dp = 100.dp
  * the guide left), so there is never a second picture decoding behind the one you watch.
  * Until its first frame, and for a channel that doesn't play, the window shows the channel's logo.
  */
+// [warm]: the channel just watched on the whole screen, back in the guide: it plays on in the
+// window at once and with its sound, as a small picture of what you were watching, until the
+// focus moves to another channel (which plays silent, as ever) or the guide is left
 @OptIn(UnstableApi::class)
 @Composable
-internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Modifier = Modifier) {
+internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Modifier = Modifier, warm: Boolean = false) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    // Away from the app (Home pressed), the window lets its stream and its decoder go, and never
+    // plays its sound behind another app; back, it starts again
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var inFront by remember { mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> inFront = false
+                androidx.lifecycle.Lifecycle.Event.ON_START -> inFront = true
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -113,18 +133,22 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
             player.release()
         }
     }
-    LaunchedEffect(channel?.id, active) {
+    LaunchedEffect(channel?.id, active, inFront) {
         shown = false
         failed = false
         player.stop()
         player.clearMediaItems()
         val target = channel ?: return@LaunchedEffect
-        if (!active || target.url.isBlank()) return@LaunchedEffect
-        delay(PREVIEW_AFTER_MS)
-        player.setMediaItem(MediaItem.Builder().setUri(target.url).setMediaId(target.name).build())
+        if (!active || !inFront || target.url.isBlank()) return@LaunchedEffect
+        // (warm: no wait, the viewer has just been watching it)
+        if (!warm) delay(PREVIEW_AFTER_MS)
+        player.volume = if (warm) 1f else 0f
+        player.setMediaItem(MediaItem.Builder().setUri(target.url).setMediaId(if (warm) "${target.name} with sound" else target.name).build())
         player.prepare()
         player.play()
     }
+    // the focus moved on (or the warm channel's sound was let go): silent from here on
+    LaunchedEffect(warm) { if (!warm) player.volume = 0f }
     val picture by animateFloatAsState(if (shown && active) 1f else 0f, tween(if (shown) 420 else 160), label = "guidePreview")
     val shape = RoundedCornerShape(12.dp)
     Box(
@@ -189,6 +213,16 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp
             )
+            // (playing on with its sound: a small speaker says so)
+            if (!failed && warm) {
+                Spacer(Modifier.width(5.dp))
+                androidx.compose.material3.Icon(
+                    Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(11.dp)
+                )
+            }
         }
     }
 }

@@ -216,6 +216,11 @@ fun LiveTvScreen(
     var setup by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var lastPlayed by remember(profileId) { mutableStateOf(LiveTv.lastChannel(context, profileId)) }
+    // OS: the channel just watched on the whole screen; back in the guide it plays on in the
+    // guide's window with its sound until the focus moves to another channel ([playedAt]: when
+    // the player closed, so the focus coming back to the row first clicked doesn't let it go)
+    var playedOn by remember { mutableStateOf<String?>(null) }
+    var playedAt by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // After the phone adds a service the button that had the focus is gone; the list takes it
     var focusList by remember { mutableStateOf(false) }
@@ -676,7 +681,10 @@ fun LiveTvScreen(
                             // critic film round 25)
                             OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
                             Spacer(Modifier.width(20.dp))
-                            OsGuidePreview(hero, active = folded && playing == null && !multiOpen && guideFocus != null)
+                            val previewActive = folded && playing == null && !multiOpen && guideFocus != null
+                            // (into the groups, a menu over it, multiview: the sound is let go for good)
+                            LaunchedEffect(previewActive) { if (!previewActive && playing == null) playedOn = null }
+                            OsGuidePreview(hero, active = previewActive, warm = hero.id == playedOn)
                         }
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
                     } else if (!saidBelow) Text(
@@ -747,6 +755,19 @@ fun LiveTvScreen(
                     // rows not laid out yet: the first CI run landed three rows short)
                     val pageRequesters = remember(list) { HashMap<String, FocusRequester>() }
                     fun pageRequester(id: String) = pageRequesters.getOrPut(id) { FocusRequester() }
+                    // OS: back from the whole screen after zapping, the focus goes to the channel
+                    // that was playing (it plays on in the window), not the row first clicked
+                    if (osGuide) LaunchedEffect(playedOn, playing == null) {
+                        val id = playedOn ?: return@LaunchedEffect
+                        if (playing != null || guideFocus?.id == id) return@LaunchedEffect
+                        val at = list.indexOfFirst { it.id == id }
+                        if (at < 0) return@LaunchedEffect
+                        delay(80)
+                        if (listState.layoutInfo.visibleItemsInfo.none { it.index == at }) listState.scrollToItem((at - 1).coerceAtLeast(0))
+                        delay(40)
+                        runCatching { pageRequester(id).requestFocus() }
+                        android.util.Log.i("NeonLive", "back in the guide on ${list[at].name}")
+                    }
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bringSpec) {
                         LazyColumn(
                             state = listState,
@@ -857,7 +878,10 @@ fun LiveTvScreen(
                                     favourite = channel.id in favouriteSet,
                                     last = channel.id == lastPlayed,
                                     shift = guideShift,
-                                    onFocus = { guideFocus = channel },
+                                    onFocus = {
+                                        guideFocus = channel
+                                        if (playedOn != null && channel.id != playedOn && System.currentTimeMillis() - playedAt > 700L) playedOn = null
+                                    },
                                     onClick = { playing = list to list.indexOf(channel) },
                                     onHold = { channelMenu = channel; menuList = list }
                                 ) else ChannelRow(
@@ -897,6 +921,10 @@ fun LiveTvScreen(
                 lastPlayed = channel.id
             },
             onClose = {
+                if (com.lumera.app.os.NeonOs.active) {
+                    playedOn = lastPlayed
+                    playedAt = System.currentTimeMillis()
+                }
                 playing = null
                 startOverNext = false
                 replayNext = 0L

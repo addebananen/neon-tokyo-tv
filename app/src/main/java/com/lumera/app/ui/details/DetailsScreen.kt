@@ -2597,7 +2597,8 @@ private fun BestSourceLine(
             Box(Modifier.size(7.dp).background(accent, CircleShape))
             Spacer(Modifier.width(10.dp))
             Text(
-                text = if (best.remembered) "Your source" else "Best source",
+                // (OS: better than at the last visit, "New best source", the new chips in the accent)
+                text = if (best.remembered) "Your source" else if (best.news.isNotEmpty()) "New best source" else "Best source",
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, shadow = shade),
                 color = accent,
                 maxLines = 1
@@ -2609,15 +2610,16 @@ private fun BestSourceLine(
                 // round 6: five chips and four tones made the line noisy)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     best.labels.filterNot { it.endsWith(" GB") || it.endsWith(" MB") || it == "Instant" || it.endsWith(" seeds") }.take(4).forEach { l ->
+                        val fresh = l in best.news
                         Text(
                             text = l,
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
-                            color = textColor.copy(alpha = 0.95f),
+                            color = if (fresh) accent else textColor.copy(alpha = 0.95f),
                             maxLines = 1,
                             // (outlined only: a filled plate is a key of the remote, as "Hold OK"
                             // beside them, critic film round 9)
                             modifier = Modifier
-                                .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                                .border(1.dp, if (fresh) accent.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }

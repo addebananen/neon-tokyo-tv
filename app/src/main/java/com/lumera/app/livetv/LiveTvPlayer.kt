@@ -77,6 +77,10 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 private const val BANNER_MS = 5_000L
+/** OS instant replay: one press of rewind or fast-forward, along the channel's past. */
+private const val REPLAY_STEP_MS = 30_000L
+/** Stepped on to within this of now, the channel is simply live again. */
+private const val REPLAY_LIVE_EDGE_MS = 20_000L
 private const val RETRIES = 3
 
 internal val streamHttp by lazy {
@@ -178,6 +182,12 @@ fun LiveTvPlayer(
     // over"; 0 while live). It plays on behind live, as after a pause, until Right or its end
     var fromStart by remember { mutableLongStateOf(0L) }
     var startOverAsked by remember { mutableStateOf(startOver) }
+    // Neon Tokyo OS: instant replay. Rewind steps 30 s back along the channel's past (off the
+    // provider's archive), fast-forward 30 s on, a held key going on in steps; the stream is asked
+    // for once, when the key is let go ([stepMs]: the steps pressed meanwhile). Stepped on to now,
+    // it is live again ([replaying]: in the past by steps, not from a programme's start)
+    var stepMs by remember { mutableLongStateOf(0L) }
+    var replaying by remember { mutableStateOf(false) }
     var replayAsked by remember { mutableLongStateOf(replayFrom) }
     // Neon Tokyo OS: Right on the banner looks ahead along the channel's programmes (1 next, 2 the
     // one after...); OK there sets a reminder; Left steps back, and from now opens the list
@@ -195,6 +205,8 @@ fun LiveTvPlayer(
         pausedSince = 0L
         behindMs = 0L
         fromStart = 0L
+        replaying = false
+        stepMs = 0L
         problem = null
         buffering = true
         val item = MediaItem.Builder().setUri(target.url).apply { if (asHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
@@ -217,11 +229,42 @@ fun LiveTvPlayer(
         buffering = true
         fromStart = on.start
         behindMs = t - on.start
+        replaying = false
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         player.play()
         // (the name and the time only, never the address: it holds the login)
         Log.i("NeonLive", "${if (at != 0L) "replay" else "start over"}: ${target.name} from ${hhmm(on.start)} (${behindMs / 60_000} min back)")
+        return true
+    }
+
+    // OS instant replay: [by] further behind live (less, when negative), off [target]'s archive
+    // from that moment on; at the live edge, live again. False when the archive doesn't reach
+    fun stepBy(target: IptvChannel, by: Long): Boolean {
+        val t = System.currentTimeMillis()
+        val behind = behindMs + if (pausedSince != 0L) (t - pausedSince).coerceAtLeast(0L) else 0L
+        val want = behind + by
+        if (want < REPLAY_LIVE_EDGE_MS) {
+            if (behind > 0L || fromStart != 0L) {
+                Log.i("NeonLive", "replay: caught up, back to live ${target.name}")
+                tune(target, triedHls[0])
+            }
+            return true
+        }
+        val at = t - want
+        val template = target.catchup?.takeIf { it.isNotBlank() } ?: return false
+        val on = guide[target.epgId]?.firstOrNull { it.start <= at && at < it.stop }?.takeIf { Catchup.canReplay(target, it, t) } ?: return false
+        pausedSince = 0L
+        problem = null
+        buffering = true
+        fromStart = on.start
+        behindMs = want
+        replaying = true
+        player.setMediaItem(MediaItem.fromUri(Catchup.fill(template, at, on.stop, t, target.catchupZone)))
+        player.prepare()
+        player.play()
+        // (how far only, never the address: it holds the login)
+        Log.i("NeonLive", "replay: ${target.name} ${want / 1000} s behind live")
         return true
     }
 
@@ -249,7 +292,7 @@ fun LiveTvPlayer(
                     // The provider's archive would not play it: live again, and a word why
                     fromStart != 0L -> {
                         Log.i("NeonLive", "start over: refused (${error.errorCodeName}), back to live")
-                        toast = "This programme can't be played from the start"
+                        toast = if (replaying) "The channel's past can't be played from there" else "This programme can't be played from the start"
                         tune(current, triedHls[0])
                     }
                     // Fell behind what the live stream still has: jump back to the live edge
@@ -435,6 +478,17 @@ fun LiveTvPlayer(
                     // (the release of a play/pause the channel answered goes nowhere else either)
                     if (e.type == KeyEventType.KeyUp && com.lumera.app.os.NeonOs.active && (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                             code == AndroidKeyEvent.KEYCODE_MEDIA_PAUSE || code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) return@onPreviewKeyEvent true
+                    val replayKey = code == AndroidKeyEvent.KEYCODE_MEDIA_REWIND || code == AndroidKeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD ||
+                        code == AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == AndroidKeyEvent.KEYCODE_MEDIA_SKIP_FORWARD
+                    // (instant replay: the steps pressed go off when the key is let go)
+                    if (e.type == KeyEventType.KeyUp && com.lumera.app.os.NeonOs.active && replayKey) {
+                        val by = stepMs
+                        stepMs = 0L
+                        if (by != 0L && !stepBy(channel, by)) toast = if (by > 0L) "That's as far back as the channel keeps" else "Right goes back to live"
+                        banner = true
+                        poke = System.currentTimeMillis()
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     // A number being typed: OK tunes it now
                     if (typed.isNotEmpty() && e.nativeKeyEvent.repeatCount == 0 && (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
@@ -484,10 +538,27 @@ fun LiveTvPlayer(
                         }
                         return@onPreviewKeyEvent true
                     }
-                    // Start over: the remote's rewind (or previous) key, or OK while the banner
-                    // offers it, plays what is on from its start off the provider's archive
-                    if (osLive && e.nativeKeyEvent.repeatCount == 0 && fromStart == 0L && (code == AndroidKeyEvent.KEYCODE_MEDIA_REWIND ||
-                            code == AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS || code == AndroidKeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD)) {
+                    // Instant replay: rewind 30 s back along the channel's past, fast-forward 30 s
+                    // on, held on in steps (a step each third repeat, about four a second); live,
+                    // fast-forward has nothing ahead of it
+                    if (osLive && replayKey) {
+                        val back = code == AndroidKeyEvent.KEYCODE_MEDIA_REWIND || code == AndroidKeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD
+                        val behindNow = fromStart != 0L || behindMs > 0L || pausedSince != 0L
+                        val r = e.nativeKeyEvent.repeatCount
+                        when {
+                            !back && !behindNow -> Unit
+                            channel.catchup.isNullOrBlank() || channel.archiveDays <= 0 -> {
+                                if (r == 0) toast = if (back) "This channel keeps no past to go back to" else "Right goes back to live"
+                            }
+                            r == 0 || r % 3 == 0 -> stepMs += if (back) REPLAY_STEP_MS else -REPLAY_STEP_MS
+                        }
+                        banner = true
+                        poke = System.currentTimeMillis()
+                        return@onPreviewKeyEvent true
+                    }
+                    // Start over: the remote's previous key, or OK while the banner offers it,
+                    // plays what is on from its start off the provider's archive
+                    if (osLive && e.nativeKeyEvent.repeatCount == 0 && fromStart == 0L && code == AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS) {
                         if (!playFromStart(channel)) toast = "This programme can't be played from the start"
                         banner = true
                         poke = System.currentTimeMillis()
@@ -579,16 +650,17 @@ fun LiveTvPlayer(
             }
 
             // Paused, or playing on behind live: how far, and how back to now
-            if (os && (pausedSince != 0L || behindMs > 0L)) {
+            if (os && (pausedSince != 0L || behindMs > 0L || stepMs != 0L)) {
                 var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
                 LaunchedEffect(pausedSince) {
                     while (pausedSince != 0L) { tick = System.currentTimeMillis(); delay(1_000) }
                 }
-                val behind = behindMs + if (pausedSince != 0L) (tick - pausedSince).coerceAtLeast(0L) else 0L
+                // (the steps pressed and not yet let go count already, so a held rewind counts up)
+                val behind = (behindMs + stepMs + if (pausedSince != 0L) (tick - pausedSince).coerceAtLeast(0L) else 0L).coerceAtLeast(0L)
                 // (played on behind live with the banner up, the banner's bar says how far; the
                 // pill stands back till it goes, critic film round 10; paused, it stays)
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = pausedSince != 0L || !banner,
+                    visible = pausedSince != 0L || !banner || stepMs != 0L,
                     enter = fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 300)),
                     exit = fadeOut(androidx.compose.animation.core.tween(150)),
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
@@ -635,6 +707,7 @@ fun LiveTvPlayer(
                 if (os) OsLiveBanner(
                     channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size,
                     startOver = startOverHere, fromStart = fromStart, typed = typed,
+                    replay = replaying, replayable = !channel.catchup.isNullOrBlank() && channel.archiveDays > 0,
                     ahead = ahead, reminded = { p -> LiveReminders.has(channel.id, p.start) },
                     behindMs = if (fromStart != 0L) behindMs + (if (pausedSince != 0L) (System.currentTimeMillis() - pausedSince).coerceAtLeast(0L) else 0L) else 0L
                 )

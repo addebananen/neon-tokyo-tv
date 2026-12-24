@@ -728,6 +728,18 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   key DPAD_RIGHT; sleep 3
   adb logcat -d -s NeonLive:* | grep "start over\|back to live" | tail -n 4 > "$OUT/live-start-over-log.txt"
   grep -q "start over: Hockey Live from" "$OUT/live-start-over-log.txt" || echo "::warning::Start over never played the hockey channel's programme from its start"
+  # Instant replay: Rewind steps 30 s back along the channel's past, twice is a minute (the
+  # stream asked for on each release; the banner says REPLAY and how far behind); Fast-forward
+  # steps on, and caught up with now it is live again
+  adb logcat -c
+  key MEDIA_REWIND; sleep 0.5
+  key MEDIA_REWIND; sleep 2.8
+  adb exec-out screencap -p > "$OUT/live-channel-replay.png"
+  key MEDIA_FAST_FORWARD; sleep 0.6
+  key MEDIA_FAST_FORWARD; sleep 2.5
+  adb logcat -d -s NeonLive:* | grep "replay" | tail -n 5 > "$OUT/live-replay-log.txt"
+  grep -q "replay: Hockey Live [5-9][0-9] s behind live" "$OUT/live-replay-log.txt" || echo "::warning::Rewind on the hockey channel never stepped back along its past"
+  grep -q "replay: caught up, back to live" "$OUT/live-replay-log.txt" || echo "::warning::Fast-forward never brought the replayed channel back to live"
   # Up zaps to the channel before it (Nordic Sport, the other one that plays); Play/Pause holds it
   # where it is (the pause mark and how long), Right goes back to live
   key DPAD_UP; sleep 3.5
@@ -749,7 +761,12 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | tail -n 10 > "$OUT/live-list-log.txt"
   grep -q "digits: 4 -> " "$OUT/live-list-log.txt" || echo "::warning::Live TV never tuned a typed channel number"
   grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
-  key BACK; sleep 2
+  key BACK; sleep 3
+  # Back in the guide, the channel watched last plays on in the guide's window at once, with its
+  # sound (a speaker beside LIVE), the focus on its row
+  adb exec-out screencap -p > "$OUT/live-guide-playing-on.png"
+  adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide" | tail -n 4 > "$OUT/live-playing-on-log.txt"
+  grep -q "preview: playing .* with sound" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
   # Back in the guide: the top row, then down to the hockey channel; OK held opens its menu, where
   # "Earlier on Hockey Live" (under "Watch from the start") lists what it showed before off its
   # archive; OK plays the latest of them from its start (logged, no shot), Back leaves it

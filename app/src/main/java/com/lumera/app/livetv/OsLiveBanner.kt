@@ -82,7 +82,11 @@ internal fun OsLiveBanner(
     ahead: Int = 0,
     reminded: (Programme) -> Boolean = { false },
     /** A channel number being typed: OK tunes it now, and the keys say so. */
-    typed: String = ""
+    typed: String = "",
+    /** In the channel's past by rewind's steps (instant replay), not from a programme's start. */
+    replay: Boolean = false,
+    /** The channel keeps its past: rewind steps back along it. */
+    replayable: Boolean = false
 ) {
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     // (played off the archive: the programme playing, which may be over on live already)
@@ -124,7 +128,7 @@ internal fun OsLiveBanner(
                         if (favourite) append("  ·  ★")
                         if (later != null) append(if (ahead == 1) "  ·  NEXT" else "  ·  LATER")
                         if (later != null && reminded(later)) append("  ·  REMINDER SET")
-                        if (later == null && fromStart != 0L) append(if (earlier) "  ·  FROM EARLIER" else "  ·  FROM THE START")
+                        if (later == null && fromStart != 0L) append(if (replay) "  ·  REPLAY" else if (earlier) "  ·  FROM EARLIER" else "  ·  FROM THE START")
                     },
                     style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
                     maxLines = 1,
@@ -322,6 +326,10 @@ internal fun OsLiveBanner(
                     // the likeliest first: five keys outweighed the programme, critic film round 16)
                     val keys = buildList {
                         if (startOver) add("OK" to "Start over")
+                        // (instant replay: said behind live, where it is the way about, and on the
+                        // first banners)
+                        if (replayable && fromStart != 0L) add("◀◀ ▶▶" to "30 s back, on")
+                        else if (replayable && hints) add("◀◀" to "Replay 30 s")
                         if (hints) {
                             // (behind live, Right goes back to it, and the key says so; looking ahead
                             // only works on the live picture)
