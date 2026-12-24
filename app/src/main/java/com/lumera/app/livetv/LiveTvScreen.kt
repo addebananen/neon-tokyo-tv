@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -2039,7 +2040,9 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         mark == 'e' -> Icons.Rounded.FiberSmartRecord
         mark == 's' -> Icons.Rounded.Schedule
         // (kept: a tray, as the guide marks it; ▶ is Play's alone, critic film round 29)
-        mark == 'k' -> Icons.Rounded.Inbox
+        // (the guide's red dot with a tick now, the same mark in both: five marks for three
+        // states, critic film round 34)
+        mark == 'k' -> Icons.Rounded.CheckCircle
         mark == 'w' -> Icons.Rounded.CheckCircleOutline
         mark == 'x' -> Icons.Rounded.Close
         // (another airing: a bell to set, a struck bell once set)
@@ -2113,7 +2116,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     ) {
         // (recording in the red of LIVE: white, the dot and the square read as radio buttons,
         // critic film round 23)
-        val red = if (mark != null) mark == 'r' || mark == 'e' else (label.startsWith("Record") && !label.startsWith("Records repeats")) || label.startsWith("Stop recording")
+        val red = if (mark != null) mark == 'r' || mark == 'e' || mark == 'k' else (label.startsWith("Record") && !label.startsWith("Records repeats")) || label.startsWith("Stop recording")
         if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
