@@ -57,6 +57,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -262,7 +263,7 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
             Column(Modifier.weight(1f)) {
                 CutText(playerTitle(now.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(url.removePrefix("https://"), style = Yt.body(16.sp, Yt.Text, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
-                Text("Point a phone\u2019s camera at the code to open the video on YouTube.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+                Text("Point a phone\u2019s camera at the code to open the video on YouTube.", style = Yt.body(14.sp, Yt.Muted).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
                 // (the row's words on the column's line: its plate reaches out by its own 16 dp
                 // inset, looks critic round 16 found "Start at" 16 dp in from the title, m-85)
                 // (no room kept for a chosen mark either: "Start at" stood 20 dp in from the title;
@@ -760,7 +761,15 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             }
         }
         Spacer(Modifier.height(8.dp))
-        CutText(
+        // (Neon Tokyo OS: the next video's name in white after a grey "Up next:", so it reads as
+        // the thing Play now starts, not as more of the note: looks critic round 31, m-100)
+        if (next != null && com.lumera.app.os.NeonOs.active) Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                append(if (autoplayOff) "Autoplay is off. Up next: " else "Up next: ")
+                withStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Text, fontWeight = FontWeight.Medium)) { append(playerTitle(next)) }
+            },
+            style = Yt.body(14.sp, Yt.Muted), maxLines = 2, overflow = TextOverflow.Ellipsis
+        ) else CutText(
             when {
                 next != null && autoplayOff -> "Autoplay is off. Up next: ${playerTitle(next)}"
                 next != null -> "Up next: ${playerTitle(next)}"

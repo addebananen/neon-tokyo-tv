@@ -148,6 +148,9 @@ private fun controlsHideMs() = maxOf(CONTROLS_HIDE_MS, controlsHoldForTest)
  */
 private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats, More, Playlists, Description, Chapters, Comments, Share }
 
+/** The player's list sheets, 440 dp at the right, beside which a Short steps aside. */
+private val SHORT_ASIDE_MENUS = setOf(Menu.Settings, Menu.Quality, Menu.Speed, Menu.Captions, Menu.Audio, Menu.More)
+
 /** The More panel's switches (not lists): kept apart from the panels' own keys. */
 private const val MORE_DISLIKE = 100
 private const val MORE_WATCH_LATER = 101
@@ -617,6 +620,13 @@ fun YtPlayerScreen(
         // the words over first; this listener, added after it, hands them over again re-broken.
         // (only words that come as one line: two lines as sent stay as they are, as auto-captions
         // roll a line up at a time)
+        // Neon Tokyo OS: a Short steps left from under a list sheet at the right, so the sheet stands
+        // beside it, not over half of it (looks critic round 31, m-114); the wide reading panels
+        // leave no room beside an upright video, so under those it stays put
+        val shortAside by animateFloatAsState(
+            if (os && now.shorts && !browseShown && menu in SHORT_ASIDE_MENUS) 1f else 0f,
+            tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "shortAside"
+        )
         val subRef = remember { arrayOfNulls<androidx.media3.ui.SubtitleView>(1) }
         // (the words as sent, kept, so a panel that narrows their room breaks them again at once:
         // looks critic round 13 found "sideways." alone on a second line beside a panel, m-82)
@@ -778,12 +788,18 @@ fun YtPlayerScreen(
                         }
                         captionSheetTop - 18f * dp - foot
                     } else -captionSheetH - 14f * dp
-                    val lift = if (overSheet) sheetLift else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) (if (os) -0.09f * h else -0.06f * h) else -0.05f * h
+                    // (Neon Tokyo OS: at rest the words' foot on the OS's 36 dp line, the panels' and
+                    // the Skip intro pill's: three foot lines stood in one frame; looks critic round 31,
+                    // m-76/m-82/m-86)
+                    val lift = if (overSheet) sheetLift else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) (if (os) -0.09f * h else -0.06f * h) else if (os) -36f * dp else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
             modifier = Modifier.fillMaxSize().then(
-                if (os) Modifier.graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) } else Modifier
+                if (os) Modifier.graphicsLayer {
+                    intoWatchFrame(browseIn.value, deepIn.value)
+                    if (shortAside > 0f) translationX -= shortAside * shortAsidePx(size.width, size.height, density)
+                } else Modifier
             )
         )
 
@@ -840,15 +856,15 @@ fun YtPlayerScreen(
         // words as Now Playing's; away while the deck, which has Undo skip, or a panel shows: looks
         // critic round 8 found it top right with the deck's chip bottom left, and over the comments)
         // (and kept away while the end's card shows, never beside it: looks critic round 17, m-99)
-        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp), hidden = controls || menu != null || browseShown || now.countdown != null, shortWords = true, fromStart = true)
+        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 36.dp), hidden = controls || menu != null || browseShown || now.countdown != null, shortWords = true, fromStart = true)
         else SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = 36.dp, bottom = 36.dp, top = 36.dp))
         // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
         // "Skip intro" first in focus; OK there skips it)
         // (at the left, where the deck's own "Skip intro" chip stands once a key shows it, so the
         // offer stays in one place: looks critic round 7 found it at the right, then at the left)
-        if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, { player.currentPosition }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp))
+        if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, { player.currentPosition }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 36.dp))
         // (Neon Tokyo OS: where it went on from, said for a few seconds; Start over is in the controls)
-        if (os) ResumedNote(now.resumedFrom.takeIf { now.asking == null && !controls && menu == null && !browseShown && now.problem == null }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 48.dp))
+        if (os) ResumedNote(now.resumedFrom.takeIf { now.asking == null && !controls && menu == null && !browseShown && now.problem == null }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 36.dp))
 
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
@@ -888,7 +904,7 @@ fun YtPlayerScreen(
         val shortsUnder by animateFloatAsState(if (menu == null) 1f else 0.5f, tween(200), label = "shortsUnder")
         val shortsWords by animateFloatAsState(if (menu == null) 1f else 0f, tween(160), label = "shortsWords")
         if (os && now.shorts && !controls && !browseShown && now.problem == null && now.countdown == null) ShortsInfo(
-            now, player, modifier = Modifier.graphicsLayer { alpha = shortsUnder }, words = { shortsWords },
+            now, player, modifier = Modifier.graphicsLayer { alpha = shortsUnder; translationX = -shortAside * shortAsidePx(size.width, size.height, density) }, words = { shortsWords },
             acts = if (!shortsActs || menu != null) null else ShortsActs(
                 shortsFirst,
                 onComments = if (now.commentsKey != null) ({ shortsActs = false; openMenu(Menu.Comments) }) else null,

@@ -325,7 +325,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 start = if (NeonOs.active) 56.dp else 72.dp,
                 end = if (NeonOs.active) 56.dp else 48.dp,
                 top = if (NeonOs.active) 32.dp else 40.dp,
-                bottom = if (NeonOs.active) 28.dp else 32.dp
+                bottom = if (NeonOs.active) 36.dp else 32.dp
             )
         ) {
             // Left: the record and the song. The sleeve takes what the title, the bar and the buttons
@@ -1357,7 +1357,10 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                 // (and the first line a step brighter while the dots breathe, so the words read in
                 // order, never one flat grey: whole-OS critic round 55, m-124/127/128)
                 LyricLine(line.text, lyrics.synced, {
-                    if (current < 0) (if (NeonOs.active && lyrics.synced) (if (i == 0) 0.8f else 0.45f) else 1f)
+                    // (Neon Tokyo OS: before the first sung line the dots are the lit line, the first
+                    // words only a step ahead of the rest: looks critic round 31 found the dots grey
+                    // while the next line glowed, m-143)
+                    if (current < 0) (if (NeonOs.active && lyrics.synced) (if (i == 0) 0.55f else 0.4f) else 1f)
                     // (the lines around it further back, so the sung one stands out from across the
                     // room: looks critic round 13 read 55 % against 100 % as nearly the same, m-127)
                     else if (i == current) 1f else if (i < current) (if (NeonOs.active) 0.26f else 0.32f) else if (NeonOs.active) 0.36f else 0.55f
@@ -1377,9 +1380,11 @@ private fun LyricsIntro(waiting: Boolean) {
     val pulse = remember { androidx.compose.animation.core.Animatable(0.4f) }
     LaunchedEffect(waiting) {
         if (!waiting) { pulse.animateTo(0f, tween(300)); return@LaunchedEffect }
+        // (Neon Tokyo OS: breathing between lit and nearly lit, never as grey as the lines to come)
+        val low = if (NeonOs.active) 0.62f else 0.4f
         while (true) {
-            pulse.animateTo(0.95f, tween(800))
-            pulse.animateTo(0.4f, tween(800))
+            pulse.animateTo(if (NeonOs.active) 1f else 0.95f, tween(800))
+            pulse.animateTo(low, tween(800))
         }
     }
     // (the dots of every gap at one size: looks critic round 17 found 26 here and 22 between lines)
@@ -1403,7 +1408,18 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
         // line was a pause, grey at full strength, and the words read as never lit, m-125)
         // (and the same three dots as before the first line, one mark for every gap: looks
         // critic round 16 found a note here and dots there)
-        if (NeonOs.active) Text("•  •  •", style = Yt.body(22.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
+        // (and breathing while the pause is the sung line, as the dots before the first line do,
+        // so a lit pause reads as the song going on: looks critic round 31, m-143)
+        val lit = NeonOs.active && synced && light() >= 0.99f
+        val breathe = remember { androidx.compose.animation.core.Animatable(1f) }
+        LaunchedEffect(lit) {
+            if (!lit) { breathe.animateTo(1f, tween(300)); return@LaunchedEffect }
+            while (true) {
+                breathe.animateTo(0.62f, tween(800))
+                breathe.animateTo(1f, tween(800))
+            }
+        }
+        if (NeonOs.active) Text("•  •  •", style = Yt.body(22.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown * breathe.value })
         else Text("♪", style = Yt.body(18.sp, Yt.Muted), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
         return
     }

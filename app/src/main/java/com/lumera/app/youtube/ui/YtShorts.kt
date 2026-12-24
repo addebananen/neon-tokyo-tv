@@ -278,11 +278,14 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         }
 
         // Left: the Shorts mark, and Up / Down
+        // (Neon Tokyo OS: gone under a sheet with the words at the right, the Short stepping left
+        // into their place: looks critic round 31, m-114)
         Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = side - gap - column)
                 .width(column)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = words() } else Modifier)
                 .padding(bottom = 48.dp),
             horizontalAlignment = Alignment.End
         ) {
@@ -386,6 +389,7 @@ internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Bo
  */
 @Composable
 internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null) {
+    val chatContext = androidx.compose.ui.platform.LocalContext.current
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
     // (Neon Tokyo OS: the message pinned over the chat, on its own line at the panel's top, as
     // YouTube's TV app keeps it, not again and again among the messages: function critic round 20)
@@ -573,7 +577,15 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     contentAlignment = Alignment.Center
                 ) {
                     Text(line.author.trimStart('@').take(1).uppercase(), style = Yt.body(if (big) 12.sp else 11.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
-                    AsyncImage(line.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                    // (Neon Tokyo OS: a picture that comes back all black, as YouTube sends for some
+                    // writers, gives the initial on its colour instead of a black disc: looks critic
+                    // round 31, m-103)
+                    var blankPhoto by remember(line.photo) { androidx.compose.runtime.mutableStateOf(false) }
+                    if (!blankPhoto) AsyncImage(
+                        if (os) coil.request.ImageRequest.Builder(chatContext).data(line.photo).size(64).allowHardware(false).build() else line.photo,
+                        null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
+                        onSuccess = { ok -> if (os && blankPicture(ok.result.drawable)) blankPhoto = true }
+                    )
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -620,4 +632,30 @@ private fun chatNameInk(role: String?): Color = when (role) {
     "moderator" -> Color(0xFF8AB4FF)
     "member" -> Color(0xFF5DD37A)
     else -> Color.White.copy(alpha = 0.66f)
+}
+
+/** True when a small picture is all but black: no pixel of it brighter than a deep grey. */
+internal fun blankPicture(d: android.graphics.drawable.Drawable): Boolean = runCatching {
+    val b = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@runCatching false
+    if (b.config == android.graphics.Bitmap.Config.HARDWARE) return@runCatching false
+    val small = android.graphics.Bitmap.createScaledBitmap(b, 8, 8, true)
+    var brightest = 0
+    for (y in 0 until 8) for (x in 0 until 8) {
+        val c = small.getPixel(x, y)
+        if ((c ushr 24) < 40) continue
+        val l = (((c shr 16) and 255) * 3 + ((c shr 8) and 255) * 6 + (c and 255)) / 10
+        if (l > brightest) brightest = l
+    }
+    brightest < 30
+}.getOrDefault(false)
+
+/**
+ * Neon Tokyo OS: how far an upright Short steps left so a list sheet at the right (440 dp wide,
+ * 55 dp off the edge) stands beside it with 28 dp between, never past 24 dp from the left edge.
+ */
+internal fun shortAsidePx(w: Float, h: Float, density: Float): Float {
+    if (w <= 0f || h <= 0f) return 0f
+    val frame = h * 9f / 16f
+    val want = frame / 2f - w / 2f + (440f + 55f + 28f) * density
+    return want.coerceIn(0f, ((w - frame) / 2f - 24f * density).coerceAtLeast(0f))
 }

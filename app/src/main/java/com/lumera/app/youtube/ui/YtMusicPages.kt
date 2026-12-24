@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -181,7 +182,11 @@ private fun AlbumPage(
             modifier = Modifier.osTopFade(56.dp, clear = 0.25f) { list.canScrollBackward }.osBottomFade(56.dp) { list.canScrollForward }
         ) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
+                // (Neon Tokyo OS: the eyebrow on the cover's top line and the buttons on its foot, as
+                // the channel's page keeps its picture on the eyebrow's line: looks critic round 31,
+                // m-125)
+                val osHead = com.lumera.app.os.NeonOs.active
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 22.dp), verticalAlignment = if (osHead) Alignment.Top else Alignment.Bottom) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(208.dp)
@@ -189,7 +194,7 @@ private fun AlbumPage(
                             .background(Color.White.copy(alpha = 0.06f))
                     )
                     Spacer(Modifier.width(28.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).then(if (osHead) Modifier.heightIn(min = 208.dp) else Modifier)) {
                         Text(eyebrowOf(page.id, page), style = YtType.eyebrow(11.sp))
                         CutText(
                             com.lumera.app.launcher.keepLastWord(page.title), style = YtType.headline(30.sp),
@@ -201,6 +206,8 @@ private fun AlbumPage(
                             modifier = Modifier.padding(top = 8.dp).widthIn(max = 560.dp)
                         )
                         Spacer(Modifier.height(16.dp))
+                        // (the room the cover leaves under the words, so the buttons end on its foot)
+                        if (osHead) Spacer(Modifier.weight(1f))
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TextChip("▶  Play", lit = true, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
                             TextChip("Shuffle") { onPlay(page.songs, true) }
@@ -322,10 +329,18 @@ private fun ArtistPage(
     // (Neon Tokyo OS: every card on an artist's page is theirs: their name left off the cards, as
     // on a channel's page; looks critic round 13, m-117/m-118)
     androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides page.title.takeIf { com.lumera.app.os.NeonOs.active }) {
-    YtRowsPivot {
-        LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // (Neon Tokyo OS: a focused row stands lower, so a section's name over it keeps clear of the
+    // screen's top, and the page melts at its edges while more wait past them: looks critic
+    // round 31 found "Top songs" 30 px from the top and the list cut at the foot, m-127/m-128)
+    YtRowsPivot(at = if (com.lumera.app.os.NeonOs.active) 84.dp else 48.dp) {
+        LazyColumn(
+            state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = if (com.lumera.app.os.NeonOs.active) Modifier.osTopFade(56.dp, clear = 0.25f) { list.canScrollBackward }.osBottomFade(56.dp) { list.canScrollForward } else Modifier
+        ) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // (Neon Tokyo OS: the picture's top on the eyebrow's line, as on a channel's page:
+                // looks critic round 31, m-127)
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 8.dp), verticalAlignment = if (com.lumera.app.os.NeonOs.active) Alignment.Top else Alignment.CenterVertically) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))

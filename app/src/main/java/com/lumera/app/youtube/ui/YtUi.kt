@@ -1034,6 +1034,17 @@ internal fun ytShorter(parts: List<String>): List<String> {
         val words = first.split(' ')
         return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026", parts.last())
     }
+    // (and a name of one word gives way letter by letter, never the kind: looks critic round 31
+    // found "ForeverSongs" alone where its line said Album, m-110)
+    if (com.lumera.app.os.NeonOs.active && parts.size == 2 && parts.last().lowercase() in kinds) {
+        val bare = first.trimEnd('\u2026')
+        if (bare.length > 3) return listOf(bare.dropLast(maxOf(2, bare.length / 6)).trimEnd() + "\u2026", parts.last())
+    }
+    // (a longer line gives up its last part that is not the kind first: the year before "Album")
+    if (com.lumera.app.os.NeonOs.active && parts.size > 2 && parts.any { it.lowercase() in kinds }) {
+        val drop = parts.indices.drop(1).lastOrNull { parts[it].lowercase() !in kinds }
+        if (drop != null) return parts.filterIndexed { i, _ -> i != drop }
+    }
     if (parts.size > 1) return parts.dropLast(1)
     val words = first.split(' ')
     if (words.size < 2) return parts
