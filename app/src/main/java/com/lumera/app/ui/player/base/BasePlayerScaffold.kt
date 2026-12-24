@@ -275,6 +275,17 @@ fun BasePlayerScaffold(
         if (liveUiState.value.selectedAudioTrackId != t.id && !t.selected) playbackController.selectAudioTrack(t.id)
         android.util.Log.i("NeonMoments", "series tracks: audio in $want")
     }
+    // (Neon Tokyo OS: audio description first, a choice kept for the box: once a film's tracks
+    // are known, its described track in the language playing comes on by itself)
+    var describedFirst by remember { mutableStateOf(com.lumera.app.os.NeonOs.active && com.lumera.app.ui.player.os.OsSeriesTracks.describedFirst(context)) }
+    LaunchedEffect(currentPlaybackId, audioTracks) {
+        if (!describedFirst || "d" in seriesApplied || audioTracks.isEmpty()) return@LaunchedEffect
+        val playing = audioTracks.firstOrNull { it.id == liveUiState.value.selectedAudioTrackId } ?: audioTracks.firstOrNull { it.selected }
+        val t = osDescribedPick(audioTracks, playing) ?: return@LaunchedEffect
+        seriesApplied += "d"
+        if (!t.selected && liveUiState.value.selectedAudioTrackId != t.id) playbackController.selectAudioTrack(t.id)
+        android.util.Log.i("NeonMoments", "audio description first: ${t.label}")
+    }
     LaunchedEffect(trackSeries, subtitleTracks) {
         val want = seriesSubs ?: return@LaunchedEffect
         if (trackSeries == null || "s" in seriesApplied) return@LaunchedEffect
@@ -1491,6 +1502,19 @@ fun BasePlayerScaffold(
                     if (isAudio) seriesAudio = null else seriesSubs = null
                     notify("Back to your languages for this series")
                 }
+            },
+            // (shown where a described track is, or once it is on, so it can be taken off)
+            describedFirst = describedFirst.takeIf { com.lumera.app.os.NeonOs.active && (it || audioTracks.any(::osDescribes)) },
+            onDescribedFirst = {
+                markInteraction()
+                val on = !describedFirst
+                describedFirst = on
+                com.lumera.app.ui.player.os.OsSeriesTracks.setDescribedFirst(context, on)
+                if (on) osDescribedPick(audioTracks, audioTracks.firstOrNull { it.id == liveUiState.value.selectedAudioTrackId } ?: audioTracks.firstOrNull { it.selected })?.let { t ->
+                    if (!t.selected) playbackController.selectAudioTrack(t.id)
+                }
+                android.util.Log.i("NeonMoments", "audio description first: ${if (on) "on" else "off"}")
+                notify(if (on) "Audio description first, in every film that has it" else "Audio description no longer first")
             },
             onStyle = {
                 markInteraction()
@@ -2943,7 +2967,10 @@ private fun BoxScope.OsTrackPopover(
     onPhone: (() -> Unit)? = null,
     /** The language kept for the series this episode is of ("Japanese"), and taking it back. */
     seriesKept: String? = null,
-    onForgetSeries: (() -> Unit)? = null
+    onForgetSeries: (() -> Unit)? = null,
+    /** Audio: whether a described track is picked first in every film; null hides the row. */
+    describedFirst: Boolean? = null,
+    onDescribedFirst: (() -> Unit)? = null
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -2967,7 +2994,7 @@ private fun BoxScope.OsTrackPopover(
             val id = selectedId ?: tracks.firstOrNull { it.selected && !isSubtitleOffTrack(it) }?.id
             rows.indexOfFirst { it.id != null && it.id == id }.takeIf { it >= 0 } ?: 0
         }
-        val requesters = remember(rows.size) { List(rows.size + 5) { FocusRequester() } }
+        val requesters = remember(rows.size) { List(rows.size + 6) { FocusRequester() } }
         val scroll = androidx.compose.foundation.rememberScrollState()
         // (the code under its row, in sight as it comes)
         LaunchedEffect(phoneQr) { if (phoneQr != null) { delay(40); scroll.animateScrollTo(scroll.maxValue) } }
@@ -3045,6 +3072,12 @@ private fun BoxScope.OsTrackPopover(
             // (what is kept for the series, as the row that takes it back)
             if (seriesKept != null && onForgetSeries != null) {
                 OsPopoverRow("Back to your languages", "Kept for this series: $seriesKept", checked = false, requester = requesters[rows.size + 4], onClick = onForgetSeries)
+            }
+            // (audio description as a choice that stays: the described track first in every film
+            // that has one, in the language playing; Netflix and Apple TV keep it so, critic film
+            // round 28)
+            if (audio && describedFirst != null && onDescribedFirst != null) {
+                OsPopoverRow("Audio description first", if (describedFirst) "On  \u00B7  in every film that has it" else "Off", checked = false, requester = requesters[rows.size + 5], onClick = onDescribedFirst)
             }
             if (!audio) {
                 // ...and a way to bring one: a file from the phone, by the code beside the list
@@ -6352,3 +6385,11 @@ internal fun osSoundTo(context: android.content.Context): String = runCatching {
         else -> "TV"
     }
 }.getOrDefault("TV")
+
+/** The described track to pick: the one in the language of the track playing, else the only one when none is said. */
+internal fun osDescribedPick(tracks: List<PlayerTrackOption>, playing: PlayerTrackOption?): PlayerTrackOption? {
+    val described = tracks.filter(::osDescribes)
+    if (described.isEmpty()) return null
+    val lang = com.lumera.app.ui.player.os.OsSeriesTracks.langKey(playing?.language)
+    return if (lang == null) described.first() else described.firstOrNull { com.lumera.app.ui.player.os.OsSeriesTracks.langKey(it.language) == lang }
+}

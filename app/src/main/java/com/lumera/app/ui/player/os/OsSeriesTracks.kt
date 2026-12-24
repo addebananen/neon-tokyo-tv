@@ -16,6 +16,14 @@ object OsSeriesTracks {
     /** Kept for subtitles picked off. */
     const val OFF = "off"
 
+    /** Audio description first: the described track picked by itself in every film that has one. */
+    fun describedFirst(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("described_first", false)
+
+    fun setDescribedFirst(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("described_first", on).apply()
+    }
+
     /** The series an episode's playback id is of ("tt0903747:1:2" is "tt0903747"); null for a film. */
     fun seriesOf(playbackId: String?): String? {
         val parts = playbackId?.trim()?.takeIf { it.isNotEmpty() }?.split(':') ?: return null
