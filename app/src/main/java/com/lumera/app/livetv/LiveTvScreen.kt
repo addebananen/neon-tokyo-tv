@@ -1259,6 +1259,16 @@ fun LiveTvScreen(
                         Unit
                     })
                 }
+                // (a match on now: its scores hidden, or shown again, for every match at once, so
+                // one can be watched later unspoilt, as YouTube TV does, critic film round 38)
+                if (osGuide && onNowP != null && OsTeams.teamsOf(onNowP.title).size == 2) {
+                    val hiddenNow = OsLiveScore.hidden
+                    add((if (hiddenNow) "Show scores\nEvery match's score is hidden" else "Hide scores\nFor every match, until you show them") to {
+                        OsLiveScore.setHidden(context, !hiddenNow)
+                        android.util.Log.i("NeonLive", "score: scores ${if (hiddenNow) "shown" else "hidden"}")
+                        Unit
+                    })
+                }
                 // (OS on the box: up to four channels at once, as sport is watched, critic film
                 // round 21: "Add to multiview", then "Watch 2 in multiview")
                 if (multiviewable) {

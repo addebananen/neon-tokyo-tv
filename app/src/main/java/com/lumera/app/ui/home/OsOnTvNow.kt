@@ -258,7 +258,8 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 )
             }
             Spacer(Modifier.height(6.dp))
-            val score = OsOnTvFocus.scoreOf(l, now)
+            // (scores hidden: the tile leaves it out, the hero's chip says so)
+            val score = OsOnTvFocus.scoreOf(l, now)?.takeIf { !com.lumera.app.livetv.OsLiveScore.hidden }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     l.show.title,

@@ -300,7 +300,7 @@ internal fun OsMultiview(
                             val onNowShow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }
                             MultiviewTile(
                                 channel = channel,
-                                onNow = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.let { sc -> "${p.title}  \u00B7  ${sc.words}" } ?: p.title },
+                                onNow = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.takeIf { !OsLiveScore.hidden }?.let { sc -> "${p.title}  \u00B7  ${sc.words}" } ?: p.title },
                                 framed = i == framed && !onAddTile,
                                 sound = i == soundAt,
                                 onDead = { onDead(i) },

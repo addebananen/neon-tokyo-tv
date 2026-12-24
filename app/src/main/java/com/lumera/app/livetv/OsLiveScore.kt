@@ -47,8 +47,35 @@ object OsLiveScore {
     /** How often a match on now asks for the score again (SHL's own cache turns each minute). */
     val everyMs: Long get() = if (fake != null) 4_000L else HomeHockey.LIVE_FRESH_MS
 
+    /**
+     * Scores kept hidden, for every match, everywhere (the banner's chip says "Score hidden", the
+     * lines that carry a score leave it out, a goal says nothing), until shown again: set from a
+     * match's channel menu, kept on the box. Read once with the first [games], so it holds before
+     * any score can be shown.
+     */
+    // (a match to watch later unspoilt, as YouTube TV's "Hide scores": critic film round 38)
+    var hidden by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    @Volatile private var hiddenRead = false
+
+    fun setHidden(context: Context, on: Boolean) {
+        hidden = on
+        hiddenRead = true
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HIDDEN_KEY, on).apply()
+    }
+
+    private fun readHidden(context: Context) {
+        if (hiddenRead) return
+        hiddenRead = true
+        hidden = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HIDDEN_KEY, false)
+    }
+
+    private const val PREFS = "neon_os_live"
+    private const val HIDDEN_KEY = "scores_hidden"
+
     /** The games the score can come from: the followed team's season (or the CI's made-up one). */
     suspend fun games(context: Context, now: Long = System.currentTimeMillis()): List<HockeyGame>? {
+        readHidden(context)
         val got = fake?.let { f -> listOfNotNull(fakeGame(f, now)) } ?: HomeHockey.games(context, now)
         if (got != null) seen = got
         return got
@@ -140,6 +167,27 @@ object OsLiveScore {
 @Composable
 internal fun OsScoreChip(score: OsLiveScore.Score, modifier: Modifier = Modifier, goalBy: String? = null) {
     val shape = RoundedCornerShape(50)
+    // (scores hidden: the chip stays, so the match still reads as one on now, without its numbers)
+    if (OsLiveScore.hidden) {
+        Row(
+            modifier
+                .background(Color.Black.copy(alpha = 0.45f), shape)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (score.live) {
+                Box(Modifier.size(8.dp).background(OsRecRed, CircleShape))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                "SCORE HIDDEN",
+                color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, lineHeight = 13.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
+            )
+        }
+        return
+    }
     // (a goal just scored: for a few seconds the chip itself says so, cyan with "GOAL · Luleå",
     // where the eye already is; a notice at the top was gone before it was read, critic film
     // round 37)

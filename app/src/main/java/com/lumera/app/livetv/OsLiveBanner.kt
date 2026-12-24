@@ -961,7 +961,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // (a match on: its score after its name, grey, where matches are compared,
                     // critic film round 38: only the banner had it)
-                    val score = if (com.lumera.app.os.NeonOs.active) OsLiveScore.of(on.title, OsLiveScore.seen, now, on.start, on.stop) else null
+                    val score = if (com.lumera.app.os.NeonOs.active && !OsLiveScore.hidden) OsLiveScore.of(on.title, OsLiveScore.seen, now, on.start, on.stop) else null
                     // (the bars in one column at the line's end: after each name they zig-zagged, round 3)
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Text(

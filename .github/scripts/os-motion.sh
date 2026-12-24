@@ -863,6 +863,22 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonRecord:* | tail -n 6 > "$OUT/live-record-log.txt"
   adb shell ls -l "/sdcard/Android/data/$PKG/files/Movies/recordings/" >> "$OUT/live-record-log.txt" 2>&1
   grep -q "kept: " "$OUT/live-record-log.txt" || echo "::warning::Live TV never kept a recording"
+  # Scores hidden: OK held on Hockey Live (its match on), "Hide scores" (tapped by its words): the
+  # guide's head says SCORE HIDDEN where the score stood (a bare cap and the log); shown again at
+  # once, so the multiview below still carries them
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Hide scores"; then
+    sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-score-hidden.png"
+    hold_keys 23 1.4; sleep 1.5
+    tap_seek "Show scores" || key BACK
+    sleep 1
+  else
+    echo "::warning::the match's channel menu had no Hide scores"
+    key BACK; sleep 1
+  fi
+  adb logcat -d -s NeonLive:* | grep "score: scores" | tail -n 2 > "$OUT/live-score-hidden-log.txt"
   # Multiview (the box): OK held on Hockey Live, "Add to multiview" (tapped by its words, as its
   # place in the menu moves with the programme's lines); Up to the channel above, OK held,
   # "Open multiview · 2 channels": the two side by side, the sound from the framed one; Right moves the

@@ -237,7 +237,8 @@ fun LiveTvPlayer(
     LaunchedEffect(score, matchOn?.title) {
         val title = matchOn?.title
         val was = scoreWas?.takeIf { it.first == title }?.second
-        if (title != null && score != null) {
+        // (scores hidden: a goal says nothing either)
+        if (title != null && score != null && !OsLiveScore.hidden) {
             OsLiveScore.goal(title, was, score)?.let {
                 goalBy = OsLiveScore.scorer(it)
                 // (the notice only while the banner can't say it, with the channel list open)
