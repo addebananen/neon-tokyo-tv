@@ -1103,7 +1103,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb logcat -T 1 -s NeonYouTube:I > "$cd_log" 2> /dev/null &
   cd_pid=$!
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
-  for i in $(seq 1 24); do grep -q "over the video's end" "$cd_log" 2> /dev/null && break; sleep 0.5; done
+  # (20 s, as the second try waits: the card comes at ten seconds left of the 19 left, and the slow
+  # emulator's seek took the rest of a 12 s wait in runs 636 and 638, which then fell back)
+  for i in $(seq 1 40); do grep -q "over the video's end" "$cd_log" 2> /dev/null && break; sleep 0.5; done
   # (nothing counted down: the video playing by now is one with no Up next or under a minute;
   # the walk's own video again, from its start, then its end)
   if ! grep -q "over the video's end" "$cd_log" 2> /dev/null; then
