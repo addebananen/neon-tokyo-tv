@@ -339,9 +339,15 @@ private val CORNER = 18.dp
 @Composable
 private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modifier: Modifier) {
     var playing by remember { androidx.compose.runtime.mutableStateOf(player.isPlaying) }
+    // (Neon Tokyo OS: waiting for the stream is not paused: a turning arc while it loads, a play
+    // mark only when paused; function critic round 21 found buffering shown as the paused bars)
+    fun loadingNow() = player.playWhenReady && player.playbackState == androidx.media3.common.Player.STATE_BUFFERING
+    var loading by remember { androidx.compose.runtime.mutableStateOf(loadingNow()) }
     androidx.compose.runtime.DisposableEffect(player) {
         val l = object : androidx.media3.common.Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; loading = loadingNow() }
+            override fun onPlaybackStateChanged(state: Int) { loading = loadingNow() }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { loading = loadingNow() }
         }
         player.addListener(l)
         onDispose { player.removeListener(l) }
@@ -355,6 +361,9 @@ private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modi
     }
     val now by YtPlayback.state.collectAsState()
     val cd = now.countdown
+    val turn = if (loading) androidx.compose.animation.core.rememberInfiniteTransition(label = "discLoad").animateFloat(
+        0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1_100, easing = androidx.compose.animation.core.LinearEasing)), label = "discTurn"
+    ) else null
     Box(
         modifier.size(40.dp).graphicsLayer {
             val a = ((shown - 0.45f) / 0.55f).coerceIn(0f, 1f)
@@ -373,15 +382,29 @@ private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modi
                 topLeft = Offset(ring / 2f, ring / 2f), size = Size(size.width - ring, size.height - ring),
                 style = Stroke(ring, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             )
-            if (cd == null) {
+            if (cd == null && turn != null && !playing) {
+                val inner = r * 0.42f
+                drawArc(
+                    Color.White.copy(alpha = 0.85f), turn.value, 250f, false,
+                    topLeft = Offset(c.x - inner, c.y - inner), size = Size(inner * 2f, inner * 2f),
+                    style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
+            } else if (cd == null && !playing) {
+                // (a play mark: what OK on it would do)
+                val h = size.height * 0.3f
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x - h * 0.36f, c.y - h / 2f); lineTo(c.x + h * 0.5f, c.y); lineTo(c.x - h * 0.36f, c.y + h / 2f); close()
+                }
+                drawPath(path, Color.White)
+            } else if (cd == null) {
                 val bw = 3.dp.toPx()
                 val gap = 3.dp.toPx()
-                val heights = if (playing) floatArrayOf(0.42f, 0.7f, 0.52f) else floatArrayOf(0.4f, 0.4f)
+                val heights = floatArrayOf(0.42f, 0.7f, 0.52f)
                 val total = heights.size * bw + (heights.size - 1) * gap
                 heights.forEachIndexed { i, hf ->
                     val h = size.height * hf * 0.62f
                     drawRoundRect(
-                        if (playing) Yt.Red else Color.White,
+                        Yt.Red,
                         topLeft = Offset(c.x - total / 2f + i * (bw + gap), c.y + size.height * 0.22f - h),
                         size = Size(bw, h), cornerRadius = CornerRadius(bw / 2f)
                     )

@@ -359,7 +359,9 @@ private fun WatchRows(
         buildList {
             val next = now.upNext.filter { it.id != playingId }.take(20)
             if (next.isNotEmpty()) add(MoreRow("next", osEn("Härnäst", "Up next"), next))
-            val channel = fromChannel.filter { it.id != playingId }.take(20)
+            // (signed out, without what was disliked or turned down on this TV: function critic round 21)
+            val nope = com.lumera.app.youtube.YtLocalLists.nope()
+            val channel = fromChannel.filter { it.id != playingId && it.id !in nope }.take(20)
             if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel))
             homeRows()
                 .filter { r -> r.title.isNotBlank() && r.items.count { it.playable && it.kind == YtVideo.Kind.Video } >= 3 }

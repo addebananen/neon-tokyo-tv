@@ -375,6 +375,8 @@ fun YtCard(
     var focused by remember { mutableStateOf(false) }
     val selfRequester = remember { FocusRequester() }
     val focusSink = LocalFocusSink.current
+    val rowTypeNow = LocalYtRowType.current
+    val listPageNow = LocalYtListPage.current
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
     val channel = video.kind == YtVideo.Kind.Channel
     val width = if (vertical) Yt.ShortCard else if (square || channel) Yt.SquareCard else Yt.CardWidth
@@ -413,7 +415,8 @@ fun YtCard(
                 }
             }
             // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
-            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video) } else Modifier)
+            // (with the TV's own playlist the card is shown in, when it is: function critic round 21)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow) } else Modifier)
             // Neon Tokyo OS: the corner video steps out of the way of the card in focus
             .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -717,7 +720,7 @@ fun YtRowView(
         // The focused card glides to one place at the row's start, as in the film rows
         val density = LocalDensity.current
         val pivot = remember(density, gutter) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { gutter.toPx() }) }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null)) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type) {
         LazyRow(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
@@ -1034,6 +1037,12 @@ internal val LocalYtOwnChannel = androidx.compose.runtime.staticCompositionLocal
  * cards' lines, where every card said it again ("Album · 2019" under "Albums": looks critic round 13).
  */
 internal val LocalYtRowWord = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
+/** Neon Tokyo OS: the [YtRow.type] of the row a card stands in (one of the TV's own playlists says which). */
+internal val LocalYtRowType = androidx.compose.runtime.staticCompositionLocalOf { 0 }
+
+/** Neon Tokyo OS: the card stands on its own list's page (its menu leaves out "Open"). */
+internal val LocalYtListPage = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 internal fun rowWord(title: String): String? = when (title.trim().lowercase()) {
     "albums" -> "album"

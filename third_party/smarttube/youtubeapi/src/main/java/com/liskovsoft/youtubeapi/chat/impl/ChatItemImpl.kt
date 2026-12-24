@@ -50,4 +50,6 @@ internal data class ChatItemImpl(val liveChatAction: LiveChatAction): ChatItem {
     override fun getNote(): String? = membership?.let { it.headerSubtext?.getText() ?: it.headerPrimaryText?.getText() }
 
     override fun isPinned(): Boolean = liveChatAction.addBannerToLiveChatCommand != null
+
+    override fun isUnpinned(): Boolean = liveChatAction.removeBannerForLiveChatCommand != null
 }

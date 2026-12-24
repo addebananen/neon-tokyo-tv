@@ -96,7 +96,10 @@ internal object LocalResume {
         load()
         cards.remove(id)
         val inHist = hist.remove(id)
-        if (places.remove(id) != null || inHist) { persist(); version.value++ }
+        // (and no longer counted as seen: function critic round 21 found a video taken out of the
+        // History still skipped by autoplay as watched)
+        val wasDone = finished.remove(id)
+        if (places.remove(id) != null || inHist || wasDone) { persist(); version.value++ }
     }
 
     @Synchronized fun get(id: String): Long? {

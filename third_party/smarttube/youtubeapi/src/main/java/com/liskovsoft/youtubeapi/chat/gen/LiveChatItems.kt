@@ -6,7 +6,13 @@ import com.liskovsoft.youtubeapi.common.models.gen.ThumbnailItem
 
 internal data class LiveChatAction(
     val addBannerToLiveChatCommand: AddBannerToLiveChatCommand?,
-    val addChatItemAction: AddChatItemAction?
+    val addChatItemAction: AddChatItemAction?,
+    // Neon Tokyo: the pinned message taken down
+    val removeBannerForLiveChatCommand: RemoveBannerForLiveChatCommand?
+)
+
+internal data class RemoveBannerForLiveChatCommand(
+    val targetActionId: String?
 )
 
 internal data class AddBannerToLiveChatCommand(

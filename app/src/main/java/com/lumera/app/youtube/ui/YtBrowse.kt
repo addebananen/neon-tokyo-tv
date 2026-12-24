@@ -105,6 +105,7 @@ import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
@@ -219,7 +220,9 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                 shortsJob[0] = shortsScope.launch {
                     val known = model.homeExtras.value.shorts
                     if (known == null) com.lumera.app.youtube.YtPlayback.say("Loading Shorts\u2026")
+                    // (signed out, without the Shorts disliked or turned down on this TV: function critic round 21)
                     val row = known ?: runCatching { com.lumera.app.youtube.YtEngine.shorts() }.getOrNull()
+                        ?.let { r -> com.lumera.app.youtube.YtLocalLists.without(listOf(r)).firstOrNull() }
                     if (known == null && (model.stack.value != stackWas || model.tab.value != tabWas)) {
                         android.util.Log.i("NeonYouTube", "shorts tab: came after you moved on, not opened")
                         return@launch
@@ -803,6 +806,17 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
         row = runCatching { screen.load() }.getOrNull()
         loading = false
     }
+    // (Neon Tokyo OS: one of the TV's own playlists: read again as it changes, and the page let go
+    // once the list is deleted; function critic round 21 found a removed card still there and Play
+    // all playing a deleted list)
+    val listKey = row?.type?.let { com.lumera.app.youtube.YtLocalLists.keyOfType(it) }
+    if (com.lumera.app.os.NeonOs.active && listKey != null) LaunchedEffect(screen, listKey) {
+        com.lumera.app.youtube.YtLocalLists.changes.drop(1).collect {
+            val now = runCatching { screen.load() }.getOrNull()
+            if (now == null) { if (model.stack.value.lastOrNull() == screen) model.pop() } else row = now
+        }
+    }
+    val listEmpty = listKey != null && row?.items?.isEmpty() == true
     LaunchedEffect(row != null) { if (row != null) runCatching { delay(60); first.requestFocus() } }
     Box(Modifier.fillMaxSize()) {
         YtBackground()
@@ -811,19 +825,33 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
             val r = row
             // A playlist plays straight through, or mixed up, from here
             val playable = r?.items?.filter { it.playable }.orEmpty()
-            if (playable.size > 1) {
+            if (playable.size > 1 || listKey != null) {
                 val asMusic = playable.count { it.kind == YtVideo.Kind.Music } > playable.size / 2
                 Row(Modifier.padding(start = Yt.Gutter, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextChip(osEn("▶  Spela allt", "▶  Play all"), lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
-                    // (Neon Tokyo OS: "Shuffle" in words alone, as the channel's and the albums' are: the
-                    // small mark sat low beside it, looks critic round 18, m-90)
-                    TextChip(if (com.lumera.app.os.NeonOs.active) "Shuffle" else osEn("⤮  Blanda", "⤮  Shuffle")) { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }
+                    if (playable.size > 1) {
+                        TextChip(osEn("▶  Spela allt", "▶  Play all"), lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
+                        // (Neon Tokyo OS: "Shuffle" in words alone, as the channel's and the albums' are: the
+                        // small mark sat low beside it, looks critic round 18, m-90)
+                        TextChip(if (com.lumera.app.os.NeonOs.active) "Shuffle" else osEn("⤮  Blanda", "⤮  Shuffle")) { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }
+                    }
+                    // (the TV's own list let go from its page, an emptied one too: OK once says what
+                    // it does, OK again does it; function critic round 21)
+                    if (listKey != null) {
+                        var armed by remember(listKey) { mutableStateOf(false) }
+                        TextChip(if (armed) "Press OK again to delete" else "Delete playlist", modifier = if (listEmpty) Modifier.focusRequester(first) else Modifier) {
+                            if (armed) {
+                                com.lumera.app.youtube.YtLocalLists.dropList(listKey)
+                                model.toast("“${screen.title.take(40)}” deleted from this TV")
+                            } else armed = true
+                        }
+                    }
                 }
             }
             when {
                 r == null && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
                 r == null && com.lumera.app.os.NeonOs.active -> RetryNote("Couldn\u2019t load this right now") { attempt++ }
                 r == null -> EmptyNote(osEn("Det här gick inte att hämta just nu", "Couldn't load this right now"))
+                listEmpty -> EmptyNote("Nothing in this playlist yet. Hold OK on a video or song and choose Save to a playlist on this TV.")
                 else -> {
                     val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -859,14 +887,17 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                                     row = r.grownBy(more)
                                 }
                             }
-                            YtCard(
-                                v,
-                                onClick = { open(v, r, music) },
-                                onFocused = { model.focused.value = v },
-                                square = music,
-                                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
-                                fill = true
-                            )
+                            // (the list it stands in for its menu, on its own page: function critic round 21)
+                            androidx.compose.runtime.CompositionLocalProvider(LocalYtRowType provides r.type, LocalYtListPage provides (listKey != null)) {
+                                YtCard(
+                                    v,
+                                    onClick = { open(v, r, music) },
+                                    onFocused = { model.focused.value = v },
+                                    square = music,
+                                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                                    fill = true
+                                )
+                            }
                         }
                     }
                 }

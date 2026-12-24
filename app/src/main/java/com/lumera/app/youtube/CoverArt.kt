@@ -44,11 +44,38 @@ object CoverRules {
             // The channel can come as a whole line ("Shakira • @Shakira • Shakira"): its first part is the artist
             CHANNEL_NOISE.replace(channel.substringBefore('•').substringBefore('·').trim(), "").trim() to clean
         }
-        val a = FEAT.replace(artist, "").replace(Regex("""(\s*[,&]|\s+x)\s+.*$"""), "").trim()
+        val a = lead(FEAT.replace(artist, ""))
         val t = FEAT.replace(track, "").trim().trim('"', '\'')
         if (a.isBlank() || t.isBlank()) return null
         return a to t
     }
+
+    /**
+     * The first of several artists: "Queen and David Bowie", "Queen & David Bowie", "A x B",
+     * "A with B", "A / B", "A × B" → the first. "and" splits only before a name ("Simon and
+     * Garfunkel", not "Florence and the Machine"). Function critic round 21: the whole duet's
+     * name matched David Bowie's own records loosely and gave Under Pressure his box set's cover.
+     */
+    fun lead(artist: String): String =
+        artist.replace(Regex("""(\s*[,&/×+]|\s+(x|with|vs\.?)|\s+and(?=\s+\p{Lu}))\s+.*$"""), "").trim()
+
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /**
+     * Whether a catalogue's artist is the song's [lead] artist: the same, or a name that begins
+     * with it ("Simon & Garfunkel" for "Simon"). Not the other way round: "Queen and David Bowie"
+     * holds "David Bowie" too, and his records are not the duet's.
+     */
+    fun sameArtist(found: String, lead: String): Boolean {
+        val f = norm(found); val l = norm(lead)
+        return f.isNotEmpty() && l.isNotEmpty() && (f == l || f.startsWith(l))
+    }
+
+    /** A compilation, box set or anthology, or a record of several years: not the song's own record. */
+    val COMPILATION = Regex(
+        """\b(greatest hits|best of|the best|collection|anthology|essentials?|box set|boxset|the hits|hits of|gold|platinum|now that'?s what|singles|retrospective)\b|[\[(]?\b(19|20)\d\d\s*[-–—]\s*(19|20)?\d\d\b""",
+        RegexOption.IGNORE_CASE
+    )
 }
 
 /**
@@ -64,7 +91,7 @@ object CoverRules {
  */
 object CoverArt {
     private const val TAG = "CoverArt"
-    private val FILE = if (com.lumera.app.os.NeonOs.active) "yt_covers-3.json" else "yt_covers.json"
+    private val FILE = if (com.lumera.app.os.NeonOs.active) "yt_covers-4.json" else "yt_covers.json"
     // (Neon Tokyo OS: a file of its own since covers are matched by length too: the loose matches
     // kept before, a live album's for a studio song, are not read again; function critic round 19)
     private const val NONE = "-"
@@ -91,7 +118,7 @@ object CoverArt {
         file = java.io.File(c.applicationContext.filesDir, FILE)
         scope.launch {
             // (the covers picked by the earlier rules, some of them a live record's, let go)
-            if (com.lumera.app.os.NeonOs.active) runCatching { java.io.File(c.applicationContext.filesDir, "yt_covers-2.json").delete() }
+            if (com.lumera.app.os.NeonOs.active) runCatching { listOf("yt_covers-2.json", "yt_covers-3.json").forEach { java.io.File(c.applicationContext.filesDir, it).delete() } }
             runCatching {
                 val f = file ?: return@runCatching
                 if (f.exists()) {
@@ -199,6 +226,7 @@ object CoverArt {
             val data = root.optJSONArray("data") ?: return Answer.Failed
             val a = norm(artist)
             val t = norm(track)
+            val lead = CoverRules.lead(artist)
             // (Neon Tokyo OS: of the songs that match, one from the song's own studio record first;
             // a live, unplugged or other take only when nothing else matched and its length says
             // it is that take. The first loose match gave a live album's cover for a studio song
@@ -206,13 +234,14 @@ object CoverArt {
             // longer cut still let the Unplugged record win (round 20, "Take On Me"))
             if (os) {
                 val wantsOther = OTHER_TAKE.containsMatchIn(title)
-                data class Pick(val url: String, val album: String, val score: Int, val other: Boolean, val gap: Long)
+                data class Pick(val url: String, val album: String, val score: Int, val other: Boolean, val gap: Long, val compilation: Boolean = false)
                 val picks = ArrayList<Pick>()
                 for (i in 0 until data.length()) {
                     val item = data.optJSONObject(i) ?: continue
                     val foundArtist = norm(item.optJSONObject("artist")?.optString("name").orEmpty())
                     val foundTrack = norm(item.optString("title_short").ifEmpty { item.optString("title") })
-                    val artistOk = foundArtist.isNotEmpty() && (foundArtist.contains(a) || a.contains(foundArtist))
+                    // (the song's lead artist itself, not one named inside a duet's name: round 21)
+                    val artistOk = CoverRules.sameArtist(item.optJSONObject("artist")?.optString("name").orEmpty(), lead)
                     val trackOk = foundTrack.isNotEmpty() && (foundTrack.contains(t) || t.contains(foundTrack))
                     if (!artistOk || !trackOk) continue
                     val album = item.optJSONObject("album") ?: continue
@@ -222,11 +251,14 @@ object CoverArt {
                     // (a record's song more than 20 s off is another take: never its cover)
                     if (recordLength && gap > 20_000L) continue
                     val other = !wantsOther && (OTHER_TAKE.containsMatchIn(album.optString("title")) || OTHER_TAKE.containsMatchIn(item.optString("title")))
+                    // (a compilation or box set only when the song's own record isn't there: round 21)
+                    val compilation = !other && CoverRules.COMPILATION.containsMatchIn(album.optString("title"))
                     val lengthScore = if (!recordLength) 0 else if (gap in 0L..3_000L) 4 else if (gap in 0L..8_000L) 2 else 0
                     val score = (if (foundTrack == t) 3 else 0) + (if (foundArtist == a) 1 else 0) + lengthScore - i / 3
-                    picks += Pick(url, album.optString("title"), score, other, gap)
+                    picks += Pick(url, album.optString("title"), score, other, gap, compilation)
                 }
-                val best = picks.filter { !it.other }.maxByOrNull { it.score }
+                val best = picks.filter { !it.other && !it.compilation }.maxByOrNull { it.score }
+                    ?: picks.filter { it.compilation }.maxByOrNull { it.score }
                     ?: picks.filter { it.other && it.gap in 0L..3_000L }.maxByOrNull { it.score }
                 Log.i(TAG, "cover for $artist – $track: ${best?.album ?: "none"} (${picks.size} matched, ${picks.count { it.other }} other takes)")
                 return best?.let { Answer.Found(it.url) } ?: Answer.Missing

@@ -81,9 +81,18 @@ object YtCardMenu {
     var onPage = false
         private set
 
-    fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false) {
+    /** Neon Tokyo OS: the TV's own playlist the card was shown in (its menu acts on that one). */
+    var listKey: String? = null
+        private set
+    /** Neon Tokyo OS: asked on that list's own page ("Open" left out). */
+    var listPage = false
+        private set
+
+    fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false) {
         place = from
         onPage = page
+        listKey = list
+        this.listPage = listPage
         shown.value = video
         android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
     }
@@ -318,9 +327,12 @@ private fun actionsFor(
             if (com.lumera.app.os.NeonOs.active && !signedIn && com.lumera.app.youtube.LocalResume.inHistory(video.id)) add(CardAction.Forget to "Remove from History on this TV")
             // (the TV's own playlist it is in: opened whole, the card taken out, or the list let go;
             // function critic round 20 found those lists rows with nothing more to do)
-            if (com.lumera.app.os.NeonOs.active && !signedIn) com.lumera.app.youtube.YtLocalLists.listWith(video.id)?.let { (_, name) ->
+            // (only for a card shown in that list's own row or page, and that list: function critic
+            // round 21 found the first list holding it changed, and any card offering Delete)
+            val listKey = YtCardMenu.listKey
+            if (com.lumera.app.os.NeonOs.active && !signedIn && listKey != null && com.lumera.app.youtube.YtLocalLists.has(listKey, video.id)) com.lumera.app.youtube.YtLocalLists.nameOf(listKey)?.let { name ->
                 val n = name.take(32)
-                add(CardAction.OpenList to "Open “$n”")
+                if (!YtCardMenu.listPage) add(CardAction.OpenList to "Open “$n”")
                 add(CardAction.LeaveList to "Remove from “$n”")
                 add(CardAction.DropList to "Delete the playlist “$n”")
             }
@@ -354,6 +366,7 @@ fun CardMenuSheet(
     var playlists by remember(video?.key) { mutableStateOf(false) }
     // (Neon Tokyo OS: Share shows the link's code in the menu's place of its rows)
     var sharing by remember(video?.key) { mutableStateOf(false) }
+    var dropArmed by remember(video?.key) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
         // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
@@ -536,8 +549,12 @@ fun CardMenuSheet(
                         // (the sleep timer as the player's settings have it: its name, what it is set
                         // to on the right, a chevron; looks critic round 16 found "Sleep timer: 15 min")
                         val sleepRow = com.lumera.app.os.NeonOs.active && action == CardAction.Sleep
+                        // (Delete the playlist asks once more right here: the first OK says so on
+                        // the row itself, a second deletes; function critic round 21 found the
+                        // menu had to be opened again for the second ask)
+                        val shown = if (action == CardAction.DropList && dropArmed) "Press OK again to delete “" + label.substringAfter("“") else label
                         PickRow(
-                            if (sleepRow) PickItem(i, "Sleep timer", label.substringAfter(": ", "Off").replaceFirstChar { it.uppercase() }) else PickItem(i, label, null),
+                            if (sleepRow) PickItem(i, "Sleep timer", label.substringAfter(": ", "Off").replaceFirstChar { it.uppercase() }) else PickItem(i, shown, null),
                             on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow,
                             // (in the pane no room kept for a chosen mark, which a menu never shows)
                             dot = paneWidth == null,
@@ -547,6 +564,7 @@ fun CardMenuSheet(
                                 CardAction.SaveToPlaylist -> playlists = true
                                 CardAction.Share -> sharing = true
                                 CardAction.Sleep -> com.lumera.app.youtube.YtPlayback.sleepNext()
+                                CardAction.DropList -> if (dropArmed) onAction(v, action) else dropArmed = true
                                 else -> onAction(v, action)
                             }
                         }
@@ -562,7 +580,12 @@ fun CardMenuSheet(
             val paneFill = paneRect?.height?.toInt()?.takeIf { it in 1..c.maxHeight }
             val paneRoom = paneRect?.let { (c.maxHeight - it.top.toInt()).coerceAtLeast(paneFill ?: 0) }
             // (the pane's own height exactly, its rows scrolling inside: looks critic round 15)
-            val panel = ms.firstOrNull()?.measure(if (paneFill != null && paneRoom != null) c.copy(minWidth = 0, minHeight = paneFill, maxHeight = paneFill) else c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
+            // (beside a card, never past the screen's foot: 36 dp of air above and below, its rows
+            // scrolling inside; looks critic round 21 found Share at the very edge, m-71)
+            val besideCard = com.lumera.app.os.NeonOs.active && anchor != null && paneRect == null
+            val airPx = with(density) { 36.dp.roundToPx() }
+            val panel = ms.firstOrNull()?.measure(if (paneFill != null && paneRoom != null) c.copy(minWidth = 0, minHeight = paneFill, maxHeight = paneFill)
+                else c.copy(minWidth = 0, minHeight = 0, maxHeight = if (besideCard) (c.maxHeight - 2 * airPx).coerceAtLeast(0) else c.maxHeight)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
             layout(c.maxWidth, c.maxHeight) {
                 val a = anchor
                 val gap = with(density) { 18.dp.toPx() }

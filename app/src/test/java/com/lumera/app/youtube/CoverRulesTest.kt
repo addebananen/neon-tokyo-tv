@@ -22,6 +22,33 @@ class CoverRulesTest {
     }
 
     @Test
+    fun aDuetLooksUpItsLeadArtistOnly() {
+        assertEquals("Queen" to "Under Pressure", CoverRules.query("Queen and David Bowie - Under Pressure (Official Video)", "Queen Official"))
+        assertEquals("Queen", CoverRules.lead("Queen & David Bowie"))
+        assertEquals("Simon", CoverRules.lead("Simon and Garfunkel"))
+        // "and" before a word that is not a name stays part of the band's name
+        assertEquals("Florence and the Machine", CoverRules.lead("Florence and the Machine"))
+        assertEquals("Artist", CoverRules.lead("Artist x Other"))
+        assertEquals("Artist", CoverRules.lead("Artist with Other"))
+    }
+
+    @Test
+    fun anotherArtistInsideADuetsNameIsNotTheSongsArtist() {
+        assertEquals(false, CoverRules.sameArtist("David Bowie", "Queen"))
+        assertEquals(true, CoverRules.sameArtist("Queen", "Queen"))
+        assertEquals(true, CoverRules.sameArtist("Simon & Garfunkel", "Simon"))
+        assertEquals(false, CoverRules.sameArtist("Paul Simon", "Simon"))
+    }
+
+    @Test
+    fun compilationsAndBoxSetsAreKnown() {
+        assertEquals(true, CoverRules.COMPILATION.containsMatchIn("A New Career in a New Town [1977 - 1982]"))
+        assertEquals(true, CoverRules.COMPILATION.containsMatchIn("Greatest Hits II"))
+        assertEquals(false, CoverRules.COMPILATION.containsMatchIn("Hot Space"))
+        assertEquals(false, CoverRules.COMPILATION.containsMatchIn("A Night at the Opera"))
+    }
+
+    @Test
     fun theQueryStillSplitsArtistAndSong() {
         assertEquals("Queen" to "Bohemian Rhapsody", CoverRules.query("Queen - Bohemian Rhapsody (Official Video Remastered)", "Queen Official"))
     }

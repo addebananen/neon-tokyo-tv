@@ -893,7 +893,7 @@ else
     echo "YouTube did not answer, try $i"
     key DPAD_CENTER; sleep 16
   done
-  shot yt-playing
+  shot yt-playing; ycrash yt-playing
 fi
 # The emulator takes up to nine seconds a key, longer than the controls stay up: they are held up
 # (a CI hook) from here through the settings, so one step's presses meet the same controls
@@ -1262,9 +1262,9 @@ grep -q "History on this TV" "$OUT/yt-library.txt" || echo "::warning::Library s
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
 ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
 sleep 12
-shot ytm-home
+shot ytm-home; ycrash ytm-home
 key DPAD_DOWN; sleep 2
-shot ytm-focus
+shot ytm-focus; ycrash ytm-focus
 # YouTube Music's moods over the music tab: up to the chips, one to the right of All (New releases), OK
 # shows that mood's shelves alone
 # (the chips come with YouTube Music's first answer: run 381's emulator had none yet at this point,
@@ -1279,20 +1279,20 @@ done
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez moods true > /dev/null 2>&1
 sleep 2
 key DPAD_RIGHT DPAD_CENTER; sleep 9
-shot ytm-mood
+shot ytm-mood; ycrash ytm-mood
 adb logcat -d -s NeonYouTube:I NeonYtMusic:I 2>/dev/null | grep -E "music mood|home \(" | tail -n 4 > "$OUT/ytm-mood.txt" || true
 grep -qE "home \([^)]+\): [1-9]" "$OUT/ytm-mood.txt" || echo "::warning::A YouTube Music mood chip brought no shelves"
 # Step 4b: YouTube Music's own pages: an album (its songs in order beside its cover, Play and
 # Shuffle) and an artist (top songs, albums, singles, videos), found by search
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_album "'a night at the opera queen'" > /dev/null 2>&1
 sleep 9
-shot ytm-album
+shot ytm-album; ycrash ytm-album
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
-shot ytm-album-songs
+shot ytm-album-songs; ycrash ytm-album-songs
 key BACK; sleep 1.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_artist "'queen'" > /dev/null 2>&1
 sleep 9
-shot ytm-artist
+shot ytm-artist; ycrash ytm-artist
 # The artist's Shuffle plays all their songs (the songs shelf's "See all"), not the page's five
 # (focus opens on the first chip, Play; Shuffle is right of it; Back from Now Playing returns here)
 key DPAD_RIGHT; sleep 1.2
@@ -1301,7 +1301,7 @@ adb logcat -d -s NeonYouTube:I | grep -E "artist shuffle" | tail -n 1 > "$OUT/yt
 grep -qE "artist shuffle .*: ([6-9]|[1-9][0-9]+) songs" "$OUT/ytm-artist-shuffle.txt" || echo "::warning::The artist's Shuffle played no more than the page's own songs"
 key BACK; sleep 1.5
 key DPAD_DOWN; sleep 1.5
-shot ytm-artist-down
+shot ytm-artist-down; ycrash ytm-artist-down
 adb logcat -d -s NeonYtMusic:I | tail -n 24 > "$OUT/ytm-music.txt" 2>&1 || true
 # (a search gives its songs a shelf of their own, filled from YouTube Music's Songs filter)
 grep -qE "search 'queen':.*Songs ([6-9]|[1-9][0-9])" "$OUT/ytm-music.txt" || echo "::warning::YouTube Music's search for queen gave fewer than 6 songs"

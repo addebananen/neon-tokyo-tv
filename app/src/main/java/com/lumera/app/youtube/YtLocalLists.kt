@@ -57,7 +57,8 @@ internal object YtLocalLists {
      */
     fun nope(): Set<String> =
         if (!com.lumera.app.os.NeonOs.active || YtEngine.account.value != null) emptySet()
-        else (items(DISLIKED) + items(NOT_WANTED)).mapTo(HashSet()) { it.id }
+        // (and the songs disliked here, out of the music tab's shelves too: function critic round 21)
+        else (items(DISLIKED) + items(NOT_WANTED)).mapTo(HashSet()) { it.id }.apply { addAll(MusicListens.disliked()) }
 
     /** [rows] without the videos disliked on this TV (see [nope]); a row left empty goes too. */
     fun without(rows: List<YtRow>): List<YtRow> {
@@ -127,13 +128,24 @@ internal object YtLocalLists {
         return key
     }
 
-    /** The first of this TV's own playlists that holds [id]: its key and name (null: none). */
-    fun listWith(id: String): Pair<String, String>? = lists().firstOrNull { (k, _) -> items(k).any { it.id == id } }
+    /**
+     * A row of one of this TV's own playlists carries the list in its [YtRow.type], so a card's
+     * menu acts on the list it is shown in, not the first that holds it (function critic round 21:
+     * a song in two lists, opened from the second, was taken out of the first).
+     */
+    private const val LIST_TYPE = 9_100_000
+    fun typeOf(key: String): Int = LIST_TYPE + (key.drop(1).toIntOrNull() ?: 0)
+    fun keyOfType(type: Int): String? = if (type > LIST_TYPE && type < LIST_TYPE + 100_000) "p" + (type - LIST_TYPE) else null
+    fun isListType(type: Int): Boolean = keyOfType(type) != null
 
-    /** This TV's own playlist [key] whole, as a page's row (null: empty or gone). */
+    /** This TV's own playlist [key]'s name (null: gone). */
+    fun nameOf(key: String): String? = lists().firstOrNull { it.first == key }?.second
+
+    /** This TV's own playlist [key] whole, as a page's row (null: gone). */
     fun listRow(key: String): YtRow? {
-        val name = lists().firstOrNull { it.first == key }?.second ?: return null
-        return items(key).takeIf { it.isNotEmpty() }?.let { YtRow(name, it, null, 0) }
+        val name = nameOf(key) ?: return null
+        // (an emptied list still opens, to be filled again or deleted: function critic round 21)
+        return YtRow(name, items(key), null, typeOf(key))
     }
 
     /** This TV's own playlist [key] let go, with what was in it. */
@@ -149,21 +161,19 @@ internal object YtLocalLists {
         changes.value = changes.value + 1
     }
 
-    /** A row of one of the TV's own playlists on the music tab: its [YtRow.type], to find it again. */
-    const val SONG_LIST_ROW = 9_901
-
     /** The music tab's rows of the TV's own playlists that are mostly songs (function critic round 20). */
     fun songListRows(): List<YtRow> = lists().mapNotNull { (k, n) ->
         val items = items(k)
         if (items.isEmpty() || items.count { it.kind == YtVideo.Kind.Music } * 2 <= items.size) null
-        else YtRow(n, items.take(40), null, SONG_LIST_ROW)
+        else YtRow(n, items.take(40), null, typeOf(k))
     }
 
     /** The Library's rows of this TV's own playlists, those with something in them. */
-    fun listRows(): List<YtRow> = lists().mapNotNull { (k, n) -> items(k).takeIf { it.isNotEmpty() }?.let { YtRow(n, it.take(40), null, 0) } }
+    // (whole, up to the 200 a list keeps: function critic round 21 found only the first 40)
+    fun listRows(): List<YtRow> = lists().mapNotNull { (k, n) -> items(k).takeIf { it.isNotEmpty() }?.let { YtRow(n, it, null, typeOf(k)) } }
 
     /** The Library's row of list [key] (null: empty). */
     fun row(key: String): YtRow? = items(key).takeIf { it.isNotEmpty() }?.let {
-        YtRow(if (key == WATCH_LATER) com.lumera.app.os.osEn("Se senare på TV:n", "Watch later on this TV") else com.lumera.app.os.osEn("Gillade videor på TV:n", "Liked videos on this TV"), it.take(40), null, 0)
+        YtRow(if (key == WATCH_LATER) com.lumera.app.os.osEn("Se senare på TV:n", "Watch later on this TV") else com.lumera.app.os.osEn("Gillade videor på TV:n", "Liked videos on this TV"), it, null, 0)
     }
 }

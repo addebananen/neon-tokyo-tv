@@ -72,6 +72,24 @@ internal object YtFollows {
     }
 
     /**
+     * [music] (a YouTube Music artist page) tied to channel [id] already followed here, so the
+     * artist shows in "Artists you follow": Follow on the artist's card toggled the channel and
+     * let go of one followed from its YouTube page (function critic round 21).
+     */
+    @Synchronized fun attachMusic(id: String, music: String, thumb: String?) {
+        val ctx = app ?: return
+        val was = all()
+        if (was.none { it.id == id }) return
+        val now = was.map { if (it.id == id) it.copy(music = music, thumb = it.thumb ?: thumb) else it }
+        cache = now
+        val arr = JSONArray()
+        now.forEach { f -> arr.put(JSONObject().put("id", f.id).put("n", f.name).put("th", f.thumb.orEmpty()).put("m", f.music.orEmpty())) }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
+        changes.value = changes.value + 1
+        Log.i("NeonYouTube", "follows: music page $music tied to $id")
+    }
+
+    /**
      * The Subscriptions tab's rows signed out: the channels followed here, then their newest
      * videos, newest first whichever channel they are from (empty: none followed).
      */

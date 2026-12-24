@@ -317,6 +317,8 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
     LaunchedEffect(chatKey) {
         com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { line ->
             if (os && line.pinned) { if (line.text.isNotBlank()) pinned = line; return@collect }
+            // (and gone once the channel takes it down: it stayed for good; function critic round 21)
+            if (os && line.unpinned) { pinned = null; return@collect }
             // (a membership has its own line where it has no message: kept)
             if ((line.text.isBlank() && (!os || (line.note == null && line.amount == null))) || lines.any { it.id == line.id && line.id.isNotEmpty() }) return@collect
             lines.add(line)

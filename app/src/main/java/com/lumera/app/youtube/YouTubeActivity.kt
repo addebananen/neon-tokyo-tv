@@ -508,10 +508,13 @@ class YouTubeActivity : ComponentActivity() {
                     model.toast("Got it: it won't show on this TV again")
                     return@launch
                 }
+                // (signed out, kept out on this TV too, whatever YouTube makes of its token: it
+                // came back on the next reload; function critic round 21)
+                if (NeonOs.active && YtEngine.account.value == null) com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, true)
                 val ok = YtEngine.notInterested(video)
                 // (Neon Tokyo OS: and the card goes from its row: function critic round 17)
-                if (ok && NeonOs.active) model.dropCard(video.id)
-                model.toast(if (ok) "Got it: fewer videos like this" else "YouTube didn't take it, try again")
+                if ((ok || (NeonOs.active && YtEngine.account.value == null)) && NeonOs.active) model.dropCard(video.id)
+                model.toast(if (ok) "Got it: fewer videos like this" else if (NeonOs.active && YtEngine.account.value == null) "Got it: it won't show on this TV again" else "YouTube didn't take it, try again")
             }
             com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {
                 // (signed out, said at once, before any ask of YouTube that can only fail)
@@ -549,11 +552,25 @@ class YouTubeActivity : ComponentActivity() {
                 // channel, not the music page's id: function critic round 20)
                 val artist = YtMusicApi.pageOf(video) == YtMusicParse.Type.Artist
                 val kept = if (artist) YtFollows.byMusic(video.id) else null
-                val id = when {
-                    kept != null -> kept.id
-                    artist -> kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.page(video.id) }.getOrNull() }?.channelId
-                        ?: video.channelId ?: video.id
-                    else -> video.channelId ?: video.id
+                // (one ask at a time, said while the artist's channel is looked up: a second OK
+                // toggled it back; function critic round 21)
+                if (followBusy) return@launch
+                followBusy = true
+                if (artist && kept == null) model.toast("Following ${video.title.take(40)}…")
+                val id = try {
+                    when {
+                        kept != null -> kept.id
+                        artist -> kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.page(video.id) }.getOrNull() }?.channelId
+                            ?: video.channelId ?: video.id
+                        else -> video.channelId ?: video.id
+                    }
+                } finally { followBusy = false }
+                // (the artist's channel already followed from its YouTube page: the music page is tied
+                // to it, not the channel let go; function critic round 21)
+                if (artist && kept == null && YtFollows.isFollowed(id)) {
+                    YtFollows.attachMusic(id, video.id, video.thumb)
+                    model.toast("Following on this TV: new videos show in Subscriptions")
+                    return@launch
                 }
                 model.toast(when (YtFollows.toggle(id, video.title, video.thumb, music = if (artist) video.id else null)) {
                     true -> "Following on this TV: new videos show in Subscriptions"
@@ -561,25 +578,19 @@ class YouTubeActivity : ComponentActivity() {
                     null -> "Sign in to subscribe"
                 })
             }
-            com.lumera.app.youtube.ui.CardAction.OpenList -> YtLocalLists.listWith(video.id)?.let { (key, name) ->
+            // (the list the card was shown in: function critic round 21)
+            com.lumera.app.youtube.ui.CardAction.OpenList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.nameOf(key)?.let { name ->
                 model.push(YtScreen.Grid(name, "ON THIS TV") { YtLocalLists.listRow(key) })
-            }
-            com.lumera.app.youtube.ui.CardAction.LeaveList -> YtLocalLists.listWith(video.id)?.let { (key, name) ->
+            } }
+            com.lumera.app.youtube.ui.CardAction.LeaveList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.nameOf(key)?.let { name ->
                 YtLocalLists.set(key, video, false)
                 model.toast("Taken out of “${name.take(40)}”")
-            }
-            // (asked twice: the first OK says what it does, a second within 5 s does it)
-            com.lumera.app.youtube.ui.CardAction.DropList -> YtLocalLists.listWith(video.id)?.let { (key, name) ->
-                val now = System.currentTimeMillis()
-                if (dropAsked?.first == key && now - dropAsked!!.second < 5_000L) {
-                    dropAsked = null
-                    YtLocalLists.dropList(key)
-                    model.toast("“${name.take(40)}” deleted from this TV")
-                } else {
-                    dropAsked = key to now
-                    model.toast("Choose Delete again to delete “${name.take(40)}”")
-                }
-            }
+            } }
+            // (the menu asked once more on the row itself before this came)
+            com.lumera.app.youtube.ui.CardAction.DropList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.nameOf(key)?.let { name ->
+                YtLocalLists.dropList(key)
+                model.toast("“${name.take(40)}” deleted from this TV")
+            } }
             com.lumera.app.youtube.ui.CardAction.Forget -> {
                 LocalResume.remove(video.id)
                 model.toast("Removed from History on this TV")
@@ -602,7 +613,7 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     /** Neon Tokyo OS: a TV playlist asked to be deleted, and when: a second ask within 5 s deletes it. */
-    private var dropAsked: Pair<String, Long>? = null
+    private var followBusy = false
 
     /** Neon Tokyo OS: one card menu's ask for a page's songs at a time (a second OK while it loads does nothing). */
     private var pageJob: kotlinx.coroutines.Job? = null

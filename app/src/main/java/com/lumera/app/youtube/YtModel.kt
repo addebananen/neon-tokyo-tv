@@ -287,7 +287,7 @@ class YtModel(private val scope: CoroutineScope) {
         val rows = YtLocalLists.songListRows()
         music.update { f ->
             if (f.rows.isEmpty() || f.loading || musicMood.value != null) return@update f
-            val kept = f.rows.filter { it.type != YtLocalLists.SONG_LIST_ROW }
+            val kept = f.rows.filter { !YtLocalLists.isListType(it.type) }
             val mine = listOf(osEn("Artister du följer", "Artists you follow"), osEn("Gillat på TV:n", "Liked on this TV"), osEn("Sparat på TV:n", "Saved on this TV"), osEn("Lyssna igen", "Listen again"))
             val after = mine.firstNotNullOfOrNull { t -> kept.indexOfFirst { it.title == t }.takeIf { it >= 0 } } ?: 0
             val now = kept.toMutableList().also { it.addAll((after + 1).coerceAtMost(it.size), rows) }
@@ -578,9 +578,12 @@ class YtModel(private val scope: CoroutineScope) {
                 growing -= key
                 return@launch
             }
-            feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(more) else it }) }
+            // (Neon Tokyo OS, signed out: the next page without the videos disliked or turned
+            // down on this TV, as the first page was: function critic round 21)
+            val page = more?.let { m -> YtLocalLists.nope().takeIf { it.isNotEmpty() }?.let { nope -> m.copy(items = m.items.filter { it.id !in nope }) } ?: m }
+            feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(page) else it }) }
             // The Shorts fetched beside the home feed grow in their own place
-            if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(more)) else x }
+            if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(page)) else x }
             growing -= key
         }
     }
@@ -956,7 +959,8 @@ class YtModel(private val scope: CoroutineScope) {
      * here, the songs liked here and what was heard here (function critic rounds 17 and 18).
      */
     private fun localRows(): List<YtRow> = buildList {
-        LocalResume.history(40).takeIf { it.isNotEmpty() }?.let { add(YtRow(osEn("Historik på TV:n", "History on this TV"), it, null, 0)) }
+        // (all the TV keeps, not its first 40: function critic round 21)
+        LocalResume.history(200).takeIf { it.isNotEmpty() }?.let { add(YtRow(osEn("Historik på TV:n", "History on this TV"), it, null, 0)) }
         YtLocalLists.row(YtLocalLists.WATCH_LATER)?.let { add(it) }
         YtLocalLists.row(YtLocalLists.LIKED)?.let { add(it) }
         addAll(YtLocalLists.listRows())

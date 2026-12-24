@@ -1751,7 +1751,8 @@ object YtPlayback {
         val carried = os && _state.value.songMode && playing != null && musicRadioNow == null && radioCarriedFor == playing.id
         val nopeNow = if (os) MusicListens.disliked() else emptySet()
         // (and the videos disliked on this TV signed out: never played on by themselves)
-        val nopeVideos = if (os && YtEngine.account.value == null) YtLocalLists.items(YtLocalLists.DISLIKED).map { it.id }.toHashSet() else emptySet()
+        // (and those turned down with Not interested: function critic round 21)
+        val nopeVideos = YtLocalLists.nope()
         _state.update { s ->
             // A queue of one's own stays as it is, with YouTube's "up next" after it as a radio
             // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)

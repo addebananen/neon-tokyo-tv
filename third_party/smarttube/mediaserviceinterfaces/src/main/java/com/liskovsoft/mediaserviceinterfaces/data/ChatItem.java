@@ -18,4 +18,6 @@ public interface ChatItem {
     default String getNote() { return null; }
     /** The message pinned over the chat. */
     default boolean isPinned() { return false; }
+    /** The pinned message taken down. */
+    default boolean isUnpinned() { return false; }
 }
