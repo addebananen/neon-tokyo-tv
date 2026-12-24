@@ -532,18 +532,28 @@ object YtParty {
             // (and the albums and playlists saved on this TV as its lists, their songs read from
             // YouTube Music when a phone opens one: function critic round 18 found none sent)
             val savedHere = if (NeonOs.active) MusicListens.saved().take(30) else emptyList()
-            if (again.isEmpty() && likedHere.isEmpty() && savedHere.isEmpty()) return
+            // (and the playlists made on this TV that hold songs, read from the TV itself: function
+            // critic round 19)
+            val ownHere = if (NeonOs.active) YtLocalLists.lists().mapNotNull { (k, n) ->
+                val songs = YtLocalLists.items(k).filter { it.kind == YtVideo.Kind.Music }
+                if (songs.isEmpty()) null else YtVideo(
+                    id = "tv:$k", title = n, subtitle = osEn("På TV:n · ${songs.size} låtar", "On this TV · ${songs.size} songs"), channel = "",
+                    channelId = null, thumb = songs.first().thumb, durationMs = 0, badge = null, watchedPercent = 0, isLive = false,
+                    isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
+                )
+            }.take(20) else emptyList()
+            if (again.isEmpty() && likedHere.isEmpty() && savedHere.isEmpty() && ownHere.isEmpty()) return
             val o = JSONObject().put("v", 1).put("again", JSONArray().apply { again.forEach { put(song(it)) } })
                 .put("liked", JSONArray().apply { likedHere.forEach { put(song(it)) } })
                 .put("lists", JSONArray().apply {
-                    savedHere.forEach { pl ->
+                    (ownHere + savedHere).forEach { pl ->
                         lists[pl.id] = pl
                         put(JSONObject().put("id", pl.id).put("t", pl.title).put("th", pl.thumb ?: "").put("s", pl.subtitle.ifBlank { pl.channel }))
                     }
                 })
             lastLib = o
             send("lib", o, retained = true)
-            Log.i(TAG, "library: ${again.size} songs played lately, ${likedHere.size} liked here, ${savedHere.size} lists saved here, no account")
+            Log.i(TAG, "library: ${again.size} songs played lately, ${likedHere.size} liked here, ${savedHere.size} lists saved here, ${ownHere.size} made here, no account")
             return
         }
         val playlists = runCatching { withTimeoutOrNull(15_000) { YtEngine.playlists() } }.getOrNull()
@@ -669,7 +679,8 @@ object YtParty {
                 // (10 s, inside the phone's 20: a list YouTube never sent is said as no answer, not as
                 // an empty playlist; function critic round 12)
                 // (a list saved on this TV has no card of YouTube's: its songs come from its YouTube Music page)
-                val row = if (pl.raw == null && NeonOs.active) runCatching { withTimeoutOrNull(10_000) { YtMusicApi.page(pl.id) } }.getOrNull()?.let { p -> YtRow(p.title, p.songs, null, 0) }
+                val row = if (pl.id.startsWith("tv:")) YtRow(pl.title, YtLocalLists.items(pl.id.removePrefix("tv:")).filter { it.kind == YtVideo.Kind.Music }, null, 0)
+                    else if (pl.raw == null && NeonOs.active) runCatching { withTimeoutOrNull(10_000) { YtMusicApi.page(pl.id) } }.getOrNull()?.let { p -> YtRow(p.title, p.songs, null, 0) }
                     else runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()
                 val items = JSONArray()
                 row?.items?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
