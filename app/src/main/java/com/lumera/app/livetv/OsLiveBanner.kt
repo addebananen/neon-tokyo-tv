@@ -130,7 +130,10 @@ internal fun OsLiveBanner(
                         if (favourite) append("  ·  ★")
                         if (later != null) append(if (ahead == 1) "  ·  NEXT" else "  ·  LATER")
                         if (later != null && reminded(later)) append("  ·  REMINDER SET")
-                        if (later == null && fromStart != 0L) append(if (replay) "  ·  REPLAY" else if (earlier) "  ·  FROM EARLIER" else "  ·  FROM THE START")
+                        // (the speed up here while catching up: on the line by the bar
+                        // "Catching up at 1.25× · 58 s behind" ran past the key column and lost
+                        // "behind", batch 83 shots)
+                        if (later == null && fromStart != 0L) append(if (catchUp == 2) "  ·  CATCHING UP AT 1.25\u00D7" else if (replay) "  ·  REPLAY" else if (earlier) "  ·  FROM EARLIER" else "  ·  FROM THE START")
                     },
                     style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
                     maxLines = 1,
@@ -255,7 +258,7 @@ internal fun OsLiveBanner(
                             // (catching up, said so here too and down to the last seconds: under a
                             // minute it fell back to "1 h 4 min left" while still behind, batch 69)
                             if (fromStart != 0L && on.start == fromStart && (behindMs >= 60_000L || catchUp == 2)) Text(
-                                if (catchUp == 2) "Catching up at 1.25\u00D7  \u00B7  ${osBehindShort(behindMs)} behind" else "${behindOf(behindMs)} behind live",
+                                if (catchUp == 2) "${osBehindShort(behindMs)} behind live" else "${behindOf(behindMs)} behind live",
                                 style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium),
                                 maxLines = 1,
                                 softWrap = false
