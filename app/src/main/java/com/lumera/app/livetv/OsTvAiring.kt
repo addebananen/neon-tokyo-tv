@@ -1,0 +1,40 @@
+package com.lumera.app.livetv
+
+/**
+ * Neon Tokyo OS: a film's or series' next airing on the household's channels, by its name, so its
+ * page can say "On TV Fri 21:00 · Cinema Blue" (the Apple TV app and Google TV join the guide to
+ * the catalog, critic film round 33): on now or the soonest to come in the guide's hours.
+ */
+internal fun osTvAiring(
+    channels: List<IptvChannel>,
+    guide: Map<String, List<Programme>>,
+    name: String,
+    now: Long
+): Pair<IptvChannel, Programme>? {
+    val key = osTitleKey(name)
+    if (key.length < 3) return null
+    var best: Pair<IptvChannel, Programme>? = null
+    for (c in channels) {
+        val shows = guide[c.epgId] ?: continue
+        for (p in shows) {
+            if (p.stop <= now || osTitleKey(p.title) != key) continue
+            if (best == null || p.start < best.second.start) best = c to p
+        }
+    }
+    return best
+}
+
+/** A name as two listings both write it: "Dune: Part Two" and "DUNE - Part Two (2024)" alike. */
+internal fun osTitleKey(name: String): String =
+    name.lowercase()
+        .replace(Regex("""\((19|20)\d\d\)"""), " ")
+        .replace("&", " and ")
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
+
+/** When an airing is, as a page says it: "21:00" today, "Tomorrow 21:00", "Fri 21:00". */
+internal fun osAiringWhen(start: Long, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
+    val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).apply { timeZone = zone }.format(java.util.Date(start))
+    val day = osOtherDayWord(start, now, zone)
+    return if (day == null) clock else "$day $clock"
+}

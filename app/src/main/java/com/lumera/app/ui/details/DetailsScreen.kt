@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import com.lumera.app.ui.theme.LocalRoundCorners
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
@@ -1026,6 +1027,7 @@ private fun DetailsScreenBody(
                             )
                         }
                         OsOpenInAppButton(state.streamingOn, currentMovie.name)
+                        OsOnTvButton(currentMovie.name)
 
                         // Neon Tokyo OS: a sitcom put on for its own sake, any episode will do: one
                         // picked at random from those not seen yet (all of them once all are seen),
@@ -1213,6 +1215,7 @@ private fun DetailsScreenBody(
                             )
                         }
                         OsOpenInAppButton(state.streamingOn, currentMovie.name)
+                        OsOnTvButton(currentMovie.name)
 
                         if (osComingDay == null) ExpandableIconButton(
                             label = if (state.isMovieWatched) "Watched" else "Mark as watched",
@@ -1765,6 +1768,59 @@ private fun OsOpenInAppButton(services: List<String>, title: String) {
         onClick = {
             android.util.Log.i("NeonFilm", "open in: launching ${app.packageName}")
             runCatching { context.startActivity(app.launch) }
+        }
+    )
+}
+
+/**
+ * Neon Tokyo OS: the title's next airing on the household's channels, "On TV Fri 21:00 · Cinema
+ * Blue": OK sets a reminder for it (Live TV's own), or on now tunes to it (critic film round 33:
+ * the guide and the catalog never met). None when the guide has no airing of its name.
+ */
+@Composable
+private fun OsOnTvButton(title: String) {
+    if (!com.lumera.app.os.NeonOs.active || title.isBlank()) return
+    val live by com.lumera.app.livetv.LiveTv.state.collectAsState()
+    val guide by com.lumera.app.livetv.LiveTv.guide.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // (the household's channels read from the box, as search reads them, never fetched for a page)
+    LaunchedEffect(Unit) {
+        if (live !is com.lumera.app.livetv.LiveTv.State.Ready && com.lumera.app.livetv.LiveTv.source(context) != null) {
+            runCatching { com.lumera.app.livetv.LiveTv.load(context) }
+        }
+    }
+    val channels = when (val l = live) {
+        is com.lumera.app.livetv.LiveTv.State.Ready -> l.channels
+        is com.lumera.app.livetv.LiveTv.State.Failed -> l.channels
+        else -> emptyList()
+    }
+    val airing = remember(channels, guide, title) {
+        if (channels.isEmpty() || guide.isEmpty()) null
+        else com.lumera.app.livetv.osTvAiring(channels, guide, title, System.currentTimeMillis())
+    } ?: return
+    val (channel, show) = airing
+    val now = System.currentTimeMillis()
+    val onNow = show.isOn(now)
+    val time = remember(show.start) { com.lumera.app.livetv.osAiringWhen(show.start, now) }
+    var reminded by remember(channel.id, show.start) { mutableStateOf(com.lumera.app.livetv.LiveReminders.has(channel.id, show.start)) }
+    LaunchedEffect(channel.id, show.start) {
+        android.util.Log.i("NeonFilm", "on tv: ${show.title} ${if (onNow) "now" else time} on ${channel.name}")
+    }
+    val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV $time  \u00B7  ${channel.name}"
+    val set = "Reminder set  \u00B7  $time"
+    ExpandableIconButton(
+        label = if (reminded && !onNow) set else offer,
+        icon = Icons.Rounded.LiveTv,
+        alsoFits = if (onNow) null else if (reminded) offer else set,
+        onClick = {
+            if (onNow) {
+                android.util.Log.i("NeonFilm", "on tv: tune ${channel.name}")
+                com.lumera.app.livetv.LiveTv.want(channel.id)
+            } else {
+                reminded = com.lumera.app.livetv.LiveReminders.toggle(
+                    com.lumera.app.livetv.LiveReminders.Reminder(channel.id, channel.name, show.title, show.start)
+                )
+            }
         }
     )
 }

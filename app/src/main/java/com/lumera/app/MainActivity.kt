@@ -1191,7 +1191,8 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(Unit) { onSplashAppReady() }
                         var currentNav by remember { mutableStateOf(NavDestination.Home) }
                         val wantedChannel by com.lumera.app.livetv.LiveTv.wanted.collectAsState()
-                        LaunchedEffect(wantedChannel) { if (wantedChannel != null) currentNav = NavDestination.LiveTv }
+                        // (from a title page too: "On TV now" there tunes the channel, so the page gives way)
+                        LaunchedEffect(wantedChannel) { if (wantedChannel != null) { if (activeView == "details") activeView = "menu"; currentNav = NavDestination.LiveTv } }
                         // A search typed or said on the phone remote: the Search tab takes it
                         val ntTab by NtTab.wanted.collectAsState()
                         LaunchedEffect(ntTab) {

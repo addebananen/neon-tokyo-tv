@@ -679,6 +679,10 @@ with open(out + "/guide.xml", "w") as f:
             for title in shows[cid]:
                 f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 1800), cid, title.replace("&", "&amp;")))
                 at += 1800
+        if cid == "cinema":
+            # (a film of the catalog later on, so its title page says "On TV ... · Cinema Blue";
+            # after the drawn hours, so no other channel's times move)
+            f.write('<programme start="%s" stop="%s" channel="%s"><title>Dune: Part Two</title><desc>A made-up airing for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 166 * 60), cid))
     f.write("</tv>\n")
 PY
 # A channel that really plays: a minute and a half of the test film as a transport stream
@@ -951,6 +955,19 @@ adb logcat -d -s OsSearch:I | grep -E "channels:|programmes:" | tail -n 3 > "$OU
 grep -q "News 24" "$OUT/search-live.txt" || echo "::warning::the search never found the live channel News 24"
 grep -q "programmes: .*News at Eight" "$OUT/search-live.txt" || echo "::warning::the search never found the programme News at Eight on TV"
 key BACK; sleep 1
+# A film of the catalog on a channel later (the guide's last airing on Cinema Blue): its page
+# says so beside Play, "On TV ... · Cinema Blue" (a bare cap with the button in focus)
+adb logcat -c
+open_title movie tt15239678 "Dune: Part Two"
+if wait_for "Play\\|Resume" 30; then
+  sleep 3
+  if focus_seek "On TV" DPAD_RIGHT 6; then
+    sleep 1; adb exec-out screencap -p > "$OUT/page-film-on-tv.png"
+  fi
+fi
+adb logcat -d -s NeonFilm:I | grep "on tv:" | tail -n 2 > "$OUT/on-tv-log.txt"
+grep -q "on tv: Dune" "$OUT/on-tv-log.txt" || echo "::warning::Dune's page never said it is on TV"
+key BACK; sleep 1.5
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
 
