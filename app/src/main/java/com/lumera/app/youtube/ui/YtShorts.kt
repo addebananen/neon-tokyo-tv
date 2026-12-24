@@ -360,12 +360,6 @@ internal fun toggleChat(context: android.content.Context, now: com.lumera.app.yo
 }
 
 /**
- * Neon Tokyo OS: a live video's chat, as YouTube's TV app floats it: the last messages at the
- * right, newest at the foot, each on a small pool of its own (the video is never dimmed as a
- * whole). Fetched only while it shows.
- */
-@Composable
-/**
  * Neon Tokyo OS: the live chat's heading, a red LIVE mark and CHAT with how many watch: one for the
  * chat and for its waiting panel, so nothing moves when the chat comes (looks critic round 30).
  */
@@ -385,6 +379,11 @@ internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Bo
     )
 }
 
+/**
+ * Neon Tokyo OS: a live video's chat, as YouTube's TV app floats it: the last messages at the
+ * right, newest at the foot, each on a small pool of its own (the video is never dimmed as a
+ * whole). Fetched only while it shows.
+ */
 @Composable
 internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null) {
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
