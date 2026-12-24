@@ -1306,6 +1306,10 @@ adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab 
 ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
 sleep 12
 shot ytm-home; ycrash ytm-home
+# (the emoji font the OS carries, loaded half a second after the first screen of the process just
+# started: the chat's newer emoji drew as boxes without it; looks critic round 24)
+adb logcat -d -s NeonEmoji:I NeonEmoji:W | grep -v "^-" | tail -n 2 > "$OUT/ytm-emoji.txt" 2>&1 || true
+grep -q "bundled emoji font loaded" "$OUT/ytm-emoji.txt" || echo "::warning::The bundled emoji font did not load ($(tail -n 1 "$OUT/ytm-emoji.txt" | cut -c1-160))"
 key DPAD_DOWN; sleep 2
 shot ytm-focus; ycrash ytm-focus
 # YouTube Music's moods over the music tab: up to the chips, one to the right of All (New releases), OK
