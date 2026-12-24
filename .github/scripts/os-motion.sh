@@ -538,6 +538,21 @@ if [ -s "$OUT/episode-menu-log.txt" ]; then
     sleep 1.5
     adb logcat -d -s NeonFilm:* | grep "spoilers" | tail -n 2 >> "$OUT/episode-menu-log.txt"
     grep -q "spoilers hidden" "$OUT/episode-menu-log.txt" || echo "::warning::Hide stories of episodes ahead never took"
+    # "Story so far" (critic film round 29): three on along the row, OK held, the menu's line;
+    # the sheet tells the episodes before it (a bare cap, logged), Back closes it
+    for k in 1 2 3; do adb shell input keyevent DPAD_RIGHT; sleep 0.6; done
+    sleep 1
+    hold_keys 23 1.4; sleep 2
+    if tap_seek "Story so far"; then
+      sleep 2.5
+      adb exec-out screencap -p > "$OUT/page-series-story.png"
+      adb logcat -d -s NeonFilm:* | grep "story so far" | tail -n 1 >> "$OUT/episode-menu-log.txt"
+      grep -q "story so far" "$OUT/episode-menu-log.txt" || echo "::warning::Story so far did not open"
+      key BACK; sleep 1.5
+    else
+      echo "::warning::the episode menu had no Story so far"
+      key BACK; sleep 1.5
+    fi
   else
     echo "::warning::the episode menu had no Hide stories of episodes ahead"
     key BACK; sleep 1.5

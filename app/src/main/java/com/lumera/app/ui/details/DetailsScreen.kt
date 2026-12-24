@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
@@ -590,6 +591,13 @@ private fun DetailsScreenBody(
             // or not, and everything out before it watched in one go (critic film round 7, as Plex
             // and Infuse offer)
             var osEpisodeMenu by remember { mutableStateOf<MetaVideo?>(null) }
+            // Neon Tokyo OS: "Story so far" before an episode (its menu, or the button by Play)
+            var osStoryFor by remember { mutableStateOf<MetaVideo?>(null) }
+            osStoryFor?.let { ep ->
+                val told = remember(ep, currentMovie.videos) { osStoryBefore(currentMovie.videos, ep.season, ep.episode) }
+                if (told.isEmpty()) osStoryFor = null
+                else OsStorySoFar(series = currentMovie.name, before = ep, episodes = told, onClose = { osStoryFor = null })
+            }
             // Neon Tokyo OS: the page's own "How was it?" (critic film round 18), read again each
             // time the page takes focus back, so a rating given at the film's end shows here
             var osRateMenu by remember { mutableStateOf(false) }
@@ -621,6 +629,8 @@ private fun DetailsScreenBody(
                     subtitle = "Season ${ep.season}  ·  Episode ${ep.episode}",
                     choices = buildList<Pair<String, () -> Unit>> {
                         add("Choose a source" to { osPlayEpisode(ep, choose = true) })
+                        // (what came before it, told in short, critic film round 29)
+                        if (osStoryBefore(currentMovie.videos, ep.season, ep.episode).isNotEmpty()) add("Story so far" to { osStoryFor = ep })
                         add((if (seen) "Mark as unwatched" else "Mark as watched") to { viewModel.toggleEpisodeWatched(ep) })
                         if (behind) add("Mark watched up to here" to { viewModel.markWatchedUpTo(ep) })
                         // (this profile's choice for every series: the stills and stories of what
@@ -1031,6 +1041,17 @@ private fun DetailsScreenBody(
                                     pendingPlaybackTitle = epTitle
                                     viewModel.loadStreams(type, episodeStreamId(streamId, ep), epTitle, sourceSelectionId = trackId, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
                                 }
+                            )
+                        }
+
+                        // Neon Tokyo OS: back to a series after a while, what happened in the
+                        // episodes before the next one, told in short (critic film round 29)
+                        if (com.lumera.app.os.NeonOs.active && osShelf && resumeEpisode != null) {
+                            val toldBefore = remember(currentMovie.videos, resumeEpisode) { osStoryBefore(currentMovie.videos, resumeEpisode.season, resumeEpisode.episode).isNotEmpty() }
+                            if (toldBefore) ExpandableIconButton(
+                                label = "Story so far",
+                                icon = Icons.Rounded.AutoStories,
+                                onClick = { osStoryFor = resumeEpisode }
                             )
                         }
 

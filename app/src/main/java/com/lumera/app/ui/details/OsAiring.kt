@@ -52,3 +52,19 @@ internal fun osShufflePool(videos: List<MetaVideo>?, today: LocalDate = LocalDat
     }
     return out.filterNot { seen(it.season, it.episode) }.ifEmpty { out }
 }
+
+/**
+ * The episodes just before [season] [episode] that have a story, oldest first, at most [most]:
+ * "Story so far" for coming back to a series after a while (critic film round 29, as Apple TV
+ * and Prime Video recap). Specials (season 0) are left out; a first episode of a later season
+ * looks back on the last of the season before.
+ */
+internal fun osStoryBefore(videos: List<MetaVideo>?, season: Int, episode: Int, most: Int = 3): List<MetaVideo> =
+    videos.orEmpty()
+        .filter { v ->
+            v.season > 0 && v.episode > 0 && !v.overview.isNullOrBlank() &&
+                (v.season < season || (v.season == season && v.episode < episode))
+        }
+        .distinctBy { it.season to it.episode }
+        .sortedWith(compareBy({ it.season }, { it.episode }))
+        .takeLast(most)

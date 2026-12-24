@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.SkipNext
@@ -1994,6 +1995,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.startsWith("Hide") -> Icons.Rounded.VisibilityOff
         // (an episode's menu on a series page)
         label == "Choose a source" -> Icons.Rounded.Tune
+        label == "Story so far" -> Icons.Rounded.AutoStories
         label == "Mark as watched" -> Icons.Rounded.CheckCircleOutline
         label == "Mark as unwatched" -> Icons.Rounded.RemoveDone
         label == "Mark watched up to here" -> Icons.Rounded.DoneAll
