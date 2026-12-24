@@ -1832,7 +1832,10 @@ private fun OsOnTvButton(title: String) {
     LaunchedEffect(channel.id, show.start) {
         android.util.Log.i("NeonFilm", "on tv: ${show.title} ${if (onNow) "now" else time} on ${channel.name}")
     }
-    val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV $time  \u00B7  ${channel.name}"
+    // (with its day, "On TV today 17:06", as its menu and "Will record · Today 17:06" say it,
+    // critic film round 37)
+    val dayTime = if (time.firstOrNull()?.isDigit() == true) "today $time" else if (time.startsWith("Tomorrow")) "tomorrow" + time.removePrefix("Tomorrow") else time
+    val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV $dayTime  \u00B7  ${channel.name}"
     val set = "Reminder set  \u00B7  $time"
     // (held: record it, as the guide's menu would, from the film's own page; the button then
     // says so, critic film round 35: Plex DVR and YouTube TV record from a title's page)
@@ -1845,7 +1848,7 @@ private fun OsOnTvButton(title: String) {
         title = show.title,
         // (the airing said once, in the head, as the guide's menu says it; the rows the bare
         // actions)
-        subtitle = "${channel.name}  \u00B7  ${if (onNow) "On now, until ${com.lumera.app.livetv.hhmm(show.stop)}" else "$whenWords\u2013${com.lumera.app.livetv.hhmm(show.stop)}"}",
+        subtitle = "${channel.name}  \u00B7  ${if (onNow) "On now, until ${com.lumera.app.livetv.hhmm(show.stop)}" else "$whenWords \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"}",
         logo = channel.logo.takeIf { it.isNotBlank() },
         logoName = channel.name,
         choices = buildList<Pair<String, () -> Unit>> {
@@ -2355,7 +2358,7 @@ private fun CastCard(
                     .border(
                         width = if (isFocused) 2.dp else 0.dp,
                         // (Neon Tokyo OS: the white ring every other thing in focus wears)
-                        color = if (isFocused) (if (com.lumera.app.os.NeonOs.active) Color.White else accentColor) else Color.Transparent,
+                        color = if (isFocused) (if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.motion.OsLookLight.ring else accentColor) else Color.Transparent,
                         shape = CircleShape
                     )
             ) {
@@ -2502,7 +2505,7 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             .background(if (osGlass) (if (isFocused) Color(0xFF2B3446) else Color(0xFF151D2C)) else Color.White)
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
-                color = if (isFocused) (if (osGlass) Color.White else accentColor) else Color.Transparent,
+                color = if (isFocused) (if (osGlass) com.lumera.app.ui.motion.OsLookLight.ring else accentColor) else Color.Transparent,
                 shape = RoundedCornerShape(12.dp)
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }

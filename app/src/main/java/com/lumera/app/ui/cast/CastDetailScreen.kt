@@ -489,7 +489,7 @@ private fun FilmographyPoster(
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
                 // (OS: the white ring every other poster wears in focus, not the look's colour)
-                color = if (isFocused) (if (os) Color.White else accentColor) else Color.Transparent,
+                color = if (isFocused) (if (os) com.lumera.app.ui.motion.OsLookLight.ring else accentColor) else Color.Transparent,
                 shape = cardShape
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }

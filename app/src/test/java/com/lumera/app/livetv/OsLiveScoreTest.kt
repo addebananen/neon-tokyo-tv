@@ -64,4 +64,10 @@ class OsLiveScoreTest {
         assertEquals("2 \u2013 1", s.words)
         assertTrue(s.live)
     }
+
+    @Test
+    fun theScorerIsReadFromTheNotice() {
+        org.junit.Assert.assertEquals("Luleå", OsLiveScore.scorer("Goal for Luleå  \u00B7  3 \u2013 1"))
+        org.junit.Assert.assertNull(OsLiveScore.scorer("Something else"))
+    }
 }

@@ -289,7 +289,7 @@ private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onFocused: () -
                 .graphicsLayer { scaleX = lift; scaleY = lift }
                 .clip(shape)
                 .background(Color(0xFF101828))
-                .border(if (focused) 2.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
+                .border(if (focused) 2.dp else 0.dp, if (focused) com.lumera.app.ui.motion.OsLookLight.ring else Color.Transparent, shape)
                 .clickable(interactionSource = source, indication = null, onClick = onClick)
                 .focusable(interactionSource = source)
         ) {

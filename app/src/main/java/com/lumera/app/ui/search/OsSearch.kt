@@ -1398,6 +1398,7 @@ private fun OsPosterCell(
         // (cut on the last whole letter of line two, never "Funny and …" with a space before the
         // dots, critic film round 36)
         var cut by remember(name) { mutableStateOf<String?>(null) }
+        val longWord = remember(name) { name.split(' ', '\n').any { it.trim(',', '.', ':', ';', '!', '?').length >= 10 } }
         Text(
             cut ?: shown,
             fontFamily = GlassFamily, fontSize = nameSize.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
@@ -1410,7 +1411,9 @@ private fun OsPosterCell(
             // "Homeco" over "ming", critic film round 36)
             style = androidx.compose.ui.text.TextStyle(
                 lineBreak = if (plainBreak) androidx.compose.ui.text.style.LineBreak.Simple else androidx.compose.ui.text.style.LineBreak.Heading,
-                hyphens = androidx.compose.ui.text.style.Hyphens.Auto
+                // (only for a word too wide for the cell: balanced breaking hyphenated words that
+                // fit, "Tru-" over "man Show", "Mon-" over "sters, Inc.", critic film round 37)
+                hyphens = if (longWord) androidx.compose.ui.text.style.Hyphens.Auto else androidx.compose.ui.text.style.Hyphens.None
             ),
             maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
             // (one size for every caption, a long one ending in "…" on its second line: stepped

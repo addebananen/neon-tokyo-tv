@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -211,6 +212,14 @@ private fun ComingUpTile(
     var held by remember { mutableIntStateOf(0) }
     Box(
         modifier
+            // (room kept for the lift, so the tiles beside it move aside and every gap stays
+            // whole, as the title page's buttons do: a tile grown into the gap left 5 px, critic
+            // film round 37)
+            .layout { m, c ->
+                val p = m.measure(c)
+                val extra = kotlin.math.round(p.width * (lift - 1f)).toInt().coerceAtLeast(0)
+                layout(p.width + extra, p.height) { p.place(if (first) 0 else extra / 2, 0) }
+            }
             .width(250.dp)
             .height(96.dp)
             .graphicsLayer {
@@ -239,8 +248,13 @@ private fun ComingUpTile(
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when (u.kind) {
-                    OsUpcoming.Kind.RECORD, OsUpcoming.Kind.RECORDING ->
-                        Box(Modifier.size(8.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
+                    // (the guide's own red marks: a dot while it records, a ring when set, a dot in
+                    // a ring for a record-every rule; a dot for "WILL RECORD" said "recording now"
+                    // in the guide's words, critic film round 37)
+                    OsUpcoming.Kind.RECORDING -> com.lumera.app.livetv.OsRecMark('r')
+                    OsUpcoming.Kind.RECORD -> com.lumera.app.livetv.OsRecMark(
+                        if (u.channelId != null && com.lumera.app.livetv.LiveRecordings.follows(u.channelId, u.title)) 'e' else 's'
+                    )
                     OsUpcoming.Kind.REMIND ->
                         Icon(Icons.Outlined.NotificationsActive, null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
                     OsUpcoming.Kind.OUT ->

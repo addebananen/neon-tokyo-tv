@@ -227,12 +227,21 @@ fun LiveTvPlayer(
     }?.takeIf { liveHere }
     // (the score last seen, and of which match: another channel's match is no goal)
     var scoreWas by remember { mutableStateOf<Pair<String, OsLiveScore.Score>?>(null) }
+    // (who scored the goal just seen: the banner's chip says it for 8 s)
+    var goalBy by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(goalBy) {
+        if (goalBy == null) return@LaunchedEffect
+        delay(8_000)
+        goalBy = null
+    }
     LaunchedEffect(score, matchOn?.title) {
         val title = matchOn?.title
         val was = scoreWas?.takeIf { it.first == title }?.second
         if (title != null && score != null) {
             OsLiveScore.goal(title, was, score)?.let {
-                toast = it
+                goalBy = OsLiveScore.scorer(it)
+                // (the notice only while the banner can't say it, with the channel list open)
+                if (listOpen || goalBy == null) toast = it
                 // (the banner up with the new score by the match's name, as a score bug would)
                 if (!listOpen) { banner = true; poke = System.currentTimeMillis() }
                 android.util.Log.i("NeonLive", "score: $it on ${channel.name}")
@@ -793,6 +802,7 @@ fun LiveTvPlayer(
                     replay = replaying, replayable = !channel.catchup.isNullOrBlank() && channel.archiveDays > 0,
                     ahead = ahead, reminded = { p -> LiveReminders.has(channel.id, p.start) },
                     score = score,
+                    goalBy = goalBy,
                     behindMs = if (fromStart != 0L) behindMs + (if (pausedSince != 0L) (System.currentTimeMillis() - pausedSince).coerceAtLeast(0L) else 0L) else 0L
                 )
                 else Banner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)

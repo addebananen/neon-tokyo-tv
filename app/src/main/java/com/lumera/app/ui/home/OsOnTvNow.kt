@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -163,6 +164,14 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
     val run = l.show.progress(now)
     Box(
         modifier
+            // (room kept for the lift, so the tiles beside it move aside and every gap stays
+            // whole, as the title page's buttons do: a tile grown into the gap left 5 px, critic
+            // film round 37)
+            .layout { m, c ->
+                val p = m.measure(c)
+                val extra = kotlin.math.round(p.width * (lift - 1f)).toInt().coerceAtLeast(0)
+                layout(p.width + extra, p.height) { p.place(if (first) 0 else extra / 2, 0) }
+            }
             .width(260.dp)
             .height(112.dp)
             .graphicsLayer {
@@ -213,7 +222,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                "${hhmm(l.show.start)}\u2013${hhmm(l.show.stop)}  \u00B7  ${osLeftWords(l.show.stop, now)}",
+                "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}  \u00B7  ${osLeftWords(l.show.stop, now)}",
                 fontFamily = GlassFamily,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
@@ -249,7 +258,7 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
         Spacer(Modifier.height(10.dp))
         Text(
             listOfNotNull(
-                "${hhmm(l.show.start)}\u2013${hhmm(l.show.stop)}",
+                "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}",
                 osLeftWords(l.show.stop, now),
                 l.next?.let { "Next ${hhmm(it.start)} ${it.title}" }
             ).joinToString("  \u00B7  "),

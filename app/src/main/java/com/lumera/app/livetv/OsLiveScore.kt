@@ -120,6 +120,9 @@ object OsLiveScore {
         }
         return "Goal for $who  \u00B7  ${now.words}"
     }
+
+    /** Who a goal notice from [goal] names: "Luleå" from "Goal for Luleå  ·  3 – 1". */
+    fun scorer(notice: String): String? = notice.removePrefix("Goal for ").substringBefore("  \u00B7  ").takeIf { notice.startsWith("Goal for ") && it.isNotBlank() }
 }
 
 /**
@@ -128,8 +131,34 @@ object OsLiveScore {
  * does not shift the chip.
  */
 @Composable
-internal fun OsScoreChip(score: OsLiveScore.Score, modifier: Modifier = Modifier) {
+internal fun OsScoreChip(score: OsLiveScore.Score, modifier: Modifier = Modifier, goalBy: String? = null) {
     val shape = RoundedCornerShape(50)
+    // (a goal just scored: for a few seconds the chip itself says so, cyan with "GOAL · Luleå",
+    // where the eye already is; a notice at the top was gone before it was read, critic film
+    // round 37)
+    if (goalBy != null && score.live) {
+        val navy = Color(0xFF0A1426)
+        Row(
+            modifier
+                .background(com.lumera.app.ui.components.NeonPalette.Cyan, shape)
+                .padding(horizontal = 12.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "GOAL  \u00b7  ${goalBy.uppercase()}",
+                color = navy, fontSize = 11.sp, lineHeight = 13.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                score.words,
+                color = navy, fontSize = 18.sp, lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+            )
+        }
+        return
+    }
     Row(
         modifier
             .background(Color.Black.copy(alpha = 0.45f), shape)

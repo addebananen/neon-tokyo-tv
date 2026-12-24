@@ -90,7 +90,9 @@ internal fun OsLiveBanner(
     /** Catch-up: 1 OK would play on at 1.25x until live, 2 it is doing so (OK: normal speed). */
     catchUp: Int = 0,
     /** The score of the match on now, from SHL (only while the picture is live). */
-    score: OsLiveScore.Score? = null
+    score: OsLiveScore.Score? = null,
+    /** A goal just scored, by this side: the chip says it for a few seconds. */
+    goalBy: String? = null
 ) {
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     // (played off the archive: the programme playing, which may be over on live already)
@@ -153,7 +155,7 @@ internal fun OsLiveBanner(
                     // (a match on now: its score beside its name, as live sport on Apple TV shows it)
                     if (score != null && later == null && on != null && problem == null) {
                         Spacer(Modifier.width(16.dp))
-                        OsScoreChip(score)
+                        OsScoreChip(score, goalBy = goalBy)
                     }
                     // (OS on the box: a programme being kept, or set to be, says so beside its name)
                     val kept = later ?: on
@@ -753,21 +755,27 @@ internal fun behindOf(ms: Long): String {
 
 /** "1 h 4 min left", "42 min left", as the Top Shelf and the guide write it. */
 /**
- * The letters a channel with no logo of its own wears: its name's first three ("HOC" for Hockey
- * Live), or with a number in its name the first letter and the number ("N24" for News 24), and
- * never letters that read as a label ("NEW" over News 24 read as a badge, whole-OS round 54).
+ * The letters a channel with no logo of its own wears: its words' initials ("HL" for Hockey
+ * Live), a one-word name's first three ("SPO" for Sportkanalen), or with a number in its name the
+ * first letter and the number ("N24" for News 24), and never letters that read as a label.
  */
 internal fun osChannelLetters(name: String): String {
     val words = name.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return ""
     val number = words.drop(1).firstOrNull { w -> w.all { it.isDigit() } }
     if (number != null && !words.first().all { it.isDigit() }) return (words.first().take(1) + number).take(4).uppercase()
-    val three = words.joinToString("").take(3).uppercase()
-    if (three in LABEL_LETTERS && words.size > 1) return words.take(3).joinToString("") { it.take(1) }.uppercase()
-    return three
+    // (two words or more: their initials, "HL" for Hockey Live; three letters of the first read
+    // as a cut-off word, "HOC", "DEE", "NOR", critic film round 37)
+    if (words.size > 1) {
+        val initials = words.take(3).joinToString("") { it.take(1) }.uppercase()
+        if (initials !in LABEL_LETTERS) return initials
+        return words.first().take(3).uppercase()
+    }
+    val one = words.first()
+    return (if (one.length <= 4) one else one.take(3)).uppercase()
 }
 
-private val LABEL_LETTERS = setOf("NEW", "TOP", "HOT", "ADS", "OFF", "BET")
+private val LABEL_LETTERS = setOf("NEW", "TOP", "HOT", "ADS", "OFF", "BET", "NO", "OK", "ON", "GO", "UP", "AD")
 
 internal fun leftOf(ms: Long): String {
     // (whole minutes up, so every place that says it, the banner, the digits box, the list and the

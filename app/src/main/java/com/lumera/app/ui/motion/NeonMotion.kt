@@ -130,7 +130,9 @@ fun Modifier.neonFocus(
     // (Neon Tokyo OS: the ring in the look's own light, a white with a quarter of its colour, so a
     // look turns the light in focus as its name says: Ember warm, Aurora mint, Ice frost; only the
     // rail pill and the glow took it, critic film round 36)
-    val ringColor = if (NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, androidx.tv.material3.MaterialTheme.colorScheme.primary, 0.28f) else Color.White
+    // (the look's own light, not the page's: a title page tints its theme from the poster, and the
+    // ring there went cream or pink, critic film round 37)
+    val ringColor = if (NeonOs.active) OsLookLight.ring else Color.White
     var restSince by remember { mutableStateOf(0L) }
     var now by remember { mutableStateOf(0L) }
     LaunchedEffect(focused) {
@@ -476,4 +478,14 @@ fun Modifier.glint(focused: Boolean): Modifier = composed {
             )
         )
     }
+}
+
+/**
+ * Neon Tokyo OS: the look's own light for every focus ring (posters, stills, cast circles): white
+ * with about a quarter of the look's colour. Set by the app's theme; a page that tints its own
+ * colours from a poster leaves it as it is.
+ */
+object OsLookLight {
+    var primary by mutableStateOf(Color.White)
+    val ring: Color get() = androidx.compose.ui.graphics.lerp(Color.White, primary, 0.28f)
 }

@@ -418,7 +418,7 @@ fun BasePlayerScaffold(
         if (barSeekPreviewMs == null) return@LaunchedEffect
         // (Neon Tokyo OS: the picture stays as long as the time pill over the playhead, one
         // moment for both: round 45 saw the pill with no picture over it)
-        delay(if (com.lumera.app.os.NeonOs.active) 2_500L else 1_400L)
+        delay(if (com.lumera.app.os.NeonOs.active) 3_500L else 1_400L)
         barSeekPreviewMs = null
     }
 
@@ -1160,7 +1160,9 @@ fun BasePlayerScaffold(
                             playbackController.seekTo(to)
                             // ("50%", as English writes it, critic film round 35)
                             val words = if (n == 0) "From the start" else "${n}0%  \u00B7  ${formatTime(to)}"
-                            if (showControls) notify(words) else { numberJump = words }
+                            // (over the knob the time is the knob's own, read as it plays on: a
+                            // fixed "3:00" stood beside 3:08 on the counter, critic film round 37)
+                            if (showControls) notify(words) else { numberJump = if (n == 0) words else "${n}0%" }
                             seekOverlayLong = true
                             if (showControls) scheduleHideControls() else showSeekOverlayTemporarily()
                             android.util.Log.i("NeonMoments", "number key $n: to ${to / 1000} s")
@@ -3418,7 +3420,9 @@ private fun FocusableSeekBar(
         if (skippedAt == 0L) return@LaunchedEffect
         scrubbing = true
         OsScrubbing.value = true
-        delay(2_500)
+        // (3.5 s, the seek picture's own while: at 2.5 s the pill had gone with the picture still
+        // over the knob, CI run 663's m-63)
+        delay(3_500)
         scrubbing = false
         OsScrubbing.value = false
     }
@@ -3671,7 +3675,7 @@ private fun SeekOverlay(
             var pillW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             Box(Modifier.fillMaxWidth().height(20.dp).onSizeChanged { barW = it.width }) {
                 ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = light)
-                val words = jump ?: if (kotlin.math.abs(moved) >= 1_000L) {
+                val words = jump?.let { j -> if (j.endsWith("%")) "$j  \u00b7  ${formatTime(currentPositionMs)}" else j } ?: if (kotlin.math.abs(moved) >= 1_000L) {
                     "${formatTime(currentPositionMs)}  \u00b7  ${if (moved > 0) "+" else "\u2212"}${formatTime(kotlin.math.abs(moved))}"
                 } else null
                 if (words != null && durationMs > 0L) {
