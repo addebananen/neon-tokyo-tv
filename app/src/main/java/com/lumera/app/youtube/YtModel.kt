@@ -686,7 +686,15 @@ class YtModel(private val scope: CoroutineScope) {
                 } else null
                 val resume = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull())
                 homeExtras.update { it.copy(resume = resume, subs = subs?.await(), ready = true) }
-            } else homeExtras.update { it.copy(resume = localResume(), ready = true) }
+            } else {
+                homeExtras.update { it.copy(resume = localResume(), subs = null, ready = true) }
+                // (Neon Tokyo OS, signed out: the newest from the channels followed on this TV, as
+                // the account's subscriptions are shown signed in: function critic round 18)
+                if (com.lumera.app.os.NeonOs.active && YtFollows.all().isNotEmpty()) launch {
+                    val vids = runCatching { YtFollows.rows() }.getOrNull().orEmpty().drop(1).flatMap { it.items }.filter { !it.isShorts }.take(16)
+                    if (vids.isNotEmpty()) homeExtras.update { it.copy(subs = YtRow(osEn("Senaste från kanalerna du följer", "Latest from channels you follow"), vids, null, 0)) }
+                }
+            }
             shorts.join()
         }
     }
