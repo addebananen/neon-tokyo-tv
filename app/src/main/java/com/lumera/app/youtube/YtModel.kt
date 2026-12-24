@@ -231,6 +231,10 @@ class YtModel(private val scope: CoroutineScope) {
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             YtLocalLists.changes.drop(1).collect { libraryNow() }
         }
+        // (a Short or video turned down from the player's More leaves the rows too, as from a card)
+        if (com.lumera.app.os.NeonOs.active) scope.launch {
+            YtPlayback.notWanted.collect { dropCard(it) }
+        }
     }
 
     private fun listenAgainNow() {

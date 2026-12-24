@@ -2715,6 +2715,9 @@ object YtPlayback {
      * Neon Tokyo OS: "Not interested" from the player's More, as on a card: YouTube is told, and a
      * Short goes on to the next one (function critic round 16 found Shorts without it).
      */
+    /** Neon Tokyo OS: videos turned down from the player ("Not interested"), for the rows to drop them (function critic round 18). */
+    val notWanted = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+
     fun notInterested() {
         val v = _state.value.video ?: return
         if (v.raw?.feedbackToken == null) return
@@ -2722,6 +2725,7 @@ object YtPlayback {
             val ok = YtEngine.notInterested(v)
             Log.i("NeonYouTube", "not interested in ${v.id}: ${if (ok) "taken" else "refused"}")
             say(if (ok) "Got it: fewer like this" else "YouTube didn\u2019t take it, try again")
+            if (ok) notWanted.tryEmit(v.id)
             if (ok && _state.value.shorts && _state.value.video?.id == v.id && _state.value.upNext.isNotEmpty()) app?.let { next(it, skipped = true) }
         }
     }
