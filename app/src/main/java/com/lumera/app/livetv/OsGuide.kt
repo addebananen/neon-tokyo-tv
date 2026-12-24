@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -242,6 +243,17 @@ internal fun OsGuideHero(
     val nowNext = remember(programmes, at) { programmes?.nowNext(at) }
     val on = nowNext?.now
     val next = nowNext?.next
+    // (OS: a match on now has its score by its name, as the banner has it, critic film round 37)
+    val matchOn = if (!com.lumera.app.os.NeonOs.active) null else on?.takeIf { it.isOn(now) && OsTeams.teamsOf(it.title).size == 2 }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(matchOn?.title, matchOn?.start) {
+        if (matchOn == null) return@LaunchedEffect
+        while (true) {
+            OsLiveScore.games(context)
+            kotlinx.coroutines.delay(OsLiveScore.everyMs.coerceAtLeast(30_000L))
+        }
+    }
+    val score = matchOn?.let { OsLiveScore.of(it.title, OsLiveScore.seen, now, it.start, it.stop) }
     // (tall enough for the programme's story under its times: at 112 dp the story was laid out
     // 4 px high, critic round 2)
     // (100 dp, tighter round its four lines: the guide's head left room for only four rows,
@@ -276,6 +288,10 @@ internal fun OsGuideHero(
             if (com.lumera.app.BuildConfig.NEON_OS && channel != null && on != null && LiveRecordings.has(channel.id, on.start)) {
                 Spacer(Modifier.width(12.dp))
                 OsRecChip(LiveRecordings.isRecording(channel.id, on.start))
+            }
+            if (score != null) {
+                Spacer(Modifier.width(14.dp))
+                OsScoreChip(score)
             }
         }
         Spacer(Modifier.height(3.dp))

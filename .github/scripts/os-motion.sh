@@ -1309,6 +1309,9 @@ PY
   adb exec-out screencap -p > "$OUT/player-corner.png"
   key DPAD_DOWN DPAD_RIGHT; sleep 1.5
   adb exec-out screencap -p > "$OUT/player-corner-browse.png"
+  # (4 s without a key: the keys leave, the picture alone with its name and progress line)
+  sleep 4.5
+  adb exec-out screencap -p > "$OUT/player-corner-rest.png"
   key MEDIA_PLAY_PAUSE; sleep 2.5
   adb exec-out screencap -p > "$OUT/player-corner-full.png"
   sleep 5

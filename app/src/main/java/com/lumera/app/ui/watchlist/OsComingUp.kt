@@ -142,6 +142,8 @@ internal fun OsComingUpRow(
     startPadding: Dp,
     drawerRequester: FocusRequester,
     entryRequester: FocusRequester?,
+    /** The first tile's, always: where the focus goes when the row under it empties. */
+    firstRequester: FocusRequester? = null,
     onTune: (String) -> Unit,
     onOpen: (OsUpcoming) -> Unit,
     onCancel: (OsUpcoming) -> Unit
@@ -177,6 +179,7 @@ internal fun OsComingUpRow(
                     modifier = Modifier
                         .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
                         .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
+                        .then(if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                         .onFocusChanged { s -> if (s.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 },
                     onClick = {
                         android.util.Log.i("NeonFilm", "coming up: open ${u.title} (${u.kind})")

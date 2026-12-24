@@ -1,6 +1,16 @@
 package com.lumera.app.ui.player.os
 
 import android.view.KeyEvent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -53,6 +63,10 @@ object OsMini {
     /** Brings the corner film back full screen; the film app sets it. */
     internal var full: (() -> Unit)? = null
 
+    /** When a key last came while the film was in the corner: its keys show again for a moment. */
+    var poke by mutableStateOf(0L)
+        private set
+
     private var heldStop = false
     private var swallowBackUp = false
 
@@ -97,6 +111,7 @@ object OsMini {
             }
             return false
         }
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) poke = e.eventTime
         when (e.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> {
                 if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) toFull()
@@ -156,46 +171,83 @@ internal fun BoxScope.OsMiniShadow(k: Float) {
 }
 
 /**
- * Over the corner film (drawn after the player): a hairline round it and a strip under it, the
- * film's name and its keys ("Play/Pause  Full screen", "Back  Hold to stop"), on the sheet's navy so
- * it reads over any page.
+ * Over the corner film (drawn after the player): a hairline round it, its name on a scrim at the
+ * picture's foot and a thin line of how far in it is, all inside the picture, so nothing hangs
+ * under it over the page's rows (a 105 px plate under it covered the tops of the posters, critic
+ * film round 37). Its keys ("Play/Pause  Full screen", "Back  Hold to stop") show for 4 s when it
+ * comes to the corner and after any key, then leave the picture alone.
  */
 @Composable
-internal fun BoxScope.OsMiniStrip(k: Float, title: String) {
+internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float = { 0f }) {
+    // (the keys: on arrival, and again for 4 s after any key the box gets)
+    val poke = OsMini.poke
+    var keysOn by remember { mutableStateOf(true) }
+    LaunchedEffect(poke, k >= 0.99f) {
+        keysOn = true
+        delay(4_000)
+        keysOn = false
+    }
+    val keysK by animateFloatAsState(if (keysOn) 1f else 0f, tween(260), label = "miniKeys")
+    // (how far in, read once a second, in the line's own draw)
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(1_000); tick++ } }
     Box(
         Modifier
             .align(Alignment.TopEnd)
             .padding(top = OsMini.TOP, end = OsMini.RIGHT)
             .size(OsMini.WIDTH, OsMini.HEIGHT)
             .graphicsLayer { alpha = k }
+            .clip(RoundedCornerShape(2.dp))
             .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(2.dp))
-    )
-    Column(
-        Modifier
-            .align(Alignment.TopEnd)
-            .padding(top = OsMini.TOP + OsMini.HEIGHT, end = OsMini.RIGHT)
-            .width(OsMini.WIDTH)
-            .graphicsLayer {
-                alpha = k
-                translationY = (1f - k) * -12.dp.toPx()
-            }
-            .background(STRIP, RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
-            .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
     ) {
-        Text(
-            title,
-            style = LocalTextStyle.current.merge(TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        // (the scrim: the picture's foot dark enough for its name and keys)
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(86.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f + 0.2f * keysK))))
         )
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // (the live banner's Play/Pause keycap, drawn, one key everywhere)
-            com.lumera.app.livetv.PlayPauseHint("Full screen")
-            Spacer(Modifier.weight(1f))
-            com.lumera.app.os.OsKeyHint("Back", "Hold to stop")
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = 11.dp)
+        ) {
+            if (keysK > 0.01f) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = keysK; translationY = (1f - keysK) * 6.dp.toPx() },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // (the live banner's Play/Pause keycap, drawn, one key everywhere)
+                    com.lumera.app.livetv.PlayPauseHint("Full screen")
+                    Spacer(Modifier.weight(1f))
+                    com.lumera.app.os.OsKeyHint("Back", "Hold to stop")
+                }
+                Spacer(Modifier.height((8f * keysK).dp))
+            }
+            Text(
+                title,
+                style = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+        // (how far in: a 3 px line at the picture's very foot, as the player's own bar)
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(3.dp)
+                .drawBehind {
+                    if (tick < 0) return@drawBehind
+                    drawRect(Color.White.copy(alpha = 0.22f))
+                    val f = progress().coerceIn(0f, 1f)
+                    if (f > 0f) drawRect(Color.White, size = Size(size.width * f, size.height))
+                }
+        )
     }
 }
 
-private val STRIP = Color(0xF00A1226)

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,9 +49,14 @@ object OsLiveScore {
 
     /** The games the score can come from: the followed team's season (or the CI's made-up one). */
     suspend fun games(context: Context, now: Long = System.currentTimeMillis()): List<HockeyGame>? {
-        fake?.let { f -> return listOfNotNull(fakeGame(f, now)) }
-        return HomeHockey.games(context, now)
+        val got = fake?.let { f -> listOfNotNull(fakeGame(f, now)) } ?: HomeHockey.games(context, now)
+        if (got != null) seen = got
+        return got
     }
+
+    /** The games last asked for, by any page: the guide's head and the film home's tiles read them. */
+    var seen by androidx.compose.runtime.mutableStateOf<List<HockeyGame>>(emptyList())
+        private set
 
     /**
      * The score of the match [title] names, airing [start] to [stop], from [games]: null when the

@@ -524,7 +524,10 @@ fun PlayerScreen(
                 }
             }
         )
-        if (miniK > 0.001f) OsMiniStrip(miniK, pauseInfo.title)
+        if (miniK > 0.001f) OsMiniStrip(miniK, pauseInfo.title) {
+            val u = playbackController.uiState.value
+            if (u.durationMs > 0L) u.positionMs.toFloat() / u.durationMs else 0f
+        }
     }
 }
 

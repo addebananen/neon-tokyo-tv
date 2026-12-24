@@ -97,6 +97,31 @@ internal fun osLeftWords(stop: Long, now: Long): String {
 internal object OsOnTvFocus {
     var live by mutableStateOf<OsLiveNow?>(null)
     const val ROW_ID = "os_on_tv_now"
+
+    /** The score of [l]'s match, live or just over, or null. */
+    fun scoreOf(l: OsLiveNow, now: Long): com.lumera.app.livetv.OsLiveScore.Score? =
+        com.lumera.app.livetv.OsLiveScore.of(l.show.title, com.lumera.app.livetv.OsLiveScore.seen, now, l.show.start, l.show.stop)
+}
+
+/**
+ * A match's score in a tile's own size and ink: "2 – 1" in a small pill after its name (the banner
+ * alone had it, critic film round 37).
+ */
+@Composable
+private fun TileScore(score: com.lumera.app.livetv.OsLiveScore.Score, ink: Color, size: Int = 14) {
+    Text(
+        score.words,
+        fontFamily = GlassFamily,
+        fontSize = size.sp,
+        lineHeight = (size + 4).sp,
+        fontWeight = FontWeight.Bold,
+        color = ink,
+        maxLines = 1,
+        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+        modifier = Modifier
+            .background(ink.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .padding(horizontal = 9.dp, vertical = 1.dp)
+    )
 }
 
 /**
@@ -114,6 +139,16 @@ internal fun OsOnTvNowRow(
     onTune: (OsLiveNow) -> Unit
 ) {
     if (list.isEmpty()) return
+    // (a match on: SHL asked for its score now and then, as the banner does)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val anyMatch = remember(list) { list.any { OsTeams.teamsOf(it.show.title).size == 2 } }
+    androidx.compose.runtime.LaunchedEffect(anyMatch) {
+        if (!anyMatch) return@LaunchedEffect
+        while (true) {
+            com.lumera.app.livetv.OsLiveScore.games(context)
+            kotlinx.coroutines.delay(com.lumera.app.livetv.OsLiveScore.everyMs.coerceAtLeast(30_000L))
+        }
+    }
     Column(Modifier.graphicsLayer { clip = false }) {
         Text(
             "On TV now",
@@ -210,16 +245,24 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 )
             }
             Spacer(Modifier.height(6.dp))
-            Text(
-                l.show.title,
-                fontFamily = GlassFamily,
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            val score = OsOnTvFocus.scoreOf(l, now)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    l.show.title,
+                    fontFamily = GlassFamily,
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (score != null) {
+                    Spacer(Modifier.width(8.dp))
+                    TileScore(score, ink)
+                }
+            }
             Spacer(Modifier.height(3.dp))
             Text(
                 "${hhmm(l.show.start)} \u2013 ${hhmm(l.show.stop)}  \u00B7  ${osLeftWords(l.show.stop, now)}",
@@ -255,6 +298,11 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(620.dp)
         )
+        // (a match on: its score as the banner's chip shows it, under its name)
+        OsOnTvFocus.scoreOf(l, now)?.let { score ->
+            Spacer(Modifier.height(10.dp))
+            com.lumera.app.livetv.OsScoreChip(score)
+        }
         Spacer(Modifier.height(10.dp))
         Text(
             listOfNotNull(

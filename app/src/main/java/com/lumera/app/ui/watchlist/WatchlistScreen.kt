@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.lumera.app.ui.motion.osTopFade
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,6 +148,7 @@ fun WatchlistScreen(
         else osUpcoming(recordingsNow, remindersNow, waitsNow, System.currentTimeMillis())
     }
     LaunchedEffect(upcoming.size) { if (upcoming.isNotEmpty()) android.util.Log.i("NeonFilm", "coming up: ${upcoming.size}, first ${upcoming.first().title}") }
+    val comingUpFirst = remember { FocusRequester() }
 
     androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides watchedIds) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -274,11 +276,15 @@ fun WatchlistScreen(
                 }
             }
         } else {
+            val pageScroll = androidx.compose.foundation.rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // (scrolled down, the page melts into the top edge instead of slicing through
+                    // WATCHLIST and its lines, critic film round 37)
+                    .osTopFade(56.dp, clear = 0.25f) { pageScroll.value > 0 }
                     // (OS: a third row, so the page goes down to it)
-                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)
+                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.verticalScroll(pageScroll) else Modifier)
                     .padding(top = topPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -427,6 +433,7 @@ fun WatchlistScreen(
                         startPadding = startPadding,
                         drawerRequester = drawerRequester,
                         entryRequester = if (movies.isEmpty() && series.isEmpty()) entryRequester else null,
+                        firstRequester = comingUpFirst,
                         onTune = { c -> com.lumera.app.livetv.LiveTv.want(c) },
                         onOpen = { u -> if (u.id != null) onMovieClick(MetaItem(id = u.id, type = u.type ?: "movie", name = u.title)) },
                         onCancel = { u ->
@@ -447,6 +454,9 @@ fun WatchlistScreen(
                         startPadding = startPadding,
                         drawerRequester = drawerRequester,
                         entryRequester = if (movies.isEmpty() && series.isEmpty() && upcoming.isEmpty()) entryRequester else null,
+                        // (the last one forgotten: the focus up to the row above, Coming up or the
+                        // first, and the rail stays shut, critic film round 37)
+                        upRequester = if (upcoming.isNotEmpty()) comingUpFirst else if (movies.isNotEmpty() || series.isNotEmpty()) entryRequester else null,
                         onOpen = onMovieClick,
                         onForget = { viewModel.forget(it) }
                     )
@@ -507,6 +517,7 @@ private fun OsWatchedRow(
     startPadding: androidx.compose.ui.unit.Dp,
     drawerRequester: FocusRequester,
     entryRequester: FocusRequester?,
+    upRequester: FocusRequester? = null,
     onOpen: (MetaItem) -> Unit,
     onForget: (OsWatched) -> Unit
 ) {
@@ -575,7 +586,10 @@ private fun OsWatchedRow(
                                                 going = null
                                                 // (the last one: the focus to this page's place in the rail
                                                 // first, before the row goes)
-                                                if (list.size <= 1) runCatching { drawerRequester.requestFocus() }
+                                                if (list.size <= 1) {
+                                                    val up = upRequester?.let { r -> runCatching { r.requestFocus() }.isSuccess } == true
+                                                    if (!up) runCatching { drawerRequester.requestFocus() }
+                                                }
                                                 onForget(g)
                                             }
                                         }
