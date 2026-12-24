@@ -496,6 +496,13 @@ object YtPlayback {
             given.take(n) + given.drop(n).filterNot { it.id in nope && it.id != video.id }
         } else given
         if (os && music && fresh) MusicListens.pickedAfresh(video.id)
+        // (Neon Tokyo OS: the next song's words looked up while this one plays: function critic round 18)
+        if (os && music) scope.launch {
+            delay(12_000)
+            val s = _state.value
+            if (s.video?.id != video.id) return@launch
+            s.upNext.firstOrNull { it.playable && !it.isLive }?.let { n -> runCatching { LyricsFinder.prefetch(n) } }
+        }
         // (a list played as one ends with a fresh pick outside it: function critic round 17)
         if (fresh && video.id !in pickedList) pickedList = emptySet()
         val kept = own.coerceIn(0, given.size)
