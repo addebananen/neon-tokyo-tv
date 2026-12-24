@@ -804,7 +804,9 @@ fun YtRowView(
                         else -> "videos"
                     }
                 }
-                SeeAllTile("${row.items.size} $noun", square, vertical, onSeeAll)
+                // (a row YouTube still has more of says so, "40+ videos": function critic round 23
+                // read its first page's count as the whole)
+                SeeAllTile("${row.items.size}${if (row.canGrow) "+" else ""} $noun", square, vertical, onSeeAll)
             }
         }
         }
