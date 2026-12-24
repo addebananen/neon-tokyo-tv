@@ -20,6 +20,16 @@ class OsKeepStepsTest {
     }
 
     @Test
+    fun leftStepsBackTheWayRightCame() {
+        var keep = 0
+        val seen = mutableListOf<Int>()
+        repeat(5) { keep = osKeepBefore(keep); seen += keep }
+        assertEquals(listOf(1, 3, 5, 10, 0), seen)
+        assertEquals(5, osKeepBefore(4))
+        assertEquals(0, osKeepBefore(20))
+    }
+
+    @Test
     fun saidInWords() {
         assertEquals("every one", osKeepWords(0))
         assertEquals("only the newest", osKeepWords(1))

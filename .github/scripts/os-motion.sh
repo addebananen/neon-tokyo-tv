@@ -882,16 +882,20 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     key BACK; sleep 1
     adb logcat -d -s NeonRecord:* | tail -n 10 > "$OUT/live-record-every-log.txt"
     grep -q "every: " "$OUT/live-record-every-log.txt" || echo "::warning::Record every kept no rule"
-    # The rule's own choices under it, each saying what is set: OK on "Keeps every one", then the
-    # menu again with the focus on that line, now "Keeps the last 5" (a bare cap and the log)
+    # The rule's own choices under it, value lines stepped by the remote with the menu open:
+    # focus on "Keeps every one", Right (the last 10), Right (the last 5), Left (the last 10
+    # again); a bare cap with the line in focus and the log
+    adb logcat -c
     hold_keys 23 1.4; sleep 1.5
-    if tap_seek "Keeps every one"; then
-      sleep 1.5
-      hold_keys 23 1.4; sleep 1.5
-      focus_seek "Keeps the last" DPAD_DOWN 16 || echo "::warning::the focus never reached the rule's keep line"
+    if focus_seek "Keeps every one" DPAD_DOWN 16; then
+      key DPAD_RIGHT; sleep 0.8
+      key DPAD_RIGHT; sleep 0.8
+      key DPAD_LEFT; sleep 1.2
       adb exec-out screencap -p > "$OUT/live-record-rule.png"
+      adb logcat -d -s NeonLive:* | grep "keeps " | tail -n 4 > "$OUT/live-record-rule-log.txt"
       key BACK; sleep 1
       adb logcat -d -s NeonRecord:* | grep -q "keep the last" || echo "::warning::the rule took no keep-the-last choice"
+      tail -n 1 "$OUT/live-record-rule-log.txt" | grep -q "keeps the last 10" || echo "::warning::Left did not step the keep line back to the last 10"
     else
       echo "::warning::no Keeps every one under the record-every rule"
       key BACK; sleep 1

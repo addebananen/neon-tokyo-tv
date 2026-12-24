@@ -67,6 +67,8 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -1038,6 +1040,11 @@ fun LiveTvScreen(
             value = pageTitles.mapNotNull { t -> osFindTitle(context, t)?.let { t to it } }.toMap()
             android.util.Log.i("NeonLive", "menu: pages for ${pageTitles.joinToString()}: ${value.keys.joinToString().ifEmpty { "none" }}")
         }
+        // (a value line's step back, Left: Right and OK are the line's own action)
+        val stepBacks = HashMap<String, () -> Unit>()
+        val stepLines = HashMap<String, () -> Unit>()
+        // (rules stepped while the menu is open: what they no longer keep goes once it closes)
+        val stepped = remember(channel.id) { mutableSetOf<String>() }
         ChoiceDialog(
             title = if (aboutLater) remindable!!.title else channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
@@ -1089,13 +1096,30 @@ fun LiveTvScreen(
                         // set, critic film round 28)
                         // (OK steps through every one, the last 10, 5, 3 and the newest only,
                         // critic film round 29)
-                        val keepNext = osKeepAfter(rule.keep)
-                        add(("Keeps ${osKeepWords(rule.keep)}\nOK keeps ${osKeepWords(keepNext)}" + if (keepNext == 0) " instead" else "") to {
-                            LiveRecordings.keepNext(channel.id, p.title)
-                        })
-                        add((if (rule.newOnly) "Skips repeats\nOK records repeats too" else "Records repeats too\nOK skips them") to {
+                        // (a value line, ◄ ► stepping through the choices with the menu open, as
+                        // a TV's settings do: OK alone stepped on and the choices were unseen,
+                        // with no way back, critic film rounds 33 and 35)
+                        val keepLine = "${CHOICE_STEP}Keeps ${osKeepWords(rule.keep)}\n$CHOICE_ON_FOCUS\u25C0 \u25B6 changes how many are kept"
+                        val keepOn: () -> Unit = {
+                            LiveRecordings.keepNext(channel.id, p.title, prune = false)
+                            stepped += p.title
+                            android.util.Log.i("NeonLive", "menu: ${p.title} keeps ${osKeepWords(LiveRecordings.ruleOf(channel.id, p.title)?.keep ?: 0)}")
+                        }
+                        add(keepLine to keepOn)
+                        stepLines[keepLine] = keepOn
+                        stepBacks[keepLine] = {
+                            LiveRecordings.keepBack(channel.id, p.title, prune = false)
+                            stepped += p.title
+                            android.util.Log.i("NeonLive", "menu: ${p.title} keeps ${osKeepWords(LiveRecordings.ruleOf(channel.id, p.title)?.keep ?: 0)}")
+                        }
+                        val repeatsLine = "$CHOICE_STEP${if (rule.newOnly) "Skips repeats" else "Records repeats too"}\n$CHOICE_ON_FOCUS\u25C0 \u25B6 ${if (rule.newOnly) "records repeats too" else "skips repeats"}"
+                        val repeatsFlip: () -> Unit = {
                             LiveRecordings.newOnly(context, channel, p.title, !rule.newOnly, guide[channel.epgId])
-                        })
+                        }
+                        add(repeatsLine to repeatsFlip)
+                        // (two values: either way flips it)
+                        stepLines[repeatsLine] = repeatsFlip
+                        stepBacks[repeatsLine] = repeatsFlip
                     } else add("Record every \u201C${p.title}\u201D" to {
                         LiveRecordings.follow(context, channel, p.title, guide[channel.epgId])
                     })
@@ -1240,7 +1264,11 @@ fun LiveTvScreen(
                 }
                 add("New list with this channel" to { naming = channel })
             },
-            onDismiss = { channelMenu = null },
+            onDismiss = {
+                stepped.forEach { LiveRecordings.settle(channel.id, it) }
+                stepped.clear()
+                channelMenu = null
+            },
             // (OS: the channel at the menu's head, its number, logo and what is on now)
             // (with the guide moved later, the programme the menu's reminder is about: "On now"
             // over "Remind me · 22:04 Overtime" named two programmes, critic film round 7)
@@ -1260,7 +1288,12 @@ fun LiveTvScreen(
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null,
-            logoName = channel.name
+            logoName = channel.name,
+            onStep = { line, forward ->
+                val act = if (forward) stepLines[line] else stepBacks[line]
+                act?.invoke()
+                act != null
+            }
         )
     }
 
@@ -1845,7 +1878,9 @@ internal fun ChoiceDialog(
     /** Whose letters stand in the tile when [logo] is blank (the channel's, not a programme's). */
     logoName: String? = null,
     /** The line the focus starts on (the Rate menu starts on "Like it", critic film round 21). */
-    focusIndex: Int = 0
+    focusIndex: Int = 0,
+    /** Left and Right on a line that steps through values (true: taken), the menu staying open. */
+    onStep: ((label: String, forward: Boolean) -> Boolean)? = null
 ) {
     val first = remember { FocusRequester() }
     val focusAt = focusIndex.takeIf { it in choices.indices && choices[it].first != CHOICE_DIVIDER && !choices[it].first.startsWith(CHOICE_HEAD) }
@@ -1969,7 +2004,19 @@ internal fun ChoiceDialog(
                         )
                         return@forEachIndexed
                     }
-                    OsChoiceRow(label, if (index == focusAt) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
+                    OsChoiceRow(
+                        label,
+                        (if (index == focusAt) Modifier.focusRequester(first) else Modifier).then(
+                            if (onStep == null) Modifier else Modifier.onPreviewKeyEvent { e ->
+                                val right = e.key == Key.DirectionRight
+                                if (e.type != KeyEventType.KeyDown || (!right && e.key != Key.DirectionLeft)) false
+                                else onStep(label, right)
+                            }
+                        )
+                    ) {
+                        // (OK on a value line steps it on, as Right does, the menu staying open)
+                        if (onStep == null || !label.startsWith(CHOICE_STEP) || !onStep(label, true)) { onDismiss(); action() }
+                    }
                     if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
                 }
                 }
@@ -2027,9 +2074,12 @@ internal fun ChoiceDialog(
 
 /** OS: one line of [ChoiceDialog]'s glass menu: its icon (told by what it does) and its words. */
 @Composable
-private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    // (a value line: ‹ › round its value, Left and Right step it, CHOICE_STEP)
+    val step = line.startsWith(CHOICE_STEP)
+    val label = if (step) line.substring(CHOICE_STEP.length) else line
     val lit by animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(150), label = "choiceRow")
     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.88f), Color(0xFF0A1726), lit)
     // (a line marked with its state, as the Recordings list's are: CHOICE_MARK, then a letter)
@@ -2123,9 +2173,22 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        if (below == null || !twoLines) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // (a value line's words between ‹ ›: the chevrons say Left and Right step it, faint at
+        // rest, full in focus, as the Settings value rows of the OS)
+        val head: @Composable () -> Unit = {
+            if (!step) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                val chevron = ink.copy(alpha = 0.35f + 0.5f * lit)
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = null, tint = chevron, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(2.dp))
+                Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(2.dp))
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = chevron, modifier = Modifier.size(18.dp))
+            }
+        }
+        if (below == null || !twoLines) head()
         else Column {
-            Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            head()
             // (a key's words only on the line in focus: "OK reminds you of this one" stood
             // under every airing, critic film round 31)
             Text(
@@ -2195,3 +2258,6 @@ internal const val CHOICE_ON_FOCUS = "\u2062"
  * e kept every time, s set, k kept, w kept and watched, x not kept (the Recordings list); b another airing to be reminded of, n one already reminded of (the channel menu).
  */
 internal const val CHOICE_MARK = "\u2064"
+
+/** A menu line that steps through values with Left and Right (the menu's onStep says how). */
+internal const val CHOICE_STEP = "\u2061"
