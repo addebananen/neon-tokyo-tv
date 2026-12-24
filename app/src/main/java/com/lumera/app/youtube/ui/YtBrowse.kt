@@ -641,7 +641,10 @@ fun FeedScreen(
             // (Neon Tokyo OS: the first row of the music, with the moods over it, stays where it is
             // drawn, the tab's name and the moods in sight; looks critic round 7 found the music tab
             // opening with both scrolled away, the first row pulled up to where deeper rows rest)
-            else -> YtRowsPivot(at = if (hero) HEADER_H + 37.dp else 48.dp, skip = { moodsShown && rowZero[0] }) { LazyColumn(
+            // (Neon Tokyo OS: on any tab with its name on top, the first row stays where it is drawn:
+            // pulled 7 dp up to the pivot, the list counted as scrolled and its top fade wiped the
+            // tab's name and search away; looks critic round 19 found Explore with no name, m-114)
+            else -> YtRowsPivot(at = if (hero) HEADER_H + 37.dp else 48.dp, skip = { (moodsShown || (hero && com.lumera.app.os.NeonOs.active)) && rowZero[0] }) { LazyColumn(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
                 // (OS: once scrolled, the rows melt into the top of the screen)
@@ -672,7 +675,8 @@ fun FeedScreen(
                         onFocused = {
                             model.focused.value = it; focusedKey = rowKeys[i]
                             rowZero[0] = i == 0
-                            if (moodsShown && i == 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.animateScrollToItem(0) }
+                            // (back up to the first row from deeper ones: the list to its top, the tab's name in sight)
+                            if ((moodsShown || (hero && com.lumera.app.os.NeonOs.active)) && i == 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.animateScrollToItem(0) }
                         },
                         onNeedMore = { model.more(feed, it) },
                         square = squareRow,
