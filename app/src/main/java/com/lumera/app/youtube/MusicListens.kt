@@ -42,9 +42,12 @@ internal object MusicListens {
         heardAt[kept.id] = System.currentTimeMillis()
         // (heard as part of the album or playlist playing, or on its own: a song outside it ends
         // the page's play; function critic round 16 found a time window guessing it)
-        val page = playingPage
+        // (a song outside the page (a Play next, a guest's) no longer ends the page's play: the
+        // rest of the album still counts as the album; function critic round 17)
+        val page = playingPage?.takeIf { System.currentTimeMillis() - playingPageAt < 3 * 3_600_000L }
         if (page != null && kept.id in page.second) heardFrom[kept.id] = page.first
-        else { heardFrom.remove(kept.id); if (page != null) playingPage = null }
+        else heardFrom.remove(kept.id)
+        pageKnown.add(kept.id)
         cache = now
         version++
         changes.value = version
@@ -265,11 +268,19 @@ internal object MusicListens {
     private val heardFrom = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** The page playing now (its id and its songs), from [addPage] until a song outside it is heard. */
     @Volatile private var playingPage: Pair<String, Set<String>>? = null
+    /** A song picked afresh (not a queue's next): the page's play is over unless the song is in it. */
+    fun pickedAfresh(id: String) { val p = playingPage ?: return; if (id !in p.second) playingPage = null }
+    /** When [playingPage] was played: a page's play is over three hours after, whatever came between. */
+    @Volatile private var playingPageAt = 0L
+    /** The songs kept since each song's page was written down (the others keep the old guess). */
+    private val pageKnown: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private fun song(o: JSONObject): YtVideo? {
         val id = o.optString("id").takeIf { it.length == 11 } ?: return null
         o.optLong("w").takeIf { it > 0 }?.let { heardAt.putIfAbsent(id, it) }
         o.optString("pg").takeIf { it.isNotBlank() }?.let { heardFrom.putIfAbsent(id, it) }
+        // (kept since pages were written down: no page said means heard on its own)
+        if (o.has("pg")) pageKnown.add(id)
         val title = o.optString("t").takeIf { it.isNotBlank() } ?: return null
         val channel = o.optString("c")
         return YtVideo(
@@ -435,6 +446,7 @@ internal object MusicListens {
         YtMusicApi.notePage(page.id, page.type)
         val heard = Heard(card, System.currentTimeMillis(), page.songs.take(100).map { it.id }.toSet())
         playingPage = page.id to page.songs.map { it.id }.toSet()
+        playingPageAt = System.currentTimeMillis()
         val now = (listOf(heard) + pages()).distinctBy { it.card.id }.take(MAX_PAGES)
         pagesCache = now
         version++
@@ -490,8 +502,11 @@ internal object MusicListens {
         // page keep the old guess: heard within three hours of the page's playing)
         fun fromPage(id: String): Boolean {
             heardFrom[id]?.let { pg -> return pages.any { it.card.id == pg } }
+            // (written down with no page: heard on its own; the old guess only for songs kept
+            // before pages were written down, function critic round 17)
+            if (id in pageKnown) return false
             val at = heardAt[id] ?: return false
-            return pages.any { p -> id in p.songs && at >= p.at && at - p.at < 3 * 3_600_000L && heardFrom.isEmpty() }
+            return pages.any { p -> id in p.songs && at >= p.at && at - p.at < 3 * 3_600_000L }
         }
         val mixed = (pages.map { it.card to it.at } + songs.filter { !fromPage(it.id) }.mapIndexed { i, v -> v to (heardAt[v.id] ?: (-i).toLong()) })
             .sortedByDescending { it.second }.map { it.first }

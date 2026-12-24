@@ -1093,12 +1093,14 @@ private fun ControlDeck(
                     val behindLive by remember { derivedStateOf { clock().behindLive > 20_000 } }
                     val early = osDeck && now.countdown?.early == true
                     val extras = if (!osDeck) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive, early, now.resumedFrom > 0).count { it }
-                    if (now.channelId != null && extras < 2) TextChip(osEn("Kanal", "Channel")) { onChannel() }
                     // (Neon Tokyo OS: a live video's chat on the deck itself, in Subscribe's place, the
                     // stream's own thing to turn on: it was two steps away in More; the channel's page
                     // still subscribes)
+                    // (and kept beside one other chip, Go live, in Channel's place then: function critic
+                    // round 17 found it gone as soon as the viewer fell behind the edge)
                     val chatChip = osDeck && now.video?.isLive == true && now.chatKey != null
-                    if (chatChip && extras == 0) TextChip(if (liveChatOn.value) "Hide chat" else "Show chat") {
+                    if (now.channelId != null && extras < 2 && !(chatChip && extras == 1)) TextChip(osEn("Kanal", "Channel")) { onChannel() }
+                    if (chatChip && extras < 2) TextChip(if (liveChatOn.value) "Hide chat" else "Show chat") {
                         liveChatOn.value = !liveChatOn.value
                         YtSettings.get(context).liveChat = liveChatOn.value
                         android.util.Log.i("YtPlayer", "live chat ${if (liveChatOn.value) "on" else "off"} from the deck")

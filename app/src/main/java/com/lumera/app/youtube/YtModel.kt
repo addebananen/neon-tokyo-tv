@@ -307,6 +307,19 @@ class YtModel(private val scope: CoroutineScope) {
     val toast = MutableStateFlow<Pair<String, Long>?>(null)
     fun toast(text: String) { toast.value = text to System.nanoTime() }
 
+    /**
+     * Neon Tokyo OS: a card YouTube was told "Not interested" in, taken out of every tab's rows it
+     * stands in, as YouTube's own app takes it away (function critic round 17: it stayed in its row).
+     */
+    fun dropCard(id: String) {
+        listOf(home, explore, music, library, subscriptions, searchResults).forEach { f ->
+            f.update { feed ->
+                if (feed.rows.none { r -> r.items.any { it.id == id } }) feed
+                else feed.copy(rows = feed.rows.map { r -> if (r.items.any { it.id == id }) r.copy(items = r.items.filter { it.id != id }) else r }.filter { it.items.isNotEmpty() })
+            }
+        }
+    }
+
     /** The card that had focus before a screen opened on top, to give it back afterwards. */
     var lastFocus: FocusRequester? = null
 

@@ -162,14 +162,15 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             ruleFocused == 4 -> "Phones can\u2019t pause; the remote still can."
                             // (Adding songs is for tonight only, not kept for the next party, and
                             // says so only while it has focus: function critic round 16)
-                            ruleFocused == 2 && p?.paused != true -> "Guests add songs from their phones. OK closes it for tonight."
+                            ruleFocused == 2 && p?.paused != true -> "Guests add songs from their phones. OK closes it for this party."
                             ruleFocused == 2 -> "Guests can\u2019t add songs until you open it again."
                             ruleFocused == 0 && skip == YtParty.SkipRule.Anyone -> "Any guest skips the song at once."
                             ruleFocused == 0 -> "Phones can\u2019t skip; the remote still can."
                             // (at rest it says how the rules change, not the first rule again: looks
                             // critic round 12, m-124)
                             // (kept for the next party, which "for tonight" didn\u2019t say: function critic round 15)
-                            else -> "OK on a rule changes it. The TV keeps it for the next party."
+                            // (and which one isn't kept, so the two lines never disagree: function critic round 17)
+                            else -> "OK on a rule changes it. The TV keeps them for the next party, all but Adding songs."
                         },
                         style = Yt.body(13.sp, Yt.Muted), maxLines = 2,
                         modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 14.dp)

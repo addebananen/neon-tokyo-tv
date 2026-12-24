@@ -457,14 +457,18 @@ class YouTubeActivity : ComponentActivity() {
                 // (Neon Tokyo OS: a video's channel page from its details; the name searched only
                 // when YouTube doesn't say, function critic round 16)
                 if (NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable) lifecycleScope.launch {
+                    // (said at once, the details can take a few seconds: function critic round 17)
+                    if (video.channelId?.startsWith("UC") != true) model.toast("Opening $who\u2026")
                     val id = video.channelId?.takeIf { it.startsWith("UC") }
                         ?: kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtEngine.metadata(video) }.getOrNull() }?.channelId?.takeIf { it.isNotBlank() }
                     android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} ${id ?: "not said, searched by name"}")
-                    if (id != null) model.push(YtScreen.Channel(id, who)) else bySearch()
+                    if (id != null) model.push(YtScreen.Channel(id, who)) else { model.toast("Searching for $who"); bySearch() }
                 } else bySearch()
             }
             com.lumera.app.youtube.ui.CardAction.NotInterested -> lifecycleScope.launch {
                 val ok = YtEngine.notInterested(video)
+                // (Neon Tokyo OS: and the card goes from its row: function critic round 17)
+                if (ok && NeonOs.active) model.dropCard(video.id)
                 model.toast(if (ok) "Got it: fewer videos like this" else "YouTube didn't take it, try again")
             }
             com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {

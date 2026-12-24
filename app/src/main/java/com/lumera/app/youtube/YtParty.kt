@@ -681,7 +681,7 @@ object YtParty {
                 // Neon Tokyo OS: a guest pauses or plays the music, when the host lets guests; the
                 // phone says which it wants, so two pressing at once don't undo each other
                 if (!NeonOs.active || YtPlayback.state.value.video == null) return
-                if (_info.value?.guestPause != true) { note(g, "tvpause", "Bara TV:n pausar musiken i kväll", "Only the TV pauses the music tonight"); return }
+                if (_info.value?.guestPause != true) { note(g, "tvpause", "Bara TV:n pausar musiken på det här partyt", "Only the TV pauses the music at this party"); return }
                 val forId = m.optString("id")
                 if (forId.isNotEmpty() && forId != YtPlayback.state.value.video?.id) { note(g, "ended", "Den låten hade redan tagit slut", "That song had already ended"); return }
                 // (once every few seconds for the whole party: a guest can't make the music stutter
@@ -709,7 +709,7 @@ object YtParty {
                 if (NeonOs.active && YtPlayback.state.value.upNext.isEmpty()) { note(g, "nothingnext", "Inget i kön att hoppa till", "Nothing in the queue to skip to"); return }
                 // Neon Tokyo OS: the host decides who skips: any guest at once, or only the TV
                 val rule = if (NeonOs.active) _info.value?.skip ?: SkipRule.Anyone else SkipRule.Anyone
-                if (rule == SkipRule.TvOnly) { note(g, "tvonly", "Bara TV:n hoppar över låtar i kväll", "Only the TV skips songs tonight"); return }
+                if (rule == SkipRule.TvOnly) { note(g, "tvonly", "Bara TV:n hoppar över låtar på det här partyt", "Only the TV skips songs at this party"); return }
                 // One skip per eight seconds for the whole party: two guests pressing at once skip one song, not two
                 val now = System.currentTimeMillis()
                 if (now - lastSkipAt < 8_000) { note(g, "skipped", "Någon hoppade precis över", "Someone just skipped"); return }

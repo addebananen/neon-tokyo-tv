@@ -495,6 +495,7 @@ object YtPlayback {
             val nope = MusicListens.disliked()
             given.take(n) + given.drop(n).filterNot { it.id in nope && it.id != video.id }
         } else given
+        if (os && music && fresh) MusicListens.pickedAfresh(video.id)
         val kept = own.coerceIn(0, given.size)
         if (fresh) given.take(kept).map { it.id }.toSet().let { ids -> synchronized(byHand) { byHand.retainAll(ids) } }
         val queue = if (shuffleNow && fresh && given.size - kept > 1) given.take(kept) + given.drop(kept).shuffled().also { unshuffled = listOf(video.id) + given.drop(kept).map { v -> v.id } } else given
