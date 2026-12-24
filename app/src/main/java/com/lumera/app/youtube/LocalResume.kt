@@ -13,6 +13,7 @@ internal object LocalResume {
     private const val PREFS = "yt_local_resume"
     private const val KEY = "v"
     private const val MAX = 200
+    private const val DONE = "done"
 
     @Volatile private var app: Context? = null
 
@@ -42,10 +43,32 @@ internal object LocalResume {
         return places[id]
     }
 
+    /** The last 300 videos seen to their end here (function critic round 16: let go, they counted as never seen). */
+    private val finished = LinkedHashSet<String>()
+
+    /** [id] seen to its end: its place let go, kept among the finished. */
+    @Synchronized fun finish(id: String) {
+        load()
+        places.remove(id)
+        finished.remove(id)
+        finished.add(id)
+        while (finished.size > 300) finished.remove(finished.first())
+        persist()
+        version.value++
+    }
+
+    /** Begun or seen to the end on this box. */
+    @Synchronized fun seen(id: String): Boolean {
+        load()
+        return places.containsKey(id) || id in finished
+    }
+
     private fun load() {
         if (loaded) return
         loaded = true
-        val raw = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(KEY, null) ?: return
+        val prefs = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
+        prefs.getString(DONE, null)?.split(',')?.filter { it.isNotBlank() }?.let { finished.addAll(it) }
+        val raw = prefs.getString(KEY, null) ?: return
         raw.split(',').forEach { part ->
             val at = part.lastIndexOf(':')
             if (at > 0) part.substring(at + 1).toLongOrNull()?.let { places[part.substring(0, at)] = it }
@@ -54,6 +77,6 @@ internal object LocalResume {
 
     private fun persist() {
         val text = places.entries.joinToString(",") { "${it.key}:${it.value}" }
-        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.apply() }
+        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.apply() }
     }
 }

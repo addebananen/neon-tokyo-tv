@@ -110,7 +110,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
         android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got?.size ?: "no answer"}")
     }
     if (naming && com.lumera.app.os.NeonOs.active) {
-        NewPlaylistSheet(active, onDone = { name ->
+        NewPlaylistSheet(active, music = com.lumera.app.youtube.YtPlayback.state.value.let { it.songMode && it.video?.id == videoId }, onDone = { name ->
             naming = false
             if (name != null) scope.launch {
                 slots = null
@@ -149,13 +149,15 @@ private const val RETRY_PLAYLISTS = -3
  * takes the focus); OK on Create, or the keyboard's Done, makes it. [onDone] null: left unmade.
  */
 @Composable
-private fun NewPlaylistSheet(active: Boolean, onDone: (String?) -> Unit) {
+private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, onDone: (String?) -> Unit) {
     var name by remember { mutableStateOf("") }
+    // (one press makes one playlist: a second OK while YouTube answers made two; function critic round 16)
+    var sent by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     // (Back leaves the name unmade and the list shows again, not the whole menu closed)
     androidx.activity.compose.BackHandler(enabled = active) { onDone(null) }
     LaunchedEffect(active) { if (active) { delay(120); runCatching { field.requestFocus() } } }
-    val make = { if (name.isNotBlank()) onDone(name.trim().take(150)) }
+    val make = { if (name.isNotBlank() && !sent) { sent = true; onDone(name.trim().take(150)) } }
     Column(
         Modifier
             .padding(end = 55.dp, bottom = 36.dp)
@@ -187,7 +189,7 @@ private fun NewPlaylistSheet(active: Boolean, onDone: (String?) -> Unit) {
                 }
             }
         )
-        Text("Private, on your account. The song goes in first.", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
+        Text(if (music) "Private, on your account. The song goes in first." else "Private, on your account. The video goes in first.", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TextChip("Create", lit = name.isNotBlank()) { make() }
             TextChip("Cancel") { onDone(null) }

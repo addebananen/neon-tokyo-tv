@@ -2546,7 +2546,8 @@ object YtPlayback {
                     // on this box counts as seen; with none newer, its newest not yet seen: function
                     // critic round 15 found the newest taken whatever had ended)
                     val uploads = channel?.let { id -> kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtEngine.channelUploads(id) }.getOrNull() } }?.items.orEmpty()
-                    fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && LocalResume.get(v.id) == null
+                    // (seen to its end here, or mostly watched on YouTube, counts as seen too: function critic round 16)
+                    fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && !LocalResume.seen(v.id) && v.watchedPercent < 90
                     val at = uploads.indexOfFirst { it.id == ended.id }
                     val upload = (if (at > 0) uploads.take(at).lastOrNull(::fresh) else null) ?: uploads.firstOrNull(::fresh)
                     if (upload != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
@@ -3019,7 +3020,7 @@ object YtPlayback {
         // (Neon Tokyo OS: kept on the box too, for when YouTube keeps no place; a video near its end let go)
         if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode) {
             val dur = player.duration
-            if (dur > 0 && pos >= dur - 20_000) LocalResume.remove(id) else LocalResume.put(id, pos)
+            if (dur > 0 && pos >= dur - 20_000) LocalResume.finish(id) else LocalResume.put(id, pos)
         }
         scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
     }
