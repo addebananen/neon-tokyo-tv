@@ -848,9 +848,14 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
                     // (and waits until the party's line has gone, PARTY_NEWS_MS: function critic round 24
                     // still read both together; never left out, the party's line tells of guests, not
                     // of a part skipped: function critic round 25)
-                    val partyAt = YtParty.info.value?.lastEventAt ?: 0L
-                    val wait = if (partyAt > 0) PARTY_NEWS_MS + 300L - (android.os.SystemClock.uptimeMillis() - partyAt) else 0L
-                    if (wait > 0) delay(minOf(wait, PARTY_NEWS_MS + 300L))
+                    // (and asked again after the wait: newer news may have come meanwhile; at most
+                    // three waits: function critic round 26)
+                    repeat(3) {
+                        val partyAt = YtParty.info.value?.lastEventAt ?: 0L
+                        val wait = if (partyAt > 0) PARTY_NEWS_MS + 300L - (android.os.SystemClock.uptimeMillis() - partyAt) else 0L
+                        if (wait <= 0) return@repeat
+                        delay(minOf(wait, PARTY_NEWS_MS + 300L))
+                    }
                     skipSaid = osSkipped(sk.first)
                     delay(2600)
                     skipSaid = null
@@ -1060,9 +1065,18 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             var opened by remember { mutableStateOf(-1) }
             // (Neon Tokyo OS: on the queue's own inset, its shelves' names as the pane's other
             // headings, tracked capitals: looks critic round 16 set Related beside Up next, m-132/m-121)
+            // (Neon Tokyo OS: its rows past the pane's foot melt away as the queue's do, never cut
+            // hard: looks critic round 26, m-139)
+            val relatedList = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyColumn(
+                state = relatedList,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                contentPadding = if (NeonOs.active) PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 40.dp) else PaddingValues(0.dp)
+                contentPadding = if (NeonOs.active) PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 40.dp) else PaddingValues(0.dp),
+                modifier = Modifier.osBottomFade(56.dp) {
+                    val info = relatedList.layoutInfo
+                    val last = info.visibleItemsInfo.lastOrNull()
+                    relatedList.canScrollForward && last != null && last.offset + last.size > info.viewportEndOffset - info.afterContentPadding
+                }.osTopFade(36.dp, clear = 0.2f) { relatedList.canScrollBackward }
             ) {
                 list.forEachIndexed { r, row ->
                     item(key = "h$r") {

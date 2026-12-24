@@ -605,7 +605,7 @@ fun YtCard(
                     ), localeList = androidx.compose.ui.text.intl.LocaleList(if (video.title.any { it in '\uAC00'..'\uD7A3' } && video.title.none { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA } }) "ko" else "ja"))
                     plainTitle -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple)
                     else -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
-                }
+                }.let { s2 -> if (osTitle && opensFullWidth(video.title)) s2.copy(fontFeatureSettings = "halt") else s2 }
             },
             // (Neon Tokyo OS: a Short's title on two lines as well: one line cut nearly every one;
             // looks critic round 23)
@@ -785,7 +785,14 @@ fun YtRowView(
             // walk left the row for the header's search pill, where OK opened the search; function
             // critic round 23)
             val seeAllShown = onSeeAll != null && row.items.size > 1
-            itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
+            // (Neon Tokyo OS: a card keeps its key whatever its place, a repeat counted apart, so a new
+            // first card, a song just heard in Listen again, never takes the focus off the card in
+            // it: function critic round 26)
+            val cardKeys = remember(row.items) {
+                if (!com.lumera.app.os.NeonOs.active) null
+                else { val seen = HashMap<String, Int>(); row.items.map { v -> val n = seen.merge(v.key, 1, Int::plus)!!; if (n == 1) v.key else "${v.key}#$n" } }
+            }
+            itemsIndexed(row.items, key = { i, v -> cardKeys?.getOrNull(i) ?: "${v.key}#$i" }) { i, v ->
                 val m = (if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                     .then(if (com.lumera.app.os.NeonOs.active && i == row.items.lastIndex && !seeAllShown) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
                 YtCard(
@@ -834,7 +841,8 @@ private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClic
                 .graphicsLayer { val z = 1f + 0.06f * lit; scaleX = z; scaleY = z }
                 .clip(RoundedCornerShape(Yt.CardCorner))
                 .background(androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, lit))
-                .border(1.dp, Yt.Line.copy(alpha = 1f - lit), RoundedCornerShape(Yt.CardCorner))
+                // (no rim at rest, a plate like a card's picture: beside a focused card its line read
+                // as a second focus ring; looks critic round 26, m-116)
                 .onFocusChanged { focused = it.isFocused }
                 .focusProperties { right = FocusRequester.Cancel }
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
@@ -1195,6 +1203,13 @@ internal fun titleBreaks(t: String): String =
         // (a full-width closing bracket has its own space: one more after it read as a double gap;
         // looks critic round 24, m-106)
         .let { fullWidthGaps(it) }
+
+/**
+ * Neon Tokyo OS: whether a title opens with a full-width bracket ("【MV】..."), whose own half-blank
+ * pushed its first line right of its column; such titles are set with the font's half-width
+ * punctuation ("halt"): looks critic round 26, m-106.
+ */
+internal fun opensFullWidth(t: String): Boolean = t.trimStart().firstOrNull()?.let { it in "\u3010\u300C\u300E\uFF08\u3008\u300A\u3014" } == true
 
 /** Neon Tokyo OS: no space after a full-width closing bracket ("【MV】 Song" as "【MV】Song"), which carries its own. */
 internal fun fullWidthGaps(t: String): String = t.replace(FULL_CLOSE_GAP, "$1")

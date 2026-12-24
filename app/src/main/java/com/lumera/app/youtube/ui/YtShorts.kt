@@ -492,7 +492,10 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
             Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)
         ) {
-        lines.takeLast(if (compact) 4 else 7).forEach { line ->
+        // (Neon Tokyo OS: the panel's messages as big as the comments', six at a time: looks critic
+        // round 26 read the chat as the smallest words in the app, m-102)
+        val big = os && !compact
+        lines.takeLast(if (compact) 4 else if (big) 6 else 7).forEach { line ->
             // (Neon Tokyo OS: a Super Chat on a pool of its own colour, its amount first: function
             // critic round 20 found Super Chats, memberships and badges all read as plain lines)
             val paid = if (os && line.color != 0L) Color(line.color.toInt()) else null
@@ -508,11 +511,11 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 // (the writer's initial on their colour under the picture, as channels have it: an
                 // empty grey disc where no picture came; looks critic round 8)
                 Box(
-                    Modifier.size(22.dp).clip(CircleShape)
+                    Modifier.size(if (big) 26.dp else 22.dp).clip(CircleShape)
                         .background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(line.author.ifBlank { "?" }), Color.Black, 0.3f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(line.author.trimStart('@').take(1).uppercase(), style = Yt.body(11.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
+                    Text(line.author.trimStart('@').take(1).uppercase(), style = Yt.body(if (big) 12.sp else 11.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
                     AsyncImage(line.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 }
                 Spacer(Modifier.width(8.dp))
@@ -537,7 +540,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     // (the row itself left to right, as the screen is: the name first beside its
                     // picture, the message in its own direction inside its isolate; looks critic
                     // round 21 found a right-to-left row moving "@name" to the line's far end, m-102)
-                    style = Yt.body(13.sp, Yt.Text).let { st ->
+                    style = Yt.body(if (big) 15.sp else 13.sp, Yt.Text).let { st ->
                         if (os) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr) else st
                     },
                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,

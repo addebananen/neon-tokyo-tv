@@ -532,7 +532,9 @@ fun CardMenuSheet(
                     // video's still cropped to the middle, so the header keeps one shape and the
                     // title one place; looks critic round 13, m-123/m-124)
                     val squareHere = com.lumera.app.os.NeonOs.active && paneWidth != null
-                    if (anchor == null) {
+                    // (Neon Tokyo OS: nor beside Now Playing's own big cover, from its More button:
+                    // looks critic round 26 found the cover twice, m-132..134)
+                    if (anchor == null && !(com.lumera.app.os.NeonOs.active && YtCardMenu.place == YtCardMenu.Place.Playing)) {
                         AsyncImage(
                             cover ?: if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
                             modifier = Modifier.width(if (round || cover != null || squareHere) 64.dp else 112.dp)
