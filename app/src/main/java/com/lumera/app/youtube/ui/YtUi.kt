@@ -17,6 +17,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -730,7 +731,9 @@ fun YtRowView(
     modifier: Modifier = Modifier,
     square: Boolean = false,
     firstRequester: FocusRequester? = null,
-    vertical: Boolean = false
+    vertical: Boolean = false,
+    /** Neon Tokyo OS: the row ends in "See all", its page with Play all (the library's rows). */
+    onSeeAll: (() -> Unit)? = null
 ) {
     val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
     val gutter = LocalYtGutter.current
@@ -775,7 +778,43 @@ fun YtRowView(
                     modifier = m
                 )
             }
+            if (onSeeAll != null && row.items.size > 1) item(key = "see-all") {
+                SeeAllTile(row.items.size, square, vertical, onSeeAll)
+            }
         }
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: a row's last tile, as big as its cards' pictures: the row's own page, where all
+ * of it shows at once with Play all and Shuffle (function critic round 22 found the library's
+ * long rows, History and Liked, with no way to play them through).
+ */
+@Composable
+private fun SeeAllTile(count: Int, square: Boolean, vertical: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val width = if (vertical) Yt.ShortCard else if (square) Yt.SquareCard else Yt.CardWidth
+    val ratio = if (vertical) 9f / 16f else if (square) 1f else 16f / 9f
+    val lit by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "seeAll")
+    Column(Modifier.width(width)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+                .graphicsLayer { val z = 1f + 0.06f * lit; scaleX = z; scaleY = z }
+                .clip(RoundedCornerShape(Yt.CardCorner))
+                .background(androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, lit))
+                .border(1.dp, Yt.Line.copy(alpha = 1f - lit), RoundedCornerShape(Yt.CardCorner))
+                .onFocusChanged { focused = it.isFocused }
+                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            val ink = androidx.compose.ui.graphics.lerp(Yt.Text, Color(0xFF0F0F0F), lit)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("See all", style = Yt.body(17.sp, ink, FontWeight.SemiBold))
+                Text("$count in all", style = Yt.body(13.sp, ink.copy(alpha = 0.66f)).copy(fontFeatureSettings = "tnum"))
+            }
         }
     }
 }

@@ -684,7 +684,16 @@ fun FeedScreen(
                         onNeedMore = { model.more(feed, it) },
                         square = squareRow,
                         vertical = shortsRow,
-                        firstRequester = if (i == 0) first else null
+                        firstRequester = if (i == 0) first else null,
+                        // (Neon Tokyo OS: each library row ends in its own page, with Play all:
+                        // function critic round 22; a TV playlist's page is the live one)
+                        onSeeAll = if (com.lumera.app.os.NeonOs.active && feed === model.library && !shortsRow) ({
+                            val key = com.lumera.app.youtube.YtLocalLists.keyOfType(row.type)
+                            if (key != null) model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "ON THIS TV") { com.lumera.app.youtube.YtLocalLists.listRow(key) })
+                            else model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "LIBRARY") {
+                                model.library.value.rows.firstOrNull { it.title == row.title && it.type == row.type } ?: row
+                            })
+                        }) else null
                     )
                     }
                 }
