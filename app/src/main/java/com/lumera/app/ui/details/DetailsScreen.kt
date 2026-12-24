@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 import com.lumera.app.ui.theme.LocalRoundCorners
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
@@ -1024,6 +1025,7 @@ private fun DetailsScreenBody(
                                 onClick = { onTrailerClick(seriesTrailer.key, seriesTrailer.name) }
                             )
                         }
+                        OsOpenInAppButton(state.streamingOn, currentMovie.name)
 
                         // Neon Tokyo OS: a sitcom put on for its own sake, any episode will do: one
                         // picked at random from those not seen yet (all of them once all are seen),
@@ -1208,6 +1210,7 @@ private fun DetailsScreenBody(
                                 onClick = { onTrailerClick(movieTrailer.key, movieTrailer.name) }
                             )
                         }
+                        OsOpenInAppButton(state.streamingOn, currentMovie.name)
 
                         if (osComingDay == null) ExpandableIconButton(
                             label = if (state.isMovieWatched) "Watched" else "Mark as watched",
@@ -1741,6 +1744,26 @@ private fun OsRateButton(rating: Int, modifier: Modifier = Modifier, onClick: ()
         // (the CI walks to it by this line)
         modifier = modifier.onFocusChanged { if (it.isFocused) android.util.Log.i("NeonRatings", "rate button in focus ($rating)") },
         onClick = { android.util.Log.i("NeonRatings", "rate menu opened ($rating)"); onClick() }
+    )
+}
+
+/**
+ * Neon Tokyo OS: "Open in HBO Max", where the title streams on a service whose app is on the TV
+ * (TMDB's watch providers for Sweden), as a TV's watch options do; none without such an app.
+ */
+@Composable
+private fun OsOpenInAppButton(services: List<String>, title: String) {
+    if (!com.lumera.app.os.NeonOs.active || services.isEmpty()) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = remember(services) { com.lumera.app.os.OsServiceApps.find(context, services) } ?: return
+    LaunchedEffect(app.packageName) { android.util.Log.i("NeonFilm", "open in: ${app.service} (${app.packageName}) for $title") }
+    ExpandableIconButton(
+        label = "Open in ${app.service}",
+        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+        onClick = {
+            android.util.Log.i("NeonFilm", "open in: launching ${app.packageName}")
+            runCatching { context.startActivity(app.launch) }
+        }
     )
 }
 
