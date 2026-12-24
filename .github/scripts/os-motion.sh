@@ -939,6 +939,11 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb logcat -d -s NeonYouTube:I | grep -E "caption size" | tail -n 4 > "$OUT/yt-caption-size.txt" 2>&1 || true
   grep -q "caption size Large" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' Text size row did not step to Large"
   grep -q "caption size Standard" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' size did not go round to Standard again"
+  # (run 591's slower walk let the video run out during the comments step: its countdown came
+  # and went there, and the countdown step later had nothing to count down. Back near the start
+  # here, so the panels below and the end's countdown all come over the same playing video)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 200000 > /dev/null 2>&1
+  sleep 1.5
   # Stats for nerds (the gear's last row; handed over here as the rows differ per video): what
   # plays, the decoders, the TV's mode and the frame rate measured from the frames
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez stats true > /dev/null 2>&1
@@ -1063,7 +1068,16 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb logcat -T 1 -s NeonYouTube:I > "$cd_log" 2> /dev/null &
   cd_pid=$!
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
-  for i in $(seq 1 60); do grep -q "over the video's end" "$cd_log" 2> /dev/null && break; sleep 0.5; done
+  for i in $(seq 1 24); do grep -q "over the video's end" "$cd_log" 2> /dev/null && break; sleep 0.5; done
+  # (nothing counted down: the video playing by now is one with no Up next or under a minute;
+  # the walk's own video again, from its start, then its end)
+  if ! grep -q "over the video's end" "$cd_log" 2> /dev/null; then
+    echo "::warning::no countdown over the end of what played: the walk's video again"
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
+    ytn=$((ytn + 1)); standin_wait "$ytn" 6
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
+    for i in $(seq 1 40); do grep -q "over the video's end" "$cd_log" 2> /dev/null && break; sleep 0.5; done
+  fi
   sleep 1.5
   yshot yt-countdown
   kill "$cd_pid" 2> /dev/null || true
