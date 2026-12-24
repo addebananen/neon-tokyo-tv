@@ -702,7 +702,7 @@ fi
 adb reverse tcp:8091 tcp:8091 > /dev/null
 sleep 1
 adb logcat -c
-adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 --es nt_score "'Lulea 2-1 Frolunda'" > /dev/null 2>&1
 sleep 14
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
@@ -743,6 +743,21 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   key MEDIA_PLAY_PAUSE; sleep 6
   adb logcat -d -s NeonLive:* | grep "reminder: tune" | tail -n 1 >> "$OUT/live-reminder-log.txt"
   grep -q "reminder: tune" "$OUT/live-reminder-log.txt" || echo "::warning::Play/Pause on a due reminder never tuned its channel"
+  # The match on now has its score by its name (made up by nt_score, as SHL's schedule would give
+  # it: "Luleå 2–1 Frölunda"); then a goal while watching (the made-up score turned 3–1) says who
+  # scored along the top and brings the banner up with the new score. Shot as soon as it is logged
+  # (the notice stands 2 s), then the banner is let go so the steps below start as before
+  adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 > "$OUT/live-score-log.txt"
+  key DPAD_RIGHT; sleep 1.2
+  lshot live-score
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_score "'Lulea 3-1 Frolunda'" --ei nt_remind_lead 240 > /dev/null 2>&1
+  for i in $(seq 1 40); do adb logcat -d -s NeonLive:* | grep -q "score: Goal" && break; sleep 0.25; done
+  adb exec-out screencap -p > "$OUT/live-score-goal.png"
+  adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 >> "$OUT/live-score-log.txt"
+  grep -q "score: SHL: Luleå – Frölunda 2 – 1 live" "$OUT/live-score-log.txt" || echo "::warning::The hockey match on now never showed its score on the banner"
+  grep -q "score: Goal for Luleå" "$OUT/live-score-log.txt" || echo "::warning::A goal while watching never said so"
+  sleep 6
   # Right brings the banner back over the running picture; Right again looks ahead: what comes
   # next on the channel, when, and "OK Remind me"
   adb logcat -c

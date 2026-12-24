@@ -750,6 +750,9 @@ class MainActivity : ComponentActivity() {
         // still a while off can be seen coming up); a minute otherwise
         com.lumera.app.livetv.LiveReminders.leadMs = (intent?.getIntExtra("nt_remind_lead", 0) ?: 0).takeIf { it > 0 }?.let { it * 60_000L } ?: 60_000L
         intent?.removeExtra("nt_play")
+        // A made-up SHL game on now for Live TV's score (the CI's OS pass: "Luleå 2–1 Frölunda")
+        intent?.getStringExtra("nt_score")?.let { com.lumera.app.livetv.OsLiveScore.fake = it.takeIf(String::isNotBlank) }
+        intent?.removeExtra("nt_score")
         // A search to open the Search page on (the CI's OS pass), as the phone remote's search does
         intent?.getStringExtra("nt_search")?.takeIf { it.isNotBlank() }?.let { com.lumera.app.remote_input.phone.RemoteSearch.want(it) }
         intent?.removeExtra("nt_search")

@@ -1,0 +1,158 @@
+package com.lumera.app.livetv
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import com.lumera.app.launcher.HockeyGame
+import com.lumera.app.launcher.HockeyTeam
+import com.lumera.app.launcher.HomeHockey
+import java.text.Normalizer
+
+/**
+ * Neon Tokyo OS: the score of an SHL match on a channel, beside its name on the channel's banner,
+ * from SHL's own open schedule (the one the Today row's hockey card reads), as Apple TV's and
+ * YouTube TV's live sport show it: "SHL: Luleå – Frölunda" with "● 2 – 1" while it is on and
+ * "FINAL 3 – 2" once it is over. The sides stand in the title's own order, whoever is at home.
+ * Never while the picture is behind live (from the start, rewound, paused): the score would tell
+ * what the picture has yet to show.
+ */
+object OsLiveScore {
+    /** The CI's OS pass: a made-up game on now, "Luleå 2–1 Frölunda" (nt_score). */
+    @Volatile var fake: String? = null
+
+    /** A match's score, its first number the side the title names first. */
+    data class Score(val first: Int, val second: Int, val live: Boolean, val extra: String? = null) {
+        val words: String get() = "$first \u2013 $second"
+    }
+
+    /** How often a match on now asks for the score again (SHL's own cache turns each minute). */
+    val everyMs: Long get() = if (fake != null) 4_000L else HomeHockey.LIVE_FRESH_MS
+
+    /** The games the score can come from: the followed team's season (or the CI's made-up one). */
+    suspend fun games(context: Context, now: Long = System.currentTimeMillis()): List<HockeyGame>? {
+        fake?.let { f -> return listOfNotNull(fakeGame(f, now)) }
+        return HomeHockey.games(context, now)
+    }
+
+    /**
+     * The score of the match [title] names, airing [start] to [stop], from [games]: null when the
+     * title names no match, SHL has no such game around the airing, or it has not begun.
+     */
+    fun of(title: String, games: List<HockeyGame>, now: Long, start: Long, stop: Long): Score? {
+        val two = OsTeams.teamsOf(title)
+        if (two.size != 2) return null
+        val game = games.firstOrNull { g ->
+            // (the game within the airing, with room for a studio hour before the puck drops)
+            g.start in (start - 2 * 60 * 60_000L)..stop &&
+                ((named(g.home, two[0]) && named(g.away, two[1])) || (named(g.home, two[1]) && named(g.away, two[0])))
+        } ?: return null
+        val live = game.live(now)
+        if (!live && !game.played) return null
+        val h = game.homeScore ?: if (live) 0 else return null
+        val a = game.awayScore ?: if (live) 0 else return null
+        val homeFirst = named(game.home, two[0])
+        val extra = when {
+            !game.played -> null
+            game.shootout -> "SO"
+            game.overtime -> "OT"
+            else -> null
+        }
+        return Score(if (homeFirst) h else a, if (homeFirst) a else h, live, extra)
+    }
+
+    /** Whether a title's [name] for a side ("Luleå", "Lulea", "Luleå Hockey", "LHF") is [team]. */
+    fun named(team: HockeyTeam, name: String): Boolean {
+        val n = plain(name)
+        if (n.length < 2) return false
+        val names = listOf(team.code, team.short, team.long).map(::plain).filter { it.isNotEmpty() }
+        return names.any { it == n } ||
+            // (a provider's "Frölunda" for SHL's "Frölunda HC", or "Malmö Redhawks" for "Malmö")
+            names.any { it.length >= 3 && n.length >= 3 && (it.startsWith("$n ") || n.startsWith("$it ")) }
+    }
+
+    /** Lower case, without the marks on å, ä, ö, é: "Luleå" and "Lulea" read the same. */
+    internal fun plain(s: String): String =
+        Normalizer.normalize(s.trim().lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("\\s+"), " ")
+
+    private val fakeLine = Regex("^(.+?)\\s+(\\d{1,2})\\s*[\u2013\u2014-]\\s*(\\d{1,2})\\s+(.+)$")
+
+    /** "Luleå 2–1 Frölunda": a game on since half an hour, the first side at home. */
+    internal fun fakeGame(line: String, now: Long): HockeyGame? {
+        val m = fakeLine.find(line.trim()) ?: return null
+        fun side(name: String) = HockeyTeam(code = name.take(3).uppercase(), short = name, long = name, icon = null)
+        return HockeyGame(
+            id = "ci-$line", start = now - 30 * 60_000L, state = "live",
+            home = side(m.groupValues[1].trim()), away = side(m.groupValues[4].trim()),
+            homeScore = m.groupValues[2].toInt(), awayScore = m.groupValues[3].toInt(),
+            overtime = false, shootout = false, venue = null, round = null
+        )
+    }
+
+    /**
+     * The goal a new score brings, for the notice along the top: the side that scored and the score
+     * after it ("Goal for Luleå  ·  3 – 1"); null when nothing was scored between [was] and [now].
+     */
+    fun goal(title: String, was: Score?, now: Score?): String? {
+        if (was == null || now == null || !now.live) return null
+        val two = OsTeams.teamsOf(title)
+        if (two.size != 2) return null
+        val who = when {
+            now.first > was.first && now.second == was.second -> two[0]
+            now.second > was.second && now.first == was.first -> two[1]
+            else -> return null
+        }
+        return "Goal for $who  \u00B7  ${now.words}"
+    }
+}
+
+/**
+ * The score beside a match's name on the banner: a red live dot and the score while it is on,
+ * "FINAL" (and OT or SO) quieter once it is over. Digits of one width, so "1 – 1" turning "2 – 1"
+ * does not shift the chip.
+ */
+@Composable
+internal fun OsScoreChip(score: OsLiveScore.Score, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier
+            .background(Color.Black.copy(alpha = 0.45f), shape)
+            .border(1.dp, Color.White.copy(alpha = if (score.live) 0.28f else 0.16f), shape)
+            .padding(horizontal = 12.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (score.live) {
+            Box(Modifier.size(8.dp).background(OsRecRed, CircleShape))
+            Spacer(Modifier.width(8.dp))
+        } else {
+            Text(
+                "FINAL" + (score.extra?.let { " $it" } ?: ""),
+                color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, lineHeight = 13.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            score.words,
+            color = Color.White.copy(alpha = if (score.live) 0.96f else 0.8f), fontSize = 18.sp, lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+        )
+    }
+}

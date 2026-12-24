@@ -88,7 +88,9 @@ internal fun OsLiveBanner(
     /** The channel keeps its past: rewind steps back along it. */
     replayable: Boolean = false,
     /** Catch-up: 1 OK would play on at 1.25x until live, 2 it is doing so (OK: normal speed). */
-    catchUp: Int = 0
+    catchUp: Int = 0,
+    /** The score of the match on now, from SHL (only while the picture is live). */
+    score: OsLiveScore.Score? = null
 ) {
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     // (played off the archive: the programme playing, which may be over on live already)
@@ -148,6 +150,11 @@ internal fun OsLiveBanner(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    // (a match on now: its score beside its name, as live sport on Apple TV shows it)
+                    if (score != null && later == null && on != null && problem == null) {
+                        Spacer(Modifier.width(16.dp))
+                        OsScoreChip(score)
+                    }
                     // (OS on the box: a programme being kept, or set to be, says so beside its name)
                     val kept = later ?: on
                     if (com.lumera.app.BuildConfig.NEON_OS && kept != null && LiveRecordings.has(channel.id, kept.start)) {

@@ -206,6 +206,41 @@ fun LiveTvPlayer(
     val startOverNow = remember(channel, guide, now) { Catchup.canStartOver(channel, guide[channel.epgId]?.firstOrNull { it.isOn(now) }, now) }
     val startOverHere = com.lumera.app.os.NeonOs.active && fromStart == 0L && startOverNow
     val catchUpHere = com.lumera.app.os.NeonOs.active && fromStart != 0L && pausedSince == 0L && behindMs >= CATCH_UP_FROM_MS
+    // Neon Tokyo OS: an SHL match on now has its score beside its name on the banner, asked for
+    // again each minute while the channel plays; a goal while watching says so along the top. Not
+    // behind live (from the start, rewound, paused): the score would tell what is still to come
+    val matchOn = remember(channel, guide, now / 60_000L) {
+        if (!com.lumera.app.os.NeonOs.active) null
+        else guide[channel.epgId]?.firstOrNull { it.isOn(now) }?.takeIf { OsTeams.teamsOf(it.title).size == 2 }
+    }
+    var hockey by remember { mutableStateOf<List<com.lumera.app.launcher.HockeyGame>>(emptyList()) }
+    LaunchedEffect(matchOn?.title, matchOn?.start) {
+        if (matchOn == null) return@LaunchedEffect
+        while (true) {
+            OsLiveScore.games(context)?.let { hockey = it }
+            delay(OsLiveScore.everyMs)
+        }
+    }
+    val liveHere = fromStart == 0L && !replaying && pausedSince == 0L && behindMs == 0L
+    val score = remember(matchOn, hockey, now / 30_000L) {
+        matchOn?.let { OsLiveScore.of(it.title, hockey, System.currentTimeMillis(), it.start, it.stop) }
+    }?.takeIf { liveHere }
+    // (the score last seen, and of which match: another channel's match is no goal)
+    var scoreWas by remember { mutableStateOf<Pair<String, OsLiveScore.Score>?>(null) }
+    LaunchedEffect(score, matchOn?.title) {
+        val title = matchOn?.title
+        val was = scoreWas?.takeIf { it.first == title }?.second
+        if (title != null && score != null) {
+            OsLiveScore.goal(title, was, score)?.let {
+                toast = it
+                // (the banner up with the new score by the match's name, as a score bug would)
+                if (!listOpen) { banner = true; poke = System.currentTimeMillis() }
+                android.util.Log.i("NeonLive", "score: $it on ${channel.name}")
+            }
+            if (was == null) android.util.Log.i("NeonLive", "score: $title ${score.words}${if (score.live) " live" else " final"}")
+        }
+        scoreWas = if (title != null && score != null) title to score else null
+    }
     // Neon Tokyo OS: a channel's number typed on the remote's digits tunes it once the typing
     // stops ("2_" in the corner meanwhile); Last channel (or 0 alone) goes back to the one before
     var typed by remember { mutableStateOf("") }
@@ -757,6 +792,7 @@ fun LiveTvPlayer(
                     catchUp = if (catching) 2 else if (catchUpHere) 1 else 0,
                     replay = replaying, replayable = !channel.catchup.isNullOrBlank() && channel.archiveDays > 0,
                     ahead = ahead, reminded = { p -> LiveReminders.has(channel.id, p.start) },
+                    score = score,
                     behindMs = if (fromStart != 0L) behindMs + (if (pausedSince != 0L) (System.currentTimeMillis() - pausedSince).coerceAtLeast(0L) else 0L) else 0L
                 )
                 else Banner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)
