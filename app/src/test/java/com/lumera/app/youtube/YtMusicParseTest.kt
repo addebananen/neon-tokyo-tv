@@ -238,4 +238,17 @@ class YtMusicParseTest {
         val short = YtMusicParse.page(YtMusicParse.parse(json.replace("\"longSubscriberCountText\":{\"runs\":[{\"text\":\"7.69M subscribers\"}]}", "\"x\":1"))!!)
         assertEquals("7.69M subscribers", short.audience)
     }
+
+    @Test
+    fun aChannelsBannerFromEitherHeader() {
+        // (the web client's new page header: its image banner's widest source)
+        val modern = """{"header":{"pageHeaderRenderer":{"content":{"pageHeaderViewModel":{"banner":{"imageBannerViewModel":{"image":{"sources":[
+            {"url":"https://yt3.googleusercontent.com/b=w1060","width":1060,"height":175},{"url":"https://yt3.googleusercontent.com/b=w2560","width":2560,"height":424}]}}}}}}}}"""
+        assertEquals("https://yt3.googleusercontent.com/b=w2560", YtMusicParse.bannerOf(YtMusicParse.parse(modern)!!))
+        // (the older header: its TV banner first, a protocol-relative address made whole)
+        val older = """{"header":{"c4TabbedHeaderRenderer":{"banner":{"thumbnails":[{"url":"//yt3.ggpht.com/web","width":1060}]},
+            "tvBanner":{"thumbnails":[{"url":"//yt3.ggpht.com/tv=w320","width":320},{"url":"//yt3.ggpht.com/tv=w2120","width":2120}]}}}}"""
+        assertEquals("https://yt3.ggpht.com/tv=w2120", YtMusicParse.bannerOf(YtMusicParse.parse(older)!!))
+        assertNull(YtMusicParse.bannerOf(YtMusicParse.parse("""{"header":{"pageHeaderRenderer":{}}}""")!!))
+    }
 }

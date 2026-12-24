@@ -694,7 +694,16 @@ fun FeedScreen(
                             val key = com.lumera.app.youtube.YtLocalLists.keyOfType(row.type)
                             if (key != null) model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "ON THIS TV") { com.lumera.app.youtube.YtLocalLists.listRow(key) })
                             else model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, LIBRARY_PAGE, library = true) { model.libraryRow(row.title, row.type) })
-                        }) else null
+                        })
+                        // (Neon Tokyo OS: the music tab's Liked songs, narrowed from liked videos, end in
+                        // a page of every song found, as many as were read: Adrian's liked music, 24 Dec)
+                        else if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs") && model.likedSongsAll() != null) ({
+                            model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "YOUR MUSIC") { model.likedSongsWhenRead() })
+                        }) else null,
+                        seeAllNote = if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs")) {
+                            val reading by model.likedReading.collectAsState()
+                            remember(row.items.size, reading) { model.likedSongsNote() }
+                        } else null
                     )
                     }
                 }
@@ -817,6 +826,8 @@ private const val LIBRARY_PAGE = "LIBRARY"
 
 @Composable
 fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
+    // (Neon Tokyo OS: on the line every page without the rail has, 55 dp: looks critic round 26 measured 54 px against 75, m-118)
+    val gridGutter = if (com.lumera.app.os.NeonOs.active) YtPageGutter else Yt.Gutter
     var row by remember(screen) { mutableStateOf<YtRow?>(null) }
     // The page being fetched: the last eight cards each asked for it, up to eight times at once
     var paging by remember(screen) { mutableStateOf<String?>(null) }
@@ -899,13 +910,13 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
         YtBackground()
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
             // (a TV playlist's page carries its name as it is now: it can be renamed here)
-            SectionTitle(if (listKey != null) row?.title ?: screen.title else screen.title, screen.eyebrow, Modifier.padding(start = Yt.Gutter, bottom = 12.dp))
+            SectionTitle(if (listKey != null) row?.title ?: screen.title else screen.title, screen.eyebrow, Modifier.padding(start = gridGutter, bottom = 12.dp))
             val r = row
             // A playlist plays straight through, or mixed up, from here
             val playable = r?.items?.filter { it.playable }.orEmpty()
             if (playable.size > 1 || listKey != null) {
                 val asMusic = playable.count { it.kind == YtVideo.Kind.Music } > playable.size / 2
-                Row(Modifier.padding(start = Yt.Gutter, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.padding(start = gridGutter, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (playable.size > 1) {
                         TextChip(osEn("▶  Spela allt", "▶  Play all"), lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
                         // (Neon Tokyo OS: "Shuffle" in words alone, as the channel's and the albums' are: the
@@ -938,7 +949,10 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                 else -> {
                     // (and a page of album sleeves, an artist's discography: square, as its shelf
                     // had them; function critic round 23)
-                    val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2 ||
+                    // (but an artist's Videos and Live performances keep their 16:9 frames: function
+                    // critic round 25 found them cut to squares)
+                    val music = (r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2 &&
+                        !(com.lumera.app.os.NeonOs.active && WIDE_MUSIC.containsMatchIn(screen.title) && r.items.count { it.thumb?.contains("ytimg.com") == true } > r.items.size / 2)) ||
                         (com.lumera.app.os.NeonOs.active && r.items.isNotEmpty() && r.items.all { it.kind == YtVideo.Kind.Playlist && it.thumb?.contains("googleusercontent.com") == true })
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     LazyVerticalGrid(
@@ -955,7 +969,7 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                                 )
                             } else Modifier,
                         columns = GridCells.Fixed(if (music) 5 else 4),
-                        contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 12.dp, bottom = 96.dp),
+                        contentPadding = PaddingValues(start = gridGutter, end = gridGutter, top = 12.dp, bottom = 96.dp),
                         horizontalArrangement = Arrangement.spacedBy(22.dp),
                         verticalArrangement = Arrangement.spacedBy(26.dp)
                     ) {
@@ -1294,9 +1308,12 @@ private fun musicSquare(music: Boolean, row: com.lumera.app.youtube.YtRow): Bool
     if (!music || first?.kind == YtVideo.Kind.Channel) return false
     // (a "Music videos" shelf of songs that are videos too: wide, as YouTube Music shows them;
     // looks critic round 23 found square tiles cut from 16:9 frames, m-122)
-    if (com.lumera.app.os.NeonOs.active && (first?.kind == YtVideo.Kind.Video || first?.kind == YtVideo.Kind.Music) && row.title.contains("video", ignoreCase = true)) return false
+    if (com.lumera.app.os.NeonOs.active && (first?.kind == YtVideo.Kind.Video || first?.kind == YtVideo.Kind.Music) && WIDE_MUSIC.containsMatchIn(row.title)) return false
     return true
 }
+
+/** Neon Tokyo OS: music shelves of videos, drawn wide: music videos, an artist's Videos and Live performances. */
+internal val WIDE_MUSIC = Regex("video|\\blive\\b|framträdande", RegexOption.IGNORE_CASE)
 
 /** Neon Tokyo OS: why a page shows nothing, and Try again under it (the focus starts there). */
 @Composable

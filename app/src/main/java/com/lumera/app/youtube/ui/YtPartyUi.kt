@@ -71,7 +71,13 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
         // (a deeper scrim: the cover and its letters peeked at the edges; looks critic round 5)
         // (round 7: the cover's grey edge still showed at the sheet's corner: deeper in the OS)
         // (round 18: the song's white title and red line still showed beside the sheet, m-129)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.975f else 0.84f)), contentAlignment = Alignment.Center) {
+        // (round 25: the cover's grey plate still showed at the sheet's left as a strip, m-135: the
+        // OS's night all round it, the sheet a room of its own)
+        // (round 26: not black either, the OS's own night as every page has it, m-136)
+        Box(Modifier.fillMaxSize().then(
+            if (com.lumera.app.os.NeonOs.active) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Yt.Top, Yt.Night, Yt.Deep)))
+            else Modifier.background(Color.Black.copy(alpha = 0.84f))
+        ), contentAlignment = Alignment.Center) {
             val pop = remember { Animatable(0.94f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
             // (Neon Tokyo OS: the two sides end level, the left's buttons at the foot beside the last
@@ -86,7 +92,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     // (solid: critic round 4 read the queue's QR and words through the 95 % sheet)
                     // (the night of the OS's other sheets and menus, not a grey of its own: looks critic round 5)
                     .background(Yt.Panel.copy(alpha = 1f))
-                    .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
+                    // (Neon Tokyo OS: no rim on the night, the sheet a page's own panel: looks critic round 26)
+                    .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp)))
                     // (Neon Tokyo OS: less at the right, where the rules' rows keep room of their own
                     // for their focus, so the words end as far in as the code card begins: looks
                     // critic round 18 measured 37 px left against 58 px right, m-129)
@@ -179,7 +186,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             else -> "Press OK to change a rule. Rules carry over to your next party, except Adding songs."
                         },
                         style = Yt.body(13.sp, Yt.Muted), maxLines = 2,
-                        modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 14.dp)
+                        // (Neon Tokyo OS: more room under it, before GUESTS: looks critic round 26 found the two crowded, m-136)
+                        modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = if (com.lumera.app.os.NeonOs.active) 24.dp else 14.dp)
                     )
                     Eyebrow(if (people.isEmpty()) "GUESTS" else "GUESTS \u00B7 ${people.size}")
                     if (people.isEmpty()) {

@@ -429,7 +429,8 @@ private fun ArtistPage(
             val shelves = if (songList) page.shelves.filterNot { r -> r.items.firstOrNull()?.id == firstSong && r.items.all { it.kind == YtVideo.Kind.Music } } else page.shelves
             if (songList) {
                 item(key = "songs-head") {
-                    Text("Top songs", style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), modifier = Modifier.padding(start = LocalYtGutter.current, top = 4.dp))
+                    // (Neon Tokyo OS: in the shelves' own heading style, as "Albums" under it: looks critic round 26, m-126)
+                    Text("Top songs", style = if (com.lumera.app.os.NeonOs.active) YtType.rowTitle(16.sp).copy(color = Yt.Text) else Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), modifier = Modifier.padding(start = LocalYtGutter.current, top = 4.dp))
                 }
                 itemsIndexed(page.songs.take(5), key = { i, v -> "song:${v.id}#$i" }) { i, v ->
                     TrackRow(v, i + 1, showCover = true, hideArtist = true, numbered = true, modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
@@ -481,7 +482,8 @@ private fun ArtistPage(
 private fun squareFor(row: YtRow): Boolean {
     val first = row.items.firstOrNull() ?: return true
     if (first.kind == YtVideo.Kind.Channel) return false
-    return !(row.title.contains("video", ignoreCase = true) && first.kind == YtVideo.Kind.Music)
+    // (Neon Tokyo OS: and Live performances, videos too: function critic round 25)
+    return !((if (com.lumera.app.os.NeonOs.active) WIDE_MUSIC.containsMatchIn(row.title) else row.title.contains("video", ignoreCase = true)) && first.kind == YtVideo.Kind.Music)
 }
 
 /** One song in an album's or a playlist's list: its number (or cover), name, singer, time. */

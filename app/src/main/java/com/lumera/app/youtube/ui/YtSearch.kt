@@ -665,7 +665,8 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
                 pushStyle(bold)
                 append(shown.substring(if (at >= 0) at + start.length else 0)); pop()
             },
-            style = Yt.body(15.sp, ink), maxLines = 1, overflow = TextOverflow.Ellipsis
+            // (a line opening with a full-width bracket set flush with the others: looks critic round 26, m-106)
+            style = Yt.body(15.sp, ink).let { if (os && opensFullWidth(shown)) it.copy(fontFeatureSettings = "halt") else it }, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
 }

@@ -89,9 +89,14 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
         ) {
             Row(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalAlignment = Alignment.CenterVertically) {
                 val wide = cover?.contains("ytimg") == true
+                // (Neon Tokyo OS: with the party's card under the words the cover grows a little and
+                // the gaps close up, so the words stand about as tall as the cover beside them: looks
+                // critic round 25 found the block hanging over the cover at both ends, m-139)
+                val partyOn = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtParty.info.collectAsState().value != null
+                val gap = if (partyOn) 20.dp else 28.dp
                 Box(
                     Modifier
-                        .size(width = if (wide) 400.dp else 320.dp, height = if (wide) 225.dp else 320.dp)
+                        .size(width = if (wide) 400.dp else if (partyOn) 352.dp else 320.dp, height = if (wide) 225.dp else if (partyOn) 352.dp else 320.dp)
                         .graphicsLayer {
                             scaleX = breathe; scaleY = breathe
                             shadowElevation = 40.dp.toPx()
@@ -134,7 +139,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         val at by remember(l) { derivedStateOf { l.lines.indexOfLast { it.atMs <= pos() + 250 } } }
                         val line = l.lines.getOrNull(at)?.text.orEmpty()
                         val next = l.lines.getOrNull(at + 1)?.text.orEmpty()
-                        Spacer(Modifier.height(28.dp))
+                        Spacer(Modifier.height(gap))
                         // (Neon Tokyo OS: a long line in two even halves, as in the lyrics pane: looks critic round 12, m-128)
                         // (and a long one smaller, on up to three lines, never cut with "…": function
                         // critic round 12 read a sung line cut off at rest, m-129)
@@ -144,7 +149,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         Text(if (lyricGap(line)) (if (os) "\u2022  \u2022  \u2022" else "\u266A") else line, style = Yt.body(size, Color.White, FontWeight.SemiBold).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = if (os) 3 else 2, overflow = TextOverflow.Ellipsis)
                         if (!lyricGap(next)) Text(next, style = Yt.body(20.sp, Color.White.copy(alpha = 0.45f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
-                    Spacer(Modifier.height(28.dp))
+                    Spacer(Modifier.height(gap))
                     // A fine line for where the song is, read while drawing
                     Box(
                         // (Neon Tokyo OS: out to the page's right line, where the party's card ends
@@ -159,7 +164,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     if (com.lumera.app.os.NeonOs.active) {
                         val party by com.lumera.app.youtube.YtParty.info.collectAsState()
                         party?.let { p ->
-                            Spacer(Modifier.height(32.dp))
+                            Spacer(Modifier.height(24.dp))
                             // (as wide as the song's line over it, the QR at its right end: looks
                             // critic round 24 found the card stopping short of the line, m-140)
                             RestPartyCard(p, Modifier.fillMaxWidth())

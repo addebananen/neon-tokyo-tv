@@ -98,7 +98,9 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     val os = com.lumera.app.os.NeonOs.active
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
-    if (os) Text("ACCOUNT", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = Yt.Gutter, top = 48.dp, bottom = 2.dp))
+    // (the page's title as every page's, not one more eyebrow over the groups' eyebrows: looks
+    // critic round 25 read "ACCOUNT" and "YOUR PHONE" as two headings in one, m-118)
+    if (os) Text("Account", style = YtType.headline(28.sp), modifier = Modifier.padding(start = Yt.Gutter, top = 40.dp, bottom = 4.dp))
     val listMod = if (os) Modifier.weight(1f).accountFades({ list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }, { list.canScrollForward }) else Modifier.weight(1f)
     val body: @Composable () -> Unit = {
     LazyColumn(state = list, modifier = listMod, contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = if (os) 12.dp else 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
