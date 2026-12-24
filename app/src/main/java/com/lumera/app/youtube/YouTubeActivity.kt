@@ -987,7 +987,17 @@ class YouTubeActivity : ComponentActivity() {
         // Neon Tokyo OS test hook: a player panel opened as its button would (`--es player_menu more`)
         if (intent?.hasExtra("player_menu") == true && ciBox) intent.getStringExtra("player_menu")?.takeIf { it == "more" || it == "share" }?.let {
             // (only to a player in front: run 435's hook waited for one and opened More minutes later)
-            if (model.stack.value.lastOrNull() == YtScreen.Player) com.lumera.app.youtube.ui.playerHookForTest.value = it
+            // (a video in the corner grows back first, as sb_ask does: run 669's walk had put it in the
+            // corner and the Share shot showed Home; function critic round 28)
+            val hook = it
+            if (model.stack.value.lastOrNull() != YtScreen.Player && YtPlayback.state.value.video != null && mini.value) {
+                growMini()
+                lifecycleScope.launch {
+                    repeat(30) { if (model.stack.value.lastOrNull() == YtScreen.Player && !miniGrowing.value) { delay(300); com.lumera.app.youtube.ui.playerHookForTest.value = hook; return@launch }; delay(100) }
+                    android.util.Log.w("NeonYouTube", "test hook: $hook left, the corner video didn't grow back")
+                }
+            }
+            else if (model.stack.value.lastOrNull() == YtScreen.Player) com.lumera.app.youtube.ui.playerHookForTest.value = it
             else android.util.Log.w("NeonYouTube", "test hook: $it left, no player in front (${model.stack.value.lastOrNull()?.javaClass?.simpleName})")
             intent.removeExtra("player_menu")
         }

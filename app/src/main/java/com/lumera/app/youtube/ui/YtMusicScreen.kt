@@ -1028,18 +1028,42 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
     // saying there is nothing: function critic round 5)
     var tries by remember(video?.id) { mutableIntStateOf(0) }
     var failed by remember(video?.id) { mutableStateOf(false) }
+    // (Neon Tokyo OS: with no answer, or none, the songs this TV knows in Related's place, the same
+    // artist's first, under a line saying where they're from: function and looks critics round 28
+    // found a spinner that never went, m-139)
+    var fromTv by remember(video?.id) { mutableStateOf(false) }
     val rows by androidx.compose.runtime.produceState<List<com.lumera.app.youtube.YtRow>?>(null, video?.id, tries) {
         value = null
         failed = false
+        fromTv = false
         val v = video ?: run { value = emptyList(); return@produceState }
-        var got = runCatching { com.lumera.app.youtube.YtMusicApi.related(v.id) }
+        // (12 s at most for an answer: a refused ask that hangs must not hold the spinner for good)
+        suspend fun ask() = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { com.lumera.app.youtube.YtMusicApi.related(v.id) } } ?: Result.failure(java.io.IOException("no answer in 12 s"))
+        var got = ask()
         if (got.isFailure && NeonOs.active) {
             delay(2_500)
-            got = runCatching { com.lumera.app.youtube.YtMusicApi.related(v.id) }
+            got = ask()
         }
         if (got.isFailure) android.util.Log.w("NeonYouTube", "related for ${v.id}: no answer (${got.exceptionOrNull()?.message})")
         failed = got.isFailure && NeonOs.active
         value = got.getOrNull().orEmpty()
+        if (NeonOs.active && value.orEmpty().isEmpty()) {
+            val nope = com.lumera.app.youtube.MusicListens.disliked()
+            val known = (com.lumera.app.youtube.MusicListens.liked() + com.lumera.app.youtube.MusicListens.all())
+                .filter { it.playable && it.id != v.id && it.id !in nope && it.kind != YtVideo.Kind.Playlist && it.kind != YtVideo.Kind.Channel }.distinctBy { it.id }
+            val artist = v.channel.substringBefore(" - Topic").trim()
+            val same = if (artist.isBlank()) emptyList() else known.filter { it.channel.substringBefore(" - Topic").trim().equals(artist, ignoreCase = true) }
+            val rest = known.filter { it !in same }
+            val local = listOfNotNull(
+                same.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("More by $artist heard here", it.take(12), null, 0) },
+                rest.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("Heard on this TV", it.take(20), null, 0) }
+            )
+            if (local.isNotEmpty()) {
+                android.util.Log.i("NeonYouTube", "related for ${v.id}: ${local.sumOf { it.items.size }} songs from this TV in its place")
+                fromTv = true
+                value = local
+            }
+        }
         // (Neon Tokyo OS: the songs' lengths asked after, as the queue's are, so the column on the
         // right is never empty: looks critic round 17 found Related without any, m-132)
         val shown = value.orEmpty()
@@ -1054,8 +1078,12 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
     }
     val list = rows
     when {
-        list == null -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 32.dp) }
-        failed -> Column(Modifier.padding(8.dp)) {
+        list == null -> if (NeonOs.active) Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // (said under the spinner, as the lyrics' is: looks critic round 28, m-139)
+            NeonSpinner(size = 32.dp)
+            Text("Looking for related songs \u2026", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
+        } else Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 32.dp) }
+        failed && !fromTv -> Column(Modifier.padding(8.dp)) {
             Text("Couldn\u2019t reach YouTube Music", style = Yt.body(14.sp, Yt.Muted))
             Spacer(Modifier.height(12.dp))
             TextChip("Try again") { tries++ }
@@ -1082,6 +1110,15 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                     relatedList.canScrollForward && last != null && last.offset + last.size > info.viewportEndOffset - info.afterContentPadding
                 }.osTopFade(36.dp, clear = 0.2f) { relatedList.canScrollBackward }
             ) {
+                if (fromTv) item(key = "fromTv") {
+                    Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp)) {
+                        Text(
+                            if (failed) "YouTube Music didn\u2019t answer, so these are songs this TV knows." else "YouTube Music has nothing related, so these are songs this TV knows.",
+                            style = Yt.body(14.sp, Yt.Muted)
+                        )
+                        if (failed) { Spacer(Modifier.height(10.dp)); TextChip("Try again") { tries++ } }
+                    }
+                }
                 list.forEachIndexed { r, row ->
                     item(key = "h$r") {
                         if (NeonOs.active) Text(

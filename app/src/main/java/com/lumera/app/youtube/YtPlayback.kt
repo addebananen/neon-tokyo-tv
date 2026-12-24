@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -111,6 +112,8 @@ data class YtNowPlaying(
     val inWatchLater: Boolean? = null,
     /** Neon Tokyo OS: the video ended and this one starts when the countdown runs out (YouTube's autoplay card). */
     val countdown: YtCountdown? = null,
+    /** Neon Tokyo OS: the video ended and nothing was found to come after it: the end card shows. */
+    val endedAlone: Boolean = false,
     /** Neon Tokyo OS: where the last skipped segment began, so the skip can be taken back. */
     val skippedFrom: Long = -1L,
     /** Neon Tokyo OS: the video went on from where it was left (ms), for a while after it opened, so it can start over. */
@@ -800,6 +803,19 @@ object YtPlayback {
         Log.i("NeonYouTube", "start over: ${s.video?.id} from the start")
     }
 
+    /** Neon Tokyo OS: the end card's Play again: the ended video from its start. */
+    fun playAgain() {
+        val player = exo ?: return
+        _state.update { it.copy(endedAlone = false) }
+        endAskFor = null
+        player.seekTo(0)
+        player.playWhenReady = true
+        Log.i("NeonYouTube", "end card: ${_state.value.video?.id} played again")
+    }
+
+    /** Neon Tokyo OS: the end card put away (the viewer went on to browse, or pressed a key that plays). */
+    fun endCardAway() { if (_state.value.endedAlone) _state.update { it.copy(endedAlone = false) } }
+
     /** Where to start: the account's own resume point when YouTube has one, from the start when nearly done. */
     private fun resumeAt(video: YtVideo, lengthMs: Long): Long {
         resumeWasSent = false
@@ -1045,6 +1061,11 @@ object YtPlayback {
         if (songFade != 1f) { songFade = 1f; applyVolume() }
         if (!com.lumera.app.os.NeonOs.active || seconds <= 0) return
         val span = seconds * 1000L
+        // (the time chosen is the whole join, half out and half in, on a soft curve that keeps the
+        // sound up longer: out over all of it and in over all of it again spent twice the time
+        // under full; function critic round 28)
+        val half = span / 2
+        fun curve(x: Float) = kotlin.math.sin(x.coerceIn(0f, 1f) * (Math.PI.toFloat() / 2f))
         fadeJob = scope.launch {
             var lastId: String? = null
             var fadeIn: String? = null
@@ -1057,14 +1078,14 @@ object YtPlayback {
                 if (id != lastId) { fadeIn = if (fadedOutOf != null && fadedOutOf != id) id else null; fadedOutOf = null; lastId = id }
                 if (p != null && id != null && s.music && !s.shorts && s.video?.isLive != true) {
                     val pos = p.currentPosition
-                    if (fadeIn == id && pos < span) { level = (pos / span.toFloat()).coerceIn(0.04f, 1f); near = true }
+                    if (fadeIn == id && pos < half) { level = curve(pos / half.toFloat()).coerceIn(0.04f, 1f); near = true }
                     val dur = p.duration
                     if (dur != C.TIME_UNSET && dur > span * 3 && p.isPlaying && fadesOut(s)) {
                         val left = dur - pos
-                        if (left < span) {
-                            level = minOf(level, (left / span.toFloat()).coerceIn(0f, 1f)); near = true
-                            if (left < span / 2) fadedOutOf = id
-                        } else if (left < span + 1_500L) near = true
+                        if (left < half) {
+                            level = minOf(level, curve(left / half.toFloat())); near = true
+                            fadedOutOf = id
+                        } else if (left < half + 1_500L) near = true
                     }
                 }
                 if (level != songFade) { songFade = level; applyVolume() }
@@ -1527,7 +1548,13 @@ object YtPlayback {
             // (a runtime check with captions on: the captions go, the video plays on from the same
             // second, once per video; run 548 stopped on "Can't play" as its captions were asked
             // for, looks critic round 12)
-            if (error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK && _state.value.caption >= 0 && captionsOffFor != video.id && (failedMime == null || MimeTypes.isText(failedMime))) {
+            // (and only when the captions' own part failed, or nothing names the part but the fault
+            // came from the text code: any runtime check with no part named turned the captions off
+            // for the rest of the video; function critic round 28, m-76 to m-79)
+            val textFault = failedMime?.let { MimeTypes.isText(it) }
+                ?: (listOf("subtitle", "webvtt", "ttml", "cue", "text").any { it in why } ||
+                    generateSequence(error.cause) { it.cause }.take(4).any { c -> c.stackTrace.take(12).any { ".text." in it.className } })
+            if (error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK && _state.value.caption >= 0 && captionsOffFor != video.id && textFault) {
                 captionsOffFor = video.id
                 val pos = player.currentPosition
                 val wanted = player.playWhenReady
@@ -1917,16 +1944,27 @@ object YtPlayback {
         musicRadioFor = video.id
         musicRadioJob?.cancel()
         musicRadioJob = scope.launch {
-            val songs = YtMusicApi.radio(video.id)
+            var songs = YtMusicApi.radio(video.id)
+            var stand = false
             if (songs.size < 3) {
                 // (asked again with the next song's details, or when the network comes back: a
                 // failed answer kept for good left the radio out for the rest of the song; function
                 // critic round 7)
                 if (musicRadioFor == video.id) musicRadioFor = null
-                Log.i("NeonYouTube", "music radio: YouTube Music gave none for ${video.id}, YouTube's up next stays")
-                return@launch
+                // (Neon Tokyo OS: with little or nothing else to play after it, a radio of its own
+                // made from what still answers, the artist's songs from YouTube Music's search, and
+                // the songs liked and heard on this TV: function critic round 28 found the music
+                // stopping at the queue's end while YouTube Music refused its radio)
+                val s0 = _state.value
+                val fallback = if (com.lumera.app.os.NeonOs.active && s0.video?.id == video.id && s0.songMode && s0.upNext.size - s0.queued < 3) standInRadio(video) else emptyList()
+                if (fallback.size < 3) {
+                    Log.i("NeonYouTube", "music radio: YouTube Music gave none for ${video.id}, YouTube's up next stays")
+                    return@launch
+                }
+                songs = fallback
+                stand = true
             }
-            musicRadio = listOf(video) + songs
+            if (!stand) musicRadio = listOf(video) + songs
             var used = false
             _state.update { s ->
                 if (s.video?.id != video.id || !s.songMode) return@update s
@@ -1938,8 +1976,28 @@ object YtPlayback {
                     .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
                 s.copy(upNext = (own + radio).take(200))
             }
-            if (used) Log.i("NeonYouTube", "music radio from ${video.id}: ${songs.size} songs from YouTube Music")
+            if (used) Log.i("NeonYouTube", if (stand) "music radio for ${video.id}: ${songs.size} songs from a search for its artist and this TV's songs, YouTube Music's radio refused"
+                else "music radio from ${video.id}: ${songs.size} songs from YouTube Music")
         }
+    }
+
+    /**
+     * Neon Tokyo OS: a radio made without YouTube Music's own: the artist's songs from its Songs
+     * search, taken in turn with the songs liked and heard on this TV, none played already.
+     */
+    private suspend fun standInRadio(video: YtVideo): List<YtVideo> {
+        val artist = video.channel.substringBefore(" - Topic").trim()
+        val played = _state.value.history.map { it.id }.toHashSet() + video.id
+        val nope = MusicListens.disliked()
+        fun fit(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Music && v.id !in played && v.id !in nope && v.durationMs <= 15 * 60_000L
+        val searched = if (artist.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(12_000) {
+            runCatching { YtMusicApi.searchKind(artist, -1) }.getOrNull()
+        }.orEmpty().flatMap { it.items }.filter(::fit)
+        val byArtist = searched.filter { it.channel.substringBefore(" - Topic").trim().equals(artist, ignoreCase = true) }.ifEmpty { searched }.take(15)
+        val known = (MusicListens.liked() + MusicListens.all()).filter { fit(it) && byArtist.none { a -> a.id == it.id } }.distinctBy { it.id }.shuffled().take(15)
+        val out = ArrayList<YtVideo>()
+        for (i in 0 until maxOf(byArtist.size, known.size)) { byArtist.getOrNull(i)?.let(out::add); known.getOrNull(i)?.let(out::add) }
+        return out.distinctBy { it.id }
     }
 
     /**
@@ -2701,8 +2759,28 @@ object YtPlayback {
                         _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(upload)) else it }
                     }
                 }
+                // (and else YouTube's search for the channel's name, or the title's first words: it
+                // still answered while the video's details and the channel were refused; function
+                // critic round 28)
+                if (_state.value.upNext.isEmpty() && _state.value.video?.id == ended.id) {
+                    val seen = (_state.value.history.map { it.id } + ended.id).toSet()
+                    val words = (_state.value.channel.ifBlank { ended.channel }).trim().ifBlank { ended.title.split(' ').filter { it.isNotBlank() }.take(4).joinToString(" ") }
+                    val found = if (words.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                        runCatching { YtEngine.search(words).first() }.getOrNull()
+                    }.orEmpty().flatMap { it.items }
+                    val pick = found.firstOrNull { it.playable && !it.isLive && !it.isShorts && it.id !in seen && !LocalResume.seen(it.id) && it.kind != YtVideo.Kind.Channel }
+                    if (pick != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
+                        Log.i("NeonYouTube", "up next: ${pick.id} from a search for \"$words\" after ${ended.id}")
+                        _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(pick)) else it }
+                    }
+                }
                 if (_state.value.upNext.isNotEmpty() && exo?.playbackState == Player.STATE_ENDED) onEnded()
-                else if (_state.value.upNext.isEmpty()) say(osEn("YouTube föreslog inget mer", "YouTube suggested nothing more"))
+                else if (_state.value.upNext.isEmpty() && _state.value.video?.id == ended.id) {
+                    // (an end card with Play again and More videos, not a note that goes and leaves the
+                    // last frame standing alone: function and looks critics round 28, m-98/m-99)
+                    Log.i("NeonYouTube", "up next: nothing found after ${ended.id}, the end card shows")
+                    _state.update { if (it.video?.id == ended.id) it.copy(endedAlone = true) else it }
+                }
             }
             return
         }

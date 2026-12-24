@@ -423,6 +423,25 @@ internal object MusicListens {
             }
             from = "YouTube's picks"
         }
+        // (and YouTube Music's Songs search for the seeds' artists, which still answered while its
+        // radios and YouTube's details were refused: function critic round 28 found no row then)
+        if (out.size < 6) {
+            val artists = seeds.map { it.channel.substringBefore(" - Topic").trim() }.filter { it.isNotBlank() }.distinct().take(4)
+            val found = kotlinx.coroutines.coroutineScope {
+                artists.map { a ->
+                    async {
+                        runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.searchKind(a, -1) } }.getOrNull().orEmpty().flatMap { it.items }
+                            .filter { it.playable && it.kind == YtVideo.Kind.Music && !it.isLive && it.id !in heard }
+                    }
+                }.awaitAll()
+            }
+            var k = 0
+            while (out.size < 20 && found.any { k < it.size }) {
+                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = v.channel.ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                k++
+            }
+            if (out.size >= 6) from = "YouTube Music's search for ${artists.joinToString { it.take(20) }}"
+        }
         if (out.size < 6) {
             Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios and YouTube's picks, no row")
             return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }?.let { withFamiliar(it, heardAll, counts) }

@@ -700,3 +700,35 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         }
     }
 }
+
+/**
+ * Neon Tokyo OS: the video ended and nothing was found to come after it, asked three ways: a card
+ * where the countdown would stand, with Play again in focus and the way on to more videos, so the
+ * last frame isn't left alone once a note has gone (function and looks critics round 28, m-98/m-99).
+ */
+@Composable
+internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+    val again = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { again.requestFocus() }; delay(50) } }
+    Column(
+        modifier
+            .padding(end = 56.dp, bottom = 48.dp)
+            .width(420.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Yt.Panel.copy(alpha = 0.985f))
+            .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
+            .padding(18.dp)
+    ) {
+        Text("NOTHING UP NEXT", style = YtType.eyebrow(11.sp))
+        Spacer(Modifier.height(8.dp))
+        Text(playerTitle(title).ifBlank { "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Text("has ended, and YouTube sent nothing to play after it.", style = Yt.body(14.sp, Yt.Muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextChip("Play again", lit = true, modifier = Modifier.focusRequester(again).onFocusChanged { has = it.hasFocus }) { onAgain() }
+            TextChip("More videos") { onMore() }
+        }
+    }
+}

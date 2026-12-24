@@ -506,6 +506,14 @@ fun CardMenuSheet(
             // from More, and the screen then put it on Play, so Right went to Next; run 375)
             val open by androidx.compose.runtime.rememberUpdatedState(video != null && !playlists)
             LaunchedEffect(v.key) { while (true) { delay(if (inside) 400 else 60); if (!inside && open) runCatching { first.requestFocus() } } }
+            // (back from Share's own page, the focus on Share again, not on the first row: function
+            // critic round 28)
+            val shareRow = remember { FocusRequester() }
+            var shared by remember(v.key) { mutableStateOf(false) }
+            LaunchedEffect(sharing) {
+                if (sharing) shared = true
+                else if (shared) repeat(6) { delay(50); runCatching { shareRow.requestFocus() } }
+            }
             Column(
                 Modifier
                     .onFocusChanged { inside = it.hasFocus }
@@ -631,7 +639,7 @@ fun CardMenuSheet(
                             on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow,
                             // (in the pane no room kept for a chosen mark, which a menu never shows)
                             dot = paneWidth == null,
-                            modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
+                            modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).let { if (action == CardAction.Share) it.focusRequester(shareRow) else it }.padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
                                 .let { m -> if (action == CardAction.DropList) m.onFocusChanged { if (!it.isFocused && dropArmed) dropArmed = false } else m }
                         ) {
                             when (action) {

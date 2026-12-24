@@ -712,7 +712,9 @@ fun YtPlayerScreen(
                     // glow, and 0.44 beside a chip of the moment, the words' foot on the chip's: looks
                     // critic round 24 found them 14 px over the buttons and lower than the chip, m-87/m-96)
                     val deckLift = if (!os) 0.40f else if (momentChip) 0.44f else 0.42f
-                    val lift = if (overSheet) 0.07f * h - captionSheetH - 14f * dp else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) -0.06f * h else -0.05f * h
+                    // (a Short's captions clear its progress line, now inside the frame's foot, by a
+                    // clear gap: looks critic round 28 found them 6 px over it, m-100/m-111)
+                    val lift = if (overSheet) 0.07f * h - captionSheetH - 14f * dp else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) (if (os) -0.09f * h else -0.06f * h) else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -789,6 +791,22 @@ fun YtPlayerScreen(
         if (os && chat != null && chatShown(now) && !browseShown && menu == null) {
             LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views,
                 replayAt = if (chatIsReplay(now)) ({ player.currentPosition }) else null)
+        }
+        // (a live video with its chat on whose details haven't come: the chat's place says so, as the
+        // description does, never a bare picture; looks critic round 28, m-102)
+        else if (os && chat == null && now.video?.isLive == true && liveChatOn.value && !browseShown && menu == null) {
+            val failed = com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value == now.video?.id
+            Column(
+                Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 48.dp).width(360.dp)
+                    .clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.9f)).padding(horizontal = 20.dp, vertical = 16.dp)
+            ) {
+                Text("LIVE CHAT", style = YtType.eyebrow(11.sp))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (failed) "YouTube didn\u2019t send this stream\u2019s chat. It\u2019s asked for again with the video\u2019s details." else "The chat hasn\u2019t come from YouTube yet. Asking again\u2026",
+                    style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 21.sp)
+                )
+            }
         }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
@@ -942,6 +960,10 @@ fun YtPlayerScreen(
             // (and while Skip intro or the like is offered: two cards at once, looks critic round 14, m-86)
             if (os && !browseShown && !(c.early && (controls || upNext || menu != null || now.asking != null))) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
         }
+
+        // Neon Tokyo OS: the video ended with nothing found after it: Play again or more videos
+        if (os && now.endedAlone && now.countdown == null && now.problem == null && !browseShown && !controls && menu == null)
+            EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { YtPlayback.endCardAway(); browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd))
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
         if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
@@ -1164,8 +1186,11 @@ private fun ControlDeck(
                     if (early) TextChip("Play next now", lit = true) { YtPlayback.playCountdown() }
                 }
                 val apart = com.lumera.app.os.NeonOs.active && osDeck
+                // (the chips of the moment are never held back for the channel: with no channel known
+                // they were drawn unseen yet took the focus, so OK skipped a part no one saw;
+                // function critic round 28)
                 if (apart) Row(
-                    Modifier.align(Alignment.TopStart).graphicsLayer { alpha = chipsIn }.layout { m, c ->
+                    Modifier.align(Alignment.TopStart).layout { m, c ->
                         val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
                         layout(p.width, 0) { p.place(0, -p.height - 14.dp.roundToPx()) }
                     },

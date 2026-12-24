@@ -696,6 +696,9 @@ window.addEventListener('popstate', () => {
   if (k === 'album' && albumBack) albumBack();
   else if (k === 'lib' && libOpen) renderLib();
   else if (albumBack) albumBack(); else if (libOpen) renderLib();
+  // (nothing open to close: a step whose list was closed by its own button, so this Back goes on
+  // to the step before it rather than doing nothing; function critic round 28)
+  else history.back();
 });
 function albumRow(a, i, items, seq) {
   const li = document.createElement('li');
