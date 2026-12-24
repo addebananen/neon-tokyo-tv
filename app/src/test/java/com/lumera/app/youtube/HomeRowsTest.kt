@@ -98,6 +98,10 @@ class HomeRowsTest {
         assertTrue(!HomeRows.looksLikeMusic(liked("Reacting to Paper Lanterns (Official Video)", "Ola Berg", 600_000)))
         assertTrue(!HomeRows.looksLikeMusic(liked("Mira Vale - Q&A with fans", "Mira Vale", 500_000)))
         assertTrue(!HomeRows.looksLikeMusic(liked("Best lyrics compilation", "Mix Hub", 700_000)))
+        // (but a song may be named with such a word: on the artist's VEVO or Topic channel it stays)
+        assertTrue(HomeRows.looksLikeMusic(liked("Mira Vale - Chain Reaction (Official Video)", "MiraValeVEVO", 240_000)))
+        assertTrue(HomeRows.looksLikeMusic(liked("How to Fall", "Ola Berg - Topic", 200_000)))
+        assertTrue(HomeRows.looksLikeMusic(liked("Ola Berg - Review the Night", "Ola Berg", 230_000)))
         assertTrue(HomeRows.isMusicTitle("Liked music") && !HomeRows.isMusicTitle("Liked videos"))
     }
 }

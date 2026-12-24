@@ -629,6 +629,7 @@ class YouTubeActivity : ComponentActivity() {
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.DISLIKED, video, false)
                 if (video.id in MusicListens.disliked()) MusicListens.dislike(video, false)
                 YtPlayback.dislikedChanged(video.id, false)
+                model.undropCard(video.id)
                 model.toast("Back in the rows on this TV")
             }
             com.lumera.app.youtube.ui.CardAction.SaveQueue -> {
@@ -648,13 +649,17 @@ class YouTubeActivity : ComponentActivity() {
                     val first = songs.firstOrNull() ?: return
                     saveQueueJob = lifecycleScope.launch {
                         model.toast("Saving the queue to your playlists\u2026")
-                        val before = runCatching { YtEngine.playlistsFor(first.id) }.getOrDefault(emptyList()).map { it.id }.toSet()
+                        // (null when YouTube didn't say: then only the list of that very name is taken,
+                        // never one that only holds the first song, which may be an old list of the
+                        // listener's own; function critic round 26)
+                        val before = runCatching { YtEngine.playlistsOrNull(first.id) }.getOrNull()?.map { it.id }?.toSet()
                         if (!YtEngine.newPlaylist(name, first.id)) { model.toast("YouTube didn\u2019t make the playlist, try again"); return@launch }
                         var id: String? = null
                         for (wait in longArrayOf(0L, 1_500L, 3_000L)) {
                             if (wait > 0) kotlinx.coroutines.delay(wait)
                             val now = runCatching { YtEngine.playlistsFor(first.id) }.getOrDefault(emptyList())
-                            id = (now.firstOrNull { it.id !in before && it.title == name } ?: now.firstOrNull { it.id !in before && it.has })?.id
+                            id = (now.firstOrNull { (before == null || it.id !in before) && it.title == name }
+                                ?: if (before != null) now.firstOrNull { it.id !in before && it.has } else null)?.id
                             if (id != null) break
                         }
                         var kept = 1

@@ -507,7 +507,9 @@ object YtMusicApi {
         } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null } ?: return null
         val root = YtMusicParse.parse(text)
         val url = root?.let { YtMusicParse.bannerOf(it) }
-        banners[channelId] = url.orEmpty()
+        // (kept as "none" only when the answer had a page header without one: an answer of another
+        // shape is asked again next time; function critic round 26)
+        if (url != null || root?.takeIf { it.isJsonObject }?.asJsonObject?.has("header") == true) banners[channelId] = url.orEmpty()
         // (what came instead, to tell a channel with none from an answer of another shape)
         val shape = if (url != null) "" else " (${text.length} chars; " + (root?.takeIf { it.isJsonObject }?.asJsonObject?.let { o ->
             o.keySet().joinToString(",") + "; header " + (o.get("header")?.takeIf { it.isJsonObject }?.asJsonObject?.keySet()?.joinToString(",") ?: "none")

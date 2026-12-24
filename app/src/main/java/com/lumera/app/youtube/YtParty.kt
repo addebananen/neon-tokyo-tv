@@ -593,15 +593,19 @@ object YtParty {
         // The liked songs are a playlist of the account's own (YouTube Music's "Liked music", else
         // "Liked videos"); the music feed's first row is only a fallback, it is not always them
         val likedCard = likedPlaylist(playlists)
+        // (Neon Tokyo OS: with no liked list found, none is sent: the music feed's first row went
+        // to the phones as the liked songs; function critic round 26)
         val liked = likedCard?.let { c -> runCatching { withTimeoutOrNull(15_000) { YtEngine.open(c) } }.getOrNull() }
-            ?: withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
+            ?: if (NeonOs.active) null else withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
         val o = JSONObject().put("v", 1)
         if (again.isNotEmpty()) o.put("again", JSONArray().apply { again.forEach { put(song(it)) } })
         // (only music, as on the TV's music tab: an account with no "Liked music" has its liked videos
         // narrowed to the songs among them; Adrian, 24 Dec)
+        // (the songs the music tab read from all the pages, where it has: function critic round 26)
         val likedSongs = liked?.items?.filter { it.playable }.orEmpty().let { all ->
             if (!NeonOs.active || (likedCard != null && com.lumera.app.youtube.HomeRows.isMusicLikes(likedCard))) all
-            else all.filter { com.lumera.app.youtube.HomeRows.looksLikeMusic(it) }
+            else com.lumera.app.youtube.HomeRows.likedSongsNow.takeIf { it.size >= all.count { v -> com.lumera.app.youtube.HomeRows.looksLikeMusic(v) } }
+                ?: all.filter { com.lumera.app.youtube.HomeRows.looksLikeMusic(it) }
         }
         o.put("liked", JSONArray().apply { likedSongs.take(80).forEach { put(song(it)) } })
         o.put("lists", JSONArray().apply {

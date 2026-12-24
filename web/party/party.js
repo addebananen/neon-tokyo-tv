@@ -417,7 +417,9 @@ async function join(code) {
       // (your own song starting says so, with a buzz, wherever on the page you are; function critic round 9)
       if (before && s.np?.id && before !== s.np.id && mine.has(s.np.id)) { toast(T.yoursOn); buzz(30); }
     },
-    lib: (l) => { lib = l; renderLib(); },
+    // (a guest inside one of the lists stays there as the TV's library comes again, on every song
+    // heard: Played lately and Liked songs are redrawn in place, scroll kept; function critic round 26)
+    lib: (l) => { lib = l; if (!libOpen) renderLib(); else if (libOpen.kind !== 'list') redrawLibOpen(); },
     reply: onReply,
     wrong: () => {},
   });
@@ -684,7 +686,7 @@ function drawResults(items, seq, scrollTo) {
   if (scrollTo && pane) pane.scrollTop = scrollTo;
 }
 let albumBack = null;
-window.addEventListener('popstate', () => { if (albumBack) albumBack(); });
+window.addEventListener('popstate', () => { if (albumBack) albumBack(); else if (libOpen) renderLib(); });
 function albumRow(a, i, items, seq) {
   const li = document.createElement('li');
   li.className = 'row album';
@@ -798,10 +800,26 @@ function renderQueue() {
 }
 
 // ---- The host's library ----
-function renderLib(sub) {
+// (the list open under From the TV, if one is: { kind: 'liked' | 'again' | 'list', title })
+let libOpen = null;
+function redrawLibOpen() {
+  const items = libOpen.kind === 'liked' ? lib?.liked : lib?.again;
+  if (!Array.isArray(items)) return;
+  const pane = $('libList').closest('.pane'), at = pane?.scrollTop || 0;
+  renderLib({ title: libOpen.title, items }, libOpen.kind);
+  if (pane) pane.scrollTop = at;
+}
+// (opening a list is a step the phone's own Back takes back, as an album's is: function critic round 26)
+function openLib(sub, kind) {
+  if (!libOpen) history.pushState({ lib: true }, '', location.href);
+  renderLib(sub, kind);
+}
+function closeLib() { if (history.state?.lib) history.back(); else renderLib(); }
+function renderLib(sub, kind) {
   const grid = $('lists'), list = $('libList');
   grid.innerHTML = ''; list.innerHTML = ''; shownLib = [];
   $('libBack').hidden = !sub;
+  libOpen = sub ? { kind: kind || 'list', title: sub.title } : null;
   if (sub) {
     $('libTitle').textContent = sub.title;
     // (a list asked too soon, or not answered, says so rather than showing as empty: function
@@ -833,16 +851,16 @@ function renderLib(sub) {
     const key = p.again ? 'again' : p.liked ? 'liked' : (p.id || p.t);
     b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}" data-name="${esc(p.t)}" data-key="${esc(key)}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
     b.onclick = async function open() {
-      if (p.liked) { renderLib({ title: p.t, items: lib.liked }); return; }
-      if (p.again) { renderLib({ title: p.t, items: lib.again }); return; }
-      renderLib({ title: p.t });
+      if (p.liked) { openLib({ title: p.t, items: lib.liked }, 'liked'); return; }
+      if (p.again) { openLib({ title: p.t, items: lib.again }, 'again'); return; }
+      openLib({ title: p.t }, 'list');
       const items = await ask('list', { id: p.id });
       if ($('libTitle').textContent === p.t) renderLib({ title: p.t, items: Array.isArray(items) ? items : [], note: items === 'slow' ? T.slowSearch : items === 'gone' ? T.listGone : items === 'noanswer' ? T.ytNoAnswer : items == null ? T.noAnswer : null, again: (items === 'noanswer' || items == null) ? open : null });
     };
     grid.append(b);
   });
 }
-$('libBack').addEventListener('click', () => renderLib());
+$('libBack').addEventListener('click', closeLib);
 
 // ---- Links ----
 async function sendLink(url) {
