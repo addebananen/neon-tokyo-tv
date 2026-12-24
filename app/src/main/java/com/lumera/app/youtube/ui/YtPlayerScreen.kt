@@ -1728,8 +1728,12 @@ fun DeckButton(
             label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text).let { st ->
                 if (os) st.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 1f), 10f)) else st
             }, maxLines = 1, softWrap = !os,
+            // (Neon Tokyo OS: Play's larger disc hangs 6 dp lower in its row of centred discs: its name
+            // that much higher, so every focused name stands on one line; looks critic round 24 read
+            // "Pause" 8 px under "Repeat all", m-128/m-130)
             modifier = (if (os) Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true) else Modifier)
-                .padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = f }
+                // (drawn higher, not laid out higher: the row's discs stay centred on one another)
+                .padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).offset(y = if (os && big) (-6).dp else 0.dp).graphicsLayer { alpha = f }
         )
     }
 }
