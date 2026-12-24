@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -91,9 +92,18 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     var rev by remember { mutableIntStateOf(0) }
     val accounts = remember(account, rev) { YtEngine.allAccounts() }
 
-    LazyColumn(contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // (Neon Tokyo OS: the page's heading stays put over its rows, which melt away under it and at
+    // the screen's foot, the focused row held a third of the way down: the list ran cut flat at
+    // both ends; looks critic round 23)
+    val os = com.lumera.app.os.NeonOs.active
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    Column(Modifier.fillMaxSize()) {
+    if (os) Text("ACCOUNT", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = Yt.Gutter, top = 48.dp, bottom = 2.dp))
+    val listMod = if (os) Modifier.weight(1f).accountFades({ list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }, { list.canScrollForward }) else Modifier.weight(1f)
+    val body: @Composable () -> Unit = {
+    LazyColumn(state = list, modifier = listMod, contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = if (os) 12.dp else 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text(osEn("KONTO", "ACCOUNT"), style = YtType.eyebrow(12.sp))
+            if (!os) Text(osEn("KONTO", "ACCOUNT"), style = YtType.eyebrow(12.sp))
             Row(Modifier.padding(top = 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (account?.avatar != null) {
                     AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape))
@@ -208,7 +218,26 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             )
         }
     }
+    }
+    if (os) YtRowsPivot(at = 150.dp, content = body) else body()
+    }
 }
+
+/** Neon Tokyo OS: the account list melts away over 40 dp under its heading once scrolled, and over
+ * 64 dp at the screen's foot while more is below. */
+private fun Modifier.accountFades(top: () -> Boolean, foot: () -> Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (top()) {
+            val h = 40.dp.toPx().coerceAtMost(size.height / 2)
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h), size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }
+        if (foot()) {
+            val h = 64.dp.toPx().coerceAtMost(size.height / 2)
+            drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - h, endY = size.height), topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }
+    }
 
 /** Neon Tokyo OS: a row that lets something go: OK once says so on the row, OK again does it. */
 @Composable

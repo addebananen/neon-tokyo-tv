@@ -33,4 +33,21 @@ class TitleWordsTest {
         assertEquals("LIVE", liveTitle("LIVE"))
         assertEquals("City walk", liveTitle("[LIVE] City walk"))
     }
+
+    @Test
+    fun aChannelsOwnNameLeavesTheFrontOfItsTitles() {
+        assertEquals("Paper Lanterns (Official Video)", withoutOwnName("Mira Vale - Paper Lanterns (Official Video)", "Mira Vale"))
+        assertEquals("[4K] Paper Lanterns", withoutOwnName("[4K] mira vale \u2013 Paper Lanterns", "Mira Vale"))
+        assertEquals("Mira Vale", withoutOwnName("Mira Vale", "Mira Vale"))
+        assertEquals("Paper Lanterns by Mira Vale", withoutOwnName("Paper Lanterns by Mira Vale", "Mira Vale"))
+        assertEquals("Mira Vale - Paper", withoutOwnName("Mira Vale - Paper", null))
+    }
+
+    @Test
+    fun aBarOfAnyScriptNeverStartsALine() {
+        val t = titleBreaks("Hits Vol.1 \u2502 Night songs")
+        assertFalse(t.contains(" \u2502"))
+        assertFalse(t.contains("\u2502 "))
+        assertFalse(titleBreaks("Hits\uFF5CNight").contains("s\uFF5C"))
+    }
 }

@@ -40,7 +40,7 @@ const WORDS = {
       album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar på det här partyt', tvpause: 'Bara TV:n pausar musiken på det här partyt', slowpause: 'Vänta ett ögonblick',
       skipped: 'Någon hoppade precis över', unqueued: 'Borttagen ur kön', notyours: 'Bara den som lade till låten kan ta bort den',
       nothingnext: 'Inget i kön att hoppa till', ended: 'Den låten hade redan tagit slut', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
-    yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'ca 1 min' : `ca ${n} min`),
+    you: 'Du', yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'ca 1 min' : `ca ${n} min`),
   },
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
@@ -63,7 +63,7 @@ const WORDS = {
       album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs at this party', tvpause: 'Only the TV pauses the music at this party', slowpause: 'Wait a moment',
       skipped: 'Someone just skipped', unqueued: 'Taken out of the queue', notyours: 'Only whoever added a song can take it out',
       nothingnext: 'Nothing in the queue to skip to', ended: 'That song had already ended', playing: 'That one is playing now', already: (m) => m.pos ? `It's already in the queue, at #${m.pos}` : 'It’s already in the queue' },
-    yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p} in queue`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? '~1 min' : `~${n} min`),
+    you: 'You', yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p} in queue`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? '~1 min' : `~${n} min`),
   },
 };
 const T = WORDS[LANG];
@@ -527,7 +527,8 @@ function songRow(s, i, opts = {}) {
   // (the artist the one part that gives way: the length and who picked it never cut, looks
   // critic round 17 found the length gone behind a wide "plays in" pill)
   const sub = (s.c ? `<span class="a">${esc(s.c)}</span>` : '') +
-    [s.d && fmt(s.d), s.by && !opts.mine && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? ' · ' : ''}${x}</span>`).join('');
+    // (and one's own song tagged as one's own, as the others' are with their names: looks critic round 23)
+    [s.d && fmt(s.d), opts.mine ? `<span class="by">♪ ${esc(T.you)}</span>` : s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? ' · ' : ''}${x}</span>`).join('');
   li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}" data-key="${esc(s.id || s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
     (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +

@@ -574,6 +574,7 @@ fun YtCard(
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
         val osTitle = com.lumera.app.os.NeonOs.active && !vertical
+        val ownName = LocalYtOwnChannel.current
         var plainTitle by remember(video.title) { mutableStateOf(false) }
         val cjkTitle = remember(video.title) { osTitle && video.title.any { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL } } }
         Text(
@@ -589,7 +590,10 @@ fun YtCard(
             // held as one word left "3 Body Problem:" alone over a cut line; looks critic round 21, m-90/m-107)
             // (a live video's title without its own red dot and "LIVE", which its badge says: looks
             // critic round 21, m-92)
-            if (osTitle) remember(video.title, plainTitle) { val t = if (video.isLive) liveTitle(video.title) else video.title; hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) it else titleBreaks(it) } } else video.title,
+            // (and on a channel's own page, or in its search, without the channel's name at its front,
+            // after a bracketed mark too: every card there read "Rick Astley - ..." and was cut;
+            // looks critic round 23, m-102/m-106)
+            if (osTitle) remember(video.title, plainTitle, ownName) { val t0 = withoutOwnName(video.title, ownName); val t = if (video.isLive) liveTitle(t0) else t0; hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) it else titleBreaks(it) } } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st ->
                 when {
                     !osTitle -> st
@@ -603,7 +607,9 @@ fun YtCard(
                     else -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
                 }
             },
-            maxLines = if (vertical) 1 else 2,
+            // (Neon Tokyo OS: a Short's title on two lines as well: one line cut nearly every one;
+            // looks critic round 23)
+            maxLines = if (vertical && !com.lumera.app.os.NeonOs.active) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
                 if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
@@ -756,7 +762,12 @@ fun YtRowView(
         // The focused card glides to one place at the row's start, as in the film rows
         val density = LocalDensity.current
         val pivot = remember(density, gutter) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { gutter.toPx() }) }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type) {
+        // (Neon Tokyo OS: a "More from <channel>" row is that channel's, its name left off its
+        // cards as on its own page: every title there began with it and was cut; looks critic
+        // round 23, m-95)
+        val ownBefore = LocalYtOwnChannel.current
+        val own = if (com.lumera.app.os.NeonOs.active && row.title.startsWith("More from ")) row.title.removePrefix("More from ").trim().ifBlank { null } ?: ownBefore else ownBefore
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtOwnChannel provides own) {
         LazyRow(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
@@ -1169,11 +1180,31 @@ internal fun brokeInWord(r: androidx.compose.ui.text.TextLayoutResult): Boolean 
 }
 
 internal fun titleBreaks(t: String): String =
-    listOf(" - ", " \u2013 ", " \u2014 ", " | ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + "\u2060\u00A0") }
+    // (with the bars of other scripts too, "\u2502" and the full-width "\uFF5C": run 636's countdown
+    // card began its second line with one; looks critic round 23, m-98)
+    listOf(" - ", " \u2013 ", " \u2014 ", " | ", " \u2502 ", " \uFF5C ", " \u00A6 ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + "\u2060\u00A0") }
+        // (a full-width bar set close, as East Asian titles have it, keeps to the word before)
+        .replace(CLOSE_BAR) { m -> "\u2060" + m.value }
         // (and a number kept with the word it counts, "Season 2", "Part 3", "Ep. 12", never "Season"
         // at a line's end and "2" alone under it: looks critic round 14)
         .replace(NUMBERED) { m -> m.groupValues[1] + "\u00A0" + m.groupValues[2] }
 
+/**
+ * Neon Tokyo OS: [title] without the channel [own]'s name at its front ("Name - Song" as "Song"),
+ * after a leading bracketed mark too ("[4K] Name - Song" as "[4K] Song"); unchanged when nothing
+ * would be left.
+ */
+internal fun withoutOwnName(title: String, own: String?): String {
+    val name = own?.trim().orEmpty()
+    if (name.length < 2) return title
+    val m = Regex("^(\\s*[\\[(\u3010][^\\])\u3011]{1,24}[\\])\u3011]\\s*)?" + Regex.escape(name) + "\\s*[-\u2013\u2014:|\u2502\uFF5C]\\s*", RegexOption.IGNORE_CASE).find(title) ?: return title
+    val rest = title.substring(m.range.last + 1).trim()
+    if (rest.length < 2) return title
+    val mark = m.groupValues[1].trim()
+    return if (mark.isEmpty()) rest else "$mark $rest"
+}
+
+private val CLOSE_BAR = Regex("""(?<=\S)[\u2502\uFF5C]""")
 private val NUMBERED = Regex("""\b(Season|Part|Pt\.|Episode|Ep\.|Vol\.|Volume|Chapter|Book|Act|Day|Week|Round|Game|Level|No\.)\s+(\d+)""", RegexOption.IGNORE_CASE)
 
 

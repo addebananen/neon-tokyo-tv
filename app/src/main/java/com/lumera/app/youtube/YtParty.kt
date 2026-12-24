@@ -82,7 +82,9 @@ object YtParty {
         /** Neon Tokyo OS: only phones that scan the QR get in (the typed code is turned away). */
         val scanOnly: Boolean = false,
         /** Neon Tokyo OS: the party's last few happenings, newest first, for the host's sheet. */
-        val recent: List<String> = emptyList()
+        val recent: List<String> = emptyList(),
+        /** When [lastEvent] came (uptime ms), so other notices wait their turn behind it. */
+        val lastEventAt: Long = 0L
     ) {
         /** KX742M as KX7-42M, easier to read out loud. */
         val pretty: String get() = code.take(3) + "-" + code.drop(3)
@@ -875,7 +877,7 @@ object YtParty {
     private fun reply(g: String, o: JSONObject) = send("out/$g", o)
 
     private fun event(text: String) {
-        _info.value = _info.value?.let { it.copy(lastEvent = text, recent = (listOf(text) + it.recent).take(4)) }
+        _info.value = _info.value?.let { it.copy(lastEvent = text, recent = (listOf(text) + it.recent).take(4), lastEventAt = android.os.SystemClock.uptimeMillis()) }
         updateGuests()
     }
 

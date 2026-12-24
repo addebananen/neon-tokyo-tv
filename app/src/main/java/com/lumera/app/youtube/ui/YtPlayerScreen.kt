@@ -663,8 +663,14 @@ fun YtPlayerScreen(
                     // (and never nearer the screen's edges than the OS's keylines: run 414's words,
                     // moved left of the quality panel, ran from the very edge of the screen)
                     val keyline = if (short) 0 else (56f * dp).toInt()
-                    val left = side + keyline
-                    val right = side + keyline + (panelW * dp).toInt()
+                    // (Neon Tokyo OS: with the deck up and a chip of the moment at the left of its row
+                    // (Skip intro, Undo skip, Start over, Play next now), the words keep their place
+                    // but stay clear of the chip at both sides, wrapping sooner: lifted over the row
+                    // they stood on the picture's middle; looks critic round 23, m-87)
+                    val momentChip = os && controls && !browseShown && (now.asking != null || now.skippedFrom >= 0 || now.resumedFrom > 0 || now.countdown?.early == true)
+                    val chipSide = if (momentChip && panelW == 0f) (190f * dp).toInt() else 0
+                    val left = side + maxOf(keyline, chipSide)
+                    val right = side + maxOf(keyline, chipSide) + (panelW * dp).toInt()
                     if (sv.paddingLeft != left || sv.paddingRight != right) {
                         sv.setPadding(left, sv.paddingTop, right, sv.paddingBottom)
                         cuesSent[0]?.let { rebalance(sv, it, always = true) }
@@ -682,15 +688,11 @@ fun YtPlayerScreen(
                     // (and over the "Skip intro" pill at the foot while it shows: looks critic round 9
                     // found the pill on the words' line, m-85)
                     val pill = now.asking != null && !controls && menu == null && !browseShown
-                    // (Neon Tokyo OS: with the deck up and a chip of the moment in its row over it
-                    // (Skip intro, Undo skip, Start over, Play next now), the words go over that row
-                    // too: they shared its band; looks critic round 22, m-87)
-                    val momentRow = os && controls && !browseShown && (now.asking != null || now.skippedFrom >= 0 || now.resumedFrom > 0 || now.countdown?.early == true)
                     // (0.20: at 0.14 the words still touched the pill's top corner, looks critic round 10, m-85)
                     // (Neon Tokyo OS: a video with chapters carries the chapter's name over the line,
                     // which lifts the deck by its height: run 570's words sat on Previous and Pause, m-98)
                     val chapterLine = if (os && controls && now.chapters.isNotEmpty()) 30f * dp else 0f
-                    val lift = if (controls && !browseShown) -(if (momentRow) 0.54f else 0.40f) * h - chapterLine else if (pill) -0.20f * h else if (short) -0.06f * h else -0.05f * h
+                    val lift = if (controls && !browseShown) -0.40f * h - chapterLine else if (pill) -0.20f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -1127,7 +1129,8 @@ private fun ControlDeck(
                         modifier = (if (skipChip != null && now.asking == null) Modifier.focusRequester(skipChip) else Modifier).onFocusChanged { undoFocused = it.isFocused }
                     ) { YtPlayback.undoSkip() }
                     // Neon Tokyo OS: an offered segment playing now
-                    now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) {
+                    // (with the pill's own mark: the two read as different things; looks critic round 23, m-86/m-87)
+                    now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, icon = Icons.Rounded.SkipNext, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) {
                         YtPlayback.skipAsked()
                         if (skipChip != null) chipScope.launch { delay(90); runCatching { skipChip.requestFocus() } }
                     } }
@@ -1667,7 +1670,9 @@ fun DeckButton(
         ) {
             // (Neon Tokyo OS: on, the icon in YouTube's red, not the look's pale glow, which sat
             // dimmer than the off icons; looks critic round 21, m-87/m-123/m-126)
-            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) (if (os) LitRed else Yt.Glow) else iconRest ?: Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
+            // (and on in focus too, a deep red on the white disc: in black, with its dot gone under
+            // the focus, a lit Shuffle read as off beside its own "Shuffle on"; looks critic round 23, m-130)
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) (if (os) LitRed else Yt.Glow) else iconRest ?: Color.White, if (lit && os) Color(0xFFC8102E) else Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
         // Neon Tokyo OS: a button that is on (Shuffle, Repeat, Captions, Liked) keeps a small lit
         // dot under it while the focus is elsewhere (critic round 4: on and off looked the same)
@@ -1720,7 +1725,12 @@ fun DeckButton(
 internal val LitRed = Color(0xFFFF4D63)
 
 @Composable
-fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, chosen: Boolean = false, onClick: () -> Unit) {
+fun TextChip(
+    text: String, lit: Boolean = false, modifier: Modifier = Modifier, chosen: Boolean = false,
+    /** Neon Tokyo OS: a small mark before the words (Skip intro's, as the pill it grew from has) */
+    icon: ImageVector? = null,
+    onClick: () -> Unit
+) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "chip")
     val os = com.lumera.app.os.NeonOs.active
@@ -1728,9 +1738,13 @@ fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, 
     // words and a dot under it, the bright rim left to the focus alone; the lit chip of the moment
     // keeps its dark glass with a fine edge: looks critic round 17 read a rim at rest as focus, m-103)
     val picked = os && chosen
+    val ink = if (focused) Yt.Night else Yt.Text
     Text(
-        text,
-        style = Yt.body(15.sp, if (focused) Yt.Night else Yt.Text, if (picked) FontWeight.Bold else if (lit && os) FontWeight.SemiBold else FontWeight.Medium),
+        if (icon != null) androidx.compose.ui.text.buildAnnotatedString { appendInlineContent("mark", "\u25B8"); append("  "); append(text) } else androidx.compose.ui.text.AnnotatedString(text),
+        inlineContent = if (icon != null) mapOf("mark" to androidx.compose.foundation.text.InlineTextContent(
+            androidx.compose.ui.text.Placeholder(17.sp, 17.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)
+        ) { Icon(icon, null, tint = ink, modifier = Modifier.fillMaxSize()) }) else emptyMap(),
+        style = Yt.body(15.sp, ink, if (picked) FontWeight.Bold else if (lit && os) FontWeight.SemiBold else FontWeight.Medium),
         modifier = modifier
             .then(if (picked) Modifier.drawBehind {
                 drawCircle(Color.White, 2.5.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height - 18.dp.toPx() + 8.dp.toPx()), alpha = 1f - 0.4f * f)
@@ -1893,7 +1907,7 @@ fun SkipToast(
 }
 
 /** Neon Tokyo OS: what a skip says, as a sentence ("Skipped Talk in music videos" read like a song's name). */
-private fun osSkipped(category: String): String = when (category) {
+internal fun osSkipped(category: String): String = when (category) {
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SPONSOR -> "Skipped a sponsor"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SELF_PROMO -> "Skipped self-promotion"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTERACTION -> "Skipped a like-and-subscribe"

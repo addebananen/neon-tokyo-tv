@@ -201,7 +201,9 @@ private fun RestPartyCard(p: com.lumera.app.youtube.YtParty.Info, modifier: Modi
         }
         if (qr != null) {
             Spacer(Modifier.width(14.dp))
-            androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
+            // (scannable from a sofa: 64 dp was the smallest QR in the OS, under the party card's;
+            // looks critic round 23 asked for one at least as big, m-139)
+            androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(if (com.lumera.app.os.NeonOs.active) 90.dp else 64.dp).clip(RoundedCornerShape(10.dp)))
         }
     }
 }

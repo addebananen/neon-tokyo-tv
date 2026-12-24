@@ -841,7 +841,12 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
                 LaunchedEffect(skipped) {
                     val sk = skipped ?: return@LaunchedEffect
                     if (System.currentTimeMillis() - sk.second > 3000) return@LaunchedEffect
-                    skipSaid = osSkippedShort(sk.first)
+                    // (one notice at a time: a party's news just said, "Erik skipped ...", has its
+                    // moment first; looks critic round 23 read both at once, m-136)
+                    val partyAt = YtParty.info.value?.lastEventAt ?: 0L
+                    val wait = if (partyAt > 0) 3_000L - (android.os.SystemClock.uptimeMillis() - partyAt) else 0L
+                    if (wait > 0) delay(wait)
+                    skipSaid = osSkipped(sk.first)
                     delay(2600)
                     skipSaid = null
                 }

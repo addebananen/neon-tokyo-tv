@@ -164,9 +164,9 @@ fun YtSearch(
             val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
             // (the channel's own name taken off each title's front: inside its search every line
             // began "Rick Astley -" and was cut; looks critic round 22, m-106)
-            val who = Regex("^" + Regex.escape(channel.title.trim()) + "\\s*[-\u2013\u2014:|]\\s*", RegexOption.IGNORE_CASE)
+            // (after a bracketed mark too, "[mark] Name - ...": looks critic round 23, m-106)
             model.channelTitles[channel.channelId].orEmpty().filter { t -> val l = t.lowercase(); words.all { it in l } }
-                .map { t -> t.replace(who, "").ifBlank { t }.take(60) }.distinct().take(6)
+                .map { t -> withoutOwnName(t, channel.title).take(60) }.distinct().take(6)
         } else emptyList()
         suggestions = if (own.size >= 6) own else (own + YtEngine.suggestions(query).filter { s -> own.none { it.equals(s, true) } }).take(6)
     }
@@ -640,20 +640,34 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
         Icon(icon, null, tint = lerp(Yt.Muted, Yt.Night, f), modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(10.dp))
         val start = typed.trim()
-        val lead = if (start.isNotEmpty() && text.startsWith(start, ignoreCase = true)) text.substring(0, start.length) else ""
+        // (Neon Tokyo OS: the words typed grey wherever they begin a word in the line, not only at
+        // its front, and no gap left before a colon or comma: looks critic round 23 read a word, a
+        // gap and a colon, and grey on two rows of six, m-106)
+        val os = com.lumera.app.os.NeonOs.active
+        val shown = if (os) text.replace(GAP_BEFORE_MARK, "$1") else text
+        val at = when {
+            start.isEmpty() -> -1
+            shown.startsWith(start, ignoreCase = true) -> 0
+            os -> Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(start), RegexOption.IGNORE_CASE).find(shown)?.range?.first ?: -1
+            else -> -1
+        }
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
-                if (lead.isNotEmpty()) {
+                val bold = androidx.compose.ui.text.SpanStyle(fontWeight = if (at >= 0) FontWeight.Bold else FontWeight.Medium)
+                if (at > 0) { pushStyle(bold); append(shown.substring(0, at)); pop() }
+                if (at >= 0) {
                     pushStyle(androidx.compose.ui.text.SpanStyle(color = lerp(Yt.Muted, Yt.Night.copy(alpha = 0.6f), f)))
-                    append(lead); pop()
+                    append(shown.substring(at, at + start.length)); pop()
                 }
-                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = if (lead.isNotEmpty()) FontWeight.Bold else FontWeight.Medium))
-                append(text.substring(lead.length)); pop()
+                pushStyle(bold)
+                append(shown.substring(if (at >= 0) at + start.length else 0)); pop()
             },
             style = Yt.body(15.sp, ink), maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
 }
+
+private val GAP_BEFORE_MARK = Regex("\\s+([:;,!?])")
 
 /** A result: a video or playlist card in the grid, or a channel across the whole width. */
 private sealed interface Hit {
@@ -722,6 +736,7 @@ private fun SearchResults(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(if (sleeves) 4 else 3),
                     state = grid,
+                    modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytFootFade { grid.canScrollForward } else Modifier,
                     // room under the last row for the mini player
                     contentPadding = PaddingValues(top = 8.dp, bottom = 150.dp, start = 6.dp, end = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),

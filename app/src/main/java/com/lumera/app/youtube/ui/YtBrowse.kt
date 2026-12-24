@@ -696,6 +696,21 @@ fun FeedScreen(
                     )
                     }
                 }
+                // (Neon Tokyo OS: signed out, a library of what this TV kept says under its few rows
+                // what signing in adds, with the way in: one short row over an empty screen read as
+                // a page that hadn't loaded; looks critic round 23, m-115)
+                if (com.lumera.app.os.NeonOs.active && feed === model.library && onSignIn != null && !state.loading && state.rows.size <= 3) item(key = "lib-sign-in") {
+                    Row(Modifier.padding(start = LocalYtGutter.current, top = 22.dp, end = 55.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AccountCircle, null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.widthIn(max = 560.dp)) {
+                            Text("Your YouTube library comes with signing in", style = Yt.body(16.sp, Yt.Text, FontWeight.Medium))
+                            Text("Playlists, liked videos and history from any screen, beside what this TV keeps", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 2.dp))
+                        }
+                        Spacer(Modifier.width(22.dp))
+                        TextChip("Sign in", lit = true, modifier = Modifier.padding(top = 18.dp)) { onSignIn() }
+                    }
+                }
                 if (state.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
             } }
         }
@@ -1261,7 +1276,9 @@ private fun SignInNote(text: String, onSignIn: () -> Unit) {
 private fun musicSquare(music: Boolean, row: com.lumera.app.youtube.YtRow): Boolean {
     val first = row.items.firstOrNull()
     if (!music || first?.kind == YtVideo.Kind.Channel) return false
-    if (com.lumera.app.os.NeonOs.active && first?.kind == YtVideo.Kind.Video && row.title.contains("video", ignoreCase = true)) return false
+    // (a "Music videos" shelf of songs that are videos too: wide, as YouTube Music shows them;
+    // looks critic round 23 found square tiles cut from 16:9 frames, m-122)
+    if (com.lumera.app.os.NeonOs.active && (first?.kind == YtVideo.Kind.Video || first?.kind == YtVideo.Kind.Music) && row.title.contains("video", ignoreCase = true)) return false
     return true
 }
 
@@ -1311,6 +1328,23 @@ private fun MoodChips(model: YtModel, first: FocusRequester? = null) {
         }
     }
 }
+
+/** Neon Tokyo OS: a list that runs on below the screen melts away over its last [height], while [on]
+ * (more below): a row cut flat at the screen's foot read as broken (looks critic round 23, search). */
+internal fun Modifier.ytFootFade(height: androidx.compose.ui.unit.Dp = 64.dp, on: () -> Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (on()) {
+            val h = height.toPx().coerceAtMost(size.height)
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - h, endY = size.height),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h),
+                size = androidx.compose.ui.geometry.Size(size.width, h),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+            )
+        }
+    }
 
 /** Neon Tokyo OS: a scrolled list fades out over its top 44 dp, while [on] (it has scrolled). */
 internal fun Modifier.ytTopFade(on: () -> Boolean): Modifier = this

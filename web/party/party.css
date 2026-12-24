@@ -194,5 +194,6 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 /* (the strip under the tab bar: rows passing there fade into the night, not peeking out under it; looks critic round 10) */
-#party::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(34px + var(--safe-b)); background: linear-gradient(rgba(11,6,32,0), var(--night) 55%); pointer-events: none; z-index: 5; }
+/* (and above it too, the rows melting away before they pass behind the bar, not cut by its edge; looks critic round 23) */
+#party::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(132px + var(--safe-b)); background: linear-gradient(rgba(11,6,32,0), rgba(11,6,32,.82) 48%, var(--night) 72%); pointer-events: none; z-index: 5; }
 #pp { font-size: 22px; line-height: 1; }
