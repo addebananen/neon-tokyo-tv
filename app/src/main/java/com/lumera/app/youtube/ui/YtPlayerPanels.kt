@@ -588,7 +588,9 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
                     // (YouTube may send the count with its word already: "791 replies"; critic round 4 read "791 replies replies")
                     val n = it.trim().replace(Regex("(?i)\\s*(replies|reply)$"), "")
                     // (Neon Tokyo OS: replies that open say so, with the key's mark)
-                    (if (n == "1") "1 reply" else "$n replies") + if (onOpen != null && focused) "  \u203A" else "" /* (no "OK ›": looks critic round 12 found it cryptic, m-84) */
+                    // (on every comment whose replies open, not only the focused one, as the Account
+                    // page's rows that open carry theirs: looks critic round 31)
+                    (if (n == "1") "1 reply" else "$n replies") + if (onOpen != null) "  \u203A" else "" /* (no "OK ›": looks critic round 12 found it cryptic, m-84) */
                 }
             ).joinToString("  ·  ")
             if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, quiet), modifier = Modifier.padding(top = 6.dp))
