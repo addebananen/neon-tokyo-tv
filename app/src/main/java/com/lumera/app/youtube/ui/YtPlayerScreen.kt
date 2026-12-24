@@ -1419,11 +1419,10 @@ private fun ControlDeck(
                         AsyncImage(nextThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(width = 40.dp, height = 23.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)))
                         Spacer(Modifier.width(10.dp))
                     }
-                    Text(
+                    CutText(
                         // (and names what comes: critic round 4 read a count to nothing)
                         if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
-                        style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium),
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium)
                     )
                 }
                 if (osDeck) Spacer(Modifier.weight(1f))

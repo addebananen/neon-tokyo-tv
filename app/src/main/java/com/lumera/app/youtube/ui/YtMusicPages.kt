@@ -196,8 +196,8 @@ private fun AlbumPage(
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
                         )
                         Text(factsOf(page), style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                        if (page.description.isNotBlank()) Text(
-                            page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        if (page.description.isNotBlank()) CutText(
+                            page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2,
                             modifier = Modifier.padding(top = 8.dp).widthIn(max = 560.dp)
                         )
                         Spacer(Modifier.height(16.dp))
@@ -337,8 +337,8 @@ private fun ArtistPage(
                         if (com.lumera.app.os.NeonOs.active && page.audience.isNotBlank()) Text(
                             page.audience, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(top = 4.dp)
                         )
-                        if (page.description.isNotBlank()) Text(
-                            page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        if (page.description.isNotBlank()) CutText(
+                            page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2,
                             modifier = Modifier.padding(top = 6.dp).widthIn(max = 600.dp)
                         )
                         Spacer(Modifier.height(14.dp))

@@ -966,6 +966,33 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: 
  * of the Rings") keeps the first; then the last part goes (how long ago, then the views); a channel
  * alone loses whole words from its end, never cut mid-word.
  */
+/**
+ * Neon Tokyo OS: a line cut with "…" ends on its last word, never on a space before the dots
+ * ("Madison …", "States. …"): where the cut falls at a space, the words up to it are set again with
+ * the dots right after them (looks critic round 30). Elsewhere as a plain Text.
+ */
+@Composable
+internal fun CutText(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = 1) {
+    if (!com.lumera.app.os.NeonOs.active) { Text(text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier); return }
+    var shown by remember(text) { mutableStateOf(text) }
+    Text(
+        shown, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier,
+        onTextLayout = { r ->
+            if (shown == text && r.lineCount > 0) {
+                val last = minOf(r.lineCount, maxLines) - 1
+                if (r.isLineEllipsized(last)) {
+                    val end = r.getLineEnd(last, visibleEnd = true).coerceIn(0, text.length)
+                    val atSpace = (end > 0 && text[end - 1].isWhitespace()) || (end < text.length && text[end].isWhitespace())
+                    if (atSpace && end > 0) {
+                        val head = text.substring(0, end).trimEnd().trimEnd('\u00B7', '-', '|', ',', ':', '\u2013', '\u2014').trimEnd()
+                        if (head.isNotEmpty()) shown = head + "\u2026"
+                    }
+                }
+            }
+        }
+    )
+}
+
 internal fun ytShorter(parts: List<String>): List<String> {
     if (parts.isEmpty()) return parts
     val first = parts.first()
