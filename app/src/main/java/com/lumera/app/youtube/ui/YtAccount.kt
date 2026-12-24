@@ -143,7 +143,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                     settings.keepHistory = !settings.keepHistory; rev++
                 }
             }
-            item(key = "clear-history") { ClearRow("Clear History on this TV", "Videos watched here, and searches") {
+            item(key = "clear-history") { ClearRow("Clear History on this TV", "Videos watched here, where each was left, and searches") {
                 com.lumera.app.youtube.LocalResume.clearHistory(); settings.searchHistory = emptyList(); model.toast("History on this TV cleared")
             } }
             item(key = "clear-heard") { ClearRow("Clear songs heard on this TV", "Listen again and the songs behind Quick picks") {
@@ -203,6 +203,8 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
 @Composable
 private fun ClearRow(title: String, subtitle: String, onClear: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
+    // (the ask lapses after a few seconds, as the party's End party does)
+    LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4_000); armed = false } }
     SettingRow(if (armed) "Press OK again to clear" else title, if (armed) title else subtitle) {
         if (armed) { armed = false; onClear() } else armed = true
     }

@@ -93,12 +93,16 @@ internal object LocalResume {
         return id in hist
     }
 
-    /** The History on this TV let go whole, with what counted as seen (function critic round 21). */
+    /**
+     * The History on this TV let go whole, with what counted as seen and where each video was left
+     * (Continue watching too, as YouTube's own "Clear watch history" does: function critic round 21).
+     */
     @Synchronized fun clearHistory() {
         load()
         hist.clear()
         finished.clear()
-        cards.keys.retainAll(places.keys)
+        places.clear()
+        cards.clear()
         persist()
         version.value++
     }
