@@ -1257,6 +1257,18 @@ yshot yt-library-rows
 adb logcat -d -s NeonYouTube:I | grep -E "library: " | tail -n 2 > "$OUT/yt-library.txt" 2>&1 || true
 # (the videos watched here half a minute or more, seen to their end too: function critic round 19)
 grep -q "History on this TV" "$OUT/yt-library.txt" || echo "::warning::Library signed out showed no History on this TV ($(tr '\n' ' ' < "$OUT/yt-library.txt" | cut -c1-200))"
+# (the first row's end: See all, its own page with Play all; function critic round 22. The walk
+# watched far fewer than 40 videos, so 40 Rights stop on the tile, never on a card OK would play)
+adb shell input keyevent $(printf 'DPAD_RIGHT %.0s' $(seq 1 40)); sleep 3
+yshot yt-library-see-all
+if screen_has "See all"; then
+  key DPAD_CENTER; sleep 3
+  yshot yt-library-page
+  screen_has "Play all" || echo "::warning::The library row's See all page showed no Play all"
+  key BACK; sleep 1
+else
+  echo "::warning::The library's first row ended in no See all"
+fi
 # The account page: what the TV keeps, paused or cleared there (function critic round 21)
 # (the tab opens with the rail in focus, open over the page: Right goes into the page first, as
 # run 628's shots showed the rail moving instead; four Downs reach Clear History, never pressed:
