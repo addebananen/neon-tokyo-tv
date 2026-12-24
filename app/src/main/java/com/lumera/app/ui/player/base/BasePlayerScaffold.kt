@@ -1697,6 +1697,8 @@ fun BasePlayerScaffold(
         // Neon Tokyo OS on the box: the TV follows the film's own frame rate (24, 25 or 50 Hz), said
         // and switched where the picture is set, as Infuse and tvOS do (critic film round 21)
         var osMatchRate by remember { mutableStateOf(com.lumera.app.BuildConfig.NEON_OS && com.lumera.app.os.DisplayPrefs.matchRate(context)) }
+        // (read as the panel opens: where the sound goes is a call to the TV's audio service)
+        val soundToNow = remember(activePanel == PlayerPanel.TOOLS) { if (com.lumera.app.os.NeonOs.active) osSoundTo(context) else "" }
         val toolsItems = run {
             val fitLabel = when (uiState.resizeMode) {
                 ResizeModes.FILL -> "Fill the screen"
@@ -1716,6 +1718,10 @@ fun BasePlayerScaffold(
                     }
                     add(PanelItem("match", "Match frame rate", if (osMatchRate) listOfNotNull("On", rate).joinToString("  ·  ") else "Off"))
                 }
+                // Neon Tokyo OS: where the sound goes, the TV or the headphones, said on the row;
+                // OK opens the Control Center's sound page over the film, its Bluetooth devices and
+                // "Pair new" with it, so headphones come on without leaving it (critic film round 28)
+                if (com.lumera.app.os.NeonOs.active) add(PanelItem("route", "Sound to", soundToNow))
                 add(PanelItem("night", "Night mode", when {
                     passthrough -> "Sound goes straight to the soundbar: use its night mode"
                     uiState.nightMode -> "On · quieter bangs, clearer voices"
@@ -1804,6 +1810,11 @@ fun BasePlayerScaffold(
                         }
                     }
                     "lights" -> onCinemaLightsChange?.invoke(!cinemaLightsOn)
+                    "route" -> {
+                        android.util.Log.i("NeonFilm", "sound to: $soundToNow, opening the sound page")
+                        if (com.lumera.app.overlay.NeonOverlayService.openControlPage(com.lumera.app.control.CcPage.Audio)) closePanel()
+                        else notify("Turn on Neon Tokyo\u2019s overlay to choose where the sound goes")
+                    }
                     "match" -> {
                         osMatchRate = !osMatchRate
                         com.lumera.app.os.DisplayPrefs.setMatchRate(context, osMatchRate)
@@ -2947,7 +2958,9 @@ private fun BoxScope.OsTrackPopover(
         modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 200.dp)
     ) {
         val rows = remember(tracks, audio) {
-            if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, it.audioFormat) }
+            // (a track that describes the picture says so before its format, as the sources'
+            // "Audio description" does on the title page, critic film round 28)
+            if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, listOfNotNull("Audio description".takeIf { _ -> osDescribes(it) }, it.audioFormat).joinToString("  \u00B7  ").ifEmpty { null }) }
             else listOf(OsChoice(null, "Off", null)) + osSubtitleChoices(tracks.filterNot { isSubtitleOffTrack(it) })
         }
         val current = remember(rows, selectedId, tracks) {
@@ -3022,25 +3035,18 @@ private fun BoxScope.OsTrackPopover(
                 color = Color.White.copy(alpha = 0.6f),
                 modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 6.dp)
             )
+            // (only Off to choose: it says why on its own second line, as "From your phone" says
+            // what it does; a note of its own between the rows stood outside both, critic film
+            // round 28; it says where it looked: the OS asks OpenSubtitles for every film, round 15)
+            val offOnly = !audio && rows.size == 1
             rows.forEachIndexed { i, row ->
-                OsPopoverRow(row.name, row.detail, checked = i == current, requester = requesters[i]) { onSelect(row.id) }
+                OsPopoverRow(row.name, if (offOnly && i == 0) row.detail ?: "None in the film or on OpenSubtitles" else row.detail, checked = i == current, requester = requesters[i]) { onSelect(row.id) }
             }
             // (what is kept for the series, as the row that takes it back)
             if (seriesKept != null && onForgetSeries != null) {
                 OsPopoverRow("Back to your languages", "Kept for this series: $seriesKept", checked = false, requester = requesters[rows.size + 4], onClick = onForgetSeries)
             }
             if (!audio) {
-                // Only Off to choose: say so, so it never reads as a list still filling (round 0)
-                // (kept, dimmed, while the code shows: the list's top jumped 35 px as it went,
-                // critic film round 24)
-                if (rows.size == 1) Text(
-                    // (says where it looked: the OS asks OpenSubtitles for every film, and "found
-                    // for this film" hid that a search had run, critic film round 15)
-                    text = "None in the film or on OpenSubtitles",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = Color.White.copy(alpha = if (phoneQr == null) 0.5f else 0.36f),
-                    modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)
-                )
                 // ...and a way to bring one: a file from the phone, by the code beside the list
                 if (onPhone != null) {
                     OsPopoverRow("From your phone", if (phoneQr == null) "Send a subtitle file" else "Scan the code beside this", checked = false, requester = requesters[rows.size + 3], chevron = phoneQr == null, onClick = onPhone)
@@ -6322,3 +6328,27 @@ internal fun osQualityLine(s: com.lumera.app.overlay.PlayingSignal?): String? {
     }
     return listOfNotNull(size, s.hdr?.takeIf { it.isNotBlank() }, sound).joinToString("  ·  ")
 }
+
+/** A sound track that describes the picture: by its role, else by its name ("English (Audio Description)", "AD"). */
+internal fun osDescribes(track: PlayerTrackOption): Boolean =
+    (track.roleFlags and androidx.media3.common.C.ROLE_FLAG_DESCRIBES_VIDEO) != 0 ||
+        Regex("(?i)\\baudio[ ._-]?description\\b|\\bdescriptive\\b").containsMatchIn(track.label) ||
+        Regex("\\bAD\\b").containsMatchIn(track.label)
+
+/**
+ * Where the sound goes now, in the player's words: a Bluetooth device by its name ("AirPods
+ * Pro"), a receiver or soundbar on HDMI, else "TV".
+ */
+internal fun osSoundTo(context: android.content.Context): String = runCatching {
+    val am = context.getSystemService(android.media.AudioManager::class.java) ?: return@runCatching "TV"
+    val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).toList()
+    // (26 and 27: Bluetooth LE headset and speaker, named by number for the older SDK)
+    val bt = outs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == 26 || it.type == 27 }
+    if (bt != null) return@runCatching bt.productName?.toString()?.trim()?.takeIf { it.isNotBlank() } ?: "Bluetooth"
+    when (com.lumera.app.control.EqRules.output(outs.map { it.type })) {
+        com.lumera.app.control.EqOutput.Receiver -> "Soundbar or receiver"
+        com.lumera.app.control.EqOutput.Usb -> "USB audio"
+        com.lumera.app.control.EqOutput.Line -> "Line out"
+        else -> "TV"
+    }
+}.getOrDefault("TV")

@@ -639,14 +639,13 @@ fun LiveTvScreen(
                         // Earlier, later": the room kept for the longer wording left a hole before
                         // "▶ Later", critic film round 9)
                         val words = Color.White.copy(alpha = 0.66f)
-                        if (guideShift > 0L) {
-                            com.lumera.app.os.OsKeyHint("◀ ▶", "Earlier, later", wordColor = words)
-                        } else {
-                            // (short beside a due reminder at the line's end, critic film round 26)
-                            com.lumera.app.os.OsKeyHint("◀", if (dueLine != null) "Groups" else "Groups, favourites, search", wordColor = words)
-                            Spacer(Modifier.width(if (dueLine != null) 18.dp else 24.dp))
-                            com.lumera.app.os.OsKeyHint("▶", "Later", wordColor = words)
-                        }
+                        // (one shape whatever comes: "◀ <where Left goes>  ▶ Later", the left
+                        // one's words the same with a reminder due or not; it shrank to "Groups"
+                        // when the pill came, so "▶ Later" jumped 165 px, and moved on it was a
+                        // third wording, critic film round 28)
+                        com.lumera.app.os.OsKeyHint("◀", if (guideShift > 0L) "Earlier" else "Groups and search", wordColor = words)
+                        Spacer(Modifier.width(18.dp))
+                        com.lumera.app.os.OsKeyHint("▶", "Later", wordColor = words)
                     }
                     }
                     dueLine?.let {
@@ -1147,6 +1146,34 @@ fun LiveTvScreen(
                             val on = OsTeams.follows(team)
                             add((if (on) "Stop reminding me of $team matches" else "Remind me of every $team match") to {
                                 OsTeams.follow(context, team, !on, every, guide)
+                            })
+                        }
+                    }
+                }
+                // OS: the same programme on again, later or on another channel (YouTube TV's other
+                // airings): up to two, each with its day, time and channel; OK sets a reminder on
+                // that one, or takes it off (critic film round 28)
+                if (osGuide && !aboutLater) (onNowP ?: remindable)?.let { p ->
+                    val every = when (val s = state) {
+                        is LiveTv.State.Ready -> s.index.channels
+                        is LiveTv.State.Failed -> s.index.channels
+                        else -> emptyList()
+                    }
+                    val others = every.asSequence()
+                        .flatMap { c -> guide[c.epgId].orEmpty().asSequence().filter { it.title == p.title && it.start > tMenu && !(c.id == channel.id && it.start == p.start) }.map { c to it } }
+                        .sortedBy { it.second.start }
+                        .take(2)
+                        .toList()
+                    if (others.isNotEmpty()) {
+                        add("${CHOICE_HEAD}Also on  ·  ${p.title}" to {})
+                        val far = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH)
+                        others.forEach { (c, o) ->
+                            val set = LiveReminders.has(c.id, o.start)
+                            val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)}  \u00B7  ${c.name}"
+                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set  \u00B7  OK takes it off" else "OK reminds you of this one"}" to {
+                                val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
+                                android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
+                                Unit
                             })
                         }
                     }
@@ -1932,6 +1959,9 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         mark == 'k' -> Icons.Rounded.PlayArrow
         mark == 'w' -> Icons.Rounded.CheckCircleOutline
         mark == 'x' -> Icons.Rounded.Close
+        // (another airing: a bell to set, a struck bell once set)
+        mark == 'b' -> Icons.Rounded.NotificationAdd
+        mark == 'n' -> Icons.Rounded.NotificationsOff
         mark != null -> null
         // (a stack for how many are kept and the repeat arrows for repeats: the clock is "Earlier
         // on" and the alert badge read as a warning, critic film round 28)
@@ -2057,6 +2087,6 @@ internal const val CHOICE_HEAD = "\u2063"
 
 /**
  * Before a choice's words, with a letter after it, the line's state as its icon: r recording now,
- * e kept every time, s set, k kept, w kept and watched, x not kept (the Recordings list).
+ * e kept every time, s set, k kept, w kept and watched, x not kept (the Recordings list); b another airing to be reminded of, n one already reminded of (the channel menu).
  */
 internal const val CHOICE_MARK = "\u2064"

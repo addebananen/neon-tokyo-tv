@@ -455,9 +455,11 @@ internal fun OsGuideRow(
                 )
                 // (the channel watched last says so in a word under its name: a bare cyan dot said
                 // nothing, whole-OS round 56; beside the name it cut it, "Hockey … LAST", round 24)
+                // (grey, not cyan: cyan names the one thing featured, here the programme on now,
+                // critic film round 28)
                 if (last) Text(
                     "LAST WATCHED",
-                    color = lerp(NeonPalette.Cyan.copy(alpha = 0.85f), if (solid) Ink.copy(alpha = 0.6f) else NeonPalette.Cyan, lit),
+                    color = lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f), lit),
                     fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
                 )
             }

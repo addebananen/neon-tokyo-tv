@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -378,7 +379,10 @@ private fun OsEpisodeCard(
                         .graphicsLayer { alpha = textLit; val s = 0.85f + 0.15f * textLit; scaleX = s; scaleY = s }
                         // (one play mark with the trailers' own, disc and glyph, critic film round 9)
                         .size(42.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        // (a hairline rim so the disc reads on a dark still as on a light one: on a dark robe it all
+                        // but vanished, critic film round 28)
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))

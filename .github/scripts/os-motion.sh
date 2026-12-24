@@ -882,6 +882,22 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     echo "::warning::no Remind me of every Luleå match in the hockey channel's menu"
     key BACK; sleep 1
   fi
+  # Also on: the menu again, down to the same programme's next airing ("OK reminds you of this
+  # one", under "Also on · <programme>"; a bare cap); OK sets that reminder (logged), and the
+  # menu once more takes it back, so none comes up over the walk's later steps
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if focus_seek "OK reminds you" DPAD_DOWN 24; then
+    adb exec-out screencap -p > "$OUT/live-also-on.png"
+    key DPAD_CENTER; sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    if focus_seek "Reminder set" DPAD_DOWN 24; then key DPAD_CENTER; sleep 1.5; else key BACK; sleep 1; fi
+    adb logcat -d -s NeonLive:* | grep "also on:" | tail -n 3 > "$OUT/live-also-on-log.txt"
+    grep -q "also on: .*reminder set" "$OUT/live-also-on-log.txt" || echo "::warning::Also on set no reminder"
+  else
+    echo "::warning::the hockey channel's menu showed no Also on"
+    key BACK; sleep 1
+  fi
   # The box's recordings: Back to the groups, Up to "Recordings" and OK: what was kept, what
   # records now, the every-time rules and the room left (a bare cap); Back closes it
   key BACK; sleep 1.5
@@ -1003,6 +1019,16 @@ PY
   for k in 1 2 3; do adb shell input keyevent DPAD_RIGHT; sleep 0.8; done
   adb shell input keyevent DPAD_CENTER; sleep 2.5
   pshot player-tools
+  # Sound to: down to its row ("Sound to · TV") and OK: the Control Center's sound page opens
+  # over the film, its devices and Pair new (a bare cap); Back closes it, as Back closed the panel
+  if focus_seek "Sound to" DPAD_DOWN 6; then
+    key DPAD_CENTER; sleep 2.5
+    adb exec-out screencap -p > "$OUT/player-sound-to.png"
+    adb logcat -d -s NeonFilm:* | grep "sound to:" | tail -n 2 > "$OUT/player-sound-to-log.txt"
+    grep -q "sound to:" "$OUT/player-sound-to-log.txt" || echo "::warning::OK on Sound to did nothing"
+  else
+    echo "::warning::Picture & sound shows no Sound to row"
+  fi
   adb shell input keyevent BACK; sleep 1.5
   adb logcat -d | grep -iE "PlaybackException|ExoPlayerImpl|MediaCodecRenderer|ExoPlayerBackend|Codec.*error|NeonSignal|SeekThumbnailer" | tail -n 60 > "$OUT/player-errors.txt"
   sleep 3

@@ -1698,6 +1698,8 @@ class ExoPlayerBackend(
                             label = buildAudioTrackLabel(format, audioOptions.size + 1),
                             language = format.language,
                             selected = selected,
+                            // (so the OS's audio list can say which track describes the picture)
+                            roleFlags = format.roleFlags,
                             audioFormat = inferAudioFormatTag(format)
                         )
                     }

@@ -1595,7 +1595,8 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             Text(
                 text = it,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = valueColor.copy(alpha = 0.7f),
+                // (in the line's own ink, as the title page: grey on a white line, round 28)
+                color = valueColor,
                 maxLines = 1,
                 modifier = Modifier
                     .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))

@@ -191,7 +191,10 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                     // state, critic film round 27; a card waiting shows the title's own picture)
                     .graphicsLayer { val s = 0.85f + 0.15f * lit; scaleX = s; scaleY = s; alpha = lit }
                     .size(42.dp)
-                    .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    // (a hairline rim so the disc reads on a dark still as on a light one: on a dark robe it all
+                    // but vanished, critic film round 28)
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))

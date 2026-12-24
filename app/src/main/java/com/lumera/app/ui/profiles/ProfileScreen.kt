@@ -1176,7 +1176,10 @@ fun ProfileCard(
                 }
                 .clip(CircleShape)
                 .background(if (glass) Color(0xFF16344F) else NeonPalette.Violet)
-                .border(3.dp, ringColor.copy(alpha = if (glass) 0f else borderAlpha), CircleShape)
+                // (OS: glass lifts the photo and rims it white as every OS focus does, the cards'
+                // and posters' own; by lift and pencil alone it was the one focus without a rim,
+                // critic film round 28)
+                .border(3.dp, if (glass && com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.92f * borderAlpha) else ringColor.copy(alpha = if (glass) 0f else borderAlpha), CircleShape)
                 .then(focusModifier)
                 .onPreviewKeyEvent { event ->
                     val isConfirm = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter

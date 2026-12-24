@@ -775,7 +775,10 @@ private fun DetailsScreenBody(
                         Text(
                             text = it,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = textColor.copy(alpha = 0.7f),
+                            // (OS: in the line's own ink, as search, the title menu and the pause
+                            // facts have it: a grey box on a white line read as a third tone,
+                            // critic film round 28)
+                            color = textColor.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.95f else 0.7f),
                             modifier = Modifier
                                 .border(1.dp, textColor.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
                                 .padding(horizontal = 6.dp, vertical = 1.dp)
