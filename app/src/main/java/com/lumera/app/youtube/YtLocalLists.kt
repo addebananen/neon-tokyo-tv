@@ -233,6 +233,40 @@ internal object YtLocalLists {
         else YtRow(n, items.take(40), null, typeOf(k))
     }
 
+    /** Neon Tokyo OS: the id a card standing for this TV's own playlist carries ("tvlist:p3"). */
+    const val CARD = "tvlist:"
+    /** The playlist a card of [CARD] stands for (null: a card of something else). */
+    fun keyOfCard(id: String): String? = if (id.startsWith(CARD)) id.removePrefix(CARD).takeIf { it.startsWith("p") } else null
+
+    /**
+     * Neon Tokyo OS: the Library's one row of this TV's own playlists, a card each, the empty ones
+     * too: each counts toward [MAX_LISTS] and can be opened or deleted from its card (function
+     * critic round 23 found a row per list, the empty ones nowhere). Null: no lists.
+     */
+    fun cardsRow(): YtRow? {
+        val all = lists()
+        if (all.isEmpty()) return null
+        val cards = all.map { (k, n) ->
+            val items = items(k)
+            val songs = items.isNotEmpty() && items.count { it.kind == YtVideo.Kind.Music } * 2 > items.size
+            val count = when {
+                items.isEmpty() -> "Empty"
+                items.size == 1 -> if (songs) "1 song" else "1 video"
+                else -> "${items.size} " + if (songs) "songs" else "videos"
+            }
+            val first = items.firstOrNull()
+            YtVideo(
+                id = CARD + k, title = n, subtitle = "Playlist on this TV \u2022 $count", channel = "", channelId = null,
+                thumb = first?.let { if (it.playable && it.kind == YtVideo.Kind.Video) "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" else it.thumb },
+                durationMs = 0L, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
+            )
+        }
+        return YtRow("Playlists on this TV", cards, null, CARDS_TYPE)
+    }
+    /** The type of [cardsRow]'s row (its See all lists every card). */
+    const val CARDS_TYPE = 9_099_000
+
     /** The Library's rows of this TV's own playlists, those with something in them. */
     // (whole, up to the 200 a list keeps: function critic round 21 found only the first 40)
     fun listRows(): List<YtRow> = lists().mapNotNull { (k, n) -> items(k).takeIf { it.isNotEmpty() }?.let { YtRow(n, it, null, typeOf(k)) } }

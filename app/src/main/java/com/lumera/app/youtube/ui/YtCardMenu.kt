@@ -145,7 +145,9 @@ enum class CardAction {
     /** Neon Tokyo OS, signed out: a video turned down or disliked on this TV let back into the rows. */
     Restore,
     /** Neon Tokyo OS, signed out: the card one place up or down in the TV's own playlist whose page it is on. */
-    ListUp, ListDown
+    ListUp, ListDown,
+    /** Neon Tokyo OS: a card of the TV's own playlist played from its first (the Library's row of them). */
+    PlayList
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -298,9 +300,16 @@ private fun actionsFor(
             if (com.lumera.app.os.NeonOs.active && !signedIn && (video.channelId ?: video.id).startsWith("UC"))
                 add(CardAction.Follow to if (com.lumera.app.youtube.YtFollows.isFollowed(video.channelId ?: video.id) || com.lumera.app.youtube.YtFollows.byMusic(video.id) != null) "Stop following" else "Follow")
         }
+        // (Neon Tokyo OS: a card of this TV's own playlist: opened, played or deleted from it;
+        // function critic round 23)
         YtVideo.Kind.Playlist -> {
+            val tvKey = com.lumera.app.youtube.YtLocalLists.keyOfCard(video.id)
             add(CardAction.Open to "Open the playlist")
-            if (signedIn || (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
+            if (tvKey != null) {
+                val n = com.lumera.app.youtube.YtLocalLists.listName(tvKey)?.take(32) ?: video.title.take(32)
+                if (com.lumera.app.youtube.YtLocalLists.items(tvKey).isNotEmpty()) add(CardAction.PlayList to "Play all")
+                add(CardAction.DropList to "Delete the playlist “$n”")
+            } else if (signedIn || (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
         }
         else -> {
             add(CardAction.Play to "Play")

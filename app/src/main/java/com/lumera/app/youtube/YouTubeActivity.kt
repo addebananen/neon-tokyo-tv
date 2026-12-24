@@ -594,7 +594,12 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast("Taken out of “${name.take(40)}”")
             } }
             // (the menu asked once more on the row itself before this came)
-            com.lumera.app.youtube.ui.CardAction.DropList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.listName(key)?.let { name ->
+            // (from a card of the list itself too, in the Library's row of them: function critic round 23)
+            com.lumera.app.youtube.ui.CardAction.PlayList -> YtLocalLists.keyOfCard(video.id)?.let { key -> YtLocalLists.listRow(key)?.let { r ->
+                val playable = r.items.filter { it.playable }
+                if (playable.isNotEmpty()) openCard(playable.first(), r.copy(items = playable), playable.count { it.kind == YtVideo.Kind.Music } * 2 > playable.size)
+            } }
+            com.lumera.app.youtube.ui.CardAction.DropList -> (com.lumera.app.youtube.ui.YtCardMenu.listKey ?: YtLocalLists.keyOfCard(video.id))?.let { key -> YtLocalLists.listName(key)?.let { name ->
                 YtLocalLists.dropList(key)
                 model.toast("“${name.take(40)}” deleted from this TV")
             } }
@@ -756,6 +761,11 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
+        // Neon Tokyo OS: a card of this TV's own playlist opens its page (function critic round 23)
+        YtLocalLists.keyOfCard(video.id)?.let { key ->
+            YtLocalLists.listName(key)?.let { name -> model.push(YtScreen.Grid(name, "ON THIS TV") { YtLocalLists.listRow(key) }) }
+            return
+        }
         // Neon Tokyo OS: an album, playlist or artist from YouTube Music opens its own page
         if (NeonOs.active && YtMusicApi.pageOf(video) != null) {
             model.push(YtScreen.MusicPage(video.id, video.title))

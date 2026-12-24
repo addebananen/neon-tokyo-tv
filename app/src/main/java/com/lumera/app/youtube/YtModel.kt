@@ -974,7 +974,8 @@ class YtModel(private val scope: CoroutineScope) {
         LocalResume.history(200).takeIf { it.isNotEmpty() }?.let { add(YtRow(osEn("Historik på TV:n", "History on this TV"), it, null, 0)) }
         YtLocalLists.row(YtLocalLists.WATCH_LATER)?.let { add(it) }
         YtLocalLists.row(YtLocalLists.LIKED)?.let { add(it) }
-        addAll(YtLocalLists.listRows())
+        // (the TV's own playlists as one row of a card each, the empty ones too: function critic round 23)
+        YtLocalLists.cardsRow()?.let { add(it) }
         MusicListens.savedRow()?.let { add(it) }
         // (whole, not the music tab's newest few: the row's See all shows all of it; function critic round 23)
         MusicListens.likedRow(Int.MAX_VALUE)?.let { add(it) }
