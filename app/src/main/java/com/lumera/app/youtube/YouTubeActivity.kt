@@ -77,6 +77,7 @@ class YouTubeActivity : ComponentActivity() {
         MusicListens.init(this)
         YtFollows.init(this)
         YtReminders.init(this)
+        YtLocalLists.init(this)
         LocalResume.init(this)
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
@@ -459,7 +460,12 @@ class YouTubeActivity : ComponentActivity() {
                 YtPlayback.enqueue(this, video, next = false)
                 model.toast(if (NeonOs.active && YtPlayback.state.value.video?.id == video.id) "Playing" else "Added to queue  ·  #${YtPlayback.state.value.queued}")
             }
-            com.lumera.app.youtube.ui.CardAction.WatchLater -> lifecycleScope.launch {
+            // (Neon Tokyo OS, signed out: this TV's own Watch later, in the Library: function critic round 18)
+            com.lumera.app.youtube.ui.CardAction.WatchLater -> if (NeonOs.active && YtEngine.account.value == null) {
+                val on = YtLocalLists.toggle(YtLocalLists.WATCH_LATER, video)
+                if (YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(on)
+                model.toast(if (on) "Saved to Watch later on this TV" else "Taken out of Watch later on this TV")
+            } else lifecycleScope.launch {
                 val ok = YtEngine.keepIn("WL", video.id, true)
                 if (ok && YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(true)
                 model.toast(if (ok) "Saved to Watch later" else "YouTube didn't save it, try again")

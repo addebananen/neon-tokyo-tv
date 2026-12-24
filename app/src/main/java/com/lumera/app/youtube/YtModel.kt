@@ -227,6 +227,10 @@ class YtModel(private val scope: CoroutineScope) {
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             YtFollows.changes.drop(1).collect { subscriptions.update { it.copy(loadedAt = 0L) } }
         }
+        // (a video kept in this TV's Watch later or liked here: in the Library at once)
+        if (com.lumera.app.os.NeonOs.active) scope.launch {
+            YtLocalLists.changes.drop(1).collect { libraryNow() }
+        }
     }
 
     private fun listenAgainNow() {
@@ -875,6 +879,8 @@ class YtModel(private val scope: CoroutineScope) {
      */
     private fun localRows(): List<YtRow> = buildList {
         LocalResume.watching(40).takeIf { it.isNotEmpty() }?.let { add(YtRow(osEn("Sett på TV:n", "Watched on this TV"), it, null, 0)) }
+        YtLocalLists.row(YtLocalLists.WATCH_LATER)?.let { add(it) }
+        YtLocalLists.row(YtLocalLists.LIKED)?.let { add(it) }
         MusicListens.savedRow()?.let { add(it) }
         MusicListens.likedRow()?.let { add(it) }
         MusicListens.row()?.let { add(it.copy(title = osEn("Spelat på TV:n", "Played on this TV"))) }

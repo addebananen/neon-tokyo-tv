@@ -545,7 +545,7 @@ object YtPlayback {
             shuffled = shuffleNow,
             // (signed out, a song liked here shows so from its first frame, not once its details
             // come: function critic round 18 found Like liking it again when they never came)
-            liked = os && music && YtEngine.account.value == null && MusicListens.isLiked(video.id)
+            liked = os && YtEngine.account.value == null && (if (music) MusicListens.isLiked(video.id) else YtLocalLists.has(YtLocalLists.LIKED, video.id))
         )
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         player.setPlaybackSpeed(if (music) 1f else speed)
@@ -1784,7 +1784,7 @@ object YtPlayback {
                 views = meta.viewCount.orEmpty(),
                 published = meta.publishedDate.orEmpty(),
                 description = meta.description.orEmpty(),
-                liked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE || (com.lumera.app.os.NeonOs.active && s.songMode && YtEngine.account.value == null && s.video?.id?.let { MusicListens.isLiked(it) } == true),
+                liked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && s.video?.id?.let { if (s.songMode) MusicListens.isLiked(it) else YtLocalLists.has(YtLocalLists.LIKED, it) } == true),
                 disliked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_DISLIKE || (com.lumera.app.os.NeonOs.active && s.songMode && s.video?.id in MusicListens.disliked()),
                 // (Neon Tokyo OS: YouTube's placeholders for a hidden count, "N/A" or "0", are no
                 // count at all: run 414's Short said "N/A" under its Like)
@@ -2743,7 +2743,9 @@ object YtPlayback {
 
     /** Neon Tokyo OS: whether the video is in Watch later, asked once it plays. */
     private fun fetchWatchLater(video: YtVideo) {
-        if (!com.lumera.app.os.NeonOs.active || YtEngine.account.value == null) return
+        if (!com.lumera.app.os.NeonOs.active) return
+        // (signed out, the TV's own Watch later: function critic round 18)
+        if (YtEngine.account.value == null) { _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = YtLocalLists.has(YtLocalLists.WATCH_LATER, video.id)) else it }; return }
         scope.launch {
             val wl = YtEngine.playlistsFor(video.id).firstOrNull { it.id == "WL" } ?: return@launch
             _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = wl.has) else it }
@@ -2756,6 +2758,12 @@ object YtPlayback {
         val video = s.video ?: return
         val on = s.inWatchLater != true
         _state.update { it.copy(inWatchLater = on) }
+        // (Neon Tokyo OS, signed out: kept in this TV's own Watch later, in the Library)
+        if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) {
+            YtLocalLists.set(YtLocalLists.WATCH_LATER, video, on)
+            say(if (on) "Saved to Watch later on this TV" else "Taken out of Watch later on this TV")
+            return
+        }
         scope.launch {
             if (!YtEngine.keepIn("WL", video.id, on)) _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = !on) else it }
         }
@@ -2907,7 +2915,13 @@ object YtPlayback {
             say(if (on) "Liked on this TV" else "Taken out of Liked on this TV")
             return
         }
-        if (os && YtEngine.account.value == null) { say("Sign in to like videos"); return }
+        // (and a video's, in the Library's "Liked videos on this TV": function critic round 18)
+        if (os && YtEngine.account.value == null) {
+            val on = YtLocalLists.set(YtLocalLists.LIKED, video, !s.liked)
+            _state.update { it.copy(liked = on, disliked = if (on) false else it.disliked) }
+            say(if (on) "Liked on this TV" else "Taken out of Liked videos on this TV")
+            return
+        }
         _state.update { it.copy(liked = !s.liked, disliked = if (!s.liked) false else it.disliked) }
         scope.launch {
             if (!YtEngine.like(video, !s.liked) && os) {

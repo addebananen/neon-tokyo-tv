@@ -274,6 +274,9 @@ private fun actionsFor(
             if (signedIn) {
                 add(CardAction.WatchLater to "Save to Watch later")
                 add(CardAction.SaveToPlaylist to "Save to playlist")
+            } else if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive) {
+                // (signed out, this TV's own Watch later: function critic round 18)
+                add(CardAction.WatchLater to if (com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.WATCH_LATER, video.id)) "Remove from Watch later" else "Save to Watch later")
             }
             if (video.kind == YtVideo.Kind.Music) add(CardAction.StartRadio to "Start radio")
             if (album) add(CardAction.Album to "Go to album")
