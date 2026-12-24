@@ -274,9 +274,17 @@ def check(log_path, which):
         d = taps(got.get("fling-down", []), DOWN)
         others = [x for x in keys(got.get("fling-down", [])) if x[0] != DOWN]
         expect("fling-down", d >= 6 and not others, f"a flick glides on, 6+ steps down ({d})")
-        free = d
-        c = taps(got.get("fling-caught", []), UP)
-        expect("fling-caught", 1 <= c < free, f"touching stops the glide early ({c} < {free})")
+        # What the touch does is the test: no step after the finger lands again. Comparing the
+        # whole count with fling-down's failed on a slow emulator, where the slide's own steps
+        # make up nearly all of both counts (10 vs 9 with nothing after the touch).
+        fc = got.get("fling-caught", [])
+        st = [e.split()[-1] if e.startswith("report") else "" for e in fc]
+        lift = next((i for i, x in enumerate(st) if x == "05"), len(fc))
+        touch = next((i for i in range(lift + 1, len(fc)) if st[i] == "03"), len(fc))
+        c = taps(fc, UP)
+        after = taps(fc[touch:], UP)
+        expect("fling-caught", c >= 1 and touch < len(fc) and after == 0,
+               f"touching stops the glide ({c} up, {after} after the touch)")
 
         sl = keys(got.get("slanted", []))
         expect("slanted", sl and all(x[0] == RIGHT for x in sl), f"a slanted slide stays right ({[x[0] for x in sl]})")
