@@ -363,7 +363,8 @@ object YtPlayback {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) { startTicking(); failedInARow = 0 } else { saveNow(); keepBandwidth() }
+                if (isPlaying) { startTicking(); failedInARow = 0; if (outputGoodSince == 0L) outputGoodSince = android.os.SystemClock.uptimeMillis() }
+                else { saveNow(); keepBandwidth(); outputGoodSince = 0L }
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -486,6 +487,14 @@ object YtPlayback {
         appendJob?.cancel()
         appended = null
         appendedFormats = null
+        // (Neon Tokyo OS: an album, a playlist or an artist's songs played afresh leave out the
+        // songs disliked here, never the one picked nor those queued by hand: function critic
+        // round 17 found disliked songs playing on from a page)
+        @Suppress("NAME_SHADOWING") val given = if (os && music && fresh && MusicListens.disliked().isNotEmpty()) {
+            val n = own.coerceIn(0, given.size)
+            val nope = MusicListens.disliked()
+            given.take(n) + given.drop(n).filterNot { it.id in nope && it.id != video.id }
+        } else given
         val kept = own.coerceIn(0, given.size)
         if (fresh) given.take(kept).map { it.id }.toSet().let { ids -> synchronized(byHand) { byHand.retainAll(ids) } }
         val queue = if (shuffleNow && fresh && given.size - kept > 1) given.take(kept) + given.drop(kept).shuffled().also { unshuffled = listOf(video.id) + given.drop(kept).map { v -> v.id } } else given
@@ -1495,6 +1504,8 @@ object YtPlayback {
     /** Neon Tokyo OS: the sound's way out failing (a receiver's handshake, an unplugged USB card): how often lately. */
     private var outputFaults = 0
     private var outputFaultAt = 0L
+    /** Since when the sound has played on without a break (0: it isn't playing). */
+    private var outputGoodSince = 0L
     private var outputJob: Job? = null
 
     /**
@@ -1506,7 +1517,10 @@ object YtPlayback {
      */
     private fun recoverOutput(player: ExoPlayer, video: YtVideo): Boolean {
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - outputFaultAt > 10 * 60_000L) outputFaults = 0
+        // (a minute of good play since forgets the faults, as ten minutes since the last one did
+        // not: function critic round 17 found a second bad spell going straight to the problem page)
+        if (now - outputFaultAt > 10 * 60_000L || (outputGoodSince > 0L && now - outputGoodSince > 60_000L)) outputFaults = 0
+        outputGoodSince = 0L
         outputFaultAt = now
         outputFaults++
         if (outputFaults > 3) return false
@@ -1518,7 +1532,9 @@ object YtPlayback {
             Log.w("NeonYouTube", "sound output: the chosen output handed back to the system's")
         }
         Log.w("NeonYouTube", "sound output failed on ${video.id} ($outputFaults): prepared again in ${wait / 1000.0} s from ${pos / 1000}s")
+        // (said while it waits, not a bare spinner: function critic round 17)
         _state.update { it.copy(loading = true, problem = null) }
+        say("Sound output lost \u00b7 trying again in ${if (wait < 2_000L) "a moment" else "${wait / 1000} s"}")
         outputJob?.cancel()
         outputJob = scope.launch {
             delay(wait)
@@ -1742,7 +1758,7 @@ object YtPlayback {
                 views = meta.viewCount.orEmpty(),
                 published = meta.publishedDate.orEmpty(),
                 description = meta.description.orEmpty(),
-                liked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE,
+                liked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE || (com.lumera.app.os.NeonOs.active && s.songMode && YtEngine.account.value == null && s.video?.id?.let { MusicListens.isLiked(it) } == true),
                 disliked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_DISLIKE || (com.lumera.app.os.NeonOs.active && s.songMode && s.video?.id in MusicListens.disliked()),
                 // (Neon Tokyo OS: YouTube's placeholders for a hidden count, "N/A" or "0", are no
                 // count at all: run 414's Short said "N/A" under its Like)
@@ -2632,7 +2648,23 @@ object YtPlayback {
         }
         if (music && on) {
             say(if (YtEngine.account.value == null) "Disliked here: it won\u2019t play again" else "Disliked: it won\u2019t play again")
-            app?.let { ctx -> if (s.upNext.isNotEmpty()) next(ctx, skipped = true) }
+            app?.let { ctx ->
+                if (s.upNext.isNotEmpty()) next(ctx, skipped = true)
+                // (nothing after it: YouTube Music's radio from it, without it and the songs turned
+                // down, else a pause; function critic round 17 found it playing on under "it won't
+                // play again")
+                else scope.launch {
+                    val nope = MusicListens.disliked()
+                    val songs = runCatching { YtMusicApi.radio(video.id) }.getOrNull().orEmpty().filterNot { it.id == video.id || it.id in nope }
+                    val now = _state.value
+                    if (now.video?.id != video.id) return@launch
+                    when {
+                        now.upNext.isNotEmpty() -> next(ctx, skipped = true)
+                        songs.isNotEmpty() -> { _state.update { it.copy(upNext = songs.take(200)) }; next(ctx, skipped = true) }
+                        else -> { exo?.pause(); say("Disliked: paused, there\u2019s nothing else to play") }
+                    }
+                }
+            }
         }
     }
 
@@ -2793,6 +2825,8 @@ object YtPlayback {
         val pos = exo?.takeIf { it.currentMediaItem?.mediaId == v.id }?.currentPosition ?: 0L
         if (com.lumera.app.os.NeonOs.active && !v.isLive && pos > 5_000L) startAt(v.id, pos)
         Log.i("NeonYouTube", "retry ${v.id}: ${s.queued} queued by hand kept" + if (pos > 5_000L) ", from ${pos / 1000}s" else "")
+        // (Try again starts the sound output's tries afresh: function critic round 17)
+        outputFaults = 0
         playInMode(context, v, s.upNext.take(s.queued))
     }
 
@@ -2821,8 +2855,16 @@ object YtPlayback {
         val s = _state.value
         val video = s.video ?: return
         val os = com.lumera.app.os.NeonOs.active
-        // Neon Tokyo OS: signed out, a like can't be kept: said so, not shown as done
-        if (os && YtEngine.account.value == null) { say("Sign in to like videos and songs"); return }
+        // Neon Tokyo OS: signed out, a song's like is kept on this TV, in the music tab's "Liked on
+        // this TV", as a dislike is (function critic round 17); a video's can't be: said so
+        if (os && YtEngine.account.value == null && s.songMode) {
+            val on = !s.liked
+            MusicListens.like(video, on)
+            _state.update { it.copy(liked = on, disliked = if (on) false else it.disliked) }
+            say(if (on) "Liked on this TV" else "Taken out of Liked on this TV")
+            return
+        }
+        if (os && YtEngine.account.value == null) { say("Sign in to like videos"); return }
         _state.update { it.copy(liked = !s.liked, disliked = if (!s.liked) false else it.disliked) }
         scope.launch {
             if (!YtEngine.like(video, !s.liked) && os) {

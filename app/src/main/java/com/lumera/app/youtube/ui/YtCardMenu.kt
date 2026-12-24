@@ -547,6 +547,6 @@ private val Color08 = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08
 /** Neon Tokyo OS: signed out, Save keeps an album or playlist on this TV (and takes it out again). */
 private fun savedLabel(video: YtVideo, signedIn: Boolean): String = when {
     signedIn || !com.lumera.app.os.NeonOs.active -> "Save to your library"
-    com.lumera.app.youtube.MusicListens.isSaved(video.id) -> "Take out of Saved on this TV"
+    com.lumera.app.youtube.MusicListens.isSaved(video) -> "Take out of Saved on this TV"
     else -> "Save on this TV"
 }

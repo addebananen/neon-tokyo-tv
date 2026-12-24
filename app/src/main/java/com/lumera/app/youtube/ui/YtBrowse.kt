@@ -993,7 +993,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                                 // sit on the chips' middle line; looks critic round 16, m-104)
                                 Text(osEn("SORTERA", "SORT BY"), style = YtType.eyebrow(11.sp), modifier = Modifier.padding(end = 6.dp, bottom = 18.dp))
                                 sorts.forEachIndexed { i, (name, _) ->
-                                    TextChip(if (sorting && sortPick == i) "$name\u2026" else name, lit = sortPick == i) { pickSort(i) }
+                                    TextChip(if (sorting && sortPick == i) "$name\u2026" else name, lit = sortPick == i, chosen = sortPick == i) { pickSort(i) }
                                 }
                             }
                         }
@@ -1117,10 +1117,10 @@ private fun MoodChips(model: YtModel, first: FocusRequester? = null) {
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)
             .osTrailingFade(72.dp, clear = 8.dp) { chips.canScrollForward }
     ) {
-        item(key = "all") { TextChip("All", lit = picked == null, modifier = if (first != null) Modifier.focusRequester(first) else Modifier) { if (picked != null) model.pickMood(null) } }
+        item(key = "all") { TextChip("All", lit = picked == null, chosen = picked == null, modifier = if (first != null) Modifier.focusRequester(first) else Modifier) { if (picked != null) model.pickMood(null) } }
         items(moods.size, key = { "mood-" + moods[it].name }) { i ->
             val m = moods[i]
-            TextChip(m.name, lit = picked == m) { model.pickMood(m) }
+            TextChip(m.name, lit = picked == m, chosen = picked == m) { model.pickMood(m) }
         }
         if (feed.loading && feed.rows.isNotEmpty()) item(key = "mood-loading") {
             Box(Modifier.height(46.dp).padding(start = 6.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 20.dp) }

@@ -207,6 +207,15 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
+    // (Neon Tokyo OS: the screen kept awake while the music plays here, so no system screensaver
+    // covers Now Playing, its rest or a party's join code; paused, it may sleep: function critic
+    // round 17)
+    val screenView = androidx.compose.ui.platform.LocalView.current
+    val awake = NeonOs.active && playing && active
+    DisposableEffect(screenView, awake) {
+        if (awake) screenView.keepScreenOn = true
+        onDispose { if (awake) screenView.keepScreenOn = false }
+    }
     // Focus never leaves this screen while it shows. It lands on Play when the screen opens, and
     // comes back on its own when the thing that had it goes away: the song you picked (or the one
     // that just ended) leaves the queue, and its row with it. Back in the pane it goes to the queue's

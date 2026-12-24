@@ -446,8 +446,9 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
             // near-white "Live" as two kinds of chosen, m-103/104)
             // (Neon Tokyo OS: chosen as the channel's sort chips and every lit chip are, a dark plate
             // with a white rim: a tinted fill read as grey; looks critic round 15)
-            .background(if (focused) Yt.GlowCore else if (on) (if (com.lumera.app.os.NeonOs.active) Color(0xB3101318) else Color.White.copy(alpha = 0.2f)) else Color.White.copy(alpha = 0.07f))
-            .then(if (com.lumera.app.os.NeonOs.active && on && !focused) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(18.dp)) else Modifier)
+            // (and then as a button that is on: a light plate under bold words, the bright rim left
+            // to the focus; looks critic round 17 read the rimmed chosen chip as focused, m-107)
+            .background(if (focused) Yt.GlowCore else if (on) (if (com.lumera.app.os.NeonOs.active) Color(0x4DFFFFFF) else Color.White.copy(alpha = 0.2f)) else Color.White.copy(alpha = 0.07f))
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)

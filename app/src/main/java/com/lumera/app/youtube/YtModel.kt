@@ -227,14 +227,33 @@ class YtModel(private val scope: CoroutineScope) {
 
     private fun listenAgainNow() {
         // (Neon Tokyo OS: what was saved on this TV, shown as it is saved or taken out)
-        val saved = MusicListens.savedRow()
+        // (signed out only, and right after Listen again, where the music home puts it: function
+        // critic round 17 found it added at the foot, signed in too)
+        val saved = if (YtEngine.account.value == null) MusicListens.savedRow() else null
+        // (and the songs liked here, signed out, after it: function critic round 17)
+        val liked = if (YtEngine.account.value == null) MusicListens.likedRow() else null
+        music.update { f ->
+            val title = osEn("Gillat på TV:n", "Liked on this TV")
+            val at = f.rows.indexOfFirst { it.title == title }
+            val after = f.rows.indexOfFirst { it.title == osEn("Sparat på TV:n", "Saved on this TV") }.takeIf { it >= 0 }
+                ?: f.rows.indexOfFirst { it.title == osEn("Lyssna igen", "Listen again") }
+            when {
+                at >= 0 && liked == null -> f.copy(rows = f.rows.filterIndexed { i, _ -> i != at })
+                at >= 0 && liked != null -> f.copy(rows = f.rows.toMutableList().also { it[at] = liked })
+                liked != null && f.rows.isNotEmpty() && !f.loading && musicMood.value == null ->
+                    f.copy(rows = f.rows.toMutableList().also { it.add(if (after >= 0) after + 1 else minOf(1, it.size), liked) })
+                else -> f
+            }
+        }
         music.update { f ->
             val title = osEn("Sparat på TV:n", "Saved on this TV")
             val at = f.rows.indexOfFirst { it.title == title }
+            val again = f.rows.indexOfFirst { it.title == osEn("Lyssna igen", "Listen again") }
             when {
                 at >= 0 && saved == null -> f.copy(rows = f.rows.filterIndexed { i, _ -> i != at })
                 at >= 0 && saved != null -> f.copy(rows = f.rows.toMutableList().also { it[at] = saved })
-                saved != null && f.rows.isNotEmpty() && !f.loading && musicMood.value == null -> f.copy(rows = f.rows + saved)
+                saved != null && f.rows.isNotEmpty() && !f.loading && musicMood.value == null ->
+                    f.copy(rows = f.rows.toMutableList().also { it.add(if (again >= 0) again + 1 else minOf(1, it.size), saved) })
                 else -> f
             }
         }
@@ -698,11 +717,14 @@ class YtModel(private val scope: CoroutineScope) {
                     // where YouTube Music has its own: see MusicListens; with Quick picks of the
                     // box's own on top, right under them, the two that are the listener's together)
                     val again = if (com.lumera.app.os.NeonOs.active && ytmCame) MusicListens.row() else null
-                    if (again != null && picks != null) { add(again); addAll(musicHome) }
-                    else if (again != null && musicHome.isNotEmpty()) { add(musicHome.first()); add(again); addAll(musicHome.drop(1)) }
-                    else { addAll(musicHome); again?.let { add(it) } }
-                    // (Neon Tokyo OS: the albums and playlists saved on this TV, signed out)
-                    if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) MusicListens.savedRow()?.let { add(it) }
+                    // (Neon Tokyo OS: the albums and playlists saved on this TV, signed out, right
+                    // after Listen again: function critic round 17 found them some 13 rows down)
+                    val saved = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) MusicListens.savedRow() else null
+                    val likedHere = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) MusicListens.likedRow() else null
+                    val mine = listOfNotNull(again, saved, likedHere)
+                    if (mine.isNotEmpty() && picks != null) { addAll(mine); addAll(musicHome) }
+                    else if (mine.isNotEmpty() && musicHome.isNotEmpty()) { add(musicHome.first()); addAll(mine); addAll(musicHome.drop(1)) }
+                    else { addAll(musicHome); addAll(mine) }
                     // The feed's own liked row would only repeat ours
                     if (tvRows) addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
                 }
@@ -799,6 +821,13 @@ class YtModel(private val scope: CoroutineScope) {
                     rows += chunk
                     library.value = Feed(rows.distinctBy { it.title }.take(16), loading = true, loadedAt = System.currentTimeMillis())
                 }
+            }
+            // (Neon Tokyo OS: signed out, the library is what this TV kept: the lists saved here and
+            // what was heard here; function critic round 17 found the tab only saying "Sign in")
+            if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) {
+                MusicListens.savedRow()?.let { rows += it }
+                MusicListens.likedRow()?.let { rows += it }
+                MusicListens.row()?.let { rows += it.copy(title = osEn("Spelat på TV:n", "Played on this TV")) }
             }
             library.value = Feed(rows.distinctBy { it.title }.take(16), loading = false, loadedAt = System.currentTimeMillis(),
                 error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), "Nothing in your library yet") else null)

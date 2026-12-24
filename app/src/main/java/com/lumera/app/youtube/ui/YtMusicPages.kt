@@ -216,7 +216,14 @@ private fun AlbumPage(
                                         if (songs.size >= 3) onRadioList(songs) else onRadio(page.songs.first())
                                     }
                                 }
-                                TextChip("Save") {
+                                // (signed out, the chip says when the page is kept on this TV, as a
+                                // button that is on: function critic round 17 found it always "Save",
+                                // a second press silently taking it out)
+                                val savedTick by com.lumera.app.youtube.MusicListens.changes.collectAsState()
+                                val keptHere = remember(savedTick, page.id) {
+                                    com.lumera.app.youtube.YtEngine.account.value == null && com.lumera.app.youtube.MusicListens.isSaved(page.id)
+                                }
+                                TextChip(if (keptHere) "Saved" else "Save", lit = keptHere, chosen = keptHere) {
                                     if (busy) return@TextChip
                                     busy = true
                                     scope.launch {
@@ -229,7 +236,11 @@ private fun AlbumPage(
                                         // (Neon Tokyo OS: signed out, kept on this TV: function critic round 16)
                                         if (!signedIn && com.lumera.app.os.NeonOs.active) {
                                             busy = false
-                                            model.toast(if (com.lumera.app.youtube.MusicListens.toggleSaved(card)) "Saved on this TV" else "Taken out of Saved on this TV")
+                                            model.toast(when (com.lumera.app.youtube.MusicListens.toggleSaved(card)) {
+                                                true -> "Saved on this TV"
+                                                false -> "Taken out of Saved on this TV"
+                                                null -> "This list can't be kept on this TV"
+                                            })
                                             return@launch
                                         }
                                         val ok = signedIn && com.lumera.app.youtube.YtEngine.savePlaylist(card)

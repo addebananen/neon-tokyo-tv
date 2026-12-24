@@ -78,6 +78,9 @@ internal object MusicListens {
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val title = o.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                // (known again as the page it is, after a restart too, so it opens as one and its
+                // menu offers Play and Shuffle: function critic round 17 found it opening nowhere)
+                YtMusicApi.notePage(id, if (o.optString("ty") == "al" || (o.optString("ty").isBlank() && id.startsWith("MPRE"))) YtMusicParse.Type.Album else YtMusicParse.Type.Playlist)
                 YtVideo(
                     id = id, title = title, subtitle = o.optString("st"), channel = o.optString("c"),
                     channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
@@ -90,19 +93,36 @@ internal object MusicListens {
         return list
     }
 
-    fun isSaved(id: String): Boolean = saved().any { it.id == id }
+    /**
+     * The page [card] is kept as: a YouTube Music album or playlist by its own id, a YouTube
+     * playlist as the music page of its list ("VL" + its id), which opens without the card YouTube
+     * gave (function critic round 17: a saved YouTube playlist had nothing left to open it by).
+     * Null: nothing that can be opened again from what is kept.
+     */
+    fun savedKey(card: YtVideo): String? = when {
+        YtMusicApi.pageOf(card) != null || card.id.startsWith("MPRE") || card.id.startsWith("VL") -> card.id
+        card.playlistId?.isNotBlank() == true -> "VL" + card.playlistId
+        else -> null
+    }
 
-    /** [card] saved on this TV, or taken out when it already is; true: saved now. */
-    @Synchronized fun toggleSaved(card: YtVideo): Boolean {
-        val ctx = app ?: return false
+    fun isSaved(id: String): Boolean = saved().any { it.id == id }
+    fun isSaved(card: YtVideo): Boolean = savedKey(card)?.let { k -> saved().any { it.id == k } } == true
+
+    /** [card] saved on this TV, or taken out when it already is; true: saved now, null: it can't be kept. */
+    @Synchronized fun toggleSaved(card: YtVideo): Boolean? {
+        val ctx = app ?: return null
+        val key = savedKey(card) ?: return null
+        val type = if (key.startsWith("MPRE") || YtMusicApi.pageTypeOf(key) == YtMusicParse.Type.Album) YtMusicParse.Type.Album else YtMusicParse.Type.Playlist
+        YtMusicApi.notePage(key, type)
         val was = saved()
-        val on = was.none { it.id == card.id }
-        val now = if (on) (listOf(card.copy(raw = null, badge = null, watchedPercent = 0)) + was).take(60) else was.filter { it.id != card.id }
+        val on = was.none { it.id == key }
+        val now = if (on) (listOf(card.copy(id = key, raw = null, badge = null, watchedPercent = 0, kind = YtVideo.Kind.Playlist)) + was).take(60) else was.filter { it.id != key }
         savedCache = now
         val arr = JSONArray()
         now.forEach { v ->
             arr.put(JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel).put("ci", v.channelId.orEmpty())
-                .put("th", v.thumb.orEmpty()).put("pl", v.playlistId.orEmpty()))
+                .put("th", v.thumb.orEmpty()).put("pl", v.playlistId.orEmpty())
+                .put("ty", if (YtMusicApi.pageTypeOf(v.id) == YtMusicParse.Type.Album) "al" else "pl"))
         }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(SAVED, arr.toString()).apply() }
         version++
@@ -160,6 +180,57 @@ internal object MusicListens {
         changes.value = version
         Log.i("NeonYouTube", "disliked here: ${v.title.take(40)} ${if (on) "left out from now on" else "taken back"}")
     }
+
+    // ---- Songs liked here, signed out (function critic round 17: Dislike worked on the box, Like only said "sign in") ----
+
+    private const val LIKED = "liked"
+    @Volatile private var likedCache: List<YtVideo>? = null
+
+    /** The songs liked on this TV while signed out, newest first. */
+    fun liked(): List<YtVideo> {
+        likedCache?.let { return it }
+        val ctx = app ?: return emptyList()
+        val list = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(LIKED, "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = o.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                YtVideo(
+                    id = id, title = title, subtitle = o.optString("c"), channel = o.optString("c"),
+                    channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
+                    durationMs = o.optLong("d"), badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                    kind = YtVideo.Kind.Music, playlistId = null, playlistIndex = -1, raw = null
+                )
+            }
+        }.getOrDefault(emptyList())
+        likedCache = list
+        return list
+    }
+
+    fun isLiked(id: String): Boolean = liked().any { it.id == id }
+
+    /** [v] liked here ([on]) or taken back; liked, it is no longer disliked. */
+    @Synchronized fun like(v: YtVideo, on: Boolean) {
+        val ctx = app ?: return
+        val was = liked()
+        val now = if (on) (listOf(v.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = -1)) + was.filter { it.id != v.id }).take(200)
+            else was.filter { it.id != v.id }
+        likedCache = now
+        val arr = JSONArray()
+        now.forEach { s ->
+            arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
+                .put("th", s.thumb.orEmpty()).put("d", s.durationMs))
+        }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(LIKED, arr.toString()).apply() }
+        if (on && v.id in disliked()) dislike(v, false)
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "liked here: ${v.title.take(40)} ${if (on) "kept" else "taken back"}, ${now.size} in all")
+    }
+
+    /** The music tab's row of the songs liked on this TV (null: none yet). */
+    fun likedRow(): YtRow? = liked().takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Gillat på TV:n", "Liked on this TV"), it.take(40), null, 0) }
 
     private const val PLAYS = "plays"
     @Volatile private var playsCache: MutableMap<String, Int>? = null

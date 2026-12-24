@@ -472,8 +472,11 @@ class YouTubeActivity : ComponentActivity() {
                 // (Neon Tokyo OS: signed out, an album or playlist is kept on this TV, in the music
                 // tab's "Saved on this TV": function critic round 16)
                 model.toast(when {
-                    com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && video.kind == YtVideo.Kind.Playlist ->
-                        if (MusicListens.toggleSaved(video)) "Saved on this TV" else "Taken out of Saved on this TV"
+                    com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && video.kind == YtVideo.Kind.Playlist -> when (MusicListens.toggleSaved(video)) {
+                        true -> "Saved on this TV"
+                        false -> "Taken out of Saved on this TV"
+                        null -> "This list can't be kept on this TV, sign in to save it"
+                    }
                     com.lumera.app.os.NeonOs.active && YtEngine.account.value == null -> "Sign in to save to your library"
                     YtEngine.savePlaylist(video) -> "Saved to your library"
                     else -> "YouTube didn't save it, try again"
@@ -592,6 +595,12 @@ class YouTubeActivity : ComponentActivity() {
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
         // Neon Tokyo OS: an album, playlist or artist from YouTube Music opens its own page
         if (NeonOs.active && YtMusicApi.pageOf(video) != null) {
+            model.push(YtScreen.MusicPage(video.id, video.title))
+            return
+        }
+        // (a list kept with no card of YouTube's to open it by, as the music page of its id; never
+        // sent to YouTube's grid with nothing to ask by: function critic round 17)
+        if (NeonOs.active && video.raw == null && video.kind == YtVideo.Kind.Playlist && (video.id.startsWith("VL") || video.id.startsWith("MPRE"))) {
             model.push(YtScreen.MusicPage(video.id, video.title))
             return
         }

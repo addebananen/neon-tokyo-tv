@@ -1625,22 +1625,31 @@ fun DeckButton(
 }
 
 @Composable
-fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, chosen: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "chip")
+    val os = com.lumera.app.os.NeonOs.active
+    // (Neon Tokyo OS: a chosen chip (a sort, a mood) as a button that is on: a light plate, bold
+    // words and a dot under it, the bright rim left to the focus alone; the lit chip of the moment
+    // keeps its dark glass with a fine edge: looks critic round 17 read a rim at rest as focus, m-103)
+    val picked = os && chosen
     Text(
         text,
-        style = Yt.body(15.sp, if (focused) Yt.Night else Yt.Text, if (lit && com.lumera.app.os.NeonOs.active) FontWeight.SemiBold else FontWeight.Medium),
+        style = Yt.body(15.sp, if (focused) Yt.Night else Yt.Text, if (picked) FontWeight.Bold else if (lit && os) FontWeight.SemiBold else FontWeight.Medium),
         modifier = modifier
+            .then(if (picked) Modifier.drawBehind {
+                drawCircle(Color.White, 2.5.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height - 18.dp.toPx() + 8.dp.toPx()), alpha = 1f - 0.4f * f)
+            } else Modifier)
             .padding(bottom = 18.dp)
             .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(26.dp))
             // (Neon Tokyo OS: a chip of the moment ("Play next now", "Skip intro") on the same dark
             // glass as the others, set apart by a brighter rim and bolder words: a pale see-through
             // fill was the weakest thing in the deck over a bright picture; looks critic round 14, m-97)
-            .background(if (focused) Yt.GlowCore else if (com.lumera.app.os.NeonOs.active) Color(if (lit) 0xB3101318 else 0x99101318) else if (lit) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
-            // (in the OS a fine light edge at rest, as the buttons have)
-            .then(if (com.lumera.app.os.NeonOs.active && !focused) Modifier.border(if (lit) 1.5.dp else 1.dp, Color.White.copy(alpha = if (lit) 0.6f else 0.18f), RoundedCornerShape(26.dp)) else Modifier)
+            .background(if (focused) Yt.GlowCore else if (picked) Color(0x4DFFFFFF) else if (os) Color(if (lit) 0xB3101318 else 0x99101318) else if (lit) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
+            // (in the OS a fine light edge at rest, as the buttons have; a lit one a little brighter,
+            // never the focus's bright rim)
+            .then(if (os && !focused) Modifier.border(1.dp, Color.White.copy(alpha = if (picked) 0.26f else if (lit) 0.34f else 0.18f), RoundedCornerShape(26.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp)
