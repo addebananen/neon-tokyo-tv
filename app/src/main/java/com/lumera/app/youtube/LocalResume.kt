@@ -178,12 +178,14 @@ internal object LocalResume {
     }
 
     private fun persist() {
+        // (nothing to write to before the app is up: and org.json isn't there in a unit test)
+        val ctx = app ?: return
         val text = places.entries.joinToString(",") { "${it.key}:${it.value}" }
         val arr = org.json.JSONArray()
         cards.values.forEach { v ->
             arr.put(org.json.JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel)
                 .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs))
         }
-        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
     }
 }
