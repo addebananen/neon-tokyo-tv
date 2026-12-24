@@ -233,7 +233,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 acts.onComments?.let { DeckButton(Icons.AutoMirrored.Rounded.Comment, "Comments", compact = true, disc = disc, named = true, onClick = it) }
                 // (a person with a plus, red until subscribed, as YouTube's own Subscribe stands out)
                 if (subscribe) DeckButton(
-                    if (now.subscribed) Icons.Rounded.HowToReg else Icons.Rounded.PersonAdd, if (now.subscribed) "Subscribed" else "Subscribe",
+                    if (now.subscribed) Icons.Rounded.HowToReg else Icons.Rounded.PersonAdd,
+                    // (signed out, followed on this TV: function critic round 17)
+                    if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtEngine.account.value == null) (if (now.subscribed) "Following" else "Follow") else if (now.subscribed) "Subscribed" else "Subscribe",
                     lit = now.subscribed, compact = true, disc = disc, named = true, rest = if (now.subscribed) null else Yt.Red.copy(alpha = 0.88f)
                 ) { YtPlayback.toggleSubscribe() }
                 acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, disc = disc, named = true, onClick = it) }

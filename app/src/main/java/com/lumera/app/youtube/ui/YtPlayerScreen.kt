@@ -1105,7 +1105,7 @@ private fun ControlDeck(
                         YtSettings.get(context).liveChat = liveChatOn.value
                         android.util.Log.i("YtPlayer", "live chat ${if (liveChatOn.value) "on" else "off"} from the deck")
                     }
-                    else if (now.channelId != null && extras == 0) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
+                    else if (now.channelId != null && extras == 0) TextChip(if (osDeck && com.lumera.app.youtube.YtEngine.account.value == null) (if (now.subscribed) "Following" else "Follow") else if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                     // Neon Tokyo OS: a video that went on from where it was left, from its start
                     // (for the first minute; function critic round 13)
                     if (osDeck && now.resumedFrom > 0) TextChip("Start over") { YtPlayback.startOver() }

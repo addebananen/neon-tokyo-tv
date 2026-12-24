@@ -223,6 +223,10 @@ class YtModel(private val scope: CoroutineScope) {
             // (later changes only: the first value comes while this model is still being made)
             MusicListens.changes.drop(1).collect { listenAgainNow() }
         }
+        // (a channel followed or let go here: the Subscriptions tab reads afresh on its next visit)
+        if (com.lumera.app.os.NeonOs.active) scope.launch {
+            YtFollows.changes.drop(1).collect { subscriptions.update { it.copy(loadedAt = 0L) } }
+        }
     }
 
     private fun listenAgainNow() {
@@ -852,6 +856,14 @@ class YtModel(private val scope: CoroutineScope) {
         subscriptions.value = Feed(loading = true)
         jobs[subscriptions] = scope.launch {
             val askedAt = System.currentTimeMillis()
+            // (Neon Tokyo OS: signed out, the channels followed on this TV and their newest videos:
+            // function critic round 17 found Subscribe a dead end without an account)
+            if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) {
+                val own = runCatching { YtFollows.rows() }.getOrDefault(emptyList())
+                subscriptions.value = Feed(own, loading = false, loadedAt = System.currentTimeMillis(),
+                    error = if (own.isEmpty()) "Sign in to see your subscriptions, or follow a channel from its page" else null)
+                return@launch
+            }
             val channels = runCatching { YtEngine.subscribedChannels() }.getOrNull()?.copy(title = osEn("Dina kanaler", "Your channels"))
             val videos = runCatching { YtEngine.subscriptions() }.getOrNull()
             // The newest videos, cut into rows of six so the D-pad can walk them like the home feed

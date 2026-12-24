@@ -1767,7 +1767,7 @@ object YtPlayback {
                 dislikeCount = meta.dislikeCount.orEmpty().let { if (com.lumera.app.os.NeonOs.active) realCount(it) else it }.ifBlank { s.dislikeCount },
                 commentsKey = meta.commentsKey?.takeIf { it.isNotBlank() },
                 chatKey = meta.liveChatKey?.takeIf { it.isNotBlank() && com.lumera.app.os.NeonOs.active },
-                subscribed = meta.isSubscribed,
+                subscribed = meta.isSubscribed || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && YtFollows.isFollowed(meta.channelId ?: s.channelId)),
                 chapters = meta.chapters.orEmpty().map { YtChapter(it.title.orEmpty(), it.startTimeMs) },
                 upNext = upNext
             )
@@ -2879,7 +2879,16 @@ object YtPlayback {
         val s = _state.value
         val channelId = s.channelId ?: return
         val os = com.lumera.app.os.NeonOs.active
-        if (os && YtEngine.account.value == null) { say("Sign in to subscribe"); return }
+        // (Neon Tokyo OS: signed out, followed on this TV, its new videos in Subscriptions:
+        // function critic round 17 found Subscribe a dead end signed out)
+        if (os && YtEngine.account.value == null) {
+            when (YtFollows.toggle(channelId, s.channel, s.channelAvatar)) {
+                true -> { _state.update { if (it.channelId == channelId) it.copy(subscribed = true) else it }; say("Following on this TV: new videos show in Subscriptions") }
+                false -> { _state.update { if (it.channelId == channelId) it.copy(subscribed = false) else it }; say("No longer followed on this TV") }
+                null -> say("Sign in to subscribe")
+            }
+            return
+        }
         _state.update { it.copy(subscribed = !s.subscribed) }
         scope.launch {
             if (!YtEngine.subscribe(channelId, !s.subscribed) && os) {

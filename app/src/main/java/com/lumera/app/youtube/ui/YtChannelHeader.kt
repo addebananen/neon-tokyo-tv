@@ -179,8 +179,19 @@ internal fun ChannelHeader(
                     // Neon Tokyo OS: Subscribe stands here signed out too, and says what it needs
                     // (critic round 4 found no Subscribe on the channel's own page)
                     // (and opens the sign-in from here: critic round 4 found a toast alone a dead end)
-                    if (account == null && com.lumera.app.os.NeonOs.active) TextChip("Subscribe") {
-                        if (onSignIn != null) { YtPlayback.say("Sign in to subscribe"); onSignIn() } else YtPlayback.say("Sign in to subscribe")
+                    // (signed out, followed on this TV instead: its newest videos come to the
+                    // Subscriptions tab from the channel's own feed; function critic round 17 found
+                    // a sign-in the only way on)
+                    if (account == null && com.lumera.app.os.NeonOs.active) {
+                        val followTick by com.lumera.app.youtube.YtFollows.changes.collectAsState()
+                        val followed = remember(followTick, screen.channelId) { com.lumera.app.youtube.YtFollows.isFollowed(screen.channelId) }
+                        TextChip(if (followed) "Following" else "Follow", lit = followed, chosen = followed) {
+                            when (com.lumera.app.youtube.YtFollows.toggle(screen.channelId, screen.title, avatar)) {
+                                true -> YtPlayback.say("Following on this TV: new videos show in Subscriptions")
+                                false -> YtPlayback.say("No longer followed on this TV")
+                                null -> if (onSignIn != null) { YtPlayback.say("Sign in to subscribe"); onSignIn() } else YtPlayback.say("Sign in to subscribe")
+                            }
+                        }
                     }
                     if (account != null && on != null) TextChip(if (on) "Subscribed" else "Subscribe", lit = false) {
                         subscribed = !on
