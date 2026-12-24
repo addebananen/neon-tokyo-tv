@@ -1836,7 +1836,7 @@ private fun OsOnTvButton(title: String) {
         subtitle = "${channel.name}  \u00B7  ${if (onNow) "on now" else time}",
         logo = channel.logo.takeIf { it.isNotBlank() },
         logoName = channel.name,
-        choices = buildList {
+        choices = buildList<Pair<String, () -> Unit>> {
             if (recSet) add((if (recording) "Stop recording" else "Cancel recording") to {
                 com.lumera.app.livetv.LiveRecordings.cancel(recId)
                 android.util.Log.i("NeonFilm", "on tv: no longer recording ${show.title}")
