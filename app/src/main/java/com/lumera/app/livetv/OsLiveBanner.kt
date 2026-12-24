@@ -227,7 +227,7 @@ internal fun OsLiveBanner(
                                     // keeps its height)
                                     // (not at the bar's start, where it said the start time the
                                     // range beside it says, critic film round 29)
-                                    if (barW * at >= 40.dp && hhmm(now - behindMs) != hhmm(on.start)) Text(
+                                    if (barW * at >= 40.dp && barW * (1f - at) >= 40.dp && hhmm(now - behindMs) != hhmm(on.start)) Text(
                                         hhmm(now - behindMs),
                                         style = words(11.sp, Color.White.copy(alpha = 0.82f), FontWeight.Medium),
                                         maxLines = 1,

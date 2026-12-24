@@ -1668,14 +1668,34 @@ internal fun OsNameKeys(
     var name by nameState
     var marks by remember { mutableStateOf(false) }
     fun onName(v: String) { name = v }
+    // (the voice too, as the search's keys have it: the name said, each word with its capital,
+    // critic film round 29)
+    val context = LocalContext.current
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said ->
+            val clean = said.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                .joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } }.take(24)
+            if (clean.isNotBlank()) {
+                android.util.Log.i("NeonProfiles", "name said: ${clean.length} letters")
+                onName(clean)
+            }
+        }
+    }
+    val voiceIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say your name")
+    }
+    val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
     fun type(ch: String) {
         if (name.length >= 24) return
         val upper = name.isEmpty() || name.endsWith(" ") || name.endsWith("-")
         onName(name + if (upper) ch.uppercase() else ch)
     }
     fun press(key: String) {
-        if (key != KEY_DONE) com.lumera.app.os.OsSounds.play(if (key == KEY_DELETE) com.lumera.app.os.OsSounds.Kind.Delete else com.lumera.app.os.OsSounds.Kind.Key, claim = true)
+        if (key != KEY_DONE && key != KEY_VOICE) com.lumera.app.os.OsSounds.play(if (key == KEY_DELETE) com.lumera.app.os.OsSounds.Kind.Delete else com.lumera.app.os.OsSounds.Kind.Key, claim = true)
         when (key) {
+            KEY_VOICE -> runCatching { voice.launch(voiceIntent) }
             KEY_SPACE -> if (name.isNotEmpty() && !name.endsWith(" ")) onName("$name ")
             KEY_DELETE -> if (name.isNotEmpty()) onName(name.dropLast(1))
             KEY_DONE -> if (name.isNotBlank()) onDone()
@@ -1689,7 +1709,7 @@ internal fun OsNameKeys(
     val page = if (marks) NAME_MARKS else NAME_KEYS
     val grid = page.chunked(KEY_COLUMNS)
     val rows = grid + List((NAME_KEYS.size + KEY_COLUMNS - 1) / KEY_COLUMNS - grid.size) { emptyList<String>() } +
-        listOf(listOf(KEY_PAGE, KEY_SPACE, KEY_DELETE, KEY_DONE))
+        listOf(if (canSpeak) listOf(KEY_PAGE, KEY_VOICE, KEY_SPACE, KEY_DELETE, KEY_DONE) else listOf(KEY_PAGE, KEY_SPACE, KEY_DELETE, KEY_DONE))
     Column(
         modifier
             .width(360.dp)
@@ -1714,7 +1734,8 @@ internal fun OsNameKeys(
                 row.forEachIndexed { c, key ->
                     // (the last row's edges stand on the six-wide grid above: round 45, m-22; the
                     // page key and delete one column each, space and Next two)
-                    val span = when (key) { KEY_SPACE, KEY_DONE -> 2f; else -> 1f }
+                    // (with the voice key, space takes one column, as the search's does)
+                    val span = when (key) { KEY_DONE -> 2f; KEY_SPACE -> if (canSpeak) 1f else 2f; else -> 1f }
                     if (key == KEY_DONE) {
                         OsDoneKey(enabled = name.isNotBlank(), onClick = { press(key) }, modifier = Modifier.weight(span))
                     } else {
