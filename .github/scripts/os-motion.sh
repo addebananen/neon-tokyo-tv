@@ -1016,7 +1016,12 @@ fi
 sleep 2
 key BACK
 sleep 2.5
+# (the focus comes back to a card, under which the corner video tucks small at once: run 591's
+# three corner shots were all the tucked one. One Up to the sort chips, off the cards, lets it out
+# with its name on its pool; Down goes back to the card)
+key DPAD_UP; sleep 2.5
 yshot yt-mini
+key DPAD_DOWN; sleep 1
 quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
 sleep 2
 yshot yt-mini-browse
