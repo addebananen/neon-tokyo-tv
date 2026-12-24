@@ -1047,12 +1047,15 @@ yshot yt-grown
 # More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
 # frame at the top right and the rows to browse come under it; further down the frame grows smaller
 hold_controls 40
+# (counted from here: the whole log's grep passed on a line from an earlier step, and run 596's
+# browse shots showed no rows; function critic round 17)
+brb=$(adb logcat -d -s YtPlayer:I | grep -c "browse: more videos" || true)
 for i in 1 2 3 4 5; do
-  adb logcat -d -s YtPlayer:I | grep -q "browse: more videos" && break
+  [ "$(adb logcat -d -s YtPlayer:I | grep -c "browse: more videos" || true)" -gt "${brb:-0}" ] && break
   key DPAD_DOWN; sleep 1.2
 done
 sleep 2.5
-adb logcat -d -s YtPlayer:I | grep -q "browse: more videos" || echo "::warning::Down from the player's controls never opened the rows to browse"
+[ "$(adb logcat -d -s YtPlayer:I | grep -c "browse: more videos" || true)" -gt "${brb:-0}" ] || echo "::warning::Down from the player's controls never opened the rows to browse"
 yshot yt-browse
 key DPAD_DOWN; sleep 2.5
 yshot yt-browse-deep
@@ -1452,6 +1455,9 @@ pg '{"op":"unqueue","g":"gsara00001","n":"Sara","id":"BciS5krYL80"}'
 # a guest's search finds songs (YouTube Music's), not only videos
 pg '{"op":"search","g":"gerik00002","n":"Erik","q":"plastic love","r":"r1"}'
 sleep 2
+# (knocked again once the room is surely open: run 596's one knock came 16 ms before the lobby
+# opened and was never let in; function critic round 17)
+adb logcat -d -s NeonYouTube:I | grep -q "party knock from Lea: in" || { sleep 1.5; pg '{"op":"knock","g":"glea000004","n":"Lea","l":"en"}'; sleep 1.5; }
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1
 sleep 4
 yshot ytm-party-host
