@@ -160,7 +160,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         val party by com.lumera.app.youtube.YtParty.info.collectAsState()
                         party?.let { p ->
                             Spacer(Modifier.height(32.dp))
-                            RestPartyCard(p, Modifier)
+                            // (as wide as the song's line over it, the QR at its right end: looks
+                            // critic round 24 found the card stopping short of the line, m-140)
+                            RestPartyCard(p, Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -201,6 +203,7 @@ private fun RestPartyCard(p: com.lumera.app.youtube.YtParty.Info, modifier: Modi
         }
         if (qr != null) {
             Spacer(Modifier.width(14.dp))
+            if (com.lumera.app.os.NeonOs.active) Spacer(Modifier.weight(1f))
             // (scannable from a sofa: 64 dp was the smallest QR in the OS, under the party card's;
             // looks critic round 23 asked for one at least as big, m-139)
             androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(if (com.lumera.app.os.NeonOs.active) 90.dp else 64.dp).clip(RoundedCornerShape(10.dp)))

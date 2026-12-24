@@ -644,9 +644,12 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
         // its front, and no gap left before a colon or comma: looks critic round 23 read a word, a
         // gap and a colon, and grey on two rows of six, m-106)
         val os = com.lumera.app.os.NeonOs.active
-        val shown = if (os) text.replace(GAP_BEFORE_MARK, "$1") else text
+        val shown = if (os) fullWidthGaps(text.replace(GAP_BEFORE_MARK, "$1")) else text
         val at = when {
             start.isEmpty() -> -1
+            // (a line that is just what was typed reads whole and white: all grey it looked
+            // turned off; looks critic round 24, m-107)
+            os && shown.trim().equals(start, ignoreCase = true) -> -1
             shown.startsWith(start, ignoreCase = true) -> 0
             os -> Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(start), RegexOption.IGNORE_CASE).find(shown)?.range?.first ?: -1
             else -> -1
@@ -736,7 +739,9 @@ private fun SearchResults(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(if (sleeves) 4 else 3),
                     state = grid,
-                    modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytFootFade { grid.canScrollForward } else Modifier,
+                    // (always: its room under the last row keeps the end clear of the fade, and run 643's
+                    // channel and music answers showed none; looks critic round 24, m-106/m-109)
+                    modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytFootFade { true } else Modifier,
                     // room under the last row for the mini player
                     contentPadding = PaddingValues(top = 8.dp, bottom = 150.dp, start = 6.dp, end = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),

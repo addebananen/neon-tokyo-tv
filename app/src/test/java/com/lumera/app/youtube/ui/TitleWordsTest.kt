@@ -50,4 +50,14 @@ class TitleWordsTest {
         assertFalse(t.contains("\u2502 "))
         assertFalse(titleBreaks("Hits\uFF5CNight").contains("s\uFF5C"))
     }
+
+    @Test
+    fun aFullWidthBracketKeepsNoSecondGap() {
+        assertEquals("\u3010MV\u3011Paper Lanterns", fullWidthGaps("\u3010MV\u3011 Paper Lanterns"))
+        assertEquals("\u3010MV\u3011Paper Lanterns", withoutOwnName("\u3010MV\u3011 Mira Vale - Paper Lanterns", "Mira Vale"))
+        assertEquals("[MV] Paper Lanterns", fullWidthGaps("[MV] Paper Lanterns"))
+        // (and the cached pattern of one channel never strips another's name)
+        assertEquals("Paper Lanterns", withoutOwnName("Mira Vale - Paper Lanterns", "Mira Vale"))
+        assertEquals("Mira Vale - Paper Lanterns", withoutOwnName("Mira Vale - Paper Lanterns", "Ola Berg"))
+    }
 }

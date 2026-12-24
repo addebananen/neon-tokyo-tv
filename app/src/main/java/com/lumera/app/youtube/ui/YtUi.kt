@@ -1192,6 +1192,17 @@ internal fun titleBreaks(t: String): String =
         // (and a number kept with the word it counts, "Season 2", "Part 3", "Ep. 12", never "Season"
         // at a line's end and "2" alone under it: looks critic round 14)
         .replace(NUMBERED) { m -> m.groupValues[1] + "\u00A0" + m.groupValues[2] }
+        // (a full-width closing bracket has its own space: one more after it read as a double gap;
+        // looks critic round 24, m-106)
+        .let { fullWidthGaps(it) }
+
+/** Neon Tokyo OS: no space after a full-width closing bracket ("【MV】 Song" as "【MV】Song"), which carries its own. */
+internal fun fullWidthGaps(t: String): String = t.replace(FULL_CLOSE_GAP, "$1")
+
+private val FULL_CLOSE_GAP = Regex("([\u3011\u300D\u300F\uFF09\u3009\u300B\u3015])[ \u00A0]+(?=\\S)")
+
+/** The last channel name's pattern: a page asks for one name on every card of it (function critic round 24). */
+@Volatile private var ownNamePattern: Pair<String, Regex>? = null
 
 /**
  * Neon Tokyo OS: [title] without the channel [own]'s name at its front ("Name - Song" as "Song"),
@@ -1201,11 +1212,14 @@ internal fun titleBreaks(t: String): String =
 internal fun withoutOwnName(title: String, own: String?): String {
     val name = own?.trim().orEmpty()
     if (name.length < 2) return title
-    val m = Regex("^(\\s*[\\[(\u3010][^\\])\u3011]{1,24}[\\])\u3011]\\s*)?" + Regex.escape(name) + "\\s*[-\u2013\u2014:|\u2502\uFF5C]\\s*", RegexOption.IGNORE_CASE).find(title) ?: return title
+    val re = ownNamePattern?.takeIf { it.first == name }?.second
+        ?: Regex("^(\\s*[\\[(\u3010][^\\])\u3011]{1,24}[\\])\u3011]\\s*)?" + Regex.escape(name) + "\\s*[-\u2013\u2014:|\u2502\uFF5C]\\s*", RegexOption.IGNORE_CASE).also { ownNamePattern = name to it }
+    val m = re.find(title) ?: return title
     val rest = title.substring(m.range.last + 1).trim()
     if (rest.length < 2) return title
     val mark = m.groupValues[1].trim()
-    return if (mark.isEmpty()) rest else "$mark $rest"
+    // (a full-width bracket carries its own space)
+    return if (mark.isEmpty()) rest else if (mark.last() == '\u3011') "$mark$rest" else "$mark $rest"
 }
 
 private val CLOSE_BAR = Regex("""(?<=\S)[\u2502\uFF5C]""")

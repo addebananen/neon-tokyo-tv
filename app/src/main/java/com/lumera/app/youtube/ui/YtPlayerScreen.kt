@@ -669,9 +669,17 @@ fun YtPlayerScreen(
                     // but stay clear of the chip at both sides, wrapping sooner: lifted over the row
                     // they stood on the picture's middle; looks critic round 23, m-87)
                     val momentChip = os && controls && !browseShown && (now.asking != null || now.skippedFrom >= 0 || now.resumedFrom > 0 || now.countdown?.early == true)
-                    val chipSide = if (momentChip && panelW == 0f) (190f * dp).toInt() else 0
+                    // (and with the deck away, the "Skip intro" pill at the foot: the words stay on
+                    // their own line, kept clear of the pill at both sides, not lifted over it;
+                    // looks critic round 24, m-86)
+                    val pillAtFoot = os && now.asking != null && !controls && menu == null && !browseShown
+                    val chipSide = if (panelW != 0f) 0 else if (momentChip) (190f * dp).toInt() else if (pillAtFoot) (205f * dp).toInt() else 0
                     val left = side + maxOf(keyline, chipSide)
-                    val right = side + maxOf(keyline, chipSide) + (panelW * dp).toInt()
+                    // (beside a panel, the gap to it is the panel's own margin and a little: the
+                    // whole keyline there too made a narrow column, large words on three lines;
+                    // looks critic round 24, m-79)
+                    val nearPanel = if (os && panelW > 0f) (36f * dp).toInt() else keyline
+                    val right = side + maxOf(nearPanel, chipSide) + (panelW * dp).toInt()
                     if (sv.paddingLeft != left || sv.paddingRight != right) {
                         sv.setPadding(left, sv.paddingTop, right, sv.paddingBottom)
                         cuesSent[0]?.let { rebalance(sv, it, always = true) }
@@ -693,7 +701,11 @@ fun YtPlayerScreen(
                     // (Neon Tokyo OS: a video with chapters carries the chapter's name over the line,
                     // which lifts the deck by its height: run 570's words sat on Previous and Pause, m-98)
                     val chapterLine = if (os && controls && now.chapters.isNotEmpty()) 30f * dp else 0f
-                    val lift = if (controls && !browseShown) -0.40f * h - chapterLine else if (pill) -0.20f * h else if (short) -0.06f * h else -0.05f * h
+                    // (Neon Tokyo OS: 0.42 of the height over the deck, clear of a focused button's
+                    // glow, and 0.44 beside a chip of the moment, the words' foot on the chip's: looks
+                    // critic round 24 found them 14 px over the buttons and lower than the chip, m-87/m-96)
+                    val deckLift = if (!os) 0.40f else if (momentChip) 0.44f else 0.42f
+                    val lift = if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },

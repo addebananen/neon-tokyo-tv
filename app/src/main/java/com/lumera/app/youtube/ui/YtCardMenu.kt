@@ -428,7 +428,9 @@ fun CardMenuSheet(
                     val box = androidx.compose.ui.geometry.Size(anchor.width + 2 * pad, anchor.height + 2 * pad)
                     if (scrim) {
                         // (0.55: at 0.42 the cards behind still read as in play; looks critic round 23, m-71)
-                        drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                        // (0.62, the open menu's own shade: looks critic round 24 still read the
+                        // cards at the sides near full brightness)
+                        drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f))
                         drawRoundRect(androidx.compose.ui.graphics.Color.Black, at, box, r, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
                     }
                     drawRoundRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), at, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))

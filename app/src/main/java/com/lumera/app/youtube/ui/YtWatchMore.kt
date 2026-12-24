@@ -334,8 +334,8 @@ private fun WatchProgress(pos: () -> Long, dur: () -> Long) {
     }
 }
 
-/** One row to browse: its name and its cards. */
-private data class MoreRow(val key: String, val title: String, val items: List<YtVideo>)
+/** One row to browse: its name and its cards; [own] the channel whose row it is ("More from"), its name left off the titles in it. */
+private data class MoreRow(val key: String, val title: String, val items: List<YtVideo>, val own: String? = null)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -362,7 +362,7 @@ private fun WatchRows(
             // (signed out, without what was disliked or turned down on this TV: function critic round 21)
             val nope = com.lumera.app.youtube.YtLocalLists.nope()
             val channel = fromChannel.filter { it.id != playingId && it.id !in nope }.take(20)
-            if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel))
+            if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel, own = now.channel))
             homeRows()
                 .filter { r -> r.title.isNotBlank() && r.items.count { it.playable && it.kind == YtVideo.Kind.Video } >= 3 }
                 .take(6)
@@ -426,6 +426,9 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = GUTTER, end = GUTTER, bottom = 2.dp).graphicsLayer { alpha = lit }
         )
+        // (Neon Tokyo OS: the channel's own row leaves its name off its titles, as its page does:
+        // looks critic round 24 read "Name - " on every card, m-95)
+        androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides row.own?.takeIf { com.lumera.app.os.NeonOs.active }) {
         LazyRow(
             state = state,
             contentPadding = PaddingValues(horizontal = GUTTER, vertical = 10.dp),
@@ -443,6 +446,7 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
                     modifier = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
                 )
             }
+        }
         }
     }
 }
