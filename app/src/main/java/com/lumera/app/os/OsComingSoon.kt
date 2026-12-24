@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object OsComingSoon {
     /** [what] is the episode a series waits for ("S2 E5"), empty for a film. */
-    data class Wait(val id: String, val type: String, val name: String, val date: String, val what: String = "")
+    data class Wait(val id: String, val type: String, val name: String, val date: String, val what: String = "", val cinema: Boolean = false)
 
     private const val PREFS = "neon_coming_soon"
     private const val TAG = "NeonComing"
@@ -34,6 +34,19 @@ object OsComingSoon {
 
     /** Out days the Coming soon row learnt (yyyy-MM-dd by IMDb id), for a page whose meta has none. */
     val known = ConcurrentHashMap<String, String>()
+
+    /** Films the row knows only a cinema day for (no day to stream yet), by IMDb id. */
+    val inCinemas = ConcurrentHashMap<String, Boolean>()
+
+    /**
+     * The day [id] comes out and whether that is only to cinemas: the row's day when it learnt one
+     * (the day to stream when TMDB has it), else [released], the meta's, which is the cinema day.
+     * "Out tomorrow" for a cinema day promised something the box could not play (critic film round 27).
+     */
+    fun dayFor(id: String, released: String?, today: LocalDate = LocalDate.now()): Pair<LocalDate, Boolean>? {
+        known[id]?.let { k -> comingDay(k, today)?.let { return it to (inCinemas[id] == true) } }
+        return comingDay(released, today)?.let { it to true }
+    }
 
     fun load(context: Context) {
         if (loaded) return
@@ -48,10 +61,10 @@ object OsComingSoon {
      * Asks to hear when [id] comes out, or takes that back; true when it is now asked. For a
      * series, [what] names the episode it waits for ("S2 E5"), and the notice says that one.
      */
-    fun toggle(context: Context, id: String, type: String, name: String, date: LocalDate, what: String = ""): Boolean {
+    fun toggle(context: Context, id: String, type: String, name: String, date: LocalDate, what: String = "", cinema: Boolean = false): Boolean {
         load(context)
         val on = !has(id)
-        list = if (on) list.filterNot { it.id == id } + Wait(id, type, name, date.toString(), what) else list.filterNot { it.id == id }
+        list = if (on) list.filterNot { it.id == id } + Wait(id, type, name, date.toString(), what, cinema) else list.filterNot { it.id == id }
         save(context)
         Log.i(TAG, (if (on) "notify: " else "forget: ") + (if (what.isEmpty()) name else "$name $what") + " ($id) out $date")
         return on
@@ -66,6 +79,8 @@ object OsComingSoon {
         out.forEach { w ->
             if (w.type == "series" && w.what.isNotEmpty()) {
                 OsNotices.add(context, Glyph.Ticket, "New episode: ${w.name}", "${w.what} is out · You asked to hear when it came · Series")
+            } else if (w.cinema) {
+                OsNotices.add(context, Glyph.Ticket, "In cinemas now: ${w.name}", "You asked to hear when it came out · Films")
             } else {
                 OsNotices.add(context, Glyph.Ticket, "Out now: ${w.name}", "You asked to hear when it came out · Films")
             }
@@ -81,26 +96,45 @@ object OsComingSoon {
     fun comingDay(released: String?, today: LocalDate = LocalDate.now()): LocalDate? =
         dayOf(released)?.takeIf { it.isAfter(today) }
 
-    /** "Out tomorrow", "Out on Friday", "Out 13 Feb", "Out 13 Feb 2028" (a later year said). */
-    fun outLine(date: LocalDate, today: LocalDate = LocalDate.now()): String {
+    /**
+     * "Out tomorrow", "Out on Friday", "Out 13 Feb", "Out 13 Feb 2028" (a later year said); for a
+     * day only to cinemas "In cinemas tomorrow", "In cinemas on Friday", "In cinemas 13 Feb".
+     */
+    fun outLine(date: LocalDate, today: LocalDate = LocalDate.now(), cinema: Boolean = false): String {
         val days = ChronoUnit.DAYS.between(today, date)
+        val word = if (cinema) "In cinemas" else "Out"
         return when {
-            days <= 0L -> "Out now"
-            days == 1L -> "Out tomorrow"
-            days < 7 -> "Out on " + date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-            date.year == today.year || days < 120 -> "Out " + date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
-            else -> "Out " + date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
+            days <= 0L -> "$word now"
+            days == 1L -> "$word tomorrow"
+            days < 7 -> "$word on " + date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+            date.year == today.year || days < 120 -> "$word " + date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
+            else -> "$word " + date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
         }
     }
 
-    /** The card's corner: "Tomorrow", "Friday", "13 Feb". */
-    fun badge(date: LocalDate, today: LocalDate = LocalDate.now()): String {
+    /** The card's corner: "Tomorrow", "Friday", "13 Feb"; to cinemas "Cinemas tomorrow", "Cinemas Fri", "Cinemas 13 Feb". */
+    fun badge(date: LocalDate, today: LocalDate = LocalDate.now(), cinema: Boolean = false): String {
         val days = ChronoUnit.DAYS.between(today, date)
+        if (cinema) return "Cinemas " + when {
+            days == 1L -> "tomorrow"
+            days in 2..6 -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+            else -> date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
+        }
         return when {
             days == 1L -> "Tomorrow"
             days in 2..6 -> date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
             else -> date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
         }
+    }
+
+    /**
+     * Of a film's release days by country (type to day; TMDB's type 4 is digital), its first day
+     * to stream: Sweden's, then the United States', then anywhere's; null when none is known.
+     */
+    fun streamDay(byCountry: Map<String, List<Pair<Int, String?>>>): LocalDate? {
+        fun digital(c: String?) = (if (c == null) byCountry.values.flatten() else byCountry[c].orEmpty())
+            .filter { it.first == 4 }.mapNotNull { dayOf(it.second) }.minOrNull()
+        return digital("SE") ?: digital("US") ?: digital(null)
     }
 
     private fun dayOf(raw: String?): LocalDate? {
@@ -113,13 +147,13 @@ object OsComingSoon {
         val arr = JSONArray(raw)
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            Wait(o.optString("id"), o.optString("type", "movie"), o.optString("name"), o.optString("date"), o.optString("what")).takeIf { it.id.isNotEmpty() }
+            Wait(o.optString("id"), o.optString("type", "movie"), o.optString("name"), o.optString("date"), o.optString("what"), o.optBoolean("cinema", false)).takeIf { it.id.isNotEmpty() }
         }
     }
 
     private fun save(context: Context) {
         val arr = JSONArray()
-        list.forEach { w -> arr.put(JSONObject().put("id", w.id).put("type", w.type).put("name", w.name).put("date", w.date).put("what", w.what)) }
+        list.forEach { w -> arr.put(JSONObject().put("id", w.id).put("type", w.type).put("name", w.name).put("date", w.date).put("what", w.what).put("cinema", w.cinema)) }
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("list", arr.toString()).apply()
     }
 }

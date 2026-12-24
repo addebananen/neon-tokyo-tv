@@ -255,6 +255,38 @@ fun BasePlayerScaffold(
 
     val currentSourceUrl = sources.firstOrNull { it.id == uiState.currentSourceId }?.url
 
+    // Neon Tokyo OS: the languages picked by hand on an episode, kept for its series: the next
+    // one starts in them once its tracks are known (Netflix; critic film round 27)
+    val trackSeries = remember(currentPlaybackId) {
+        if (com.lumera.app.os.NeonOs.active && !isTrailer) com.lumera.app.ui.player.os.OsSeriesTracks.seriesOf(currentPlaybackId) else null
+    }
+    var seriesAudio by remember(trackSeries) { mutableStateOf(trackSeries?.let { com.lumera.app.ui.player.os.OsSeriesTracks.audio(context, it) }) }
+    var seriesSubs by remember(trackSeries) { mutableStateOf(trackSeries?.let { com.lumera.app.ui.player.os.OsSeriesTracks.subtitles(context, it) }) }
+    val seriesApplied = remember(currentPlaybackId) { mutableSetOf<String>() }
+    LaunchedEffect(trackSeries, audioTracks) {
+        val want = seriesAudio ?: return@LaunchedEffect
+        if (trackSeries == null || "a" in seriesApplied || audioTracks.isEmpty()) return@LaunchedEffect
+        val t = com.lumera.app.ui.player.os.OsSeriesTracks.match(audioTracks, want) ?: return@LaunchedEffect
+        seriesApplied += "a"
+        if (liveUiState.value.selectedAudioTrackId != t.id && !t.selected) playbackController.selectAudioTrack(t.id)
+        android.util.Log.i("NeonMoments", "series tracks: audio in $want")
+    }
+    LaunchedEffect(trackSeries, subtitleTracks) {
+        val want = seriesSubs ?: return@LaunchedEffect
+        if (trackSeries == null || "s" in seriesApplied) return@LaunchedEffect
+        val real = subtitleTracks.filterNot { isSubtitleOffTrack(it) }
+        if (want == com.lumera.app.ui.player.os.OsSeriesTracks.OFF) {
+            if (real.isEmpty()) return@LaunchedEffect
+            seriesApplied += "s"
+            if (real.any { it.selected }) playbackController.selectSubtitleTrack(null)
+        } else {
+            val t = com.lumera.app.ui.player.os.OsSeriesTracks.match(real, want) ?: return@LaunchedEffect
+            seriesApplied += "s"
+            if (liveUiState.value.selectedSubtitleTrackId != t.id && !t.selected) playbackController.selectSubtitleTrack(t.id)
+        }
+        android.util.Log.i("NeonMoments", "series tracks: subtitles $want")
+    }
+
     // What this TV and title had last time: night mode, sound sync, picture fit
     LaunchedEffect(playbackController) {
         if (isTrailer) return@LaunchedEffect
@@ -1429,9 +1461,32 @@ fun BasePlayerScaffold(
             selectedId = if (activePanel == PlayerPanel.AUDIO) uiState.selectedAudioTrackId else uiState.selectedSubtitleTrackId,
             onSelect = { id ->
                 markInteraction()
-                if (activePanel == PlayerPanel.AUDIO) playbackController.selectAudioTrack(id)
+                val isAudio = activePanel == PlayerPanel.AUDIO
+                if (isAudio) playbackController.selectAudioTrack(id)
                 else playbackController.selectSubtitleTrack(id)
+                // (a pick by hand on an episode is kept for its series)
+                trackSeries?.let { series ->
+                    val lang = if (!isAudio && id == null) com.lumera.app.ui.player.os.OsSeriesTracks.OFF
+                        else (if (isAudio) audioTracks else subtitleTracks).firstOrNull { it.id == id }
+                            ?.let { t -> if (!isAudio && isSubtitleOffTrack(t)) com.lumera.app.ui.player.os.OsSeriesTracks.OFF else t.language }
+                    if (lang != null) {
+                        com.lumera.app.ui.player.os.OsSeriesTracks.keep(context, series, isAudio, lang)
+                        val kept = if (lang == com.lumera.app.ui.player.os.OsSeriesTracks.OFF) lang else com.lumera.app.ui.player.os.OsSeriesTracks.langKey(lang)
+                        if (isAudio) seriesAudio = kept else seriesSubs = kept
+                    }
+                }
                 closePanel()
+            },
+            // ("Kept for this series", and the way back to the profile's own languages)
+            seriesKept = (if (activePanel == PlayerPanel.AUDIO) seriesAudio else seriesSubs)?.let { com.lumera.app.ui.player.os.OsSeriesTracks.nameOf(it) },
+            onForgetSeries = trackSeries?.let { series ->
+                {
+                    markInteraction()
+                    val isAudio = activePanel == PlayerPanel.AUDIO
+                    com.lumera.app.ui.player.os.OsSeriesTracks.forget(context, series, isAudio)
+                    if (isAudio) seriesAudio = null else seriesSubs = null
+                    notify("Back to your languages for this series")
+                }
             },
             onStyle = {
                 markInteraction()
@@ -2864,7 +2919,10 @@ private fun BoxScope.OsTrackPopover(
     /** A file from a phone: the code once asked for, and whether a phone has opened it */
     phoneQr: androidx.compose.ui.graphics.ImageBitmap? = null,
     phoneJoined: Boolean = false,
-    onPhone: (() -> Unit)? = null
+    onPhone: (() -> Unit)? = null,
+    /** The language kept for the series this episode is of ("Japanese"), and taking it back. */
+    seriesKept: String? = null,
+    onForgetSeries: (() -> Unit)? = null
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -2886,7 +2944,7 @@ private fun BoxScope.OsTrackPopover(
             val id = selectedId ?: tracks.firstOrNull { it.selected && !isSubtitleOffTrack(it) }?.id
             rows.indexOfFirst { it.id != null && it.id == id }.takeIf { it >= 0 } ?: 0
         }
-        val requesters = remember(rows.size) { List(rows.size + 4) { FocusRequester() } }
+        val requesters = remember(rows.size) { List(rows.size + 5) { FocusRequester() } }
         val scroll = androidx.compose.foundation.rememberScrollState()
         // (the code under its row, in sight as it comes)
         LaunchedEffect(phoneQr) { if (phoneQr != null) { delay(40); scroll.animateScrollTo(scroll.maxValue) } }
@@ -2897,11 +2955,15 @@ private fun BoxScope.OsTrackPopover(
         // (the phone's code in a card of its own beside the list: inside the list it grew to the
         // screen's top edge, y 11, critic film round 23; their tops on one line, the card's words
         // each on one line, round 24: its top stood 47 px over the list's)
+        // (and their feet: the card ended 14 px over the list's foot, critic film round 27)
+        var listTall by remember { mutableStateOf(0) }
+        val listTallDp = with(androidx.compose.ui.platform.LocalDensity.current) { listTall.toDp() }
         Row(verticalAlignment = Alignment.Top) {
         if (!audio && phoneQr != null) {
             Column(
                 modifier = Modifier
                     .width(264.dp)
+                    .heightIn(min = listTallDp)
                     .background(Color(0xE8081120), RoundedCornerShape(28.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                     .padding(18.dp)
@@ -2935,6 +2997,7 @@ private fun BoxScope.OsTrackPopover(
                 .width(280.dp)
                 // (its top 48 dp or more from the screen's: 540 - 200 - 48)
                 .heightIn(max = 292.dp)
+                .onSizeChanged { listTall = it.height }
                 // (the controls' deep night: at half black the film's orange and pink came through
                 // behind the grey words, critic film round 7)
                 .background(Color(0xE8081120), RoundedCornerShape(28.dp))
@@ -2951,6 +3014,10 @@ private fun BoxScope.OsTrackPopover(
             )
             rows.forEachIndexed { i, row ->
                 OsPopoverRow(row.name, row.detail, checked = i == current, requester = requesters[i]) { onSelect(row.id) }
+            }
+            // (what is kept for the series, as the row that takes it back)
+            if (seriesKept != null && onForgetSeries != null) {
+                OsPopoverRow("Back to your languages", "Kept for this series: $seriesKept", checked = false, requester = requesters[rows.size + 4], onClick = onForgetSeries)
             }
             if (!audio) {
                 // Only Off to choose: say so, so it never reads as a list still filling (round 0)

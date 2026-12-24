@@ -700,8 +700,12 @@ internal fun OsGuideRow(
                             // (OS on the box: a red mark on a programme being kept or set to be:
                             // a dot while it records, a ring when set, a dot in a ring for every
                             // time, critic film round 26)
-                            if (com.lumera.app.BuildConfig.NEON_OS && LiveRecordings.has(channel.id, p.start)) {
-                                OsRecMark(osRecKind(channel.id, p))
+                            // (and a kept airing a small grey play mark, critic film round 27)
+                            val recKind = if (!com.lumera.app.BuildConfig.NEON_OS) null
+                                else if (LiveRecordings.has(channel.id, p.start)) osRecKind(channel.id, p)
+                                else if (p.start < now && LiveRecordings.isKept(channel.id, p.start)) 'k' else null
+                            if (recKind != null) {
+                                OsRecMark(recKind)
                                 Spacer(Modifier.width(5.dp))
                             }
                             if (reminded) {
@@ -770,8 +774,11 @@ internal fun OsGuideRow(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // (the plate in focus says it is being kept too: it hid the block's
                             // mark, critic film round 26)
-                            if (com.lumera.app.BuildConfig.NEON_OS && LiveRecordings.has(channel.id, lifted.start)) {
-                                OsRecMark(osRecKind(channel.id, lifted))
+                            val liftedKind = if (!com.lumera.app.BuildConfig.NEON_OS) null
+                                else if (LiveRecordings.has(channel.id, lifted.start)) osRecKind(channel.id, lifted)
+                                else if (lifted.start < now && LiveRecordings.isKept(channel.id, lifted.start)) 'k' else null
+                            if (liftedKind != null) {
+                                OsRecMark(liftedKind)
                                 Spacer(Modifier.width(5.dp))
                             }
                             if (LiveReminders.has(channel.id, lifted.start)) {
@@ -808,6 +815,11 @@ internal fun OsGuideRow(
             // (a reminder set for a programme past the window's edge shows as a bell on this cell,
             // so the one just set is seen to have taken, critic film round 19)
             val laterBell = programmes.orEmpty().any { p -> p.start >= visibleEnd && LiveReminders.has(channel.id, p.start) }
+            // (and a recording set past it as its red mark: the row of an airing set every time
+            // for 02:40 ended bare, critic film round 27)
+            val laterRec = if (!com.lumera.app.BuildConfig.NEON_OS) null
+                else programmes.orEmpty().firstOrNull { p -> p.start >= visibleEnd && LiveRecordings.has(channel.id, p.start) }?.let { osRecKind(channel.id, it) }
+            val marked = laterBell || laterRec != null
             Spacer(Modifier.width(3.dp))
             Box(
                 Modifier
@@ -820,7 +832,7 @@ internal fun OsGuideRow(
                             cornerRadius = CornerRadius(10.dp.toPx())
                         )
                         val cx = size.width / 2f + 1.dp.toPx()
-                        val cy = size.height / 2f + (if (laterBell) 7.dp.toPx() else 0f)
+                        val cy = size.height / 2f + (if (marked) 7.dp.toPx() else 0f)
                         val k = 4.5.dp.toPx()
                         val chevron = androidx.compose.ui.graphics.Path().apply {
                             moveTo(cx - k * 0.5f, cy - k)
@@ -833,12 +845,19 @@ internal fun OsGuideRow(
                         )
                     }
             ) {
-                if (laterBell) androidx.compose.material3.Icon(
-                    Icons.Filled.Notifications,
-                    contentDescription = "Reminder later",
-                    tint = NeonPalette.Cyan,
-                    modifier = Modifier.align(Alignment.Center).offset(y = (-8).dp).size(12.dp)
-                )
+                if (marked) Row(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.Center).offset(x = 1.dp, y = (-8).dp)
+                ) {
+                    if (laterRec != null) OsRecMark(laterRec)
+                    if (laterBell) androidx.compose.material3.Icon(
+                        Icons.Filled.Notifications,
+                        contentDescription = "Reminder later",
+                        tint = NeonPalette.Cyan,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
             }
         }
     }
@@ -852,12 +871,21 @@ internal fun osRecKind(channelId: String, p: Programme): Char = when {
     else -> 's'
 }
 
-/** The guide's small red mark of a recording: a dot (now), a ring (set), a dot in a ring (every time). */
+/**
+ * The guide's small red mark of a recording: a dot (now), a ring (set), a dot in a ring (every
+ * time); 'k', a kept airing, a small grey play mark.
+ */
 @Composable
 internal fun OsRecMark(kind: Char, modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier.size(if (kind == 'e') 10.dp else 8.dp)) {
         val r = size.minDimension / 2f
         when (kind) {
+            'k' -> drawPath(
+                androidx.compose.ui.graphics.Path().apply {
+                    moveTo(size.width * 0.18f, 0f); lineTo(size.width, size.height / 2f); lineTo(size.width * 0.18f, size.height); close()
+                },
+                Color.White.copy(alpha = 0.55f)
+            )
             'r' -> drawCircle(OsRecRed, r)
             's' -> drawCircle(OsRecRed, r - 0.75.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
             else -> {

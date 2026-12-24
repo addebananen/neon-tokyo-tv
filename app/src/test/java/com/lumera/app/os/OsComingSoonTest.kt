@@ -33,4 +33,26 @@ class OsComingSoonTest {
         assertNull(OsComingSoon.comingDay("2024", today))
         assertNull(OsComingSoon.comingDay(null, today))
     }
+
+    @Test
+    fun aCinemaDayIsSaidAsOne() {
+        assertEquals("In cinemas tomorrow", OsComingSoon.outLine(today.plusDays(1), today, cinema = true))
+        assertEquals("In cinemas on Saturday", OsComingSoon.outLine(today.plusDays(3), today, cinema = true))
+        assertEquals("In cinemas 13 Feb", OsComingSoon.outLine(LocalDate.of(2027, 2, 13), today, cinema = true))
+        assertEquals("Cinemas tomorrow", OsComingSoon.badge(today.plusDays(1), today, cinema = true))
+        assertEquals("Cinemas Fri", OsComingSoon.badge(today.plusDays(2), today, cinema = true))
+    }
+
+    @Test
+    fun theDayToStreamIsSwedensThenTheUnitedStates() {
+        val days = mapOf(
+            "US" to listOf(3 to "2027-01-10T00:00:00.000Z", 4 to "2027-03-02T00:00:00.000Z"),
+            "SE" to listOf(3 to "2027-01-12T00:00:00.000Z", 4 to "2027-03-09T00:00:00.000Z"),
+            "GB" to listOf(4 to "2027-02-20T00:00:00.000Z")
+        )
+        assertEquals(LocalDate.of(2027, 3, 9), OsComingSoon.streamDay(days))
+        assertEquals(LocalDate.of(2027, 3, 2), OsComingSoon.streamDay(days - "SE"))
+        assertEquals(LocalDate.of(2027, 2, 20), OsComingSoon.streamDay(mapOf("GB" to days["GB"]!!, "SE" to listOf(3 to "2027-01-12"))))
+        assertNull(OsComingSoon.streamDay(mapOf("SE" to listOf(3 to "2027-01-12"))))
+    }
 }

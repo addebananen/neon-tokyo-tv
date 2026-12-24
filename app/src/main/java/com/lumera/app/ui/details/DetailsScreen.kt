@@ -746,7 +746,8 @@ private fun DetailsScreenBody(
                     // Home's hero: "2026 · Out tomorrow" said the year twice, critic film round 25)
                     val comingDay = if (com.lumera.app.os.NeonOs.active && currentMovie.type == "movie") {
                         remember(currentMovie.id, currentMovie.released) {
-                            com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id])
+                            // (the day to stream the Coming soon row learnt, else the meta's cinema day)
+                            com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released)
                         }
                     } else null
                     yearLabel?.takeIf { comingDay == null }?.let {
@@ -761,7 +762,7 @@ private fun DetailsScreenBody(
                         comingDay?.let {
                             MetaDot(textColor)
                             Text(
-                                text = com.lumera.app.os.OsComingSoon.outLine(it),
+                                text = com.lumera.app.os.OsComingSoon.outLine(it.first, cinema = it.second),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f)),
                                 color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f),
                                 maxLines = 1
@@ -773,7 +774,7 @@ private fun DetailsScreenBody(
                         MetaDot(textColor)
                         Text(
                             text = it,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                             color = textColor.copy(alpha = 0.7f),
                             modifier = Modifier
                                 .border(1.dp, textColor.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
@@ -820,7 +821,7 @@ private fun DetailsScreenBody(
                         // (OS: not for a film that isn't out yet: "Out tomorrow · … · Ends at 17:28" said
                         // when a film no one can play would end)
                         val notOut = com.lumera.app.os.NeonOs.active && remember(currentMovie.id, currentMovie.released) {
-                            com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id]) != null
+                            com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released) != null
                         }
                         if (currentMovie.type == "movie" && it in 20..400 && !notOut) {
                             // A film already started ends when what is left of it has played
@@ -1100,9 +1101,10 @@ private fun DetailsScreenBody(
                     // (held, the sources all the same); what it has not got (a tick, a rating)
                     // waits until then (critic film round 21: nothing looked ahead)
                     val osCtx = LocalContext.current
-                    val osComingDay = if (com.lumera.app.os.NeonOs.active) remember(currentMovie.id, currentMovie.released) {
-                        com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id])
+                    val osComing = if (com.lumera.app.os.NeonOs.active) remember(currentMovie.id, currentMovie.released) {
+                        com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released)
                     } else null
+                    val osComingDay = osComing?.first
                     LaunchedEffect(osComingDay) { if (osComingDay != null) com.lumera.app.os.OsComingSoon.load(osCtx) }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1135,7 +1137,7 @@ private fun DetailsScreenBody(
                                 // critic film round 25)
                                 centred = true,
                                 modifier = Modifier.focusRequester(firstButtonFocusRequester).widthIn(min = 172.dp),
-                                onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay) },
+                                onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay, cinema = osComing?.second == true) },
                                 onHold = {
                                     pendingPlaybackId = streamId
                                     pendingPlaybackType = type
@@ -2376,6 +2378,7 @@ private fun RecommendationRow(
             horizontalArrangement = Arrangement.spacedBy(if (os) 30.dp else 10.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding, top = if (os) 16.dp else 0.dp, bottom = if (os) 4.dp else 0.dp)
         ) {
+            val anyRole = os && items.any { !it.role.isNullOrBlank() }
             itemsIndexed(items, key = { _, it -> it.tmdbId }) { index, item ->
                 Box(modifier = Modifier.onPreviewKeyEvent {
                     if (repeatGate.shouldConsume(it)) return@onPreviewKeyEvent true
@@ -2400,10 +2403,7 @@ private fun RecommendationRow(
                             Text(
                                 if (self && !cardFocused) "This film" else listOfNotNull(
                                     item.name,
-                                    item.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value },
-                                    // (whose it is, for the maker's own titles that lead the row:
-                                    // "Arrival · 2016 · Denis Villeneuve", critic film round 26)
-                                    item.role?.takeIf { it.isNotBlank() }
+                                    item.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }
                                 ).joinToString("  ·  "),
                                 color = if (self && !cardFocused) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
                                 fontSize = 13.sp,
@@ -2413,6 +2413,20 @@ private fun RecommendationRow(
                                 modifier = Modifier
                                     .wrapContentWidth(Alignment.Start, unbounded = true)
                                     .graphicsLayer { alpha = shown }
+                            )
+                            // (whose it is, for the maker's own titles that lead the row, on a line
+                            // of its own under its poster: "Arrival · 2016 · Denis Villeneuve" ran
+                            // on under Blade Runner 2049, his too, and read as its credit, critic
+                            // film round 27; the line kept on every poster of the row, so the row
+                            // keeps its height as it scrolls past them)
+                            if (anyRole) Text(
+                                item.role?.takeIf { it.isNotBlank() && !(self && !cardFocused) } ?: "",
+                                color = Color.White.copy(alpha = 0.66f),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.graphicsLayer { alpha = shown }
                             )
                         }
                     } else RecommendationCard(

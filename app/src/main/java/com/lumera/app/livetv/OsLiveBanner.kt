@@ -424,10 +424,11 @@ internal fun OsLiveDigits(
                 .fillMaxWidth()
                 .height(2.dp)
                 .drawBehind {
-                    drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f))
+                    // (a white line at .4 shrinking to the right, no track: a cyan bar on its track
+                    // looked just like the programme's progress bar below it, critic film round 27)
                     val w = size.width * drain.value
                     drawRoundRect(
-                        com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+                        Color.White.copy(alpha = 0.4f),
                         topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f),
                         size = androidx.compose.ui.geometry.Size(w, size.height),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)

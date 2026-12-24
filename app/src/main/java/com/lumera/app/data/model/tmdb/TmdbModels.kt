@@ -150,7 +150,10 @@ data class TmdbMovieReleaseDateCountry(
 )
 
 data class TmdbMovieReleaseDateItem(
-    @SerializedName("certification") val certification: String? = null
+    @SerializedName("certification") val certification: String? = null,
+    /** 1 premiere, 2 limited cinemas, 3 cinemas, 4 digital, 5 physical, 6 TV. */
+    @SerializedName("type") val type: Int? = null,
+    @SerializedName("release_date") val releaseDate: String? = null
 )
 
 data class TmdbTvContentRatingsResponse(

@@ -214,6 +214,9 @@ object LiveRecordings {
 
     fun has(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && (it.state == SCHEDULED || it.state == RECORDING) }
 
+    /** Whether the airing has been kept (the guide's grey play mark; no look at the file). */
+    fun isKept(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && it.state == DONE }
+
     /** The airing's recording when the box has kept it whole (its file has something in it). */
     fun keptOf(channelId: String, start: Long): Recording? =
         list.firstOrNull { it.channelId == channelId && it.start == start && it.state == DONE && File(it.file).length() > 0 }

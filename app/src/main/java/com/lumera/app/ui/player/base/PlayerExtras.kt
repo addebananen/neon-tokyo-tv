@@ -401,10 +401,11 @@ internal fun CinematicPauseOverlay(
                         Text(head, style = factStyle, color = factInk, maxLines = 1)
                         Text("\u00B7", style = factStyle, color = factInk)
                     }
+                    // (the line's own grey at medium weight, critic film round 27)
                     Text(
                         text = age,
-                        style = factStyle.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White.copy(alpha = 0.7f),
+                        style = factStyle.copy(fontWeight = FontWeight.Medium),
+                        color = factInk,
                         maxLines = 1,
                         modifier = Modifier
                             .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))

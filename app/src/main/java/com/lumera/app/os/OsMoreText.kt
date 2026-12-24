@@ -174,7 +174,8 @@ private fun OsMoreSheet(heading: String, subheading: String?, text: String, onCl
         val scope = rememberCoroutineScope()
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        Box(Modifier.fillMaxSize().background(Color(0xB3040812)), contentAlignment = Alignment.Center) {
+        // (85 %: at 70 the page's logo and buttons competed with the sheet, critic film round 27)
+        Box(Modifier.fillMaxSize().background(Color(0xD9040812)), contentAlignment = Alignment.Center) {
             val shape = RoundedCornerShape(24.dp)
             Column(
                 Modifier
@@ -200,13 +201,16 @@ private fun OsMoreSheet(heading: String, subheading: String?, text: String, onCl
                     val ageAt = facts.indexOfFirst { f -> OS_AGE_MARK.matches(f) }
                     if (imdb != null || ageAt >= 0) Row(verticalAlignment = Alignment.CenterVertically) {
                         facts.forEachIndexed { i, f ->
-                            if (i > 0) Text("  \u00B7  ", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1)
+                            if (i > 0) Text("  \u00B7  ", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1)
+                            // (in the line's own grey at medium weight, the line 20 sp as Home's:
+                            // bold, brighter and taller than its line it was the loudest fact,
+                            // critic film round 27)
                             if (i == ageAt) Text(
-                                f, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                f, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                                 modifier = Modifier
                                     .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
                                     .padding(horizontal = 6.dp, vertical = 1.dp)
-                            ) else Text(f, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1)
+                            ) else Text(f, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1)
                         }
                         if (imdb != null) {
                             if (facts.isNotEmpty()) Text("  \u00B7  ", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1)

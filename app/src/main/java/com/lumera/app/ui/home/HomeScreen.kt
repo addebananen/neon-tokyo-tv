@@ -1579,10 +1579,11 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
         }
         // (Neon Tokyo OS: a film not out yet says its day in the year's place, in cyan: "Out 13
         // Feb"; after the age box and the year it could be squeezed off the line's end)
-        val coming = if (os && item.type == "movie") remember(item.id) { com.lumera.app.os.OsComingSoon.comingDay(com.lumera.app.os.OsComingSoon.known[item.id]) } else null
+        val coming = if (os && item.type == "movie") remember(item.id) { com.lumera.app.os.OsComingSoon.dayFor(item.id, null) } else null
         if (coming != null) {
             HomeMetaDot()
-            Text(text = com.lumera.app.os.OsComingSoon.outLine(coming), style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+            // ("In cinemas tomorrow" for a cinema day, critic film round 27)
+            Text(text = com.lumera.app.os.OsComingSoon.outLine(coming.first, cinema = coming.second), style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
         } else yearLabel?.let {
             HomeMetaDot()
             Text(text = it, style = textStyle, color = valueColor)
@@ -1593,7 +1594,7 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             HomeMetaDot()
             Text(
                 text = it,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = valueColor.copy(alpha = 0.7f),
                 maxLines = 1,
                 modifier = Modifier

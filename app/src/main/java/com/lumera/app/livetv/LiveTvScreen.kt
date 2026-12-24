@@ -638,6 +638,13 @@ fun LiveTvScreen(
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 4.dp)
                                 .onSizeChanged { size -> dueLineWidth = size.width }
+                                // (takes no height of its own, a little over the head's top: its
+                                // 40 dp made the head taller and dropped the hero and every row
+                                // 16 px the moment it came in, critic film round 27)
+                                .layout { m, c ->
+                                    val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                                    layout(p.width, 0) { p.place(0, -p.height / 2 - 4.dp.roundToPx()) }
+                                }
                         )
                     }
                     }
@@ -1081,7 +1088,8 @@ fun LiveTvScreen(
                         Unit
                     })
                     val withIt = if (inIt) multiPicks else (multiPicks + channel).take(MULTIVIEW_MAX)
-                    if (withIt.size >= 2) add("Watch ${withIt.size} in multiview" to { multiPicks = withIt; multiOpen = true })
+                    // ("Watch 3 in multiview" read as "watch channel 3", critic film round 27)
+                    if (withIt.size >= 2) add("Open multiview  \u00B7  ${withIt.size} channels" to { multiPicks = withIt; multiOpen = true })
                 }
                 // (OS: in sentence case, as every other line of the menu, critic film round 19)
                 val favWord = if (com.lumera.app.os.NeonOs.active) "favourites" else "Favourites"
@@ -1129,13 +1137,21 @@ fun LiveTvScreen(
         val kept = all.filter { it.state == LiveRecordings.DONE }
         val lost = all.filter { it.state == LiveRecordings.FAILED }
         fun count(n: Int, one: String) = n.takeIf { it > 0 }?.let { "$it $one" }
+        // ("1 set · 1 every time" over one row read as two recordings: the airings set, and how
+        // many of them come from a rule, in one part, critic film round 27)
+        val followed = set.count { LiveRecordings.follows(it.channelId, it.title) }
+        val setWords = when {
+            set.isEmpty() -> LiveRecordings.rules.size.takeIf { it > 0 }?.let { if (it == 1) "1 rule, nothing on yet" else "$it rules, nothing on yet" }
+            followed == set.size -> "${set.size} set, every time"
+            followed > 0 -> "${set.size} set, $followed every time"
+            else -> "${set.size} set"
+        }
         ChoiceDialog(
             title = "Recordings",
             subtitle = listOfNotNull(
                 count(now.size, "recording"),
                 count(kept.size, "kept"),
-                count(set.size, "set"),
-                LiveRecordings.rules.size.takeIf { it > 0 }?.let { if (it == 1) "1 every time" else "$it every time" },
+                setWords,
                 LiveRecordings.freeGb()?.let { "$it GB free" }
             ).joinToString("  ·  "),
             choices = buildList<Pair<String, () -> Unit>> {
@@ -1144,14 +1160,17 @@ fun LiveTvScreen(
                     add(CHOICE_HEAD + head to {})
                     rows.forEach { r -> val (m, words) = line(r); add("$CHOICE_MARK$m$words" to { recordingMenu = r }) }
                 }
-                fun at(r: LiveRecordings.Recording) = "${day.format(java.util.Date(r.start))} ${hhmm(r.start)}"
-                group("Recording now", now) { r -> 'r' to "${r.title}  \u00B7  until ${hhmm(r.stop)}" }
+                // (two lines, the title in white over its when in grey: on one, the focused row
+                // cut "every ti…", the one word that said it is a rule; and "Tonight 02:40" in the
+                // guide's own words, not "Thu 24 Dec 02:40" for today, critic film round 27)
+                fun at(r: LiveRecordings.Recording) = "${osDayWord(r.start, System.currentTimeMillis(), day)} ${hhmm(r.start)}"
+                group("Recording now", now) { r -> 'r' to "${r.title}\nUntil ${hhmm(r.stop)}" }
                 group("Set", set) { r ->
                     val every = LiveRecordings.follows(r.channelId, r.title)
-                    (if (every) 'e' else 's') to "${r.title}  \u00B7  ${at(r)}${if (every) "  \u00B7  every time" else ""}"
+                    (if (every) 'e' else 's') to "${r.title}\n${at(r)}${if (every) "  \u00B7  every time" else ""}"
                 }
-                group("Kept", kept) { r -> 'k' to "${r.title}  \u00B7  ${at(r)}  \u00B7  ${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min" }
-                group("Not kept", lost) { r -> 'x' to "${r.title}  \u00B7  ${at(r)}" }
+                group("Kept", kept) { r -> 'k' to "${r.title}\n${at(r)}  \u00B7  ${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min" }
+                group("Not kept", lost) { r -> 'x' to "${r.title}\n${at(r)}" }
             },
             onDismiss = { recordingsOpen = false }
         )
@@ -1797,7 +1816,10 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.88f), Color(0xFF0A1726), lit)
     // (a line marked with its state, as the Recordings list's are: CHOICE_MARK, then a letter)
     val mark = if (label.length > 2 && label.startsWith(CHOICE_MARK)) label[1] else null
-    val words = if (mark != null) label.substring(2) else label
+    val marked = if (mark != null) label.substring(2) else label
+    // (a marked line may have a second, grey line: "Football Tonight" over "Tonight 02:40 · every time")
+    val words = marked.substringBefore('\n')
+    val below = marked.substringAfter('\n', "").ifEmpty { null }
     val icon = when {
         mark == 'r' -> Icons.Rounded.FiberManualRecord
         mark == 'e' -> Icons.Rounded.FiberSmartRecord
@@ -1809,7 +1831,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label == "Skip repeats" || label == "Record repeats too" -> Icons.Rounded.NewReleases
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
-        label.startsWith("Watch ") && label.endsWith(" in multiview") -> Icons.Rounded.GridView
+        label.startsWith("Open multiview") -> Icons.Rounded.GridView
         // (adding to it the same grid: a list-plus beside the grid read as two features, critic
         // film round 25)
         label == "Add to multiview" || label == "Remove from multiview" -> Icons.Rounded.GridView
@@ -1852,7 +1874,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .height(if (below != null) 56.dp else 42.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(androidx.compose.ui.graphics.lerp(Color.Transparent, Color(0xF2F4F9FF), lit))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -1865,7 +1887,11 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         if (icon != null) Icon(icon, contentDescription = null, tint = if (red) OsRecRed else ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         else Spacer(Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (below == null) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        else Column {
+            Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(below, color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

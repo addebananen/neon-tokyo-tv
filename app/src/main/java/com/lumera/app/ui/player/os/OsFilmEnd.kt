@@ -99,9 +99,11 @@ internal fun OsFilmEnd(
             Modifier
                 .padding(start = PlayerEdge + 442.dp + 32.dp, top = FilmEndTop + 4.dp, end = PlayerEdge)
         ) {
+            // (grey, as the player's other small heads, SUBTITLES, SCENES, SOURCES: the one cyan
+            // head is the pick's, WATCH NEXT, critic film round 27)
             Text(
                 "CREDITS",
-                color = NeonPalette.Cyan.copy(alpha = 0.92f),
+                color = Color.White.copy(alpha = 0.55f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.4.sp

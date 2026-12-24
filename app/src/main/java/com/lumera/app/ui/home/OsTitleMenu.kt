@@ -130,8 +130,9 @@ internal fun OsTitleMenuSheet(
             .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) }
             // (the page under it dimmed further, the card opaque: the rows read through it,
             // critic film round 5; round 7: at 88 % the page's logo still read above the card,
-            // and a blur is not drawn on every box's Android)
-            .background(Color(0xF2050B1E))
+            // and a blur is not drawn on every box's Android; round 27: at 95 % the hero's white
+            // logo still stood out over the card's corner)
+            .background(Color(0xFA050B1E))
             .onPreviewKeyEvent { e ->
                 // Back closes the menu, nothing under it
                 if (e.key == Key.Back || e.key == Key.Escape) {
@@ -197,7 +198,8 @@ internal fun OsTitleMenuSheet(
                         Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
                         Text(
                             age,
-                            color = Color.White.copy(alpha = 0.7f), fontFamily = GlassFamily, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            // (the line's own grey at medium weight, critic film round 27: bold it was the loudest fact)
+                            color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                             modifier = Modifier
                                 .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
                                 // (one size with Home's hero and the title page, 14 sp in a 20 sp

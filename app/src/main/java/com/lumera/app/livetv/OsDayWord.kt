@@ -1,0 +1,18 @@
+package com.lumera.app.livetv
+
+/**
+ * When a recording is, in the guide's words: "Tonight" (today from 17:00 and the small hours),
+ * "Today", "Tomorrow", "Yesterday", the weekday within the week, else [far] ("Thu 31 Dec").
+ */
+internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
+    val day = { t: Long -> java.util.Calendar.getInstance(zone).apply { timeInMillis = t; set(java.util.Calendar.HOUR_OF_DAY, 12); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis }
+    val gap = Math.round((day(at) - day(now)) / 86_400_000.0).toInt()
+    val hour = java.util.Calendar.getInstance(zone).apply { timeInMillis = at }.get(java.util.Calendar.HOUR_OF_DAY)
+    return when {
+        gap == 0 -> if (hour >= 17 || hour < 5) "Tonight" else "Today"
+        gap == 1 -> "Tomorrow"
+        gap == -1 -> "Yesterday"
+        gap in -6..6 -> java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(at))
+        else -> far.apply { timeZone = zone }.format(java.util.Date(at))
+    }
+}

@@ -117,7 +117,6 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
         coil.request.ImageRequest.Builder(stillContext).data(url).crossfade(220).build()
     }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
-    val waiting by animateFloatAsState(if (standIn) 1f else 0f, tween(220), label = "extraWaiting")
     val shape = RoundedCornerShape(Glass.CardCorner)
     Column(Modifier.width(264.dp)) {
         Box(
@@ -187,14 +186,15 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 Modifier
                     .align(Alignment.Center)
                     // (on every card alike, the stand-in too: in focus only, critic film round 21)
-                    // (but always on a card still waiting for its still, faint, so it never reads
-                    // as an empty plate, critic film round 26)
-                    .graphicsLayer { val s = 0.8f + 0.2f * lit; scaleX = s; scaleY = s; alpha = lit + (1f - lit) * 0.6f * waiting }
+                    // (in focus only, the episode cards' own dark disc and white mark: a faint one
+                    // on a card still waiting for its still made one card look to be in another
+                    // state, critic film round 27; a card waiting shows the title's own picture)
+                    .graphicsLayer { val s = 0.85f + 0.15f * lit; scaleX = s; scaleY = s; alpha = lit }
                     .size(42.dp)
-                    .background(Color.Black.copy(alpha = 0.35f + 0.15f * lit), CircleShape),
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White.copy(alpha = 0.75f + 0.25f * lit), modifier = Modifier.size(26.dp))
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
             }
         }
         Spacer(Modifier.height(10.dp))

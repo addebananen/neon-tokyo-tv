@@ -999,8 +999,10 @@ private fun OsTubeRow(videos: List<com.lumera.app.youtube.YtVideo>, onOpen: (com
         LazyRow(
             state = tubeRow,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(start = 0.dp, end = 24.dp + 56.dp),
-            modifier = Modifier.bleedEnd(56.dp).osTrailingFade(80.dp) { tubeRow.canScrollForward }
+            // (the fade inside the row's own bounds: bled past them, the pane cut the tile 26 px
+            // past the posters on a hard corner before the fade could take it, critic film round 27)
+            contentPadding = PaddingValues(start = 0.dp, end = 24.dp),
+            modifier = Modifier.osTrailingFade(96.dp) { tubeRow.canScrollForward }
         ) {
             itemsIndexed(videos, key = { _, v -> v.id }) { i, v ->
                 var focused by remember { mutableStateOf(false) }
@@ -1459,7 +1461,8 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                 if (age != null) {
                     Text("  ·  ", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
                     Text(
-                        age, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        // (the line's own grey at medium weight, critic film round 27)
+                        age, color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                         modifier = Modifier
                             .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 6.dp, vertical = 1.dp)

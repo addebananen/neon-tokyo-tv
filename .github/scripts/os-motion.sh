@@ -373,7 +373,7 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
   for i in $(seq 1 10); do
     adb shell input keyevent DPAD_DOWN; sleep 1.6
     timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="Out \(tomorrow\|on \|[0-9]\)'; then
+    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="\(Out\|In cinemas\) \(tomorrow\|on \|[0-9]\)'; then
       sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
       key DPAD_CENTER
       if wait_for "Remind me" 20; then
@@ -783,7 +783,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   grep -q "kept: " "$OUT/live-record-log.txt" || echo "::warning::Live TV never kept a recording"
   # Multiview (the box): OK held on Hockey Live, "Add to multiview" (tapped by its words, as its
   # place in the menu moves with the programme's lines); Up to the channel above, OK held,
-  # "Watch 2 in multiview": the two side by side, the sound from the framed one; Right moves the
+  # "Open multiview · 2 channels": the two side by side, the sound from the framed one; Right moves the
   # frame and the sound (bare caps, logged); Back leaves
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
@@ -791,7 +791,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     sleep 1.2
     key DPAD_UP; sleep 1.5
     hold_keys 23 1.4; sleep 1.5
-    tap_seek "Watch 2 in multiview" || echo "::warning::the channel menu had no Watch 2 in multiview"
+    tap_seek "Open multiview" || echo "::warning::the channel menu had no Open multiview"
     sleep 7
     adb exec-out screencap -p > "$OUT/live-multiview.png"
     key DPAD_RIGHT; sleep 2

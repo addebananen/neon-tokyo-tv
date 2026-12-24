@@ -398,10 +398,8 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 .padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (shown) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF3B5C)))
-                Spacer(Modifier.width(7.dp))
-            }
+            // (no red dot before the name: every tile is live, and the guide, its menus and
+            // Recordings keep the bare red dot for "recording", critic film round 27)
             Text(
                 listOfNotNull(channel.name, onNow).joinToString("  \u00B7  "),
                 color = Color.White.copy(alpha = 0.9f),

@@ -1,0 +1,30 @@
+package com.lumera.app.livetv
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+class OsDayWordTest {
+    private val zone = TimeZone.getTimeZone("Europe/Stockholm")
+    private val far = SimpleDateFormat("EEE d MMM", Locale.ENGLISH)
+    private fun t(s: String) = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ENGLISH).apply { timeZone = zone }.parse(s)!!.time
+    private val now = t("2026-12-24 01:17")
+
+    @Test fun smallHoursAndEveningAreTonight() {
+        assertEquals("Tonight", osDayWord(t("2026-12-24 02:40"), now, far, zone))
+        assertEquals("Tonight", osDayWord(t("2026-12-24 21:00"), now, far, zone))
+    }
+
+    @Test fun dayTimeIsToday() = assertEquals("Today", osDayWord(t("2026-12-24 12:00"), now, far, zone))
+
+    @Test fun neighbours() {
+        assertEquals("Tomorrow", osDayWord(t("2026-12-25 20:00"), now, far, zone))
+        assertEquals("Yesterday", osDayWord(t("2026-12-23 23:40"), now, far, zone))
+    }
+
+    @Test fun withinTheWeekTheWeekday() = assertEquals("Mon", osDayWord(t("2026-12-28 20:00"), now, far, zone))
+
+    @Test fun furtherTheDate() = assertEquals("Fri 8 Jan", osDayWord(t("2027-01-08 20:00"), now, far, zone))
+}
