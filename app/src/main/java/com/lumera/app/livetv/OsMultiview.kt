@@ -312,10 +312,15 @@ internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float,
         val x0 = (full - (big + MV_GAP + small)) / 2f
         val y0 = zoneTop + (zone - block) / 2f
         val main = framed.coerceIn(0, n - 1)
+        // (the stack's foot on the big picture's, their lines level: hung from the top, the
+        // column under a lone small picture stood black, a quarter of the screen, critic film
+        // round 36)
+        val pictures = k * h(small) + (k - 1) * MV_GAP
+        val stackTop = maxOf(y0, y0 + h(big) - pictures)
         var j = 0
         return List(n) { i ->
             if (i == main) MultiviewSpot(x0, y0, big, true)
-            else MultiviewSpot(x0 + big + MV_GAP, y0 + (j++) * (h(small) + MV_GAP), small, smallInfo)
+            else MultiviewSpot(x0 + big + MV_GAP, stackTop + (j++) * (h(small) + MV_GAP), small, smallInfo)
         }
     }
     if (n <= 2) {

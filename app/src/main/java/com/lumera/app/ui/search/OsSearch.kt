@@ -1403,7 +1403,12 @@ private fun OsPosterCell(
             // in five were cut, "Dune: Part …", critic round 3)
             // (broken in balance, "Dune:" over "Part Two", not "Dune: Part" over "Two", critic
             // film round 32)
-            style = androidx.compose.ui.text.TextStyle(lineBreak = if (plainBreak) androidx.compose.ui.text.style.LineBreak.Simple else androidx.compose.ui.text.style.LineBreak.Heading),
+            // (a word wider than the cell is hyphenated, "Homecom-" over "ing", never cut bare,
+            // "Homeco" over "ming", critic film round 36)
+            style = androidx.compose.ui.text.TextStyle(
+                lineBreak = if (plainBreak) androidx.compose.ui.text.style.LineBreak.Simple else androidx.compose.ui.text.style.LineBreak.Heading,
+                hyphens = androidx.compose.ui.text.style.Hyphens.Auto
+            ),
             maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
             // (one size for every caption, a long one ending in "…" on its second line: stepped
             // down to fit, "The Big Bang Theory" stood 2 pt smaller and its year line higher than

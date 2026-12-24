@@ -135,10 +135,84 @@ fun WatchlistScreen(
     var hadWatched by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     if (showWatched) hadWatched = true
     val osAfter = com.lumera.app.os.NeonOs.active && (hadTitles || hadWatched)
+    // Neon Tokyo OS: what is coming up (recordings, reminders, days out waited for)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { com.lumera.app.os.OsComingSoon.load(context) }
+    val recordingsNow = if (com.lumera.app.BuildConfig.NEON_OS) com.lumera.app.livetv.LiveRecordings.list else emptyList()
+    val remindersNow = com.lumera.app.livetv.LiveReminders.all.toList()
+    val waitsNow = com.lumera.app.os.OsComingSoon.list
+    val upcoming = remember(recordingsNow, remindersNow, waitsNow) {
+        if (!com.lumera.app.os.NeonOs.active) emptyList()
+        else osUpcoming(recordingsNow, remindersNow, waitsNow, System.currentTimeMillis())
+    }
+    LaunchedEffect(upcoming.size) { if (upcoming.isNotEmpty()) android.util.Log.i("NeonFilm", "coming up: ${upcoming.size}, first ${upcoming.first().title}") }
 
     androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides watchedIds) {
     Box(modifier = Modifier.fillMaxSize()) {
-        if (movies.isEmpty() && series.isEmpty() && !showWatched) {
+        if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty() && !showWatched && upcoming.isEmpty()) {
+            // (OS: the empty list as the list with only Watched lately has it, at the top left
+            // under WATCHLIST, one headline and one pill: centred here and top left there, the two
+            // read as two pages, critic film round 36)
+            Column(Modifier.fillMaxSize().padding(top = topPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeonText(
+                    text = watchlistCount(0, 0),
+                    style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f),
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = startPadding, end = 50.dp)
+                )
+                Column(Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp)) {
+                    NeonText("Nothing on your list yet", style = NeonType.headline(24.sp).themed())
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            when {
+                                osAfter && hadTitles -> "That was the last one. Press the bookmark on a film or series to add one again."
+                                osAfter -> "Watched lately is clear now. Press the bookmark on a film or series to save one here."
+                                else -> "Press the bookmark on a film or series to save one here."
+                            },
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                            color = Color.White.copy(alpha = 0.62f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (onBrowse != null) {
+                            Spacer(Modifier.width(18.dp))
+                            val browseSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            val browseFocused by browseSource.collectIsFocusedAsState()
+                            val pill = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                            Box(
+                                Modifier
+                                    .focusRequester(entryRequester)
+                                    .height(36.dp)
+                                    .clip(pill)
+                                    .background(if (browseFocused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, Color.White.copy(alpha = if (browseFocused) 0f else 0.14f), pill)
+                                    .clickable(interactionSource = browseSource, indication = null) {
+                                        android.util.Log.i("NeonFilm", "watchlist: browse popular films")
+                                        onBrowse()
+                                    }
+                                    .focusable(interactionSource = browseSource)
+                                    .padding(horizontal = 18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "Browse popular films",
+                                    fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (browseFocused) Color(0xFF0A1426) else Color.White.copy(alpha = 0.86f)
+                                )
+                            }
+                            // (the last title or watched one just taken off here: the focus to the
+                            // pill at once, before the rail can take it)
+                            LaunchedEffect(Unit) {
+                                if (osAfter) { kotlinx.coroutines.delay(16); runCatching { entryRequester.requestFocus() } }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (!com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty() && !showWatched) {
             // (OS: centred on the page's own column, right of the rail, with a button to press:
             // centred on the whole frame with nothing to press, the focus fell into the rail,
             // critic film round 31)
@@ -345,12 +419,32 @@ fun WatchlistScreen(
                     )
                 }
 
+                if (upcoming.isNotEmpty()) {
+                    OsComingUpRow(
+                        list = upcoming,
+                        startPadding = startPadding,
+                        drawerRequester = drawerRequester,
+                        entryRequester = if (movies.isEmpty() && series.isEmpty()) entryRequester else null,
+                        onTune = { c -> com.lumera.app.livetv.LiveTv.want(c) },
+                        onOpen = { u -> if (u.id != null) onMovieClick(MetaItem(id = u.id, type = u.type ?: "movie", name = u.title)) },
+                        onCancel = { u ->
+                            when (u.kind) {
+                                OsUpcoming.Kind.RECORD, OsUpcoming.Kind.RECORDING ->
+                                    com.lumera.app.livetv.LiveRecordings.cancel(u.key.removePrefix("rec:"))
+                                OsUpcoming.Kind.REMIND ->
+                                    com.lumera.app.livetv.LiveReminders.all.removeAll { it.channelId == u.channelId && it.start == u.at }
+                                OsUpcoming.Kind.OUT -> Unit
+                            }
+                        }
+                    )
+                }
+
                 if (showWatched) {
                     OsWatchedRow(
                         list = watchedLately,
                         startPadding = startPadding,
                         drawerRequester = drawerRequester,
-                        entryRequester = if (movies.isEmpty() && series.isEmpty()) entryRequester else null,
+                        entryRequester = if (movies.isEmpty() && series.isEmpty() && upcoming.isEmpty()) entryRequester else null,
                         onOpen = onMovieClick,
                         onForget = { viewModel.forget(it) }
                     )

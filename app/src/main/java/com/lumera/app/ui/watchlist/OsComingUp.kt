@@ -1,0 +1,286 @@
+package com.lumera.app.ui.watchlist
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lumera.app.livetv.LiveRecordings
+import com.lumera.app.livetv.LiveReminders
+import com.lumera.app.os.OsComingSoon
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Neon Tokyo OS: one thing coming up for the household, as Plex's and Trakt's calendars list them:
+ * a programme set to record (or recording now), a reminder set on one, a film or episode waited
+ * for on its day out.
+ */
+internal data class OsUpcoming(
+    val key: String,
+    val kind: Kind,
+    val title: String,
+    val at: Long,
+    val where: String,
+    val channelId: String? = null,
+    val id: String? = null,
+    val type: String? = null
+) {
+    enum class Kind { RECORDING, RECORD, REMIND, OUT }
+}
+
+/**
+ * What is coming up, soonest first: recordings set (or running) and reminders on programmes still
+ * to come, and the days out waited for from today; a reminder on a programme also set to record
+ * is said once, as the recording. At most [max].
+ */
+internal fun osUpcoming(
+    recordings: List<LiveRecordings.Recording>,
+    reminders: List<LiveReminders.Reminder>,
+    waits: List<OsComingSoon.Wait>,
+    now: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+    max: Int = 12
+): List<OsUpcoming> {
+    val out = ArrayList<OsUpcoming>()
+    recordings.filter { (it.state == LiveRecordings.SCHEDULED || it.state == LiveRecordings.RECORDING) && it.stop > now }.forEach { r ->
+        out += OsUpcoming(
+            "rec:${r.id}", if (r.state == LiveRecordings.RECORDING) OsUpcoming.Kind.RECORDING else OsUpcoming.Kind.RECORD,
+            r.title, r.start, r.channelName, channelId = r.channelId
+        )
+    }
+    val recorded = recordings.map { it.channelId to it.start }.toSet()
+    reminders.filter { it.start > now - 5 * 60_000L && (it.channelId to it.start) !in recorded }.forEach { m ->
+        out += OsUpcoming("rem:${m.channelId}@${m.start}", OsUpcoming.Kind.REMIND, m.title, m.start, m.channelName, channelId = m.channelId)
+    }
+    val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    waits.forEach { w ->
+        val day = runCatching { LocalDate.parse(w.date.take(10)) }.getOrNull() ?: return@forEach
+        if (day.isBefore(today)) return@forEach
+        out += OsUpcoming(
+            "out:${w.id}", OsUpcoming.Kind.OUT, w.name, day.atStartOfDay(zone).toInstant().toEpochMilli(),
+            when {
+                w.what.isNotBlank() -> w.what
+                w.home -> "Out at home"
+                w.cinema -> "In cinemas"
+                else -> if (w.type == "series") "New season" else "Out"
+            },
+            id = w.id, type = w.type
+        )
+    }
+    return out.sortedBy { it.at }.take(max)
+}
+
+/** "Now", "Today 15:23", "Tomorrow 20:00", "Fri 21:00"; a day out by its day alone, "Fri 8 Jan". */
+internal fun osUpcomingWhen(u: OsUpcoming, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    if (u.kind == OsUpcoming.Kind.RECORDING) return "Recording now"
+    val at = java.time.Instant.ofEpochMilli(u.at).atZone(zone)
+    val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val gap = java.time.temporal.ChronoUnit.DAYS.between(today, at.toLocalDate())
+    val day = when (gap) {
+        0L -> "Today"
+        1L -> "Tomorrow"
+        in 2L..6L -> at.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+        else -> at.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))
+    }
+    if (u.kind == OsUpcoming.Kind.OUT) return day
+    return "$day ${at.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ROOT))}"
+}
+
+/**
+ * Neon Tokyo OS: "Coming up" on the Watchlist, a row of what the household has set going: what
+ * records, what it is reminded of, what it waits for, each on a glass tile with its day and time
+ * and where (critic film rounds 35-36: no calendar of what is coming). OK goes to the channel (or
+ * the title's page); OK held takes the recording or the reminder back.
+ */
+@Composable
+internal fun OsComingUpRow(
+    list: List<OsUpcoming>,
+    startPadding: Dp,
+    drawerRequester: FocusRequester,
+    entryRequester: FocusRequester?,
+    onTune: (String) -> Unit,
+    onOpen: (OsUpcoming) -> Unit,
+    onCancel: (OsUpcoming) -> Unit
+) {
+    if (list.isEmpty()) return
+    val now = remember(list) { System.currentTimeMillis() }
+    var focusedAt by remember { mutableIntStateOf(-1) }
+    Column(Modifier.padding(top = 10.dp, bottom = 8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = startPadding, bottom = 14.dp).height(28.dp)
+        ) {
+            Text(
+                "Coming up",
+                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.9f)
+            )
+            val f = list.getOrNull(focusedAt)
+            if (f != null && f.kind != OsUpcoming.Kind.OUT) {
+                Spacer(Modifier.width(18.dp))
+                com.lumera.app.os.OsHoldHint(if (f.kind == OsUpcoming.Kind.REMIND) "Hold to cancel the reminder" else if (f.kind == OsUpcoming.Kind.RECORDING) "Hold to stop recording" else "Hold to cancel the recording")
+            }
+        }
+        LazyRow(
+            contentPadding = PaddingValues(start = startPadding, end = 160.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            itemsIndexed(list, key = { _, u -> u.key }) { i, u ->
+                ComingUpTile(
+                    u, osUpcomingWhen(u, now), first = i == 0,
+                    modifier = Modifier
+                        .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
+                        .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
+                        .onFocusChanged { s -> if (s.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 },
+                    onClick = {
+                        android.util.Log.i("NeonFilm", "coming up: open ${u.title} (${u.kind})")
+                        val c = u.channelId
+                        if (c != null) onTune(c) else onOpen(u)
+                    },
+                    onHold = if (u.kind == OsUpcoming.Kind.OUT) null else ({
+                        android.util.Log.i("NeonFilm", "coming up: cancel ${u.title} (${u.kind})")
+                        onCancel(u)
+                    })
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComingUpTile(
+    u: OsUpcoming,
+    whenWords: String,
+    first: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    onHold: (() -> Unit)?
+) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val lift by animateFloatAsState(if (focused) 1.06f else 1f, label = "comingLift")
+    val plate by animateColorAsState(if (focused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f), label = "comingPlate")
+    val ink = if (focused) Color(0xFF0A1426) else Color.White
+    val shape = RoundedCornerShape(14.dp)
+    // (a hold some 0.8 s, the key's repeats begun: the tile's action taken back, once per hold)
+    var held by remember { mutableIntStateOf(0) }
+    Box(
+        modifier
+            .width(250.dp)
+            .height(96.dp)
+            .graphicsLayer {
+                scaleX = lift; scaleY = lift
+                if (first) transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+            .background(plate, shape)
+            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.14f), shape)
+            .then(if (onHold == null) Modifier else Modifier.onPreviewKeyEvent { e ->
+                val n = e.nativeKeyEvent
+                val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
+                when {
+                    !ok -> false
+                    n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount >= 6 -> {
+                        if (held == 0) { held = 1; onHold() }
+                        true
+                    }
+                    n.action == android.view.KeyEvent.ACTION_UP && held != 0 -> { held = 0; true }
+                    else -> false
+                }
+            })
+            .clickable(interactionSource = source, indication = null) { onClick() }
+            .focusable(interactionSource = source)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                when (u.kind) {
+                    OsUpcoming.Kind.RECORD, OsUpcoming.Kind.RECORDING ->
+                        Box(Modifier.size(8.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
+                    OsUpcoming.Kind.REMIND ->
+                        Icon(Icons.Outlined.NotificationsActive, null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                    OsUpcoming.Kind.OUT ->
+                        Icon(Icons.Outlined.CalendarMonth, null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when (u.kind) {
+                        OsUpcoming.Kind.RECORDING -> "RECORDING"
+                        OsUpcoming.Kind.RECORD -> "WILL RECORD"
+                        OsUpcoming.Kind.REMIND -> "REMINDER"
+                        OsUpcoming.Kind.OUT -> "OUT"
+                    },
+                    fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
+                    color = ink.copy(alpha = 0.6f),
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                u.title,
+                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "$whenWords  \u00B7  ${u.where}",
+                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                fontSize = 13.sp,
+                color = ink.copy(alpha = if (focused) 0.7f else 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

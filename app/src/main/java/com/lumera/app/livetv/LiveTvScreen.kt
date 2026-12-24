@@ -1144,14 +1144,29 @@ fun LiveTvScreen(
                         LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
                     })
                 }
+                // (a programme TMDB knows, its page first under its own head: under the divider,
+                // among the channel's actions, it stood away from the head that named it, critic
+                // film round 36)
+                val aboutShown = HashSet<String>()
+                fun aboutLine(p: Programme) {
+                    val hit = pages[p.title] ?: return
+                    if (!aboutShown.add(p.title)) return
+                    add("${if (hit.type == "series") "About the series" else "About the film"}" to {
+                        android.util.Log.i("NeonLive", "menu: open the page of ${p.title} (${hit.type} ${hit.tmdbId})")
+                        onOpenTitle?.invoke(hit)
+                        Unit
+                    })
+                }
                 if (grouped) {
                     add("${CHOICE_HEAD}Now  ·  ${onNowP!!.title}" to {})
+                    aboutLine(onNowP)
                     replayable?.let { watchFromStart(it, "") }
                     if (earlierShows.isNotEmpty()) earlierLine()
                     if (recordable) { recordLine(onNowP, ""); everyLine(onNowP) }
                     // (a dot between the time and the title, as the list and the guide's head write
                     // it, critic film round 24)
                     add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}  ·  ${nextP.title}" to {})
+                    aboutLine(nextP)
                     remindLine(nextP, "")
                     if (recordable) recordLine(nextP, "")
                 } else {
@@ -1235,6 +1250,7 @@ fun LiveTvScreen(
                 // programme's lines it stood under "AGAIN · Blue Harbour" and read as that one's,
                 // run 648; below every programme line, so one come in late moves none of them)
                 pages.forEach { (t, hit) ->
+                    if (t in aboutShown) return@forEach
                     add("${if (hit.type == "series") "About the series" else "About the film"}  \u00B7  $t" to {
                         android.util.Log.i("NeonLive", "menu: open the page of $t (${hit.type} ${hit.tmdbId})")
                         onOpenTitle?.invoke(hit)

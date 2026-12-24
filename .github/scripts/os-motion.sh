@@ -1262,7 +1262,12 @@ PY
   adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1
   sleep 4
-  for i in 1 2 3; do key DPAD_DOWN; sleep 0.7; done
+  # "Coming up" over it: what records, what it reminds of, what it waits for (the recording of
+  # Dune set on its page, the record-every rule's next airing), the first tile in focus
+  adb exec-out screencap -p > "$OUT/film-coming-up.png"
+  adb logcat -d -s NeonFilm:* | grep "coming up:" | tail -n 2 > "$OUT/coming-up-log.txt"
+  grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
+  for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
   sleep 1.2
   adb exec-out screencap -p > "$OUT/film-watched.png"
   hold_keys 23 1.4; sleep 2

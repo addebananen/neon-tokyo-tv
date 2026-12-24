@@ -51,6 +51,9 @@ import com.lumera.app.ui.theme.LocalRoundCorners
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
@@ -1818,6 +1821,9 @@ private fun OsOnTvButton(title: String) {
     val now = System.currentTimeMillis()
     val onNow = show.isOn(now)
     val time = remember(show.start) { com.lumera.app.livetv.osAiringWhen(show.start, now) }
+    // (with its day, "Today 15:23", where the bare time could be any day: the menu said 15:23
+    // three times and never which day, critic film round 36)
+    val whenWords = if (time.firstOrNull()?.isDigit() == true) "Today $time" else time
     var reminded by remember(channel.id, show.start) { mutableStateOf(com.lumera.app.livetv.LiveReminders.has(channel.id, show.start)) }
     LaunchedEffect(channel.id, show.start) {
         android.util.Log.i("NeonFilm", "on tv: ${show.title} ${if (onNow) "now" else time} on ${channel.name}")
@@ -1829,22 +1835,24 @@ private fun OsOnTvButton(title: String) {
     val recId = com.lumera.app.livetv.LiveRecordings.idOf(channel.id, show.start)
     val recording = com.lumera.app.livetv.LiveRecordings.isRecording(channel.id, show.start)
     val recSet = com.lumera.app.livetv.LiveRecordings.has(channel.id, show.start)
-    val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $time"
+    val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $whenWords"
     var menu by remember { mutableStateOf(false) }
     if (menu) com.lumera.app.livetv.ChoiceDialog(
         title = show.title,
-        subtitle = "${channel.name}  \u00B7  ${if (onNow) "on now" else time}",
+        // (the airing said once, in the head, as the guide's menu says it; the rows the bare
+        // actions)
+        subtitle = "${channel.name}  \u00B7  ${if (onNow) "On now, until ${com.lumera.app.livetv.hhmm(show.stop)}" else "$whenWords\u2013${com.lumera.app.livetv.hhmm(show.stop)}"}",
         logo = channel.logo.takeIf { it.isNotBlank() },
         logoName = channel.name,
         choices = buildList<Pair<String, () -> Unit>> {
             if (recSet) add((if (recording) "Stop recording" else "Cancel recording") to {
                 com.lumera.app.livetv.LiveRecordings.cancel(recId)
                 android.util.Log.i("NeonFilm", "on tv: no longer recording ${show.title}")
-            }) else add((if (onNow) "Record the rest" else "Record  \u00B7  $time") to {
+            }) else add((if (onNow) "Record the rest" else "Record") to {
                 val ok = com.lumera.app.livetv.LiveRecordings.record(context, channel, show)
                 android.util.Log.i("NeonFilm", "on tv: ${if (ok) "recording" else "could not record"} ${show.title} on ${channel.name}")
             })
-            if (!onNow) add((if (reminded) "Cancel reminder" else "Remind me  \u00B7  $time") to {
+            if (!onNow) add((if (reminded) "Cancel reminder" else "Remind me") to {
                 reminded = com.lumera.app.livetv.LiveReminders.toggle(
                     com.lumera.app.livetv.LiveReminders.Reminder(channel.id, channel.name, show.title, show.start)
                 )
@@ -1854,8 +1862,14 @@ private fun OsOnTvButton(title: String) {
     )
     ExpandableIconButton(
         label = if (recSet) recWords else if (reminded && !onNow) set else offer,
-        icon = Icons.Rounded.LiveTv,
-        alsoFits = (if (onNow) listOf(offer, recWords) else listOf(offer, set, recWords)).maxBy { it.length },
+        // (set to record: the red dot the menu showed, and a pill fitted to its own words, not
+        // the TV mark at the width of the offer it no longer makes, critic film round 36)
+        icon = if (recSet) Icons.Rounded.FiberManualRecord else Icons.Rounded.LiveTv,
+        iconTint = if (recSet) com.lumera.app.livetv.OsRecRed else null,
+        // (its words at rest too: a bare TV mark said nothing of the airing until the focus came
+        // to it, critic film round 36)
+        alwaysLabel = com.lumera.app.os.NeonOs.active,
+        alsoFits = if (recSet) recWords else (if (onNow) listOf(offer) else listOf(offer, set)).maxBy { it.length },
         onHold = {
             android.util.Log.i("NeonFilm", "on tv: menu for ${show.title}")
             menu = true
@@ -1889,7 +1903,9 @@ private fun ExpandableIconButton(
     /** The other words the button can say, so it is as wide for both and never jumps. */
     alsoFits: String? = null,
     /** The row's first: grows to the right only, its rim on the page's text line (critic film round 35). */
-    pinLeft: Boolean = false
+    pinLeft: Boolean = false,
+    /** An icon in a colour of its own (the record dot's red), whatever the button's state. */
+    iconTint: Color? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val holdScope = rememberCoroutineScope()
@@ -2030,6 +2046,16 @@ private fun ExpandableIconButton(
 
     Row(
         modifier = modifier
+            // (Neon Tokyo OS: the room the lift takes, kept in the row, so the buttons beside it
+            // step aside by as much and every gap stays its 14 dp: the lift ate the gap, Play
+            // stood 5 px from the trailer button and the Remind pill over its rim, critic film
+            // round 36; read at layout, so only the row moves, nothing recomposes)
+            .then(if (!com.lumera.app.os.NeonOs.active) Modifier else Modifier.layout { m, c ->
+                val p = m.measure(c)
+                val extra = (p.width * (scale - 1f)).coerceAtLeast(0f).roundToInt()
+                val before = if (pinLeft) 0 else extra / 2
+                layout(p.width + extra, p.height) { p.place(before, 0) }
+            })
             .animatedWidth(bubbleWidth)
             .height(42.dp)
             // Read while drawing, so the button grows without recomposing on every frame
@@ -2068,8 +2094,8 @@ private fun ExpandableIconButton(
         Icon(
             icon,
             contentDescription = label,
-            tint = iconColor,
-            modifier = Modifier.size(18.dp)
+            tint = iconTint ?: iconColor,
+            modifier = Modifier.size(if (iconTint != null) 14.dp else 18.dp)
         )
 
         if (showText) {
@@ -2346,14 +2372,21 @@ private fun CastCard(
             // to two lines for it, as search's names do, critic film round 6: "Timothée Chalamet"
             // put every role 39 px under the names)
             var nameSize by remember(member.name) { androidx.compose.runtime.mutableFloatStateOf(12f) }
+            // (OS, the row's first: its name and part start under the photo's left rim, on the
+            // page's text line with it; centred, "Denis Villeneuve" began 10 px left of the line
+            // the photo stands on, critic film round 36)
+            val onLine = com.lumera.app.os.NeonOs.active && pinLeft
+            val lineAlign = if (onLine) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center
+            val lineModifier = if (onLine) Modifier.fillMaxWidth().padding(start = 14.dp) else Modifier
             Text(
                 text = member.name,
+                modifier = lineModifier,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = if (com.lumera.app.os.NeonOs.active) nameSize.sp else 11.sp,
                     lineHeight = 15.sp,
                     // (OS: no tracking, the small label's .5 sp cost a long name its last letter)
                     letterSpacing = if (com.lumera.app.os.NeonOs.active) 0.sp else MaterialTheme.typography.labelSmall.letterSpacing,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    textAlign = lineAlign
                 ),
                 color = if (isFocused) Color.White else textColor.copy(alpha = 0.85f),
                 maxLines = if (com.lumera.app.os.NeonOs.active && twoLines) 2 else 1,
@@ -2373,10 +2406,11 @@ private fun CastCard(
                     // (OS: a part played under two names, "Ochiba No Kata / Lady Ochiba", by its
                     // first: cut after the slash it read "Ochiba No Kata / …", critic film round 19)
                     text = if (com.lumera.app.os.NeonOs.active) it.substringBefore(" / ").trim().ifEmpty { it } else it,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (com.lumera.app.os.NeonOs.active) 11.sp else 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (com.lumera.app.os.NeonOs.active) 11.sp else 10.sp, textAlign = lineAlign),
                     color = textColor.copy(alpha = 0.5f),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = lineModifier
                 )
             }
         }

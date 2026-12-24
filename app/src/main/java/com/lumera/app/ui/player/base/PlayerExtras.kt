@@ -950,7 +950,10 @@ internal fun NextUpCard(
                             .clip(RoundedCornerShape(15.dp))
                             .drawBehind {
                                 drawRect(Color.White.copy(alpha = 0.08f))
-                                drawRect(fill.copy(alpha = 0.3f), size = Size(size.width * ring.coerceIn(0f, 1f), size.height))
+                                // (the time left, full when it starts and running out towards
+                                // the key: filling up from nothing, at 7 s only a sliver showed
+                                // past the keycap, critic film round 36)
+                                drawRect(fill.copy(alpha = 0.36f), size = Size(size.width * (1f - ring).coerceIn(0f, 1f), size.height))
                             }
                             .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
                     ) {

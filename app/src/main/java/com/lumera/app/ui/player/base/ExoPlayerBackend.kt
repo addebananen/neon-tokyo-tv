@@ -333,6 +333,7 @@ class ExoPlayerBackend(
             _sourceOptions.value.firstOrNull { it.id == currentSourceId }?.let { PlaybackWarmup.forget(it.url) }
             if (retryFromStartAfter416(error)) return
             if (attemptAutoRetryFromIoError(error)) return
+            if (recoverFromCodecHiccup(error)) return
             // Parsing errors near the end of a stream are common with some sources.
             // Treat them as playback completion instead of showing an error.
             if (isParsingErrorNearEnd(error)) {
@@ -1614,6 +1615,35 @@ class ExoPlayerBackend(
         if (codeName == "ERROR_CODE_IO_NO_PERMISSION") return false
         if (codeName == "ERROR_CODE_IO_FILE_NOT_FOUND") return false
         return true
+    }
+
+    private var codecRecoveredAt = 0L
+
+    /**
+     * A decoder that fell over in the middle (MediaCodec's IllegalStateException on a flush or
+     * stop, as after the app went to the background and came back): the film prepared once more
+     * where it was, with fresh decoders, before any error is shown. Once a minute at most, so a
+     * decoder that keeps failing still says so (the emulator's AAC decoder did this in run 652).
+     */
+    private fun recoverFromCodecHiccup(error: PlaybackException): Boolean {
+        if (error.errorCode != PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK &&
+            error.errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED
+        ) return false
+        var cause: Throwable? = error.cause
+        var codec = false
+        while (cause != null && !codec) {
+            codec = cause is android.media.MediaCodec.CodecException ||
+                (cause is IllegalStateException && cause.stackTrace.any { it.className.startsWith("android.media.MediaCodec") })
+            cause = cause.cause
+        }
+        if (!codec) return false
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (codecRecoveredAt != 0L && now - codecRecoveredAt < 60_000L) return false
+        codecRecoveredAt = now
+        val player = exoPlayer ?: return false
+        android.util.Log.i("ExoPlayerBackend", "decoder hiccup: preparing again at ${player.currentPosition} ms")
+        _uiState.update { it.copy(errorMessage = null, isBuffering = true) }
+        return runCatching { player.prepare() }.isSuccess
     }
 
     private fun retryFromStartAfter416(error: PlaybackException): Boolean {
