@@ -141,6 +141,16 @@ data class TmdbVideoResult(
 // ── Age Ratings ──
 
 /** Where a title streams, by country code ("SE"); only the subscription services are read. */
+/** A film's keywords on TMDB (Neon Tokyo OS reads its credits scenes from them). */
+data class TmdbKeywordsResponse(
+    @SerializedName("keywords") val keywords: List<TmdbKeyword>? = null
+)
+
+data class TmdbKeyword(
+    @SerializedName("id") val id: Int? = null,
+    @SerializedName("name") val name: String? = null
+)
+
 data class TmdbWatchProvidersResponse(
     @SerializedName("results") val results: Map<String, TmdbWatchProviderCountry>? = null
 )

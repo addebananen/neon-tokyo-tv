@@ -482,6 +482,22 @@ class TmdbMetadataService @Inject constructor(
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Neon Tokyo OS: the scenes a film keeps in its credits, from its TMDB keywords
+     * ("duringcreditsstinger", "aftercreditsstinger"); null when TMDB could not be asked.
+     */
+    suspend fun fetchCreditsScenes(tmdbId: String): com.lumera.app.os.OsCreditsScenes? = withContext(Dispatchers.IO) {
+        val id = tmdbId.toIntOrNull() ?: return@withContext null
+        creditsScenesCache[id]?.let { return@withContext it }
+        runCatching {
+            val words = tmdbApi.getMovieKeywords(id, apiKey).body()?.keywords.orEmpty()
+            com.lumera.app.os.OsCreditsScenes.of(words.mapNotNull { it.id }, words.mapNotNull { it.name })
+                .also { creditsScenesCache[id] = it }
+        }.getOrNull()
+    }
+
+    private val creditsScenesCache = java.util.concurrent.ConcurrentHashMap<Int, com.lumera.app.os.OsCreditsScenes>()
+
     suspend fun fetchCollection(
         collectionId: Int,
         language: String = "en"

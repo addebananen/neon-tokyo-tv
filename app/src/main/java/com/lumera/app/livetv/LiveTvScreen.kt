@@ -63,7 +63,7 @@ import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
@@ -2025,10 +2025,10 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.startsWith("Skips repeats") || label.startsWith("Records repeats") -> Icons.Rounded.Repeat
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
-        label.startsWith("Open multiview") -> Icons.Rounded.GridView
+        label.startsWith("Open multiview") -> Icons.Outlined.GridView
         // (adding to it the same grid: a list-plus beside the grid read as two features, critic
-        // film round 25)
-        label == "Add to multiview" || label == "Remove from multiview" -> Icons.Rounded.GridView
+        // film round 25; drawn in outline as the bells and stars beside it, round 32)
+        label == "Add to multiview" || label == "Remove from multiview" -> Icons.Outlined.GridView
         label.startsWith("Skip this one") -> Icons.Rounded.SkipNext
         label.startsWith("Earlier on ") -> Icons.Rounded.History
         // (a programme from the archive: "18:00  ·  Morning Skate")

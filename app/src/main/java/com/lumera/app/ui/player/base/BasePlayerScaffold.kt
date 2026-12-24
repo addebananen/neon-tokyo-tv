@@ -237,6 +237,8 @@ fun BasePlayerScaffold(
     resumedAtMs: Long = 0L,
     /** Neon Tokyo OS: what to offer when a film's credits roll, and opening one of them. */
     filmEndItems: List<com.lumera.app.data.tmdb.TmdbMetaPreview> = emptyList(),
+    /** Neon Tokyo OS: a scene the film keeps in or after its credits, said at its end. */
+    filmEndScene: String? = null,
     onFilmEndOpen: ((com.lumera.app.data.tmdb.TmdbMetaPreview) -> Unit)? = null,
     /** Neon Tokyo OS: what the profile thought of the film (-1, 1, 2; 0 unsaid), and saying it at its end. */
     filmRating: Int = 0,
@@ -2204,7 +2206,8 @@ fun BasePlayerScaffold(
                 onOpen = { item -> onFilmEndOpen?.invoke(item) },
                 modifier = Modifier.graphicsLayer { alpha = filmEnd },
                 rating = filmRating,
-                onRate = onRateFilm
+                onRate = onRateFilm,
+                scene = filmEndScene
             )
         }
         LaunchedEffect(filmEndOpen) {

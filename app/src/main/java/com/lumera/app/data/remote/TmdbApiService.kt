@@ -109,6 +109,14 @@ interface TmdbApiService {
 
     // ── Where to watch (JustWatch's data, by country) ──
 
+    // ── A film's keywords (Neon Tokyo OS: "aftercreditsstinger", a scene after the credits) ──
+
+    @GET("movie/{movie_id}/keywords")
+    suspend fun getMovieKeywords(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<com.lumera.app.data.model.tmdb.TmdbKeywordsResponse>
+
     @GET("movie/{movie_id}/watch/providers")
     suspend fun getMovieWatchProviders(
         @Path("movie_id") movieId: Int,

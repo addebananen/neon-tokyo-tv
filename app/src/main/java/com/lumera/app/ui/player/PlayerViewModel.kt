@@ -50,6 +50,12 @@ class PlayerViewModel @Inject constructor(
         }
     }.getOrDefault(emptyList())
 
+    /** Neon Tokyo OS: the scenes a film keeps in or after its credits (TMDB keywords), or null. */
+    suspend fun creditsScenes(id: String): com.lumera.app.os.OsCreditsScenes? = runCatching {
+        val tmdbId = tmdbService.ensureTmdbId(id, "movie") ?: return null
+        tmdbMetadata.fetchCreditsScenes(tmdbId)
+    }.getOrNull()
+
     private suspend fun nextInCollection(tmdbId: String): com.lumera.app.data.tmdb.TmdbMetaPreview? {
         val collection = tmdbMetadata.fetchEnrichment(tmdbId, "movie", "en")?.collectionId ?: return null
         val parts = tmdbMetadata.fetchCollection(collection, "en")

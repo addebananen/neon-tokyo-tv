@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.material.icons.rounded.Theaters
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -71,8 +72,12 @@ internal fun OsFilmEnd(
     modifier: Modifier = Modifier,
     /** What the profile thought of the film (-1, 1, 2; 0 not said), and saying it; null: no rating. */
     rating: Int = 0,
-    onRate: ((Int) -> Unit)? = null
+    onRate: ((Int) -> Unit)? = null,
+    /** A scene the film keeps in or after its credits ("A scene after the credits"), or null. */
+    scene: String? = null
 ) {
+    // (Back gives the credits the screen again: with a scene to come, that is what it is for)
+    val backWord = if (scene != null) "Stay for the scene" else "Watch the credits"
     val first = remember { FocusRequester() }
     val like = remember { FocusRequester() }
     // The pick in focus in the row (the last one while the rating has focus)
@@ -118,6 +123,20 @@ internal fun OsFilmEnd(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            // A scene still to come in the credits, so the viewer stays for it (TMDB's keywords)
+            if (scene != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Rounded.Theaters,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.82f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(scene, color = Color.White.copy(alpha = 0.82f), fontSize = 15.sp, maxLines = 1)
+                }
+            }
             // How was it: Up from the row (Netflix's thumbs, with a third for a favourite); it
             // steers the profile's own rows and goes to Trakt when linked
             if (onRate != null) {
@@ -146,7 +165,7 @@ internal fun OsFilmEnd(
                         rateFocus == rating -> "Remove rating"
                         else -> "Change rating"
                     })
-                    EndKey("Back", "Watch the credits")
+                    EndKey("Back", backWord)
                 }
             }
             // (quieter while the rating has the focus, never so faint it reads as switched off:
@@ -215,7 +234,7 @@ internal fun OsFilmEnd(
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         EndKey("OK", "Open its page")
-                        EndKey("Back", "Watch the credits")
+                        EndKey("Back", backWord)
                     }
                 }
             } }

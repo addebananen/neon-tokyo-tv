@@ -467,10 +467,26 @@ internal fun OsGuideRow(
                 // critic film round 28)
                 // ("WATCHING" while it still plays on in the window, as the channel list says it:
                 // the one playing behind the guide was "LAST WATCHED" there, critic film round 31)
-                if (last || playingOn) Text(
-                    if (playingOn) "WATCHING" else "LAST WATCHED",
+                // (WATCHING the channel list's own chip, cyan on the glass and navy on the white
+                // plate: grey capitals here and a chip there read as two marks, critic film round 32)
+                if (playingOn) Box(
+                    Modifier
+                        .padding(top = 2.dp)
+                        .height(14.dp)
+                        .background(lerp(NeonPalette.Cyan, if (solid) Color(0xFF0A1F3A) else NeonPalette.Cyan, lit), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "WATCHING",
+                        color = lerp(Color(0xFF06223A), if (solid) Color.White else Color(0xFF06223A), lit),
+                        fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
+                    )
+                } else if (last) Text(
+                    "LAST WATCHED",
                     color = lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f), lit),
-                    fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
+                    // (a hair tighter: in the narrow column it read "LAST WA…", critic film round 32)
+                    fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false
                 )
             }
         }
