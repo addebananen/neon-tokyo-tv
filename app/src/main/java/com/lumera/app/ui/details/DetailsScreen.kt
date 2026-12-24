@@ -1006,9 +1006,14 @@ private fun DetailsScreenBody(
                             icon = Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
+                            pinLeft = com.lumera.app.os.NeonOs.active,
                             onClick = { playEpisode(choose = false) },
                             onHold = { playEpisode(choose = true) }
                         )
+
+                        // (the other ways to watch it straight after Play, critic film round 35)
+                        OsOpenInAppButton(state.streamingOn, currentMovie.name)
+                        OsOnTvButton(currentMovie.name)
 
                         // (Neon Tokyo OS: not where the page shows the episodes itself, a second
                         // list of them in another design, critic round 1)
@@ -1028,8 +1033,6 @@ private fun DetailsScreenBody(
                                 onClick = { onTrailerClick(seriesTrailer.key, seriesTrailer.name) }
                             )
                         }
-                        OsOpenInAppButton(state.streamingOn, currentMovie.name)
-                        OsOnTvButton(currentMovie.name)
 
                         // Neon Tokyo OS: a sitcom put on for its own sake, any episode will do: one
                         // picked at random from those not seen yet (all of them once all are seen),
@@ -1185,6 +1188,7 @@ private fun DetailsScreenBody(
                                 // critic film round 25)
                                 centred = true,
                                 modifier = Modifier.focusRequester(firstButtonFocusRequester).widthIn(min = 172.dp),
+                                pinLeft = com.lumera.app.os.NeonOs.active,
                                 onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay, cinema = osHome, home = osHome) },
                                 onHold = {
                                     pendingPlaybackId = streamId
@@ -1198,6 +1202,7 @@ private fun DetailsScreenBody(
                             icon = Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
+                            pinLeft = com.lumera.app.os.NeonOs.active,
                             onClick = {
                                 pendingPlaybackId = streamId
                                 pendingPlaybackType = type
@@ -1213,6 +1218,11 @@ private fun DetailsScreenBody(
                             }
                         )
 
+                        // (the other ways to watch it straight after Play, the round buttons after
+                        // them: third, after the trailer, "On TV" split the round ones, critic film
+                        // round 35)
+                        OsOpenInAppButton(state.streamingOn, currentMovie.name)
+                        OsOnTvButton(currentMovie.name)
                         val movieTrailer = state.tmdbTrailer
                         if (movieTrailer != null) {
                             ExpandableIconButton(
@@ -1222,8 +1232,6 @@ private fun DetailsScreenBody(
                                 onClick = { onTrailerClick(movieTrailer.key, movieTrailer.name) }
                             )
                         }
-                        OsOpenInAppButton(state.streamingOn, currentMovie.name)
-                        OsOnTvButton(currentMovie.name)
 
                         if (osComingDay == null) ExpandableIconButton(
                             label = if (state.isMovieWatched) "Watched" else "Mark as watched",
@@ -1847,7 +1855,9 @@ private fun ExpandableIconButton(
     /** A button held to one width either way sets its icon and words in the middle of it. */
     centred: Boolean = false,
     /** The other words the button can say, so it is as wide for both and never jumps. */
-    alsoFits: String? = null
+    alsoFits: String? = null,
+    /** The row's first: grows to the right only, its rim on the page's text line (critic film round 35). */
+    pinLeft: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val holdScope = rememberCoroutineScope()
@@ -1994,6 +2004,7 @@ private fun ExpandableIconButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                if (pinLeft) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                 if (glass) {
                     shadowElevation = 10.dp.toPx() * ((scale - 1f) / (Glass.LIFT_SMALL - 1f)).coerceIn(0f, 1f)
                     shape = RoundedCornerShape(21.dp)
@@ -2172,7 +2183,8 @@ private fun CastRow(
                     CastCard(
                         member, accentColor, textColor,
                         modifier = if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier,
-                        twoLines = namesWrap, onWraps = { namesWrap = true }
+                        twoLines = namesWrap, onWraps = { namesWrap = true },
+                        pinLeft = index == 0
                     ) {
                         member.tmdbId?.let { id -> onPersonClick(id, member.name, index) }
                     }
@@ -2207,7 +2219,8 @@ private fun CastRow(
                     CastCard(
                         member, accentColor, textColor,
                         modifier = if (restoreFocusRequester != null && flatIndex == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier,
-                        twoLines = namesWrap, onWraps = { namesWrap = true }
+                        twoLines = namesWrap, onWraps = { namesWrap = true },
+                        pinLeft = isFirstOverall
                     ) {
                         member.tmdbId?.let { id -> onPersonClick(id, member.name, flatIndex) }
                     }
@@ -2226,6 +2239,8 @@ private fun CastCard(
     modifier: Modifier = Modifier,
     twoLines: Boolean = true,
     onWraps: () -> Unit = {},
+    /** The row's first: its photo grows to the right only, its rim on the head's line. */
+    pinLeft: Boolean = false,
     onClick: () -> Unit = {}
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -2262,7 +2277,9 @@ private fun CastCard(
                         if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
                             val grown = 1f + (scale - 1f) * 1.5f
                             scaleX = grown; scaleY = grown
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                            // (the first from its left, on the head's line: from its middle it
+                            // stood 6 px past it, critic film round 35)
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (pinLeft) 0f else 0.5f, 1f)
                         } else Modifier
                     )
                     .clip(CircleShape)

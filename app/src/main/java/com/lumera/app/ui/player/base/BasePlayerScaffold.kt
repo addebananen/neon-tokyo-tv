@@ -339,6 +339,9 @@ fun BasePlayerScaffold(
     var activePanel by remember { mutableStateOf(PlayerPanel.NONE) }
     var showControls by remember { mutableStateOf(true) }
     var showSeekOverlay by remember { mutableStateOf(false) }
+    // (a number key's jump keeps the bar up longer, to see where it landed: gone in 1.5 s, the
+    // shot after it showed a corner notice alone, critic film round 35)
+    var seekOverlayLong by remember { mutableStateOf(false) }
     var showPauseOverlay by remember { mutableStateOf(false) }
     var showSubtitleOffsetBar by remember { mutableStateOf(false) }
     var showSubtitleSizeBar by remember { mutableStateOf(false) }
@@ -866,10 +869,11 @@ fun BasePlayerScaffold(
 
     LaunchedEffect(showSeekOverlay, showControls, hideSeekOverlaySignal) {
         if (!showSeekOverlay || showControls) return@LaunchedEffect
-        delay(SEEK_OVERLAY_AUTO_HIDE_MS)
+        delay(if (seekOverlayLong) 2_800L else SEEK_OVERLAY_AUTO_HIDE_MS)
         if (showSeekOverlay && !showControls) {
             showSeekOverlay = false
         }
+        seekOverlayLong = false
     }
 
     LaunchedEffect(canShowPauseOverlay, interactionSignal) {
@@ -1113,7 +1117,9 @@ fun BasePlayerScaffold(
                             val to = dur * n / 10
                             markInteraction()
                             playbackController.seekTo(to)
-                            notify(if (n == 0) "From the start" else "${n}0 %  \u00B7  ${formatTime(to)}")
+                            // ("50%", as English writes it, critic film round 35)
+                            notify(if (n == 0) "From the start" else "${n}0%  \u00B7  ${formatTime(to)}")
+                            seekOverlayLong = true
                             if (showControls) scheduleHideControls() else showSeekOverlayTemporarily()
                             android.util.Log.i("NeonMoments", "number key $n: to ${to / 1000} s")
                             true

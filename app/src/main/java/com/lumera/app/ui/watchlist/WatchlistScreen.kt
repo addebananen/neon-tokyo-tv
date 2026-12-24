@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
@@ -245,15 +246,51 @@ fun WatchlistScreen(
                 // (OS: nothing saved, only what was watched lately: the page says so first, as the
                 // empty list does: WATCHLIST over "Watched lately" alone never said the list was
                 // empty, critic film round 32)
+                // (a headline and somewhere to go, as the empty page has them: one grey line alone
+                // read as a second, lesser empty state, critic film round 35)
                 if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty()) {
-                    Text(
-                        "Nothing on your list yet. Press the bookmark on a film or series to save one here.",
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
-                        color = Color.White.copy(alpha = 0.62f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp, bottom = 10.dp)
-                    )
+                    Column(Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp, bottom = 14.dp)) {
+                        NeonText("Nothing on your list yet", style = NeonType.headline(24.sp).themed())
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Press the bookmark on a film or series to save one here.",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                                color = Color.White.copy(alpha = 0.62f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (onBrowse != null) {
+                                Spacer(Modifier.width(18.dp))
+                                val browseSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                val browseFocused by browseSource.collectIsFocusedAsState()
+                                val pill = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                                Box(
+                                    Modifier
+                                        .height(36.dp)
+                                        .clip(pill)
+                                        .background(if (browseFocused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f))
+                                        .border(1.dp, Color.White.copy(alpha = if (browseFocused) 0f else 0.14f), pill)
+                                        .clickable(interactionSource = browseSource, indication = null) {
+                                            android.util.Log.i("NeonFilm", "watchlist: browse popular films")
+                                            onBrowse()
+                                        }
+                                        .focusable(interactionSource = browseSource)
+                                        .padding(horizontal = 18.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "Browse popular films",
+                                        fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (browseFocused) Color(0xFF0A1426) else Color.White.copy(alpha = 0.86f)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (movies.isNotEmpty()) {

@@ -1384,9 +1384,9 @@ private fun OsPosterCell(
         val year = m.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
         // (under the lift of the poster in focus, which grows some 8 dp at its foot)
         Spacer(Modifier.height(10.dp))
-        // A word too long for the cell's width steps the name down a size or two rather than
-        // breaking inside the word ("Jodorowsky'" / "s Dune", critic film round 4)
-        var nameSize by remember(name) { mutableStateOf(13f) }
+        // (one size for every name: stepped down for a word too long for the cell, critic film
+        // round 4, the row read as two sizes, round 35)
+        val nameSize = 13f
         // (a short name over its short part, "Dune:" over "Part Three": balanced breaking still
         // made "Dune: Part" over "Three" beside "Dune:" over "Part Two", critic film round 33)
         val shown = remember(name) { osCaptionBreak(name) }
@@ -1403,14 +1403,10 @@ private fun OsPosterCell(
             // film round 32)
             style = androidx.compose.ui.text.TextStyle(lineBreak = if (plainBreak) androidx.compose.ui.text.style.LineBreak.Simple else androidx.compose.ui.text.style.LineBreak.Heading),
             maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
-            onTextLayout = { r ->
-                if (r.hasVisualOverflow) {
-                    if (!plainBreak) plainBreak = true else if (nameSize > 10.5f) nameSize -= 1f
-                } else if (r.lineCount > 1 && nameSize > 10.5f) {
-                    val end = r.getLineEnd(0)
-                    if (end in 1 until shown.length && !shown[end - 1].isWhitespace() && !shown[end].isWhitespace() && shown[end - 1] != '-') nameSize -= 1f
-                }
-            },
+            // (one size for every caption, a long one ending in "…" on its second line: stepped
+            // down to fit, "The Big Bang Theory" stood 2 pt smaller and its year line higher than
+            // the row's, critic film round 35)
+            onTextLayout = { r -> if (r.hasVisualOverflow && !plainBreak) plainBreak = true },
             modifier = Modifier.padding(horizontal = 2.dp)
         )
         Text(

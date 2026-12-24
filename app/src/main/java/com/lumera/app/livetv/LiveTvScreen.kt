@@ -1934,7 +1934,10 @@ internal fun ChoiceDialog(
                         // read as an action turned off, critic film round 34; an up chevron at the
                         // top right says what went up)
                         .osMoreAbove { linesScroll.value > 0 }
-                        .osTopFade(if (pinned != null) 38.dp else 40.dp, clear = if (pinned != null) 0.68f else 0.3f) { linesScroll.value > 0 }
+                        // (clear down to 30 dp, the room a head has over its first row at rest:
+                        // at 26 the row stood 14 px under the pinned head, against 40 at rest,
+                        // critic film round 35)
+                        .osTopFade(if (pinned != null) 42.dp else 40.dp, clear = if (pinned != null) 0.72f else 0.3f) { linesScroll.value > 0 }
                         .verticalScroll(linesScroll)
                         .onPlaced { lines[0] = it }
                 ) {
