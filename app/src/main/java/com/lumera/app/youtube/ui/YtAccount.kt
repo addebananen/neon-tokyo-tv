@@ -154,7 +154,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                     settings.keepHistory = !settings.keepHistory; rev++
                 }
             }
-            item(key = "clear-history") { ClearRow("Clear History on this TV", "Videos watched here, where each was left, and searches") {
+            item(key = "clear-history") { ClearRow("Clear history on this TV", "Videos watched here, where each was left, and searches") {
                 com.lumera.app.youtube.LocalResume.clearHistory(); settings.searchHistory = emptyList(); model.toast("History on this TV cleared")
             } }
             item(key = "clear-heard") { ClearRow("Clear songs heard on this TV", "Listen again and the songs behind Quick picks") {
@@ -298,7 +298,7 @@ private fun NeonSwitch(on: Boolean) {
             .width(54.dp)
             .height(30.dp)
             .clip(RoundedCornerShape(15.dp))
-            .background(androidx.compose.ui.graphics.lerp(Color(0xFF5A5A5A), Color(0xFF34C759), t))
+            .background(androidx.compose.ui.graphics.lerp(Color(0xFF5A5A5A), if (com.lumera.app.os.NeonOs.active) Yt.Red else Color(0xFF34C759), t)) // (OS: YouTube's red, as every lit thing in it; green read as another app's: looks critic round 23)
     ) {
         Box(
             Modifier

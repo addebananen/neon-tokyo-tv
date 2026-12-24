@@ -694,16 +694,30 @@ object YtParty {
                 // to 20 s and the phone had given up; function critic round 12)
                 // (neither answering is said as such, not as "no results": function critic round 13)
                 var answered = !NeonOs.active
+                // (Neon Tokyo OS: and YouTube Music's albums for the words, a few, each opened on the
+                // phone as a list of its songs: function critic round 23 found songs alone)
+                var albums = emptyList<YtVideo>()
                 val (music, rows) = kotlinx.coroutines.coroutineScope {
                     val yt = async { withTimeoutOrNull(10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }?.also { answered = true }.orEmpty() }
-                    val mu = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.searchOrNull(q) }.getOrNull() }?.also { answered = true }.orEmpty()
-                        .flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id } else emptyList()
+                    val muRows = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.searchOrNull(q) }.getOrNull() }?.also { answered = true }.orEmpty() else emptyList()
+                    val mu = muRows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id }
+                    albums = muRows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Playlist && YtMusicApi.pageOf(it) == YtMusicParse.Type.Album }.distinctBy { it.id }.take(4)
                     if (mu.size >= 6) { yt.cancel(); mu to emptyList<YtRow>() } else mu to yt.await()
                 }
                 val items = JSONArray()
                 (music + rows.flatMap { it.items }.filter { it.playable && !it.isLive }).distinctBy { it.id }.take(24).forEach { items.put(song(it)) }
-                if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music" + if (!answered) ", YouTube didn't answer" else "")
-                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply { if (!answered && items.length() == 0) put("noanswer", true) })
+                val albumsOut = JSONArray()
+                albums.forEach { a ->
+                    // (kept for the phone's "list" ask, a few hundred at most over a party)
+                    if (lists.size > 300) lists.keys.firstOrNull { it.startsWith("MPRE") }?.let { lists.remove(it) }
+                    lists[a.id] = a
+                    albumsOut.put(JSONObject().put("id", a.id).put("t", a.title).put("s", a.channel.ifBlank { a.subtitle }).apply { a.thumb?.let { put("th", it) } })
+                }
+                if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music, ${albums.size} albums" + if (!answered) ", YouTube didn't answer" else "")
+                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply {
+                    if (!answered && items.length() == 0) put("noanswer", true)
+                    if (albumsOut.length() > 0) put("albums", albumsOut)
+                })
             }
             "list" -> {
                 val pl = lists[m.optString("id")] ?: return

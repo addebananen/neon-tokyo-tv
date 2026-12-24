@@ -40,7 +40,7 @@ const WORDS = {
       album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar på det här partyt', tvpause: 'Bara TV:n pausar musiken på det här partyt', slowpause: 'Vänta ett ögonblick',
       skipped: 'Någon hoppade precis över', unqueued: 'Borttagen ur kön', notyours: 'Bara den som lade till låten kan ta bort den',
       nothingnext: 'Inget i kön att hoppa till', ended: 'Den låten hade redan tagit slut', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
-    you: 'Du', yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'ca 1 min' : `ca ${n} min`),
+    albums: 'Album', album: 'Album', you: 'Du', yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'ca 1 min' : `ca ${n} min`),
   },
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
@@ -63,7 +63,7 @@ const WORDS = {
       album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs at this party', tvpause: 'Only the TV pauses the music at this party', slowpause: 'Wait a moment',
       skipped: 'Someone just skipped', unqueued: 'Taken out of the queue', notyours: 'Only whoever added a song can take it out',
       nothingnext: 'Nothing in the queue to skip to', ended: 'That song had already ended', playing: 'That one is playing now', already: (m) => m.pos ? `It's already in the queue, at #${m.pos}` : 'It’s already in the queue' },
-    you: 'You', yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p} in queue`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? '~1 min' : `~${n} min`),
+    albums: 'Albums', album: 'Album', you: 'You', yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p} in queue`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? '~1 min' : `~${n} min`),
   },
 };
 const T = WORDS[LANG];
@@ -584,7 +584,8 @@ function settle(id, taken) {
 function onReply(m) {
   // (noanswer: the TV asked YouTube and got nothing back in time, said as such, not as an empty list)
   // ('noanswer': the TV answered, YouTube didn't; null alone means the TV itself never did)
-  if (m.op === 'results') { pending.get(m.r)?.(m.slow ? 'slow' : m.noanswer ? 'noanswer' : (m.items || [])); pending.delete(m.r); }
+  // (the TV's albums for a search ride along on the songs: function critic round 23)
+  if (m.op === 'results') { pending.get(m.r)?.(m.slow ? 'slow' : m.noanswer ? 'noanswer' : Object.assign(m.items || [], { albums: Array.isArray(m.albums) ? m.albums : [] })); pending.delete(m.r); }
   else if (m.op === 'added') {
     toast(m.pos > 0 ? T.queuedAt(m.pos, m.t) : T.playingNow(m.t)); buzz(25);
     if (m.id) settle(m.id, true);
@@ -664,6 +665,36 @@ async function search(q) {
   if (!items.length) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noHits)}</li>`; return; }
   shown = items;
   items.forEach((s, i) => $('results').append(songRow(s, i, { add: true })));
+  // (and a few albums under the songs, each opened here as its songs, with a way back)
+  const albums = items.albums || [];
+  if (albums.length) {
+    const d = document.createElement('li'); d.className = 'divider'; d.textContent = T.albums; $('results').append(d);
+    albums.forEach((a, i) => $('results').append(albumRow(a, items.length + i, q, seq)));
+  }
+}
+function albumRow(a, i, q, seq) {
+  const li = document.createElement('li');
+  li.className = 'row album';
+  li.style.setProperty('--i', Math.min(i, 12));
+  li.innerHTML = `<img loading="lazy" alt="" src="${esc(a.th || '')}" data-name="${esc(a.t)}" data-key="${esc(a.id)}"><div class="txt"><div class="t">${esc(a.t)}</div><div class="s"><span class="a">${esc(T.album)}${a.s ? ' · ' + esc(a.s) : ''}</span></div></div><span class="chev">›</span>`;
+  li.addEventListener('click', async function open() {
+    if (seq !== searchSeq) return;
+    const back = () => search(q);
+    shown = [];
+    $('results').innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`;
+    const got = await ask('list', { id: a.id });
+    if (seq !== searchSeq) return;
+    $('results').innerHTML = '';
+    const head = document.createElement('li'); head.className = 'albumHead';
+    head.innerHTML = `<button class="backBtn">${esc(T.back)}</button><b>${esc(a.t)}</b>`;
+    head.querySelector('.backBtn').onclick = back;
+    $('results').append(head);
+    if (!Array.isArray(got)) { const n = document.createElement('li'); n.className = 'emptyNote'; n.innerHTML = `${esc(got === 'slow' ? T.slowSearch : T.ytNoAnswer)} <button class="again">${esc(T.tryAgain)}</button>`; n.querySelector('.again').onclick = open; $('results').append(n); return; }
+    if (!got.length) { const n = document.createElement('li'); n.className = 'emptyNote'; n.textContent = T.emptyList; $('results').append(n); return; }
+    shown = got;
+    got.forEach((s, j) => $('results').append(songRow(s, j, { add: true })));
+  });
+  return li;
 }
 // (the results on screen keep saying what the TV is doing with them: a song queued from another
 // phone reads "nr 2", a song that has played is offered again; only the rows that changed are
@@ -675,7 +706,8 @@ function refreshResults() {
   refreshRows($('libList'), shownLib);
 }
 function refreshRows(list, items) {
-  const rows = [...list.children];
+  // (the song rows only: a search's albums and an album's head stand beside them)
+  const rows = [...list.children].filter((li) => li.classList.contains('row') && !li.classList.contains('album'));
   if (!items.length || rows.length !== items.length) return;
   items.forEach((s, i) => {
     const li = rows[i];
