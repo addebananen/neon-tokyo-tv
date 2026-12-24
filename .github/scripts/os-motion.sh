@@ -759,7 +759,11 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb exec-out screencap -p > "$OUT/live-channel-replay.png"
   # A minute behind, OK on the banner catches up at 1.25x (the banner's key and the pill say so,
   # a bare cap); the fast-forward after it still steps on and meets live
-  key DPAD_CENTER; sleep 3.2
+  # (the banner goes 5 s after the last key and the cap before took some of them: an OK with it
+  # gone only brings it back, so a second OK then)
+  key DPAD_CENTER; sleep 1.5
+  adb logcat -d -s NeonLive:* | grep -q "catch up: 1.25x" || { key DPAD_CENTER; sleep 1.5; }
+  sleep 1.7
   adb exec-out screencap -p > "$OUT/live-channel-catchup.png"
   adb logcat -d -s NeonLive:* | grep "catch up" | tail -n 2 > "$OUT/live-catchup-log.txt"
   grep -q "catch up: 1.25x on Hockey Live" "$OUT/live-catchup-log.txt" || echo "::warning::OK a minute behind never caught up at 1.25x"
