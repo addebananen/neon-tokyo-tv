@@ -243,14 +243,14 @@ private fun actionsFor(
         }
         add(CardAction.PageRadio to "Start radio")
         // (signed out too in the OS: it then says to sign in, rather than the row missing)
-        if ((signedIn || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to "Save to your library")
+        if ((signedIn || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
         return@buildList
     }
     when (video.kind) {
         YtVideo.Kind.Channel -> add(CardAction.Open to "Open the channel")
         YtVideo.Kind.Playlist -> {
             add(CardAction.Open to "Open the playlist")
-            if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToLibrary to "Save to your library")
+            if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
         }
         else -> {
             add(CardAction.Play to "Play")
@@ -542,3 +542,11 @@ fun CardMenuSheet(
 }
 
 private val Color08 = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f)
+
+
+/** Neon Tokyo OS: signed out, Save keeps an album or playlist on this TV (and takes it out again). */
+private fun savedLabel(video: YtVideo, signedIn: Boolean): String = when {
+    signedIn || !com.lumera.app.os.NeonOs.active -> "Save to your library"
+    com.lumera.app.youtube.MusicListens.isSaved(video.id) -> "Take out of Saved on this TV"
+    else -> "Save on this TV"
+}

@@ -63,6 +63,57 @@ internal object MusicListens {
         Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
     }
 
+    // ---- Albums and playlists saved on this box, signed out (function critic round 16: Save led only to "sign in") ----
+
+    private const val SAVED = "saved"
+    @Volatile private var savedCache: List<YtVideo>? = null
+
+    /** The albums and playlists saved on this TV, newest first. */
+    fun saved(): List<YtVideo> {
+        savedCache?.let { return it }
+        val ctx = app ?: return emptyList()
+        val list = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SAVED, "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = o.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                YtVideo(
+                    id = id, title = title, subtitle = o.optString("st"), channel = o.optString("c"),
+                    channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
+                    durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                    kind = YtVideo.Kind.Playlist, playlistId = o.optString("pl").takeIf { it.isNotBlank() }, playlistIndex = -1, raw = null
+                )
+            }
+        }.getOrDefault(emptyList())
+        savedCache = list
+        return list
+    }
+
+    fun isSaved(id: String): Boolean = saved().any { it.id == id }
+
+    /** [card] saved on this TV, or taken out when it already is; true: saved now. */
+    @Synchronized fun toggleSaved(card: YtVideo): Boolean {
+        val ctx = app ?: return false
+        val was = saved()
+        val on = was.none { it.id == card.id }
+        val now = if (on) (listOf(card.copy(raw = null, badge = null, watchedPercent = 0)) + was).take(60) else was.filter { it.id != card.id }
+        savedCache = now
+        val arr = JSONArray()
+        now.forEach { v ->
+            arr.put(JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel).put("ci", v.channelId.orEmpty())
+                .put("th", v.thumb.orEmpty()).put("pl", v.playlistId.orEmpty()))
+        }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(SAVED, arr.toString()).apply() }
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "saved on this TV: ${card.title.take(40)} ${if (on) "kept" else "taken out"}, ${now.size} in all")
+        return on
+    }
+
+    /** The music tab's row of what was saved on this TV (null: nothing saved). */
+    fun savedRow(): YtRow? = saved().takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Sparat på TV:n", "Saved on this TV"), it, null, 0) }
+
     // ---- Songs turned down here (function critic round 16: Dislike changed nothing in the music) ----
 
     private const val NOPE = "disliked"

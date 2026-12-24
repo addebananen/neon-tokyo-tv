@@ -226,6 +226,12 @@ private fun AlbumPage(
                                             isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = page.shuffleId, playlistIndex = 0, raw = null
                                         )
                                         val signedIn = com.lumera.app.youtube.YtEngine.account.value != null
+                                        // (Neon Tokyo OS: signed out, kept on this TV: function critic round 16)
+                                        if (!signedIn && com.lumera.app.os.NeonOs.active) {
+                                            busy = false
+                                            model.toast(if (com.lumera.app.youtube.MusicListens.toggleSaved(card)) "Saved on this TV" else "Taken out of Saved on this TV")
+                                            return@launch
+                                        }
                                         val ok = signedIn && com.lumera.app.youtube.YtEngine.savePlaylist(card)
                                         busy = false
                                         model.toast(when { ok -> "Saved to your library"; !signedIn -> "Sign in to save to your library"; page.shuffleId == null && page.id.startsWith("MPRE") -> "YouTube Music gives this album no list to save"; else -> "YouTube didn't save it, try again" })

@@ -226,6 +226,18 @@ class YtModel(private val scope: CoroutineScope) {
     }
 
     private fun listenAgainNow() {
+        // (Neon Tokyo OS: what was saved on this TV, shown as it is saved or taken out)
+        val saved = MusicListens.savedRow()
+        music.update { f ->
+            val title = osEn("Sparat på TV:n", "Saved on this TV")
+            val at = f.rows.indexOfFirst { it.title == title }
+            when {
+                at >= 0 && saved == null -> f.copy(rows = f.rows.filterIndexed { i, _ -> i != at })
+                at >= 0 && saved != null -> f.copy(rows = f.rows.toMutableList().also { it[at] = saved })
+                saved != null && f.rows.isNotEmpty() && !f.loading && musicMood.value == null -> f.copy(rows = f.rows + saved)
+                else -> f
+            }
+        }
         val row = MusicListens.row() ?: return
         music.update { f ->
             val at = f.rows.indexOfFirst { it.title == row.title }
@@ -687,6 +699,8 @@ class YtModel(private val scope: CoroutineScope) {
                     if (again != null && picks != null) { add(again); addAll(musicHome) }
                     else if (again != null && musicHome.isNotEmpty()) { add(musicHome.first()); add(again); addAll(musicHome.drop(1)) }
                     else { addAll(musicHome); again?.let { add(it) } }
+                    // (Neon Tokyo OS: the albums and playlists saved on this TV, signed out)
+                    if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) MusicListens.savedRow()?.let { add(it) }
                     // The feed's own liked row would only repeat ours
                     if (tvRows) addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
                 }

@@ -469,7 +469,11 @@ class YouTubeActivity : ComponentActivity() {
             }
             com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {
                 // (signed out, said at once, before any ask of YouTube that can only fail)
+                // (Neon Tokyo OS: signed out, an album or playlist is kept on this TV, in the music
+                // tab's "Saved on this TV": function critic round 16)
                 model.toast(when {
+                    com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && video.kind == YtVideo.Kind.Playlist ->
+                        if (MusicListens.toggleSaved(video)) "Saved on this TV" else "Taken out of Saved on this TV"
                     com.lumera.app.os.NeonOs.active && YtEngine.account.value == null -> "Sign in to save to your library"
                     YtEngine.savePlaylist(video) -> "Saved to your library"
                     else -> "YouTube didn't save it, try again"
