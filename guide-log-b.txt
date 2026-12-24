@@ -1,0 +1,5 @@
+--------- beginning of main
+--------- beginning of system
+12-24 14:03:06.376  2590  2590 I NeonGuide: connect ok
+12-24 14:03:50.276  2590  2590 I NeonGuide: later: +1 h
+12-24 14:03:52.433  2590  2590 I NeonGuide: later: +2 h

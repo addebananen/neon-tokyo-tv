@@ -1,0 +1,6 @@
+--------- beginning of main
+--------- beginning of system
+12-24 13:51:20.917  2590  3735 I NeonComing: row: 15 films, first Artificial ⁣Cinemas Fri
+--------- beginning of crash
+12-24 13:55:02.150  2590  2590 I NeonComing: notify: Artificial (tt37171180) out at home
+12-24 13:55:06.168  2590  2590 I NeonComing: forget: Artificial (tt37171180) out at home

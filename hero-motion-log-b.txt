@@ -1,0 +1,2 @@
+12-24 13:55:14.731  2590  2590 I NeonFilm: hero trailer: none found
+12-24 13:55:23.574  2590  2590 I NeonFilm: hero trailer: none found

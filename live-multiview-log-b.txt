@@ -1,0 +1,10 @@
+12-24 14:08:01.808  2590  2590 I NeonLive: multiview: Hockey Live added (1)
+12-24 14:08:24.619  2590  2590 I NeonLive: multiview: Hockey Live, Nordic Sport
+12-24 14:08:25.511  2590  2590 I NeonLive: multiview: playing Hockey Live
+12-24 14:08:26.061  2590  2590 I NeonLive: multiview: playing Nordic Sport
+12-24 14:08:36.897  2590  2590 I NeonLive: multiview: sound from Nordic Sport
+12-24 14:08:48.750  2590  2590 I NeonLive: multiview: channel strip for Nordic Sport
+12-24 14:08:55.530  2590  2590 I NeonLive: multiview: Nordic Sport swapped for Neon One
+12-24 14:08:59.094  2590  2590 I NeonLive: multiview: sound to Hockey Live, Neon One has no picture
+12-24 14:08:59.094  2590  2590 I NeonLive: multiview: no picture on Neon One (ERROR_CODE_IO_BAD_HTTP_STATUS)
+12-24 14:09:04.775  2590  2590 I NeonLive: multiview: big picture, Neon One large

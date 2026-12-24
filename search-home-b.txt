@@ -1,0 +1,2 @@
+12-24 14:02:41.334  2590  2590 I NeonHome: search: OS search
+12-24 14:02:53.292  2590  2590 I OsSearch: back to Home

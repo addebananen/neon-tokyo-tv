@@ -1,0 +1,62 @@
+seek Comedy: focus on d
+seek Comedy: focus on e
+seek Comedy: focus on f
+seek Comedy: focus on Comedy | Leave out Comedy
+seek 1990s: focus on Comedy | Leave out Comedy
+seek 1990s: focus on 1990s | Leave out 1990s
+seek Keeps every one: focus on Play the recording
+seek Keeps every one: focus on Stop recording every “Football Tonight”
+seek Keeps every one: focus on Keeps every one | ◀ ▶ changes how many are kept
+seek Stop reminding me of every Lule: focus on Watch from the start
+seek Stop reminding me of every Lule: focus on Earlier on Hockey Live
+seek Stop reminding me of every Lule: focus on Play the recording
+seek Stop reminding me of every Lule: focus on Record every “SHL Studio”
+seek Stop reminding me of every Lule: focus on Remind me
+seek Stop reminding me of every Lule: focus on Record
+seek Stop reminding me of every Lule: focus on Stop reminding me of every Luleå match
+seek OK reminds you: focus on Watch from the start
+seek OK reminds you: focus on Earlier on Hockey Live
+seek OK reminds you: focus on Play the recording
+seek OK reminds you: focus on Record every “SHL Studio”
+seek OK reminds you: focus on Remind me
+seek OK reminds you: focus on Record
+seek OK reminds you: focus on Remind me of every Luleå match
+seek OK reminds you: focus on Remind me of every Frölunda match
+seek OK reminds you: focus on Tonight 18:23 | OK reminds you of this one
+seek Reminder set: focus on Watch from the start
+seek Reminder set: focus on Earlier on Hockey Live
+seek Reminder set: focus on Play the recording
+seek Reminder set: focus on Record every “SHL Studio”
+seek Reminder set: focus on Remind me
+seek Reminder set: focus on Record
+seek Reminder set: focus on Remind me of every Luleå match
+seek Reminder set: focus on Remind me of every Frölunda match
+seek Reminder set: focus on Tonight 18:23 | Reminder set  ·  OK takes it off
+seek Recordings: focus on All channels | 10
+seek Recordings: focus on Football | 1
+seek Recordings: focus on Swedish hockey | 1
+seek Recordings: focus on ●  Recordings | 3
+seek All channels: focus on ●  Recordings | 3
+seek All channels: focus on Swedish hockey | 1
+seek All channels: focus on Football | 1
+seek All channels: focus on All channels | 10
+seek Cinema Blue: focus on 1 | NEO | Neon One | ‹  Night… | 13:23 | City Lights Quiz | 55 min left | The Late Desk | 15:08 | Neon One
+seek Cinema Blue: focus on 2 | TOK | Tokyo Nights | ‹  Shibuya After Dark | 40 min left | Ramen Roads | 14:53 | Tokyo Nights
+seek Cinema Blue: focus on 3 | NOR | Nordic Sport | ‹  Football Tonight | 10 min left | Studio: Matchday | 14:23 | Ski Jumpi… | 15:23 | ‹  Football
+seek Cinema Blue: focus on 4 | HOC | Hockey Live | LAST WATCHED | ‹  SHL Studio | 55 min left | Hockey Highlights | 15:08 | Hockey Live
+seek Cinema Blue: focus on 5 | CIN | Cinema Blue | ‹  Blue Harbour | 1 h 10 min left | Dune: Par… | 15:23 | Cinema Blue
+seek About the film: focus on Record
+seek About the film: focus on Record every “Blue Harbour”
+seek About the film: focus on Remind me
+seek About the film: focus on Record
+seek About the film: focus on Tonight 18:23 | OK reminds you of this one
+seek About the film: focus on About the film  ·  Dune: Part Two
+seek On TV: focus on Play | Play
+seek On TV: focus on On TV 15:23  ·  Cinema Blue | On TV 15:23  ·  Cinema Blue
+seek Sound to: nothing in focus
+seek Sound to: nothing in focus
+seek Sound to: nothing in focus
+seek Sound to: nothing in focus
+seek Sound to: nothing in focus
+seek Sound to: nothing in focus
+seek Sound to: nothing in focus

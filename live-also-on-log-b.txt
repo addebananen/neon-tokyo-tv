@@ -1,0 +1,2 @@
+12-24 14:12:20.388  2590  2590 I NeonLive: also on: SHL Studio 18:23 on Hockey Live, reminder set
+12-24 14:12:49.554  2590  2590 I NeonLive: also on: SHL Studio 18:23 on Hockey Live, reminder off

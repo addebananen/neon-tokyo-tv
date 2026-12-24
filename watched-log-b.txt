@@ -1,0 +1,3 @@
+--------- beginning of main
+--------- beginning of system
+12-24 14:23:47.525  2590 31758 I NeonWatched: forgot Tokyo Nights (1)

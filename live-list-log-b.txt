@@ -1,0 +1,10 @@
+12-24 14:04:59.796  2590  2590 I NeonLive: replay: Hockey Live 60 s behind live
+12-24 14:05:09.267  2590  2590 I NeonLive: catch up: 1.25x on Hockey Live, 60 s behind live
+12-24 14:05:16.457  2590  2590 I NeonLive: replay: Hockey Live 28 s behind live
+12-24 14:05:18.648  2590  2590 I NeonLive: replay: caught up, back to live Hockey Live
+12-24 14:05:27.963  2590  2590 I NeonLive: pause Nordic Sport
+12-24 14:05:32.393  2590  2590 I NeonLive: back to live Nordic Sport
+12-24 14:05:37.031  2590  2590 I NeonLive: list: open at Nordic Sport
+12-24 14:05:44.375  2590  2590 I NeonLive: list: tune Hockey Live
+12-24 14:05:50.466  2590  2590 I NeonLive: digits: 4 -> Hockey Live
+12-24 14:05:56.470  2590  2590 I NeonLive: last channel: Nordic Sport

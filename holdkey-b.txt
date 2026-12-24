@@ -1,0 +1,22 @@
+building HoldKey
+held key 23 for 2052 ms, 17 repeats
+held key 23 for 1412 ms, 18 repeats
+held key 23 for 1709 ms, 18 repeats
+held key 23 for 1434 ms, 18 repeats
+held key 23 for 2437 ms, 18 repeats
+held key 23 for 1404 ms, 17 repeats
+held key 23 for 1546 ms, 17 repeats
+held key 23 for 1435 ms, 18 repeats
+held key 23 for 1440 ms, 16 repeats
+held key 23 for 1414 ms, 15 repeats
+held key 23 for 1477 ms, 15 repeats
+held key 23 for 1465 ms, 16 repeats
+held key 23 for 1418 ms, 16 repeats
+held key 23 for 1574 ms, 18 repeats
+held key 23 for 1653 ms, 17 repeats
+held key 23 for 1425 ms, 16 repeats
+held key 23 for 1421 ms, 15 repeats
+held key 23 for 1438 ms, 18 repeats
+held key 23 for 1445 ms, 18 repeats
+held key 23 for 1431 ms, 18 repeats
+held key 23 for 1837 ms, 18 repeats

@@ -1,0 +1,3 @@
+12-24 14:09:52.165  2590  2590 I NeonLive: menu: Football Tonight keeps the last 10
+12-24 14:09:55.315  2590  2590 I NeonLive: menu: Football Tonight keeps the last 5
+12-24 14:09:59.081  2590  2590 I NeonLive: menu: Football Tonight keeps the last 10

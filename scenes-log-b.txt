@@ -1,0 +1,7 @@
+12-24 14:20:42.009  2590  2590 I NeonMoments: film end: credits scenes none
+12-24 14:21:15.821  2590  2590 I NeonMoments: scenes opened
+12-24 14:21:22.127  2590  2590 I NeonMoments: scenes: 10 of 10 stills
+--------- beginning of main
+--------- beginning of system
+12-24 14:20:44.725  2590  2590 I SeekThumbnailer: on for the test file
+12-24 14:21:17.414  2590 30463 I SeekThumbnailer: first picture 10s in 1258 ms

@@ -1,0 +1,1 @@
+12-24 13:55:13.642  2590  2590 I NeonTokyoCI: addon installed

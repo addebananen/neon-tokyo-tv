@@ -1,0 +1,3 @@
+12-24 13:57:21.764  2590  2590 I NeonRatings: rate button in focus (0)
+12-24 13:57:23.853  2590  2590 I NeonRatings: rate menu opened (0)
+12-24 13:57:27.894  2590  2590 I NeonRatings: rate button in focus (0)
