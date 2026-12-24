@@ -644,10 +644,7 @@ fun CinematicLayout(
                     label = "HubInfo",
                     modifier = Modifier.offset(x = -NeonGlowRoom)
                 ) { hub ->
-                    val live = OsOnTvFocus.live
-                    if (hub != null && hub.rowId == OsOnTvFocus.ROW_ID && live != null) {
-                        OsOnTvHero(live, liveNow, modifier = Modifier.padding(horizontal = NeonGlowRoom))
-                    } else if (hub != null) {
+                    if (hub != null && hub.rowId != OsOnTvFocus.ROW_ID) {
                         HubHero(
                             title = hub.title,
                             rowTitle = hub.rowTitle,
@@ -655,6 +652,19 @@ fun CinematicLayout(
                             modifier = Modifier.padding(horizontal = NeonGlowRoom)
                         )
                     }
+                }
+                // Neon Tokyo OS: "On TV now" in focus, the programme it shows (its own layer, on
+                // the focus alone: inside the folder words' AnimatedContent it never showed, CI
+                // run 663)
+                val liveHero = OsOnTvFocus.live?.takeIf { focusedHub?.rowId == OsOnTvFocus.ROW_ID }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = liveHero != null,
+                    enter = fadeIn(tween(320, delayMillis = 120)),
+                    exit = fadeOut(tween(150)),
+                    modifier = Modifier.offset(x = -NeonGlowRoom)
+                ) {
+                    val shownLive = liveHero ?: OsOnTvFocus.live
+                    if (shownLive != null) OsOnTvHero(shownLive, liveNow, modifier = Modifier.padding(horizontal = NeonGlowRoom))
                 }
             }
 

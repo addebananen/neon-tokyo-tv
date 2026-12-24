@@ -1290,7 +1290,7 @@ PY
     key DPAD_CENTER; sleep 4
     adb exec-out screencap -p > "$OUT/film-on-tv-tuned.png"
   fi
-  adb logcat -d -s NeonFilm:* | grep "on tv now:" | tail -n 4 > "$OUT/on-tv-now-log.txt"
+  adb logcat -d -s NeonFilm:* | grep "on tv now:" | tail -n 8 > "$OUT/on-tv-now-log.txt"
   grep -q "on tv now: focus" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home showed no On TV now row"
   grep -q "on tv now: tune" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home's On TV now never tuned a channel"
   # Picture in picture: from the film app's home, the film's controls' last button, "In the

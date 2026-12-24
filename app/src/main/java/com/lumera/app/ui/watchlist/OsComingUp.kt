@@ -256,6 +256,7 @@ private fun ComingUpTile(
                     },
                     fontFamily = com.lumera.app.ui.theme.GlassFamily,
                     fontSize = 11.sp,
+                    lineHeight = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.2.sp,
                     color = ink.copy(alpha = 0.6f),
@@ -267,6 +268,7 @@ private fun ComingUpTile(
                 u.title,
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontSize = 16.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = ink,
                 maxLines = 1,
@@ -277,6 +279,7 @@ private fun ComingUpTile(
                 "$whenWords  \u00B7  ${u.where}",
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontSize = 13.sp,
+                lineHeight = 17.sp,
                 color = ink.copy(alpha = if (focused) 0.7f else 0.6f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

@@ -102,6 +102,7 @@ internal object OsOnTvFocus {
  * The film home's "On TV now": a glass tile per programme on now, its channel, name, times and
  * how far it has run; in focus a white plate, as the Watchlist's tiles. OK tunes the channel.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun OsOnTvNowRow(
     list: List<OsLiveNow>,
@@ -119,6 +120,12 @@ internal fun OsOnTvNowRow(
             style = com.lumera.app.ui.components.NeonType.rowTitle().themed(),
             modifier = Modifier.padding(start = startPadding, bottom = 18.dp)
         )
+        // (the tile in focus comes to rest on the row's keyline, as every other row's poster does:
+        // under the list's own vertical pivot the first tile slid in behind the rail's shade, CI
+        // run 663)
+        val keylinePx = with(androidx.compose.ui.platform.LocalDensity.current) { startPadding.toPx() }
+        val pivot = remember(keylinePx) { FocusPivotSpec(customOffset = keylinePx, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }) }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         LazyRow(
             contentPadding = PaddingValues(start = startPadding, end = 160.dp, top = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp)
@@ -140,6 +147,7 @@ internal fun OsOnTvNowRow(
                     }
                 )
             }
+        }
         }
     }
 }
@@ -184,6 +192,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                     "${l.channel.number}  \u00B7  ${l.channel.name.uppercase()}",
                     fontFamily = GlassFamily,
                     fontSize = 11.sp,
+                    lineHeight = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.2.sp,
                     color = ink.copy(alpha = 0.62f),
@@ -196,6 +205,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 l.show.title,
                 fontFamily = GlassFamily,
                 fontSize = 16.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = ink,
                 maxLines = 1,
@@ -206,6 +216,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 "${hhmm(l.show.start)}\u2013${hhmm(l.show.stop)}  \u00B7  ${osLeftWords(l.show.stop, now)}",
                 fontFamily = GlassFamily,
                 fontSize = 13.sp,
+                lineHeight = 17.sp,
                 color = ink.copy(alpha = if (focused) 0.7f else 0.6f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -217,6 +228,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
 /** The hero over "On TV now": the programme in focus, where it is, until when and what comes next. */
 @Composable
 internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) {
+    androidx.compose.runtime.LaunchedEffect(l.channel.id) { android.util.Log.i("NeonFilm", "on tv now: hero ${l.show.title}") }
     Column(modifier.padding(top = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(com.lumera.app.livetv.OsRecRed, CircleShape))
