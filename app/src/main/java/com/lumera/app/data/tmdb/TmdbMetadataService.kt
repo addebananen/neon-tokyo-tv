@@ -459,6 +459,28 @@ class TmdbMetadataService @Inject constructor(
     /**
      * Fetch all movies in a collection, ordered by release date.
      */
+    /**
+     * Neon Tokyo OS: the streaming services a title is on in [region] (subscription, then free
+     * ones), by their own names, most watched first; empty when TMDB has none for it there.
+     */
+    suspend fun fetchStreamingOn(
+        tmdbId: String,
+        mediaType: String,
+        region: String = "SE"
+    ): List<String> = withContext(Dispatchers.IO) {
+        val id = tmdbId.toIntOrNull() ?: return@withContext emptyList()
+        runCatching {
+            val body = (if (mediaType == "tv" || mediaType == "series") tmdbApi.getTvWatchProviders(id, apiKey)
+                else tmdbApi.getMovieWatchProviders(id, apiKey)).body()
+            val there = body?.results?.get(region) ?: return@runCatching emptyList<String>()
+            (there.flatrate.orEmpty().sortedBy { it.displayPriority ?: 99 } +
+                there.free.orEmpty().sortedBy { it.displayPriority ?: 99 } +
+                there.ads.orEmpty().sortedBy { it.displayPriority ?: 99 })
+                .mapNotNull { it.providerName?.let(::osServiceName) }
+                .distinct()
+        }.getOrDefault(emptyList())
+    }
+
     suspend fun fetchCollection(
         collectionId: Int,
         language: String = "en"

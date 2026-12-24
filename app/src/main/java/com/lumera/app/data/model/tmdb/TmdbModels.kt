@@ -140,6 +140,23 @@ data class TmdbVideoResult(
 
 // ── Age Ratings ──
 
+/** Where a title streams, by country code ("SE"); only the subscription services are read. */
+data class TmdbWatchProvidersResponse(
+    @SerializedName("results") val results: Map<String, TmdbWatchProviderCountry>? = null
+)
+
+data class TmdbWatchProviderCountry(
+    @SerializedName("flatrate") val flatrate: List<TmdbWatchProvider>? = null,
+    @SerializedName("free") val free: List<TmdbWatchProvider>? = null,
+    @SerializedName("ads") val ads: List<TmdbWatchProvider>? = null
+)
+
+data class TmdbWatchProvider(
+    @SerializedName("provider_id") val providerId: Int? = null,
+    @SerializedName("provider_name") val providerName: String? = null,
+    @SerializedName("display_priority") val displayPriority: Int? = null
+)
+
 data class TmdbMovieReleaseDatesResponse(
     @SerializedName("results") val results: List<TmdbMovieReleaseDateCountry>? = null
 )

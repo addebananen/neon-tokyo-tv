@@ -1511,7 +1511,8 @@ private fun DetailsScreenBody(
                             modifier = Modifier.padding(top = 28.dp),
                             bestSource = osBestWords,
                             subtitles = osSubWords,
-                            audio = osAudioWords
+                            audio = osAudioWords,
+                            streaming = state.streamingOn
                         )
                     }
                 }

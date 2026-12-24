@@ -164,6 +164,8 @@ class DetailsViewModel @Inject constructor(
         val findingBestSource: Boolean = false,
         /** OS: every prefetched source's release name, for Information's Audio line before the list is opened */
         val sourceNames: List<String> = emptyList(),
+        /** Neon Tokyo OS: the streaming services the title is on in Sweden ("Netflix", "SVT Play"). */
+        val streamingOn: List<String> = emptyList(),
         /** OS: the add-ons were asked and none had a source for it */
         val sourcesNone: Boolean = false,
     )
@@ -540,6 +542,7 @@ class DetailsViewModel @Inject constructor(
                 val enrichmentDeferred = async { tmdbMetadataService.fetchEnrichment(tmdbId, mediaType, language) }
                 val recommendationsDeferred = async { tmdbMetadataService.fetchRecommendations(tmdbId, mediaType, language) }
                 val trailerDeferred = async { tmdbMetadataService.fetchBestTrailerKey(tmdbId, mediaType, language) }
+                val streamingDeferred = async { if (com.lumera.app.os.NeonOs.active) tmdbMetadataService.fetchStreamingOn(tmdbId, mediaType) else emptyList() }
                 // Neon Tokyo OS: every trailer and clip TMDB has (in English when the language has none)
                 val extrasDeferred = async {
                     if (!com.lumera.app.os.NeonOs.active) emptyList()
@@ -600,10 +603,15 @@ class DetailsViewModel @Inject constructor(
                     } else emptyMap()
                 } else emptyMap()
 
+                // Neon Tokyo OS: where else it streams here, for the page's Information (critic
+                // film round 30: the Apple TV and Google TV apps say which services have a title)
+                val streamingOn = streamingDeferred.await()
+                if (streamingOn.isNotEmpty()) Log.i("NeonFilm", "streaming on: ${streamingOn.joinToString()}")
                 _state.value = _state.value.copy(
                     meta = enrichedMeta,
                     tmdbLoading = false,
                     tmdbEnrichment = enrichment,
+                    streamingOn = streamingOn,
                     tmdbRecommendations = recommendations,
                     tmdbTrailer = trailer,
                     tmdbExtras = extras,

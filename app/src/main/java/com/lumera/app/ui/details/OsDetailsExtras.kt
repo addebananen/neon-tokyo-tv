@@ -238,9 +238,11 @@ internal fun OsInformation(
     /** The languages of the subtitles the title's addons offer, in words. */
     subtitles: String? = null,
     /** The sound's languages: as made, and what the sources add ([osAudioLanguages]). */
-    audio: String? = null
+    audio: String? = null,
+    /** The streaming services it is on here, by name ("Netflix", "SVT Play"). */
+    streaming: List<String> = emptyList()
 ) {
-    val facts = remember(enrichment, series, bestSource, subtitles, audio) {
+    val facts = remember(enrichment, series, bestSource, subtitles, audio, streaming) {
         buildList {
             enrichment.releaseInfo?.takeIf { it.isNotBlank() }?.let { add((if (series) "First aired" else "Released") to osLongDate(it)) }
             enrichment.runtimeMinutes?.takeIf { it > 0 }?.let { m ->
@@ -265,6 +267,9 @@ internal fun OsInformation(
             // round 21)
             bestSource?.takeIf { it.isNotBlank() }?.let { add("Best source" to it) }
             subtitles?.takeIf { it.isNotBlank() }?.let { add("Subtitles" to it) }
+            // (and where else it streams in Sweden, as the Apple TV and Google TV apps say it,
+            // critic film round 30)
+            streaming.takeIf { it.isNotEmpty() }?.let { add("Also streaming on" to it.take(3).joinToString(", ")) }
         }
     }
     val about = story?.trim()?.takeIf { it.length > 40 }

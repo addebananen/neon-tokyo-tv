@@ -107,6 +107,20 @@ interface TmdbApiService {
         @Query("api_key") apiKey: String
     ): Response<TmdbTvContentRatingsResponse>
 
+    // ── Where to watch (JustWatch's data, by country) ──
+
+    @GET("movie/{movie_id}/watch/providers")
+    suspend fun getMovieWatchProviders(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<TmdbWatchProvidersResponse>
+
+    @GET("tv/{tv_id}/watch/providers")
+    suspend fun getTvWatchProviders(
+        @Path("tv_id") tvId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<TmdbWatchProvidersResponse>
+
     // ── Recommendations ──
 
     @GET("movie/{movie_id}/recommendations")
