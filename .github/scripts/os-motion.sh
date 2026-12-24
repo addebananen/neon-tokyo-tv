@@ -893,6 +893,9 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     key DPAD_CENTER; sleep 1.5
     key DPAD_CENTER; sleep 4
     adb exec-out screencap -p > "$OUT/live-multiview-added.png"
+    # Play/Pause again: the grid, three in the square and "Add a channel" in its fourth place
+    key 85; sleep 1.8
+    adb exec-out screencap -p > "$OUT/live-multiview-grid.png"
     adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 20 > "$OUT/live-multiview-log.txt"
     grep -q "multiview: .* added" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's Add a channel added nothing"
     grep -q "multiview: big picture" "$OUT/live-multiview-log.txt" || echo "::warning::Play/Pause gave the multiview no big picture"
@@ -1294,8 +1297,11 @@ PY
     adb logcat -d -s NeonFilm:* | grep -q "on tv now: focus" && break
     key "$k"; sleep 1.2
   done
-  sleep 1.5
+  # (the hero's live window starts once the focus has rested 1.2 s on a tile: room for its frame)
+  sleep 3.5
   adb exec-out screencap -p > "$OUT/film-on-tv-now.png"
+  adb logcat -d -s NeonLive:* | grep "preview:" | tail -n 2 > "$OUT/on-tv-now-window.txt"
+  grep -q "preview: playing" "$OUT/on-tv-now-window.txt" || echo "::warning::the On TV now hero's live window showed no picture"
   if adb logcat -d -s NeonFilm:* | grep -q "on tv now: focus"; then
     key DPAD_CENTER; sleep 4
     adb exec-out screencap -p > "$OUT/film-on-tv-tuned.png"

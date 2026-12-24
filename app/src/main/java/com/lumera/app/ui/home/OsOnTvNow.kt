@@ -290,6 +290,12 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
     }
 }
 
+/** How wide the On TV hero's words run: to 24 dp short of the live window at the right. */
+private val ON_TV_HERO_TEXT: Dp = 488.dp
+
+/** The live window at the right of the On TV hero: 16:9, at the hero's height. */
+private val ON_TV_WINDOW_WIDTH: Dp = 288.dp
+
 /** The hero over "On TV now": the programme in focus, where it is, until when and what comes next. */
 @Composable
 internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) {
@@ -309,12 +315,13 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
             style = com.lumera.app.ui.components.NeonType.display(48.sp).themed(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(620.dp)
+            // (clear of the live window at the right, OsOnTvBackdrop)
+            modifier = Modifier.widthIn(max = ON_TV_HERO_TEXT)
         )
         Spacer(Modifier.height(10.dp))
         // (a match on: its score as the banner's chip shows it, at the head of the times line; on
         // a line of its own it pushed the story down onto the row's head, CI run 674)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = ON_TV_HERO_TEXT), verticalAlignment = Alignment.CenterVertically) {
             OsOnTvFocus.scoreOf(l, now)?.let { score ->
                 com.lumera.app.livetv.OsScoreChip(score)
                 Spacer(Modifier.width(14.dp))
@@ -330,7 +337,7 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
                 color = Color.White.copy(alpha = 0.85f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 620.dp)
+                modifier = Modifier.weight(1f, fill = false)
             )
         }
         val story = l.show.description.trim()
@@ -351,10 +358,15 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
 }
 
 /**
- * Behind the hero over "On TV now": the film backdrop that was showing gives way to the night,
- * with the channel's own logo where a film's picture stands and a glow in the look's light, so a
- * live programme never sits over a film's still.
+ * Behind the hero over "On TV now": the film backdrop that was showing gives way to the night, a
+ * glow in the look's light, and the channel in focus playing live and silent in a window at the
+ * right where a film's picture stands, as the guide's window does (its logo, or its name, until the
+ * first frame; "No picture" for a channel that doesn't play). The window waits for the focus to
+ * rest a moment on a tile, so walking along the row tunes nothing, and lets its decoder go once the
+ * row is left.
  */
+// (an empty gradient beside the words was the only Home hero with nothing at its right, critic film
+// round 38: the window is the guide's own, OsGuidePreview, at 288 x 162 dp)
 @Composable
 internal fun OsOnTvBackdrop(l: OsLiveNow) {
     val night = androidx.compose.material3.MaterialTheme.colorScheme.background
@@ -369,25 +381,23 @@ internal fun OsOnTvBackdrop(l: OsLiveNow) {
                 .backdropFades(night, mask = true)
                 .drawBehind {
                     drawRect(night.copy(alpha = 0.94f))
+                    // (the light behind the window, so it sits in a glow rather than on black)
                     drawRect(
                         androidx.compose.ui.graphics.Brush.radialGradient(
                             listOf(light.copy(alpha = 0.22f), light.copy(alpha = 0.06f), Color.Transparent),
-                            center = Offset(size.width * 0.62f, size.height * 0.42f),
+                            center = Offset(size.width * 0.70f, size.height * 0.39f),
                             radius = size.width * 0.5f
                         )
                     )
                 }
-        ) {
-            if (l.channel.logo.isNotBlank()) coil.compose.AsyncImage(
-                model = l.channel.logo,
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                alpha = 0.92f,
-                modifier = Modifier
-                    .align(androidx.compose.ui.BiasAlignment(0.24f, -0.16f))
-                    .width(220.dp)
-                    .height(120.dp)
-            )
-        }
+        )
+        com.lumera.app.livetv.OsGuidePreview(
+            l.channel,
+            active = true,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 56.dp, end = 40.dp)
+                .size(width = ON_TV_WINDOW_WIDTH, height = ON_TV_WINDOW_WIDTH * 9f / 16f)
+        )
     }
 }

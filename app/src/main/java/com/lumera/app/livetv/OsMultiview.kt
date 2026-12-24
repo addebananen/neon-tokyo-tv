@@ -165,9 +165,13 @@ internal fun OsMultiview(
                     }
                     return@onPreviewKeyEvent true
                 }
-                val addRoom = featured && n == 2 && onAdd != null && choices.isNotEmpty()
+                val canAdd = onAdd != null && choices.isNotEmpty()
+                val addInBig = featured && n == 2 && canAdd
+                // (three in the grid: the square's fourth place holds it, right of the third and
+                // under the second, critic film round 38)
+                val addInGrid = !featured && n == 3 && canAdd
                 if (onAddTile) {
-                    if (!addRoom) onAddTile = false
+                    if (!addInBig && !addInGrid) onAddTile = false
                     else {
                         when (e.key) {
                             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
@@ -176,15 +180,22 @@ internal fun OsMultiview(
                                 pick = 0
                                 android.util.Log.i("NeonLive", "multiview: channel strip to add one")
                             }
-                            Key.DirectionDown, Key.DirectionLeft -> onAddTile = false
+                            Key.DirectionDown, Key.DirectionLeft -> if (addInBig || e.key == Key.DirectionLeft) onAddTile = false
+                            Key.DirectionUp -> if (addInGrid) {
+                                onAddTile = false
+                                framed = 1
+                                channels.getOrNull(1)?.let { c -> if (c.id !in dead) soundAt = 1 }
+                            }
                             Key.Back, Key.Escape -> onClose()
-                            Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { onAddTile = false; featured = false }
+                            Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { onAddTile = false; featured = !featured }
                             else -> {}
                         }
                         return@onPreviewKeyEvent true
                     }
                 }
-                if (addRoom && e.key == Key.DirectionUp) {
+                if ((addInBig && e.key == Key.DirectionUp) ||
+                    (addInGrid && ((framed == 2 && e.key == Key.DirectionRight) || (framed == 1 && e.key == Key.DirectionDown)))
+                ) {
                     onAddTile = true
                     android.util.Log.i("NeonLive", "multiview: add a channel in focus")
                     return@onPreviewKeyEvent true
@@ -194,7 +205,8 @@ internal fun OsMultiview(
                     android.util.Log.i("NeonLive", "multiview: ${if (featured) "big picture, ${channels.getOrNull(framed)?.name} large" else "grid"}")
                     return@onPreviewKeyEvent true
                 }
-                val lastRow = if (featured) framed == n - 1 else framed + columns >= n
+                // (the second of three in the grid has the fourth place under it: not the last row)
+                val lastRow = if (featured) framed == n - 1 else framed + columns >= n && !(addInGrid && framed == 1)
                 if (e.key == Key.DirectionDown && lastRow && choices.isNotEmpty()) {
                     picking = true
                     pick = 0
@@ -267,8 +279,9 @@ internal fun OsMultiview(
         // (every picture in one place, laid out by where it stands: moving between the grid and
         // the big picture, each slides and grows to its new place, its player kept playing)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-            val spots = remember(channels.size, featured, framed, maxWidth, maxHeight) {
-                multiviewSpots(channels.size, featured, framed, maxWidth.value, maxHeight.value)
+            val addInGrid = !featured && channels.size == 3 && onAdd != null && choices.isNotEmpty()
+            val spots = remember(channels.size, featured, framed, maxWidth, maxHeight, addInGrid) {
+                multiviewSpots(channels.size, featured, framed, maxWidth.value, maxHeight.value, addSlot = addInGrid)
             }
             channels.forEachIndexed { i, channel ->
                 // (a picture swapped for another channel starts afresh: its own player, the old
@@ -310,9 +323,20 @@ internal fun OsMultiview(
                     val room = small.y - top - MV_GAP
                     if (room >= 72f) MultiviewAddTile(
                         focused = onAddTile,
+                        hint = "\u25B2  Up to add one",
                         modifier = Modifier.offset(x = small.x.dp, y = top.dp).width(small.w.dp).height(room.dp)
                     )
                 }
+            }
+            // (and in the grid's fourth place beside a third picture)
+            if (addInGrid) {
+                val second = spots.getOrNull(1)
+                val third = spots.getOrNull(2)
+                if (second != null && third != null) MultiviewAddTile(
+                    focused = onAddTile,
+                    hint = "\u25B6  Right to add one",
+                    modifier = Modifier.offset(x = second.x.dp, y = third.y.dp).width(second.w.dp).height((second.w * 9f / 16f).dp)
+                )
             }
         }
         // The keys, quiet, at the foot, as keycaps as everywhere else (critic film round 23: bare
@@ -326,7 +350,7 @@ internal fun OsMultiview(
             if (!onAddTile) com.lumera.app.os.OsKeyHint("OK", "Watch it alone")
             PlayPauseHint(if (featured) "Grid" else "Big picture")
             if (onAddTile) com.lumera.app.os.OsKeyHint("OK", "Add a channel")
-            else if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 else framed + columns >= channels.size)) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
+            else if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 else framed + columns >= channels.size && !(framed == 1 && channels.size == 3 && onAdd != null))) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
             // (the words Back has everywhere else, critic film round 26: "Leave" only here)
             com.lumera.app.os.OsKeyHint("Back", "Close")
         }
@@ -343,7 +367,7 @@ internal fun OsMultiview(
 
 /** The room over a lone small picture: "+ Add a channel", a quiet outline until framed. */
 @Composable
-private fun MultiviewAddTile(focused: Boolean, modifier: Modifier) {
+private fun MultiviewAddTile(focused: Boolean, hint: String, modifier: Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
@@ -368,7 +392,7 @@ private fun MultiviewAddTile(focused: Boolean, modifier: Modifier) {
             )
             if (!focused) {
                 Spacer(Modifier.height(2.dp))
-                Text("\u25B2  Up to add one", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp, lineHeight = 15.sp)
+                Text(hint, color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp, lineHeight = 15.sp)
             }
         }
     }
@@ -384,10 +408,11 @@ private const val MV_GAP = 14f
 /**
  * The pictures' places in an area [full] x [tall] dp: the head over them takes the top 40 dp and
  * the keys the foot's 40. The grid: two side by side, 418 dp wide with their lines, or four in a
- * square 200 dp tall. The big picture ([featured]): the framed one large with its lines, the
+ * square 200 dp tall ([addSlot]: three keep the square's places, the fourth left to "Add a
+ * channel"). The big picture ([featured]): the framed one large with its lines, the
  * others stacked beside it, top-aligned, the whole centred.
  */
-internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float, tall: Float): List<MultiviewSpot> {
+internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float, tall: Float, addSlot: Boolean = false): List<MultiviewSpot> {
     if (n <= 0) return emptyList()
     val zoneTop = 40f
     val zone = (tall - 80f).coerceAtLeast(120f)
@@ -429,7 +454,8 @@ internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float,
     val y0 = (tall - rowsTall) / 2f
     return List(n) { i ->
         val r = i / 2
-        val inRow = if (r == 0) 2 else n - 2
+        // (three with a place to add a fourth: the third at the left, as in the square of four)
+        val inRow = if (r == 0 || addSlot) 2 else n - 2
         val x0 = (full - (inRow * w + (inRow - 1) * MV_GAP)) / 2f
         MultiviewSpot(x0 + (i % 2) * (w + MV_GAP), y0 + r * (h(w) + MV_GAP), w, false)
     }

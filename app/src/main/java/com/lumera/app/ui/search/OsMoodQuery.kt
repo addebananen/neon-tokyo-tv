@@ -261,3 +261,24 @@ internal fun osCaptionBreak(name: String, fits: Int = 14): String {
     val tail = name.substring(at + 2)
     return if (head.length <= fits && tail.length <= fits) "$head\n$tail" else name
 }
+
+/**
+ * A two-line caption too long for its cell, cut in its middle rather than at its end, so the words
+ * that tell titles apart stay: line one as it was laid out ([head]), then the dots and the last
+ * words of the rest that fit [cap] letters: "Home Alone 2:" over "… New York", not "Lost in N…".
+ * Null (the plain end cut then) when the rest is one word, or its end that fits is too short to
+ * say anything ("… Back" for "The Empire Strikes Back").
+ */
+// (the end cut fell on exactly the words that told the titles apart, "Back to the Future Par…",
+// "Spider-Man: Brand Ne…", critic film round 38)
+internal fun osMiddleCut(head: String, rest: String, cap: Int): String? {
+    val words = rest.split(' ', '\n').filter { it.isNotBlank() }
+    if (words.size < 2 || cap < 4) return null
+    fun from(i: Int) = words.subList(i, words.size).joinToString(" ")
+    var tailFrom = words.size
+    while (tailFrom > 1 && from(tailFrom - 1).length + 2 <= cap) tailFrom--
+    if (tailFrom == words.size) return null
+    val tail = from(tailFrom)
+    if (tail.length * 2 < cap) return null
+    return if (head.isBlank()) "\u2026 $tail" else "${head.trimEnd()}\n\u2026 $tail"
+}

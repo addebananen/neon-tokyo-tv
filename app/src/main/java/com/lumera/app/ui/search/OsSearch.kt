@@ -1398,6 +1398,12 @@ private fun OsPosterCell(
         // (cut on the last whole letter of line two, never "Funny and …" with a space before the
         // dots, critic film round 36)
         var cut by remember(name) { mutableStateOf<String?>(null) }
+        // (cut in the middle where the end says more, "Home Alone 2:" over "… New York": [cutCap]
+        // letters of line two, a little less on each layout that still runs long)
+        var cutHead by remember(name) { mutableStateOf("") }
+        var cutRest by remember(name) { mutableStateOf("") }
+        var cutEnd by remember(name) { mutableStateOf<String?>(null) }
+        var cutCap by remember(name) { mutableIntStateOf(-1) }
         val longWord = remember(name) { name.split(' ', '\n').any { it.trim(',', '.', ':', ';', '!', '?').length >= 10 } }
         Text(
             cut ?: shown,
@@ -1421,10 +1427,20 @@ private fun OsPosterCell(
             // the row's, critic film round 35)
             onTextLayout = { r ->
                 if (r.hasVisualOverflow && !plainBreak) plainBreak = true
-                else if (cut == null && r.lineCount >= 2 && r.isLineEllipsized(1)) {
-                    val end = r.getLineEnd(1, visibleEnd = true).coerceAtMost(shown.length)
-                    val kept = shown.take(end).trimEnd().trimEnd(',', '.', ':', ';', '-', '\u2013')
-                    if (kept.isNotEmpty() && kept.length < shown.length) cut = kept + "\u2026"
+                else if (r.lineCount >= 2 && r.isLineEllipsized(1)) {
+                    if (cut == null) {
+                        val end = r.getLineEnd(1, visibleEnd = true).coerceAtMost(shown.length)
+                        val kept = shown.take(end).trimEnd().trimEnd(',', '.', ':', ';', '-', '\u2013')
+                        if (kept.isNotEmpty() && kept.length < shown.length) cutEnd = kept + "\u2026"
+                        val first = r.getLineEnd(0).coerceAtMost(shown.length)
+                        cutHead = shown.take(first).trimEnd()
+                        cutRest = shown.drop(first).trim()
+                        cutCap = end - r.getLineStart(1)
+                        cut = osMiddleCut(cutHead, cutRest, cutCap) ?: cutEnd
+                    } else if (cut != cutEnd && cutCap > 4) {
+                        cutCap -= 2
+                        cut = osMiddleCut(cutHead, cutRest, cutCap) ?: cutEnd
+                    }
                 }
             },
             modifier = Modifier.padding(horizontal = 2.dp)

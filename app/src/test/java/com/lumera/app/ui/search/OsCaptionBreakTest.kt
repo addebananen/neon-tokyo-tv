@@ -18,4 +18,19 @@ class OsCaptionBreakTest {
         assertEquals("Up: Again", osCaptionBreak("Up: Again"))
         assertEquals("The Lord of the Rings", osCaptionBreak("The Lord of the Rings"))
     }
+
+    @Test
+    fun cutsALongCaptionInItsMiddle() {
+        assertEquals("Home Alone 2:\n\u2026 New York", osMiddleCut("Home Alone 2:", "Lost in New York", 10))
+        assertEquals("Back to the\n\u2026 Part III", osMiddleCut("Back to the", "Future Part III", 10))
+        assertEquals("Spider-Man:\n\u2026 New Day", osMiddleCut("Spider-Man:", "Brand New Day", 9))
+    }
+
+    @Test
+    fun leavesTheEndCutWhereTheMiddleCanNotGo() {
+        assertEquals(null, osMiddleCut("Mary Poppins", "Supercalifragilistic", 9))
+        assertEquals(null, osMiddleCut("A", "Longestwordever Twowordsatleast", 9))
+        // (an end too short to tell anything: the end cut keeps "The Empire S…")
+        assertEquals(null, osMiddleCut("Star Wars:", "The Empire Strikes Back", 12))
+    }
 }

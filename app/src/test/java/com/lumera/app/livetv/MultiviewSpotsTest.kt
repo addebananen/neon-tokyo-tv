@@ -49,4 +49,17 @@ class MultiviewSpotsTest {
         assertTrue(s[2].y > s[0].y)
         fits(s)
     }
+
+    @Test
+    fun threeKeepTheSquaresPlacesWithRoomToAdd() {
+        val four = multiviewSpots(4, featured = false, framed = 0, full = full, tall = tall)
+        val three = multiviewSpots(3, featured = false, framed = 0, full = full, tall = tall, addSlot = true)
+        // (the third at the square's left, the fourth place left free)
+        assertEquals(four[2].x, three[2].x, 0.01f)
+        assertEquals(four[2].y, three[2].y, 0.01f)
+        // (without the room to add, the third stands centred under the two)
+        val centred = multiviewSpots(3, featured = false, framed = 0, full = full, tall = tall)
+        assertTrue(centred[2].x > three[2].x)
+        fits(three)
+    }
 }
