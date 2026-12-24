@@ -1279,7 +1279,9 @@ if screen_has "See all"; then
   key DPAD_CENTER; sleep 3
   yshot yt-library-page
   screen_has "Play all" || echo "::warning::The library row's See all page showed no Play all"
-  key BACK; sleep 1
+  # (given time to land: run 643's BACK came after the account tab's start below and closed it,
+  # the account shots showing Home; function critic round 24)
+  key BACK; sleep 3
 else
   echo "::warning::The library's first row ended in no See all"
 fi
@@ -1596,9 +1598,9 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   sleep 8
   for i in $(seq 1 20); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c 'quick picks:' || true)" -gt "$qp" ] && break; sleep 1; done
   sleep 2
-  # (one step down: the row is the second, under YouTube Music's first shelf or under the box's
-  # own Quick picks, and run 527's two steps put it above the screen's top)
-  key DPAD_DOWN; sleep 2.5
+  # (no step down: signed out, Listen again leads the tab and has the focus, the box's own Quick
+  # picks under it once they come; run 643's one step passed both, function critic round 24)
+  sleep 0.5
   yshot ytm-listen-again
   adb logcat -d -s NeonYouTube:I | grep -E "music rows=|quick picks" | tail -n 6 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   # (the radios the picks come from: run 563's YouTube Music answered "next" with 403 Forbidden)
