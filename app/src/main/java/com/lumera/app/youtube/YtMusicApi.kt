@@ -399,8 +399,24 @@ object YtMusicApi {
      */
     suspend fun discography(title: String, browseId: String, params: String?): YtRow? = withContext(Dispatchers.IO) {
         val root = post("browse", "\"browseId\":${quote(browseId)}" + (params?.let { ",\"params\":${quote(it)}" } ?: "")) ?: return@withContext null
-        val items = YtMusicParse.shelves(root).flatMap { it.items }.mapNotNull { videoOf(it) }.distinctBy { it.key }
-        Log.i(TAG, "discography $browseId: ${items.size} for '$title'")
+        val items = YtMusicParse.shelves(root).flatMap { it.items }.mapNotNull { videoOf(it) }.distinctBy { it.key }.toMutableList()
+        // (and its further parts, where a long discography has them, up to some 200 sleeves:
+        // function critic round 24 found only the first part)
+        var next = YtMusicParse.continuation(root)
+        var parts = 0
+        while (parts < 4 && items.size < 200) {
+            val key = next ?: break
+            val more = post("browse?ctoken=$key&continuation=$key&type=next", null)
+                ?.takeIf { YtMusicParse.shelves(it).isNotEmpty() }
+                ?: post("browse", "\"continuation\":${quote(key)}")
+                ?: break
+            val got = YtMusicParse.shelves(more).flatMap { it.items }.mapNotNull { videoOf(it) }.filter { v -> items.none { it.key == v.key } }
+            parts++
+            if (got.isEmpty()) break
+            items += got
+            next = YtMusicParse.continuation(more)?.takeIf { it != key }
+        }
+        Log.i(TAG, "discography $browseId: ${items.size} for '$title' in ${parts + 1} parts")
         if (items.isEmpty()) null else YtRow(title, items, null, 0)
     }
 

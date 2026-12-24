@@ -528,7 +528,9 @@ function songRow(s, i, opts = {}) {
   // critic round 17 found the length gone behind a wide "plays in" pill)
   const sub = (s.c ? `<span class="a">${esc(s.c)}</span>` : '') +
     // (and one's own song tagged as one's own, as the others' are with their names: looks critic round 23)
-    [s.d && fmt(s.d), opts.mine ? `<span class="by">♪ ${esc(T.you)}</span>` : s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? ' · ' : ''}${x}</span>`).join('');
+    // (but not where the row says when it plays, "ca 12 min": the length there cut the artist,
+    // looks critic round 24)
+    [!opts.mine && s.d && fmt(s.d), opts.mine ? `<span class="by">♪ ${esc(T.you)}</span>` : s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? ' · ' : ''}${x}</span>`).join('');
   li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}" data-key="${esc(s.id || s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
     (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +
@@ -662,24 +664,34 @@ async function search(q) {
     return;
   }
   if (items === 'slow') { $('results').innerHTML = `<li class="emptyNote">${esc(T.slowSearch)}</li>`; return; }
-  if (!items.length) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noHits)}</li>`; return; }
+  drawResults(items, seq, 0);
+}
+// (drawn again from what came, never asked again: Back from an album went to the TV once more,
+// spent one of the guest's asks and lost the place in the list; function critic round 24)
+function drawResults(items, seq, scrollTo) {
+  $('results').innerHTML = '';
+  const albums = items.albums || [];
+  // (albums alone, with no song matching, are still hits)
+  if (!items.length && !albums.length) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noHits)}</li>`; return; }
   shown = items;
   items.forEach((s, i) => $('results').append(songRow(s, i, { add: true })));
   // (and a few albums under the songs, each opened here as its songs, with a way back)
-  const albums = items.albums || [];
   if (albums.length) {
     const d = document.createElement('li'); d.className = 'divider'; d.textContent = T.albums; $('results').append(d);
-    albums.forEach((a, i) => $('results').append(albumRow(a, items.length + i, q, seq)));
+    albums.forEach((a, i) => $('results').append(albumRow(a, items.length + i, items, seq)));
   }
+  const pane = $('results').closest('.pane');
+  if (scrollTo && pane) pane.scrollTop = scrollTo;
 }
-function albumRow(a, i, q, seq) {
+function albumRow(a, i, items, seq) {
   const li = document.createElement('li');
   li.className = 'row album';
   li.style.setProperty('--i', Math.min(i, 12));
   li.innerHTML = `<img loading="lazy" alt="" src="${esc(a.th || '')}" data-name="${esc(a.t)}" data-key="${esc(a.id)}"><div class="txt"><div class="t">${esc(a.t)}</div><div class="s"><span class="a">${esc(T.album)}${a.s ? ' · ' + esc(a.s) : ''}</span></div></div><span class="chev">›</span>`;
   li.addEventListener('click', async function open() {
     if (seq !== searchSeq) return;
-    const back = () => search(q);
+    const at = $('results').closest('.pane')?.scrollTop || 0;
+    const back = () => { if (seq === searchSeq) drawResults(items, seq, at); };
     shown = [];
     $('results').innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`;
     const got = await ask('list', { id: a.id });

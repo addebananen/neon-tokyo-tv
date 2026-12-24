@@ -693,7 +693,7 @@ fun FeedScreen(
                         onSeeAll = if (com.lumera.app.os.NeonOs.active && feed === model.library && !shortsRow) ({
                             val key = com.lumera.app.youtube.YtLocalLists.keyOfType(row.type)
                             if (key != null) model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "ON THIS TV") { com.lumera.app.youtube.YtLocalLists.listRow(key) })
-                            else model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, LIBRARY_PAGE) { model.libraryRow(row.title, row.type) })
+                            else model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, LIBRARY_PAGE, library = true) { model.libraryRow(row.title, row.type) })
                         }) else null
                     )
                     }
@@ -702,17 +702,22 @@ fun FeedScreen(
                 // what signing in adds, with the way in: one short row over an empty screen read as
                 // a page that hadn't loaded; looks critic round 23, m-115)
                 if (com.lumera.app.os.NeonOs.active && feed === model.library && onSignIn != null && !state.loading && state.rows.size <= 3) item(key = "lib-sign-in") {
-                    Row(Modifier.padding(start = LocalYtGutter.current, top = 22.dp, end = 55.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.AccountCircle, null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.size(30.dp))
+                    // (the chip under the words, on their left edge: beside them it lined up with
+                    // nothing; looks critic round 24, m-116)
+                    Row(Modifier.padding(start = LocalYtGutter.current, top = 22.dp, end = 55.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Rounded.AccountCircle, null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.padding(top = 1.dp).size(30.dp))
                         Spacer(Modifier.width(14.dp))
-                        Column(Modifier.widthIn(max = 560.dp)) {
+                        Column(Modifier.widthIn(max = 600.dp)) {
                             Text("Your YouTube library comes with signing in", style = Yt.body(16.sp, Yt.Text, FontWeight.Medium))
-                            Text("Playlists, liked videos and history from any screen, beside what this TV keeps", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 2.dp))
+                            Text("Playlists, liked videos and history from any screen, plus what\u2019s saved on this TV", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 2.dp))
+                            // (reached from the rows only: Right from the menu's Library, level with it, landed
+                            // here instead of on the first card; run 643, m-116; and Right from it goes
+                            // nowhere: it went on to the header's Search, function critic round 24)
+                            TextChip("Sign in", lit = true, modifier = Modifier.padding(top = 14.dp).focusProperties {
+                                canFocus = feedFocused
+                                right = FocusRequester.Cancel
+                            }) { onSignIn() }
                         }
-                        Spacer(Modifier.width(22.dp))
-                        // (reached from the rows only: Right from the menu's Library, level with it, landed
-                        // here instead of on the first card; run 643, m-116)
-                        TextChip("Sign in", lit = true, modifier = Modifier.padding(top = 18.dp).focusProperties { canFocus = feedFocused }) { onSignIn() }
                     }
                 }
                 if (state.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
@@ -848,12 +853,16 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     }
     // (a Library row's own page: read again as what the TV keeps changes, and let go once the row
     // is empty: function critic round 23 found a card taken out of History still on its page)
-    if (com.lumera.app.os.NeonOs.active && screen.eyebrow == LIBRARY_PAGE) LaunchedEffect(screen) {
+    // (only a row of the TV's own: an account's row pages on, and function critic round 24 found
+    // a signed-in History page put back to its first page every 30 s; marked on the page, not by
+    // its eyebrow, which an artist named "Library" would share)
+    if (com.lumera.app.os.NeonOs.active && screen.library) LaunchedEffect(screen) {
         kotlinx.coroutines.flow.merge(
             com.lumera.app.youtube.LocalResume.version.drop(1),
             com.lumera.app.youtube.MusicListens.changes.drop(1),
             com.lumera.app.youtube.YtLocalLists.changes.drop(1)
         ).collect {
+            if (row?.raw != null) return@collect
             val now = runCatching { screen.load() }.getOrNull()
             if (now == null || now.items.isEmpty()) { if (model.stack.value.lastOrNull() == screen) model.pop() } else row = now
         }
@@ -871,7 +880,7 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     var refocusAt by remember(screen) { mutableStateOf(-1) }
     var sizeWas by remember(screen) { mutableStateOf(-1) }
     val again = remember { FocusRequester() }
-    if (com.lumera.app.os.NeonOs.active && (listKey != null || screen.eyebrow == LIBRARY_PAGE)) LaunchedEffect(row) {
+    if (com.lumera.app.os.NeonOs.active && (listKey != null || screen.library)) LaunchedEffect(row) {
         val items = row?.items ?: return@LaunchedEffect
         val n = items.size
         val was = sizeWas

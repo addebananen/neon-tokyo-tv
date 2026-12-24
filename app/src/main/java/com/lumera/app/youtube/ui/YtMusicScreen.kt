@@ -670,7 +670,9 @@ private fun washOf(c: Color): Color = com.lumera.app.os.glowOf(c, Yt.GlowDeep)
 @Composable
 private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modifier: Modifier) {
     // (a video's 4:3 picture in a 16:9 frame loses exactly its black bars; a hair more hides their edge)
-    val zoom by animateFloatAsState(if (cover?.contains("ytimg") == true) 1.02f else 1f, tween(500), label = "artZoom")
+    // (1.12: a hair more left the foot of an old video's burned-in "HD" mark as a white wedge in its
+    // corner; both critics of round 24 read it as a drawing fault, m-137-m-139)
+    val zoom by animateFloatAsState(if (cover?.contains("ytimg") == true) 1.12f else 1f, tween(500), label = "artZoom")
     val ctx = LocalContext.current
     val shown = remember { arrayOf<String?>(null) }
     val request = remember(cover) {
@@ -843,8 +845,12 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
                     if (System.currentTimeMillis() - sk.second > 3000) return@LaunchedEffect
                     // (one notice at a time: a party's news just said, "Erik skipped ...", has its
                     // moment first; looks critic round 23 read both at once, m-136)
+                    // (and waits until the party's line has gone, PARTY_NEWS_MS: function critic round 24
+                    // still read both together; one that would wait long is left out, the party's
+                    // line has told the change)
                     val partyAt = YtParty.info.value?.lastEventAt ?: 0L
-                    val wait = if (partyAt > 0) 3_000L - (android.os.SystemClock.uptimeMillis() - partyAt) else 0L
+                    val wait = if (partyAt > 0) PARTY_NEWS_MS + 300L - (android.os.SystemClock.uptimeMillis() - partyAt) else 0L
+                    if (wait > 5_000L) return@LaunchedEffect
                     if (wait > 0) delay(wait)
                     skipSaid = osSkipped(sk.first)
                     delay(2600)
@@ -945,11 +951,24 @@ private fun PartyCard(info: YtParty.Info) {
             else osEn("${g.size} med: ", "${g.size} here: ") + g.take(5).joinToString(", ") + if (g.size > 5) " +${g.size - 5}" else "",
             style = Yt.body(13.sp, Yt.Muted), maxLines = 2
         )
-        AnimatedContent(info.lastEvent, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
+        // (Neon Tokyo OS: the party's news for a moment, PARTY_NEWS_MS, not for good: one notice at a
+        // time with the skip note on the time line; function critic round 24, m-137)
+        val newsAt = info.lastEventAt
+        val newsOn by androidx.compose.runtime.produceState(true, newsAt) {
+            value = true
+            if (!NeonOs.active || newsAt <= 0L) return@produceState
+            val left = PARTY_NEWS_MS - (android.os.SystemClock.uptimeMillis() - newsAt)
+            if (left > 0) delay(left)
+            value = false
+        }
+        AnimatedContent(info.lastEvent?.takeIf { newsOn }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
             if (e != null) Text("♪ $e", style = Yt.body(13.sp, Yt.Sun, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
+
+/** Neon Tokyo OS: how long a party's news stays on Now Playing's party card. */
+private const val PARTY_NEWS_MS = 8_000L
 
 /** One of the right pane's two tabs: the queue or the words. Lit when chosen, white-hot in focus. */
 @Composable

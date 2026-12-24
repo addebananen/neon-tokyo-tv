@@ -123,7 +123,8 @@ object YtParty {
     private val seenMessages = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 400
     }
-    private val lists = HashMap<String, YtVideo>()
+    // (in the order they came, so the oldest album goes first once there are many: function critic round 24)
+    private val lists = LinkedHashMap<String, YtVideo>()
     private var lastSkipAt = 0L
     private var lastActivityAt = 0L
     private var watched: Player? = null
@@ -720,7 +721,12 @@ object YtParty {
                 })
             }
             "list" -> {
-                val pl = lists[m.optString("id")] ?: return
+                // (a list the TV no longer knows, after a restart, is answered as no answer: the phone
+                // waited out its own timeout before; function critic round 24)
+                val pl = lists[m.optString("id")] ?: run {
+                    reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("noanswer", true))
+                    return
+                }
                 if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
                 // (10 s, inside the phone's 20: a list YouTube never sent is said as no answer, not as
                 // an empty playlist; function critic round 12)
