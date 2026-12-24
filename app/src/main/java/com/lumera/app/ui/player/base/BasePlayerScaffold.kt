@@ -347,6 +347,14 @@ fun BasePlayerScaffold(
     // (a number key's jump keeps the bar up longer, to see where it landed: gone in 1.5 s, the
     // shot after it showed a corner notice alone, critic film round 35)
     var seekOverlayLong by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: a number key's jump said over the knob it moved, "50%  ·  3:00" (critic film
+    // round 36: in the corner notice it stood 560 px from the knob it described)
+    var numberJump by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(numberJump) {
+        if (numberJump == null) return@LaunchedEffect
+        delay(2_800)
+        numberJump = null
+    }
     var showPauseOverlay by remember { mutableStateOf(false) }
     var showSubtitleOffsetBar by remember { mutableStateOf(false) }
     var showSubtitleSizeBar by remember { mutableStateOf(false) }
@@ -1150,7 +1158,8 @@ fun BasePlayerScaffold(
                             markInteraction()
                             playbackController.seekTo(to)
                             // ("50%", as English writes it, critic film round 35)
-                            notify(if (n == 0) "From the start" else "${n}0%  \u00B7  ${formatTime(to)}")
+                            val words = if (n == 0) "From the start" else "${n}0%  \u00B7  ${formatTime(to)}"
+                            if (showControls) notify(words) else numberJump = words
                             seekOverlayLong = true
                             if (showControls) scheduleHideControls() else showSeekOverlayTemporarily()
                             android.util.Log.i("NeonMoments", "number key $n: to ${to / 1000} s")
@@ -1447,7 +1456,8 @@ fun BasePlayerScaffold(
                 durationMs = uiState.durationMs,
                 thumbnailer = thumbnailer,
                 previewing = pendingPreviewSeekPosition != null,
-                accent = accent
+                accent = accent,
+                jump = numberJump
             )
         }
 
@@ -3605,7 +3615,9 @@ private fun SeekOverlay(
     durationMs: Long,
     thumbnailer: SeekThumbnailer? = null,
     previewing: Boolean = false,
-    accent: Color = MaterialTheme.colorScheme.primary
+    accent: Color = MaterialTheme.colorScheme.primary,
+    /** Neon Tokyo OS: a number key's jump, said in a pill over the knob. */
+    jump: String? = null
 ) {
     // Neon Tokyo OS: the same bar and times as the full controls, only without the buttons
     if (com.lumera.app.os.NeonOs.active) {
@@ -3639,8 +3651,28 @@ private fun SeekOverlay(
                 )
             }
             // Same box, glow and place as the line in the full controls, so nothing jumps between them
-            Box(Modifier.fillMaxWidth().height(20.dp)) {
+            var barW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+            var pillW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+            Box(Modifier.fillMaxWidth().height(20.dp).onSizeChanged { barW = it.width }) {
                 ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = light)
+                if (jump != null && durationMs > 0L) {
+                    val at = (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                    Text(
+                        jump,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                        color = Color.White,
+                        modifier = Modifier
+                            .wrapContentSize(unbounded = true)
+                            .onSizeChanged { pillW = it.width }
+                            .offset {
+                                val x = (barW * at - pillW / 2f).coerceIn(0f, (barW - pillW).toFloat().coerceAtLeast(0f))
+                                IntOffset(x.roundToInt(), -27.dp.roundToPx())
+                            }
+                            .background(Color(0xE60A1020), RoundedCornerShape(10.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(6.dp))
             OsTimeRow(currentPositionMs, durationMs)
