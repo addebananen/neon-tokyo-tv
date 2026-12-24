@@ -365,6 +365,27 @@ internal fun toggleChat(context: android.content.Context, now: com.lumera.app.yo
  * whole). Fetched only while it shows.
  */
 @Composable
+/**
+ * Neon Tokyo OS: the live chat's heading, a red LIVE mark and CHAT with how many watch: one for the
+ * chat and for its waiting panel, so nothing moves when the chat comes (looks critic round 30).
+ */
+@Composable
+internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Boolean = false, watching: String = "") {
+    if (!replay) {
+        Text(
+            "LIVE", style = YtType.eyebrow(11.sp, Color.White),
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+    }
+    Text(
+        if (replay) "CHAT REPLAY" else ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: "")),
+        style = YtType.eyebrow(11.sp, Yt.Muted),
+        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+    )
+}
+
+@Composable
 internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null) {
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
     // (Neon Tokyo OS: the message pinned over the chat, on its own line at the panel's top, as
@@ -461,20 +482,21 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 else Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
         ) {
             // (a finished stream's chat is no live one: no red LIVE mark over a replay)
-            if (replayAt == null) {
+            if (os) LiveChatHead(replay = replayAt != null, watching = watching)
+            else {
+                if (replayAt == null) {
+                    Text(
+                        "LIVE", style = YtType.eyebrow(11.sp, Color.White),
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
                 Text(
-                    "LIVE", style = YtType.eyebrow(11.sp, Color.White),
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+                    "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
+                    style = Yt.body(13.sp, Color.White, FontWeight.Medium),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.width(10.dp))
             }
-            Text(
-                if (os && replayAt != null) "CHAT REPLAY"
-                else if (os) ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: ""))
-                else "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
-                style = if (os) YtType.eyebrow(11.sp, Yt.Muted) else Yt.body(13.sp, Color.White, FontWeight.Medium),
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
         }
         pinned?.takeIf { os }?.let { pin ->
             Row(

@@ -1063,9 +1063,19 @@ class YtModel(private val scope: CoroutineScope) {
                             // unliked songs kept all session)
                             // (the last one met in reading order, not the furthest back: an old song liked
                             // again comes first, and took hundreds with it; function critic round 29)
+                            // (and met only where two known songs are read one after the other in their
+                            // old order: a lone old song liked again, the only known one on the pages read,
+                            // still cut the list there; function critic round 30. A list of one known
+                            // song meets on it.)
                             var metUpTo = -1
+                            var prevKnown = -1
                             val songs = LinkedHashMap<String, YtVideo>()
-                            fun take(items: List<YtVideo>) = items.filter { HomeRows.looksLikeMusic(it) }.forEach { if (it.id in knownIds) { met = true; metUpTo = knownAt[it.id] ?: metUpTo }; songs.putIfAbsent(it.id, it) }
+                            fun take(items: List<YtVideo>) = items.filter { HomeRows.looksLikeMusic(it) }.forEach {
+                                val at = knownAt[it.id]
+                                if (at != null && (known.size == 1 || (prevKnown in 0 until at))) { met = true; metUpTo = at }
+                                prevKnown = at ?: -1
+                                songs.putIfAbsent(it.id, it)
+                            }
                             fun merged() = (songs.values + known.filterIndexed { i, it -> it.id !in songs && i > metUpTo }).take(LIKED_SONGS_MAX)
                             fun doneReading() = met && HomeRows.likedComplete
                             // (as songs: square, played as songs, its See all counting songs)
