@@ -148,13 +148,16 @@ object YtMusicApi {
             "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
         val root = post("next", ask) ?: return@withContext emptyList()
         YtMusicParse.relatedId(root)?.let { relatedIds[videoId] = it }
-        var items = YtMusicParse.queue(root)
+        // (the record in a music video's place, and which video each stands for: the song asked
+        // from is never its own record next)
+        val swapped = HashMap<String, String>()
+        var items = YtMusicParse.queue(root, preferSongs = com.lumera.app.os.NeonOs.active, swapped = swapped)
         val key = YtMusicParse.radioContinuation(root)
         if (items.size < 40 && key != null) post("next?ctoken=$key&continuation=$key&type=next", ask)?.let { more ->
-            items = (items + YtMusicParse.queue(more)).distinctBy { it.videoId }
+            items = (items + YtMusicParse.queue(more, preferSongs = com.lumera.app.os.NeonOs.active, swapped = swapped)).distinctBy { it.videoId }
         }
-        val songs = items.mapNotNull { videoOf(it) }.filter { it.id != videoId }
-        Log.i(TAG, "radio from $videoId: ${songs.size} songs (${songs.take(3).joinToString { "${it.title} / ${it.channel}" }})")
+        val songs = items.mapNotNull { videoOf(it) }.filter { it.id != videoId && swapped[it.id] != videoId }
+        Log.i(TAG, "radio from $videoId: ${songs.size} songs, ${songs.count { it.kind == YtVideo.Kind.Music }} records (${songs.take(3).joinToString { "${it.title} / ${it.channel}" }})")
         songs
     }
 
@@ -200,8 +203,8 @@ object YtMusicApi {
      */
     suspend fun watchList(playlistId: String): List<YtVideo> = withContext(Dispatchers.IO) {
         val root = post("next", "\"playlistId\":${quote(playlistId)},\"isAudioOnly\":true,\"enablePersistentPlaylistPanel\":true") ?: return@withContext emptyList()
-        YtMusicParse.queue(root).mapNotNull { videoOf(it) }.distinctBy { it.id }
-            .also { Log.i(TAG, "list $playlistId: ${it.size} songs") }
+        YtMusicParse.queue(root, preferSongs = com.lumera.app.os.NeonOs.active).mapNotNull { videoOf(it) }.distinctBy { it.id }
+            .also { Log.i(TAG, "list $playlistId: ${it.size} songs (${it.count { v -> v.kind == YtVideo.Kind.Music }} records)") }
     }
 
     /** An album, a playlist or an artist, whole: its header and its shelves. */

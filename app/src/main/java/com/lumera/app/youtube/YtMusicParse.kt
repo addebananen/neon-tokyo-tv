@@ -340,11 +340,26 @@ object YtMusicParse {
      * The songs of a radio or a queue (the "next" answer's playlist panel), in order. A song's
      * wrapper may carry its music video as a counterpart: that one is the same song, left out.
      */
-    fun queue(root: JsonElement): List<Item> {
+    fun queue(root: JsonElement, preferSongs: Boolean = false, swapped: MutableMap<String, String>? = null): List<Item> {
         val out = mutableListOf<Item>()
         walk(root) { key, value ->
             when {
                 key == "counterpart" -> false
+                // (Neon Tokyo OS: [preferSongs], a music video whose song is beside it as its
+                // counterpart plays as that song, the record, as YouTube Music's Song mode does:
+                // function critic round 21 found a radio of official videos, their intros skipped
+                // as "non-music", covers guessed and lyrics timed to the record)
+                preferSongs && key == "playlistPanelVideoWrapperRenderer" && value.isJsonObject -> {
+                    val w = value.asJsonObject
+                    val primary = w.obj("primaryRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) }
+                    val song = w.arr("counterpart")?.firstNotNullOfOrNull { c -> c.obj()?.obj("counterpartRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) } }
+                        ?.takeIf { it.type == Type.Song }
+                    if (primary != null && primary.type != Type.Song && song != null) {
+                        out += song.copy(albumId = song.albumId ?: primary.albumId)
+                        if (song.videoId != null && primary.videoId != null) swapped?.put(song.videoId, primary.videoId)
+                    } else primary?.let { out += it }
+                    false
+                }
                 key == "playlistPanelVideoRenderer" && value.isJsonObject -> { panelItem(value.asJsonObject)?.let { out += it }; false }
                 else -> true
             }

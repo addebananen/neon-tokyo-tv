@@ -122,6 +122,24 @@ class YtMusicParseTest {
     }
 
     @Test
+    fun aMusicVideoPlaysAsItsRecordWhenSongsAreWanted() {
+        fun panel(id: String, title: String, type: String) = """{"playlistPanelVideoRenderer":{"videoId":"$id","title":{"runs":[{"text":"$title"}]},
+            "longBylineText":{"runs":[{"text":"Queen"}]},"lengthText":{"runs":[{"text":"4:08"}]},
+            "navigationEndpoint":{"watchEndpoint":{"videoId":"$id","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"$type"}}}}}}"""
+        val json = """{"contents":[{"playlistPanelVideoWrapperRenderer":{"primaryRenderer":${panel("VIDEO1", "Under Pressure (Official Video)", "MUSIC_VIDEO_TYPE_OMV")},
+            "counterpart":[{"counterpartRenderer":${panel("SONG1", "Under Pressure", "MUSIC_VIDEO_TYPE_ATV")}}]}}]}"""
+        val root = YtMusicParse.parse(json)!!
+        // as it was: the video
+        assertEquals(listOf("VIDEO1"), YtMusicParse.queue(root).map { it.videoId })
+        // songs wanted: its record, and which video it stands for
+        val swapped = HashMap<String, String>()
+        val songs = YtMusicParse.queue(root, preferSongs = true, swapped = swapped)
+        assertEquals(listOf("SONG1"), songs.map { it.videoId })
+        assertEquals(YtMusicParse.Type.Song, songs[0].type)
+        assertEquals("VIDEO1", swapped["SONG1"])
+    }
+
+    @Test
     fun pageContinuationIsTheListsOwn() {
         // a chip's reload key comes first in the answer; the list's own key is the one that goes on
         val root = YtMusicParse.parse("""{"header":{"chipCloudRenderer":{"chips":[{"reloadContinuationData":{"continuation":"CHIP"}}]}},
