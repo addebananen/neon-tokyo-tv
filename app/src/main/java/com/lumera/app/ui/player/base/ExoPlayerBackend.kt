@@ -751,6 +751,12 @@ class ExoPlayerBackend(
         _uiState.update { it.copy(audioDelayMs = safe) }
     }
 
+    override fun setAudioOutput(device: android.media.AudioDeviceInfo?): Boolean {
+        if (released) return false
+        val player = exoPlayer ?: return false
+        return runCatching { player.setPreferredAudioDevice(device) }.isSuccess
+    }
+
     override fun setNightMode(on: Boolean): Boolean {
         if (released) return false
         _uiState.update { it.copy(nightMode = on) }

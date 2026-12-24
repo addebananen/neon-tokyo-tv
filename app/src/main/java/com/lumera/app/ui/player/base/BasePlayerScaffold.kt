@@ -1725,6 +1725,9 @@ fun BasePlayerScaffold(
         var osMatchRate by remember { mutableStateOf(com.lumera.app.BuildConfig.NEON_OS && com.lumera.app.os.DisplayPrefs.matchRate(context)) }
         // (read as the panel opens: where the sound goes is a call to the TV's audio service)
         val soundToNow = remember(activePanel == PlayerPanel.TOOLS) { if (com.lumera.app.os.NeonOs.active) osSoundTo(context) else "" }
+        // (with no overlay to open the Control Center's sound page, the outputs themselves, chosen
+        // in turn here: the film's sound alone, the TV's own choice again after the last)
+        var soundOut by remember { mutableStateOf<android.media.AudioDeviceInfo?>(null) }
         val toolsItems = run {
             val fitLabel = when (uiState.resizeMode) {
                 ResizeModes.FILL -> "Fill the screen"
@@ -1747,7 +1750,7 @@ fun BasePlayerScaffold(
                 // Neon Tokyo OS: where the sound goes, the TV or the headphones, said on the row;
                 // OK opens the Control Center's sound page over the film, its Bluetooth devices and
                 // "Pair new" with it, so headphones come on without leaving it (critic film round 28)
-                if (com.lumera.app.os.NeonOs.active) add(PanelItem("route", "Sound to", soundToNow))
+                if (com.lumera.app.os.NeonOs.active) add(PanelItem("route", "Sound to", soundOut?.let(::osOutputName) ?: soundToNow))
                 add(PanelItem("night", "Night mode", when {
                     passthrough -> "Sound goes straight to the soundbar: use its night mode"
                     uiState.nightMode -> "On · quieter bangs, clearer voices"
@@ -1837,9 +1840,24 @@ fun BasePlayerScaffold(
                     }
                     "lights" -> onCinemaLightsChange?.invoke(!cinemaLightsOn)
                     "route" -> {
-                        android.util.Log.i("NeonFilm", "sound to: $soundToNow, opening the sound page")
-                        if (com.lumera.app.overlay.NeonOverlayService.openControlPage(com.lumera.app.control.CcPage.Audio)) closePanel()
-                        else notify("Turn on Neon Tokyo\u2019s overlay to choose where the sound goes")
+                        if (com.lumera.app.overlay.NeonOverlayService.openControlPage(com.lumera.app.control.CcPage.Audio)) {
+                            android.util.Log.i("NeonFilm", "sound to: $soundToNow, opening the sound page")
+                            closePanel()
+                        } else {
+                            val outs = osSoundOuts(context)
+                            if (outs.size <= 1) {
+                                android.util.Log.i("NeonFilm", "sound to: $soundToNow, the only output")
+                                notify("The sound goes to ${outs.firstOrNull()?.let(::osOutputName) ?: soundToNow}, the only way out here")
+                            } else {
+                                val at = outs.indexOfFirst { it.id == soundOut?.id }
+                                val next = outs.getOrNull(at + 1)
+                                if (playbackController.setAudioOutput(next)) {
+                                    soundOut = next
+                                    android.util.Log.i("NeonFilm", "sound to: ${next?.let(::osOutputName) ?: "the TV's choice"} (${outs.size} outputs)")
+                                    notify(if (next != null) "The film's sound to ${osOutputName(next)}" else "The film's sound where the TV sends it")
+                                } else notify("This player can't choose where the sound goes")
+                            }
+                        }
                     }
                     "match" -> {
                         osMatchRate = !osMatchRate
@@ -1902,9 +1920,11 @@ fun BasePlayerScaffold(
             exit = fadeOut(tween(300)),
             // (OS: its end on the player's keyline with the buttons and the clock, critic film
             // round 22: it ended 31 px past them)
+            // (OS: with a tall panel open on the right, at the left instead: over Picture & sound
+            // it covered the panel's head, critic film batch 59)
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 28.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 32.dp)
+                .align(if (com.lumera.app.os.NeonOs.active && activePanel != PlayerPanel.NONE && activePanel != PlayerPanel.AUDIO && activePanel != PlayerPanel.SUBTITLES) Alignment.TopStart else Alignment.TopEnd)
+                .padding(top = 28.dp, start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 32.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 32.dp)
         ) {
             noticeText?.let { PlayerNoticePill(it, accent) }
         }
@@ -3071,7 +3091,7 @@ private fun BoxScope.OsTrackPopover(
             // round 28; it says where it looked: the OS asks OpenSubtitles for every film, round 15)
             val offOnly = !audio && rows.size == 1
             rows.forEachIndexed { i, row ->
-                OsPopoverRow(row.name, if (offOnly && i == 0) row.detail ?: "None in the film or on OpenSubtitles" else row.detail, checked = i == current, requester = requesters[i]) { onSelect(row.id) }
+                OsPopoverRow(row.name, if (offOnly && i == 0) row.detail ?: "None in the film or online" else row.detail, checked = i == current, requester = requesters[i]) { onSelect(row.id) }
             }
             // (what is kept for the series, as the row that takes it back)
             if (seriesKept != null && onForgetSeries != null) {
@@ -6389,6 +6409,34 @@ internal fun osSoundTo(context: android.content.Context): String = runCatching {
         else -> "TV"
     }
 }.getOrDefault("TV")
+
+/** The ways out for the film's sound a person would choose between, one of each kind (HDMI, Bluetooth, USB...). */
+internal fun osSoundOuts(context: android.content.Context): List<android.media.AudioDeviceInfo> = runCatching {
+    val am = context.getSystemService(android.media.AudioManager::class.java) ?: return@runCatching emptyList()
+    // (26 and 27: Bluetooth LE headset and speaker, 29: HDMI eARC, by number for the older SDK)
+    val kinds = listOf(
+        android.media.AudioDeviceInfo.TYPE_HDMI, android.media.AudioDeviceInfo.TYPE_HDMI_ARC, 29,
+        android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 26, 27,
+        android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        android.media.AudioDeviceInfo.TYPE_LINE_DIGITAL, android.media.AudioDeviceInfo.TYPE_LINE_ANALOG
+    )
+    am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+        .filter { it.isSink && it.type in kinds }
+        .sortedBy { kinds.indexOf(it.type) }
+        .distinctBy { osOutputName(it) }
+}.getOrDefault(emptyList())
+
+/** "TV", "Soundbar or receiver", "WH-1000XM5", "USB audio": an output as a person names it. */
+internal fun osOutputName(device: android.media.AudioDeviceInfo): String = when (device.type) {
+    android.media.AudioDeviceInfo.TYPE_HDMI, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "TV"
+    android.media.AudioDeviceInfo.TYPE_HDMI_ARC, 29 -> "Soundbar or receiver"
+    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 26, 27 -> device.productName?.toString()?.trim()?.takeIf { it.isNotBlank() } ?: "Bluetooth"
+    android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "USB audio"
+    android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Headphones"
+    else -> "Line out"
+}
 
 /** The described track to pick: the one in the language of the track playing, else the only one when none is said. */
 internal fun osDescribedPick(tracks: List<PlayerTrackOption>, playing: PlayerTrackOption?): PlayerTrackOption? {
