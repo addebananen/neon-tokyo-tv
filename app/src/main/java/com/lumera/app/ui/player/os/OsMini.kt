@@ -85,10 +85,14 @@ object OsMini {
      */
     fun key(e: KeyEvent): Boolean {
         if (!on) {
-            // (the release of the Back that stopped it)
-            if (swallowBackUp && e.keyCode == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) {
-                swallowBackUp = false
-                heldStop = false
+            // (the rest of the Back held that stopped it, its repeats and its release: the repeats
+            // let through went on as a Back held on the page, which leaves the app for the box's
+            // Home, CI run 660's player-corner-stopped)
+            if (swallowBackUp && e.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (e.action == KeyEvent.ACTION_UP) {
+                    swallowBackUp = false
+                    heldStop = false
+                }
                 return true
             }
             return false
