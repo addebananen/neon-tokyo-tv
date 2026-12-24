@@ -723,7 +723,9 @@ private fun DetailsScreenBody(
                 }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                // (OS: the gaps under the title a little tighter, so its top stands 16 dp clear of the
+                // profile badge without the rows below moving down, critic film round 36)
+                Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 14.dp else 16.dp))
 
                 // (Neon Tokyo OS: "Film", as Home and the rail say it)
                 val typeLabel = if (com.lumera.app.os.NeonOs.active && currentMovie.type == "movie") "Film"
@@ -880,7 +882,7 @@ private fun DetailsScreenBody(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 16.dp else 24.dp))
                 // Kept to the shaded left side so it stays readable over bright artwork
                 // Neon Tokyo OS: three lines, kept within the shaded side over a pool of night
                 // (critic round 2: four lines ran out to x 790 onto sand and cloud); a longer story
@@ -924,7 +926,7 @@ private fun DetailsScreenBody(
                         .widthIn(max = 560.dp)
                         .entranceStep(2, heroPlayed)
                 )
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 26.dp else 32.dp))
 
                 val firstEpisode = remember(currentMovie.id, currentMovie.videos) {
                     findFirstEpisode(currentMovie.videos)

@@ -1395,8 +1395,11 @@ private fun OsPosterCell(
         // (balanced breaking gives up when the balance runs to a third line: "The Big" over
         // "Bang Theo…", where "The Big Bang" over "Theory" fits, critic film round 34)
         var plainBreak by remember(name) { mutableStateOf(false) }
+        // (cut on the last whole letter of line two, never "Funny and …" with a space before the
+        // dots, critic film round 36)
+        var cut by remember(name) { mutableStateOf<String?>(null) }
         Text(
-            shown,
+            cut ?: shown,
             fontFamily = GlassFamily, fontSize = nameSize.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
             color = Color.White.copy(alpha = if (focused) 0.96f else 0.74f),
             // (two lines, kept for every name so the year lines stand level: on one, four names
@@ -1413,7 +1416,14 @@ private fun OsPosterCell(
             // (one size for every caption, a long one ending in "…" on its second line: stepped
             // down to fit, "The Big Bang Theory" stood 2 pt smaller and its year line higher than
             // the row's, critic film round 35)
-            onTextLayout = { r -> if (r.hasVisualOverflow && !plainBreak) plainBreak = true },
+            onTextLayout = { r ->
+                if (r.hasVisualOverflow && !plainBreak) plainBreak = true
+                else if (cut == null && r.lineCount >= 2 && r.isLineEllipsized(1)) {
+                    val end = r.getLineEnd(1, visibleEnd = true).coerceAtMost(shown.length)
+                    val kept = shown.take(end).trimEnd().trimEnd(',', '.', ':', ';', '-', '\u2013')
+                    if (kept.isNotEmpty() && kept.length < shown.length) cut = kept + "\u2026"
+                }
+            },
             modifier = Modifier.padding(horizontal = 2.dp)
         )
         Text(

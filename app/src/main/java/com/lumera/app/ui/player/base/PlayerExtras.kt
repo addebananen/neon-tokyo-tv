@@ -950,12 +950,16 @@ internal fun NextUpCard(
                             .clip(RoundedCornerShape(15.dp))
                             .drawBehind {
                                 drawRect(Color.White.copy(alpha = 0.08f))
-                                // (the time left, full when it starts and running out towards
-                                // the key: filling up from nothing, at 7 s only a sliver showed
-                                // past the keycap, critic film round 36)
-                                drawRect(fill.copy(alpha = 0.36f), size = Size(size.width * (1f - ring).coerceIn(0f, 1f), size.height))
+                                // (the time left as Skip intro and Start over show theirs, a round
+                                // cyan line along the pill's foot clear of its ends: a fill behind
+                                // the keycap was a third way of counting, critic film round 36)
+                                val inset = 14.dp.toPx()
+                                val y = size.height - 3.dp.toPx()
+                                val run = (size.width - 2 * inset).coerceAtLeast(0f)
+                                drawLine(fill.copy(alpha = 0.22f), Offset(inset, y), Offset(inset + run, y), strokeWidth = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                drawLine(fill, Offset(inset, y), Offset(inset + run * (1f - ring).coerceIn(0f, 1f), y), strokeWidth = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                             }
-                            .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
+                            .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 7.dp)
                     ) {
                         com.lumera.app.os.OsKeyHint(
                             "OK",

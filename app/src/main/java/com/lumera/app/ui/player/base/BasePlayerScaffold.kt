@@ -1434,8 +1434,11 @@ fun BasePlayerScaffold(
         // (the landing time only while the jump waits to be made: kept on after it, the film
         // played on under it and the disc said 1:44 with the bar at 1:55, critic film round 20)
         val stackAt = pendingPreviewSeekPosition ?: -1L
+        // (with the bar up as well, how far it went is said once, in the pill over its knob, "2:05
+        // · +0:10", as a scrub says it: a disc at the side too was a second way, critic film
+        // round 36)
         AnimatedVisibility(
-            visible = stackShown,
+            visible = stackShown && !showSeekOverlay,
             enter = fadeIn(animationSpec = tween(120)) + scaleIn(initialScale = 0.86f, animationSpec = tween(160)),
             exit = fadeOut(animationSpec = tween(260)),
             modifier = Modifier
@@ -1457,7 +1460,8 @@ fun BasePlayerScaffold(
                 thumbnailer = thumbnailer,
                 previewing = pendingPreviewSeekPosition != null,
                 accent = accent,
-                jump = numberJump
+                jump = numberJump,
+                moved = if (com.lumera.app.os.NeonOs.active) seekStackMs else 0L
             )
         }
 
@@ -3617,7 +3621,9 @@ private fun SeekOverlay(
     previewing: Boolean = false,
     accent: Color = MaterialTheme.colorScheme.primary,
     /** Neon Tokyo OS: a number key's jump, said in a pill over the knob. */
-    jump: String? = null
+    jump: String? = null,
+    /** Neon Tokyo OS: how far Left/Right went, said in that pill beside where it lands. */
+    moved: Long = 0L
 ) {
     // Neon Tokyo OS: the same bar and times as the full controls, only without the buttons
     if (com.lumera.app.os.NeonOs.active) {
@@ -3647,7 +3653,8 @@ private fun SeekOverlay(
                     positionMs = currentPositionMs,
                     durationMs = durationMs,
                     accent = accent,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    // (clear over the pill the knob carries, as on the full controls)
+                    modifier = Modifier.padding(bottom = if (jump != null || kotlin.math.abs(moved) >= 1_000L) 34.dp else 8.dp)
                 )
             }
             // Same box, glow and place as the line in the full controls, so nothing jumps between them
@@ -3655,10 +3662,13 @@ private fun SeekOverlay(
             var pillW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             Box(Modifier.fillMaxWidth().height(20.dp).onSizeChanged { barW = it.width }) {
                 ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = light)
-                if (jump != null && durationMs > 0L) {
+                val words = jump ?: if (kotlin.math.abs(moved) >= 1_000L) {
+                    "${formatTime(currentPositionMs)}  \u00b7  ${if (moved > 0) "+" else "\u2212"}${formatTime(kotlin.math.abs(moved))}"
+                } else null
+                if (words != null && durationMs > 0L) {
                     val at = (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f)
                     Text(
-                        jump,
+                        words,
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
                         color = Color.White,
                         modifier = Modifier
