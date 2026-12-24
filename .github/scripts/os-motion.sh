@@ -1242,6 +1242,15 @@ key BACK; sleep 1
 key BACK; sleep 1
 key BACK; sleep 1.5
 
+# A second video watched past half a minute, so History on this TV holds two and its library row
+# ends in See all (run 636's held one, and the tile shows from two); paused by its media key, which
+# keeps the place at once
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video aqz-KE-bpKQ --es title "'Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film'" --es channel "'Blender'" > /dev/null 2>&1
+sleep 40
+key MEDIA_PAUSE; sleep 1.5
+key BACK; sleep 1
+key BACK; sleep 1.5
+
 # Explore: YouTube's Trending, Gaming, News and Sports pages in one tab of the menu, each under
 # its own name, what streams live now at its end
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab explore > /dev/null 2>&1
