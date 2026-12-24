@@ -1044,6 +1044,10 @@ done
 [ "$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")" -gt "$grow_base" ] || echo "::warning::Up never brought the corner video back to the whole screen"
 sleep 3
 yshot yt-grown
+# (back near the start again: run 598's walk reached the browse step with the stand-in at its end,
+# "3:42 / 3:42" under Now playing and the next video loading in the deep shot)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 200000 > /dev/null 2>&1
+sleep 1.5
 # More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
 # frame at the top right and the rows to browse come under it; further down the frame grows smaller
 hold_controls 40
