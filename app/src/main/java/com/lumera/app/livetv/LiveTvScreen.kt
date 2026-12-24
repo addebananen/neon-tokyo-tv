@@ -1230,7 +1230,10 @@ fun LiveTvScreen(
                         }
                     }
                 }
-                // (last of the programme's lines, so a line come in late moves none above it)
+                if (isNotEmpty()) add(CHOICE_DIVIDER to {})
+                // (first under the divider, a line of its own that names its title: last of the
+                // programme's lines it stood under "AGAIN · Blue Harbour" and read as that one's,
+                // run 648; below every programme line, so one come in late moves none of them)
                 pages.forEach { (t, hit) ->
                     add("${if (hit.type == "series") "About the series" else "About the film"}  \u00B7  $t" to {
                         android.util.Log.i("NeonLive", "menu: open the page of $t (${hit.type} ${hit.tmdbId})")
@@ -1238,7 +1241,6 @@ fun LiveTvScreen(
                         Unit
                     })
                 }
-                if (isNotEmpty()) add(CHOICE_DIVIDER to {})
                 // (OS on the box: up to four channels at once, as sport is watched, critic film
                 // round 21: "Add to multiview", then "Watch 2 in multiview")
                 if (multiviewable) {
