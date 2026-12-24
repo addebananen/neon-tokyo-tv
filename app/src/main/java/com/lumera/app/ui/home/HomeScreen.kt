@@ -669,7 +669,10 @@ fun CinematicLayout(
                             // more below rather than a bare heading under the title-safe line (critic
                             // film round 18)
                             .osBottomFade(40.dp) { verticalListState.canScrollForward },
-                        contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
+                        // (Neon Tokyo OS: the first row stands where every row scrolled up to stands,
+                        // its poster's top on the 45 dp pivot: Coming soon, walked down to, stood
+                        // 7.5 dp under where Popular films had stood, critic film round 30)
+                        contentPadding = PaddingValues(top = if (com.lumera.app.os.NeonOs.active) 12.5.dp else 5.dp, bottom = 400.dp),
                         // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
                         // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)
                         verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 6.dp else (-12).dp)

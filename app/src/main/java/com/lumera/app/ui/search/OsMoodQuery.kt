@@ -82,6 +82,29 @@ private val NUMBER_WORDS = mapOf(
     "one" to 1, "an" to 1, "a" to 1, "two" to 2, "three" to 3, "ninety" to 90, "hundred" to 100
 )
 
+private val LENGTH_START = setOf("under", "less", "shorter", "max", "at")
+private val LENGTH_ON = setOf(
+    "than", "most", "an", "a", "one", "two", "three", "ninety", "hundred",
+    "hours", "hour", "h", "minutes", "minute", "mins", "min"
+)
+
+/** Every word a wish knows, so a last word half typed ("fil") can be told from a title's. */
+private val KNOWN_WORDS: Set<String> by lazy {
+    GENRE_WORDS.keys + FILM_WORDS + SERIES_WORDS + FILLER + DECADE_WORDS.keys + setOf("short", "quick")
+}
+
+/**
+ * [tokens] without a length begun at their end and not ended ("under", "under tw", "less than
+ * 9"): whole ones were read before this ("under two hours"), so one still here is being typed.
+ */
+internal fun osUnfinishedLengthOff(tokens: List<String>): List<String> {
+    val at = tokens.indexOfLast { it in LENGTH_START }
+    if (at < 0) return tokens
+    val rest = tokens.drop(at + 1)
+    val unfinished = rest.size <= 3 && rest.all { w -> w.all(Char::isDigit) || LENGTH_ON.any { it.startsWith(w) } }
+    return if (unfinished) tokens.take(at) else tokens
+}
+
 internal fun osMoodOf(query: String): OsMood? {
     var q = " " + query.lowercase()
         .replace("sci-fi", "scifi").replace("sci fi", "scifi").replace("science fiction", "scifi")
@@ -119,10 +142,19 @@ internal fun osMoodOf(query: String): OsMood? {
         q = q.replaceFirst(" $w ", " ")
     }
 
+    // A wish read as it is typed (critic film round 30: "funny 90s films under" found nothing
+    // until "two hours" was typed too): a length begun at its end and not yet ended is left out
+    // until it is whole, and so is a last word half typed, while what is read says two things
+    var tokens = osUnfinishedLengthOff(q.split(' ').filter { it.isNotEmpty() })
+    var partial = false
+    val last = tokens.lastOrNull()
+    if (last != null && !query.endsWith(" ") && last !in KNOWN_WORDS && KNOWN_WORDS.any { it.length > last.length && it.startsWith(last) }) {
+        tokens = tokens.dropLast(1)
+        partial = true
+    }
     val genres = LinkedHashSet<String>()
     var type: String? = null
-    for (token in q.split(' ')) {
-        if (token.isEmpty()) continue
+    for (token in tokens) {
         val genre = GENRE_WORDS[token]
         when {
             genre != null -> genres.add(genre)
@@ -134,6 +166,7 @@ internal fun osMoodOf(query: String): OsMood? {
     }
     // A wish says at least what kind of story, or a decade with films or series
     if (genres.isEmpty() && !(fromYear != null && type != null)) return null
+    if (partial && genres.size.coerceAtMost(2) + listOfNotNull(fromYear, type, maxMinutes).size < 2) return null
     val picked = genres.toList().take(2)
     return OsMood(
         genres = picked,

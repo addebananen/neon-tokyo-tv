@@ -198,8 +198,14 @@ internal fun OsLiveBanner(
                                 // already watched, critic film round 7)
                                 // (longer, so the way from the start to live reads: at a fifth of
                                 // the banner it was a stub, critic film round 29)
-                                val barW = 260.dp
-                                Box(Modifier.width(barW), contentAlignment = Alignment.CenterStart) {
+                                // (up to 260 dp, short of it where "1 h 4 min behind live" needs
+                                // the room beside it on one line: "live" stood alone under "26
+                                // min behind", critic film round 30)
+                                androidx.compose.foundation.layout.BoxWithConstraints(
+                                    Modifier.weight(1f, fill = false).widthIn(max = 260.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    val barW = maxWidth
                                     val at = on.progress(now - behindMs)
                                     val live = on.progress(now)
                                     Progress(at, Modifier.fillMaxWidth())
@@ -244,7 +250,9 @@ internal fun OsLiveBanner(
                             // critic film round 10; live, what is left of it)
                             if (fromStart != 0L && on.start == fromStart && behindMs >= 60_000L) Text(
                                 "${behindOf(behindMs)} behind live",
-                                style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium)
+                                style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium),
+                                maxLines = 1,
+                                softWrap = false
                             ) else Text(leftOf(on.stop - now), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
                         }
                         // What follows on a line of its own, whole (beside the times it was cut to
@@ -538,9 +546,9 @@ internal fun OsLiveReminder(
 internal fun OsLiveReminderLine(reminder: LiveReminders.Reminder, now: Long, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(20.dp)
     val wait = ((reminder.start - now) / 60_000L).coerceAtLeast(0L)
-    // (short, so the group's name and the keys beside it keep their words: the long line took
-    // "All channels" and "Later" off the head, critic film round 26)
-    val when_ = if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now).replaceFirst("Starts in ", "In ") else "Starting now") else "On now"
+    // ("Starts in", as the guide's hero and the menu say it: at the rows' foot now it has the
+    // room the head line lacked, critic film round 30)
+    val when_ = if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now) else "Starting now") else "On now"
     Row(
         modifier
             .widthIn(max = 470.dp)

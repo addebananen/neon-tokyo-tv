@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.lumera.app.data.model.stremio.MetaVideo
+import com.lumera.app.data.tmdb.TmdbEpisodeEnrichment
+import com.lumera.app.ui.motion.osBottomFade
+import com.lumera.app.ui.motion.osTopFade
 import com.lumera.app.os.OsKeyHint
 import kotlinx.coroutines.launch
 
@@ -50,7 +53,16 @@ import kotlinx.coroutines.launch
  * Video recap the last episodes). Only episodes before the one chosen, so nothing ahead is told.
  */
 @Composable
-internal fun OsStorySoFar(series: String, before: MetaVideo, episodes: List<MetaVideo>, onClose: () -> Unit) {
+internal fun OsStorySoFar(
+    series: String,
+    before: MetaVideo,
+    episodes: List<MetaVideo>,
+    onClose: () -> Unit,
+    /** The page's own names and stories for the episodes ("S1:E3"), so the sheet says what the
+     *  cards say: "Tomorrow is Tomorrow" here against "Tomorrow Is Tomorrow" on the card,
+     *  critic film round 30. */
+    cards: Map<String, TmdbEpisodeEnrichment> = emptyMap(),
+) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val scroll = rememberScrollState()
         val scope = rememberCoroutineScope()
@@ -93,13 +105,20 @@ internal fun OsStorySoFar(series: String, before: MetaVideo, episodes: List<Meta
                             }
                         }
                         .focusable()
+                        // (the foot melts out while more lies below, and the top once read on,
+                        // as the Live TV menus' lines do: E5's words stood cut flat by the
+                        // card's foot, critic film round 30)
+                        .osBottomFade(48.dp) { scroll.canScrollForward }
+                        .osTopFade(32.dp, clear = 0f) { scroll.value > 0 }
                         .verticalScroll(scroll)
                 ) {
                     episodes.forEach { ep ->
                         Column {
                             // (the season named only where the story crosses one)
                             val where = if (ep.season != before.season) "S${ep.season} E${ep.episode}" else "E${ep.episode}"
-                            val name = ep.title.takeIf { it.isNotBlank() && !it.equals("Episode", ignoreCase = true) }
+                            val page = cards["S${ep.season}:E${ep.episode}"]
+                            val name = page?.title?.takeIf { it.isNotBlank() }
+                                ?: ep.title.takeIf { it.isNotBlank() && !it.equals("Episode", ignoreCase = true) }
                             Text(
                                 if (name != null) "$where  \u00B7  $name" else where,
                                 color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
@@ -107,7 +126,7 @@ internal fun OsStorySoFar(series: String, before: MetaVideo, episodes: List<Meta
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                ep.overview.orEmpty().trim(),
+                                (page?.overview?.takeIf { it.isNotBlank() } ?: ep.overview).orEmpty().trim(),
                                 color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, lineHeight = 24.sp
                             )
                         }

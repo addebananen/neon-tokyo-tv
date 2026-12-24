@@ -2,6 +2,7 @@ package com.lumera.app.ui.player.base
 
 import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.motion.osMoreBelow
+import com.lumera.app.ui.motion.osTopFade
 
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -1847,7 +1848,7 @@ fun BasePlayerScaffold(
                             val outs = osSoundOuts(context)
                             if (outs.size <= 1) {
                                 android.util.Log.i("NeonFilm", "sound to: $soundToNow, the only output")
-                                notify("The sound goes to ${outs.firstOrNull()?.let(::osOutputName) ?: soundToNow}, the only way out here")
+                                notify("Sound to ${outs.firstOrNull()?.let(::osOutputName) ?: soundToNow}  \u00B7  no other output connected")
                             } else {
                                 val at = outs.indexOfFirst { it.id == soundOut?.id }
                                 val next = outs.getOrNull(at + 1)
@@ -2778,10 +2779,19 @@ private fun osSubtitleChoices(tracks: List<PlayerTrackOption>): List<OsChoice> {
     val base = tracks.map { track ->
         val language = osLanguageName(track.language)
         val source = track.label.trim().takeIf { it.isNotEmpty() && !it.equals(language, true) }
+        // (a track for the scenes in another language only, or one for the hard of hearing, says
+        // so before where it came from, as Infuse and Plex name them: "Foreign parts only" was
+        // a gap, critic film round 30)
+        val kind = when {
+            (track.selectionFlags and androidx.media3.common.C.SELECTION_FLAG_FORCED) != 0 -> "Foreign parts only"
+            (track.roleFlags and androidx.media3.common.C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0 -> "SDH"
+            else -> null
+        }
+        fun told(from: String?) = listOfNotNull(kind, from).joinToString("  \u00B7  ").ifEmpty { null }
         when {
-            language == null -> OsChoice(track.id, track.label.ifBlank { "Subtitles" }, if (track.isExternal) "Added" else null)
-            track.isExternal -> OsChoice(track.id, language, source ?: "Added")
-            else -> OsChoice(track.id, language, source ?: "In the film")
+            language == null -> OsChoice(track.id, track.label.ifBlank { "Subtitles" }, told(if (track.isExternal) "Added" else null))
+            track.isExternal -> OsChoice(track.id, language, told(source ?: "Added"))
+            else -> OsChoice(track.id, language, told(source ?: "In the film"))
         }
     }
     val seen = HashMap<String, Int>()
@@ -3032,12 +3042,17 @@ private fun BoxScope.OsTrackPopover(
         // (and their feet: the card ended 14 px over the list's foot, critic film round 27)
         var listTall by remember { mutableStateOf(0) }
         val listTallDp = with(androidx.compose.ui.platform.LocalDensity.current) { listTall.toDp() }
+        // (and the list as tall as the card, when the card's words take more: the card stood 20 px
+        // under the list's foot, critic film round 30)
+        var cardTall by remember { mutableStateOf(0) }
+        val cardMin = if (!audio && phoneQr != null) with(androidx.compose.ui.platform.LocalDensity.current) { cardTall.toDp() }.coerceAtMost(292.dp) else 0.dp
         Row(verticalAlignment = Alignment.Top) {
         if (!audio && phoneQr != null) {
             Column(
                 modifier = Modifier
                     .width(264.dp)
                     .heightIn(min = listTallDp)
+                    .onSizeChanged { cardTall = it.height }
                     .background(Color(0xE8081120), RoundedCornerShape(28.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                     .padding(18.dp)
@@ -3070,7 +3085,7 @@ private fun BoxScope.OsTrackPopover(
             modifier = Modifier
                 .width(280.dp)
                 // (its top 48 dp or more from the screen's: 540 - 200 - 48)
-                .heightIn(max = 292.dp)
+                .heightIn(min = cardMin, max = 292.dp)
                 .onSizeChanged { listTall = it.height }
                 // (the controls' deep night: at half black the film's orange and pink came through
                 // behind the grey words, critic film round 7)
@@ -3229,16 +3244,22 @@ private fun ControlButton(
                 modifier = Modifier.size(iconSize)
             )
         }
-        // (over the button, in its foot)
-        if (on && glass) Box(
-            Modifier
-                .layout { m, _ ->
-                    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(5.dp.roundToPx(), 5.dp.roundToPx()))
-                    layout(0, 0) { p.place(-p.width / 2, buttonSize.roundToPx() - 9.dp.roundToPx()) }
-                }
-                .graphicsLayer { alpha = if (focused || open) 0f else 1f }
-                .background(com.lumera.app.ui.components.NeonPalette.Cyan, CircleShape)
-        )
+        // (over the button, in its foot; on the white of focus, or the lit button under its
+        // popover, too, bigger and ringed in the dark ink so it reads there: the label said
+        // "Subtitles on" over a disc with no dot, critic film round 30)
+        if (on && glass) {
+            val lit = focused || open
+            val dot = if (lit) 8.dp else 5.dp
+            Box(
+                Modifier
+                    .layout { m, _ ->
+                        val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(dot.roundToPx(), dot.roundToPx()))
+                        layout(0, 0) { p.place(-p.width / 2, buttonSize.roundToPx() - (if (lit) 11.dp else 9.dp).roundToPx()) }
+                    }
+                    .then(if (lit) Modifier.background(Color(0xFF0A1530), CircleShape).padding(2.dp) else Modifier)
+                    .background(com.lumera.app.ui.components.NeonPalette.Cyan, CircleShape)
+            )
+        }
         // Neon Tokyo OS: the button in focus says what it does under it, as YouTube's players do
         // (round 21: the film player's buttons were the only ones without words). Laid out at no
         // size of its own, so the row never moves when it comes.
@@ -5241,7 +5262,11 @@ private fun BoxScope.SelectionSidePanel(
                 verticalArrangement = Arrangement.spacedBy(if (osCard) 2.dp else 10.dp),
                 modifier = if (osCard) Modifier
                     .osMoreBelow { panelRows.canScrollForward }
-                    .osBottomFade(56.dp, clearFoot = 22.dp) { panelRows.canScrollForward } else Modifier.fillMaxHeight()
+                    .osBottomFade(56.dp, clearFoot = 22.dp) { panelRows.canScrollForward }
+                    // (scrolled on, the rows melt in under the head, none of it in the top 12 dp,
+                    // as the Live TV menus' lines do: "Picture  Fit" stood cut through its capitals
+                    // under PICTURE & SOUND, critic film round 30)
+                    .osTopFade(40.dp, clear = 0.3f) { panelRows.canScrollBackward } else Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
                     // (OS: the focus stays in the card, now that the controls stand under it)

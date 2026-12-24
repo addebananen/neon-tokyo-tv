@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -610,13 +611,11 @@ fun LiveTvScreen(
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     // The heading and hint name the group whose channels are shown; a reminder
                     // that is due stands at the line's far end (OS guide)
+                    // (at the rows' foot on the right, over the last row's fade: at the head line's
+                    // end it squeezed the group's name to "All c…", critic film round 30)
                     val dueLine = if (osGuide && list.isNotEmpty()) due else null
-                    var dueLineWidth by remember { mutableStateOf(0) }
                     Box(Modifier.fillMaxWidth()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(end = if (dueLine != null) with(LocalDensity.current) { dueLineWidth.toDp() } + 16.dp else 0.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                     NeonText(
                         when {
                             shown == FAVOURITES -> "Favourites"
@@ -650,22 +649,6 @@ fun LiveTvScreen(
                         Spacer(Modifier.width(18.dp))
                         com.lumera.app.os.OsKeyHint("▶", "Later", wordColor = words)
                     }
-                    }
-                    dueLine?.let {
-                        OsLiveReminderLine(
-                            it, clock,
-                            Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 4.dp)
-                                .onSizeChanged { size -> dueLineWidth = size.width }
-                                // (takes no height of its own, a little over the head's top: its
-                                // 40 dp made the head taller and dropped the hero and every row
-                                // 16 px the moment it came in, critic film round 27)
-                                .layout { m, c ->
-                                    val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-                                    layout(p.width, 0) { p.place(0, -p.height / 2 - 4.dp.roundToPx()) }
-                                }
-                        )
                     }
                     }
                     // OS: the empty Favourites and Search pages say how to fill them in the line
@@ -907,6 +890,20 @@ fun LiveTvScreen(
                                 )
                             }
                         }
+                    }
+                    dueLine?.let {
+                        OsLiveReminderLine(
+                            it, clock,
+                            Modifier
+                                .align(Alignment.End)
+                                // (takes no height of its own: drawn up over the last row's foot,
+                                // 16 dp in from the right and above the screen's foot line, so no
+                                // row moves when it comes, critic film round 27)
+                                .layout { m, c ->
+                                    val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                                    layout(p.width, 0) { p.place(-4.dp.roundToPx(), -p.height - 22.dp.roundToPx()) }
+                                }
+                        )
                     }
                 }
             }
@@ -1171,11 +1168,15 @@ fun LiveTvScreen(
                         .take(2)
                         .toList()
                     if (others.isNotEmpty()) {
-                        add("${CHOICE_HEAD}Also on  ·  ${p.title}" to {})
+                        // ("Again" when it only comes back on this channel, which is then not named
+                        // on each line: "Also on" over two airings on Hockey Live itself read as
+                        // other channels, critic film round 30)
+                        val here = others.all { it.first.id == channel.id }
+                        add("${CHOICE_HEAD}${if (here) "Again" else "Also on"}  ·  ${p.title}" to {})
                         val far = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH)
                         others.forEach { (c, o) ->
                             val set = LiveReminders.has(c.id, o.start)
-                            val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)}  \u00B7  ${c.name}"
+                            val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)}" + if (!here) "  \u00B7  ${c.name}" else ""
                             add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set  \u00B7  OK takes it off" else "OK reminds you of this one"}" to {
                                 val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
                                 android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
@@ -1222,7 +1223,7 @@ fun LiveTvScreen(
                 if (aboutLater) {
                     val at = remindable!!.start
                     val wait = ((at - t) / 60_000L).coerceAtLeast(1)
-                    "${channel.name}  ·  ${hhmm(at)}  ·  " + (if (wait >= 60) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min")
+                    "${channel.name}  ·  ${hhmm(at)}  ·  " + (if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min")
                 }
                 // (with the menu's own NOW and NEXT heads, the channel's number and group, not
                 // "On now · Football Tonight" twice over, critic film round 24)
@@ -1870,6 +1871,19 @@ internal fun ChoiceDialog(
                 // more lie below: twelve lines ran the card off the screen's top and foot, critic
                 // film round 24)
                 val linesScroll = androidx.compose.foundation.rememberScrollState()
+                // (scrolled on, the head of the section the top lines are in stays pinned under the
+                // menu's head, as a TV's sticky list heads do: "Play the recording" and "Record"
+                // lost what they act on once "NOW · FOOTBALL TONIGHT" had gone up, critic film
+                // round 30)
+                val headAt = remember(choices) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+                val lines = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+                val pinned by remember(choices) {
+                    androidx.compose.runtime.derivedStateOf {
+                        val y = linesScroll.value
+                        if (y <= 0) null else headAt.entries.filter { it.value <= y }.maxByOrNull { it.value }?.key
+                    }
+                }
+                Box {
                 Column(
                     Modifier
                         .heightIn(max = 384.dp)
@@ -1880,8 +1894,10 @@ internal fun ChoiceDialog(
                         // (scrolled on, the lines melt in under the menu's head: a section's head
                         // stood cut in half against it, critic film round 28; over 40 dp, none of
                         // it in the top 12, so no half line can be read there, round 29)
-                        .osTopFade(40.dp, clear = 0.3f) { linesScroll.value > 0 }
+                        // (with a head pinned there, its band clear of the lines a little longer)
+                        .osTopFade(if (pinned != null) 48.dp else 40.dp, clear = if (pinned != null) 0.45f else 0.3f) { linesScroll.value > 0 }
                         .verticalScroll(linesScroll)
+                        .onPlaced { lines[0] = it }
                 ) {
                 choices.forEachIndexed { index, (label, action) ->
                     if (label == CHOICE_DIVIDER) {
@@ -1902,12 +1918,31 @@ internal fun ChoiceDialog(
                             letterSpacing = 1.2.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 6.dp)
+                            modifier = Modifier
+                                .padding(start = 12.dp, end = 12.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 6.dp)
+                                .onPlaced { c ->
+                                    // (where the head stands among the lines, the scroll aside)
+                                    lines[0]?.takeIf { it.isAttached && c.isAttached }?.let { headAt[index] = it.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero).y.roundToInt() }
+                                }
                         )
                         return@forEachIndexed
                     }
                     OsChoiceRow(label, if (index == focusAt) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
                     if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
+                }
+                }
+                pinned?.let { at ->
+                    Text(
+                        choices[at].first.removePrefix(CHOICE_HEAD).uppercase(),
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.2.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp)
+                    )
                 }
                 }
             }

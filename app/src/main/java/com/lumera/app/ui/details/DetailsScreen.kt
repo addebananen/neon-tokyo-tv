@@ -596,7 +596,7 @@ private fun DetailsScreenBody(
             osStoryFor?.let { ep ->
                 val told = remember(ep, currentMovie.videos) { osStoryBefore(currentMovie.videos, ep.season, ep.episode) }
                 if (told.isEmpty()) osStoryFor = null
-                else OsStorySoFar(series = currentMovie.name, before = ep, episodes = told, onClose = { osStoryFor = null })
+                else OsStorySoFar(series = currentMovie.name, before = ep, episodes = told, onClose = { osStoryFor = null }, cards = state.episodeEnrichmentMap)
             }
             // Neon Tokyo OS: the page's own "How was it?" (critic film round 18), read again each
             // time the page takes focus back, so a rating given at the film's end shows here

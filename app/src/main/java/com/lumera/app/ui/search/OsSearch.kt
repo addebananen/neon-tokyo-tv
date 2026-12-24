@@ -568,7 +568,8 @@ internal fun OsSearch(
                         topHit = false,
                         // (what the row is first, so a long query never cuts it to "· …", critic
                         // film round 29)
-                        title = "Popular right now  ·  nothing found for “${state.query.trim()}”",
+                        title = "Popular right now",
+                        note = "Nothing found for “${state.query.trim()}”",
                         tube = tube, onTube = ::openTube,
                         entryRequester = resultsRequester,
                         lastFocusedId = lastFocusedId,
@@ -1090,7 +1091,10 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
     // (the chip to come back to is kept outside the head: the search runs again and the results,
     // the head with them, are laid out anew, so a mark kept in the head went with it and after
     // OK nothing was in focus and no hint said what OK does, critic film round 25)
-    val parts = words.map { it to false } + leftOut.map { it to true }
+    // (each part in its own place, a left-out one where it stood: "+ 1990s" jumped to the row's
+    // end and the chips moved under the focus, critic film round 30; the order a wish is read
+    // in: story, decade, length, kind)
+    val parts = (words.map { it to false } + leftOut.map { it to true }).sortedBy { (w, _) -> osWishPartRank(w) }
     val requesters = remember(parts.size) { List(parts.size) { FocusRequester() } }
     var refocus by OsWishFocus.chip
     var anyFocused by remember { mutableStateOf(false) }
@@ -1110,11 +1114,13 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
     var focusedAt by remember { mutableStateOf(-1) }
     Column(Modifier.padding(start = 4.dp, bottom = 2.dp)) {
         // (the key's hint on the head's own line: at the row's end it ran off the screen, "OK L")
-        Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (the hint at the line's right end, apart from the label: run on from it, it read as
+        // part of it, critic film round 30)
+        Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("UNDERSTOOD AS", fontFamily = GlassFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = NeonPalette.Cyan.copy(alpha = 0.9f))
             val shown = parts.getOrNull(focusedAt)
             if (shown != null && (shown.second || words.size > 1)) {
-                Spacer(Modifier.width(18.dp))
+                Spacer(Modifier.weight(1f).widthIn(min = 18.dp))
                 com.lumera.app.os.OsKeyHint("OK", if (shown.second) "Put ${shown.first} back" else "Leave out ${shown.first}")
             }
         }
@@ -1172,11 +1178,21 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
     }
 }
 
+/** Where a wish's part stands among its chips: what kind of story, the decade, the length, films or series. */
+internal fun osWishPartRank(word: String): Int = when {
+    word.matches(Regex("\\d{4}s")) -> 1
+    word.startsWith("Under ") -> 2
+    word == "Films" || word == "Series" -> 3
+    else -> 0
+}
+
 @Composable
 private fun OsResults(
     items: List<MetaItem>,
     topHit: Boolean,
     title: String?,
+    /** A grey line under [title]: "Nothing found for “…”". */
+    note: String? = null,
     tube: List<com.lumera.app.youtube.YtVideo> = emptyList(),
     onTube: (com.lumera.app.youtube.YtVideo) -> Unit = {},
     entryRequester: FocusRequester,
@@ -1271,7 +1287,12 @@ private fun OsResults(
             }
         } else if (!title.isNullOrBlank()) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column {
+                    Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // (what was not found, on a grey line of its own and whole: after the head
+                    // it was cut to "nothing found for “funny 90s films …", critic film round 30)
+                    if (!note.isNullOrBlank()) Text(note, fontFamily = GlassFamily, fontSize = 14.sp, lineHeight = 19.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                }
             }
         }
         // The films and series first (what the film app's search is for), their first row right
@@ -1709,7 +1730,9 @@ internal fun OsNameKeys(
     val page = if (marks) NAME_MARKS else NAME_KEYS
     val grid = page.chunked(KEY_COLUMNS)
     val rows = grid + List((NAME_KEYS.size + KEY_COLUMNS - 1) / KEY_COLUMNS - grid.size) { emptyList<String>() } +
-        listOf(if (canSpeak) listOf(KEY_PAGE, KEY_VOICE, KEY_SPACE, KEY_DELETE, KEY_DONE) else listOf(KEY_PAGE, KEY_SPACE, KEY_DELETE, KEY_DONE))
+        // (the mic first, then the page key, as the search's own last row has them: the two
+        // stood the other way round here, critic film round 30)
+        listOf(if (canSpeak) listOf(KEY_VOICE, KEY_PAGE, KEY_SPACE, KEY_DELETE, KEY_DONE) else listOf(KEY_PAGE, KEY_SPACE, KEY_DELETE, KEY_DONE))
     Column(
         modifier
             .width(360.dp)

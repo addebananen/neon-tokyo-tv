@@ -118,6 +118,11 @@ fun WatchlistScreen(
     // here, critic film round 29)
     var hadTitles by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     if (movies.isNotEmpty() || series.isNotEmpty()) hadTitles = true
+    // (and one whose watched lately row was just cleared by hand: the first-run words stood
+    // there, critic film round 30)
+    var hadWatched by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (showWatched) hadWatched = true
+    val osAfter = com.lumera.app.os.NeonOs.active && (hadTitles || hadWatched)
 
     androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides watchedIds) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -126,14 +131,18 @@ fun WatchlistScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f))
                     Spacer(Modifier.height(8.dp))
-                    NeonText(if (hadTitles && com.lumera.app.os.NeonOs.active) "Nothing on your list" else "Nothing saved yet", style = NeonType.headline(30.sp).themed())
+                    NeonText(if (osAfter) "Nothing on your list" else "Nothing saved yet", style = NeonType.headline(30.sp).themed())
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = if (hadTitles && com.lumera.app.os.NeonOs.active) "That was the last one. Press the bookmark on a film or series to add one again."
-                            else "Press the bookmark on a film or series and it waits for you here.",
+                        text = when {
+                            osAfter && hadTitles -> "That was the last one. Press the bookmark on a film or series to add one again."
+                            osAfter -> "Watched lately is clear now. Press the bookmark on a film or series to save one here."
+                            else -> "Press the bookmark on a film or series and it waits for you here."
+                        },
                         // (lines of even length: "here." stood alone on the second, critic film round 29)
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-                        color = NeonPalette.Lilac,
+                        // (OS: the grey of every other subline, not a tint of its own, round 30)
+                        color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.62f) else NeonPalette.Lilac,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.widthIn(max = 460.dp)
                     )

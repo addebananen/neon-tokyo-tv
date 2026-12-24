@@ -41,6 +41,19 @@ class OsMoodQueryTest {
     }
 
     @Test
+    fun aWishIsReadAsItIsTyped() {
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films under")!!.words)
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films under tw")!!.words)
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films less than 9")!!.words)
+        assertEquals(listOf("Comedy", "1990s"), osMoodOf("funny 90s fil")!!.words)
+        // (a half word after one thing alone is still a title being typed)
+        assertNull(osMoodOf("horror ho"))
+        assertNull(osMoodOf("funny films under the"))
+        assertEquals(listOf("tense", "films"), osUnfinishedLengthOff(listOf("tense", "films", "under", "2")))
+        assertEquals(listOf("under", "the", "skin"), osUnfinishedLengthOff(listOf("under", "the", "skin")))
+    }
+
+    @Test
     fun lengthWords() {
         assertEquals("Under 2 h", osLengthWord(120))
         assertEquals("Under 90 min", osLengthWord(90))

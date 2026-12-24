@@ -126,22 +126,24 @@ fun OsMoreText(
                     // (12 dp of plate under the last line, and the pill no taller than the words
                     // with a space more before it: it touched the "…" and all but reached the
                     // plate's foot, critic film round 15)
-                    val px = 12.dp.toPx(); val py = 8.dp.toPx(); val pyEnd = 12.dp.toPx()
+                    // (10 dp on the left, the ring's outside still clear of the 48 dp safe line:
+                    // at 12 the ring stood at x 46, critic film round 30)
+                    val px = 12.dp.toPx(); val pxStart = 10.dp.toPx(); val py = 8.dp.toPx(); val pyEnd = 12.dp.toPx()
                     // (a firmer plate with the focus rim, so it reads as focused from the sofa alone)
                     // (the posters' own focus mark, a 3 dp white ring, round the plate: a thin
                     // glass rim was the app's only focus mark that was neither the plate nor the
                     // ring, and beside Play it read as unfocused, critic film round 26)
                     drawRoundRect(
                         Color.White.copy(alpha = 0.14f),
-                        topLeft = Offset(-px, -py),
-                        size = Size(size.width + 2 * px, size.height + py + pyEnd),
+                        topLeft = Offset(-pxStart, -py),
+                        size = Size(size.width + pxStart + px, size.height + py + pyEnd),
                         cornerRadius = CornerRadius(12.dp.toPx())
                     )
                     val ring = 3.dp.toPx()
                     drawRoundRect(
                         Color.White,
-                        topLeft = Offset(-px - ring / 2f, -py - ring / 2f),
-                        size = Size(size.width + 2 * px + ring, size.height + py + pyEnd + ring),
+                        topLeft = Offset(-pxStart - ring / 2f, -py - ring / 2f),
+                        size = Size(size.width + pxStart + px + ring, size.height + py + pyEnd + ring),
                         cornerRadius = CornerRadius(12.dp.toPx() + ring / 2f),
                         style = androidx.compose.ui.graphics.drawscope.Stroke(ring)
                     )
