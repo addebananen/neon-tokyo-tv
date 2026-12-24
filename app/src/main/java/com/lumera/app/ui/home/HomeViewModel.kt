@@ -176,7 +176,14 @@ class HomeViewModel @Inject constructor(
         smartJob?.cancel()
         smartJob = viewModelScope.launch {
             // (Neon Tokyo OS: a film asked about that came out leaves its notice now)
-            if (com.lumera.app.os.NeonOs.active) launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.lumera.app.os.OsComingSoon.check(context) } }
+            // (and one asked about for its day at home asks TMDB whether that day is known now)
+            if (com.lumera.app.os.NeonOs.active) launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    com.lumera.app.os.OsComingSoon.checkHome(context, { id ->
+                        tmdbService.ensureTmdbId(id, "movie")?.toIntOrNull()?.let { tmdbMetadataService.streamDay(it) }
+                    })
+                }
+            }
             val rows = runCatching { smartHome.build(profileId) }.getOrNull() ?: return@launch
             if (rows != smartRows) applySmartRows(profileId, rows)
         }

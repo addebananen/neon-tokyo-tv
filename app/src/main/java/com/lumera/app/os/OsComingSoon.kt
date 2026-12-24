@@ -22,8 +22,12 @@ import java.util.concurrent.ConcurrentHashMap
  * notices are.
  */
 object OsComingSoon {
-    /** [what] is the episode a series waits for ("S2 E5"), empty for a film. */
-    data class Wait(val id: String, val type: String, val name: String, val date: String, val what: String = "", val cinema: Boolean = false)
+    /**
+     * [what] is the episode a series waits for ("S2 E5"), empty for a film. [home]: a film asked
+     * about for its day out at home: while [cinema] (no day to stream known yet, [date] its cinema
+     * day) it waits for TMDB to name one, and comes up on that day, not on the cinema day.
+     */
+    data class Wait(val id: String, val type: String, val name: String, val date: String, val what: String = "", val cinema: Boolean = false, val home: Boolean = false)
 
     private const val PREFS = "neon_coming_soon"
     private const val TAG = "NeonComing"
@@ -61,24 +65,52 @@ object OsComingSoon {
      * Asks to hear when [id] comes out, or takes that back; true when it is now asked. For a
      * series, [what] names the episode it waits for ("S2 E5"), and the notice says that one.
      */
-    fun toggle(context: Context, id: String, type: String, name: String, date: LocalDate, what: String = "", cinema: Boolean = false): Boolean {
+    fun toggle(context: Context, id: String, type: String, name: String, date: LocalDate, what: String = "", cinema: Boolean = false, home: Boolean = false): Boolean {
         load(context)
         val on = !has(id)
-        list = if (on) list.filterNot { it.id == id } + Wait(id, type, name, date.toString(), what, cinema) else list.filterNot { it.id == id }
+        list = if (on) list.filterNot { it.id == id } + Wait(id, type, name, date.toString(), what, cinema, home) else list.filterNot { it.id == id }
         save(context)
-        Log.i(TAG, (if (on) "notify: " else "forget: ") + (if (what.isEmpty()) name else "$name $what") + " ($id) out $date")
+        Log.i(TAG, (if (on) "notify: " else "forget: ") + (if (what.isEmpty()) name else "$name $what") + " ($id) " + (if (home) "out at home" else "out $date"))
         return on
+    }
+
+    private var homeAskedAt = 0L
+
+    /**
+     * The films asked about for their day at home that had none: [streamDayOf] asks TMDB again
+     * (at most every six hours), a day found becomes the day they come up on; then [check].
+     */
+    suspend fun checkHome(context: Context, streamDayOf: suspend (String) -> LocalDate?, today: LocalDate = LocalDate.now()) {
+        if (!NeonOs.active) return
+        load(context)
+        val now = System.currentTimeMillis()
+        if (list.any { it.home && it.cinema } && now - homeAskedAt > 6 * 3_600_000L) {
+            homeAskedAt = now
+            var changed = false
+            val next = list.map { w ->
+                if (!w.home || !w.cinema) return@map w
+                val day = runCatching { streamDayOf(w.id) }.getOrNull() ?: return@map w
+                changed = true
+                Log.i(TAG, "home day: ${w.name} (${w.id}) $day")
+                w.copy(date = day.toString(), cinema = false)
+            }
+            if (changed) { list = next; save(context) }
+        }
+        check(context, today)
     }
 
     /** The films asked about that are out by [today]: a notice each in the Control Center, then forgotten. */
     fun check(context: Context, today: LocalDate = LocalDate.now()) {
         if (!NeonOs.active) return
         load(context)
-        val (out, waiting) = list.partition { w -> dayOf(w.date)?.let { !it.isAfter(today) } ?: true }
+        // (one waiting for its day at home with none known yet is not out on its cinema day)
+        val (out, waiting) = list.partition { w -> !(w.home && w.cinema) && (dayOf(w.date)?.let { !it.isAfter(today) } ?: true) }
         if (out.isEmpty()) return
         out.forEach { w ->
             if (w.type == "series" && w.what.isNotEmpty()) {
                 OsNotices.add(context, Glyph.Ticket, "New episode: ${w.name}", "${w.what} is out · You asked to hear when it came · Series")
+            } else if (w.home) {
+                OsNotices.add(context, Glyph.Ticket, "Out at home now: ${w.name}", "You asked to hear when it came out at home · Films")
             } else if (w.cinema) {
                 OsNotices.add(context, Glyph.Ticket, "In cinemas now: ${w.name}", "You asked to hear when it came out · Films")
             } else {
@@ -184,13 +216,13 @@ object OsComingSoon {
         val arr = JSONArray(raw)
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            Wait(o.optString("id"), o.optString("type", "movie"), o.optString("name"), o.optString("date"), o.optString("what"), o.optBoolean("cinema", false)).takeIf { it.id.isNotEmpty() }
+            Wait(o.optString("id"), o.optString("type", "movie"), o.optString("name"), o.optString("date"), o.optString("what"), o.optBoolean("cinema", false), o.optBoolean("home", false)).takeIf { it.id.isNotEmpty() }
         }
     }
 
     private fun save(context: Context) {
         val arr = JSONArray()
-        list.forEach { w -> arr.put(JSONObject().put("id", w.id).put("type", w.type).put("name", w.name).put("date", w.date).put("what", w.what).put("cinema", w.cinema)) }
+        list.forEach { w -> arr.put(JSONObject().put("id", w.id).put("type", w.type).put("name", w.name).put("date", w.date).put("what", w.what).put("cinema", w.cinema).put("home", w.home)) }
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("list", arr.toString()).apply()
     }
 }

@@ -1159,6 +1159,7 @@ private fun DetailsScreenBody(
                         }
                         if (osComingDay != null) {
                             val waiting = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id }
+                            val osHome = osComing?.second == true
                             ExpandableIconButton(
                                 // (the guide's words for the same thing, and one width either way:
                                 // "Notify me" grew into "We'll tell you" and pushed the row 62 px,
@@ -1168,9 +1169,14 @@ private fun DetailsScreenBody(
                                 // open, critic film round 28)
                                 // (and which day: "Remind me on the day" and "Reminder set" never
                                 // said it, critic film round 31)
-                                label = if (waiting) "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay)
+                                // (one only to cinemas is asked about for its day at home, which the
+                                // box can play: on its cinema day the reminder aimed at a day nothing
+                                // would play it, critic film round 34)
+                                label = if (osHome) (if (waiting) "Reminder set  \u00B7  Out at home" else "Remind me when it\u2019s out at home")
+                                    else if (waiting) "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay)
                                     else "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay),
-                                alsoFits = if (waiting) "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay)
+                                alsoFits = if (osHome) (if (waiting) "Remind me when it\u2019s out at home" else "Reminder set  \u00B7  Out at home")
+                                    else if (waiting) "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay)
                                     else "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay),
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
                                 isActive = waiting,
@@ -1179,7 +1185,7 @@ private fun DetailsScreenBody(
                                 // critic film round 25)
                                 centred = true,
                                 modifier = Modifier.focusRequester(firstButtonFocusRequester).widthIn(min = 172.dp),
-                                onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay, cinema = osComing?.second == true) },
+                                onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay, cinema = osHome, home = osHome) },
                                 onHold = {
                                     pendingPlaybackId = streamId
                                     pendingPlaybackType = type

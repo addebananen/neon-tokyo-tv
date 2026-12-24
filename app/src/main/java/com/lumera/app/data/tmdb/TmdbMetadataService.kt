@@ -534,6 +534,14 @@ class TmdbMetadataService @Inject constructor(
         }
     }
 
+    /** A film's first day to stream (TMDB's digital day: Sweden's, the US', anywhere's), or null. */
+    suspend fun streamDay(tmdbId: Int): java.time.LocalDate? = withContext(Dispatchers.IO) {
+        val releases = runCatching { tmdbApi.getMovieReleaseDates(tmdbId, apiKey).body()?.results }.getOrNull().orEmpty()
+        com.lumera.app.os.OsComingSoon.streamDay(
+            releases.associate { c -> (c.iso31661 ?: "") to c.releaseDates.orEmpty().map { d -> (d.type ?: 0) to d.releaseDate } }
+        )
+    }
+
     private val titleHitCache = ConcurrentHashMap<String, Optional<TmdbTitleHit>>()
 
     /**
