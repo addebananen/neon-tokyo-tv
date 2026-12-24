@@ -1999,11 +1999,14 @@ private fun StatsForNerds() {
             // critic round 15)
             .padding(start = if (com.lumera.app.os.NeonOs.active) 56.dp else 48.dp, top = 40.dp)
             .widthIn(max = 760.dp)
-            .clip(RoundedCornerShape(if (com.lumera.app.os.NeonOs.active) 20.dp else 16.dp))
+            // (the sheets' own corner, glow edge and eyebrow heading: it stood apart from every
+            // other panel with neither; looks critic round 20, m-81)
+            .clip(RoundedCornerShape(if (com.lumera.app.os.NeonOs.active) 24.dp else 16.dp))
             .background(if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.985f) else Color(0xB3000000))
-            .then(if (com.lumera.app.os.NeonOs.active) Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp)) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp)) else Modifier)
+            .padding(horizontal = 22.dp, vertical = 16.dp)
     ) {
+        if (com.lumera.app.os.NeonOs.active) Text("STATS FOR NERDS", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp))
         lines.forEach { (name, value) ->
             Row(Modifier.padding(vertical = 1.dp)) {
                 Text(name, style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.width(112.dp))
