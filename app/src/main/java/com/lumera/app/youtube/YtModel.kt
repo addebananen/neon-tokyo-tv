@@ -532,7 +532,9 @@ class YtModel(private val scope: CoroutineScope) {
                 }
                 Log.i("NeonYouTube", "explore: $name ${kept.size} rows of ${rows.size}")
                 kept.flatMap { it.items }.forEach { seen += it.id }
-                emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank()) name else "$name  \u00B7  ${r.title}") })
+                // (a page's later rows under their own names, not "Music · ..." again: the dot read
+                // as a sort as on a channel's rows, looks critic round 16, m-113)
+                emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank() || r.title == "More") "More ${name.lowercase()}" else r.title) })
             }
             // (what streams live now, less what a page above already showed)
             live.await()?.let { l -> l.copy(items = l.items.filter { it.id !in seen }) }?.takeIf { it.items.size >= 3 }?.let { emit(listOf(it)) }
