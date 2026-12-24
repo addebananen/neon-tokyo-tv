@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxHeight
+import com.lumera.app.ui.home.osRestHeightInView
 import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
