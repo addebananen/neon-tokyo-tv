@@ -1239,11 +1239,16 @@ private fun DetailsScreenBody(
                 ) {
                     Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)) {
                         Spacer(modifier = Modifier.height(14.dp))
+                        // (a film not out yet has its reminder in Play's place: no "No source yet" there)
+                        val notOut = remember(currentMovie.id, currentMovie.released) {
+                            com.lumera.app.os.NeonOs.active && currentMovie.type == "movie" && com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released) != null
+                        }
                         BestSourceLine(
                             best = state.bestSource,
                             finding = state.findingBestSource,
                             textColor = textColor,
-                            accent = accentColor
+                            accent = accentColor,
+                            none = state.sourcesNone && !notOut
                         )
                     }
                 }
@@ -2579,10 +2584,12 @@ private fun BestSourceLine(
     best: DetailsViewModel.BestSource?,
     finding: Boolean,
     textColor: Color,
-    accent: Color
+    accent: Color,
+    /** OS: the add-ons were asked and none had it */
+    none: Boolean = false
 ) {
     val shade = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)
-    val visible = best != null || finding
+    val visible = best != null || finding || none
     val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(360), label = "bestSourceAlpha")
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -2599,6 +2606,24 @@ private fun BestSourceLine(
                     text = "Finding the best source…",
                     style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
                     color = textColor.copy(alpha = 0.6f),
+                    maxLines = 1
+                )
+            } else if (none) {
+                // (OS: said, not left blank: an empty line read as still looking, and Play then
+                // opened an empty list; the ring is the dot of a best source, hollow, critic film
+                // round 28's "can play now")
+                Box(Modifier.size(8.dp).border(1.5.dp, textColor.copy(alpha = 0.55f), CircleShape))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "No source yet",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, shadow = shade),
+                    color = textColor.copy(alpha = 0.8f),
+                    maxLines = 1
+                )
+                Text(
+                    text = "  \u00B7  None of your add-ons has it now",
+                    style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
+                    color = textColor.copy(alpha = 0.55f),
                     maxLines = 1
                 )
             }

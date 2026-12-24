@@ -164,6 +164,8 @@ class DetailsViewModel @Inject constructor(
         val findingBestSource: Boolean = false,
         /** OS: every prefetched source's release name, for Information's Audio line before the list is opened */
         val sourceNames: List<String> = emptyList(),
+        /** OS: the add-ons were asked and none had a source for it */
+        val sourcesNone: Boolean = false,
     )
 
     private val _state = MutableStateFlow(DetailsState())
@@ -282,6 +284,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbSelfId = null,
                     bestSource = null,
                     findingBestSource = true,
+                    sourcesNone = false,
                     tmdbEnabled = isTmdbEnabled,
                     tmdbLoading = isTmdbEnabled
                 )
@@ -792,7 +795,7 @@ class DetailsViewModel @Inject constructor(
         prefetchedStreams = null
         prefetchedSubtitles = null
         prefetchedSelectionId = selectionId
-        _state.value = _state.value.copy(bestSource = null, findingBestSource = true)
+        _state.value = _state.value.copy(bestSource = null, findingBestSource = true, sourcesNone = false)
         prefetchStreamsJob = viewModelScope.launch {
             try {
                 val (streams, subtitles) = fetchSources(type, id)
@@ -863,7 +866,7 @@ class DetailsViewModel @Inject constructor(
         } else best
         if (prefetchedStreamKey != key) return
         val names = if (com.lumera.app.os.NeonOs.active) raw.map { st -> st.description ?: st.title ?: st.name ?: "" } else emptyList()
-        _state.value = _state.value.copy(bestSource = shown, findingBestSource = false, sourceNames = names)
+        _state.value = _state.value.copy(bestSource = shown, findingBestSource = false, sourceNames = names, sourcesNone = com.lumera.app.os.NeonOs.active && raw.isEmpty())
         warmBestSource(key)
     }
 
