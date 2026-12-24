@@ -203,7 +203,7 @@ private fun actionsFor(
         add(CardAction.StartRadio to "Start radio from this song")
         add(CardAction.Party to if (party) "Party options" else "Listen together") // (the name the music tab and the party card give it: looks critic round 10)
         add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
-        if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
         // (function critic round 14: no sleep timer, which YouTube Music has on a phone)
@@ -223,7 +223,7 @@ private fun actionsFor(
         if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
         if (at >= 0) add(CardAction.Remove to "Remove from queue")
         add(CardAction.StartRadio to "Start radio from this song")
-        if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
         // (as Now Playing's own More: function critic round 14 found no way to send a queued song to a phone)
@@ -240,6 +240,15 @@ private fun actionsFor(
         if (!YtCardMenu.onPage) add(CardAction.Open to "Open the $noun")
         add(CardAction.PagePlay to "Play")
         add(CardAction.PageShuffle to "Shuffle")
+        // (a YouTube video playlist kept on this TV: its videos queued as videos, and no radio of
+        // songs from it; function critic round 19 found them queued as songs)
+        val videoList = com.lumera.app.youtube.MusicListens.isVideoList(video.id)
+        if (videoList) {
+            add(CardAction.PagePlayNext to "Play next")
+            add(CardAction.PageAddToQueue to "Add to queue")
+            if (!signedIn) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
+            return@buildList
+        }
         // (Neon Tokyo OS: with nothing playing too, the first song then starting: function critic round 9)
         if ((playing || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) {
             add(CardAction.PagePlayNext to "Play next")
@@ -247,7 +256,10 @@ private fun actionsFor(
         }
         add(CardAction.PageRadio to "Start radio")
         // (signed out too in the OS: it then says to sign in, rather than the row missing)
-        if ((signedIn || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
+        // (never a Mix signed out: made for the song it began from, it can't be kept, and signing
+        // in wouldn't help either; function critic round 19)
+        if ((signedIn || com.lumera.app.os.NeonOs.active) && page != com.lumera.app.youtube.YtMusicParse.Type.Artist &&
+            (signedIn || com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
         return@buildList
     }
     when (video.kind) {
@@ -260,7 +272,7 @@ private fun actionsFor(
         }
         YtVideo.Kind.Playlist -> {
             add(CardAction.Open to "Open the playlist")
-            if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
+            if (signedIn || (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
         }
         else -> {
             add(CardAction.Play to "Play")
@@ -277,6 +289,10 @@ private fun actionsFor(
             } else if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive) {
                 // (signed out, this TV's own Watch later: function critic round 18)
                 add(CardAction.WatchLater to if (com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.WATCH_LATER, video.id)) "Remove from Watch later" else "Save to Watch later")
+                // (and this TV's own playlists: function critic round 19)
+                add(CardAction.SaveToPlaylist to "Save to a playlist on this TV")
+            } else if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Music && video.playable) {
+                add(CardAction.SaveToPlaylist to "Save to a playlist on this TV")
             }
             if (video.kind == YtVideo.Kind.Music) add(CardAction.StartRadio to "Start radio")
             if (album) add(CardAction.Album to "Go to album")
@@ -291,7 +307,9 @@ private fun actionsFor(
             if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
             // (a song liked here can be taken back from its card, the Liked row's own too:
             // function critic round 18 found no way out of Liked on this TV but playing it)
-            if (com.lumera.app.os.NeonOs.active && !signedIn && com.lumera.app.youtube.MusicListens.isLiked(video.id)) add(CardAction.Unlike to "Remove from Liked on this TV")
+            // (a video liked here too, from Liked videos on this TV: function critic round 19)
+            if (com.lumera.app.os.NeonOs.active && !signedIn && (com.lumera.app.youtube.MusicListens.isLiked(video.id) ||
+                    com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.LIKED, video.id))) add(CardAction.Unlike to "Remove from Liked on this TV")
         }
     }
 }
@@ -552,7 +570,7 @@ fun CardMenuSheet(
             modifier = Modifier.align(Alignment.BottomEnd)
         ) {
             val v = last ?: return@AnimatedVisibility
-            PlaylistsSheet(v.id, active = playlists, back = false) { id, on ->
+            PlaylistsSheet(v.id, active = playlists, back = false, video = v) { id, on ->
                 if (id == "WL" && YtPlayback.state.value.video?.id == v.id) YtPlayback.markWatchLater(on)
             }
         }

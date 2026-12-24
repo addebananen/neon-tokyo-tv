@@ -58,6 +58,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         com.lumera.app.remote_input.phone.PhoneRemote.init(this)
         // "Fortsätt på TV:n" from the phone: listens while the screen is on
         handoffReceiver.start()
+        // Neon Tokyo OS: a premiere asked to be reminded of is looked for from the box's start, not
+        // only once YouTube has been opened (it ends by itself when no reminder is left)
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtReminders.watch(this)
     }
 
     override fun newImageLoader(): ImageLoader = imageLoader

@@ -246,7 +246,8 @@ object YtMusicApi {
             if (songsAt >= 0) page.shelves[songsAt].title else "", tracks, rest,
             allSongsId = page.shelves.getOrNull(songsAt)?.moreId?.takeIf { type == YtMusicParse.Type.Artist && it != browseId },
             shuffleId = page.shuffleId, radioId = page.radioId,
-            artistId = page.artistId?.takeIf { type != YtMusicParse.Type.Artist && it != browseId })
+            artistId = page.artistId?.takeIf { type != YtMusicParse.Type.Artist && it != browseId },
+            channelId = page.channelId?.takeIf { type == YtMusicParse.Type.Artist }, audience = page.audience.takeIf { type == YtMusicParse.Type.Artist }.orEmpty())
     }
 
     /** Music search: YouTube Music's top result and its shelves of songs, albums, artists, videos, playlists. */
@@ -331,7 +332,10 @@ object YtMusicApi {
         val shuffleId: String? = null,
         val radioId: String? = null,
         /** Neon Tokyo OS: the artist an album or playlist names in its header, for its page. */
-        val artistId: String? = null
+        val artistId: String? = null,
+        /** Neon Tokyo OS: an artist's YouTube channel (what Follow and Subscribe take) and their audience ("7.7M subscribers"). */
+        val channelId: String? = null,
+        val audience: String = ""
     )
 
     // ── Reading into the app's cards ──────────────────────────────────────────────────

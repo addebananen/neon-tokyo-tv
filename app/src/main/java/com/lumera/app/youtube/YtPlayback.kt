@@ -545,7 +545,8 @@ object YtPlayback {
             shuffled = shuffleNow,
             // (signed out, a song liked here shows so from its first frame, not once its details
             // come: function critic round 18 found Like liking it again when they never came)
-            liked = os && YtEngine.account.value == null && (if (music) MusicListens.isLiked(video.id) else YtLocalLists.has(YtLocalLists.LIKED, video.id))
+            liked = os && YtEngine.account.value == null && (if (music) MusicListens.isLiked(video.id) else YtLocalLists.has(YtLocalLists.LIKED, video.id)),
+            disliked = os && YtEngine.account.value == null && (if (music) video.id in MusicListens.disliked() else YtLocalLists.has(YtLocalLists.DISLIKED, video.id))
         )
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         player.setPlaybackSpeed(if (music) 1f else speed)
@@ -1747,6 +1748,8 @@ object YtPlayback {
         val musicRadioNow = if (os && _state.value.songMode) playing?.let { musicRadioAfter(it.id) } else null
         val carried = os && _state.value.songMode && playing != null && musicRadioNow == null && radioCarriedFor == playing.id
         val nopeNow = if (os) MusicListens.disliked() else emptySet()
+        // (and the videos disliked on this TV signed out: never played on by themselves)
+        val nopeVideos = if (os && YtEngine.account.value == null) YtLocalLists.items(YtLocalLists.DISLIKED).map { it.id }.toHashSet() else emptySet()
         _state.update { s ->
             // A queue of one's own stays as it is, with YouTube's "up next" after it as a radio
             // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)
@@ -1766,7 +1769,7 @@ object YtPlayback {
                 val kept = s.upNext.filter { it.id in leftIds }
                 val keptIds = kept.map { it.id }.toHashSet()
                 (kept + left.filterNot { it.id in keptIds }.shuffled()).take(60)
-            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) }.take(if (musicRadioNow != null) 60 else 40)
+            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos }.take(if (musicRadioNow != null) 60 else 40)
                 .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
             // (a video stepped back from stays first after what was queued by hand)
             val left = steppedBack?.takeIf { os && !s.songMode && it.first == s.video?.id }?.second
@@ -2048,7 +2051,10 @@ object YtPlayback {
     private fun watchLengths() {
         lengthsWatch = scope.launch {
             var asked = emptyList<String>()
-            _state.collect { s ->
+            // (a nudge after the minute's wait: the same untimed rows were skipped as "asked" until
+            // the queue itself changed; function critic round 19)
+            val again = MutableStateFlow(0)
+            kotlinx.coroutines.flow.combine(_state, again) { s, _ -> s }.collect { s ->
                 val ids = s.upNext.take(25).filter { it.durationMs <= 0 && it.kind == YtVideo.Kind.Music && it.id.length == 11 && it.id !in lengthAsked }.map { it.id }
                 if (ids.isEmpty() || ids == asked) return@collect
                 asked = ids
@@ -2073,6 +2079,8 @@ object YtPlayback {
                     if (want.isNotEmpty()) {
                         delay(60_000)
                         lengthAsked.removeAll(want.filter { (lengthTries[it] ?: 0) < 9 }.toSet())
+                        asked = emptyList()
+                        again.value++
                     }
                 }
             }
@@ -2674,7 +2682,17 @@ object YtPlayback {
         // again, signed in or not, as YouTube Music skips it (function critic round 16: Dislike
         // changed nothing in the music)
         val music = com.lumera.app.os.NeonOs.active && s.songMode
-        if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && !music) { say("Sign in to rate videos and songs"); return }
+        // (signed out, a video's or a Short's dislike is kept on this TV too, as its like is: it
+        // leaves the rows and is never played on by itself; function critic round 19 found it
+        // still saying "Sign in")
+        if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && !music) {
+            val kept = YtLocalLists.set(YtLocalLists.DISLIKED, video, on)
+            if (kept) YtLocalLists.set(YtLocalLists.LIKED, video, false)
+            _state.update { if (it.video?.id == video.id) it.copy(disliked = kept, liked = if (kept) false else it.liked) else it }
+            say(if (kept) "Disliked on this TV: it won\u2019t be suggested here again" else "Dislike taken back")
+            if (kept) notWanted.tryEmit(video.id)
+            return
+        }
         if (music) MusicListens.dislike(video, on)
         _state.update { it.copy(disliked = on, liked = if (on) false else it.liked) }
         if (YtEngine.account.value != null || !com.lumera.app.os.NeonOs.active) scope.launch {
@@ -2696,7 +2714,7 @@ object YtPlayback {
                 else scope.launch {
                     exo?.pause()
                     val nope = MusicListens.disliked()
-                    val seed = s.history.firstOrNull { it.id != video.id && it.id !in nope && it.playable }
+                    val seed = s.history.firstOrNull { it.id != video.id && it.id !in nope && it.playable && it.kind == YtVideo.Kind.Music }
                         ?: MusicListens.all().firstOrNull { it.id != video.id && it.id !in nope }
                     val songs = runCatching { YtMusicApi.radio((seed ?: video).id) }.getOrNull().orEmpty().filterNot { it.id == video.id || it.id in nope }
                     val now = _state.value

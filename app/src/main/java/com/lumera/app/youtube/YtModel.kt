@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -178,6 +179,7 @@ enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn(
  * What the YouTube screens show, kept for the whole visit so going back and forth between tabs is
  * instant. Feeds are fetched once and refreshed when they get old or the account changes.
  */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 class YtModel(private val scope: CoroutineScope) {
     private val tag = "YtModel"
 
@@ -230,6 +232,17 @@ class YtModel(private val scope: CoroutineScope) {
         // (a video kept in this TV's Watch later or liked here: in the Library at once)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             YtLocalLists.changes.drop(1).collect { libraryNow() }
+        }
+        // (a video watched here: in the Library's history and Home's Continue watching at once,
+        // not at the tab's next reload twenty minutes on: function critic round 19)
+        if (com.lumera.app.os.NeonOs.active) scope.launch {
+            LocalResume.version.drop(1).debounce(1_500).collect {
+                if (YtEngine.account.value == null) { libraryNow(); homeExtras.update { it.copy(resume = localResume()) } }
+            }
+        }
+        // (a channel followed or let go here: Home's row of its newest, signed out, made again)
+        if (com.lumera.app.os.NeonOs.active) scope.launch {
+            YtFollows.changes.drop(1).collect { if (YtEngine.account.value == null) followedNow() }
         }
         // (a Short or video turned down from the player's More leaves the rows too, as from a card)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
@@ -698,12 +711,21 @@ class YtModel(private val scope: CoroutineScope) {
                 homeExtras.update { it.copy(resume = localResume(), subs = null, ready = true) }
                 // (Neon Tokyo OS, signed out: the newest from the channels followed on this TV, as
                 // the account's subscriptions are shown signed in: function critic round 18)
-                if (com.lumera.app.os.NeonOs.active && YtFollows.all().isNotEmpty()) launch {
-                    val vids = runCatching { YtFollows.rows() }.getOrNull().orEmpty().drop(1).flatMap { it.items }.filter { !it.isShorts }.take(16)
-                    if (vids.isNotEmpty()) homeExtras.update { it.copy(subs = YtRow(osEn("Senaste från kanalerna du följer", "Latest from channels you follow"), vids, null, 0)) }
-                }
+                if (com.lumera.app.os.NeonOs.active && YtFollows.all().isNotEmpty()) launch { followedNow() }
             }
             shorts.join()
+        }
+    }
+
+    private var followedJob: Job? = null
+
+    /** Neon Tokyo OS, signed out: Home's row of the newest from the channels followed on this TV, made (again). */
+    private fun followedNow() {
+        followedJob?.cancel()
+        followedJob = scope.launch {
+            if (YtFollows.all().isEmpty()) { homeExtras.update { it.copy(subs = null) }; return@launch }
+            val vids = runCatching { YtFollows.rows() }.getOrNull().orEmpty().drop(1).flatMap { it.items }.filter { !it.isShorts }.take(16)
+            homeExtras.update { it.copy(subs = vids.takeIf { v -> v.isNotEmpty() }?.let { v -> YtRow(osEn("Senaste från kanalerna du följer", "Latest from channels you follow"), v, null, 0) }) }
         }
     }
 
@@ -882,9 +904,10 @@ class YtModel(private val scope: CoroutineScope) {
      * here, the songs liked here and what was heard here (function critic rounds 17 and 18).
      */
     private fun localRows(): List<YtRow> = buildList {
-        LocalResume.watching(40).takeIf { it.isNotEmpty() }?.let { add(YtRow(osEn("Sett på TV:n", "Watched on this TV"), it, null, 0)) }
+        LocalResume.history(40).takeIf { it.isNotEmpty() }?.let { add(YtRow(osEn("Historik på TV:n", "History on this TV"), it, null, 0)) }
         YtLocalLists.row(YtLocalLists.WATCH_LATER)?.let { add(it) }
         YtLocalLists.row(YtLocalLists.LIKED)?.let { add(it) }
+        addAll(YtLocalLists.listRows())
         MusicListens.savedRow()?.let { add(it) }
         MusicListens.likedRow()?.let { add(it) }
         MusicListens.row()?.let { add(it.copy(title = osEn("Spelat på TV:n", "Played on this TV"))) }

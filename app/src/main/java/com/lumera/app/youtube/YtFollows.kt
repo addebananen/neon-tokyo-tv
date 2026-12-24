@@ -71,7 +71,18 @@ internal object YtFollows {
      * The Subscriptions tab's rows signed out: the channels followed here, then their newest
      * videos, newest first whichever channel they are from (empty: none followed).
      */
-    suspend fun rows(): List<YtRow> = coroutineScope {
+    /** The last [rows] made, the follows they were made for, and when: Home and Subscriptions share them for ten minutes. */
+    @Volatile private var rowsKept: Triple<List<String>, Long, List<YtRow>>? = null
+
+    suspend fun rows(): List<YtRow> {
+        val ids = all().map { it.id }
+        rowsKept?.let { (was, at, rows) -> if (was == ids && System.currentTimeMillis() - at < 10 * 60_000L) return rows }
+        // (made afresh only when the follows changed or ten minutes went by: Home and Subscriptions
+        // each read every followed channel's feed again: function critic round 19)
+        return rowsFresh().also { r -> if (r.size > 1) rowsKept = Triple(ids, System.currentTimeMillis(), r) }
+    }
+
+    private suspend fun rowsFresh(): List<YtRow> = coroutineScope {
         val follows = all()
         if (follows.isEmpty()) return@coroutineScope emptyList()
         val channels = YtRow(
@@ -163,6 +174,7 @@ internal object YtReminders {
         val on = was.none { it.id == video.id }
         save(if (on) (was + Reminder(video.id, video.title, video.channel, at)).takeLast(30) else was.filter { it.id != video.id })
         Log.i("NeonYouTube", "reminder for ${video.id}: ${if (on) "set" else "taken back"}")
+        if (on) app?.let { watch(it) }
         return on
     }
 
@@ -196,11 +208,14 @@ internal object YtReminders {
      */
     fun watch(context: Context) {
         init(context)
-        if (watching) return
-        watching = true
+        synchronized(this) { if (watching) return; watching = true }
         val ctx = context.applicationContext
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+            // (the look ends once no reminder is left, so a box with none wakes for nothing; a new
+            // reminder starts it again: function critic round 19)
             while (true) {
+                val none = synchronized(this@YtReminders) { all().isEmpty().also { if (it) watching = false } }
+                if (none) break
                 kotlinx.coroutines.delay(20_000)
                 for (r in due()) {
                     val f = runCatching { kotlinx.coroutines.withTimeoutOrNull(15_000) { YtEngine.formats(r.id) } }.getOrNull()
@@ -218,11 +233,15 @@ internal object YtReminders {
                     when {
                         ts != null && ts > now + 60_000L -> { Log.i("NeonYouTube", "reminder: ${r.id} put off, now in ${(ts - now) / 60_000} min"); again(r, ts, ts) }
                         // (not begun yet, or YouTube didn't answer: looked at again in two minutes, for up to three hours)
-                        (f == null || f.isUnplayable) && now - r.since < 3 * 3_600_000L -> { Log.i("NeonYouTube", "reminder: ${r.id} not begun yet, looked at again"); again(r, now + 120_000L) }
+                        // (a stream still to come answers "offline", playable but with nothing in it: that
+                        // is not begun either, and it was let go of half a minute before its time;
+                        // function critic round 19)
+                        now - r.since < 3 * 3_600_000L -> { Log.i("NeonYouTube", "reminder: ${r.id} not begun yet, looked at again"); again(r, now + 120_000L) }
                         else -> Log.i("NeonYouTube", "reminder: ${r.id} never began, let go")
                     }
                 }
             }
+            Log.i("NeonYouTube", "reminders: none left, the look stops")
         }
     }
 }

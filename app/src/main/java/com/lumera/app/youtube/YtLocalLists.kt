@@ -13,6 +13,8 @@ import org.json.JSONObject
 internal object YtLocalLists {
     const val WATCH_LATER = "wl"
     const val LIKED = "lv"
+    /** The videos disliked here: out of the rows and never played on by themselves (function critic round 19). */
+    const val DISLIKED = "dv"
     private const val PREFS = "yt_local_lists"
     private const val MAX = 200
 
@@ -37,7 +39,7 @@ internal object YtLocalLists {
                     id = id, title = title, subtitle = o.optString("st"), channel = o.optString("c"),
                     channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
                     durationMs = o.optLong("d"), badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = o.optBoolean("sh"),
-                    kind = YtVideo.Kind.Video, playlistId = null, playlistIndex = 0, raw = null
+                    kind = if (o.optBoolean("m")) YtVideo.Kind.Music else YtVideo.Kind.Video, playlistId = null, playlistIndex = 0, raw = null
                 )
             }
         }.getOrDefault(emptyList())
@@ -60,13 +62,56 @@ internal object YtLocalLists {
         val arr = JSONArray()
         now.forEach { v ->
             arr.put(JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel).put("ci", v.channelId.orEmpty())
-                .put("th", v.thumb.orEmpty()).put("d", v.durationMs).put("sh", v.isShorts))
+                .put("th", v.thumb.orEmpty()).put("d", v.durationMs).put("sh", v.isShorts).put("m", v.kind == YtVideo.Kind.Music))
         }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, arr.toString()).apply() }
         changes.value = changes.value + 1
-        Log.i("NeonYouTube", "on this TV: ${video.title.take(40)} ${if (on) "kept in" else "taken out of"} ${if (key == WATCH_LATER) "Watch later" else "Liked videos"}, ${now.size} in all")
+        Log.i("NeonYouTube", "on this TV: ${video.title.take(40)} ${if (on) "kept in" else "taken out of"} ${nameOf(key)}, ${now.size} in all")
         return on
     }
+
+    private fun nameOf(key: String): String = when (key) {
+        WATCH_LATER -> "Watch later"
+        LIKED -> "Liked videos"
+        DISLIKED -> "Disliked"
+        else -> lists().firstOrNull { it.first == key }?.second ?: key
+    }
+
+    // ---- Playlists of this TV's own, signed out (function critic round 19: "Save to playlist" was
+    // there only with an account) ----
+
+    private const val NAMES = "names"
+    @Volatile private var names: List<Pair<String, String>>? = null
+
+    /** This TV's own playlists, newest first: their keys and names. */
+    @Synchronized fun lists(): List<Pair<String, String>> {
+        names?.let { return it }
+        val ctx = app ?: return emptyList()
+        val got = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NAMES, "[]") ?: "[]")
+            (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { o -> o.optString("k").takeIf { it.startsWith("p") }?.let { it to o.optString("n").ifBlank { "Playlist" } } } }
+        }.getOrDefault(emptyList())
+        names = got
+        return got
+    }
+
+    /** A new playlist on this TV named [name], [video] in it first; its key. */
+    @Synchronized fun newList(name: String, video: YtVideo?): String? {
+        val ctx = app ?: return null
+        val was = lists()
+        val key = "p" + ((was.mapNotNull { it.first.drop(1).toIntOrNull() }.maxOrNull() ?: 0) + 1)
+        val now = (listOf(key to name.trim().take(150)) + was).take(50)
+        names = now
+        val arr = JSONArray()
+        now.forEach { (k, n) -> arr.put(JSONObject().put("k", k).put("n", n)) }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NAMES, arr.toString()).apply() }
+        Log.i("NeonYouTube", "on this TV: new playlist '$name' ($key)")
+        if (video != null) set(key, video, true) else changes.value = changes.value + 1
+        return key
+    }
+
+    /** The Library's rows of this TV's own playlists, those with something in them. */
+    fun listRows(): List<YtRow> = lists().mapNotNull { (k, n) -> items(k).takeIf { it.isNotEmpty() }?.let { YtRow(n, it.take(40), null, 0) } }
 
     /** The Library's row of list [key] (null: empty). */
     fun row(key: String): YtRow? = items(key).takeIf { it.isNotEmpty() }?.let {

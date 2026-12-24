@@ -206,4 +206,18 @@ class YtMusicParseTest {
         assertTrue(artist.shuffleId!!.startsWith("RDAO"))
         assertTrue(artist.radioId!!.startsWith("RDEM"))
     }
+
+    /** An artist's subscribe button names the YouTube channel to follow, and the count under the name (function critic round 19). */
+    @Test
+    fun artistHeaderNamesItsChannelAndAudience() {
+        val json = """{"header":{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"Someone"}]},
+            "subscriptionButton":{"subscribeButtonRenderer":{"channelId":"UCaaaaaaaaaaaaaaaaaaaaaa","subscribed":false,
+            "subscriberCountText":{"runs":[{"text":"7.69M"}]},"longSubscriberCountText":{"runs":[{"text":"7.69M subscribers"}]}}}}},
+            "contents":{}}""".trimIndent()
+        val page = YtMusicParse.page(YtMusicParse.parse(json)!!)
+        assertEquals("UCaaaaaaaaaaaaaaaaaaaaaa", page.channelId)
+        assertEquals("7.69M subscribers", page.audience)
+        val short = YtMusicParse.page(YtMusicParse.parse(json.replace("\"longSubscriberCountText\":{\"runs\":[{\"text\":\"7.69M subscribers\"}]}", "\"x\":1"))!!)
+        assertEquals("7.69M subscribers", short.audience)
+    }
 }

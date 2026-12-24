@@ -1242,7 +1242,8 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab lib
 sleep 5
 yshot yt-library
 adb logcat -d -s NeonYouTube:I | grep -E "library: " | tail -n 2 > "$OUT/yt-library.txt" 2>&1 || true
-grep -q "Watched on this TV" "$OUT/yt-library.txt" || echo "::warning::Library signed out showed no Watched on this TV ($(tr '\n' ' ' < "$OUT/yt-library.txt" | cut -c1-200))"
+# (the videos watched here half a minute or more, seen to their end too: function critic round 19)
+grep -q "History on this TV" "$OUT/yt-library.txt" || echo "::warning::Library signed out showed no History on this TV ($(tr '\n' ' ' < "$OUT/yt-library.txt" | cut -c1-200))"
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words

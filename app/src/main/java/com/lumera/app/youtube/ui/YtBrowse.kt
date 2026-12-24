@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -155,7 +156,11 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                         YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
                         YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions, or Follow a channel on its page"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = osEn("Ingen musik just nu", "No music right now"))
-                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
+                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = if (com.lumera.app.os.NeonOs.active && account == null)
+                            // (signed out, what this TV keeps by itself comes first, Sign in after it: function critic round 19)
+                            osEn("Inget sparat på TV:n än\nVideor du tittar på här, gillningar och Se senare hamnar här. Logga in för ditt YouTube-bibliotek",
+                                "Nothing kept on this TV yet\nVideos you watch here, your likes and Watch later show up here. Sign in for your YouTube library")
+                            else osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Explore -> FeedScreen(model, model.explore, open, hero = true, music = false, empty = osEn("Inget att utforska just nu", "Nothing to explore right now"))
                         YtTab.Search -> YtSearch(model, open)
                         YtTab.Account -> YtAccountScreen(model, account)
@@ -1095,9 +1100,13 @@ private fun SignInNote(text: String, onSignIn: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.size(56.dp))
             Spacer(Modifier.height(16.dp))
-            Text(text, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium))
+            // (a second line, after a line break, says more in place of how to sign in)
+            Text(text.substringBefore('\n'), style = Yt.body(20.sp, Yt.Text, FontWeight.Medium))
             Spacer(Modifier.height(6.dp))
-            Text("With a code at youtube.com/activate on your phone or computer", style = Yt.body(15.sp, Yt.Muted))
+            Text(
+                text.substringAfter('\n', "").ifBlank { "With a code at youtube.com/activate on your phone or computer" },
+                style = Yt.body(15.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 620.dp)
+            )
             Spacer(Modifier.height(22.dp))
             TextChip("Sign in", lit = true, onClick = onSignIn)
         }

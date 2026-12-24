@@ -331,6 +331,9 @@ private fun ArtistPage(
                     Column(Modifier.weight(1f)) {
                         Text("ARTIST", style = YtType.eyebrow(11.sp))
                         Text(page.title, style = YtType.headline(34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        if (com.lumera.app.os.NeonOs.active && page.audience.isNotBlank()) Text(
+                            page.audience, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(top = 4.dp)
+                        )
                         if (page.description.isNotBlank()) Text(
                             page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 6.dp).widthIn(max = 600.dp)
@@ -379,25 +382,27 @@ private fun ArtistPage(
                             // (Neon Tokyo OS: the artist followed from their page, as YouTube Music's
                             // own Subscribe: function critic round 7 found no way to; signed out it
                             // says to sign in. Whether you follow them already, from your channels)
-                            if (com.lumera.app.os.NeonOs.active && page.id.startsWith("UC")) {
+                            if (com.lumera.app.os.NeonOs.active && (page.channelId ?: page.id).startsWith("UC")) {
+                                // (the artist's YouTube channel, which their videos name: function critic round 19)
+                                val channel = page.channelId ?: page.id
                                 val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
-                                var subscribed by remember(page.id) { mutableStateOf(false) }
-                                LaunchedEffect(page.id, account != null) {
+                                var subscribed by remember(channel) { mutableStateOf(false) }
+                                LaunchedEffect(channel, account != null) {
                                     if (account == null) return@LaunchedEffect
                                     val mine = runCatching { com.lumera.app.youtube.YtEngine.subscribedChannels() }.getOrNull()
-                                    subscribed = mine?.items?.any { it.id == page.id || it.channelId == page.id } == true
+                                    subscribed = mine?.items?.any { it.id == channel || it.channelId == channel || it.id == page.id } == true
                                 }
                                 // (signed out, followed on this TV as a channel's page does, its new
                                 // videos in Subscriptions: function critic round 18 found the artist's
                                 // page the one place still saying Subscribe and "Sign in")
                                 val followTick by com.lumera.app.youtube.YtFollows.changes.collectAsState()
-                                val followed = account == null && remember(followTick, page.id) { com.lumera.app.youtube.YtFollows.isFollowed(page.id) }
+                                val followed = account == null && remember(followTick, channel) { com.lumera.app.youtube.YtFollows.isFollowed(channel) || com.lumera.app.youtube.YtFollows.isFollowed(page.id) }
                                 TextChip(
                                     if (account == null) (if (followed) "Following" else "Follow") else if (subscribed) "Subscribed" else "Subscribe",
                                     lit = followed, chosen = followed
                                 ) {
                                     if (account == null) {
-                                        com.lumera.app.youtube.YtPlayback.say(when (com.lumera.app.youtube.YtFollows.toggle(page.id, page.title, page.thumb)) {
+                                        com.lumera.app.youtube.YtPlayback.say(when (com.lumera.app.youtube.YtFollows.toggle(if (com.lumera.app.youtube.YtFollows.isFollowed(page.id)) page.id else channel, page.title, page.thumb)) {
                                             true -> "Following on this TV: new videos show in Subscriptions"
                                             false -> "No longer followed on this TV"
                                             null -> "Sign in to subscribe"
@@ -407,7 +412,7 @@ private fun ArtistPage(
                                     val was = subscribed
                                     subscribed = !was
                                     scope.launch {
-                                        val ok = com.lumera.app.youtube.YtEngine.subscribe(page.id, !was)
+                                        val ok = com.lumera.app.youtube.YtEngine.subscribe(channel, !was)
                                         android.util.Log.i("NeonYouTube", "artist ${page.id}: ${if (!was) "subscribe" else "unsubscribe"} ${if (ok) "taken" else "not taken"}")
                                         if (!ok) { subscribed = was; com.lumera.app.youtube.YtPlayback.say("YouTube didn\u2019t take it, try again") }
                                     }

@@ -224,7 +224,12 @@ object YtEngine {
                             inEntry = false
                             if (id.isNotEmpty() && "/shorts/" !in link) {
                                 val at = runCatching { java.time.OffsetDateTime.parse(published).toInstant().toEpochMilli() }.getOrNull()
-                                if (at != null) { publishedAt[id] = at; if (publishedAt.size > 2_000) publishedAt.clear() }
+                                if (at != null) {
+                                    publishedAt[id] = at
+                                    // (the oldest dates let go, not all of them: cleared while Subscriptions
+                                    // sorted, those channels fell to the bottom; function critic round 19)
+                                    if (publishedAt.size > 2_000) publishedAt.entries.sortedBy { it.value }.take(500).forEach { e -> publishedAt.remove(e.key, e.value) }
+                                }
                                 val meta = listOfNotNull(author.takeIf { it.isNotBlank() }, views.takeIf { it >= 0 }?.let { feedCount(it) + " views" }, at?.let { feedAge(now - it) }).joinToString(" \u00B7 ")
                                 out += YtVideo(id, title, meta, author, channel, thumb ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg", 0, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
                             }

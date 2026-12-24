@@ -29,7 +29,7 @@ internal object LocalResume {
         places.remove(id)
         places[id] = posMs
         while (places.size > MAX) places.remove(places.keys.first())
-        cards.keys.retainAll(places.keys)
+        cards.keys.retainAll(places.keys + hist)
         persist()
         version.value++
     }
@@ -44,7 +44,35 @@ internal object LocalResume {
     @Synchronized fun put(video: YtVideo, posMs: Long) {
         load()
         cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        if (posMs >= 30_000L) touch(video.id)
         put(video.id, posMs)
+    }
+
+    // ---- History on this TV: each video watched half a minute or more here, newest first, seen to
+    // its end or not (function critic round 19: "Watched on this TV" was Continue watching again,
+    // and a video seen to its end left it) ----
+
+    private const val HIST = "hist"
+    private val hist = LinkedHashSet<String>()
+
+    private fun touch(id: String) {
+        hist.remove(id)
+        hist.add(id)
+        while (hist.size > MAX) hist.remove(hist.first())
+    }
+
+    /** The videos watched here, newest first, at most [max]; one seen to its end shows as whole. */
+    @Synchronized fun history(max: Int = 40): List<YtVideo> {
+        load()
+        return hist.reversed().asSequence().mapNotNull { id ->
+            val v = cards[id] ?: return@mapNotNull null
+            val pos = places[id]
+            v.copy(watchedPercent = when {
+                pos == null -> if (id in finished) 100 else 0
+                v.durationMs > 0 -> (pos * 100 / v.durationMs).toInt().coerceIn(1, 99)
+                else -> 0
+            })
+        }.take(max).toList()
     }
 
     /** The videos begun here and not seen to their end, newest first, at most [max]. */
@@ -59,7 +87,8 @@ internal object LocalResume {
     @Synchronized fun remove(id: String) {
         load()
         cards.remove(id)
-        if (places.remove(id) != null) { persist(); version.value++ }
+        val inHist = hist.remove(id)
+        if (places.remove(id) != null || inHist) { persist(); version.value++ }
     }
 
     @Synchronized fun get(id: String): Long? {
@@ -74,7 +103,8 @@ internal object LocalResume {
     @Synchronized fun finish(id: String) {
         load()
         places.remove(id)
-        cards.remove(id)
+        // (kept for the history, as watched whole, when it was watched here long enough to be in it)
+        if (id !in hist) cards.remove(id) else touch(id)
         finished.remove(id)
         finished.add(id)
         while (finished.size > 300) finished.remove(finished.first())
@@ -107,6 +137,7 @@ internal object LocalResume {
                 )
             }
         }
+        prefs.getString(HIST, null)?.split(',')?.filter { it.isNotBlank() }?.let { hist.addAll(it) }
         val raw = prefs.getString(KEY, null) ?: return
         raw.split(',').forEach { part ->
             val at = part.lastIndexOf(':')
@@ -121,6 +152,6 @@ internal object LocalResume {
             arr.put(org.json.JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel)
                 .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs))
         }
-        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.apply() }
+        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
     }
 }

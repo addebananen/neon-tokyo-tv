@@ -64,7 +64,9 @@ object CoverRules {
  */
 object CoverArt {
     private const val TAG = "CoverArt"
-    private const val FILE = "yt_covers.json"
+    private val FILE = if (com.lumera.app.os.NeonOs.active) "yt_covers-2.json" else "yt_covers.json"
+    // (Neon Tokyo OS: a file of its own since covers are matched by length too: the loose matches
+    // kept before, a live album's for a studio song, are not read again; function critic round 19)
     private const val NONE = "-"
     private const val KEEP = 4_000
     private const val GAP_MS = 180L
@@ -146,7 +148,7 @@ object CoverArt {
             val wait = lastAsk + GAP_MS - System.currentTimeMillis()
             if (wait > 0) kotlinx.coroutines.delay(wait)
             lastAsk = System.currentTimeMillis()
-            lookup(artist, track)
+            lookup(artist, track, v.durationMs, v.title)
         }
         when (answer) {
             is Answer.Found -> keep(v.id, answer.url)
@@ -179,16 +181,47 @@ object CoverArt {
 
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
-    private fun lookup(artist: String, track: String): Answer {
+    /** Album names that are not the song's own record, unless the video says it is one of them. */
+    private val OTHER_TAKE = Regex("\\b(live|unplugged|karaoke|tribute|instrumental|acoustic|in concert|made famous|cover)\\b", RegexOption.IGNORE_CASE)
+
+    private fun lookup(artist: String, track: String, durationMs: Long = 0L, title: String = ""): Answer {
         return try {
+            val os = com.lumera.app.os.NeonOs.active
             val q = URLEncoder.encode("artist:\"$artist\" track:\"$track\"", "UTF-8")
-            val body = get("https://api.deezer.com/search?limit=5&q=$q") ?: return Answer.Failed
+            val body = get("https://api.deezer.com/search?limit=${if (os) 10 else 5}&q=$q") ?: return Answer.Failed
             val root = JSONObject(body)
             // Deezer says "busy" with a 200 and an error object: that is a try-again, not a no
             if (root.has("error")) return Answer.Failed
             val data = root.optJSONArray("data") ?: return Answer.Failed
             val a = norm(artist)
             val t = norm(track)
+            // (Neon Tokyo OS: of the songs that match, the one of the song's own length and name,
+            // from a studio record: the first loose match gave a live album's cover for a studio
+            // song; function critic round 19)
+            if (os) {
+                var best: String? = null
+                var bestScore = Int.MIN_VALUE
+                val wantsOther = OTHER_TAKE.containsMatchIn(title)
+                for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val foundArtist = norm(item.optJSONObject("artist")?.optString("name").orEmpty())
+                    val foundTrack = norm(item.optString("title_short").ifEmpty { item.optString("title") })
+                    val artistOk = foundArtist.isNotEmpty() && (foundArtist.contains(a) || a.contains(foundArtist))
+                    val trackOk = foundTrack.isNotEmpty() && (foundTrack.contains(t) || t.contains(foundTrack))
+                    if (!artistOk || !trackOk) continue
+                    val album = item.optJSONObject("album") ?: continue
+                    val url = album.optString("cover_xl").takeIf { it.startsWith("http") } ?: album.optString("cover_big").takeIf { it.startsWith("http") } ?: continue
+                    val seconds = item.optInt("duration")
+                    val gap = if (durationMs > 0 && seconds > 0) kotlin.math.abs(seconds * 1000L - durationMs) else -1L
+                    // (a song more than 20 s off is another take: never its cover)
+                    if (gap > 20_000L) continue
+                    val other = !wantsOther && (OTHER_TAKE.containsMatchIn(album.optString("title")) || OTHER_TAKE.containsMatchIn(item.optString("title")))
+                    val score = (if (foundTrack == t) 3 else 0) + (if (foundArtist == a) 1 else 0) +
+                        (if (gap in 0L..3_000L) 4 else if (gap in 0L..8_000L) 2 else 0) - (if (other) 6 else 0) - i / 3
+                    if (score > bestScore) { bestScore = score; best = url }
+                }
+                return best?.let { Answer.Found(it) } ?: Answer.Missing
+            }
             for (i in 0 until data.length()) {
                 val item = data.optJSONObject(i) ?: continue
                 val foundArtist = norm(item.optJSONObject("artist")?.optString("name").orEmpty())

@@ -54,7 +54,10 @@ object YtMusicParse {
         val artistId: String? = null,
         /** An artist's header: the list its Shuffle plays and the list its Radio plays (watch playlist ids). */
         val shuffleId: String? = null,
-        val radioId: String? = null
+        val radioId: String? = null,
+        /** An artist's header: their YouTube channel (its subscribe button's), and how many follow or hear them. */
+        val channelId: String? = null,
+        val audience: String = ""
     )
 
     private val SHELVES = setOf(
@@ -90,6 +93,8 @@ object YtMusicParse {
         var artistId: String? = null
         var shuffleId: String? = null
         var radioId: String? = null
+        var channelId: String? = null
+        var audience = ""
         if (header != null) {
             title = text(header["title"])
             subtitle = text(header["subtitle"]).ifBlank { text(header["secondSubtitle"]) }
@@ -104,6 +109,15 @@ object YtMusicParse {
             }
             shuffleId = listIn("playButton")
             radioId = listIn("startRadioButton")
+            // (an artist's subscribe button names the YouTube channel their videos are on, not the
+            // music page's own id; following the page's id never lit Follow on their videos, and
+            // the count was never shown: function critic round 19)
+            findFirst(header) { key, _ -> key == "subscribeButtonRenderer" }?.let { b ->
+                channelId = b.str("channelId")?.takeIf { it.startsWith("UC") }
+                val subs = text(b["longSubscriberCountText"]).ifBlank { text(b["subscriberCountText"]) }
+                if (subs.isNotBlank()) audience = if (subs.any { it.isLetter() && it != 'K' && it != 'M' && it != 'B' }) subs else "$subs subscribers"
+            }
+            text(header["monthlyListenerCount"]).takeIf { it.isNotBlank() }?.let { audience = it }
             // (an album's or playlist's header of the 2024 layout, musicResponsiveHeaderRenderer, has
             // neither: its lists ride in its buttons, the play button's and the menu's; the radio is
             // the one named RDAMPL…. Without them an album could not be saved and its Radio began
@@ -126,7 +140,7 @@ object YtMusicParse {
         if (title.isBlank()) {
             findFirst(root) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { description = description.ifBlank { text(it["description"]) } }
         }
-        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId)
+        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId, channelId, audience)
     }
 
     /**

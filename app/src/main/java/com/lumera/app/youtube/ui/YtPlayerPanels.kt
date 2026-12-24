@@ -91,7 +91,10 @@ internal fun ChaptersSheet(now: YtNowPlaying, posMs: () -> Long, active: Boolean
  * or takes it out, and the list stays open for the next one.
  */
 @Composable
-internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onChanged: (String, Boolean) -> Unit) {
+internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, video: com.lumera.app.youtube.YtVideo? = null, onChanged: (String, Boolean) -> Unit) {
+    // (Neon Tokyo OS, signed out: this TV's own Watch later and playlists, kept here: function
+    // critic round 19 found Save to playlist only there with an account)
+    val local = com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && video != null
     var slots by remember(videoId) { mutableStateOf<List<YtPlaylistSlot>?>(null) }
     val scope = rememberCoroutineScope()
     // (Neon Tokyo OS: "New playlist", named with the TV's keyboard: function critic round 14
@@ -104,6 +107,12 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
     // on this account"; function critic round 16)
     var failed by remember(videoId) { mutableStateOf(false) }
     LaunchedEffect(videoId, asked) {
+        if (local) {
+            val L = com.lumera.app.youtube.YtLocalLists
+            slots = listOf(YtPlaylistSlot("WL", "Watch later", L.has(L.WATCH_LATER, videoId))) + L.lists().map { (k, n) -> YtPlaylistSlot(k, n, L.has(k, videoId)) }
+            failed = false
+            return@LaunchedEffect
+        }
         val got = if (com.lumera.app.os.NeonOs.active) YtEngine.playlistsOrNull(videoId) else YtEngine.playlistsFor(videoId)
         failed = got == null
         // Watch later first, as YouTube lists it
@@ -111,9 +120,12 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
         android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got?.size ?: "no answer"}")
     }
     if (naming && com.lumera.app.os.NeonOs.active) {
-        NewPlaylistSheet(active, music = com.lumera.app.youtube.YtPlayback.state.value.let { it.songMode && it.video?.id == videoId }, onDone = { name ->
+        NewPlaylistSheet(active, music = com.lumera.app.youtube.YtPlayback.state.value.let { it.songMode && it.video?.id == videoId } || video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music, local = local, onDone = { name ->
             naming = false
-            if (name != null) scope.launch {
+            if (name != null && local) {
+                made = if (com.lumera.app.youtube.YtLocalLists.newList(name, video) != null) "\u2713 Made on this TV" else "Not made, try again"
+                asked++
+            } else if (name != null) scope.launch {
                 slots = null
                 made = if (YtEngine.newPlaylist(name, videoId)) "\u2713 Made" else "Not made, try again"
                 asked++
@@ -125,15 +137,21 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
     val items = when {
         list == null -> listOf(PickItem(-1, "Finding your playlists…"))
         list.isEmpty() && failed -> listOf(PickItem(RETRY_PLAYLISTS, "Couldn\u2019t load your playlists", "OK to try again"))
-        list.isEmpty() -> listOf(PickItem(-1, "No playlists on this account yet"))
+        list.isEmpty() -> listOf(PickItem(-1, if (local) "No playlists on this TV yet" else "No playlists on this account yet"))
         else -> list.mapIndexed { i, p -> PickItem(i, if (p.id == "WL") "Watch later" else p.title, if (p.has) "✓ Saved" else null) }
     } + (if (com.lumera.app.os.NeonOs.active && list != null) listOf(PickItem(NEW_PLAYLIST, "New playlist", made)) else emptyList())
-    PickSheet("SAVE TO", items, items.first().key, active, back = back, dots = false) { i ->
+    PickSheet(if (local) "SAVE ON THIS TV" else "SAVE TO", items, items.first().key, active, back = back, dots = false) { i ->
         if (i == NEW_PLAYLIST) { naming = true; return@PickSheet }
         if (i == RETRY_PLAYLISTS) { slots = null; asked++; return@PickSheet }
         val p = list?.getOrNull(i) ?: return@PickSheet
         val on = !p.has
         slots = list.map { if (it.id == p.id) it.copy(has = on) else it }
+        if (local && video != null) {
+            val L = com.lumera.app.youtube.YtLocalLists
+            L.set(if (p.id == "WL") L.WATCH_LATER else p.id, video, on)
+            onChanged(p.id, on)
+            return@PickSheet
+        }
         scope.launch {
             val ok = YtEngine.keepIn(p.id, videoId, on)
             if (!ok) slots = slots?.map { if (it.id == p.id) it.copy(has = !on) else it }
@@ -150,7 +168,7 @@ private const val RETRY_PLAYLISTS = -3
  * takes the focus); OK on Create, or the keyboard's Done, makes it. [onDone] null: left unmade.
  */
 @Composable
-private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, onDone: (String?) -> Unit) {
+private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, local: Boolean = false, onDone: (String?) -> Unit) {
     var name by remember { mutableStateOf("") }
     // (one press makes one playlist: a second OK while YouTube answers made two; function critic round 16)
     var sent by remember { mutableStateOf(false) }
@@ -190,7 +208,9 @@ private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, onDone: (St
                 }
             }
         )
-        Text(if (music) "Private, on your account. The song goes in first." else "Private, on your account. The video goes in first.", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
+        Text(
+            if (local) (if (music) "Kept on this TV. The song goes in first." else "Kept on this TV. The video goes in first.")
+            else if (music) "Private, on your account. The song goes in first." else "Private, on your account. The video goes in first.", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TextChip("Create", lit = name.isNotBlank()) { make() }
             TextChip("Cancel") { onDone(null) }

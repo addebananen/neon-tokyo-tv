@@ -544,7 +544,8 @@ class YouTubeActivity : ComponentActivity() {
                 })
             }
             com.lumera.app.youtube.ui.CardAction.Unlike -> {
-                MusicListens.like(video, false)
+                if (MusicListens.isLiked(video.id)) MusicListens.like(video, false)
+                com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.LIKED, video, false)
                 YtPlayback.likedChanged(video.id, false)
                 model.toast("Taken out of Liked on this TV")
             }
@@ -577,12 +578,28 @@ class YouTubeActivity : ComponentActivity() {
                 return@launch
             }
             android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}, ${songs.size} songs from its page")
-            // (played whole from its card: kept for Listen again, as from its page)
-            if (action == com.lumera.app.youtube.ui.CardAction.PagePlay || action == com.lumera.app.youtube.ui.CardAction.PageShuffle) MusicListens.addPage(page)
+            val videoList = MusicListens.isVideoList(video.id)
+            // (played whole from its card: kept for Listen again, as from its page; never a YouTube
+            // video playlist, which is no music: function critic round 19)
+            if (!videoList && (action == com.lumera.app.youtube.ui.CardAction.PagePlay || action == com.lumera.app.youtube.ui.CardAction.PageShuffle)) MusicListens.addPage(page)
             // (a YouTube video playlist kept on this TV plays as videos: function critic round 18)
-            if (MusicListens.isVideoList(video.id) && (action == com.lumera.app.youtube.ui.CardAction.PagePlay || action == com.lumera.app.youtube.ui.CardAction.PageShuffle)) {
+            if (videoList) {
                 val list = video.id.removePrefix("VL")
-                playVideos(songs.mapIndexed { i, v -> v.copy(kind = YtVideo.Kind.Video, playlistId = list, playlistIndex = i) }, action == com.lumera.app.youtube.ui.CardAction.PageShuffle, uploadsAfter = false)
+                val vids = songs.mapIndexed { i, v -> v.copy(kind = YtVideo.Kind.Video, playlistId = list, playlistIndex = i) }
+                when (action) {
+                    com.lumera.app.youtube.ui.CardAction.PagePlay, com.lumera.app.youtube.ui.CardAction.PageShuffle ->
+                        playVideos(vids, action == com.lumera.app.youtube.ui.CardAction.PageShuffle, uploadsAfter = false)
+                    // (queued as videos too, never as songs: function critic round 19)
+                    com.lumera.app.youtube.ui.CardAction.PagePlayNext, com.lumera.app.youtube.ui.CardAction.PageAddToQueue -> {
+                        val some = vids.take(50)
+                        val s = YtPlayback.state.value
+                        val idle = s.video == null || (YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED && s.upNext.isEmpty())
+                        val next = action == com.lumera.app.youtube.ui.CardAction.PagePlayNext && !idle
+                        (if (next) some.asReversed() else some).forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = next) }
+                        model.toast(if (idle) "Playing ${page.title.ifBlank { video.title }}" else if (next) "${some.size} videos play next" else "${some.size} videos added to the queue")
+                    }
+                    else -> model.toast("A list of videos has no radio")
+                }
                 return@launch
             }
             when (action) {
@@ -719,7 +736,10 @@ class YouTubeActivity : ComponentActivity() {
         // goes on from the playing song's own place in the album, not from its first track; function
         // critic round 6)
         val at = songs.indexOf(first)
-        val list = if (shuffle && !os) listOf(first) + songs.filterNot { it === first }.shuffled() else if (shuffle) listOf(first) + songs.drop(at + 1) + songs.take(at) else songs
+        val list = if (shuffle && !os) listOf(first) + songs.filterNot { it === first }.shuffled() else if (shuffle) listOf(first) + songs.drop(at + 1) + songs.take(at)
+            // (in order from the first song not disliked: with track 1 disliked, track 2 was played and
+            // then queued again behind itself; function critic round 19)
+            else listOf(first) + songs.drop(at + 1)
         mini.value = false
         miniGrowing.value = false
         // Neon Tokyo OS: Shuffle turns shuffle on as the mode, lit on Now Playing (the player

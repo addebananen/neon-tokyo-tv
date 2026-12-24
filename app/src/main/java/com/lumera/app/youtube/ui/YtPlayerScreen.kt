@@ -835,7 +835,7 @@ fun YtPlayerScreen(
             }
         }
         SidePanel(menu == Menu.Playlists && now.video != null) {
-            now.video?.let { v -> PlaylistsSheet(v.id, active = menu == Menu.Playlists, back = viaSettings) { id, on -> if (id == "WL") YtPlayback.markWatchLater(on) } }
+            now.video?.let { v -> PlaylistsSheet(v.id, active = menu == Menu.Playlists, back = viaSettings, video = v) { id, on -> if (id == "WL") YtPlayback.markWatchLater(on) } }
         }
         SidePanel(menu == Menu.Description) {
             DescriptionPanel(now, active = menu == Menu.Description, back = viaSettings)
@@ -1925,6 +1925,8 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         // (the link as a QR for a phone, as YouTube's own Share)
         if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))
         if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))
+        // (Neon Tokyo OS: signed out, this TV's own playlists: function critic round 19)
+        else if (com.lumera.app.os.NeonOs.active && now.video?.isLive != true) add(PickItem(Menu.Playlists.ordinal, "Save to a playlist on this TV"))
         // (Neon Tokyo OS: signed out too, kept on this TV: function critic round 18)
         if (signedIn || (com.lumera.app.os.NeonOs.active && now.video?.isLive != true)) add(PickItem(MORE_WATCH_LATER, if (now.inWatchLater == true) "In Watch later" else "Save to Watch later", if (now.inWatchLater == true) "✓" else null, toggle = true))
         add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { "$it dislikes" }, toggle = true))
