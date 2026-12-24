@@ -8,7 +8,12 @@ internal data class LiveChatAction(
     val addBannerToLiveChatCommand: AddBannerToLiveChatCommand?,
     val addChatItemAction: AddChatItemAction?,
     // Neon Tokyo: the pinned message taken down
-    val removeBannerForLiveChatCommand: RemoveBannerForLiveChatCommand?
+    val removeBannerForLiveChatCommand: RemoveBannerForLiveChatCommand?,
+    // Neon Tokyo: a poll the channel asks (its panel, its votes as they come, its end); read loosely,
+    // as plain JSON, so a shape YouTube changes never costs the chat itself
+    val showLiveChatActionPanelAction: com.google.gson.JsonElement? = null,
+    val updateLiveChatPollAction: com.google.gson.JsonElement? = null,
+    val closeLiveChatActionPanelAction: com.google.gson.JsonElement? = null
 )
 
 internal data class RemoveBannerForLiveChatCommand(
@@ -27,7 +32,21 @@ internal data class LiveChatTextMessageRendererItem(
     val liveChatTextMessageRenderer: LiveChatTextMessageRenderer?,
     // Neon Tokyo: Super Chats and memberships, as YouTube's TV app shows them
     val liveChatPaidMessageRenderer: LiveChatPaidMessageRenderer?,
-    val liveChatMembershipItemRenderer: LiveChatMembershipItemRenderer?
+    val liveChatMembershipItemRenderer: LiveChatMembershipItemRenderer?,
+    // Neon Tokyo: Super Stickers, and a poll pinned over the chat as a banner
+    val liveChatPaidStickerRenderer: LiveChatPaidStickerRenderer? = null,
+    val liveChatBannerPollRenderer: com.google.gson.JsonElement? = null
+)
+
+internal data class LiveChatPaidStickerRenderer(
+    val id: String?,
+    val authorName: TextItem?,
+    val authorPhoto: ThumbnailItem?,
+    val purchaseAmountText: TextItem?,
+    val sticker: ThumbnailItem?,
+    val moneyChipBackgroundColor: Long?,
+    val backgroundColor: Long?,
+    val authorBadges: List<LiveChatAuthorBadge?>?
 )
 
 internal data class LiveChatTextMessageRenderer(
@@ -83,5 +102,7 @@ internal data class BannerRenderer(
 
 internal data class LiveChatBannerRenderer(
     val header: LiveChatBannerHeaderRendererItem?,
-    val contents: LiveChatTextMessageRendererItem?
+    val contents: LiveChatTextMessageRendererItem?,
+    // Neon Tokyo: the banner's own id, which its removal names
+    val actionId: String? = null
 )

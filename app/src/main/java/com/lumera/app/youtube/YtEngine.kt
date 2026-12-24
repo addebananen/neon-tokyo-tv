@@ -439,7 +439,16 @@ object YtEngine {
      * stream; quiet on any failure (a stream without chat, a dropped connection).
      */
     fun liveChat(key: String): Flow<YtChatLine> = manager.liveChatService.openLiveChatObserve(key).asFlow()
-        .map { YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty(), it.amount, it.color, it.role, it.note, it.isPinned, it.isUnpinned) }
+        .map {
+            val poll = it.pollQuestion?.let { q ->
+                val shares = it.pollShares.orEmpty()
+                YtChatPoll(q, it.pollChoices.orEmpty().mapIndexed { i, c -> c to shares.getOrNull(i)?.takeIf { s -> s.isNotBlank() } }, it.pollNote)
+            }
+            if (poll != null) Log.i(TAG, "live chat: a poll with ${poll.choices.size} choices${if (poll.choices.any { c -> c.second != null }) ", its shares" else ""}")
+            if (it.sticker != null) Log.i(TAG, "live chat: a Super Sticker")
+            YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty(), it.amount, it.color, it.role, it.note, it.isPinned, it.isUnpinned,
+                sticker = it.sticker, bannerId = it.bannerId, poll = poll, pollClosed = it.isPollClosed)
+        }
         .catch { Log.w(TAG, "Live chat ended: ${it.message}") }
         .flowOn(Dispatchers.IO)
 
@@ -540,8 +549,19 @@ data class YtChatLine(
     /** Neon Tokyo OS: the message pinned over the chat. */
     val pinned: Boolean = false,
     /** Neon Tokyo OS: the pinned message taken down (no message of its own). */
-    val unpinned: Boolean = false
+    val unpinned: Boolean = false,
+    /** Neon Tokyo OS: a Super Sticker's picture. */
+    val sticker: String? = null,
+    /** Neon Tokyo OS: the banner pinned or taken down, by its id. */
+    val bannerId: String? = null,
+    /** Neon Tokyo OS: a poll the channel asks, as it stands now. */
+    val poll: YtChatPoll? = null,
+    /** Neon Tokyo OS: the poll's panel closed. */
+    val pollClosed: Boolean = false
 )
+
+/** Neon Tokyo OS: a live chat's poll: its question, its choices with their shares ("45%", null unknown). */
+data class YtChatPoll(val question: String, val choices: List<Pair<String, String?>>, val note: String? = null)
 
 /** One card: a video, a song, a channel or a playlist. */
 data class YtVideo(

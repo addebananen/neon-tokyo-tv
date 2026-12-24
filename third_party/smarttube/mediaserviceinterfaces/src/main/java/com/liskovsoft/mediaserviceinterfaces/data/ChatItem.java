@@ -20,4 +20,18 @@ public interface ChatItem {
     default boolean isPinned() { return false; }
     /** The pinned message taken down. */
     default boolean isUnpinned() { return false; }
+    /** A Super Sticker's picture. */
+    default String getSticker() { return null; }
+    /** The banner's own id: the one pinned, or the one taken down. */
+    default String getBannerId() { return null; }
+    /** A poll's question ("" for a poll without one), null where this is no poll. */
+    default String getPollQuestion() { return null; }
+    /** A poll's choices, in its order. */
+    default java.util.List<String> getPollChoices() { return java.util.Collections.emptyList(); }
+    /** Each choice's share as YouTube writes it ("45%"), "" where it gave none. */
+    default java.util.List<String> getPollShares() { return java.util.Collections.emptyList(); }
+    /** The line under a poll's question (who asks, how many voted). */
+    default String getPollNote() { return null; }
+    /** The poll's panel closed. */
+    default boolean isPollClosed() { return false; }
 }

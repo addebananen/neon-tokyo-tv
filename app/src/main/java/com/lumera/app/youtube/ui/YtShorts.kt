@@ -318,12 +318,29 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
     // (Neon Tokyo OS: the message pinned over the chat, on its own line at the panel's top, as
     // YouTube's TV app keeps it, not again and again among the messages: function critic round 20)
     var pinned by remember(chatKey) { androidx.compose.runtime.mutableStateOf<com.lumera.app.youtube.YtChatLine?>(null) }
+    // (Neon Tokyo OS: the channel's poll, its choices and their shares as they come, under the
+    // pinned line; "ended" a while once it closes: function critic round 21 found polls missing)
+    var poll by remember(chatKey) { androidx.compose.runtime.mutableStateOf<com.lumera.app.youtube.YtChatPoll?>(null) }
+    var pollBanner by remember(chatKey) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var pollEnded by remember(chatKey) { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(pollEnded) { if (pollEnded) { delay(20_000); poll = null; pollBanner = null; pollEnded = false } }
     val os = com.lumera.app.os.NeonOs.active
     LaunchedEffect(chatKey) {
         com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { line ->
+            if (os && line.poll != null) {
+                if (line.poll.choices.isNotEmpty()) { poll = line.poll; pollEnded = false; line.bannerId?.let { pollBanner = it } }
+                return@collect
+            }
+            if (os && line.pollClosed) { if (poll != null) pollEnded = true; return@collect }
             if (os && line.pinned) { if (line.text.isNotBlank()) pinned = line; return@collect }
             // (and gone once the channel takes it down: it stayed for good; function critic round 21)
-            if (os && line.unpinned) { pinned = null; return@collect }
+            // (the poll's banner taken down ends the poll, not the pinned message)
+            if (os && line.unpinned) {
+                val id = line.bannerId
+                if (id != null && id == pollBanner) pollEnded = true
+                else if (id == null || pinned?.bannerId == null || pinned?.bannerId == id) pinned = null
+                return@collect
+            }
             // (a membership has its own line where it has no message: kept)
             if ((line.text.isBlank() && (!os || (line.note == null && line.amount == null))) || lines.any { it.id == line.id && line.id.isNotEmpty() }) return@collect
             lines.add(line)
@@ -372,6 +389,29 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     },
                     style = Yt.body(13.sp, Yt.Text), maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+        poll?.takeIf { os }?.let { pl ->
+            Column(
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.07f)).padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text(if (pollEnded) "POLL ENDED" else "POLL", style = YtType.eyebrow(10.sp, if (pollEnded) Yt.Muted else Yt.Text))
+                if (pl.question.isNotBlank()) Text(
+                    "\u2068" + pl.question + "\u2069", style = Yt.body(13.sp, Yt.Text, FontWeight.SemiBold),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                )
+                pl.choices.take(4).forEach { (choice, share) ->
+                    val part = share?.trimEnd('%')?.trim()?.replace(',', '.')?.toFloatOrNull()?.div(100f)?.coerceIn(0f, 1f)
+                    Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
+                        if (part != null && part > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(part).background(Yt.Red.copy(alpha = if (pollEnded) 0.2f else 0.34f)))
+                        Row(Modifier.matchParentSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("\u2068" + choice + "\u2069", style = Yt.body(12.sp, Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (share != null) Text(share, style = Yt.body(12.sp, Yt.Muted, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"), modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+                pl.note?.let { Text(it, style = Yt.body(11.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp)) }
             }
         }
         if (lines.isEmpty()) Text(
@@ -435,8 +475,12 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     style = Yt.body(13.sp, Yt.Text).let { st ->
                         if (os) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr) else st
                     },
-                    maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis
+                    maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                // (a Super Sticker's own picture after its amount: function critic round 21 found
+                // stickers dropped as empty lines)
+                if (os && line.sticker != null) AsyncImage(line.sticker, null, contentScale = ContentScale.Fit, modifier = Modifier.padding(start = 8.dp).size(if (compact) 32.dp else 40.dp))
             }
         }
         }
