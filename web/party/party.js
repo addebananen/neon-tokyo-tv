@@ -772,7 +772,10 @@ function renderLib(sub) {
     const b = document.createElement('button');
     b.className = 'tile' + (p.liked ? ' liked' : '');
     b.style.setProperty('--i', i);
-    b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}" data-name="${esc(p.t)}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
+    // (the stand-in tile's colour from what the list is, not its name, so it keeps its colour in
+    // either language: looks critic round 19)
+    const key = p.again ? 'again' : p.liked ? 'liked' : (p.id || p.t);
+    b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}" data-name="${esc(p.t)}" data-key="${esc(key)}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
     b.onclick = async function open() {
       if (p.liked) { renderLib({ title: p.t, items: lib.liked }); return; }
       if (p.again) { renderLib({ title: p.t, items: lib.again }); return; }
@@ -826,7 +829,7 @@ document.addEventListener('error', (e) => {
   m.className = 'mono';
   m.setAttribute('aria-hidden', 'true');
   m.textContent = name ? [...name][0].toUpperCase() : '♪';
-  m.style.setProperty('--h', hue(name));
+  m.style.setProperty('--h', hue(img.dataset.key || name));
   img.replaceWith(m);
 }, true);
 
