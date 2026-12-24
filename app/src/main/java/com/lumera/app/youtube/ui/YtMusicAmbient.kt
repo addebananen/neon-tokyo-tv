@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -110,7 +111,11 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
                 Spacer(Modifier.width(56.dp))
-                Column(Modifier.weight(1f)) {
+                // (Neon Tokyo OS: with the party's card, the words at least as tall as the cover, the
+                // card's foot on the cover's foot and the eyebrow on its top, any room left between the
+                // song's line and the card: looks critic round 26 found the block 12 px over the
+                // cover's top and 17 px under its foot, m-140)
+                Column(Modifier.weight(1f).then(if (partyOn && !wide) Modifier.heightIn(min = 352.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min) else Modifier)) {
                     val by = now.video?.id?.let { now.addedBy[it] }
                     // (Neon Tokyo OS: a sleep timer running says so at rest too, beside what plays:
                     // function critic round 15 found it only under Now Playing's bar)
@@ -165,6 +170,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         val party by com.lumera.app.youtube.YtParty.info.collectAsState()
                         party?.let { p ->
                             Spacer(Modifier.height(24.dp))
+                            if (partyOn && !wide) Spacer(Modifier.weight(1f))
                             // (as wide as the song's line over it, the QR at its right end: looks
                             // critic round 24 found the card stopping short of the line, m-140)
                             RestPartyCard(p, Modifier.fillMaxWidth())
