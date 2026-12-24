@@ -36,6 +36,20 @@ object CoverRules {
 
     /** "Artist - Song (Official Video)" by "ArtistVEVO" → ("Artist", "Song"). Null when nothing usable is left. */
     fun query(title: String, channel: String): Pair<String, String>? {
+        val (artist, track) = split(title, channel) ?: return null
+        val a = lead(artist)
+        if (a.isBlank()) return null
+        return a to track
+    }
+
+    /**
+     * The song's whole artist as its title or channel names it, a duo's or band's whole name
+     * ("Hall & Oates", "Earth, Wind & Fire") where [query] keeps only the first name: the cover
+     * is asked by the whole name first (function critic round 22).
+     */
+    fun fullArtist(title: String, channel: String): String? = split(title, channel)?.first
+
+    private fun split(title: String, channel: String): Pair<String, String>? {
         val clean = NOISE.replace(title, "").replace("|", "-").trim()
         val dash = Regex("""\s+[-–—]\s+""").find(clean)
         val (artist, track) = if (dash != null) {
@@ -44,10 +58,20 @@ object CoverRules {
             // The channel can come as a whole line ("Shakira • @Shakira • Shakira"): its first part is the artist
             CHANNEL_NOISE.replace(channel.substringBefore('•').substringBefore('·').trim(), "").trim() to clean
         }
-        val a = lead(FEAT.replace(artist, ""))
+        val a = FEAT.replace(artist, "").trim()
         val t = FEAT.replace(track, "").trim().trim('"', '\'')
         if (a.isBlank() || t.isBlank()) return null
         return a to t
+    }
+
+    /**
+     * Whether a catalogue's artist names the [lead] as one of its own words: "Daryl Hall & John
+     * Oates" for "Hall" (asked as "Hall & Oates"); never David Bowie for "Queen".
+     */
+    fun namesLead(found: String, lead: String): Boolean {
+        val words = found.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
+        val want = lead.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        return want.isNotEmpty() && words.containsAll(want)
     }
 
     /**
@@ -60,6 +84,9 @@ object CoverRules {
         artist.replace(Regex("""(\s*[,&/×+]|\s+(x|with|vs\.?)|\s+and(?=\s+\p{Lu}))\s+.*$"""), "").trim()
 
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /** A song's name bare, for comparing: its upload's words ("(Official Video)") and featured artists gone, letters and digits only. */
+    fun plainTitle(title: String): String = norm(FEAT.replace(NOISE.replace(title, ""), ""))
 
     /**
      * Whether a catalogue's artist is the song's [lead] artist: the same, or a name that begins
@@ -179,7 +206,12 @@ object CoverArt {
             lastAsk = System.currentTimeMillis()
             // (the length tells takes apart only for a song YouTube Music ties to a record: an
             // official video runs longer than the record; function critic round 20)
-            lookup(artist, track, v.durationMs, v.title, recordLength = YtMusicApi.albumOf(v.id) != null)
+            val recordLength = YtMusicApi.albumOf(v.id) != null
+            // (Neon Tokyo OS: a duo's or band's whole name asked first, its first name after:
+            // "Hall" alone found no "Daryl Hall & John Oates"; function critic round 22)
+            val full = CoverRules.fullArtist(v.title, v.channel)?.takeIf { com.lumera.app.os.NeonOs.active && norm(it) != norm(artist) }
+            val whole = full?.let { lookup(artist, track, v.durationMs, v.title, recordLength, asked = it) }
+            if (whole is Answer.Found) whole else lookup(artist, track, v.durationMs, v.title, recordLength = recordLength)
         }
         when (answer) {
             is Answer.Found -> keep(v.id, answer.url)
@@ -215,10 +247,10 @@ object CoverArt {
     /** Album names that are not the song's own record, unless the video says it is one of them. */
     private val OTHER_TAKE = Regex("\\b(live|unplugged|karaoke|tribute|instrumental|acoustic|in concert|made famous|cover)\\b", RegexOption.IGNORE_CASE)
 
-    private fun lookup(artist: String, track: String, durationMs: Long = 0L, title: String = "", recordLength: Boolean = false): Answer {
+    private fun lookup(artist: String, track: String, durationMs: Long = 0L, title: String = "", recordLength: Boolean = false, asked: String = artist): Answer {
         return try {
             val os = com.lumera.app.os.NeonOs.active
-            val q = URLEncoder.encode("artist:\"$artist\" track:\"$track\"", "UTF-8")
+            val q = URLEncoder.encode("artist:\"$asked\" track:\"$track\"", "UTF-8")
             val body = get("https://api.deezer.com/search?limit=${if (os) 10 else 5}&q=$q") ?: return Answer.Failed
             val root = JSONObject(body)
             // Deezer says "busy" with a 200 and an error object: that is a try-again, not a no
@@ -241,7 +273,8 @@ object CoverArt {
                     val foundArtist = norm(item.optJSONObject("artist")?.optString("name").orEmpty())
                     val foundTrack = norm(item.optString("title_short").ifEmpty { item.optString("title") })
                     // (the song's lead artist itself, not one named inside a duet's name: round 21)
-                    val artistOk = CoverRules.sameArtist(item.optJSONObject("artist")?.optString("name").orEmpty(), lead)
+                    val foundName = item.optJSONObject("artist")?.optString("name").orEmpty()
+                    val artistOk = CoverRules.sameArtist(foundName, lead) || (asked != artist && (CoverRules.sameArtist(foundName, asked) || CoverRules.namesLead(foundName, lead)))
                     val trackOk = foundTrack.isNotEmpty() && (foundTrack.contains(t) || t.contains(foundTrack))
                     if (!artistOk || !trackOk) continue
                     val album = item.optJSONObject("album") ?: continue

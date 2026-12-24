@@ -367,6 +367,9 @@ fun CardMenuSheet(
     // (Neon Tokyo OS: Share shows the link's code in the menu's place of its rows)
     var sharing by remember(video?.key) { mutableStateOf(false) }
     var dropArmed by remember(video?.key) { mutableStateOf(false) }
+    // (the ask lapses after a few seconds, so a stray OK later can't delete the list: function
+    // critic round 22)
+    LaunchedEffect(dropArmed) { if (dropArmed) { delay(4_000); dropArmed = false } }
     Box(Modifier.fillMaxSize()) {
         // Neon Tokyo OS: a card's menu opens beside its card, level with it, on the side with room
         // (looks critic round 7: it stood in the bottom corner, far from the card it was about)
@@ -560,6 +563,7 @@ fun CardMenuSheet(
                             // (in the pane no room kept for a chosen mark, which a menu never shows)
                             dot = paneWidth == null,
                             modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
+                                .let { m -> if (action == CardAction.DropList) m.onFocusChanged { if (!it.isFocused && dropArmed) dropArmed = false } else m }
                         ) {
                             when (action) {
                                 CardAction.SaveToPlaylist -> playlists = true

@@ -657,7 +657,7 @@ fun YtPlayerScreen(
                             if (now.countdown?.early == true) 386f else 476f
                         // (a live video's chat at the right is a panel too: looks critic round 8
                         // found the words running under its last messages)
-                        now.chatKey != null && liveChatOn.value && !browseShown -> 320f + 40f
+                        now.chatKey != null && chatShown(now) && !browseShown -> 320f + 40f
                         else -> 0f
                     }
                     // (and never nearer the screen's edges than the OS's keylines: run 414's words,
@@ -760,9 +760,9 @@ fun YtPlayerScreen(
 
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
-        if (os && chat != null && liveChatOn.value && !browseShown && menu == null) {
+        if (os && chat != null && chatShown(now) && !browseShown && menu == null) {
             LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views,
-                replayAt = if (now.chatReplay && now.video?.isLive != true) ({ player.currentPosition }) else null)
+                replayAt = if (chatIsReplay(now)) ({ player.currentPosition }) else null)
         }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
@@ -835,7 +835,7 @@ fun YtPlayerScreen(
                     MORE_DISLIKE -> YtPlayback.toggleDislike()
                     MORE_WATCH_LATER -> YtPlayback.toggleWatchLater()
                     // (a switch: on or off, and back to the video, as the stats are)
-                    MORE_CHAT -> { liveChatOn.value = !liveChatOn.value; YtSettings.get(context).liveChat = liveChatOn.value; closeMenu() }
+                    MORE_CHAT -> { toggleChat(context, now); closeMenu() }
                     MORE_NO_COMMENTS -> if (YtPlayback.detailsOf.value != now.video?.id) YtPlayback.refreshDetails()
                     MORE_NOT_INTERESTED -> { YtPlayback.notInterested(); closeMenu() }
                     else -> openMenu(Menu.values()[key], fromSettings = true)
@@ -1151,12 +1151,12 @@ private fun ControlDeck(
                     // still subscribes)
                     // (and kept beside one other chip, Go live, in Channel's place then: function critic
                     // round 17 found it gone as soon as the viewer fell behind the edge)
-                    val chatChip = osDeck && now.video?.isLive == true && now.chatKey != null
+                    // (a finished stream's replay too: function critic round 22 found its chat with no chip)
+                    val chatChip = osDeck && (now.video?.isLive == true || chatIsReplay(now)) && now.chatKey != null
                     if (now.channelId != null && extras < 2 && !(chatChip && extras == 1)) TextChip(osEn("Kanal", "Channel")) { onChannel() }
-                    if (chatChip && extras < 2) TextChip(if (liveChatOn.value) "Hide chat" else "Show chat") {
-                        liveChatOn.value = !liveChatOn.value
-                        YtSettings.get(context).liveChat = liveChatOn.value
-                        android.util.Log.i("YtPlayer", "live chat ${if (liveChatOn.value) "on" else "off"} from the deck")
+                    if (chatChip && extras < 2) TextChip(if (chatShown(now)) "Hide chat" else "Show chat") {
+                        toggleChat(context, now)
+                        android.util.Log.i("YtPlayer", "${if (chatIsReplay(now)) "chat replay" else "live chat"} ${if (chatShown(now)) "on" else "off"} from the deck")
                     }
                     else if (now.channelId != null && extras == 0) TextChip(if (osDeck && com.lumera.app.youtube.YtEngine.account.value == null) (if (now.subscribed) "Following" else "Follow") else if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                     if (!apart) moments()
@@ -1992,7 +1992,7 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
             failedFor -> "Didn\u2019t load · ask again"
             else -> "Not loaded yet"
         }, toggle = true))
-        if (now.chatKey != null) add(PickItem(MORE_CHAT, if (now.chatReplay && now.video?.isLive != true) "Chat replay" else "Live chat", if (liveChatOn.value) "On" else "Off", toggle = true))
+        if (now.chatKey != null) add(PickItem(MORE_CHAT, if (chatIsReplay(now)) "Chat replay" else "Live chat", if (chatShown(now)) "On" else "Off", toggle = true))
         // (the link as a QR for a phone, as YouTube's own Share)
         if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))
         if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))

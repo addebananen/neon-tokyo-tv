@@ -144,21 +144,66 @@ object YtMusicApi {
      * about fifty songs, as YouTube Music would play them after it. Empty when it doesn't answer.
      */
     suspend fun radio(videoId: String): List<YtVideo> = withContext(Dispatchers.IO) {
-        val ask = "\"videoId\":${quote(videoId)},\"playlistId\":${quote("RDAMVM$videoId")},\"isAudioOnly\":true," +
-            "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
-        val root = post("next", ask) ?: return@withContext emptyList()
-        YtMusicParse.relatedId(root)?.let { relatedIds[videoId] = it }
+        val os = com.lumera.app.os.NeonOs.active
         // (the record in a music video's place, and which video each stands for: the song asked
         // from is never its own record next)
         val swapped = HashMap<String, String>()
+        var items = radioItems(videoId, swapped) ?: return@withContext emptyList()
+        var from = videoId
+        // (Neon Tokyo OS: a radio asked from an official video comes back as videos, wrappers and
+        // all missing: asked again from the video's own record, found by a songs search, so the
+        // radio is records: function critic round 22, run 628's radio of 50 videos)
+        val seed = items.firstOrNull { it.videoId == videoId }
+        if (os && seed != null && seed.type != YtMusicParse.Type.Song && items.count { it.type == YtMusicParse.Type.Song } < items.size / 2) {
+            val record = recordOf(videoId, seed.title, seed.artist, seed.durationMs)
+            if (record != null) {
+                val again = HashMap<String, String>()
+                radioItems(record, again)?.takeIf { it.size >= 10 }?.let { items = it; swapped.clear(); swapped.putAll(again); swapped[record] = videoId; from = record }
+            }
+        }
+        val kept = items.filter { it.videoId != videoId && it.videoId != from && swapped[it.videoId] != videoId }
+        val records = kept.count { it.type == YtMusicParse.Type.Song }
+        val songs = kept.mapNotNull { videoOf(it) }
+        // (records counted by YouTube Music's own type: every item with a video id is a song card,
+        // so the count of those said nothing; function critic round 22)
+        Log.i(TAG, "radio from $videoId${if (from != videoId) " (its record $from)" else ""}: ${songs.size} songs, $records records (${songs.take(3).joinToString { "${it.title} / ${it.channel}" }})")
+        songs
+    }
+
+    /** One radio's items from [videoId], its second part too when the first is short; null unanswered. */
+    private fun radioItems(videoId: String, swapped: MutableMap<String, String>): List<YtMusicParse.Item>? {
+        val ask = "\"videoId\":${quote(videoId)},\"playlistId\":${quote("RDAMVM$videoId")},\"isAudioOnly\":true," +
+            "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
+        val root = post("next", ask) ?: return null
+        YtMusicParse.relatedId(root)?.let { relatedIds[videoId] = it }
         var items = YtMusicParse.queue(root, preferSongs = com.lumera.app.os.NeonOs.active, swapped = swapped)
         val key = YtMusicParse.radioContinuation(root)
         if (items.size < 40 && key != null) post("next?ctoken=$key&continuation=$key&type=next", ask)?.let { more ->
             items = (items + YtMusicParse.queue(more, preferSongs = com.lumera.app.os.NeonOs.active, swapped = swapped)).distinctBy { it.videoId }
         }
-        val songs = items.mapNotNull { videoOf(it) }.filter { it.id != videoId && swapped[it.id] != videoId }
-        Log.i(TAG, "radio from $videoId: ${songs.size} songs, ${songs.count { it.kind == YtVideo.Kind.Music }} records (${songs.take(3).joinToString { "${it.title} / ${it.channel}" }})")
-        songs
+        return items
+    }
+
+    private val records = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Neon Tokyo OS: a music video's record, YouTube Music's own song of it: the first of a songs
+     * search for its artist and song whose name and artist are the same and whose length is close
+     * (an official video runs longer by its intro and its end). Asked once per video; null none.
+     */
+    suspend fun recordOf(videoId: String, title: String, artist: String, lengthMs: Long): String? {
+        records[videoId]?.let { return it.ifEmpty { null } }
+        val (who, song) = CoverRules.query(title, artist) ?: run { records[videoId] = ""; return null }
+        // (unanswered: asked again next time, not remembered as none)
+        val row = searchKind("$who $song", -1) ?: return null
+        val want = CoverRules.plainTitle(song)
+        val hit = row.firstOrNull()?.items.orEmpty().take(6).firstOrNull { s ->
+            s.id != videoId && CoverRules.plainTitle(s.title) == want && CoverRules.sameArtist(s.channel, who) &&
+                (lengthMs <= 0 || s.durationMs <= 0 || kotlin.math.abs(s.durationMs - lengthMs) <= maxOf(20_000L, lengthMs / 8))
+        }
+        records[videoId] = hit?.id.orEmpty()
+        Log.i(TAG, "record of $videoId: ${hit?.let { "${it.id} (${it.title} / ${it.channel})" } ?: "none found"}")
+        return hit?.id
     }
 
     private val relatedIds = java.util.concurrent.ConcurrentHashMap<String, String>()

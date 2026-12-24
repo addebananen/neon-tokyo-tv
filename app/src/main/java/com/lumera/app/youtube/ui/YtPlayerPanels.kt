@@ -602,7 +602,8 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
             .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
             .padding(18.dp)
     ) {
-        val seconds = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt()
+        // (never "0" in an empty ring at its last instant: looks critic round 22, m-98)
+        val seconds = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt().coerceAtLeast(1)
         // (Neon Tokyo OS: says it as the hint under the deck does, "Up next in 7 s": looks critic
         // round 6 read "UP NEXT IN 7" beside "Up next in 9 s" as two voices)
         if (com.lumera.app.os.NeonOs.active) {
@@ -656,8 +657,17 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         }
         Spacer(Modifier.height(12.dp))
         Text(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        // (Neon Tokyo OS: the channel and the length, what one decides by: looks critic round 21)
-        val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(v.channel.takeIf { it.isNotBlank() }, v.durationMs.takeIf { it > 0 }?.let { formatDuration(it) }).joinToString(" \u00B7 ") else v.channel
+        // (Neon Tokyo OS: the channel and the length, what one decides by: looks critic round 21;
+        // asked of the video's own page when its card came without them, a few seconds at most:
+        // function critic round 22 found both missing on run 628's countdown)
+        var asked by remember(v.id) { mutableStateOf<Pair<String, Long>?>(null) }
+        if (com.lumera.app.os.NeonOs.active && (v.channel.isBlank() || v.durationMs <= 0)) LaunchedEffect(v.id) {
+            val meta = kotlinx.coroutines.withTimeoutOrNull(4_000L) { com.lumera.app.youtube.YtEngine.metadata(v.copy(playlistId = null)) }
+            if (meta != null) asked = meta.author.orEmpty() to meta.durationMs
+        }
+        val channel = v.channel.ifBlank { asked?.first.orEmpty() }
+        val length = v.durationMs.takeIf { it > 0 } ?: asked?.second?.takeIf { it > 0 }
+        val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(channel.takeIf { it.isNotBlank() }, length?.let { formatDuration(it) }).joinToString(" \u00B7 ") else v.channel
         if (facts.isNotBlank()) Text(facts, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(14.dp))
         // (the Back key shown as a key and what it does, not an order: looks critic round 17 read

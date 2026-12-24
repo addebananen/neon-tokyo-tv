@@ -940,7 +940,11 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("party_guest")
         }
         // Neon Tokyo OS: the live chat as last chosen (on unless turned off)
-        if (com.lumera.app.os.NeonOs.active && !chatRead) { chatRead = true; com.lumera.app.youtube.ui.liveChatOn.value = YtSettings.get(this).liveChat }
+        if (com.lumera.app.os.NeonOs.active && !chatRead) {
+            chatRead = true
+            com.lumera.app.youtube.ui.liveChatOn.value = YtSettings.get(this).liveChat
+            com.lumera.app.youtube.ui.chatReplayOn.value = YtSettings.get(this).chatReplay
+        }
         if (intent?.hasExtra("chat") == true && ciBox) {
             com.lumera.app.youtube.ui.liveChatOn.value = intent.getBooleanExtra("chat", false)
             intent.removeExtra("chat")

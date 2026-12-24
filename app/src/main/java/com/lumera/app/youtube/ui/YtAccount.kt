@@ -152,6 +152,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             item(key = "clear-likes") { ClearRow("Clear likes and dislikes on this TV", "Songs and videos liked, disliked or turned down here") {
                 com.lumera.app.youtube.MusicListens.clearLikes()
                 listOf(com.lumera.app.youtube.YtLocalLists.LIKED, com.lumera.app.youtube.YtLocalLists.DISLIKED, com.lumera.app.youtube.YtLocalLists.NOT_WANTED).forEach { com.lumera.app.youtube.YtLocalLists.clear(it) }
+                com.lumera.app.youtube.YtPlayback.likesCleared()
                 model.toast("Likes and dislikes on this TV cleared")
             } }
         }

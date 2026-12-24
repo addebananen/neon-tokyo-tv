@@ -2976,6 +2976,12 @@ object YtPlayback {
         _state.update { if (it.video?.id == id && it.liked != on) it.copy(liked = on) else it }
     }
 
+    /** Neon Tokyo OS, signed out: the TV's own likes and dislikes let go; the playing item's thumbs follow (function critic round 22). */
+    fun likesCleared() {
+        if (YtEngine.account.value != null) return
+        _state.update { if (it.liked || it.disliked) it.copy(liked = false, disliked = false) else it }
+    }
+
     /** Neon Tokyo OS, signed out: [channelId] followed here ([on]) or let go, from any screen. */
     fun followChanged(channelId: String, on: Boolean) {
         if (YtEngine.account.value != null) return

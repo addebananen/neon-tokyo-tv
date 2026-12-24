@@ -41,11 +41,16 @@ internal object LocalResume {
     private val cards = LinkedHashMap<String, YtVideo>()
 
     /** [video] left at [posMs], kept with what it was, for "Continue watching" on this TV. */
+    /** Whether the TV keeps what is watched here (YtSettings.keepHistory; kept where no settings are reachable). */
+    private fun keeping(): Boolean = app?.let { YtSettings.get(it).keepHistory } != false
+
     @Synchronized fun put(video: YtVideo, posMs: Long) {
+        // (nothing kept while the History on this TV is paused, where each video was left neither,
+        // as YouTube's own paused history: function critic rounds 21 and 22)
+        if (!keeping()) return
         load()
         cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
-        // (not while the History on this TV is paused: function critic round 21)
-        if (posMs >= 30_000L && app?.let { YtSettings.get(it).keepHistory } != false) touch(video.id)
+        if (posMs >= 30_000L) touch(video.id)
         put(video.id, posMs)
     }
 
@@ -129,8 +134,9 @@ internal object LocalResume {
     @Synchronized fun finish(id: String) {
         load()
         places.remove(id)
-        // (kept for the history, as watched whole, when it was watched here long enough to be in it)
-        if (id !in hist) cards.remove(id) else touch(id)
+        // (kept for the history, as watched whole, when it was watched here long enough to be in it;
+        // not moved to its top while the history is paused: function critic round 22)
+        if (id !in hist) cards.remove(id) else if (keeping()) touch(id)
         finished.remove(id)
         finished.add(id)
         while (finished.size > 300) finished.remove(finished.first())

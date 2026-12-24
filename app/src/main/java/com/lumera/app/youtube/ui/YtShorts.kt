@@ -307,6 +307,22 @@ private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 /** Neon Tokyo OS: a live video's chat over its right side, on or off from the player's More (session-wide). */
 internal val liveChatOn = androidx.compose.runtime.mutableStateOf(false)
 
+/** Neon Tokyo OS: a finished stream's chat replay beside it, its own switch (off unless turned on). */
+internal val chatReplayOn = androidx.compose.runtime.mutableStateOf(false)
+
+/** Neon Tokyo OS: the chat at hand is a finished stream's replay, not a live chat. */
+internal fun chatIsReplay(now: com.lumera.app.youtube.YtNowPlaying): Boolean = now.chatReplay && now.video?.isLive != true
+
+/** Neon Tokyo OS: whether the chat at hand shows (the live chat's switch, or the replay's own). */
+internal fun chatShown(now: com.lumera.app.youtube.YtNowPlaying): Boolean = if (chatIsReplay(now)) chatReplayOn.value else liveChatOn.value
+
+/** Neon Tokyo OS: the chat at hand on or off, kept for the next video of its kind. */
+internal fun toggleChat(context: android.content.Context, now: com.lumera.app.youtube.YtNowPlaying) {
+    val settings = com.lumera.app.youtube.YtSettings.get(context)
+    if (chatIsReplay(now)) { chatReplayOn.value = !chatReplayOn.value; settings.chatReplay = chatReplayOn.value }
+    else { liveChatOn.value = !liveChatOn.value; settings.liveChat = liveChatOn.value }
+}
+
 /**
  * Neon Tokyo OS: a live video's chat, as YouTube's TV app floats it: the last messages at the
  * right, newest at the foot, each on a small pool of its own (the video is never dimmed as a
@@ -358,18 +374,23 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         var fetchedTo = -1L
         var last = replayAt()
         var misses = 0
+        var retryAt = 0L
         while (true) {
             val at = replayAt()
             if (at < last - 3_000L || at > last + 20_000L) {
                 ahead.clear(); lines.clear(); pinned = null; poll = null; pollEnded = false
-                key = chatKey; fetchedTo = -1L; misses = 0
+                key = chatKey; fetchedTo = -1L; misses = 0; retryAt = 0L
             }
             last = at
             val k = key
-            if (k != null && misses < 3 && (ahead.isEmpty() || ahead[ahead.lastIndex].first < at + 8_000L)) {
+            // (a part that didn't come is asked again after 5, 15, then every 30 s, not given up on:
+            // function critic round 22)
+            if (k != null && System.currentTimeMillis() >= retryAt && (ahead.isEmpty() || ahead[ahead.lastIndex].first < at + 8_000L)) {
                 val part = com.lumera.app.youtube.YtEngine.chatReplay(k, if (fetchedTo < 0L) at else fetchedTo)
-                if (part == null) misses++
-                else {
+                if (part == null) {
+                    misses++
+                    retryAt = System.currentTimeMillis() + when (misses) { 1 -> 5_000L; 2 -> 15_000L; else -> 30_000L }
+                } else {
                     misses = 0
                     val newest = ahead.lastOrNull()?.first ?: fetchedTo
                     part.first.filter { it.first >= newest }.sortedBy { it.first }.forEach { ahead.add(it) }

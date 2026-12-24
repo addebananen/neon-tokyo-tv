@@ -838,7 +838,10 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                     // it does, OK again does it; function critic round 21)
                     if (listKey != null) {
                         var armed by remember(listKey) { mutableStateOf(false) }
-                        TextChip(if (armed) "Press OK again to delete" else "Delete playlist", modifier = if (listEmpty) Modifier.focusRequester(first) else Modifier) {
+                        // (the ask lapses after a few seconds or when the focus leaves: function critic round 22)
+                        LaunchedEffect(armed) { if (armed) { delay(4_000); armed = false } }
+                        TextChip(if (armed) "Press OK again to delete" else "Delete playlist",
+                            modifier = (if (listEmpty) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (!it.isFocused && armed) armed = false }) {
                             if (armed) {
                                 com.lumera.app.youtube.YtLocalLists.dropList(listKey)
                                 model.toast("“${screen.title.take(40)}” deleted from this TV")

@@ -73,10 +73,13 @@ internal data class ChatItemImpl(val liveChatAction: LiveChatAction, private val
         (p.get("pollQuestion") ?: p.at("header", "pollHeaderRenderer", "pollQuestion"))?.text()?.takeIf { it.isNotBlank() } ?: ""
     }
 
-    override fun getPollChoices(): List<String> = poll?.get("choices")?.takeIf { it.isJsonArray }?.asJsonArray
-        ?.mapNotNull { c -> c.asObj()?.get("text")?.text()?.takeIf { it.isNotBlank() } }.orEmpty()
+    // (the banner YouTube pins now names them pollChoices, the older panel choices: function critic round 22)
+    private val choices by lazy { (poll?.get("choices") ?: poll?.get("pollChoices"))?.takeIf { it.isJsonArray }?.asJsonArray }
 
-    override fun getPollShares(): List<String> = poll?.get("choices")?.takeIf { it.isJsonArray }?.asJsonArray
+    override fun getPollChoices(): List<String> = choices
+        ?.mapNotNull { c -> c.asObj()?.let { o -> (o.get("text") ?: o.get("choiceText"))?.text() ?: c.text() }?.takeIf { it.isNotBlank() } }.orEmpty()
+
+    override fun getPollShares(): List<String> = choices
         ?.map { c ->
             val o = c.asObj()
             o?.get("votePercentage")?.text()?.takeIf { it.isNotBlank() }

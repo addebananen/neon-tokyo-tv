@@ -1,6 +1,8 @@
 package com.lumera.app.youtube
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoverRulesTest {
@@ -51,5 +53,15 @@ class CoverRulesTest {
     @Test
     fun theQueryStillSplitsArtistAndSong() {
         assertEquals("Queen" to "Bohemian Rhapsody", CoverRules.query("Queen - Bohemian Rhapsody (Official Video Remastered)", "Queen Official"))
+    }
+
+    /** A duo's whole name is asked first, and a catalogue's longer name holding the lead counts (function critic round 22). */
+    @Test
+    fun aDuosWholeNameIsKeptForTheAsk() {
+        assertEquals("Hall & Oates", CoverRules.fullArtist("Hall & Oates - Rich Girl (Official Video)", "HallAndOatesVEVO"))
+        assertEquals("Hall" to "Rich Girl", CoverRules.query("Hall & Oates - Rich Girl (Official Video)", "HallAndOatesVEVO"))
+        assertTrue(CoverRules.namesLead("Daryl Hall & John Oates", "Hall"))
+        assertFalse(CoverRules.namesLead("David Bowie", "Queen"))
+        assertEquals(CoverRules.plainTitle("Bohemian Rhapsody"), CoverRules.plainTitle("Bohemian Rhapsody (Official Video Remastered)"))
     }
 }
