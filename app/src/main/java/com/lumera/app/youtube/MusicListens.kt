@@ -40,13 +40,18 @@ internal object MusicListens {
         val kept = v.copy(raw = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, badge = null)
         val now = (listOf(kept) + all()).distinctBy { it.id }.take(MAX)
         heardAt[kept.id] = System.currentTimeMillis()
+        // (heard as part of the album or playlist playing, or on its own: a song outside it ends
+        // the page's play; function critic round 16 found a time window guessing it)
+        val page = playingPage
+        if (page != null && kept.id in page.second) heardFrom[kept.id] = page.first
+        else { heardFrom.remove(kept.id); if (page != null) playingPage = null }
         cache = now
         version++
         changes.value = version
         val arr = JSONArray()
         now.forEach { s ->
             arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
-                .put("th", s.thumb.orEmpty()).put("d", s.durationMs).put("w", heardAt[s.id] ?: 0L))
+                .put("th", s.thumb.orEmpty()).put("d", s.durationMs).put("w", heardAt[s.id] ?: 0L).put("pg", heardFrom[s.id].orEmpty()))
         }
         // (each play counted per artist, so "most heard" means plays, not songs: function critic round 13)
         val counts = plays()
@@ -89,7 +94,7 @@ internal object MusicListens {
                 val arr = JSONArray()
                 left.forEach { s ->
                     arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
-                        .put("th", s.thumb.orEmpty()).put("d", s.durationMs).put("w", heardAt[s.id] ?: 0L))
+                        .put("th", s.thumb.orEmpty()).put("d", s.durationMs).put("w", heardAt[s.id] ?: 0L).put("pg", heardFrom[s.id].orEmpty()))
                 }
                 edit.putString(KEY, arr.toString())
             }
@@ -134,10 +139,15 @@ internal object MusicListens {
 
     /** When each kept song was last heard (0: kept before this was written down). */
     private val heardAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** The album or playlist each kept song was last heard as part of (none: heard on its own). */
+    private val heardFrom = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** The page playing now (its id and its songs), from [addPage] until a song outside it is heard. */
+    @Volatile private var playingPage: Pair<String, Set<String>>? = null
 
     private fun song(o: JSONObject): YtVideo? {
         val id = o.optString("id").takeIf { it.length == 11 } ?: return null
         o.optLong("w").takeIf { it > 0 }?.let { heardAt.putIfAbsent(id, it) }
+        o.optString("pg").takeIf { it.isNotBlank() }?.let { heardFrom.putIfAbsent(id, it) }
         val title = o.optString("t").takeIf { it.isNotBlank() } ?: return null
         val channel = o.optString("c")
         return YtVideo(
@@ -302,6 +312,7 @@ internal object MusicListens {
         )
         YtMusicApi.notePage(page.id, page.type)
         val heard = Heard(card, System.currentTimeMillis(), page.songs.take(100).map { it.id }.toSet())
+        playingPage = page.id to page.songs.map { it.id }.toSet()
         val now = (listOf(heard) + pages()).distinctBy { it.card.id }.take(MAX_PAGES)
         pagesCache = now
         version++
@@ -353,9 +364,12 @@ internal object MusicListens {
         // (a song is shown by its page only when it was heard as part of it, within three hours of
         // the page's playing; heard on its own another time, it shows itself: function critic
         // round 15 found a song hidden for good once any kept album held it)
+        // (by the page it was heard from, written as it played; songs kept before that knew no
+        // page keep the old guess: heard within three hours of the page's playing)
         fun fromPage(id: String): Boolean {
+            heardFrom[id]?.let { pg -> return pages.any { it.card.id == pg } }
             val at = heardAt[id] ?: return false
-            return pages.any { p -> id in p.songs && at >= p.at && at - p.at < 3 * 3_600_000L }
+            return pages.any { p -> id in p.songs && at >= p.at && at - p.at < 3 * 3_600_000L && heardFrom.isEmpty() }
         }
         val mixed = (pages.map { it.card to it.at } + songs.filter { !fromPage(it.id) }.mapIndexed { i, v -> v to (heardAt[v.id] ?: (-i).toLong()) })
             .sortedByDescending { it.second }.map { it.first }
