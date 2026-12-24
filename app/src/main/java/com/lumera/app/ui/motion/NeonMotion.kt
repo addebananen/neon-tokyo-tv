@@ -127,6 +127,10 @@ fun Modifier.neonFocus(
     val tiltX = remember { Animatable(0f) }
     val tiltY = remember { Animatable(0f) }
     val light = remember { Animatable(0f) }
+    // (Neon Tokyo OS: the ring in the look's own light, a white with a quarter of its colour, so a
+    // look turns the light in focus as its name says: Ember warm, Aurora mint, Ice frost; only the
+    // rail pill and the glow took it, critic film round 36)
+    val ringColor = if (NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, androidx.tv.material3.MaterialTheme.colorScheme.primary, 0.28f) else Color.White
     var restSince by remember { mutableStateOf(0L) }
     var now by remember { mutableStateOf(0L) }
     LaunchedEffect(focused) {
@@ -236,7 +240,7 @@ fun Modifier.neonFocus(
             // still says it is the one (critic round 17: scale alone was too shy on bright posters);
             // as bright as the theme picker's ring, one focus ring for every picture card (round
             // 22: a thin grey ring here, a white one there)
-            if (ring && com.lumera.app.os.NeonOs.active) drawPath(path, Color.White, alpha = 0.95f * k, style = Stroke(2.dp.toPx()))
+            if (ring && com.lumera.app.os.NeonOs.active) drawPath(path, ringColor, alpha = 0.95f * k, style = Stroke(2.dp.toPx()))
         }
     }
 }
