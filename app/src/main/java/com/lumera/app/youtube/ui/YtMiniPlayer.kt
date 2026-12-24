@@ -2,6 +2,10 @@ package com.lumera.app.youtube.ui
 
 import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -367,8 +371,9 @@ private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modi
     }
     val now by YtPlayback.state.collectAsState()
     val cd = now.countdown
-    val turn = if (loading) androidx.compose.animation.core.rememberInfiniteTransition(label = "discLoad").animateFloat(
-        0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1_100, easing = androidx.compose.animation.core.LinearEasing)), label = "discTurn"
+    val turn = if (loading) rememberInfiniteTransition(label = "discLoad").animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1_100, easing = LinearEasing)), label = "discTurn"
     ) else null
     Box(
         modifier.size(40.dp).graphicsLayer {
