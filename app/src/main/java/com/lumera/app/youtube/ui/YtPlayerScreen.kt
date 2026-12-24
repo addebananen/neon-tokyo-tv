@@ -2063,9 +2063,11 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         else if (!now.shorts && now.video?.isLive != true) add(PickItem(MORE_NO_COMMENTS, "Comments", when (now.video?.id) {
             detailsFor -> "Turned off"
             // (asked and not sent: OK asks again, function critic round 14)
-            failedFor -> "Didn\u2019t load · ask again"
+            // (one wording for the wait and one for the failure, each with a chevron, as both open
+            // something: looks critic round 28 read two forms of one state, m-82/m-84)
+            failedFor -> "Didn\u2019t load · OK retries"
             else -> "Not loaded yet"
-        }, toggle = true))
+        }, toggle = true, cycles = now.video?.id != detailsFor))
         if (now.chatKey != null) add(PickItem(MORE_CHAT, if (chatIsReplay(now)) "Chat replay" else "Live chat", if (chatShown(now)) "On" else "Off", toggle = true))
         // (the link as a QR for a phone, as YouTube's own Share)
         if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))

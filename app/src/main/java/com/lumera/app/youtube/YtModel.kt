@@ -1056,10 +1056,15 @@ class YtModel(private val scope: CoroutineScope) {
                             if (HomeRows.likedOwner != owner) { likedSongs = emptyList(); HomeRows.likedComplete = false; HomeRows.likedOwner = owner }
                             val known = likedSongs
                             val knownIds = known.mapTo(HashSet()) { it.id }
+                            val knownAt = HashMap<String, Int>().apply { known.forEachIndexed { i, v -> putIfAbsent(v.id, i) } }
                             var met = false
+                            // (the oldest known song the fresh pages reached: every known one newer than it
+                            // that they didn't bring was unliked, and goes; function critic round 28 found
+                            // unliked songs kept all session)
+                            var metUpTo = -1
                             val songs = LinkedHashMap<String, YtVideo>()
-                            fun take(items: List<YtVideo>) = items.filter { HomeRows.looksLikeMusic(it) }.forEach { if (it.id in knownIds) met = true; songs.putIfAbsent(it.id, it) }
-                            fun merged() = (songs.values + known.filter { it.id !in songs }).take(LIKED_SONGS_MAX)
+                            fun take(items: List<YtVideo>) = items.filter { HomeRows.looksLikeMusic(it) }.forEach { if (it.id in knownIds) { met = true; metUpTo = maxOf(metUpTo, knownAt[it.id] ?: -1) }; songs.putIfAbsent(it.id, it) }
+                            fun merged() = (songs.values + known.filterIndexed { i, it -> it.id !in songs && i > metUpTo }).take(LIKED_SONGS_MAX)
                             fun doneReading() = met && HomeRows.likedComplete
                             // (as songs: square, played as songs, its See all counting songs)
                             fun narrowed() = merged().takeIf { it.size >= 3 }?.let { all ->

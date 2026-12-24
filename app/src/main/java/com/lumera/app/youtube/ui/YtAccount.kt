@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -112,9 +113,16 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 if (account?.avatar != null) {
                     AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape))
                     Spacer(Modifier.width(20.dp))
+                } else if (os && account == null) {
+                    // (Neon Tokyo OS: signed out, a plain person in a disc beside a status line, not a
+                    // second headline as large as the page's own: looks critic round 28, m-119)
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Person, null, tint = Yt.Muted, modifier = Modifier.size(30.dp))
+                    }
+                    Spacer(Modifier.width(18.dp))
                 }
                 Column {
-                    Text(account?.name?.ifBlank { null } ?: osEn("Inte inloggad", "Not signed in"), style = YtType.headline(30.sp))
+                    Text(account?.name?.ifBlank { null } ?: osEn("Inte inloggad", "Not signed in"), style = if (os && account == null) Yt.body(22.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.SemiBold) else YtType.headline(30.sp))
                     Text(account?.email?.ifBlank { null } ?: osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
                 }
             }

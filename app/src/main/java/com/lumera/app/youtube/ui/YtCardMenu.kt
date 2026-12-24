@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -578,8 +579,11 @@ fun CardMenuSheet(
                     // (Neon Tokyo OS: the song playing can be shared from where it is, as the player's
                     // Share has it: looks critic round 26)
                     val playingHere = com.lumera.app.os.NeonOs.active && YtCardMenu.place == YtCardMenu.Place.Playing && now.video?.id == v.id
-                    val at = remember(v.id) { if (playingHere) (com.lumera.app.youtube.YtPlayback.positionNowMs() / 1000L).toInt() else 0 }
+                    var at by remember(v.id) { androidx.compose.runtime.mutableIntStateOf(if (playingHere) (com.lumera.app.youtube.YtPlayback.positionNowMs() / 1000L).toInt() else 0) }
                     var fromHere by remember(v.id) { mutableStateOf(false) }
+                    // (the time follows the song until the switch holds it: it read 1:26 with the song
+                    // at 1:29; looks critic round 28, m-134)
+                    LaunchedEffect(v.id, fromHere, playingHere) { while (playingHere && !fromHere) { at = (com.lumera.app.youtube.YtPlayback.positionNowMs() / 1000L).toInt(); delay(1_000) } }
                     val timed = playingHere && at >= 5 && !v.isLive
                     val base = if (asSong) "https://music.youtube.com/watch?v=${v.id}" else "https://youtu.be/${v.id}"
                     val url = if (timed && fromHere) base + (if (asSong) "&t=$at" else "?t=$at") else base
@@ -606,7 +610,14 @@ fun CardMenuSheet(
                         )
                         if (timed) PickRow(
                             PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, dot = false,
-                            modifier = Modifier.padding(top = 10.dp).offset(x = (-16).dp).focusRequester(first)
+                            // (as wide as the menu's other rows, its plate from their edge to their edge:
+                            // looks critic round 28 found it 43 px short at the right, m-134)
+                            modifier = Modifier.padding(top = 10.dp).layout { m, c ->
+                                val extra = 32.dp.roundToPx()
+                                val w = if (c.hasBoundedWidth) c.maxWidth + extra else m.maxIntrinsicWidth(c.maxHeight)
+                                val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+                                layout(if (c.hasBoundedWidth) c.maxWidth else p.width, p.height) { p.place(-16.dp.roundToPx(), 0) }
+                            }.focusRequester(first)
                         ) { fromHere = !fromHere; android.util.Log.i("NeonYouTube", "card menu: share start at ${if (fromHere) "$at s" else "the start"}") }
                     }
                 } else Column(
