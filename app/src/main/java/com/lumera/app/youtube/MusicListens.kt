@@ -120,7 +120,12 @@ internal object MusicListens {
         else -> null
     }
 
-    private fun mixOf(id: String): Boolean = id.removePrefix("VL").startsWith("RD")
+    /**
+     * A Mix: made for the song or video it began from ("RD…"), never one list to open again. YouTube
+     * Music's own editorial playlists share the "RD" start ("RDCLAK5uy…": The Hits, Christmas Hits…)
+     * yet are lists like any other (function critic round 20: none of them could be kept signed out).
+     */
+    internal fun mixOf(id: String): Boolean = id.removePrefix("VL").let { it.startsWith("RD") && !it.startsWith("RDCLAK5uy") }
 
     /** A YouTube video playlist, kept from YouTube's own tab: not one of YouTube Music's pages. */
     private fun fromVideos(card: YtVideo): Boolean =

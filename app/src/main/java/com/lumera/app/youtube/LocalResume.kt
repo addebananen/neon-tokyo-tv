@@ -86,6 +86,12 @@ internal object LocalResume {
             .take(max).toList()
     }
 
+    /** Watched here long enough to be in History on this TV. */
+    @Synchronized fun inHistory(id: String): Boolean {
+        load()
+        return id in hist
+    }
+
     @Synchronized fun remove(id: String) {
         load()
         cards.remove(id)

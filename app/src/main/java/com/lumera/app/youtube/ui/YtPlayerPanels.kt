@@ -248,7 +248,9 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
                 Text("Point a phone\u2019s camera at the code to open the video there.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
                 // (the row's words on the column's line: its plate reaches out by its own 16 dp
                 // inset, looks critic round 16 found "Start at" 16 dp in from the title, m-85)
-                if (timed) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, modifier = Modifier.offset(x = (-16).dp).focusRequester(me)) {
+                // (no room kept for a chosen mark either: "Start at" stood 20 dp in from the title;
+                // looks critic round 20, m-85)
+                if (timed) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, dot = false, modifier = Modifier.offset(x = (-16).dp).focusRequester(me)) {
                     if (active) { fromHere = !fromHere; android.util.Log.i("YtPlayer", "share: start at ${if (fromHere) "$at s" else "the start"}") }
                 }
                 // (with no switch to stand on, the panel itself holds the focus, so Back still closes it)
@@ -274,7 +276,9 @@ private fun ReadPanel(title: String, back: Boolean, content: @Composable () -> U
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(vertical = 16.dp)
     ) {
-        Text((if (back) "‹  " else "") + title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 24.dp, bottom = 10.dp))
+        // (Neon Tokyo OS: the "‹" hung before the line, the word on the words' line, as the list
+        // sheets have it: looks critic round 20, m-83/84/85)
+        Text((if (back) "‹  " else "") + title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = if (back && com.lumera.app.os.NeonOs.active) 10.dp else 24.dp, bottom = 10.dp))
         content()
     }
 }

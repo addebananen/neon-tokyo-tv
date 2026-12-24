@@ -15,6 +15,8 @@ internal object YtLocalLists {
     const val LIKED = "lv"
     /** The videos disliked here: out of the rows and never played on by themselves (function critic round 19). */
     const val DISLIKED = "dv"
+    /** Videos turned down ("Not interested") on this TV signed out, never shown as a list. */
+    const val NOT_WANTED = "ni"
     private const val PREFS = "yt_local_lists"
     private const val MAX = 200
 
@@ -48,6 +50,21 @@ internal object YtLocalLists {
     }
 
     fun has(key: String, id: String?): Boolean = id != null && items(key).any { it.id == id }
+
+    /**
+     * Signed out on Neon Tokyo OS, the videos disliked on this TV, for rows and feeds to leave out:
+     * only the row they stood in let them go, and a reload brought them back (function critic round 20).
+     */
+    fun nope(): Set<String> =
+        if (!com.lumera.app.os.NeonOs.active || YtEngine.account.value != null) emptySet()
+        else (items(DISLIKED) + items(NOT_WANTED)).mapTo(HashSet()) { it.id }
+
+    /** [rows] without the videos disliked on this TV (see [nope]); a row left empty goes too. */
+    fun without(rows: List<YtRow>): List<YtRow> {
+        val nope = nope()
+        if (nope.isEmpty()) return rows
+        return rows.mapNotNull { r -> if (r.items.none { it.id in nope }) r else r.copy(items = r.items.filter { it.id !in nope }).takeIf { it.items.isNotEmpty() } }
+    }
 
     /** [video] put in list [key], or taken out when it is there; true: in it now. */
     @Synchronized fun toggle(key: String, video: YtVideo): Boolean = set(key, video, !has(key, video.id))
@@ -108,6 +125,28 @@ internal object YtLocalLists {
         Log.i("NeonYouTube", "on this TV: new playlist '$name' ($key)")
         if (video != null) set(key, video, true) else changes.value = changes.value + 1
         return key
+    }
+
+    /** The first of this TV's own playlists that holds [id]: its key and name (null: none). */
+    fun listWith(id: String): Pair<String, String>? = lists().firstOrNull { (k, _) -> items(k).any { it.id == id } }
+
+    /** This TV's own playlist [key] whole, as a page's row (null: empty or gone). */
+    fun listRow(key: String): YtRow? {
+        val name = lists().firstOrNull { it.first == key }?.second ?: return null
+        return items(key).takeIf { it.isNotEmpty() }?.let { YtRow(name, it, null, 0) }
+    }
+
+    /** This TV's own playlist [key] let go, with what was in it. */
+    @Synchronized fun dropList(key: String) {
+        val ctx = app ?: return
+        val now = lists().filter { it.first != key }
+        names = now
+        cache.remove(key)
+        val arr = JSONArray()
+        now.forEach { (k, n) -> arr.put(JSONObject().put("k", k).put("n", n)) }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NAMES, arr.toString()).remove(key).apply() }
+        Log.i("NeonYouTube", "on this TV: playlist $key let go")
+        changes.value = changes.value + 1
     }
 
     /** The Library's rows of this TV's own playlists, those with something in them. */

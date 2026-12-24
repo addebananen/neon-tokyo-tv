@@ -764,9 +764,12 @@ fun YtPlayerScreen(
         }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
-        if (os && now.shorts && !controls && !browseShown && menu == null && now.problem == null && now.countdown == null) ShortsInfo(
-            now, player,
-            acts = if (!shortsActs) null else ShortsActs(
+        // (and under a sheet from its More too, its colour and words kept at half under it: the
+        // surround went black and the words left; looks critic round 20, m-113)
+        val shortsUnder by animateFloatAsState(if (menu == null) 1f else 0.5f, tween(200), label = "shortsUnder")
+        if (os && now.shorts && !controls && !browseShown && now.problem == null && now.countdown == null) ShortsInfo(
+            now, player, modifier = Modifier.graphicsLayer { alpha = shortsUnder },
+            acts = if (!shortsActs || menu != null) null else ShortsActs(
                 shortsFirst,
                 onComments = if (now.commentsKey != null) ({ shortsActs = false; openMenu(Menu.Comments) }) else null,
                 onChannel = now.channelId?.let { id -> { onChannel(id, now.channel) } },
@@ -1021,7 +1024,7 @@ private fun ControlDeck(
         val edge = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter
         Row(Modifier.padding(start = edge, top = 40.dp, end = edge), verticalAlignment = Alignment.CenterVertically) {
             val os = com.lumera.app.ui.motion.NeonMotion.enabled
-            if (now.channelAvatar != null) {
+            if (now.channelAvatar != null && !(os && com.lumera.app.os.NeonOs.active)) {
                 AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
                 Spacer(Modifier.width(16.dp))
             } else if (os) {
@@ -1043,6 +1046,10 @@ private fun ControlDeck(
                     if (who.isNotEmpty()) Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold))
                     // (the title there and no channel: YouTube's mark, not an empty disc; looks critic round 10)
                     else if (now.title.isNotBlank()) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
+                    // (Neon Tokyo OS: the channel's picture over its initial, so a picture slow to
+                    // come, or never coming, leaves the initial rather than an empty spot: looks
+                    // critic round 20, m-72)
+                    if (now.channelAvatar != null && com.lumera.app.os.NeonOs.active) AsyncImage(now.channelAvatar, null, Modifier.matchParentSize().clip(CircleShape))
                 }
                 Spacer(Modifier.width(16.dp))
             }
@@ -1237,7 +1244,7 @@ private fun ControlDeck(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Spacer(Modifier.width(14.dp))
-                        Box(Modifier.size(width = 12.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Yt.Sponsor))
+                        Box(Modifier.size(width = 12.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.55f)))
                         Spacer(Modifier.width(6.dp))
                         // (white and semibold, the band's own name: looks critic round 15)
                         Text(name, style = Yt.body(13.sp, Yt.Text, FontWeight.SemiBold).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)), maxLines = 1)
@@ -1455,8 +1462,14 @@ private fun SeekBar(
                 // the line only where it is still to play: the played part stays YouTube's red
                 // (looks critic round 8 found the green repainting the played bar)
                 // (the band alone: a tint on the line as well drew the part twice; looks critic round 15, m-87)
-                val band = 2.dp.toPx()
-                drawRoundRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y + h + 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f).coerceAtMost(size.width - x0), band), CornerRadius(band / 2))
+                // (the part on the track itself, a light tint where it is still to play, cut off by
+                // a fine gap at each end: green appeared nowhere else, and a second line under the
+                // bar read as another bar; looks critic round 20, m-87)
+                val from = maxOf(x0, played)
+                if (x1 > from) drawRect(Color.White.copy(alpha = 0.55f), Offset(from, y), Size(x1 - from, h))
+                val gap = 2.dp.toPx()
+                drawRect(Color(0xFF07080C), Offset(x0 - gap / 2, y - 1f), Size(gap, h + 2f))
+                drawRect(Color(0xFF07080C), Offset(x1 - gap / 2, y - 1f), Size(gap, h + 2f))
             } else drawRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f).coerceAtMost(size.width - x0), h))
         }
         chapters.drop(1).forEach { c ->
@@ -1602,7 +1615,10 @@ fun DeckButton(
                     // (a button that is on sits on a light plate in a bright rim, readable across the
                     // room; the dot alone under it was not: looks critic round 13, m-119)
                     if (com.lumera.app.os.NeonOs.active) {
-                        drawCircle(androidx.compose.ui.graphics.lerp(rest ?: if (lit) Color(0x4DFFFFFF) else Color(0x99101318), Yt.GlowCore, f))
+                        // (on: the dark disc the others have, its icon in the look's glow and the dot
+                        // under it; a lighter disc read as a second focus beside the white one:
+                        // looks critic round 20, m-87/88/96/123)
+                        drawCircle(androidx.compose.ui.graphics.lerp(rest ?: Color(0x99101318), Yt.GlowCore, f))
                         // (on: the light plate and the dot under it, the white rim left to the focus
                         // that rims cards and chips; looks critic round 16 read a lit CC as focused)
                         if (f < 0.99f) drawCircle(Color.White.copy(alpha = (if (lit) 0.26f else 0.18f) * (1f - f)), this.size.minDimension / 2f - 0.5f.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1f.dp.toPx()))
@@ -1613,7 +1629,7 @@ fun DeckButton(
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) (if (os) Color.White else Yt.Glow) else iconRest ?: Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Glow else iconRest ?: Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
         // Neon Tokyo OS: a button that is on (Shuffle, Repeat, Captions, Liked) keeps a small lit
         // dot under it while the focus is elsewhere (critic round 4: on and off looked the same)
@@ -2131,7 +2147,9 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
                     val r = CornerRadius(size.height / 2f)
                     // (off, on the white focus plate, a solid slate track and a white knob: at 16 %
                     // black the switch all but vanished there; looks critic round 15)
-                    val offTrack = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.2f), Color(0xFF5A6170), f)
+                    // (a dark track there, not mid grey: grey on white read as a switch that can't
+                    // be used; looks critic round 20, m-85)
+                    val offTrack = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.2f), Color(0xFF30343D), f)
                     drawRoundRect(androidx.compose.ui.graphics.lerp(offTrack, Yt.Red, knob), cornerRadius = r)
                     val d = size.height - 6.dp.toPx()
                     val x = 3.dp.toPx() + (size.width - 6.dp.toPx() - d) * knob
@@ -2277,7 +2295,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
                 // (Neon Tokyo OS: offered only where Google's app is on the box: on one without it the
                 // chip did nothing at all)
                 val ytApp = remember { runCatching { context.packageManager.getPackageInfo("com.google.android.youtube.tv", 0); true }.getOrDefault(false) }
-                if (video != null && (!os || ytApp)) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
+                if (video != null && (!os || ytApp)) TextChip(osEn("Öppna i YouTube-appen", if (os) "Open in YouTube" else "Open in the YouTube app")) {
                     // The safety net: Google's own app plays anything ours can't
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${video.id}"))
                         .setPackage("com.google.android.youtube.tv").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -2295,7 +2313,11 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
                 while (true) { value = upcomingAt - System.currentTimeMillis(); delay(1_000) }
             }
             // (on the 56 dp keyline, the picture's top on the badge's line: looks critic round 19, m-89)
-            Row(Modifier.width(848.dp), verticalAlignment = Alignment.Top) {
+            // (the buttons on a line of their own under the picture and the words, from the
+            // picture's edge: squeezed beside the words, "Open in the YouTube app" took two lines
+            // and the page's foot stood empty; looks critic round 20, m-89)
+            Column(Modifier.width(848.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Box(Modifier.size(360.dp, 203.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f))) {
                     if (thumb != null) AsyncImage(thumb.replace("mqdefault", "hqdefault"), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
@@ -2314,11 +2336,14 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
                     Text(startsCount(left, upcomingAt), style = YtType.display(32.sp), modifier = Modifier.padding(top = 14.dp))
                     startsWhen(upcomingAt)?.let { Text(it, style = Yt.body(17.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(top = 2.dp)) }
                     Text(
-                        "It plays here by itself as it begins. Stay on this page or go on browsing.", style = Yt.body(15.sp, Yt.Muted),
-                        modifier = Modifier.padding(top = 6.dp, bottom = 22.dp)
+                        "It plays here by itself as it begins. Stay on this page or go on browsing.",
+                        style = Yt.body(15.sp, Yt.Muted).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+                        modifier = Modifier.padding(top = 6.dp)
                     )
-                    buttons()
                 }
+            }
+            Spacer(Modifier.height(32.dp))
+            buttons()
             }
         } else Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
             if (os && !video?.title.isNullOrBlank()) Text(

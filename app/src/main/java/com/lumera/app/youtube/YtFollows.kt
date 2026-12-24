@@ -49,6 +49,9 @@ internal object YtFollows {
 
     fun isFollowed(id: String?): Boolean = id != null && all().any { it.id == id }
 
+    /** The follow made from YouTube Music artist page [music], if there is one. */
+    fun byMusic(music: String?): Followed? = music?.let { m -> all().firstOrNull { it.music == m } }
+
     /** [id] followed here, or let go when it already is; true: followed now, null: not a channel that can be followed. */
     @Synchronized fun toggle(id: String, name: String, thumb: String?, music: String? = null): Boolean? {
         val ctx = app ?: return null
@@ -237,6 +240,9 @@ internal object YtReminders {
                 if (none) break
                 kotlinx.coroutines.delay(20_000)
                 for (r in due()) {
+                    // (the engine started first: a box whose YouTube was never opened since it
+                    // started had none, and every look failed for the 3 h: function critic round 20)
+                    YtEngine.init(ctx)
                     val f = runCatching { kotlinx.coroutines.withTimeoutOrNull(15_000) { YtEngine.formats(r.id) } }.getOrNull()
                     val now = System.currentTimeMillis()
                     if (f != null && !f.isUnplayable && f.containsMedia()) {

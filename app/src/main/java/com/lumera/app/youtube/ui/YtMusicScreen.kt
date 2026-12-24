@@ -1415,7 +1415,9 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         modifier = Modifier.osBottomFade(56.dp) {
             val info = list.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()
-            list.canScrollForward && (last == null || last.index < info.totalItemsCount - 1 || last.offset + last.size > info.viewportEndOffset - info.afterContentPadding)
+            // (and only when the last row shown really runs past the list's foot: one whole on
+            // screen with the next out of sight was dimmed too; looks critic round 20, m-132)
+            list.canScrollForward && last != null && last.offset + last.size > info.viewportEndOffset - info.afterContentPadding
         }.osTopFade(36.dp, clear = 0.2f) { list.canScrollBackward }
     ) {
         // Keyed by song, so a new song slides the others down with a spring instead of redrawing all

@@ -44,10 +44,16 @@
       <div class="npTitle" id="npTitle" data-t="nothing">Inget spelas just nu</div>
       <div class="npArtist" id="npArtist" data-t="addFirst">Lägg till den första låten!</div>
       <div class="bar"><i id="npBar"></i></div>
-      <a id="npOpen" class="npOpen" target="_blank" rel="noopener" hidden data-t="openYtm">YouTube Music ↗</a>
+      <!-- the buttons on the link's line, under the words: beside them they cut the artist to a few
+           letters (looks critic round 20) -->
+      <div class="npFoot">
+        <a id="npOpen" class="npOpen" target="_blank" rel="noopener" hidden data-t="openYtm">YouTube Music ↗</a>
+        <span class="npBtns">
+          <button id="pp" class="icon" aria-label="Pausa" hidden>⏸</button>
+          <button id="skip" class="icon" aria-label="Hoppa över" data-ta="skip">⏭</button>
+        </span>
+      </div>
     </div>
-    <button id="pp" class="icon" aria-label="Pausa" hidden>⏸</button>
-    <button id="skip" class="icon" aria-label="Hoppa över" data-ta="skip">⏭</button>
   </section>
 
   <div id="lock" class="lock" hidden data-t="lockBanner">Värden har pausat nya låtar en stund</div>

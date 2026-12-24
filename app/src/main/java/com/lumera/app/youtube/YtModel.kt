@@ -236,17 +236,45 @@ class YtModel(private val scope: CoroutineScope) {
         // (a video watched here: in the Library's history and Home's Continue watching at once,
         // not at the tab's next reload twenty minutes on: function critic round 19)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
+            // (made again only when what the rows show changes: a video added or gone, or its bar
+            // moved a tenth; the player's save every 30 s rebuilt both each time: round 20)
+            var shown: List<Pair<String, Int>>? = null
             LocalResume.version.drop(1).debounce(1_500).collect {
-                if (YtEngine.account.value == null) { libraryNow(); homeExtras.update { it.copy(resume = localResume()) } }
+                if (YtEngine.account.value != null) return@collect
+                val now = (LocalResume.history() + LocalResume.watching()).map { it.id to it.watchedPercent / 10 }
+                if (now == shown) return@collect
+                shown = now
+                libraryNow(); homeExtras.update { it.copy(resume = localResume()) }
             }
         }
         // (a channel followed or let go here: Home's row of its newest, signed out, made again)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
-            YtFollows.changes.drop(1).collect { if (YtEngine.account.value == null) followedNow() }
+            YtFollows.changes.drop(1).collect { if (YtEngine.account.value == null) { followedNow(); artistsNow() } }
         }
         // (a Short or video turned down from the player's More leaves the rows too, as from a card)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             YtPlayback.notWanted.collect { dropCard(it) }
+        }
+    }
+
+    /**
+     * Neon Tokyo OS, signed out: the music tab's "Artists you follow" made again as an artist is
+     * followed or let go, not at the tab's next load (function critic round 20 found it stale).
+     */
+    private fun artistsNow() {
+        val row = YtFollows.artistsRow()
+        val title = osEn("Artister du följer", "Artists you follow")
+        music.update { f ->
+            val at = f.rows.indexOfFirst { it.title == title }
+            val after = listOf(osEn("Gillat på TV:n", "Liked on this TV"), osEn("Sparat på TV:n", "Saved on this TV"), osEn("Lyssna igen", "Listen again"))
+                .firstNotNullOfOrNull { t -> f.rows.indexOfFirst { it.title == t }.takeIf { it >= 0 } } ?: -1
+            when {
+                at >= 0 && row == null -> f.copy(rows = f.rows.filterIndexed { i, _ -> i != at })
+                at >= 0 && row != null -> f.copy(rows = f.rows.toMutableList().also { it[at] = row })
+                row != null && f.rows.isNotEmpty() && !f.loading && musicMood.value == null ->
+                    f.copy(rows = f.rows.toMutableList().also { it.add(if (after >= 0) after + 1 else minOf(1, it.size), row) })
+                else -> f
+            }
         }
     }
 
@@ -627,7 +655,7 @@ class YtModel(private val scope: CoroutineScope) {
                     target.update { it.copy(loading = false, error = if (rows.isEmpty()) osEn("YouTube svarar inte just nu", "YouTube isn't answering right now") else null) }
                 }
                 .collect { chunk ->
-                    rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    rows = (rows + YtLocalLists.without(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
@@ -640,14 +668,14 @@ class YtModel(private val scope: CoroutineScope) {
                 // One quiet second try before anything else: a dropped connection is the usual cause
                 delay(1_500)
                 source().catch { e -> Log.w(tag, "Feed retry failed", e) }.collect { chunk ->
-                    rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    rows = (rows + YtLocalLists.without(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
             }
             if (rows.isEmpty() && fallback != null) {
                 fallback().catch { e -> Log.w(tag, "Fallback failed", e) }.collect { chunk ->
-                    rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    rows = (rows + YtLocalLists.without(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= 8) throw StopFeed()
                 }
@@ -694,7 +722,10 @@ class YtModel(private val scope: CoroutineScope) {
         extrasJob = scope.launch {
             val signedIn = YtEngine.account.value != null
             val shorts = launch {
-                runCatching { YtEngine.shorts() }.getOrNull()?.let { s -> homeExtras.update { it.copy(shorts = s) } }
+                runCatching { YtEngine.shorts() }.getOrNull()?.let { s ->
+                    val kept = YtLocalLists.nope().let { nope -> if (nope.isEmpty()) s else s.copy(items = s.items.filter { it.id !in nope }) }
+                    homeExtras.update { it.copy(shorts = kept) }
+                }
             }
             // Neon Tokyo OS: a row of what streams live now, YouTube's Live page in brief
             if (com.lumera.app.os.NeonOs.active) launch {
@@ -857,7 +888,7 @@ class YtModel(private val scope: CoroutineScope) {
             } else null
             if (mood == null) runCatching {
                 YtEngine.music().collect { chunk ->
-                    rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    rows = (rows + YtLocalLists.without(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     publish(true)
                 }
             }.onFailure { Log.w(tag, "Music failed", it) }

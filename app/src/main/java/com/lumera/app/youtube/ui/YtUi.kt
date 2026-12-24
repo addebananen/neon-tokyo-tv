@@ -303,8 +303,14 @@ internal fun cjkKeepEnd(title: String): String {
  * Phrase breaking needs API 33 and the box's text stack still split the word for Japan; this works
  * on every level (looks critic round 19, m-107).
  */
-internal fun cjkKeepWords(text: String): String {
+internal fun cjkKeepWords(raw: String): String {
     fun cj(c: Char) = Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA }
+    // (a run of fullwidth letters or digits held as one word too: "１９８０" broke after its "８";
+    // looks critic round 20, m-107)
+    fun wide(c: Char) = c in '\uFF10'..'\uFF19' || c in '\uFF21'..'\uFF3A' || c in '\uFF41'..'\uFF5A'
+    val text = if (raw.none(::wide)) raw else buildString(raw.length + 8) {
+        raw.forEachIndexed { i, c -> if (i > 0 && wide(c) && wide(raw[i - 1])) append('\u2060'); append(c) }
+    }
     if (text.none { cj(it) }) return text
     return runCatching {
         val words = java.text.BreakIterator.getWordInstance(java.util.Locale.JAPANESE)

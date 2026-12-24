@@ -484,9 +484,10 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
             // (a few dp wider in focus, whatever the row's width: 1.5 % of a whole-width row moved
             // its number and title 9 dp off the others' line; run 435's album page)
             // (Neon Tokyo OS: grown from its left edge, so the number and cover keep their line)
+            // (Neon Tokyo OS: not grown at all, the white plate is the focus: grown from its left,
+            // the plate ran 14 px past the page's right keyline; looks critic round 20, m-120)
             .graphicsLayer {
-                val s = 1f + f * (if (com.lumera.app.os.NeonOs.active) 10.dp.toPx() / size.width.coerceAtLeast(1f) else 0.015f); scaleX = s; scaleY = s
-                if (com.lumera.app.os.NeonOs.active) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                if (!com.lumera.app.os.NeonOs.active) { val s = 1f + f * 0.015f; scaleX = s; scaleY = s }
             }
             // in focus a bright glass plate in a neon rim, as Up next's rows
             .drawBehind {
@@ -526,7 +527,8 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
         // (no empty column where YouTube Music gives no length)
         if (v.durationMs > 0 || !numbered) {
             Spacer(Modifier.width(16.dp))
-            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+            // (even digits down the column, as the queue's: looks critic round 20, m-119)
+            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, ink(Yt.Muted, f)).let { if (com.lumera.app.os.NeonOs.active) it.copy(fontFeatureSettings = "tnum") else it }, textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
         }
     }
 }

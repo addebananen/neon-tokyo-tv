@@ -316,12 +316,22 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
             while (lines.size > 9) lines.removeAt(0)
         }
     }
-    Column(modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val os = com.lumera.app.os.NeonOs.active
+    // (Neon Tokyo OS: one panel on the player sheets' night glass, their 24 dp corner and glow edge,
+    // its LIVE line its eyebrow inside, on the 22 dp inset: the see-through pool, its own corner
+    // and a black header floating apart read as three things; looks critic round 20, m-102)
+    Column(
+        if (os) modifier.width(340.dp).clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
+            .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp)).padding(top = 16.dp, bottom = 10.dp)
+        else modifier.width(320.dp),
+        verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)
+    ) {
         // (what it is, on a pool of its own: a red LIVE mark, the chat, how many watch; looks critic
         // round 5 found nothing on screen saying the stream was live, and a grey label on a bright sky)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
+            modifier = if (os) Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp)
+                else Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
         ) {
             Text(
                 "LIVE", style = YtType.eyebrow(11.sp, Color.White),
@@ -329,31 +339,30 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
-                style = Yt.body(13.sp, Color.White, FontWeight.Medium), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                if (os) ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: ""))
+                else "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
+                style = if (os) YtType.eyebrow(11.sp, Yt.Muted) else Yt.body(13.sp, Color.White, FontWeight.Medium),
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
         if (lines.isEmpty()) Text(
             "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),
-            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 7.dp)
+            modifier = if (os) Modifier.padding(horizontal = 22.dp, vertical = 6.dp)
+                else Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 7.dp)
         )
         // (with the deck up the chat sits above it, under the title: the newest four only; run 326's
         // nine lines climbed over the title and the clock)
         // (Neon Tokyo OS: the messages as rows of one column on one pool, its width fixed, not a
         // pile of bubbles each as wide as its words: looks critic round 16, m-102)
-        val os = com.lumera.app.os.NeonOs.active
         if (lines.isNotEmpty()) Column(
-            // (on the player panels' night glass and keyline, not a see-through black the horizon ran
-            // through: looks critic round 19, m-102)
-            if (os) Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Yt.Panel.copy(alpha = 0.92f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)).padding(vertical = 6.dp) else Modifier,
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)
         ) {
         lines.takeLast(if (compact) 4 else 7).forEach { line ->
             Row(
                 // (a firmer pool and lighter names: looks critic round 8 read grey names on
                 // see-through bubbles)
-                if (os) Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
+                if (os) Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 5.dp)
                 else Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xB8000000)).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.Top
             ) {

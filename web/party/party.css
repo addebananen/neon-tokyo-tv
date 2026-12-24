@@ -85,6 +85,13 @@ input { font: inherit; color: inherit; }
 /* the song on one's own phone, in YouTube Music (function critic round 15) */
 .npOpen { display: block; margin-top: 7px; font-size: 12.5px; font-weight: 500; color: var(--muted); text-decoration: none; padding: 2px 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the link and the pause and skip buttons on one line under the bar (looks critic round 20) */
+.npFoot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.now.empty .npFoot { display: none; }
+.npFoot .npOpen { margin-top: 0; flex: 1; min-width: 0; }
+.npBtns { margin-left: auto; display: flex; gap: 8px; flex: none; }
+.npBtns .icon { width: 38px; height: 38px; font-size: 16px; }
+.npBtns #pp { font-size: 19px; }
 .npOpen:active { color: var(--cyan); }
 .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--pink), var(--cyan)); border-radius: 4px; transition: width 1s linear; }
 .icon { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.08); font-size: 18px; flex: none; transition: transform .25s var(--spring); }
@@ -186,5 +193,4 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 /* (the strip under the tab bar: rows passing there fade into the night, not peeking out under it; looks critic round 10) */
 #party::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(34px + var(--safe-b)); background: linear-gradient(rgba(11,6,32,0), var(--night) 55%); pointer-events: none; z-index: 5; }
-.now .icon + .icon { margin-left: -6px; }
 #pp { font-size: 22px; line-height: 1; }

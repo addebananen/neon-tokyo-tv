@@ -848,7 +848,17 @@ fi
 adb logcat -G 16M > /dev/null 2>&1 || true
 # Plain screencaps while something plays (a uiautomator dump waits for an idle screen that a playing
 # video never gives, up to 20 s, and the controls are gone by then)
-yshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+yshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; ycrash "$1"; }
+# (run 615: the Library closed the app, a later step's logcat -c wiped the crash, and the run went
+# green with a launcher shot; each YouTube shot now looks for a crash since the last one and fails)
+ycrash() {
+  local c
+  c=$(adb logcat -d -b crash 2>/dev/null | grep -A12 "Process: com.neontokyo.os" | head -n 30)
+  [ -z "$c" ] && return 0
+  printf '%s\n' "$c" > "$OUT/crash-$1.txt"
+  adb logcat -c -b crash > /dev/null 2>&1 || true
+  fail "the OS app crashed by the YouTube step $1: $(printf '%s' "$c" | grep -m2 -E 'Exception|Error' | tr '\n' ' ' | cut -c1-240)"
+}
 # Waits until the stand-in plays the [n]th time (its log line), then a moment for the first frames
 standin_wait() { local i; for i in $(seq 1 40); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for')" -ge "$1" ] && { sleep "${2:-3}"; return 0; }; sleep 1; done; echo "::warning::the YouTube stand-in never played ($1)"; return 1; }
 ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)

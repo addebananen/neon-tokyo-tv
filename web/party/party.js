@@ -816,7 +816,18 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 
 // A cover that does not load: the video's still in its place, else a square with the song's first
 // letter in a colour of its own (an empty hole read as a broken list; function critic round 7)
-const hue = (t) => { let h = 0; for (const c of String(t || '')) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
+// (from a fixed set of hues far apart, by the key, never the one of the tile beside it: two
+// neighbours' hashes both came out green; looks critic round 20)
+const HUES = [330, 200, 40, 270, 150, 12, 230, 95];
+const hueAt = (t) => { let h = 0; for (const c of String(t || '')) h = (h * 31 + c.codePointAt(0)) % 7919; return h % HUES.length; };
+const hueBeside = (img, t) => {
+  const tile = img.parentElement;
+  const near = [tile?.previousElementSibling, tile?.nextElementSibling]
+    .map((n) => n?.querySelector?.('.mono')?.style.getPropertyValue('--h')).filter(Boolean).map(Number);
+  let i = hueAt(t);
+  for (let n = 0; n < HUES.length && near.includes(HUES[i]); n++) i = (i + 1) % HUES.length;
+  return HUES[i];
+};
 document.addEventListener('error', (e) => {
   const img = e.target;
   if (img.tagName !== 'IMG') return;
@@ -829,7 +840,7 @@ document.addEventListener('error', (e) => {
   m.className = 'mono';
   m.setAttribute('aria-hidden', 'true');
   m.textContent = name ? [...name][0].toUpperCase() : '♪';
-  m.style.setProperty('--h', hue(img.dataset.key || name));
+  m.style.setProperty('--h', hueBeside(img, img.dataset.key || name));
   img.replaceWith(m);
 }, true);
 

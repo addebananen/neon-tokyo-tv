@@ -1790,7 +1790,9 @@ object YtPlayback {
                 published = meta.publishedDate.orEmpty(),
                 description = meta.description.orEmpty(),
                 liked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && s.video?.id?.let { if (s.songMode) MusicListens.isLiked(it) else YtLocalLists.has(YtLocalLists.LIKED, it) } == true),
-                disliked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_DISLIKE || (com.lumera.app.os.NeonOs.active && s.songMode && s.video?.id in MusicListens.disliked()),
+                // (a video disliked on this TV stays so once its details come: function critic round 20)
+                disliked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_DISLIKE || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null &&
+                    s.video?.id?.let { if (s.songMode) it in MusicListens.disliked() else YtLocalLists.has(YtLocalLists.DISLIKED, it) } == true),
                 // (Neon Tokyo OS: YouTube's placeholders for a hidden count, "N/A" or "0", are no
                 // count at all: run 414's Short said "N/A" under its Like)
                 likeCount = meta.likeCount.orEmpty().let { if (com.lumera.app.os.NeonOs.active) realCount(it) else it },
@@ -2027,7 +2029,9 @@ object YtPlayback {
         if (s.video == null || (finished && s.upNext.isEmpty())) {
             // (Neon Tokyo OS: a video queued with nothing playing plays as a video, a song as a
             // song: function critic round 16 found every one started sound-only)
-            play(context, video, emptyList(), music = if (com.lumera.app.os.NeonOs.active) video.kind == YtVideo.Kind.Music || s.songMode else true)
+            // (a video from a video list as a video after a song too; a guest's link at a party
+            // stays a song: function critic round 20 found a queued video start sound-only)
+            play(context, video, emptyList(), music = if (com.lumera.app.os.NeonOs.active) video.kind == YtVideo.Kind.Music || (by != null && s.songMode) else true)
             if (by != null) _state.update { it.copy(addedBy = it.addedBy + (video.id to by)) }
             return
         }
@@ -2487,7 +2491,9 @@ object YtPlayback {
             val had = _state.value.let { now -> (now.upNext.take(now.queued) + now.history + listOfNotNull(now.video)).map { it.id }.toHashSet() }
             if (row != null && row.items.all { it.id in had }) row = runCatching { YtEngine.more(row!!) }.getOrNull() ?: row
             if (row != null) shortsRow = row
-            val more = row?.items.orEmpty().filter { it.playable }
+            // (never one disliked on this TV: function critic round 20)
+            val nope = YtLocalLists.nope()
+            val more = row?.items.orEmpty().filter { it.playable && it.id !in nope }
             _state.update { now ->
                 if (!now.shorts) return@update now
                 val seen = (now.upNext.take(now.queued) + now.history + listOfNotNull(now.video)).map { it.id }.toHashSet()
