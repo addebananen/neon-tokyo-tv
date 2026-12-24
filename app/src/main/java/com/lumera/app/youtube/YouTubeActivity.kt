@@ -505,7 +505,7 @@ class YouTubeActivity : ComponentActivity() {
                 if (NeonOs.active && YtEngine.account.value == null && video.raw?.feedbackToken == null) {
                     com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, true)
                     model.dropCard(video.id)
-                    model.toast("Got it: it won't show on this TV again")
+                    model.toast("Got it: it won't show on this TV again (the Library keeps it under Turned down)")
                     return@launch
                 }
                 // (signed out, kept out on this TV too, whatever YouTube makes of its token: it
@@ -615,6 +615,12 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.ClearQueue -> {
                 val gone = YtPlayback.clearQueue()
                 model.toast(if (gone == 1) "1 song taken out of the queue" else "$gone songs taken out of the queue")
+            }
+            com.lumera.app.youtube.ui.CardAction.Restore -> {
+                com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, false)
+                com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.DISLIKED, video, false)
+                if (video.id in MusicListens.disliked()) MusicListens.dislike(video, false)
+                model.toast("Back in the rows on this TV")
             }
             com.lumera.app.youtube.ui.CardAction.SaveQueue -> {
                 val s = YtPlayback.state.value

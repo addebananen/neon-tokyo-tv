@@ -974,6 +974,10 @@ class YtModel(private val scope: CoroutineScope) {
         MusicListens.savedRow()?.let { add(it) }
         MusicListens.likedRow()?.let { add(it) }
         MusicListens.row()?.let { add(it.copy(title = osEn("Spelat på TV:n", "Played on this TV"))) }
+        // (what was turned down or disliked here, last, to be let back from its card's menu:
+        // function critic round 22)
+        (YtLocalLists.items(YtLocalLists.NOT_WANTED) + YtLocalLists.items(YtLocalLists.DISLIKED)).distinctBy { it.id }
+            .takeIf { it.isNotEmpty() }?.let { add(YtRow("Turned down on this TV", it, null, 0)) }
     }
 
     /** Neon Tokyo OS, signed out: the library's rows of this TV's own made again at once, after a save, a like or a play. */

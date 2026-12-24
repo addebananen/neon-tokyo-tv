@@ -140,7 +140,9 @@ enum class CardAction {
     /** Neon Tokyo OS, signed out: the TV's own playlist the card is in let go whole (asked twice). */
     DropList,
     /** Neon Tokyo OS, signed out: the song now and what is up next kept as a playlist on this TV. */
-    SaveQueue
+    SaveQueue,
+    /** Neon Tokyo OS, signed out: a video turned down or disliked on this TV let back into the rows. */
+    Restore
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -330,6 +332,10 @@ private fun actionsFor(
             // this TV, and one watched here can leave its history: function critic round 20)
             else if (com.lumera.app.os.NeonOs.active && !signedIn && video.kind == YtVideo.Kind.Video && video.playable) add(CardAction.NotInterested to "Not interested")
             if (com.lumera.app.os.NeonOs.active && !signedIn && com.lumera.app.youtube.LocalResume.inHistory(video.id)) add(CardAction.Forget to "Remove from History on this TV")
+            // (one turned down here, found again by a search or in the library's Turned down row,
+            // can be let back: function critic round 22 found Not interested with no way back)
+            if (com.lumera.app.os.NeonOs.active && !signedIn && video.id in com.lumera.app.youtube.YtLocalLists.nope())
+                add(CardAction.Restore to if (com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video.id)) "Undo Not interested" else "Remove dislike")
             // (the TV's own playlist it is in: opened whole, the card taken out, or the list let go;
             // function critic round 20 found those lists rows with nothing more to do)
             // (only for a card shown in that list's own row or page, and that list: function critic
