@@ -559,6 +559,8 @@ fun FeedScreen(
             }
         }
     }
+    // (whether the focus is in the rows: the Library's Sign in under them takes it only from there)
+    var feedFocused by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val moodsFirst = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -652,7 +654,7 @@ fun FeedScreen(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
                 // (OS: once scrolled, the rows melt into the top of the screen)
-                modifier = Modifier.focusRestorer().osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
+                modifier = Modifier.onFocusChanged { feedFocused = it.hasFocus }.focusRestorer().osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {
@@ -708,7 +710,9 @@ fun FeedScreen(
                             Text("Playlists, liked videos and history from any screen, beside what this TV keeps", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 2.dp))
                         }
                         Spacer(Modifier.width(22.dp))
-                        TextChip("Sign in", lit = true, modifier = Modifier.padding(top = 18.dp)) { onSignIn() }
+                        // (reached from the rows only: Right from the menu's Library, level with it, landed
+                        // here instead of on the first card; run 643, m-116)
+                        TextChip("Sign in", lit = true, modifier = Modifier.padding(top = 18.dp).focusProperties { canFocus = feedFocused }) { onSignIn() }
                     }
                 }
                 if (state.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
