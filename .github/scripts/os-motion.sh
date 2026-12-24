@@ -1143,6 +1143,21 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # (what the countdown had to go on: run 563's video ended on Play with an empty Up next)
   adb logcat -d -s NeonYouTube:I YtEngine:W | grep -E "up next|details of|No metadata" | tail -n 8 > "$OUT/yt-countdown.txt" 2>&1 || true
   yt_log | grep -E "card menu|up next|comments|playlists|skip undone|start: " | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
+  # The end card (function critic round 31: no step met it): Autoplay off, the video now playing run
+  # to its end, the card over its last frame; the remote's Play plays it again, Autoplay back on
+  ecb=$(yt_log | grep -c "end card: " || true)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez autoplay false --ez seek_end true --ei seek_left 6000 > /dev/null 2>&1
+  for i in $(seq 1 30); do [ "$(yt_log | grep -c "end card: " || true)" -gt "${ecb:-0}" ] && break; sleep 1; done
+  sleep 2
+  yshot yt-end-card
+  if [ "$(yt_log | grep -c "end card: " || true)" -gt "${ecb:-0}" ]; then
+    key MEDIA_PLAY; sleep 2.5
+    yt_log | grep -q "end card: .* played again" || echo "::warning::The remote's Play on the end card did not play the video again"
+  else
+    echo "::warning::No end card over a video that ended with Autoplay off"
+  fi
+  yt_log | grep -E "end card: |autoplay (on|off)" | tail -n 6 > "$OUT/yt-end-card.txt" 2>&1 || true
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez autoplay true > /dev/null 2>&1
 fi
 record_end yt-motion
 
