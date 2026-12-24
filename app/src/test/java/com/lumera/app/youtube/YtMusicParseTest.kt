@@ -251,4 +251,15 @@ class YtMusicParseTest {
         assertEquals("https://yt3.ggpht.com/tv=w2120", YtMusicParse.bannerOf(YtMusicParse.parse(older)!!))
         assertNull(YtMusicParse.bannerOf(YtMusicParse.parse("""{"header":{"pageHeaderRenderer":{}}}""")!!))
     }
+
+    @Test
+    fun anArtistsWidePictureFromYouTubeMusic() {
+        val page = """{"header":{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"Mira Vale"}]},
+            "thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[
+            {"url":"https://lh3.googleusercontent.com/a=w540-h225","width":540,"height":225},
+            {"url":"https://lh3.googleusercontent.com/a=w2880-h1200","width":2880,"height":1200}]}}}}}}"""
+        assertEquals("https://lh3.googleusercontent.com/a=w2880-h1200", YtMusicParse.immersiveBannerOf(YtMusicParse.parse(page)!!))
+        // (an album's or a plain channel's header has no wide picture)
+        assertNull(YtMusicParse.immersiveBannerOf(YtMusicParse.parse("""{"header":{"musicVisualHeaderRenderer":{"thumbnail":{"thumbnails":[{"url":"x","width":9}]}}}}""")!!))
+    }
 }

@@ -506,11 +506,15 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
     }
     // Moving along the rail switches tabs as the YouTube TV app does, once focus rests on one:
     // passing over three tabs no longer builds three whole pages on the way
-    LaunchedEffect(focused, selected) {
+    // (Neon Tokyo OS: only as the focus comes to the tab, not again when the tab changes under a
+    // focus resting there: a link opening another tab (the Home's music shortcut, the CI's account
+    // tab) was put back to the tab the rail's focus rested on 220 ms later; run 665)
+    val selectedNow by androidx.compose.runtime.rememberUpdatedState(selected)
+    LaunchedEffect(focused, if (com.lumera.app.os.NeonOs.active) Unit else selected) {
         // (Shorts opens a player, not a page: only OK opens it; run 369's walk opened it by passing by)
-        if (focused && !selected && item.tab != YtTab.Account && item.tab != YtTab.Shorts) {
+        if (focused && !selectedNow && item.tab != YtTab.Account && item.tab != YtTab.Shorts) {
             delay(220)
-            onPick(item.tab)
+            if (!com.lumera.app.os.NeonOs.active || !selectedNow) onPick(item.tab)
         }
     }
 }

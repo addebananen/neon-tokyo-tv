@@ -483,6 +483,30 @@ object YtMusicParse {
         return best?.let { sharper(it) }
     }
 
+    /**
+     * Neon Tokyo OS: an artist's wide picture on YouTube Music, its immersive header's, for the
+     * channel page's banner when YouTube's own answer has none (run 665's had no banner at all).
+     * The widest one, at its own size.
+     */
+    fun immersiveBannerOf(root: JsonElement): String? {
+        val header = findFirst(root) { key, _ -> key == "musicImmersiveHeaderRenderer" } ?: return null
+        val pictures = header.get("thumbnail") ?: return null
+        var best: String? = null
+        var bestW = -1
+        walk(pictures) { key, value ->
+            if (key == "thumbnails" && value.isJsonArray) {
+                for (t in value.asJsonArray) {
+                    val o = t.obj() ?: continue
+                    val url = o.str("url") ?: continue
+                    val w = o.get("width")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+                    if (best == null || w >= bestW) { best = url; bestW = w }
+                }
+                false
+            } else true
+        }
+        return best?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
+    }
+
     /** Google's picture links carry their size ("=w120-h120-…"): asked again at 544, a TV card's size. */
     fun sharper(url: String): String {
         val u = if (url.startsWith("//")) "https:$url" else url

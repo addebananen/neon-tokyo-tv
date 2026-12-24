@@ -506,7 +506,14 @@ object YtMusicApi {
             }
         } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null } ?: return null
         val root = YtMusicParse.parse(text)
-        val url = root?.let { YtMusicParse.bannerOf(it) }
+        var url = root?.let { YtMusicParse.bannerOf(it) }
+        // (an artist's channel: YouTube Music's wide picture of them when YouTube's answer has no
+        // banner; run 665's channel answer came with none at all)
+        var fromMusic = false
+        if (url == null) {
+            url = runCatching { post("browse", "\"browseId\":${quote(channelId)}") }.getOrNull()?.let { YtMusicParse.immersiveBannerOf(it) }
+            fromMusic = url != null
+        }
         // (kept as "none" only when the answer had a page header without one: an answer of another
         // shape is asked again next time; function critic round 26)
         if (url != null || root?.takeIf { it.isJsonObject }?.asJsonObject?.has("header") == true) banners[channelId] = url.orEmpty()
@@ -514,7 +521,7 @@ object YtMusicApi {
         val shape = if (url != null) "" else " (${text.length} chars; " + (root?.takeIf { it.isJsonObject }?.asJsonObject?.let { o ->
             o.keySet().joinToString(",") + "; header " + (o.get("header")?.takeIf { it.isJsonObject }?.asJsonObject?.keySet()?.joinToString(",") ?: "none")
         } ?: "not JSON") + "; " + listOf("imageBannerViewModel", "tvBanner", "\"banner\"").filter { text.contains(it) }.joinToString(",").ifEmpty { "no banner keys" } + ")"
-        Log.i(TAG, "channel $channelId: ${if (url != null) "banner" else "no banner$shape"}")
+        Log.i(TAG, "channel $channelId: ${if (url != null) (if (fromMusic) "banner from YouTube Music" else "banner") else "no banner$shape"}")
         return url
     }
 
