@@ -372,7 +372,11 @@ adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
 if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
   for i in $(seq 1 10); do
     adb shell input keyevent DPAD_DOWN; sleep 1.6
+    # (the old dump taken away first, and a second try when none came: a dump that found no idle
+    # screen left nothing new, the walk read on past the row and missed it, run 640)
+    adb shell rm -f /sdcard/ui.xml
     timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb shell test -s /sdcard/ui.xml || { sleep 1.5; timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; }
     if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="\(Out\|In cinemas\) \(tomorrow\|on \|[0-9]\)'; then
       sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
       key DPAD_CENTER
