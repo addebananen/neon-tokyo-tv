@@ -3,6 +3,7 @@ package com.lumera.app.ui.player.base
 import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.motion.osMoreBelow
 import com.lumera.app.ui.motion.osTopFade
+import androidx.compose.ui.zIndex
 
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -3252,6 +3253,9 @@ private fun ControlButton(
             val dot = if (lit) 8.dp else 5.dp
             Box(
                 Modifier
+                    // (over the button: the TV's focused surface lifts itself above its siblings,
+                    // and the dot stood under the white disc, batch 70 shots)
+                    .then(Modifier.zIndex(2f))
                     .layout { m, _ ->
                         val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(dot.roundToPx(), dot.roundToPx()))
                         layout(0, 0) { p.place(-p.width / 2, buttonSize.roundToPx() - (if (lit) 11.dp else 9.dp).roundToPx()) }
