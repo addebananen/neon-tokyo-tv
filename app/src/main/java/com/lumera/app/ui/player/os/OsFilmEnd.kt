@@ -171,8 +171,10 @@ internal fun OsFilmEnd(
             // (quieter while the rating has the focus, never so faint it reads as switched off:
             // at .42 its title stood at 4.1:1 and its story at 2.6:1, whole-OS round 56; and
             // headed by what it is, the pick to watch next)
-            picked?.let { p -> Column(Modifier.alpha(if (rating_) 0.7f else 1f)) {
-                Spacer(Modifier.height(20.dp))
+            // (the head keeps its whole cyan while the rating has the focus, as UP NEXT and TOP
+            // RESULT do: dimmed with the pick it read teal, critic film round 33)
+            picked?.let { p -> Column {
+                Spacer(Modifier.height(16.dp))
                 Text(
                     "WATCH NEXT",
                     color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
@@ -180,18 +182,20 @@ internal fun OsFilmEnd(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.4.sp
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 // (a still of the pick beside its words, so the column shows where OK goes: words
                 // alone read as notes about the film just seen, critic film round 11)
-                Row(verticalAlignment = Alignment.Top) {
+                // (the still 120 x 68 and the facts on the name's line: with two lines of story
+                // the block ran into "More like this", critic film round 33)
+                Row(Modifier.alpha(if (rating_) 0.7f else 1f), verticalAlignment = Alignment.Top) {
                 p.backdrop?.takeIf { it.isNotBlank() }?.let { still ->
                     AsyncImage(
                         model = still,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(144.dp)
-                            .height(81.dp)
+                            .width(120.dp)
+                            .height(68.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color.White.copy(alpha = 0.06f))
                             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
@@ -199,24 +203,27 @@ internal fun OsFilmEnd(
                     Spacer(Modifier.width(16.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                Text(
-                    p.name,
-                    color = Color.White.copy(alpha = 0.96f),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
                 val facts = listOfNotNull(
                     if (p.type == "series") "Series" else "Film",
                     p.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
                     // (no "★ 7.8": TMDB's score beside the IMDb 8.0 that search and the page show for
                     // the same film read as two ratings, critic film round 24; its page has IMDb's)
                 ).joinToString("  ·  ")
-                Spacer(Modifier.height(2.dp))
-                Text(facts, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append(p.name)
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.Normal))
+                        append("   $facts")
+                        pop()
+                    },
+                    color = Color.White.copy(alpha = 0.96f),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 p.description?.takeIf { it.isNotBlank() }?.let {
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(3.dp))
                     // (on a whole word, critic film round 19: "finds hi…"; two lines, the
                     // column no taller than the still beside it: one said nothing, "Paul
                     // Atreides, a brilliant and…", critic film round 32)
@@ -224,7 +231,7 @@ internal fun OsFilmEnd(
                         it,
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 13.sp,
-                        lineHeight = 17.sp,
+                        lineHeight = 16.sp,
                         maxLines = 2
                     )
                 }

@@ -46,6 +46,8 @@ class OsMoodQueryTest {
         assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films under tw")!!.words)
         assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films less than 9")!!.words)
         assertEquals(listOf("Comedy", "1990s"), osMoodOf("funny 90s fil")!!.words)
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films unde")!!.words)
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films les")!!.words)
         // (a half word after one thing alone is still a title being typed)
         assertNull(osMoodOf("horror ho"))
         assertNull(osMoodOf("funny films under the"))

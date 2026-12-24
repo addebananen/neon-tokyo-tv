@@ -1383,8 +1383,11 @@ private fun OsPosterCell(
         // A word too long for the cell's width steps the name down a size or two rather than
         // breaking inside the word ("Jodorowsky'" / "s Dune", critic film round 4)
         var nameSize by remember(name) { mutableStateOf(13f) }
+        // (a short name over its short part, "Dune:" over "Part Three": balanced breaking still
+        // made "Dune: Part" over "Three" beside "Dune:" over "Part Two", critic film round 33)
+        val shown = remember(name) { osCaptionBreak(name) }
         Text(
-            name,
+            shown,
             fontFamily = GlassFamily, fontSize = nameSize.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
             color = Color.White.copy(alpha = if (focused) 0.96f else 0.74f),
             // (two lines, kept for every name so the year lines stand level: on one, four names
@@ -1396,7 +1399,7 @@ private fun OsPosterCell(
             onTextLayout = { r ->
                 if (r.lineCount > 1 && nameSize > 10.5f) {
                     val end = r.getLineEnd(0)
-                    if (end in 1 until name.length && !name[end - 1].isWhitespace() && !name[end].isWhitespace() && name[end - 1] != '-') nameSize -= 1f
+                    if (end in 1 until shown.length && !shown[end - 1].isWhitespace() && !shown[end].isWhitespace() && shown[end - 1] != '-') nameSize -= 1f
                 }
             },
             modifier = Modifier.padding(horizontal = 2.dp)

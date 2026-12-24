@@ -90,7 +90,9 @@ private val LENGTH_ON = setOf(
 
 /** Every word a wish knows, so a last word half typed ("fil") can be told from a title's. */
 private val KNOWN_WORDS: Set<String> by lazy {
-    GENRE_WORDS.keys + FILM_WORDS + SERIES_WORDS + FILLER + DECADE_WORDS.keys + setOf("short", "quick")
+    GENRE_WORDS.keys + FILM_WORDS + SERIES_WORDS + FILLER + DECADE_WORDS.keys + setOf("short", "quick") +
+        // (the first word of a length half typed, "unde": the wish fell to "Nothing found", critic film round 33)
+        LENGTH_START
 }
 
 /**
@@ -244,4 +246,17 @@ internal fun osWishLine(words: List<String>): String {
         if (length != null) append(", ").append(length.replaceFirstChar { it.lowercase() })
         append(", best known first")
     }
+}
+
+/**
+ * A two-line caption's name broken after its colon when both halves fit a line ([fits] letters):
+ * "Dune:" over "Part Three"; a long half keeps the plain wrap ("Spider-Man: Across" / "the
+ * Spider-Verse"), and so does a name that fits one line.
+ */
+internal fun osCaptionBreak(name: String, fits: Int = 14): String {
+    val at = name.indexOf(": ")
+    if (at < 0 || name.length <= fits) return name
+    val head = name.substring(0, at + 1)
+    val tail = name.substring(at + 2)
+    return if (head.length <= fits && tail.length <= fits) "$head\n$tail" else name
 }

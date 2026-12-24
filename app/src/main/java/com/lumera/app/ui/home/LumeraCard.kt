@@ -113,7 +113,7 @@ fun LumeraCard(
             .aspectRatio(2f / 3f)
             .zIndex(if (isFocused) 10f else 0f)
             // (lists scroll by the poster's own height, not its lifted, tipped layer's)
-            .then(if (com.lumera.app.ui.motion.NeonMotion.enabled) Modifier.osRestHeightInView() else Modifier)
+            .then(if (com.lumera.app.ui.motion.NeonMotion.enabled) Modifier.osRestHeightInView(lift = 1.08f, pinLeft = LocalCardPinLeft.current) else Modifier)
             .then(
                 when {
                     // Neon Tokyo OS: the poster tips, catches the light and breathes (NeonMotion)

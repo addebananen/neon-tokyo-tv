@@ -53,12 +53,12 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RemoveDone
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.NotificationAdd
-import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.outlined.NotificationAdd
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.NewReleases
@@ -2016,12 +2016,12 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         mark == 'w' -> Icons.Rounded.CheckCircleOutline
         mark == 'x' -> Icons.Rounded.Close
         // (another airing: a bell to set, a struck bell once set)
-        mark == 'b' -> Icons.Rounded.NotificationAdd
-        mark == 'n' -> Icons.Rounded.NotificationsOff
+        mark == 'b' -> Icons.Outlined.NotificationAdd
+        mark == 'n' -> Icons.Outlined.NotificationsOff
         mark != null -> null
         // (a stack for how many are kept and the repeat arrows for repeats: the clock is "Earlier
         // on" and the alert badge read as a warning, critic film round 28)
-        label.startsWith("Keeps every one") || label.startsWith("Keeps the last") || label.startsWith("Keeps only the newest") -> Icons.Rounded.Layers
+        label.startsWith("Keeps every one") || label.startsWith("Keeps the last") || label.startsWith("Keeps only the newest") -> Icons.Outlined.Layers
         label.startsWith("Skips repeats") || label.startsWith("Records repeats") -> Icons.Rounded.Repeat
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
@@ -2033,9 +2033,9 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.startsWith("Earlier on ") -> Icons.Rounded.History
         // (a programme from the archive: "18:00  ·  Morning Skate")
         label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
-        label.startsWith("Remind me") -> Icons.Rounded.NotificationAdd
-        label.startsWith("Cancel reminder") -> Icons.Rounded.NotificationsOff
-        label.startsWith("Stop reminding") -> Icons.Rounded.NotificationsOff
+        label.startsWith("Remind me") -> Icons.Outlined.NotificationAdd
+        label.startsWith("Cancel reminder") -> Icons.Outlined.NotificationsOff
+        label.startsWith("Stop reminding") -> Icons.Outlined.NotificationsOff
         label == "Add to Favourites" || label == "Add to favourites" -> Icons.Rounded.StarBorder
         label == "Remove from Favourites" || label == "Remove from favourites" -> Icons.Rounded.Star
         label.startsWith("Add to ") -> Icons.AutoMirrored.Rounded.PlaylistAdd

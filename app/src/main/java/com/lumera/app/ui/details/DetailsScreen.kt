@@ -1847,7 +1847,20 @@ private fun ExpandableIconButton(
     // (Neon Tokyo OS: up to 300 dp, as wide as the longer of its two sayings: "Reminder set ·
     // Tomorrow" was cut to "Tomorr…" at 220, critic film round 32)
     val longest = maxOf(shownLabel.length, alsoFits?.length ?: 0)
-    val expandedWidth = (42 + 8 + (longest * (if (glass) 9 else 8))).coerceIn(110, if (com.lumera.app.os.NeonOs.active) 300 else 220).dp
+    // (Neon Tokyo OS: the longer saying measured, not guessed at 9 dp a letter: "Reminder set ·
+    // Tomorrow" stood in a pill 2.5 times Play's with 60 px of fill each side, critic film round 33)
+    val labelStyle = if (glass) MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        else MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val pillDensity = androidx.compose.ui.platform.LocalDensity.current
+    val measuredText = remember(shownLabel, alsoFits, labelStyle, glass) {
+        if (!com.lumera.app.os.NeonOs.active) null
+        else listOfNotNull(shownLabel, alsoFits?.let { if (glass) it else it.uppercase() })
+            .maxOf { measurer.measure(it, labelStyle, softWrap = false, maxLines = 1).size.width }
+            .let { with(pillDensity) { it.toDp() } }
+    }
+    val expandedWidth = if (measuredText != null) (measuredText + 42.dp + 8.dp + 6.dp).coerceIn(110.dp, 300.dp)
+        else (42 + 8 + (longest * (if (glass) 9 else 8))).coerceIn(110, 220).dp
 
     // Bubble width: icon-only → icon + label
     val bubbleWidth = animateDpAsState(
@@ -2368,7 +2381,9 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             // (OS: a name stands as big as a logo does, 19 sp bold, and steps down a size at a
             // time only until it fits on one line: 15 sp names beside 34 px wordmarks left their
             // tiles half empty, critic film round 25)
-            var nameSize by remember(studio.name) { mutableStateOf(19f) }
+            // (18 sp in a medium grey, not a bold white: a bold name tile passed for a logo,
+            // "Michael De Luca" beside FX and hulu, critic film round 33)
+            var nameSize by remember(studio.name) { mutableStateOf(18f) }
             Text(
                 // (OS: without its trade words, so it stands on one line as a logo does, critic
                 // film round 24)
@@ -2383,10 +2398,10 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
                 style = if (osGlass) MaterialTheme.typography.labelMedium.copy(
                     fontSize = nameSize.sp,
                     lineHeight = (nameSize + 3f).sp,
-                    fontWeight = if (nameSize >= 16f) FontWeight.Bold else FontWeight.SemiBold, letterSpacing = 0.sp,
+                    fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ) else MaterialTheme.typography.labelMedium,
-                color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.85f) else if (isFocused) accentColor else Color.Black,
+                color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.66f) else if (isFocused) accentColor else Color.Black,
                 maxLines = if (osGlass) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -2579,7 +2594,9 @@ private fun RecommendationCard(item: TmdbMetaPreview, accentColor: Color, modifi
                     .border(1.dp, accentColor.copy(alpha = if (isFocused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                Text(notOut, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                // (Home's own chip type: in 11 sp of the system's font it stood 40 px tall beside
+                // Home's 23 px pills, critic film round 33)
+                Text(notOut, color = Color.White, style = androidx.tv.material3.MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }

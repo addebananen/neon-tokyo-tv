@@ -255,7 +255,7 @@ internal fun OsLiveBanner(
                             // (catching up, said so here too and down to the last seconds: under a
                             // minute it fell back to "1 h 4 min left" while still behind, batch 69)
                             if (fromStart != 0L && on.start == fromStart && (behindMs >= 60_000L || catchUp == 2)) Text(
-                                if (catchUp == 2) "Catching up  \u00B7  ${osBehindShort(behindMs)} behind" else "${behindOf(behindMs)} behind live",
+                                if (catchUp == 2) "Catching up at 1.25\u00D7  \u00B7  ${osBehindShort(behindMs)} behind" else "${behindOf(behindMs)} behind live",
                                 style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium),
                                 maxLines = 1,
                                 softWrap = false
@@ -333,7 +333,7 @@ internal fun OsLiveBanner(
                     buildList {
                         add("What's on later"); add("Cancel reminder")
                         if (behindable) add("Catch up at 1.25\u00D7")
-                        if (replayable) add("30 s back, on")
+                        if (replayable) add("30 s back or ahead")
                         if (count > 1) add("Change channel")
                     }
                 }
@@ -370,8 +370,8 @@ internal fun OsLiveBanner(
                         if (catchUp == 1) add("OK" to "Catch up at 1.25\u00D7")
                         else if (catchUp == 2) add("OK" to "Normal speed")
                         // (instant replay: said behind live, where it is the way about, and on the
-                        // first banners)
-                        if (replayable && fromStart != 0L) add("◀◀ ▶▶" to "30 s back, on")
+                        // first banners; "30 s back, on" read as a riddle, critic film round 33)
+                        if (replayable && fromStart != 0L) add("◀◀ ▶▶" to "30 s back or ahead")
                         else if (replayable && hints) add("◀◀" to "Replay 30 s")
                         // (behind live, Right goes back to it, and the key says so on every banner,
                         // not only the first three: catching up it went from the banner while the

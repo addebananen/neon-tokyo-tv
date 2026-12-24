@@ -2643,7 +2643,10 @@ private fun OsPlayerControls(
             if (previewing && barSeekPreviewMs != null) {
                 SeekPreviewBubble(
                     thumbnailer = thumbnailer,
-                    positionMs = barSeekPreviewMs,
+                    // (where the knob and its time pill are: the sum of the presses ran behind
+                    // the player's own place, and the frame stood 31 px left of the knob, critic
+                    // film round 33)
+                    positionMs = currentPositionMs,
                     durationMs = durationMs,
                     accent = accent,
                     // (the frame's foot clear over the time pill the line raises, a few dp of

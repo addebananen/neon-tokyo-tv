@@ -222,7 +222,9 @@ fun WatchlistScreen(
                         viewModel.movieRowState.requestScrollToItem(0)
                         viewModel.seriesRowState.requestScrollToItem(0)
                     }
-                    com.lumera.app.ui.components.BrowsePill(
+                    // (OS: an order only for two titles or more: over "Nothing saved yet" it
+                    // offered to sort nothing, critic film round 33)
+                    if (!com.lumera.app.os.NeonOs.active || movies.size + series.size >= 2) com.lumera.app.ui.components.BrowsePill(
                         label = order.label,
                         leading = "⇅",
                         active = order != WatchlistOrder.RECENT,
@@ -404,7 +406,8 @@ private fun OsWatchedRow(
             )
             if (focusedAt >= 0) {
                 Spacer(Modifier.width(18.dp))
-                com.lumera.app.os.OsHoldHint("Hold to take it off the list")
+                // (it clears the title from what was watched, not from the list, critic film round 33)
+                com.lumera.app.os.OsHoldHint("Hold to clear it from Watched lately")
             }
         }
         androidx.compose.foundation.lazy.LazyRow(

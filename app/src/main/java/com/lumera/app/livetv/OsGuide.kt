@@ -717,13 +717,17 @@ internal fun OsGuideRow(
                     }
                     // (a tail too narrow for its name says it began before the line, a "‹" alone:
                     // empty, the 07:00–07:08 tails read as holes in the guide, critic film round 31)
+                    // (with room, its start too, "‹ 10:41"; under 40 dp the tint alone: a lone "‹"
+                    // in a 55 dp cell broke the guide's own rule for narrow cells, critic film round 33)
                     if (back && !under && bw < GUIDE_TITLED_BACK) {
-                        if (bw >= 24.dp) Text(
-                            "\u2039",
+                        if (bw >= 40.dp) Text(
+                            if (bw >= 56.dp) "\u2039 " + hhmm(p.start) else "\u2039",
                             color = lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), plate),
-                            fontSize = 14.sp,
+                            fontSize = if (bw >= 56.dp) 12.sp else 14.sp,
                             lineHeight = 15.sp,
                             maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
                             modifier = Modifier
                                 .offset(x = tx0)
                                 .width(bw)
