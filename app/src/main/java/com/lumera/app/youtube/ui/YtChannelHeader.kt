@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -115,7 +117,24 @@ internal fun ChannelHeader(
     val play = remember { FocusRequester() }
     LaunchedEffect(videos.isNotEmpty()) { runCatching { delay(120); play.requestFocus() } }
     val shown by animateFloatAsState(if (avatar != null) 1f else 0f, tween(400), label = "avatar")
+    // (Neon Tokyo OS: the channel's banner over its head, as YouTube's own apps have it, faded in
+    // from the right half so the name and buttons stay on the night: looks critic round 25)
+    var banner by remember(screen.channelId) { mutableStateOf<String?>(null) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen.channelId) { banner = com.lumera.app.youtube.YtMusicApi.channelBanner(screen.channelId) }
     Box(Modifier.fillMaxWidth().height(196.dp)) {
+        banner?.let { b ->
+            AsyncImage(
+                model = ImageRequest.Builder(context).data(b).size(1600, 330).crossfade(500).build(),
+                contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.55f }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.34f to Color.Transparent, 0.78f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    }
+            )
+        }
         // The picture's colour as a soft round pool of light behind it, fading into the night
         // (run 326: a blurred copy of the picture read as a hard gold band where blur is missing
         // and kept square edges where it isn't); the OS's one colour floor keeps it a glow

@@ -472,6 +472,45 @@ object YtMusicApi {
 
     private fun quote(s: String): String = com.google.gson.JsonPrimitive(s).toString()
 
+    /** Neon Tokyo OS: channels' banners read this session, by channel id ("" when it has none). */
+    private val banners = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Neon Tokyo OS: a YouTube channel's banner, the wide picture over its page on YouTube's own
+     * apps (looks critic round 25 found the channel's head without it): asked of YouTube's web
+     * client once per channel a session; null when it has none or YouTube didn't answer.
+     */
+    suspend fun channelBanner(channelId: String): String? {
+        if (!channelId.startsWith("UC")) return null
+        banners[channelId]?.let { return it.ifEmpty { null } }
+        val web = "2." + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(System.currentTimeMillis() - 4 * 86_400_000L)) + ".01.00"
+        val body = "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"$web\",\"hl\":\"en\",\"gl\":\"$region\"},\"user\":{}},\"browseId\":${quote(channelId)}}"
+        val request = Request.Builder().url("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")
+            .post(body.toRequestBody(JSON))
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+            .header("Origin", "https://www.youtube.com")
+            .header("X-YouTube-Client-Name", "1")
+            .header("X-YouTube-Client-Version", web)
+            .build()
+        val call = http.newCall(request)
+        val text = try {
+            kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
+                cont.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : okhttp3.Callback {
+                    override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { if (cont.isActive) cont.resumeWith(Result.success(null)) }
+                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                        val got = runCatching { response.use { r -> if (r.isSuccessful) r.body?.string() else null } }.getOrNull()
+                        if (cont.isActive) cont.resumeWith(Result.success(got))
+                    }
+                })
+            }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null } ?: return null
+        val url = YtMusicParse.parse(text)?.let { YtMusicParse.bannerOf(it) }
+        banners[channelId] = url.orEmpty()
+        Log.i(TAG, "channel $channelId: ${if (url != null) "banner" else "no banner"}")
+        return url
+    }
+
     /**
      * Who YouTube Music takes us for: the visitor id of its first answer, sent with every later
      * request as the web player does. A page's next part belongs to the visitor it was made for:

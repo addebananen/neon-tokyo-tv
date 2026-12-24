@@ -1197,6 +1197,9 @@ key BACK; sleep 1.5
 adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 8 > "$OUT/yt-channel.txt" 2>&1 || true
 grep -qE "channel search .*never.*: [1-9]" "$OUT/yt-channel.txt" || echo "::warning::A channel's own search found none of its videos"
 grep -qE "sorted by .*: [1-9]" "$OUT/yt-channel.txt" || echo "::warning::A channel's videos did not sort ($(grep -E "sorts|sorted" "$OUT/yt-channel.txt" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
+# (the channel's banner over its head, from YouTube's web client: looks critic round 25)
+adb logcat -d -s NeonYtMusic:I | grep -E "channel UC.*banner" | tail -n 2 >> "$OUT/yt-channel.txt" 2>&1 || true
+grep -qE "channel UC.*: banner" "$OUT/yt-channel.txt" || echo "::warning::The channel's banner never came ($(grep -E "banner" "$OUT/yt-channel.txt" | tail -n 1 | cut -c1-160))"
 key BACK; sleep 1.5
 # Search with its filters (step 5): the chips over the results, All and then Live (started afresh,
 # so no player or page stands over the search)

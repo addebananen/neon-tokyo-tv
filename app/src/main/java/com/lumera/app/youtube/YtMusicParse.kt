@@ -503,6 +503,19 @@ object YtMusicParse {
         }
     }
 
+    /**
+     * Neon Tokyo OS: a YouTube channel page's banner from the web client's browse answer: the new
+     * page header's image banner, else the older header's TV banner or banner; the widest picture.
+     */
+    fun bannerOf(root: JsonElement): String? {
+        val header = root.obj()?.obj("header") ?: return null
+        val widest = { a: JsonArray? -> a?.mapNotNull { it.obj() }?.maxByOrNull { o -> o.get("width")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0 }?.str("url") }
+        val url = widest(findFirst(header) { key, _ -> key == "imageBannerViewModel" }?.obj("image")?.arr("sources"))
+            ?: widest(findFirst(header) { key, _ -> key == "tvBanner" }?.arr("thumbnails"))
+            ?: widest(findFirst(header) { key, _ -> key == "banner" }?.arr("thumbnails"))
+        return url?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
+    }
+
     /** The first object found (depth first) whose key and value pass [test]. */
     private fun findFirst(el: JsonElement, test: (String, JsonObject) -> Boolean): JsonObject? {
         var found: JsonObject? = null
