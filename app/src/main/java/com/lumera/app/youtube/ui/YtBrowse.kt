@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -826,27 +827,38 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
         }
     }
     val listEmpty = listKey != null && row?.items?.isEmpty() == true
+    var renaming by remember(screen) { mutableStateOf(false) }
+    val renameChip = remember { FocusRequester() }
     LaunchedEffect(row != null) { if (row != null) runCatching { delay(60); first.requestFocus() } }
     // (Neon Tokyo OS: a card taken out of the TV's own list hands the focus to the one that came
     // into its place, or to Delete playlist once none is left: function critic round 22 found the
     // focus lost with the last card)
+    // (and a card moved up or down keeps the focus where it went)
     var focusedAt by remember(screen) { mutableStateOf(0) }
+    var focusedId by remember(screen) { mutableStateOf<String?>(null) }
     var refocusAt by remember(screen) { mutableStateOf(-1) }
     var sizeWas by remember(screen) { mutableStateOf(-1) }
     val again = remember { FocusRequester() }
-    if (com.lumera.app.os.NeonOs.active && listKey != null) LaunchedEffect(row?.items?.size) {
-        val n = row?.items?.size ?: return@LaunchedEffect
-        val shrank = sizeWas > n
+    if (com.lumera.app.os.NeonOs.active && listKey != null) LaunchedEffect(row) {
+        val items = row?.items ?: return@LaunchedEffect
+        val n = items.size
+        val was = sizeWas
         sizeWas = n
-        if (!shrank) return@LaunchedEffect
-        if (n > 0) refocusAt = focusedAt.coerceAtMost(n - 1)
+        if (was < 0) return@LaunchedEffect
+        val movedTo = focusedId?.let { id -> items.indexOfFirst { it.id == id } } ?: -1
+        when {
+            n == was && movedTo >= 0 && movedTo != focusedAt -> refocusAt = movedTo
+            n < was -> if (n > 0) refocusAt = focusedAt.coerceAtMost(n - 1)
+            else -> return@LaunchedEffect
+        }
         delay(80)
         runCatching { if (n == 0) first.requestFocus() else again.requestFocus() }
     }
     Box(Modifier.fillMaxSize()) {
         YtBackground()
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-            SectionTitle(screen.title, screen.eyebrow, Modifier.padding(start = Yt.Gutter, bottom = 12.dp))
+            // (a TV playlist's page carries its name as it is now: it can be renamed here)
+            SectionTitle(if (listKey != null) row?.title ?: screen.title else screen.title, screen.eyebrow, Modifier.padding(start = Yt.Gutter, bottom = 12.dp))
             val r = row
             // A playlist plays straight through, or mixed up, from here
             val playable = r?.items?.filter { it.playable }.orEmpty()
@@ -862,6 +874,8 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                     // (the TV's own list let go from its page, an emptied one too: OK once says what
                     // it does, OK again does it; function critic round 21)
                     if (listKey != null) {
+                        // (renamed from its page: function critic round 22)
+                        TextChip("Rename", modifier = Modifier.focusRequester(renameChip)) { renaming = true }
                         var armed by remember(listKey) { mutableStateOf(false) }
                         // (the ask lapses after a few seconds or when the focus leaves: function critic round 22)
                         LaunchedEffect(armed) { if (armed) { delay(4_000); armed = false } }
@@ -920,7 +934,7 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                                 YtCard(
                                     v,
                                     onClick = { open(v, r, music) },
-                                    onFocused = { model.focused.value = v; focusedAt = i },
+                                    onFocused = { model.focused.value = v; focusedAt = i; focusedId = v.id },
                                     square = music,
                                     modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier)
                                         .then(if (i == refocusAt) Modifier.focusRequester(again) else Modifier),
@@ -930,6 +944,55 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                         }
                     }
                 }
+            }
+        }
+        if (renaming && listKey != null) RenameSheet(row?.title ?: screen.title) { name ->
+            renaming = false
+            if (name != null) model.toast(if (com.lumera.app.youtube.YtLocalLists.rename(listKey, name)) "Renamed on this TV" else "Not renamed, try again")
+            scope.launch { delay(80); runCatching { renameChip.requestFocus() } }
+        }
+    }
+}
+
+/** Neon Tokyo OS: a TV playlist's new name, typed over its page (OK on Done, Back leaves it as it was). */
+@Composable
+private fun RenameSheet(was: String, onDone: (String?) -> Unit) {
+    var name by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(was, androidx.compose.ui.text.TextRange(was.length))) }
+    val field = remember { FocusRequester() }
+    var typing by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler { onDone(null) }
+    LaunchedEffect(Unit) { delay(120); runCatching { field.requestFocus() } }
+    val done = { if (name.text.isNotBlank()) onDone(name.text.trim().take(150)) }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .width(480.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Yt.Panel)
+                .border(1.dp, Yt.Line, RoundedCornerShape(24.dp))
+                .padding(horizontal = 24.dp, vertical = 20.dp)
+        ) {
+            Text("RENAME PLAYLIST", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 12.dp))
+            androidx.compose.foundation.text.BasicTextField(
+                value = name, onValueChange = { name = it.copy(text = it.text.take(150)) }, singleLine = true,
+                textStyle = Yt.body(17.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.Medium),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Yt.Red),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { typing = it.isFocused },
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = if (typing) 0.14f else 0.08f))
+                            .border(if (typing) 2.dp else 1.dp, Color.White.copy(alpha = if (typing) 0.7f else 0.16f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) { inner() }
+                }
+            )
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextChip("Done", lit = name.text.isNotBlank()) { done() }
+                TextChip("Cancel") { onDone(null) }
             }
         }
     }

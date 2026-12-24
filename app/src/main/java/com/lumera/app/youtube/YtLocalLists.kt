@@ -196,6 +196,36 @@ internal object YtLocalLists {
         changes.value = changes.value + 1
     }
 
+    /** This TV's own playlist [key] named [name] instead (function critic round 22); true: done. */
+    @Synchronized fun rename(key: String, name: String): Boolean {
+        val ctx = app ?: return false
+        val n = name.trim().take(150)
+        val was = lists()
+        if (n.isEmpty() || was.none { it.first == key }) return false
+        val now = was.map { if (it.first == key) key to n else it }
+        names = now
+        val arr = JSONArray()
+        now.forEach { (k, v) -> arr.put(JSONObject().put("k", k).put("n", v)) }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NAMES, arr.toString()).apply() }
+        Log.i("NeonYouTube", "on this TV: playlist $key renamed")
+        changes.value = changes.value + 1
+        return true
+    }
+
+    /** [id] moved [by] places in this TV's own playlist [key] (up: -1); true: moved. */
+    @Synchronized fun move(key: String, id: String, by: Int): Boolean {
+        val ctx = app ?: return false
+        val was = items(key)
+        val i = was.indexOfFirst { it.id == id }
+        val j = i + by
+        if (i < 0 || j !in was.indices) return false
+        val now = was.toMutableList().apply { add(j, removeAt(i)) }
+        cache[key] = now
+        write(ctx, key, now)
+        changes.value = changes.value + 1
+        return true
+    }
+
     /** The music tab's rows of the TV's own playlists that are mostly songs (function critic round 20). */
     fun songListRows(): List<YtRow> = lists().mapNotNull { (k, n) ->
         val items = items(k)

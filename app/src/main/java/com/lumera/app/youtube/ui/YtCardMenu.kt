@@ -142,7 +142,9 @@ enum class CardAction {
     /** Neon Tokyo OS, signed out: the song now and what is up next kept as a playlist on this TV. */
     SaveQueue,
     /** Neon Tokyo OS, signed out: a video turned down or disliked on this TV let back into the rows. */
-    Restore
+    Restore,
+    /** Neon Tokyo OS, signed out: the card one place up or down in the TV's own playlist whose page it is on. */
+    ListUp, ListDown
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -344,6 +346,13 @@ private fun actionsFor(
             if (com.lumera.app.os.NeonOs.active && !signedIn && listKey != null && com.lumera.app.youtube.YtLocalLists.has(listKey, video.id)) com.lumera.app.youtube.YtLocalLists.listName(listKey)?.let { name ->
                 val n = name.take(32)
                 if (!YtCardMenu.listPage) add(CardAction.OpenList to "Open “$n”")
+                // (on the list's own page, its order changed a place at a time: function critic round 22)
+                if (YtCardMenu.listPage) {
+                    val items = com.lumera.app.youtube.YtLocalLists.items(listKey)
+                    val at = items.indexOfFirst { it.id == video.id }
+                    if (at > 0) add(CardAction.ListUp to "Move up")
+                    if (at in 0 until items.size - 1) add(CardAction.ListDown to "Move down")
+                }
                 add(CardAction.LeaveList to "Remove from “$n”")
                 add(CardAction.DropList to "Delete the playlist “$n”")
             }

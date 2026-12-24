@@ -616,6 +616,9 @@ class YouTubeActivity : ComponentActivity() {
                 val gone = YtPlayback.clearQueue()
                 model.toast(if (gone == 1) "1 song taken out of the queue" else "$gone songs taken out of the queue")
             }
+            com.lumera.app.youtube.ui.CardAction.ListUp, com.lumera.app.youtube.ui.CardAction.ListDown -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key ->
+                if (!YtLocalLists.move(key, video.id, if (action == com.lumera.app.youtube.ui.CardAction.ListUp) -1 else 1)) model.toast("It can't move further")
+            }
             com.lumera.app.youtube.ui.CardAction.Restore -> {
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, false)
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.DISLIKED, video, false)
