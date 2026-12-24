@@ -287,7 +287,9 @@ private fun MultiviewStrip(
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (centred at the foot, where the multiview's own keys stand: at the strip's left edge the
+        // keys moved sides as it opened, critic film round 28)
+        Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
             com.lumera.app.os.OsKeyHint("OK", "Swap it in")
             com.lumera.app.os.OsKeyHint("\u25B2", "Cancel")
         }
