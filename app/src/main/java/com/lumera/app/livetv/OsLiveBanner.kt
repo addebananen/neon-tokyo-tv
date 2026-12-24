@@ -86,7 +86,9 @@ internal fun OsLiveBanner(
     /** In the channel's past by rewind's steps (instant replay), not from a programme's start. */
     replay: Boolean = false,
     /** The channel keeps its past: rewind steps back along it. */
-    replayable: Boolean = false
+    replayable: Boolean = false,
+    /** Catch-up: 1 OK would play on at 1.25x until live, 2 it is doing so (OK: normal speed). */
+    catchUp: Int = 0
 ) {
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     // (played off the archive: the programme playing, which may be over on live already)
@@ -331,6 +333,8 @@ internal fun OsLiveBanner(
                     // the likeliest first: five keys outweighed the programme, critic film round 16)
                     val keys = buildList {
                         if (startOver) add("OK" to "Start over")
+                        if (catchUp == 1) add("OK" to "Catch up at 1.25\u00D7")
+                        else if (catchUp == 2) add("OK" to "Normal speed")
                         // (instant replay: said behind live, where it is the way about, and on the
                         // first banners)
                         if (replayable && fromStart != 0L) add("◀◀ ▶▶" to "30 s back, on")
@@ -638,7 +642,7 @@ internal fun OsLiveToast(text: String, modifier: Modifier = Modifier) {
  * how far behind) and the key that goes back to now.
  */
 @Composable
-internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = Modifier, key: Boolean = true) {
+internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = Modifier, key: Boolean = true, catching: Boolean = false) {
     val shape = RoundedCornerShape(999.dp)
     val s = (behindMs / 1000L).coerceAtLeast(0L)
     val time = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
@@ -659,7 +663,7 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
             Spacer(Modifier.width(10.dp))
         }
         Text(
-            if (paused) "Paused  ·  $time" else "$time behind live",
+            if (paused) "Paused  ·  $time" else if (catching) "Catching up  ·  $time behind" else "$time behind live",
             style = words(15.sp, Color.White, FontWeight.Medium)
         )
         // (the key only while the banner, which says "▶ Back to live" itself, is away: the two
