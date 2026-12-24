@@ -616,9 +616,10 @@ fun YtPlayerScreen(
                         setBottomPaddingFraction(0.07f)
                     }
                     this.player = player
+                    screenOnWhilePlaying(player)
                 }
             },
-            onRelease = { it.player = null },
+            onRelease = { screenOnReleased(it); it.player = null },
             // Neon Tokyo OS: with the deck up the subtitles stand over its buttons, white and clear
             // of the bar, as YouTube's TV app lifts them (critic round 4: they sank under the Up next
             // hint at the frame's very edge, greyed by the bar's shade)
@@ -1860,7 +1861,7 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, aut
         // with the mark and one without)
         if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off", toggle = true))
         // (Neon Tokyo OS: the sleep timer, as in Now Playing's More: function critic round 15)
-        if (com.lumera.app.os.NeonOs.active && now.video?.isLive != true) add(PickItem(SET_SLEEP, "Sleep timer", sleepNote(sleepNow, now.music).also { sleepTick }))
+        if (com.lumera.app.os.NeonOs.active) add(PickItem(SET_SLEEP, "Sleep timer", sleepNote(sleepNow, now.music).also { sleepTick }))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(it) }
@@ -2289,4 +2290,31 @@ internal fun osDate(published: String): String {
     val bare = published.removePrefix("Published on ").removePrefix("Premiered ").trim()
     val m = Regex("^([A-Z][a-z]{2}) (\\d{1,2}), (\\d{4})$").find(bare) ?: return bare
     return "${m.groupValues[2]} ${m.groupValues[1]} ${m.groupValues[3]}"
+}
+
+
+private val screenOnListeners = java.util.WeakHashMap<PlayerView, Player.Listener>()
+
+/**
+ * Neon Tokyo OS: the screen kept awake only while the picture plays or loads; paused, ended or
+ * stopped on a problem, the TV's own sleep and screensaver come again (function critic round 16:
+ * the layout's keepScreenOn kept a paused video's screen lit for good).
+ */
+@OptIn(UnstableApi::class)
+internal fun PlayerView.screenOnWhilePlaying(player: Player) {
+    if (!com.lumera.app.os.NeonOs.active) return
+    fun apply(p: Player) {
+        val on = p.playWhenReady && (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING)
+        if (keepScreenOn != on) keepScreenOn = on
+    }
+    screenOnListeners.remove(this)?.let { player.removeListener(it) }
+    val l = object : Player.Listener { override fun onEvents(p: Player, events: Player.Events) { apply(p) } }
+    screenOnListeners[this] = l
+    player.addListener(l)
+    apply(player)
+}
+
+@OptIn(UnstableApi::class)
+internal fun screenOnReleased(view: PlayerView) {
+    screenOnListeners.remove(view)?.let { l -> view.player?.removeListener(l) }
 }

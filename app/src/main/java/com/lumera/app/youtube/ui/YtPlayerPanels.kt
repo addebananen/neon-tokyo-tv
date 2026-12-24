@@ -99,11 +99,15 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
     var asked by remember(videoId) { mutableStateOf(0) }
     // (what came of a new playlist, said at the list's head: function critic round 15 found a refusal said nothing)
     var made by remember(videoId) { mutableStateOf<String?>(null) }
+    // (Neon Tokyo OS: a list YouTube didn't send says so, with OK to ask again, not "no playlists
+    // on this account"; function critic round 16)
+    var failed by remember(videoId) { mutableStateOf(false) }
     LaunchedEffect(videoId, asked) {
-        val got = YtEngine.playlistsFor(videoId)
+        val got = if (com.lumera.app.os.NeonOs.active) YtEngine.playlistsOrNull(videoId) else YtEngine.playlistsFor(videoId)
+        failed = got == null
         // Watch later first, as YouTube lists it
-        slots = got.sortedBy { if (it.id == "WL") 0 else 1 }
-        android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got.size}")
+        slots = got.orEmpty().sortedBy { if (it.id == "WL") 0 else 1 }
+        android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got?.size ?: "no answer"}")
     }
     if (naming && com.lumera.app.os.NeonOs.active) {
         NewPlaylistSheet(active, onDone = { name ->
@@ -119,11 +123,13 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
     val list = slots
     val items = when {
         list == null -> listOf(PickItem(-1, "Finding your playlists…"))
+        list.isEmpty() && failed -> listOf(PickItem(RETRY_PLAYLISTS, "Couldn\u2019t load your playlists", "OK to try again"))
         list.isEmpty() -> listOf(PickItem(-1, "No playlists on this account yet"))
         else -> list.mapIndexed { i, p -> PickItem(i, if (p.id == "WL") "Watch later" else p.title, if (p.has) "✓ Saved" else null) }
     } + (if (com.lumera.app.os.NeonOs.active && list != null) listOf(PickItem(NEW_PLAYLIST, "New playlist", made)) else emptyList())
     PickSheet("SAVE TO", items, items.first().key, active, back = back, dots = false) { i ->
         if (i == NEW_PLAYLIST) { naming = true; return@PickSheet }
+        if (i == RETRY_PLAYLISTS) { slots = null; asked++; return@PickSheet }
         val p = list?.getOrNull(i) ?: return@PickSheet
         val on = !p.has
         slots = list.map { if (it.id == p.id) it.copy(has = on) else it }
@@ -136,6 +142,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onC
 }
 
 private const val NEW_PLAYLIST = -2
+private const val RETRY_PLAYLISTS = -3
 
 /**
  * Neon Tokyo OS: a new playlist's name, typed with the TV's own keyboard (it opens as the field

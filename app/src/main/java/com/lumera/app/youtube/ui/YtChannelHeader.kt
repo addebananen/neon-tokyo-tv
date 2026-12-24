@@ -77,7 +77,9 @@ internal fun ChannelHeader(
     // (Neon Tokyo OS: else the picture already seen this session, as the player's head had it:
     // looks critic round 11 found a letter where m-74 had the real face)
     var avatar by remember(screen.channelId) { mutableStateOf(screen.avatar?.takeIf { it.isNotBlank() } ?: (if (com.lumera.app.os.NeonOs.active) ChannelPictures.of(screen.channelId) else null)) }
-    var subscribers by remember(screen.channelId) { mutableStateOf<String?>(null) }
+    // (kept for the session as the picture is: the count went missing once the screen was built
+    // again, m-90/91; function critic round 16)
+    var subscribers by remember(screen.channelId) { mutableStateOf<String?>(if (com.lumera.app.os.NeonOs.active) ChannelPictures.subscribersOf(screen.channelId) else null) }
     var subscribed by remember(screen.channelId) { mutableStateOf<Boolean?>(null) }
     // (the channel's facts read from its own first video, not the sorted one: no new ask per sort)
     val probe = rows.firstOrNull { r -> r.items.count { it.playable && !it.isShorts && !it.isLive } >= 3 }?.items?.firstOrNull { it.playable } ?: rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.playable && it.channelId == screen.channelId } }
@@ -107,6 +109,7 @@ internal fun ChannelHeader(
         // Only when the video is the channel's own (a "featured" row can lead with someone else's)
         if (!any) return@LaunchedEffect
         avatar?.let { ChannelPictures.keep(screen.channelId, it) }
+        subscribers?.let { ChannelPictures.keepSubscribers(screen.channelId, it) }
         Log.i("NeonYouTube", "channel ${screen.title}: ${subscribers ?: "no count"}, subscribed=$subscribed")
     }
     val play = remember { FocusRequester() }
@@ -163,7 +166,7 @@ internal fun ChannelHeader(
             Column(Modifier.weight(1f)) {
                 Text("CHANNEL", style = YtType.eyebrow(11.sp))
                 Text(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) (if (sortName != null && !sortName.equals("Latest", true)) "Sorted by ${sortName.lowercase()}" else null /* (no count of the loaded page: "24 latest videos" read as all there were; function critic round 11) */) else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
+                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) null /* (no count of the loaded page: "24 latest videos" read as all there were, function critic round 11; nor the sort, said by its chip and the row's title: looks critic round 16) */ else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
                 Text(facts.ifEmpty { " " }, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // (Neon Tokyo OS: Play all only once there is something to play: on a page that
@@ -199,4 +202,7 @@ internal object ChannelPictures {
     private val known = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun keep(id: String, url: String) { if (known.size < 200) known[id] = url }
     fun of(id: String): String? = known[id]
+    private val counts = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun keepSubscribers(id: String, count: String) { if (counts.size < 200) counts[id] = count }
+    fun subscribersOf(id: String): String? = counts[id]
 }

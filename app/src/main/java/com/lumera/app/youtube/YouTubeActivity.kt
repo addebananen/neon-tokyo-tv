@@ -410,7 +410,10 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     /** Neon Tokyo OS: a video (not a song) asked into the queue while nothing plays at all. */
-    private fun idleVideo(video: YtVideo): Boolean = NeonOs.active && video.kind != YtVideo.Kind.Music && YtPlayback.state.value.video == null
+    // (and a video that has ended or stopped on a problem, with nothing after it: function critic round 16)
+    private fun idleVideo(video: YtVideo): Boolean = NeonOs.active && video.kind != YtVideo.Kind.Music && YtPlayback.state.value.let { s ->
+        s.video == null || (!s.songMode && s.upNext.isEmpty() && (s.problem != null || YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED))
+    }
 
     /** Neon Tokyo OS: what was picked in a card's menu (OK held on it). */
     private fun cardAction(video: YtVideo, action: com.lumera.app.youtube.ui.CardAction) {
@@ -446,9 +449,19 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.Album -> YtMusicApi.albumOf(video.id)?.let { model.push(YtScreen.MusicPage(it, "")) }
             com.lumera.app.youtube.ui.CardAction.MoreFrom -> {
                 val who = com.lumera.app.youtube.ui.channelName(video)
-                model.searchQuery.value = who
-                model.openSearch(music = video.kind == YtVideo.Kind.Music)
-                model.search(who)
+                fun bySearch() {
+                    model.searchQuery.value = who
+                    model.openSearch(music = video.kind == YtVideo.Kind.Music)
+                    model.search(who)
+                }
+                // (Neon Tokyo OS: a video's channel page from its details; the name searched only
+                // when YouTube doesn't say, function critic round 16)
+                if (NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable) lifecycleScope.launch {
+                    val id = video.channelId?.takeIf { it.startsWith("UC") }
+                        ?: kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtEngine.metadata(video) }.getOrNull() }?.channelId?.takeIf { it.isNotBlank() }
+                    android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} ${id ?: "not said, searched by name"}")
+                    if (id != null) model.push(YtScreen.Channel(id, who)) else bySearch()
+                } else bySearch()
             }
             com.lumera.app.youtube.ui.CardAction.NotInterested -> lifecycleScope.launch {
                 val ok = YtEngine.notInterested(video)
@@ -647,6 +660,7 @@ class YouTubeActivity : ComponentActivity() {
         // videos have played, the channel's older uploads follow rather than YouTube's picks)
         val uploads = first.channelId?.takeIf { !shuffle && NeonOs.active && it.startsWith("UC") && it.length > 2 }?.let { "UU" + it.substring(2) }
         YtPlayback.play(this, if (uploads != null) first.copy(playlistId = uploads, playlistIndex = 0) else first, list.drop(1), false)
+        if (NeonOs.active) YtPlayback.playingAsList(list)
         android.util.Log.i("NeonYouTube", "channel play all: ${list.size} videos${if (shuffle) ", shuffled" else ""}${uploads?.let { ", then the uploads $it" } ?: ""}")
         model.push(YtScreen.Player)
     }

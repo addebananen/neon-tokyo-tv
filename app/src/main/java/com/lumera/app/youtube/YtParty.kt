@@ -317,6 +317,10 @@ object YtParty {
         val g = m.optString("g").take(40)
         val sec = secret ?: return
         if (g.isEmpty()) return
+        // (Neon Tokyo OS: a knock before the lobby is ready is left for the phone's next one, not
+        // counted as answered: run 591's Lea got "in" 0.7 s before the lobby opened and never came
+        // in; function critic round 16)
+        val l = lobby ?: run { Log.i("NeonYouTube", "party knock before the lobby opened: waits for the next"); return }
         val now = System.currentTimeMillis()
         // a phone knocks every few seconds until answered: once in 2 s is enough
         if (now - (knocks[g] ?: 0L) < 2_000) return
@@ -329,7 +333,6 @@ object YtParty {
             else -> JSONObject().put("op", "in").put("s", sec)
         }
         Log.i("NeonYouTube", "party knock from $name: ${answer.optString("op")}")
-        val l = lobby ?: return
         val bytes = l.encrypt(answer.put("m", randomHex(6)).toString())
         clients.forEach { runCatching { publishRaw(it, "$lobbyBase/to/$g", bytes, retained = false) } }
     }
@@ -683,11 +686,12 @@ object YtParty {
                 if (forId.isNotEmpty() && forId != YtPlayback.state.value.video?.id) { note(g, "ended", "Den låten hade redan tagit slut", "That song had already ended"); return }
                 // (once every few seconds for the whole party: a guest can't make the music stutter
                 // by pressing on and off; function critic round 15)
+                // (a press that changes nothing blocks no one: function critic round 16)
+                val play = m.optBoolean("play")
+                if (play == YtPlayback.isPlaying()) { publishState(force = true); return }
                 val nowMs = System.currentTimeMillis()
                 if (nowMs - lastPauseAt < 3_000) { note(g, "slowpause", "Vänta ett ögonblick", "Wait a moment"); publishState(force = true); return }
                 lastPauseAt = nowMs
-                val play = m.optBoolean("play")
-                if (play == YtPlayback.isPlaying()) { publishState(force = true); return }
                 YtPlayback.togglePause()
                 event(if (play) osEn("$name startade musiken igen", "$name played the music") else osEn("$name pausade musiken", "$name paused the music"))
                 Log.i("NeonYouTube", "party ${if (play) "play" else "pause"} by $name")

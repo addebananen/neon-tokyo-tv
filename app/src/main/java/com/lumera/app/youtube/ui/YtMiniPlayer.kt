@@ -152,9 +152,10 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         subtitleView?.visibility = android.view.View.GONE
                         this.player = player
+                        screenOnWhilePlaying(player)
                     }
                 },
-                onRelease = { it.player = null },
+                onRelease = { screenOnReleased(it); it.player = null },
                 modifier = Modifier.fillMaxSize()
             )
             // Neon Tokyo OS: a video that can't play keeps its picture in the corner, with what

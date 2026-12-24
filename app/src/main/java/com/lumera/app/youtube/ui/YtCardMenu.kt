@@ -270,7 +270,9 @@ private fun actionsFor(
             if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
             // (Neon Tokyo OS: a card that names its channel but not its page still leads to more of
             // it: looks critic round 7 found a signed-out card's menu with Play and Listen alone)
-            else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "More from ${channelName(video).take(40)}")
+            // (a video's goes to the channel's own page, found from the video's details: function
+            // critic round 16 found "More from" only a search for the name)
+            else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to (if (video.kind == YtVideo.Kind.Video && video.playable) "Go to ${channelName(video).take(40)}" else "More from ${channelName(video).take(40)}"))
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
             // (a video's or song's link for a phone, from its card too: function critic round 15)
             if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")

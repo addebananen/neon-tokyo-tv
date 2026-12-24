@@ -426,6 +426,9 @@ class YtModel(private val scope: CoroutineScope) {
             else kotlinx.coroutines.flow.flow {
                 val asked = runCatching { YtMusicApi.searchOrNull(q) }.getOrNull()
                 if (asked == null) musicNoAnswerAt = System.currentTimeMillis()
+                // (YouTube's results still come, so the music's silence is said beside them, not
+                // hidden under them: function critic round 16)
+                if (asked == null) { toast(osEn("YouTube Music svarade inte: bara YouTubes träffar", "YouTube Music didn\u2019t answer: YouTube\u2019s results only")); Log.i("NeonYouTube", "music search: YouTube Music didn't answer \"${q.take(40)}\", YouTube's results only") }
                 val music = asked.orEmpty()
                     .filterNot { it.title.equals("Episodes", true) || it.title.equals("Podcasts", true) || it.title.equals("Profiles", true) }
                 if (music.isNotEmpty()) emit(music.take(6))
@@ -504,12 +507,16 @@ class YtModel(private val scope: CoroutineScope) {
                 // (up to three rows a page, as the pages have them: function critic round 14)
                 var kept = rows.map { r -> r.copy(items = r.items.filter { v -> v.playable && v.id !in seen }) }
                     .filter { it.items.size >= 4 }.take(3)
-                if (kept.isEmpty()) stand[name]?.let { q ->
+                // (and a page left with one row only gets a second from it: function critic round 16
+                // found Gaming kept one row of two)
+                if (kept.size < 2) stand[name]?.let { q ->
+                    val have = kept.flatMap { it.items }.map { it.id }.toSet()
                     val found = runCatching { kotlinx.coroutines.withTimeoutOrNull(10_000) { YtEngine.search(q).catch { }.firstOrNull() } }
                         .onFailure { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it }.getOrNull().orEmpty()
-                    kept = found.take(1).map { r -> r.copy(items = r.items.filter { v -> v.playable && v.id !in seen && !v.isShorts && (v.durationMs == 0L || v.durationMs > 61_000L) }) }
+                    val more = found.take(1).map { r -> r.copy(title = if (kept.isEmpty()) r.title else "More", items = r.items.filter { v -> v.playable && v.id !in seen && v.id !in have && !v.isShorts && (v.durationMs == 0L || v.durationMs > 61_000L) }) }
                         .filter { it.items.size >= 4 }
-                    if (kept.isNotEmpty()) Log.i("NeonYouTube", "explore: $name filled from a search")
+                    if (more.isNotEmpty()) Log.i("NeonYouTube", "explore: $name ${if (kept.isEmpty()) "filled" else "given a second row"} from a search")
+                    kept = kept + more
                 }
                 Log.i("NeonYouTube", "explore: $name ${kept.size} rows of ${rows.size}")
                 kept.flatMap { it.items }.forEach { seen += it.id }

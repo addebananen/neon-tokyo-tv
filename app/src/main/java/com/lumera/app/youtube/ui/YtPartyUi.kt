@@ -160,8 +160,10 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             ruleFocused == 1 -> "Guests\u2019 songs play in the order they come."
                             ruleFocused == 4 && p?.guestPause == true -> "Any guest pauses and plays the music from their phone."
                             ruleFocused == 4 -> "Phones can\u2019t pause; the remote still can."
-                            ruleFocused == 2 && p?.paused != true -> "Guests add songs from their phones."
-                            p?.paused == true -> "Guests can\u2019t add songs until you open it again."
+                            // (Adding songs is for tonight only, not kept for the next party, and
+                            // says so only while it has focus: function critic round 16)
+                            ruleFocused == 2 && p?.paused != true -> "Guests add songs from their phones. OK closes it for tonight."
+                            ruleFocused == 2 -> "Guests can\u2019t add songs until you open it again."
                             ruleFocused == 0 && skip == YtParty.SkipRule.Anyone -> "Any guest skips the song at once."
                             ruleFocused == 0 -> "Phones can\u2019t skip; the remote still can."
                             // (at rest it says how the rules change, not the first rule again: looks

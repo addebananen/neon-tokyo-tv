@@ -360,6 +360,13 @@ object YtEngine {
     }
 
     /** The account's playlists, each marked if [videoId] is in it (Watch later first, as YouTube lists them). */
+    /** Neon Tokyo OS: as [playlistsFor], null when YouTube didn't answer (not "none on this account"). */
+    suspend fun playlistsOrNull(videoId: String): List<YtPlaylistSlot>? = io {
+        runCatching { items.getPlaylistsInfoObserve(videoId).off().awaitFirstOrNull().orEmpty() }
+            .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrNull()
+            ?.mapNotNull { p -> p.playlistId?.let { YtPlaylistSlot(it, p.title.orEmpty(), p.isSelected) } }
+    }
+
     suspend fun playlistsFor(videoId: String): List<YtPlaylistSlot> = io {
         runCatching { items.getPlaylistsInfoObserve(videoId).off().awaitFirstOrNull().orEmpty() }
             .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrDefault(emptyList())

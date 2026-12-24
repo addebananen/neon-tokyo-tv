@@ -36,7 +36,7 @@ internal object MusicListens {
     /** [v] heard as music: first in the list (once), the oldest past [MAX] let go. */
     fun add(v: YtVideo) {
         val ctx = app ?: return
-        if (!v.playable || v.isLive || v.isShorts || v.title.isBlank()) return
+        if (!v.playable || v.isLive || v.isShorts || v.title.isBlank() || v.id in disliked()) return
         val kept = v.copy(raw = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, badge = null)
         val now = (listOf(kept) + all()).distinctBy { it.id }.take(MAX)
         heardAt[kept.id] = System.currentTimeMillis()
@@ -56,6 +56,53 @@ internal object MusicListens {
         val playsJson = JSONObject().apply { counts.forEach { (k, n) -> put(k, n) } }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).putString(PLAYS, playsJson.toString()).apply() }
         Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
+    }
+
+    // ---- Songs turned down here (function critic round 16: Dislike changed nothing in the music) ----
+
+    private const val NOPE = "disliked"
+    @Volatile private var nopeCache: Set<String>? = null
+
+    /** The songs disliked on this box, signed in or not: left out of the radios, picks and Listen again. */
+    fun disliked(): Set<String> {
+        nopeCache?.let { return it }
+        val ctx = app ?: return emptySet()
+        val set = runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NOPE, "[]") ?: "[]")
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
+        }.getOrDefault(emptySet())
+        nopeCache = set
+        return set
+    }
+
+    /** [v] disliked here ([on]) or taken back: out of Listen again, its play no longer counted for its artist. */
+    @Synchronized fun dislike(v: YtVideo, on: Boolean) {
+        val ctx = app ?: return
+        val now = (if (on) listOf(v.id) + disliked().filter { it != v.id } else disliked().filter { it != v.id }).take(300)
+        nopeCache = now.toSet()
+        val edit = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NOPE, JSONArray(now).toString())
+        if (on) {
+            val songs = all()
+            if (songs.any { it.id == v.id }) {
+                val left = songs.filter { it.id != v.id }
+                cache = left
+                val arr = JSONArray()
+                left.forEach { s ->
+                    arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
+                        .put("th", s.thumb.orEmpty()).put("d", s.durationMs).put("w", heardAt[s.id] ?: 0L))
+                }
+                edit.putString(KEY, arr.toString())
+            }
+            val counts = plays()
+            val who = v.channel.ifBlank { v.id }
+            counts[who]?.let { n -> if (n <= 1) counts.remove(who) else counts[who] = n - 1 }
+            edit.putString(PLAYS, JSONObject().apply { counts.forEach { (k, n) -> put(k, n) } }.toString())
+            picksRow = picksRow?.let { r -> r.copy(items = r.items.filter { it.id != v.id }) }
+        }
+        runCatching { edit.apply() }
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "disliked here: ${v.title.take(40)} ${if (on) "left out from now on" else "taken back"}")
     }
 
     private const val PLAYS = "plays"
@@ -129,7 +176,7 @@ internal object MusicListens {
         if (picksRow == null) loadPicks()
         val key = seeds.joinToString(",") { it.channel.ifBlank { it.id } }
         val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L
-        val heard = heardAll.map { it.id }.toSet()
+        val heard = heardAll.map { it.id }.toSet() + disliked()
         // (kept while the same artists lead and six hours haven't passed, the songs heard since
         // left out; made again when either changes: function critic round 13 found it never remade)
         picksRow?.let { r -> if (picksFor == key && fresh) { val left = r.items.filter { it.id !in heard }; if (left.size >= 6) return withFamiliar(r.copy(items = left), heardAll, counts) } }
@@ -191,7 +238,8 @@ internal object MusicListens {
      */
     private fun withFamiliar(row: YtRow, heardAll: List<YtVideo>, counts: Map<String, Int>): YtRow {
         val recent = heardAll.take(5).map { it.id }.toSet()
-        val known = heardAll.filter { it.id !in recent && row.items.none { r -> r.id == it.id } }
+        val nope = disliked()
+        val known = heardAll.filter { it.id !in recent && it.id !in nope && row.items.none { r -> r.id == it.id } }
             .groupBy { it.channel.ifBlank { it.id } }.entries
             .sortedByDescending { counts[it.key] ?: it.value.size }
             .mapNotNull { e -> e.value.firstOrNull() }.take(4)
@@ -230,7 +278,7 @@ internal object MusicListens {
     /** The picks kept on the box, at once, before [picks] asks anything (null: none kept yet). */
     fun keptPicks(): YtRow? {
         if (picksRow == null) loadPicks()
-        val heard = all().map { it.id }.toSet()
+        val heard = all().map { it.id }.toSet() + disliked()
         return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }
     }
 
