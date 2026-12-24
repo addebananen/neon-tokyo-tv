@@ -464,16 +464,39 @@ class YtModel(private val scope: CoroutineScope) {
     private val droppedIds = HomeRows.dropped
 
     /** Neon Tokyo OS: a card brought back (Restore): the rows may show it again. */
-    fun undropCard(id: String) { droppedIds -= id }
+    /**
+     * Neon Tokyo OS: where each turned-down card stood (its feed, its row's title, its place), so
+     * taking the "no" back puts it back there at once, not at the next reload: function critic
+     * round 27 found an undone card still missing from the row it was taken from.
+     */
+    private val droppedFrom = HashMap<String, List<Triple<MutableStateFlow<Feed>, String, Pair<Int, YtVideo>>>>()
+
+    fun undropCard(id: String) {
+        droppedIds -= id
+        val places = droppedFrom.remove(id) ?: return
+        places.forEach { (f, title, at) ->
+            f.update { feed ->
+                if (feed.rows.any { r -> r.items.any { it.id == id } }) feed
+                else feed.copy(rows = feed.rows.map { r ->
+                    if (r.title != title) r else r.copy(items = r.items.toMutableList().apply { add(at.first.coerceIn(0, size), at.second) })
+                })
+            }
+        }
+    }
 
     fun dropCard(id: String) {
-        if (com.lumera.app.os.NeonOs.active) droppedIds += id
+        val os = com.lumera.app.os.NeonOs.active
+        if (os) droppedIds += id
+        val places = ArrayList<Triple<MutableStateFlow<Feed>, String, Pair<Int, YtVideo>>>()
         listOf(home, explore, music, library, subscriptions, searchResults).forEach { f ->
+            // (a row left with nothing is let go, as before: there is no row to put it back into)
+            if (os) f.value.rows.forEach { r -> r.items.indexOfFirst { it.id == id }.takeIf { it >= 0 && r.items.size > 1 }?.let { places += Triple(f, r.title, it to r.items[it]) } }
             f.update { feed ->
                 if (feed.rows.none { r -> r.items.any { it.id == id } }) feed
                 else feed.copy(rows = feed.rows.map { r -> if (r.items.any { it.id == id }) r.copy(items = r.items.filter { it.id != id }) else r }.filter { it.items.isNotEmpty() })
             }
         }
+        if (places.isNotEmpty()) droppedFrom[id] = places
     }
 
     /** The card that had focus before a screen opened on top, to give it back afterwards. */
