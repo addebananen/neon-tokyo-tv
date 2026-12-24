@@ -145,7 +145,11 @@ enum class HomeStyle(
     /** The apps' names under their tiles and the words on the buttons at the top all the time, not only in focus. */
     val namesAlways: Boolean = true,
     /** Offered on Neon Tokyo OS only; the Google TV app never lists it. */
-    val osOnly: Boolean = false
+    val osOnly: Boolean = false,
+    /** Offered on the SK3 only (its film is in the OS's own resources); not in the TV app's OS look either. */
+    val boxOnly: Boolean = false,
+    /** Still offered on the SK3: false for those Adrian took off the box (2026-12-24), which the TV app keeps. */
+    val onBox: Boolean = true
 ) {
     Neon(
         "neon", "Neon", "Tokyo at night, lit in the colour of what you point at",
@@ -174,7 +178,8 @@ enum class HomeStyle(
         light = R.drawable.home_style_nature_glow,
         drift = true,
         glass = HomeGlass.Frost,
-        consolesOnHome = true
+        consolesOnHome = true,
+        onBox = false
     ),
     Clean(
         "clean", "Clean", "Black, quiet and still",
@@ -188,7 +193,8 @@ enum class HomeStyle(
             shade = null, corner = 6.dp, glow = 6.dp, toward = Color(0xFFEDEDED), pull = 0.86f,
             letterSpacing = 3.sp
         ),
-        glass = HomeGlass.Frost
+        glass = HomeGlass.Frost,
+        onBox = false
     ),
     Dusk(
         "dusk", "Golden Dusk", "A path under burning evening clouds, from a painting by Angel Ganev",
@@ -203,7 +209,8 @@ enum class HomeStyle(
             letterSpacing = 1.sp
         ),
         // No slow zoom here: it would push the artist's signature off the corner
-        light = R.drawable.home_style_dusk_glow
+        light = R.drawable.home_style_dusk_glow,
+        onBox = false
     ),
     DeepBlue(
         "deepblue", "Deep Blue", "A girl adrift in the light under the sea, fish circling and a whale gliding past, animated by Adrian",
@@ -252,14 +259,98 @@ enum class HomeStyle(
         light = R.drawable.home_style_aurora_glow,
         glass = HomeGlass.Liquid,
         namesAlways = false,
-        osOnly = true
+        osOnly = true,
+        onBox = false
+    ),
+
+    // The SK3's live wallpapers from Adrian's own films (2026-12-24): each loops without a seam
+    // (tools/video/wallfilm.py), the rows down at the foot so the picture's sky and sun stay clear
+    Falls(
+        "falls", "Silent Falls", "A red sun behind twin waterfalls, blossom drifting from a lone tree",
+        R.drawable.home_style_falls, Ambience.None,
+        HomeLook(
+            accent = Color(0xFFFF7A5C), accent2 = Color(0xFFF2E4DC), text = Color(0xFFFFF6F1), dim = Color(0xFFC8BCB8),
+            pane = Color(0xB3121418), pill = Color(0x99121418), pillFocused = Color(0xCC2A2228),
+            tileTop = Color(0xD91C1E24), tileBottom = Color(0xD90C0D10),
+            font = OutfitFamily, weight = FontWeight.Medium, italic = false,
+            clockSize = 64.sp, clockColor = Color(0xFFFFF6F1), clockGlow = Color(0x66000000), clockBlur = 16f,
+            shade = Color(0x80000000), corner = 16.dp, glow = 10.dp, toward = Color(0xFFFFB8A0), pull = 0.25f,
+            letterSpacing = 0.5.sp, upperTitles = false
+        ),
+        video = R.raw.home_style_falls,
+        glass = HomeGlass.Liquid,
+        rowsDown = true,
+        namesAlways = false,
+        boxOnly = true
+    ),
+    SakuraTree(
+        "sakuratree", "Sakura Tree", "A cherry tree in full bloom under a summer sky, petals on the wind",
+        R.drawable.home_style_sakuratree, Ambience.None,
+        HomeLook(
+            accent = Color(0xFFFF8FC4), accent2 = Color(0xFFA8DBFF), text = Color(0xFFFFFFFF), dim = Color(0xFFE6EEF8),
+            pane = Color(0xA60E2244), pill = Color(0x8C0E2244), pillFocused = Color(0xBF1D3D6E),
+            tileTop = Color(0xB3203A66), tileBottom = Color(0xB30E1C38),
+            font = OutfitFamily, weight = FontWeight.Medium, italic = false,
+            clockSize = 64.sp, clockColor = Color(0xFFFFFFFF), clockGlow = Color(0x80001030), clockBlur = 18f,
+            // (the brightest of the films: a firmer shade under what sits right on the picture)
+            shade = Color(0x99081A38), corner = 16.dp, glow = 10.dp, toward = Color(0xFFFFC2DE), pull = 0.25f,
+            letterSpacing = 0.5.sp, upperTitles = false
+        ),
+        video = R.raw.home_style_sakuratree,
+        glass = HomeGlass.Liquid,
+        rowsDown = true,
+        namesAlways = false,
+        boxOnly = true
+    ),
+    BlockSunset(
+        "blocksunset", "Block Sunset", "The sun going down over a world built of blocks, leaves stirring in the warm light",
+        R.drawable.home_style_blocksunset, Ambience.None,
+        HomeLook(
+            accent = Color(0xFFFFC46B), accent2 = Color(0xFFB9E27C), text = Color(0xFFFFF8EC), dim = Color(0xFFE3D3B6),
+            pane = Color(0xA61C1308), pill = Color(0x8C1C1308), pillFocused = Color(0xBF3A2810),
+            tileTop = Color(0xB32E2010), tileBottom = Color(0xB3140C04),
+            font = OutfitFamily, weight = FontWeight.Medium, italic = false,
+            clockSize = 64.sp, clockColor = Color(0xFFFFF8EC), clockGlow = Color(0x80140A00), clockBlur = 16f,
+            shade = Color(0x80140A00), corner = 16.dp, glow = 10.dp, toward = Color(0xFFFFD9A0), pull = 0.25f,
+            letterSpacing = 0.5.sp, upperTitles = false
+        ),
+        video = R.raw.home_style_blocksunset,
+        glass = HomeGlass.Liquid,
+        rowsDown = true,
+        namesAlways = false,
+        boxOnly = true
+    ),
+    Synthwave(
+        "synthwave", "Synthwave", "A night drive into a striped sun, palm trees and a neon grid rolling past",
+        R.drawable.home_style_synthwave, Ambience.None,
+        HomeLook(
+            accent = Color(0xFFFF5BD6), accent2 = Color(0xFFFFD36E), text = Color(0xFFFFF0FB), dim = Color(0xFFD6B4E6),
+            pane = Color(0xB3170628), pill = Color(0x99170628), pillFocused = Color(0xCC34104F),
+            tileTop = Color(0xD92A0C44), tileBottom = Color(0xD9100420),
+            font = OutfitFamily, weight = FontWeight.Medium, italic = false,
+            clockSize = 64.sp, clockColor = Color(0xFFFFF0FB), clockGlow = Color(0x99FF4FD8), clockBlur = 22f,
+            shade = Color(0x660A0014), corner = 16.dp, glow = 12.dp, toward = Color(0xFFFFA8EC), pull = 0.25f,
+            letterSpacing = 0.5.sp, upperTitles = false
+        ),
+        video = R.raw.home_style_synthwave,
+        glass = HomeGlass.Liquid,
+        rowsDown = true,
+        namesAlways = false,
+        boxOnly = true
     );
 
     companion object {
         fun of(key: String?): HomeStyle = choices.firstOrNull { it.key == key } ?: BASE
 
-        /** The styles this app offers: the OS-only ones only on Neon Tokyo OS. */
-        val choices: List<HomeStyle> get() = entries.filter { !it.osOnly || com.lumera.app.os.NeonOs.active }
+        /**
+         * The styles this app offers: the OS-only ones only on Neon Tokyo OS, the SK3's own films only
+         * there, and on the SK3 none of those taken off it (a profile on one wakes up in [BASE]).
+         */
+        val choices: List<HomeStyle> get() = entries.filter { offered(it, com.lumera.app.os.NeonOs.active, com.lumera.app.os.NeonOs.box) }
+
+        /** Whether [style] is offered where the OS look is [active] and the app runs on the SK3 ([box]). */
+        internal fun offered(style: HomeStyle, active: Boolean, box: Boolean): Boolean =
+            (!style.osOnly || active) && (!style.boxOnly || box) && (style.onBox || !box)
 
         /** Where new profiles and unknown keys land: Deep Blue on Neon Tokyo OS, Neon on Google TV. */
         val BASE: HomeStyle get() = if (com.lumera.app.os.NeonOs.active) DeepBlue else Neon

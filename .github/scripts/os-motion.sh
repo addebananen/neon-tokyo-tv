@@ -139,17 +139,18 @@ adb shell input keyevent DPAD_LEFT
 sleep 5
 record_end music-shelf
 
-# Aurora (an OS-only style) with the OS's default focus, Depth: the glass tips in from the side
-# the focus came from and floats, the icon hovers over it and slides against the tilt
+# Synthwave (one of the SK3's own films; Aurora is off the box since 2026-12-24) with the OS's
+# default focus, Depth: the glass tips in from the side the focus came from and floats, the icon
+# hovers over it and slides against the tilt
 adb shell am force-stop "$PKG"
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style aurora > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style synthwave > /dev/null 2>&1
 sleep 15
-record aurora-depth 26
+record film-depth 26
 for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.6; done
 sleep 3
-shot aurora-depth
+shot film-depth
 sleep 12
-record_end aurora-depth
+record_end film-depth
 
 # Back from an app: Home settles from a touch closer into place
 # (a full-screen app: TV Settings is a side panel, which leaves Home running behind it)
