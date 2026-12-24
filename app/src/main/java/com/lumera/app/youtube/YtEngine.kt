@@ -185,6 +185,9 @@ object YtEngine {
         return if (told == 0) null else feed.copy(items = items)
     }
 
+    /** Neon Tokyo OS: when each video read from a channel's feed came out, for lists that mix channels by date. */
+    internal val publishedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** Neon Tokyo OS: the videos of a channel's Atom feed, newest first (its Shorts left out). */
     internal fun feedVideos(input: java.io.InputStream, now: Long = System.currentTimeMillis()): List<YtVideo> {
         val p = android.util.Xml.newPullParser()
@@ -221,6 +224,12 @@ object YtEngine {
                             inEntry = false
                             if (id.isNotEmpty() && "/shorts/" !in link) {
                                 val at = runCatching { java.time.OffsetDateTime.parse(published).toInstant().toEpochMilli() }.getOrNull()
+                                if (at != null) {
+                                    publishedAt[id] = at
+                                    // (the oldest dates let go, not all of them: cleared while Subscriptions
+                                    // sorted, those channels fell to the bottom; function critic round 19)
+                                    if (publishedAt.size > 2_000) publishedAt.entries.sortedBy { it.value }.take(500).forEach { e -> publishedAt.remove(e.key, e.value) }
+                                }
                                 val meta = listOfNotNull(author.takeIf { it.isNotBlank() }, views.takeIf { it >= 0 }?.let { feedCount(it) + " views" }, at?.let { feedAge(now - it) }).joinToString(" \u00B7 ")
                                 out += YtVideo(id, title, meta, author, channel, thumb ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg", 0, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
                             }
@@ -360,6 +369,13 @@ object YtEngine {
     }
 
     /** The account's playlists, each marked if [videoId] is in it (Watch later first, as YouTube lists them). */
+    /** Neon Tokyo OS: as [playlistsFor], null when YouTube didn't answer (not "none on this account"). */
+    suspend fun playlistsOrNull(videoId: String): List<YtPlaylistSlot>? = io {
+        runCatching { items.getPlaylistsInfoObserve(videoId).off().awaitFirstOrNull().orEmpty() }
+            .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrNull()
+            ?.mapNotNull { p -> p.playlistId?.let { YtPlaylistSlot(it, p.title.orEmpty(), p.isSelected) } }
+    }
+
     suspend fun playlistsFor(videoId: String): List<YtPlaylistSlot> = io {
         runCatching { items.getPlaylistsInfoObserve(videoId).off().awaitFirstOrNull().orEmpty() }
             .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrDefault(emptyList())
@@ -371,6 +387,16 @@ object YtEngine {
         runCatching {
             (if (on) items.addToPlaylistObserve(playlistId, videoId) else items.removeFromPlaylistObserve(playlistId, videoId)).act().blockingSubscribe()
         }.onFailure { Log.w(TAG, "Playlist $playlistId not changed", it) }.isSuccess
+    }
+
+    /**
+     * Neon Tokyo OS: a new private playlist named [name] with [videoId] in it, as YouTube's own
+     * "New playlist" in Save (function critic round 14). True when YouTube made it.
+     */
+    suspend fun newPlaylist(name: String, videoId: String): Boolean = io {
+        runCatching { items.createPlaylistObserve(name, videoId).act().blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Playlist \"$name\" not made", it) }.isSuccess
+            .also { Log.i("NeonYouTube", "new playlist \"${name.take(40)}\" with $videoId: ${if (it) "made" else "refused"}") }
     }
 
     /** Saves a whole playlist to the account's library. */
@@ -413,9 +439,36 @@ object YtEngine {
      * stream; quiet on any failure (a stream without chat, a dropped connection).
      */
     fun liveChat(key: String): Flow<YtChatLine> = manager.liveChatService.openLiveChatObserve(key).asFlow()
-        .map { YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty()) }
+        .map {
+            chatLine(it).also { l ->
+                if (l.poll != null) Log.i(TAG, "live chat: a poll with ${l.poll.choices.size} choices${if (l.poll.choices.any { c -> c.second != null }) ", its shares" else ""}")
+                if (l.sticker != null) Log.i(TAG, "live chat: a Super Sticker")
+            }
+        }
         .catch { Log.w(TAG, "Live chat ended: ${it.message}") }
         .flowOn(Dispatchers.IO)
+
+    /**
+     * Neon Tokyo OS: one part of a finished stream's chat replay from [offsetMs] in the video on:
+     * its messages with their place in the video, and the next part's key (null at the end).
+     * Null when YouTube gave nothing (function critic round 21: a replay's chat waited for ever).
+     */
+    suspend fun chatReplay(key: String, offsetMs: Long): Pair<List<Pair<Long, YtChatLine>>, String?>? = withContext(Dispatchers.IO) {
+        val part = runCatching { manager.liveChatService.getChatReplay(key, offsetMs) }.onFailure { Log.w(TAG, "chat replay: ${it.message}") }.getOrNull()
+            ?: return@withContext null
+        val lines = part.items.orEmpty().map { c -> c.offsetMs to chatLine(c) }
+        Log.i(TAG, "chat replay: ${lines.size} messages from ${offsetMs / 1000} s${if (part.nextKey == null) ", the end" else ""}")
+        lines to part.nextKey
+    }
+
+    private fun chatLine(it: com.liskovsoft.mediaserviceinterfaces.data.ChatItem): YtChatLine {
+        val poll = it.pollQuestion?.let { q ->
+            val shares = it.pollShares.orEmpty()
+            YtChatPoll(q, it.pollChoices.orEmpty().mapIndexed { i, c -> c to shares.getOrNull(i)?.takeIf { s -> s.isNotBlank() } }, it.pollNote)
+        }
+        return YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty(), it.amount, it.color, it.role, it.note, it.isPinned, it.isUnpinned,
+            sticker = it.sticker, bannerId = it.bannerId, poll = poll, pollClosed = it.isPollClosed)
+    }
 
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 
@@ -503,7 +556,30 @@ data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGrou
 }
 
 /** Neon Tokyo OS: one message in a live video's chat. */
-data class YtChatLine(val id: String, val author: String, val photo: String?, val text: String)
+data class YtChatLine(
+    val id: String, val author: String, val photo: String?, val text: String,
+    /** Neon Tokyo OS: a Super Chat's amount and colour (ARGB, 0 none). */
+    val amount: String? = null, val color: Long = 0L,
+    /** Neon Tokyo OS: "owner", "moderator", "verified" or "member". */
+    val role: String? = null,
+    /** Neon Tokyo OS: a membership message's own line ("New member"). */
+    val note: String? = null,
+    /** Neon Tokyo OS: the message pinned over the chat. */
+    val pinned: Boolean = false,
+    /** Neon Tokyo OS: the pinned message taken down (no message of its own). */
+    val unpinned: Boolean = false,
+    /** Neon Tokyo OS: a Super Sticker's picture. */
+    val sticker: String? = null,
+    /** Neon Tokyo OS: the banner pinned or taken down, by its id. */
+    val bannerId: String? = null,
+    /** Neon Tokyo OS: a poll the channel asks, as it stands now. */
+    val poll: YtChatPoll? = null,
+    /** Neon Tokyo OS: the poll's panel closed. */
+    val pollClosed: Boolean = false
+)
+
+/** Neon Tokyo OS: a live chat's poll: its question, its choices with their shares ("45%", null unknown). */
+data class YtChatPoll(val question: String, val choices: List<Pair<String, String?>>, val note: String? = null)
 
 /** One card: a video, a song, a channel or a playlist. */
 data class YtVideo(

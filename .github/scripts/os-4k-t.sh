@@ -64,6 +64,16 @@ shot themes-golden
 t_walk deepblue:aurora 10
 sleep 7
 shot themes-aurora
+# The SK3's own films (2026-12-24), each tried on Home behind the picker; then back left to the
+# Northern Lights card, so the tabs after it stand as before
+t_walk falls 4
+sleep 9
+shot themes-falls
+t_walk synthwave 4
+sleep 9
+shot themes-synthwave
+quick DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
+sleep 4
 # Each tab in turn: Up to the tabs, Right opens the next, Down lands on its card in use, Right tries
 # the next card; waited for by the picker's own word that it tried a card of that kind (round t1:
 # a tab switch lost under the playing Old TV card left every shot after it one tab behind)
@@ -303,6 +313,14 @@ t_wait HomeMotion "panel closed" "$n0" 15 || { key BACK; sleep 3; }
 sleep 6
 shot home-contrast
 t_access off; sleep 2
+# Home in each of the SK3's own films, as Settings previews a style (the film needs a few seconds
+# to show its first frame on the emulator's software decoder)
+for film in falls sakuratree blocksunset synthwave; do
+  t_home --es style "$film"
+  sleep 11
+  shot "home-film-$film"
+done
+t_home --es style deepblue; sleep 5
 # (round t4's Home stood unchanged: the hook was sent and never taken, so it is sent again until
 # the box says Bold text is on)
 b0=$(t_count OsAccess "bold text on")

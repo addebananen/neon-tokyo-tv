@@ -52,6 +52,23 @@ object LyricsFinder {
         return found
     }
 
+    /**
+     * Neon Tokyo OS: the next song's words looked up while this one plays, so Lyrics shows them
+     * from its first second (function critic round 18: Lyrics waited on its look-ups each song).
+     * Only words found are kept; a miss is asked again when the song itself plays.
+     */
+    suspend fun prefetch(video: YtVideo) {
+        synchronized(cache) { if (cache.containsKey(video.id)) return }
+        val found = withContext(Dispatchers.IO) {
+            val q = CoverRules.query(video.title, video.channel)
+            val seconds = (video.durationMs / 1000).toInt()
+            q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds) }.getOrNull() }
+                ?: runCatching { youtubeMusic(video.id) }.getOrNull()
+        }
+        if (found != null) synchronized(cache) { if (!cache.containsKey(video.id)) cache[video.id] = found }
+        Log.i(TAG, "lyrics ${video.id}: ${if (found != null) "ready ahead, ${found.lines.size} lines" else "none found ahead"}")
+    }
+
     /** The song whose last look-up reached neither LRCLIB nor YouTube Music (to offer Try again). */
     @Volatile var lastUnreached: String? = null
         private set

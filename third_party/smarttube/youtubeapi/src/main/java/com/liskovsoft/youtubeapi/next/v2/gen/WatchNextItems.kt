@@ -89,7 +89,9 @@ internal data class ContinuationItem(
     val nextContinuationData: NextContinuationData?,
     val nextRadioContinuationData: NextContinuationData?,
     val invalidationContinuationData: LiveChatContinuationData?, // live chats
-    val timedContinuationData: LiveChatContinuationData? // live chats
+    val timedContinuationData: LiveChatContinuationData?, // live chats
+    // Neon Tokyo: a finished stream's chat replay, part after part
+    val liveChatReplayContinuationData: LiveChatContinuationData? = null
 ) {
     data class ReloadContinuationData(
             val continuation: String?

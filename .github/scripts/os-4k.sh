@@ -404,7 +404,7 @@ if [ -n "$LITE" ]; then
   theme_walk icelake 3
   sleep 6
   shot themes-golden
-  theme_walk dusk 4
+  theme_walk dusk 8
   sleep 7
   shot themes-aurora
 else

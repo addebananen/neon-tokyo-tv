@@ -13,8 +13,12 @@ internal object LocalResume {
     private const val PREFS = "yt_local_resume"
     private const val KEY = "v"
     private const val MAX = 200
+    private const val DONE = "done"
 
     @Volatile private var app: Context? = null
+
+    /** Counts each change, for cards that show the place to read it again (function critic round 13). */
+    val version = kotlinx.coroutines.flow.MutableStateFlow(0)
     private val places = LinkedHashMap<String, Long>()
     private var loaded = false
 
@@ -25,12 +29,97 @@ internal object LocalResume {
         places.remove(id)
         places[id] = posMs
         while (places.size > MAX) places.remove(places.keys.first())
+        cards.keys.retainAll(places.keys + hist)
         persist()
+        version.value++
+    }
+
+    // ---- What the video was, to show it again signed out (function critic round 18: Continue
+    // watching needed the account's history, so the places kept here were never offered) ----
+
+    private const val CARDS = "cards"
+    private val cards = LinkedHashMap<String, YtVideo>()
+
+    /** [video] left at [posMs], kept with what it was, for "Continue watching" on this TV. */
+    /** Whether the TV keeps what is watched here (YtSettings.keepHistory; kept where no settings are reachable). */
+    private fun keeping(): Boolean = app?.let { YtSettings.get(it).keepHistory } != false
+
+    @Synchronized fun put(video: YtVideo, posMs: Long) {
+        // (nothing kept while the History on this TV is paused, where each video was left neither,
+        // as YouTube's own paused history: function critic rounds 21 and 22)
+        if (!keeping()) return
+        load()
+        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        if (posMs >= 30_000L) touch(video.id)
+        put(video.id, posMs)
+    }
+
+    // ---- History on this TV: each video watched half a minute or more here, newest first, seen to
+    // its end or not (function critic round 19: "Watched on this TV" was Continue watching again,
+    // and a video seen to its end left it) ----
+
+    private const val HIST = "hist"
+    private val hist = LinkedHashSet<String>()
+
+    private fun touch(id: String) {
+        hist.remove(id)
+        hist.add(id)
+        while (hist.size > MAX) hist.remove(hist.first())
+    }
+
+    /** The videos watched here, newest first, at most [max]; one seen to its end shows as whole. */
+    @Synchronized fun history(max: Int = 40): List<YtVideo> {
+        load()
+        // (toList() first: a LinkedHashSet's own reversed() is Android 15's SequencedSet member, which
+        // older boxes lack, and the Library closed the app on opening; run 615, m-115)
+        return hist.toList().asReversed().asSequence().mapNotNull { id ->
+            val v = cards[id] ?: return@mapNotNull null
+            val pos = places[id]
+            v.copy(watchedPercent = when {
+                pos == null -> if (id in finished) 100 else 0
+                v.durationMs > 0 -> (pos * 100 / v.durationMs).toInt().coerceIn(1, 99)
+                else -> 0
+            })
+        }.take(max).toList()
+    }
+
+    /** The videos begun here and not seen to their end, newest first, at most [max]. */
+    @Synchronized fun watching(max: Int = 20): List<YtVideo> {
+        load()
+        return places.entries.reversed().asSequence()
+            .filter { it.value >= 30_000L }
+            .mapNotNull { (id, pos) -> cards[id]?.let { v -> v.copy(watchedPercent = if (v.durationMs > 0) (pos * 100 / v.durationMs).toInt().coerceIn(1, 99) else 0) } }
+            .take(max).toList()
+    }
+
+    /** Watched here long enough to be in History on this TV. */
+    @Synchronized fun inHistory(id: String): Boolean {
+        load()
+        return id in hist
+    }
+
+    /**
+     * The History on this TV let go whole, with what counted as seen and where each video was left
+     * (Continue watching too, as YouTube's own "Clear watch history" does: function critic round 21).
+     */
+    @Synchronized fun clearHistory() {
+        load()
+        hist.clear()
+        finished.clear()
+        places.clear()
+        cards.clear()
+        persist()
+        version.value++
     }
 
     @Synchronized fun remove(id: String) {
         load()
-        if (places.remove(id) != null) persist()
+        cards.remove(id)
+        val inHist = hist.remove(id)
+        // (and no longer counted as seen: function critic round 21 found a video taken out of the
+        // History still skipped by autoplay as watched)
+        val wasDone = finished.remove(id)
+        if (places.remove(id) != null || inHist || wasDone) { persist(); version.value++ }
     }
 
     @Synchronized fun get(id: String): Long? {
@@ -38,10 +127,55 @@ internal object LocalResume {
         return places[id]
     }
 
+    /** The last 300 videos seen to their end here (function critic round 16: let go, they counted as never seen). */
+    private val finished = LinkedHashSet<String>()
+
+    /** [id] seen to its end: its place let go, kept among the finished. */
+    @Synchronized fun finish(id: String) {
+        load()
+        places.remove(id)
+        // (kept for the history, as watched whole, when it was watched here long enough to be in it;
+        // not moved to its top while the history is paused: function critic round 22)
+        // (and not marked seen to its end at all while paused, so autoplay doesn't skip it later:
+        // function critic round 23)
+        if (!keeping()) { persist(); version.value++; return }
+        if (id !in hist) cards.remove(id) else touch(id)
+        finished.remove(id)
+        finished.add(id)
+        while (finished.size > 300) finished.remove(finished.first())
+        persist()
+        version.value++
+    }
+
+    /** Begun or seen to the end on this box. */
+    @Synchronized fun seen(id: String): Boolean {
+        load()
+        return places.containsKey(id) || id in finished
+    }
+
     private fun load() {
         if (loaded) return
+        // (marked read only once there is something to read: a read before init() would else
+        // never load what is kept, and the next write would wipe it; function critic round 23)
+        val prefs = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
         loaded = true
-        val raw = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(KEY, null) ?: return
+        prefs.getString(DONE, null)?.split(',')?.filter { it.isNotBlank() }?.let { finished.addAll(it) }
+        runCatching {
+            val arr = org.json.JSONArray(prefs.getString(CARDS, "[]") ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val title = o.optString("t").takeIf { it.isNotBlank() } ?: continue
+                cards[id] = YtVideo(
+                    id = id, title = title, subtitle = o.optString("st"), channel = o.optString("c"),
+                    channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
+                    durationMs = o.optLong("d"), badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                    kind = YtVideo.Kind.Video, playlistId = null, playlistIndex = 0, raw = null
+                )
+            }
+        }
+        prefs.getString(HIST, null)?.split(',')?.filter { it.isNotBlank() }?.let { hist.addAll(it) }
+        val raw = prefs.getString(KEY, null) ?: return
         raw.split(',').forEach { part ->
             val at = part.lastIndexOf(':')
             if (at > 0) part.substring(at + 1).toLongOrNull()?.let { places[part.substring(0, at)] = it }
@@ -49,7 +183,14 @@ internal object LocalResume {
     }
 
     private fun persist() {
+        // (nothing to write to before the app is up: and org.json isn't there in a unit test)
+        val ctx = app ?: return
         val text = places.entries.joinToString(",") { "${it.key}:${it.value}" }
-        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.apply() }
+        val arr = org.json.JSONArray()
+        cards.values.forEach { v ->
+            arr.put(org.json.JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel)
+                .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs))
+        }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
     }
 }

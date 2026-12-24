@@ -72,7 +72,9 @@ internal data class WatchNextResult(
                 val liveChatRenderer: LiveChatRenderer?
             ) {
                 data class LiveChatRenderer(
-                    val continuations: List<ContinuationItem?>?
+                    val continuations: List<ContinuationItem?>?,
+                    // Neon Tokyo: a finished stream's chat, replayed with the video
+                    val isReplay: Boolean? = null
                 )
             }
 

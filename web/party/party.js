@@ -21,49 +21,49 @@ const LANG = ((new URLSearchParams(location.search).get('lang') || navigator.lan
 const WORDS = {
   sv: {
     lede: 'Lägg till låtar på TV:n från mobilen. Koden står på TV:n.', lblCode: 'Rumskod', lblName: 'Ditt namn', namePh: 'Så ser andra vem som valde låten',
-    joinBtn: 'Gå med', changeRoom: 'Byt rum', skip: 'Hoppa över', qPh: 'Sök låt, artist eller video', search: 'Sök', queue: 'Kön', back: '‹ Tillbaka',
+    joinBtn: 'Gå med', changeRoom: 'Byt rum', skip: 'Hoppa över', pauseBtn: 'Pausa', playBtn: 'Spela', qPh: 'Sök låt, artist eller video', search: 'Sök', queue: 'Kön', back: '‹ Tillbaka',
     fromTv: 'Från TV:n', linkTitle: 'Från Spotify eller YouTube', linkLede: 'Dela eller kopiera en låt i Spotify, YouTube eller YouTube Music, och lägg in den här. TV:n hittar låten.',
     paste: 'Klistra in länk', addToQueue: 'Lägg i kön', how1: 'Spotify: <b>⋯</b> på låten → <b>Dela</b> → <b>Kopiera länk</b>', how2: 'YouTube: <b>Dela</b> → <b>Kopiera länk</b>',
     how3: 'Spara den här sidan på hemskärmen, så finns Neon Party i dela-menyn på Android.', tabSearch: 'Sök', tabLink: 'Länk', playNextBtn: 'Spela härnäst', cancel: 'Avbryt', turnsHint: 'Alla turas om: din låt spelas när det är din tur.',
     connecting: 'Ansluter…', codeSix: 'Koden har sex tecken, som KX7-42M', noCrypto: 'Den här webbläsaren saknar kryptering. Prova Safari eller Chrome.',
     tvAway: 'TV:N ÄR INTE ANSLUTEN', tvBack: (n) => (n === 1 ? 'TV:n är tillbaka, din låt är skickad' : `TV:n är tillbaka, ${n} låtar skickade`),
     ended: 'Partyt är slut. Tack för låtarna!', removed: 'Värden tog bort dig från partyt.', scanOnly: 'Värden släpper bara in den som skannar QR-koden på TV:n i kväll.', waitingTv: 'Väntar på TV:n… stämmer koden?', noTv: 'Ingen TV svarade på koden. Kolla koden på TV:n och försök igen.', leave: 'Lämna partyt och gå med i ett annat rum?',
-    here: (n, names) => `${n} med · ${names}`, nowPlaying: 'SPELAS NU', paused: 'PAUSAD', pickedBy: (n) => `VALD AV ${n}`, nothing: 'Inget spelas just nu',
+    here: (n, names) => `${n} här: ${names}`, nowPlaying: 'SPELAS NU', paused: 'PAUSAD', pickedBy: (n) => `VALD AV ${n}`, nothing: 'Inget spelas just nu',
     addFirst: 'Lägg till den första låten!', toTv: 'Ansluter till TV:n…', skipAsk: (t) => `Hoppa över ”${t}”?`,
     add: 'Lägg till', songAway: 'TV:n är inte ansluten. Låten skickas när den är tillbaka', songLater: 'Ingen anslutning just nu. Låten skickas så fort den är tillbaka',
     plays: (t) => `Spelas härnäst: ${t}`, sent: (t) => `Skickad: ${t}`, queuedAt: (p, t) => `I kön som nr ${p}: ${t}`, playingNow: (t) => `Spelas nu: ${t}`,
-    searching: 'Söker…', noAnswer: 'TV:n svarade inte. Är den på?', noHits: 'Inga träffar', slowSearch: 'Lugn, lugn! Vänta en stund innan du söker igen.', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen väljer YouTube',
+    searching: 'Söker…', noAnswer: 'TV:n svarade inte. Är den på?', ytNoAnswer: 'YouTube svarade inte.', listGone: 'Listan finns inte kvar på TV:n.', tryAgain: 'Försök igen', noHits: 'Inga träffar', slowSearch: 'Lugn, lugn! Vänta en stund innan du söker igen.', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen spelar YouTube', openYtm: 'YouTube Music ↗', openYtmLong: 'Öppna låten i YouTube Music',
     loading: 'Hämtar…', emptyList: 'Tom spellista', libHint: 'TV:ns gillade låtar och spellistor visas här när värden är inloggad.', liked: 'Gillade låtar', again: 'Spelat på TV:n', songs: (n) => `${n} låtar`,
     noLink: 'Ingen länk hittades', onlyLinks: 'Bara Spotify- och YouTube-länkar', linkAway: 'TV:n är inte ansluten. Länken skickas när den är tillbaka',
     linkLater: 'Skickas så fort anslutningen är tillbaka', linkSent: 'Skickad till TV:n…', pasteHere: 'Klistra in länken i rutan', lockBanner: 'Värden har pausat nya låtar en stund',
     notes: { slow: 'Lugn, lugn! Vänta en stund innan du lägger till fler.', paused: 'Värden har pausat nya låtar en stund', looking: 'Letar upp låten…',
-      album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar i kväll',
+      album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar på det här partyt', tvpause: 'Bara TV:n pausar musiken på det här partyt', slowpause: 'Vänta ett ögonblick',
       skipped: 'Någon hoppade precis över', unqueued: 'Borttagen ur kön', notyours: 'Bara den som lade till låten kan ta bort den',
       nothingnext: 'Inget i kön att hoppa till', ended: 'Den låten hade redan tagit slut', playing: 'Den spelas redan nu', already: (m) => m.pos ? `Den ligger redan i kön, som nr ${m.pos}` : 'Den ligger redan i kön' },
-    yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? 'Om en minut' : `Om ca ${n} min`),
+    albums: 'Album', album: 'Album', you: 'Du', yoursOn: 'Din låt spelas nu', takeBack: 'Ta bort ur kön', inQueue: (p) => `Nr ${p} i kön`, onNow: 'Spelas', playsIn: (n) => (n <= 1 ? '~1 min' : `~${n} min`),
   },
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
-    joinBtn: 'Join', changeRoom: 'Change room', skip: 'Skip', qPh: 'Search songs, artists or videos', search: 'Search', queue: 'Queue', back: '‹ Back',
+    joinBtn: 'Join', changeRoom: 'Change room', skip: 'Skip', pauseBtn: 'Pause', playBtn: 'Play', qPh: 'Search songs, artists or videos', search: 'Search', queue: 'Queue', back: '‹ Back',
     fromTv: 'From the TV', linkTitle: 'From Spotify or YouTube', linkLede: 'Share or copy a song in Spotify, YouTube or YouTube Music and drop it here. The TV finds the song.',
     paste: 'Paste link', addToQueue: 'Add to queue', how1: 'Spotify: <b>⋯</b> on the song → <b>Share</b> → <b>Copy link</b>', how2: 'YouTube: <b>Share</b> → <b>Copy link</b>',
     how3: 'Add this page to your home screen and Neon Party shows up in Android’s share menu.', tabSearch: 'Search', tabLink: 'Link', playNextBtn: 'Play next', cancel: 'Cancel', turnsHint: 'Everyone takes turns: your song plays when your turn comes.',
     connecting: 'Connecting…', codeSix: 'The code has six characters, like KX7-42M', noCrypto: 'This browser can’t encrypt. Try Safari or Chrome.',
     tvAway: 'THE TV IS OFFLINE', tvBack: (n) => (n === 1 ? 'The TV is back, your song is sent' : `The TV is back, ${n} songs sent`),
     ended: 'The party is over. Thanks for the songs!', removed: 'The host removed you from the party.', scanOnly: 'Tonight the host lets in only phones that scan the QR code on the TV.', waitingTv: 'Waiting for the TV… is the code right?', noTv: 'No TV answered that code. Check the code on the TV and try again.', leave: 'Leave the party and join another room?',
-    here: (n, names) => `${n} here · ${names}`, nowPlaying: 'NOW PLAYING', paused: 'PAUSED', pickedBy: (n) => `PICKED BY ${n}`, nothing: 'Nothing playing yet',
+    here: (n, names) => `${n} here: ${names}`, nowPlaying: 'NOW PLAYING', paused: 'PAUSED', pickedBy: (n) => `PICKED BY ${n}`, nothing: 'Nothing playing yet',
     addFirst: 'Add the first song!', toTv: 'Connecting to the TV…', skipAsk: (t) => `Skip “${t}”?`,
     add: 'Add', songAway: 'The TV is offline. The song goes out when it’s back', songLater: 'No connection right now. The song goes out as soon as it’s back',
     plays: (t) => `Plays next: ${t}`, sent: (t) => `Sent: ${t}`, queuedAt: (p, t) => `In the queue at #${p}: ${t}`, playingNow: (t) => `Playing now: ${t}`,
-    searching: 'Searching…', noAnswer: 'The TV didn’t answer. Is it on?', noHits: 'No results', slowSearch: 'Easy! Wait a moment before searching again.', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube picks',
+    searching: 'Searching…', noAnswer: 'The TV didn’t answer. Is it on?', ytNoAnswer: 'YouTube didn’t answer.', listGone: 'That list isn’t on the TV any more.', tryAgain: 'Try again', noHits: 'No results', slowSearch: 'Easy! Wait a moment before searching again.', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube plays', openYtm: 'YouTube Music ↗', openYtmLong: 'Open the song in YouTube Music',
     loading: 'Loading…', emptyList: 'Empty playlist', libHint: 'The TV’s liked songs and playlists show here when the host is signed in.', liked: 'Liked songs', again: 'Played on the TV', songs: (n) => `${n} songs`,
     noLink: 'No link found', onlyLinks: 'Only Spotify and YouTube links', linkAway: 'The TV is offline. The link goes out when it’s back',
     linkLater: 'Goes out as soon as the connection is back', linkSent: 'Sent to the TV…', pasteHere: 'Paste the link in the box', lockBanner: 'The host paused adding songs for now',
     notes: { slow: 'Easy! Wait a little before adding more.', paused: 'The host paused adding songs for now', looking: 'Finding the song…',
-      album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs tonight',
+      album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs at this party', tvpause: 'Only the TV pauses the music at this party', slowpause: 'Wait a moment',
       skipped: 'Someone just skipped', unqueued: 'Taken out of the queue', notyours: 'Only whoever added a song can take it out',
       nothingnext: 'Nothing in the queue to skip to', ended: 'That song had already ended', playing: 'That one is playing now', already: (m) => m.pos ? `It's already in the queue, at #${m.pos}` : 'It’s already in the queue' },
-    yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p} in queue`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? '~1 min' : `~${n} min`),
+    albums: 'Albums', album: 'Album', you: 'You', yoursOn: 'Your song is on', takeBack: 'Take out of the queue', inQueue: (p) => `#${p} in queue`, onNow: 'Playing', playsIn: (n) => (n <= 1 ? '~1 min' : `~${n} min`),
   },
 };
 const T = WORDS[LANG];
@@ -417,7 +417,9 @@ async function join(code) {
       // (your own song starting says so, with a buzz, wherever on the page you are; function critic round 9)
       if (before && s.np?.id && before !== s.np.id && mine.has(s.np.id)) { toast(T.yoursOn); buzz(30); }
     },
-    lib: (l) => { lib = l; renderLib(); },
+    // (a guest inside one of the lists stays there as the TV's library comes again, on every song
+    // heard: Played lately and Liked songs are redrawn in place, scroll kept; function critic round 26)
+    lib: (l) => { lib = l; if (!libOpen) renderLib(); else if (libOpen.kind !== 'list') redrawLibOpen(); },
     reply: onReply,
     wrong: () => {},
   });
@@ -471,11 +473,19 @@ function renderNow(changed = false) {
     $('npArtist').textContent = state ? T.addFirst : T.toTv;
     $('npCover').removeAttribute('src');
     $('npBar').style.width = '0';
+    $('npOpen').hidden = true;
     return;
   }
-  $('npEyebrow').textContent = np.by ? T.pickedBy(np.by.toUpperCase()) : (np.pl ? T.nowPlaying : T.paused);
+  // (the song playing, opened on this phone in YouTube Music: function critic round 15)
+  $('npOpen').hidden = !/^[\w-]{11}$/.test(np.id || '');
+  $('npOpen').href = `https://music.youtube.com/watch?v=${encodeURIComponent(np.id || '')}`;
+  $('npOpen').setAttribute('aria-label', T.openYtmLong);
+  // (who picked it in amber beside the artist, as the TV and the queue's rows say it, not as
+  // the heading: looks critic round 17 found "PICKED BY SARA" unlike both)
+  $('npEyebrow').textContent = np.pl ? T.nowPlaying : T.paused;
   $('npTitle').textContent = np.t;
-  $('npArtist').textContent = np.c;
+  // (the artist gives way, never who picked it: looks and function critics round 18 found "♪ Sara" cut off)
+  $('npArtist').innerHTML = `<span class="a">${esc(np.c || '')}</span>` + (np.by ? `<span class="k">${np.c ? '<span class="sep">·</span>' : ''}<span class="by">♪ ${esc(np.by)}</span></span>` : '');
   if ($('npCover').dataset.id !== np.id + (np.th || '')) { $('npCover').style.visibility = ''; $('npCover').dataset.alt = thumb(np.id); $('npCover').src = cover(np); $('npCover').dataset.id = np.id + (np.th || ''); }
   clearInterval(progressTimer);
   const tick = () => {
@@ -494,6 +504,13 @@ $('skip').addEventListener('click', () => {
   room?.send('skip', { id: state.np.id }, 10000); buzz(20);
 });
 
+// Pause and play from the phone, when the host lets guests (function critic round 14); it says
+// which way it wants, so two phones pressing at once don't undo each other
+$('pp').addEventListener('click', () => {
+  if (!state?.np) return;
+  room?.send('pause', { play: !state.np.pl, id: state.np.id }, 5000); buzz(15);
+});
+
 // ---- Rows ----
 function markOf(s) {
   const at = (state?.q || []).filter((q) => q.m).findIndex((q) => q.id === s.id);
@@ -508,8 +525,15 @@ function songRow(s, i, opts = {}) {
   if (opts.add) li.dataset.mark = there;
   li.style.setProperty('--i', Math.min(i, 12));
   // (your own song in the queue says when it plays in place of your own name)
-  const sub = [s.c && esc(s.c), s.d && !opts.mine && fmt(s.d), s.by && !opts.mine && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).join(' · ');
-  li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
+  // (its length kept on one's own row too, as every other row has it: looks critic round 16)
+  // (the artist the one part that gives way: the length and who picked it never cut, looks
+  // critic round 17 found the length gone behind a wide "plays in" pill)
+  const sub = (s.c ? `<span class="a">${esc(s.c)}</span>` : '') +
+    // (and one's own song tagged as one's own, as the others' are with their names: looks critic round 23)
+    // (but not where the row says when it plays, "ca 12 min": the length there cut the artist,
+    // looks critic round 24)
+    [!opts.mine && s.d && fmt(s.d), opts.mine ? `<span class="by">♪ ${esc(T.you)}</span>` : s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? ' · ' : ''}${x}</span>`).join('');
+  li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}" data-key="${esc(s.id || s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
     (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +
     (opts.remove ? `<button class="rm" aria-label="${esc(T.takeBack)}">×</button>` : '');
@@ -563,7 +587,9 @@ function settle(id, taken) {
 
 function onReply(m) {
   // (noanswer: the TV asked YouTube and got nothing back in time, said as such, not as an empty list)
-  if (m.op === 'results') { pending.get(m.r)?.(m.slow ? 'slow' : m.noanswer ? null : (m.items || [])); pending.delete(m.r); }
+  // ('noanswer': the TV answered, YouTube didn't; null alone means the TV itself never did)
+  // (the TV's albums for a search ride along on the songs: function critic round 23)
+  if (m.op === 'results') { pending.get(m.r)?.(m.slow ? 'slow' : m.gone ? 'gone' : m.noanswer ? 'noanswer' : Object.assign(m.items || [], { albums: Array.isArray(m.albums) ? m.albums : [] })); pending.delete(m.r); }
   else if (m.op === 'added') {
     toast(m.pos > 0 ? T.queuedAt(m.pos, m.t) : T.playingNow(m.t)); buzz(25);
     if (m.id) settle(m.id, true);
@@ -588,6 +614,9 @@ function onReply(m) {
 function renderRules() {
   // (nothing queued: nothing to skip to, the TV refuses it anyway)
   $('skip').hidden = state?.rule === 'tv' || !(state?.q || []).length;
+  const pp = $('pp');
+  pp.hidden = !state?.gp || !state?.np;
+  if (!pp.hidden) { const on = !!state.np.pl; pp.textContent = on ? '⏸' : '▶'; pp.setAttribute('aria-label', on ? T.pauseBtn : T.playBtn); }
   $('lock').hidden = !state?.lock;
   // While the guests take turns, "Play next" would only wait its turn: the sheet doesn't offer it
   $('shNext').hidden = !!state?.turns;
@@ -630,11 +659,67 @@ async function search(q) {
   const items = await ask('search', { q });
   if (seq !== searchSeq) return;
   $('results').innerHTML = '';
-  if (!items) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noAnswer)}</li>`; return; }
+  // (neither the TV nor YouTube answering ends on a way to ask again)
+  if (!items || items === 'noanswer') {
+    $('results').innerHTML = `<li class="emptyNote">${esc(items ? T.ytNoAnswer : T.noAnswer)} <button class="again">${esc(T.tryAgain)}</button></li>`;
+    $('results').querySelector('.again').onclick = () => search(q);
+    return;
+  }
   if (items === 'slow') { $('results').innerHTML = `<li class="emptyNote">${esc(T.slowSearch)}</li>`; return; }
-  if (!items.length) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noHits)}</li>`; return; }
+  drawResults(items, seq, 0);
+}
+// (drawn again from what came, never asked again: Back from an album went to the TV once more,
+// spent one of the guest's asks and lost the place in the list; function critic round 24)
+function drawResults(items, seq, scrollTo) {
+  $('results').innerHTML = '';
+  const albums = items.albums || [];
+  // (albums alone, with no song matching, are still hits)
+  if (!items.length && !albums.length) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noHits)}</li>`; return; }
   shown = items;
   items.forEach((s, i) => $('results').append(songRow(s, i, { add: true })));
+  // (and a few albums under the songs, each opened here as its songs, with a way back)
+  if (albums.length) {
+    const d = document.createElement('li'); d.className = 'divider'; d.textContent = T.albums; $('results').append(d);
+    albums.forEach((a, i) => $('results').append(albumRow(a, items.length + i, items, seq)));
+  }
+  const pane = $('results').closest('.pane');
+  if (scrollTo && pane) pane.scrollTop = scrollTo;
+}
+let albumBack = null;
+window.addEventListener('popstate', () => { if (albumBack) albumBack(); else if (libOpen) renderLib(); });
+function albumRow(a, i, items, seq) {
+  const li = document.createElement('li');
+  li.className = 'row album';
+  li.style.setProperty('--i', Math.min(i, 12));
+  li.innerHTML = `<img loading="lazy" alt="" src="${esc(a.th || '')}" data-name="${esc(a.t)}" data-key="${esc(a.id)}"><div class="txt"><div class="t">${esc(a.t)}</div><div class="s"><span class="a">${esc(T.album)}${a.s ? ' · ' + esc(a.s) : ''}</span></div></div><span class="chev">›</span>`;
+  li.addEventListener('click', async function open() {
+    if (seq !== searchSeq) return;
+    const at = $('results').closest('.pane')?.scrollTop || 0;
+    // (the phone's own Back closes the album too, as its Back button does: function critic round 25)
+    const back = () => { albumBack = null; if (seq === searchSeq) drawResults(items, seq, at); };
+    if (!albumBack) history.pushState({ album: a.id }, '', location.href);
+    albumBack = back;
+    shown = [];
+    $('results').innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`;
+    const got = await ask('list', { id: a.id });
+    if (seq !== searchSeq) return;
+    $('results').innerHTML = '';
+    const head = document.createElement('li'); head.className = 'albumHead';
+    head.innerHTML = `<button class="backBtn">${esc(T.back)}</button><b>${esc(a.t)}</b>`;
+    head.querySelector('.backBtn').onclick = () => { if (history.state?.album) history.back(); else back(); };
+    $('results').append(head);
+    if (!Array.isArray(got)) {
+      const n = document.createElement('li'); n.className = 'emptyNote';
+      // (a list the TV no longer has can't come by asking again; the TV not answering at all is said as that)
+      n.innerHTML = got === 'gone' ? esc(T.listGone) : `${esc(got === 'slow' ? T.slowSearch : got == null ? T.noAnswer : T.ytNoAnswer)} <button class="again">${esc(T.tryAgain)}</button>`;
+      n.querySelector('.again')?.addEventListener('click', open);
+      $('results').append(n); return;
+    }
+    if (!got.length) { const n = document.createElement('li'); n.className = 'emptyNote'; n.textContent = T.emptyList; $('results').append(n); return; }
+    shown = got;
+    got.forEach((s, j) => $('results').append(songRow(s, j, { add: true })));
+  });
+  return li;
 }
 // (the results on screen keep saying what the TV is doing with them: a song queued from another
 // phone reads "nr 2", a song that has played is offered again; only the rows that changed are
@@ -646,7 +731,8 @@ function refreshResults() {
   refreshRows($('libList'), shownLib);
 }
 function refreshRows(list, items) {
-  const rows = [...list.children];
+  // (the song rows only: a search's albums and an album's head stand beside them)
+  const rows = [...list.children].filter((li) => li.classList.contains('row') && !li.classList.contains('album'));
   if (!items.length || rows.length !== items.length) return;
   items.forEach((s, i) => {
     const li = rows[i];
@@ -714,15 +800,35 @@ function renderQueue() {
 }
 
 // ---- The host's library ----
-function renderLib(sub) {
+// (the list open under From the TV, if one is: { kind: 'liked' | 'again' | 'list', title })
+let libOpen = null;
+function redrawLibOpen() {
+  const items = libOpen.kind === 'liked' ? lib?.liked : lib?.again;
+  if (!Array.isArray(items)) return;
+  const pane = $('libList').closest('.pane'), at = pane?.scrollTop || 0;
+  renderLib({ title: libOpen.title, items }, libOpen.kind);
+  if (pane) pane.scrollTop = at;
+}
+// (opening a list is a step the phone's own Back takes back, as an album's is: function critic round 26)
+function openLib(sub, kind) {
+  if (!libOpen) history.pushState({ lib: true }, '', location.href);
+  renderLib(sub, kind);
+}
+function closeLib() { if (history.state?.lib) history.back(); else renderLib(); }
+function renderLib(sub, kind) {
   const grid = $('lists'), list = $('libList');
   grid.innerHTML = ''; list.innerHTML = ''; shownLib = [];
   $('libBack').hidden = !sub;
+  libOpen = sub ? { kind: kind || 'list', title: sub.title } : null;
   if (sub) {
     $('libTitle').textContent = sub.title;
     // (a list asked too soon, or not answered, says so rather than showing as empty: function
     // critic round 11)
-    if (sub.note) { list.innerHTML = `<li class="emptyNote">${esc(sub.note)}</li>`; return; }
+    if (sub.note) {
+      list.innerHTML = `<li class="emptyNote">${esc(sub.note)}${sub.again ? ` <button class="again">${esc(T.tryAgain)}</button>` : ''}</li>`;
+      if (sub.again) list.querySelector('.again').onclick = sub.again;
+      return;
+    }
     if (!sub.items) { list.innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`; return; }
     if (!sub.items.length) { list.innerHTML = `<li class="emptyNote">${esc(T.emptyList)}</li>`; return; }
     shownLib = sub.items;
@@ -740,18 +846,21 @@ function renderLib(sub) {
     const b = document.createElement('button');
     b.className = 'tile' + (p.liked ? ' liked' : '');
     b.style.setProperty('--i', i);
-    b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}" data-name="${esc(p.t)}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
-    b.onclick = async () => {
-      if (p.liked) { renderLib({ title: p.t, items: lib.liked }); return; }
-      if (p.again) { renderLib({ title: p.t, items: lib.again }); return; }
-      renderLib({ title: p.t });
+    // (the stand-in tile's colour from what the list is, not its name, so it keeps its colour in
+    // either language: looks critic round 19)
+    const key = p.again ? 'again' : p.liked ? 'liked' : (p.id || p.t);
+    b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}" data-name="${esc(p.t)}" data-key="${esc(key)}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
+    b.onclick = async function open() {
+      if (p.liked) { openLib({ title: p.t, items: lib.liked }, 'liked'); return; }
+      if (p.again) { openLib({ title: p.t, items: lib.again }, 'again'); return; }
+      openLib({ title: p.t }, 'list');
       const items = await ask('list', { id: p.id });
-      if ($('libTitle').textContent === p.t) renderLib({ title: p.t, items: Array.isArray(items) ? items : [], note: items === 'slow' ? T.slowSearch : items == null ? T.noAnswer : null });
+      if ($('libTitle').textContent === p.t) renderLib({ title: p.t, items: Array.isArray(items) ? items : [], note: items === 'slow' ? T.slowSearch : items === 'gone' ? T.listGone : items === 'noanswer' ? T.ytNoAnswer : items == null ? T.noAnswer : null, again: (items === 'noanswer' || items == null) ? open : null });
     };
     grid.append(b);
   });
 }
-$('libBack').addEventListener('click', () => renderLib());
+$('libBack').addEventListener('click', closeLib);
 
 // ---- Links ----
 async function sendLink(url) {
@@ -781,7 +890,20 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 
 // A cover that does not load: the video's still in its place, else a square with the song's first
 // letter in a colour of its own (an empty hole read as a broken list; function critic round 7)
-const hue = (t) => { let h = 0; for (const c of String(t || '')) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
+// (from a fixed set of hues far apart, by the key, never the one of the tile beside it: two
+// neighbours' hashes both came out green; looks critic round 20)
+// (five hues 72 degrees apart, one green among them, keyed by the song's id so a song keeps its
+// colour from tab to tab: lime beside teal read as two greens; looks critic round 21)
+const HUES = [340, 52, 124, 196, 268];
+const hueAt = (t) => { let h = 0; for (const c of String(t || '')) h = (h * 31 + c.codePointAt(0)) % 7919; return h % HUES.length; };
+const hueBeside = (img, t) => {
+  const tile = img.parentElement;
+  const near = [tile?.previousElementSibling, tile?.nextElementSibling]
+    .map((n) => n?.querySelector?.('.mono')?.style.getPropertyValue('--h')).filter(Boolean).map(Number);
+  let i = hueAt(t);
+  for (let n = 0; n < HUES.length && near.includes(HUES[i]); n++) i = (i + 1) % HUES.length;
+  return HUES[i];
+};
 document.addEventListener('error', (e) => {
   const img = e.target;
   if (img.tagName !== 'IMG') return;
@@ -794,7 +916,7 @@ document.addEventListener('error', (e) => {
   m.className = 'mono';
   m.setAttribute('aria-hidden', 'true');
   m.textContent = name ? [...name][0].toUpperCase() : '♪';
-  m.style.setProperty('--h', hue(name));
+  m.style.setProperty('--h', hueBeside(img, img.dataset.key || name));
   img.replaceWith(m);
 }, true);
 
@@ -821,7 +943,7 @@ function demo() {
   $('join').hidden = true; $('party').hidden = false;
   $('roomCode').textContent = 'KX7-42M'; $('dot').classList.add('on'); $('offline').hidden = true;
   const now = Date.now();
-  state = { host: 'Adrian', g: ['Adrian', 'Sara', 'Erik', 'Moa'], rule: 'any', turns: true, unq: 1,
+  state = { host: 'Adrian', g: ['Adrian', 'Sara', 'Erik', 'Moa'], rule: 'any', turns: true, gp: true, unq: 1,
     np: { id: '9Gj47G2e1Jc', t: 'Plastic Love', c: 'Mariya Takeuchi', by: 'Sara', p: 92000, dur: 474000, pl: true, at: now },
     q: [{ id: 'Q6ttKWKQx5o', t: 'Mayonaka no Door', c: 'Miki Matsubara', by: 'Erik', m: 1, d: 334 }, { id: 'eDdUMyG7tM0', t: 'Sparkle', c: 'Tatsuro Yamashita', by: 'Moa', m: 1, d: 432 },
       { id: 'JXu3Z4u0VPs', t: 'Stay With Me', c: 'Miki Matsubara', d: 300 }, { id: 'GHdj-vZQXl0', t: 'Fly-Day Chinatown', c: 'Yasuha', d: 240 }] };

@@ -32,4 +32,9 @@ class YouTubeLiveChatService implements LiveChatService {
             emitter.onComplete();
         });
     }
+
+    @Override
+    public com.liskovsoft.mediaserviceinterfaces.data.ChatReplay getChatReplay(String key, long offsetMs) {
+        return mLiveChatServiceInt.getReplay(key, offsetMs);
+    }
 }

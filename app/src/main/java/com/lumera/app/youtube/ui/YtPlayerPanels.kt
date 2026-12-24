@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import androidx.compose.material.icons.rounded.SkipNext
 import com.lumera.app.ui.motion.osBottomFade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -18,9 +19,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,29 +92,131 @@ internal fun ChaptersSheet(now: YtNowPlaying, posMs: () -> Long, active: Boolean
  * or takes it out, and the list stays open for the next one.
  */
 @Composable
-internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, onChanged: (String, Boolean) -> Unit) {
+internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, video: com.lumera.app.youtube.YtVideo? = null, onChanged: (String, Boolean) -> Unit) {
+    // (Neon Tokyo OS, signed out: this TV's own Watch later and playlists, kept here: function
+    // critic round 19 found Save to playlist only there with an account)
+    val local = com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && video != null
     var slots by remember(videoId) { mutableStateOf<List<YtPlaylistSlot>?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(videoId) {
-        val got = YtEngine.playlistsFor(videoId)
+    // (Neon Tokyo OS: "New playlist", named with the TV's keyboard: function critic round 14
+    // found a song could go only into a list that already existed)
+    var naming by remember(videoId) { mutableStateOf(false) }
+    var asked by remember(videoId) { mutableStateOf(0) }
+    // (what came of a new playlist, said at the list's head: function critic round 15 found a refusal said nothing)
+    var made by remember(videoId) { mutableStateOf<String?>(null) }
+    // (Neon Tokyo OS: a list YouTube didn't send says so, with OK to ask again, not "no playlists
+    // on this account"; function critic round 16)
+    var failed by remember(videoId) { mutableStateOf(false) }
+    LaunchedEffect(videoId, asked) {
+        if (local) {
+            val L = com.lumera.app.youtube.YtLocalLists
+            slots = listOf(YtPlaylistSlot("WL", "Watch later", L.has(L.WATCH_LATER, videoId))) + L.lists().map { (k, n) -> YtPlaylistSlot(k, n, L.has(k, videoId)) }
+            failed = false
+            return@LaunchedEffect
+        }
+        val got = if (com.lumera.app.os.NeonOs.active) YtEngine.playlistsOrNull(videoId) else YtEngine.playlistsFor(videoId)
+        failed = got == null
         // Watch later first, as YouTube lists it
-        slots = got.sortedBy { if (it.id == "WL") 0 else 1 }
-        android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got.size}")
+        slots = got.orEmpty().sortedBy { if (it.id == "WL") 0 else 1 }
+        android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got?.size ?: "no answer"}")
+    }
+    if (naming && com.lumera.app.os.NeonOs.active) {
+        NewPlaylistSheet(active, music = com.lumera.app.youtube.YtPlayback.state.value.let { it.songMode && it.video?.id == videoId } || video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music, local = local, onDone = { name ->
+            naming = false
+            if (name != null && local) {
+                made = if (com.lumera.app.youtube.YtLocalLists.newList(name, video) != null) "\u2713 Made on this TV"
+                    else if (com.lumera.app.youtube.YtLocalLists.lists().size >= com.lumera.app.youtube.YtLocalLists.MAX_LISTS) "This TV keeps ${com.lumera.app.youtube.YtLocalLists.MAX_LISTS} playlists: delete one first"
+                    else "Not made, try again"
+                asked++
+            } else if (name != null) scope.launch {
+                slots = null
+                made = if (YtEngine.newPlaylist(name, videoId)) "\u2713 Made" else "Not made, try again"
+                asked++
+            }
+        })
+        return
     }
     val list = slots
     val items = when {
         list == null -> listOf(PickItem(-1, "Finding your playlists…"))
-        list.isEmpty() -> listOf(PickItem(-1, "No playlists on this account yet"))
+        list.isEmpty() && failed -> listOf(PickItem(RETRY_PLAYLISTS, "Couldn\u2019t load your playlists", "OK to try again"))
+        list.isEmpty() -> listOf(PickItem(-1, if (local) "No playlists on this TV yet" else "No playlists on this account yet"))
         else -> list.mapIndexed { i, p -> PickItem(i, if (p.id == "WL") "Watch later" else p.title, if (p.has) "✓ Saved" else null) }
-    }
-    PickSheet("SAVE TO", items, items.first().key, active, back = back, dots = false) { i ->
+    } + (if (com.lumera.app.os.NeonOs.active && list != null) listOf(PickItem(NEW_PLAYLIST, "New playlist", made)) else emptyList())
+    PickSheet(if (local) "SAVE ON THIS TV" else "SAVE TO", items, items.first().key, active, back = back, dots = false) { i ->
+        if (i == NEW_PLAYLIST) { naming = true; return@PickSheet }
+        if (i == RETRY_PLAYLISTS) { slots = null; asked++; return@PickSheet }
         val p = list?.getOrNull(i) ?: return@PickSheet
         val on = !p.has
         slots = list.map { if (it.id == p.id) it.copy(has = on) else it }
+        if (local && video != null) {
+            val L = com.lumera.app.youtube.YtLocalLists
+            L.set(if (p.id == "WL") L.WATCH_LATER else p.id, video, on)
+            onChanged(p.id, on)
+            return@PickSheet
+        }
         scope.launch {
             val ok = YtEngine.keepIn(p.id, videoId, on)
             if (!ok) slots = slots?.map { if (it.id == p.id) it.copy(has = !on) else it }
             else onChanged(p.id, on)
+        }
+    }
+}
+
+private const val NEW_PLAYLIST = -2
+private const val RETRY_PLAYLISTS = -3
+
+/**
+ * Neon Tokyo OS: a new playlist's name, typed with the TV's own keyboard (it opens as the field
+ * takes the focus); OK on Create, or the keyboard's Done, makes it. [onDone] null: left unmade.
+ */
+@Composable
+private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, local: Boolean = false, onDone: (String?) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    // (one press makes one playlist: a second OK while YouTube answers made two; function critic round 16)
+    var sent by remember { mutableStateOf(false) }
+    val field = remember { FocusRequester() }
+    // (Back leaves the name unmade and the list shows again, not the whole menu closed)
+    androidx.activity.compose.BackHandler(enabled = active) { onDone(null) }
+    LaunchedEffect(active) { if (active) { delay(120); runCatching { field.requestFocus() } } }
+    val make = { if (name.isNotBlank() && !sent) { sent = true; onDone(name.trim().take(150)) } }
+    Column(
+        Modifier
+            .padding(end = 55.dp, bottom = 36.dp)
+            .width(440.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Yt.Panel.copy(alpha = 0.985f))
+            .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+            .padding(horizontal = 22.dp, vertical = 16.dp)
+    ) {
+        Text("\u2039  NEW PLAYLIST", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 12.dp))
+        var typing by remember { mutableStateOf(false) }
+        androidx.compose.foundation.text.BasicTextField(
+            value = name, onValueChange = { name = it.take(150) }, singleLine = true,
+            textStyle = Yt.body(17.sp, Yt.Text, FontWeight.Medium),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(Yt.Red),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { make() }),
+            modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { typing = it.isFocused },
+            decorationBox = { inner ->
+                Box(
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = if (typing) 0.14f else 0.08f))
+                        .border(if (typing) 2.dp else 1.dp, Color.White.copy(alpha = if (typing) 0.7f else 0.16f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (name.isEmpty()) Text("Name it", style = Yt.body(17.sp, Yt.Muted))
+                    inner()
+                }
+            }
+        )
+        Text(
+            if (local) (if (music) "Kept on this TV. The song goes in first." else "Kept on this TV. The video goes in first.")
+            else if (music) "Private, on your account. The song goes in first." else "Private, on your account. The video goes in first.", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextChip("Create", lit = name.isNotBlank()) { make() }
+            TextChip("Cancel") { onDone(null) }
         }
     }
 }
@@ -125,13 +231,16 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
     // (the time as the panel opened: a link that changed under the camera would never be read)
     val at = remember(id, active) { (posMs() / 1000L).toInt() }
     var fromHere by remember(id) { mutableStateOf(false) }
-    val url = "https://youtu.be/$id" + if (fromHere && at >= 5) "?t=$at" else ""
+    // (a live stream has no time to start at, and a Short opens as a Short: function critic round 13)
+    val timed = at >= 5 && now.video?.isLive != true && !now.shorts
+    val url = if (now.shorts) "https://youtube.com/shorts/$id" else "https://youtu.be/$id" + if (fromHere && timed) "?t=$at" else ""
     val qr = remember(url) { com.lumera.app.ui.profiles.qrCode(url, 360) }
     val me = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
     LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { me.requestFocus() } } }
     ReadPanel("SHARE", back) {
-        Row(Modifier.onFocusChanged { inside = it.hasFocus }.padding(horizontal = 24.dp), verticalAlignment = Alignment.Top) {
+        // (the words beside the code centred on it, no empty foot under them: looks critic round 14, m-85)
+        Row(Modifier.onFocusChanged { inside = it.hasFocus }.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(196.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp)) {
                 if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the video's link", Modifier.fillMaxSize())
             }
@@ -140,7 +249,11 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
                 Text(playerTitle(now.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(url.removePrefix("https://"), style = Yt.body(16.sp, Yt.Text, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
                 Text("Point a phone\u2019s camera at the code to open the video there.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
-                if (at >= 5) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, modifier = Modifier.focusRequester(me)) {
+                // (the row's words on the column's line: its plate reaches out by its own 16 dp
+                // inset, looks critic round 16 found "Start at" 16 dp in from the title, m-85)
+                // (no room kept for a chosen mark either: "Start at" stood 20 dp in from the title;
+                // looks critic round 20, m-85)
+                if (timed) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, dot = false, modifier = Modifier.offset(x = (-16).dp).focusRequester(me)) {
                     if (active) { fromHere = !fromHere; android.util.Log.i("YtPlayer", "share: start at ${if (fromHere) "$at s" else "the start"}") }
                 }
                 // (with no switch to stand on, the panel itself holds the focus, so Back still closes it)
@@ -162,11 +275,13 @@ private fun ReadPanel(title: String, back: Boolean, content: @Composable () -> U
             // the panel against the top edge, its title outside the safe area)
             .heightIn(max = if (com.lumera.app.os.NeonOs.active) 468.dp else 600.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Yt.Panel.copy(alpha = 0.94f))
+            .background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(vertical = 16.dp)
     ) {
-        Text((if (back) "‹  " else "") + title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 24.dp, bottom = 10.dp))
+        // (Neon Tokyo OS: the "‹" hung before the line, the word on the words' line, as the list
+        // sheets have it: looks critic round 20, m-83/84/85)
+        Text((if (back) "‹  " else "") + title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = if (back && com.lumera.app.os.NeonOs.active) 10.dp else 24.dp, bottom = 10.dp))
         content()
     }
 }
@@ -192,6 +307,8 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
                     when (e.key) {
                         Key.DirectionDown -> { scope.launch { scroll.animateScrollBy(220f) }; true }
                         Key.DirectionUp -> { scope.launch { scroll.animateScrollBy(-220f) }; true }
+                        // (Neon Tokyo OS: details YouTube didn't send are asked for again)
+                        Key.DirectionCenter, Key.Enter -> if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtPlayback.detailsFailed.value == now.video?.id && now.video != null) { com.lumera.app.youtube.YtPlayback.refreshDetails(); true } else false
                         Key.DirectionLeft, Key.DirectionRight -> true
                         else -> false
                     }
@@ -213,14 +330,28 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
             if (facts.isNotEmpty()) Text(facts, style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
             val os = com.lumera.app.os.NeonOs.active
             val words = remember(now.description) { if (os) tidyDescription(now.description) else androidx.compose.ui.text.AnnotatedString(now.description.trim()) }
+            // (Neon Tokyo OS: details that never came are not "no description": they're asked for
+            // again as the panel opens; looks critic round 13, m-83)
+            val came = !os || com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value == now.video?.id
+            val failed = os && !came && com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value == now.video?.id
+            if (os && !came) LaunchedEffect(now.video?.id) { com.lumera.app.youtube.YtPlayback.refreshDetails() }
             Text(
-                if (words.isBlank()) androidx.compose.ui.text.AnnotatedString("This video has no description.") else words,
-                style = Yt.body(16.sp, Yt.Text).copy(lineHeight = 24.sp)
+                if (words.isBlank()) androidx.compose.ui.text.AnnotatedString(when {
+                    came -> "This video has no description."
+                    failed -> "YouTube didn\u2019t send the description. OK asks again."
+                    else -> "The description hasn\u2019t come from YouTube yet. Asking again\u2026"
+                }) else words,
+                // (Neon Tokyo OS: a reading line of about seventy letters, a size up: ninety-five
+                // to a line across the panel read as a wall; looks critic round 22, m-83)
+                style = if (os) Yt.body(17.sp, Yt.Text).copy(lineHeight = 26.sp) else Yt.body(16.sp, Yt.Text).copy(lineHeight = 24.sp),
+                modifier = if (os) Modifier.widthIn(max = 540.dp) else Modifier
             )
             Spacer(Modifier.height(12.dp))
         }
     }
 }
+
+private val INNER_SPACES = Regex("[ \u00A0]{2,}")
 
 /**
  * Neon Tokyo OS: a description as it reads best on a TV: runs of empty lines (and lines of only
@@ -228,8 +359,12 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
  * is nothing to click (looks critic round 12 found four empty lines in a row, m-83).
  */
 internal fun tidyDescription(raw: String): androidx.compose.ui.text.AnnotatedString {
-    val text = raw.replace("\r\n", "\n").lines().joinToString("\n") { it.trimEnd() }
-        .replace(Regex("\n{3,}"), "\n\n").trim()
+    // (and two or more spaces inside a line as one, never at its start, where they may indent a
+    // list: looks critic round 25 read double spaces as gaps in the words)
+    val text = raw.replace("\r\n", "\n").lines().joinToString("\n") { l ->
+        val lead = if (l.isBlank()) "" else l.takeWhile { it == ' ' || it == '\t' }
+        lead + l.substring(lead.length).trimEnd().replace(INNER_SPACES, " ")
+    }.replace(Regex("\n{3,}"), "\n\n").trim()
     return androidx.compose.ui.text.buildAnnotatedString {
         append(text)
         Regex("https?://\\S+").findAll(text).forEach { m ->
@@ -366,7 +501,9 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
             comments.isEmpty() -> Text("No comments to show here.", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             else -> {
                 val list = rememberLazyListState(initialFirstVisibleItemIndex = (backAt - 1).coerceAtLeast(0))
-                LazyColumn(state = list, modifier = Modifier.onFocusChanged { inside = it.hasFocus }, contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // (Neon Tokyo OS: the rows past the panel's foot melt away, as the description's do,
+                // never a half row cut through: looks critic round 18, m-84)
+                LazyColumn(state = list, modifier = Modifier.onFocusChanged { inside = it.hasFocus }.then(if (com.lumera.app.os.NeonOs.active) Modifier.osBottomFade(56.dp) { list.canScrollForward } else Modifier), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = if (com.lumera.app.os.NeonOs.active) 24.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     itemsIndexed(comments, key = { i, _ -> "c$i" }) { i, c ->
                         CommentRow(
                             c, when (i) { backAt -> Modifier.focusRequester(returnTo); 0 -> Modifier.focusRequester(first); else -> Modifier },
@@ -391,11 +528,28 @@ private var keptComments: KeptComments? = null
 private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? = null, onFocused: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "comment")
+    val os = com.lumera.app.os.NeonOs.active
+    // (Neon Tokyo OS: a comment of many lines is lit by a light plate and a bright rim, its words
+    // staying white: a solid white block of a whole comment glared on a TV; looks critic round 19, m-84)
+    val ink = Yt.Text
+    val quiet = if (os) androidx.compose.ui.graphics.lerp(Yt.Muted, Color.White.copy(alpha = 0.8f), f) else Yt.Muted
     Row(
         modifier
             .fillMaxWidth()
             .drawBehind {
-                if (f > 0.01f) drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.10f * f)
+                // (Neon Tokyo OS: the white focus plate every other list has, dark words on it: a
+                // 10 % lift read as no focus at all; looks critic round 15, m-84)
+                if (f > 0.01f) {
+                    drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = if (os) 0.15f * f else 0.10f * f)
+                    if (os) {
+                        val w = 2.dp.toPx()
+                        drawRoundRect(
+                            Color.White.copy(alpha = 0.85f * f), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                            size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                            cornerRadius = CornerRadius(18.dp.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+                        )
+                    }
+                }
             }
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
             .then(if (onOpen != null) Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { onOpen() } else Modifier.focusable())
@@ -406,10 +560,10 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.author, style = Yt.body(14.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (c.published.isNotBlank()) Text("  ·  ${c.published}", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                Text(c.author, style = Yt.body(14.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (c.published.isNotBlank()) Text("  ·  ${c.published}", style = Yt.body(13.sp, quiet), maxLines = 1)
             }
-            Text(c.text, style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 22.sp), maxLines = if (focused) 12 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            Text(c.text, style = Yt.body(15.sp, ink).copy(lineHeight = 22.sp), maxLines = if (focused) 12 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             val counts = listOfNotNull(
                 c.likes.takeIf { it.isNotBlank() && it != "0" }?.let { "${it.trim().replace(Regex("(?i)\\s*(likes|like)$"), "")} likes" },
                 c.replies.takeIf { it.isNotBlank() && it != "0" }?.let {
@@ -419,7 +573,7 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
                     (if (n == "1") "1 reply" else "$n replies") + if (onOpen != null && focused) "  \u203A" else "" /* (no "OK ›": looks critic round 12 found it cryptic, m-84) */
                 }
             ).joinToString("  ·  ")
-            if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
+            if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, quiet), modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
@@ -433,7 +587,10 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
     val play = remember { FocusRequester() }
     // (Neon Tokyo OS: over a video still playing, the card takes no focus: it only says what comes)
     val passive = com.lumera.app.os.NeonOs.active && countdown.early
-    LaunchedEffect(countdown) { if (!passive) repeat(10) { delay(60); runCatching { play.requestFocus() } } }
+    // (asked at once, the card's first frame already with Play now in focus, and only until it
+    // has it: looks critic round 17 caught Play now unlit, m-99)
+    var playHas by remember(countdown) { mutableStateOf(false) }
+    LaunchedEffect(countdown) { if (!passive) repeat(12) { if (playHas) return@LaunchedEffect; runCatching { play.requestFocus() }; delay(50) } }
     var left by remember(countdown) { mutableStateOf(1f) }
     LaunchedEffect(countdown) {
         while (true) {
@@ -453,11 +610,12 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
             .padding(end = 56.dp, bottom = 48.dp)
             .width(if (small) 330.dp else 420.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Yt.Panel.copy(alpha = 0.94f))
+            .background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
             .padding(18.dp)
     ) {
-        val seconds = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt()
+        // (never "0" in an empty ring at its last instant: looks critic round 22, m-98)
+        val seconds = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt().coerceAtLeast(1)
         // (Neon Tokyo OS: says it as the hint under the deck does, "Up next in 7 s": looks critic
         // round 6 read "UP NEXT IN 7" beside "Up next in 9 s" as two voices)
         if (com.lumera.app.os.NeonOs.active) {
@@ -471,14 +629,21 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                         val inset = w / 2
                         val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
                         drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                        // (over the video's last seconds the ring runs out too, white, to the video's
+                        // end: a still grey ring read as a button out of focus, looks critic round 18, m-97)
+                        // (red on both cards, the seconds to the video's end in it over its last
+                        // seconds too: a thin light ring holding a mark said neither what nor when;
+                        // looks critic round 21, m-97/m-98)
                         drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                     }
-                    Text("$seconds", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold))
+                    Text("$seconds", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Up next", style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold))
-                    Text(if (passive) "Plays when this one ends" else "Plays in $seconds s", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                    // (the ring already says the seconds: "Plays in 7 s" beside it said it twice, looks critic round 13)
+                    // (what the seconds count to: the video's end, or the next one's start)
+                    Text(if (passive) "Plays when this video ends" else "Starts on its own", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
                 }
             }
         } else Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
@@ -504,11 +669,31 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         }
         Spacer(Modifier.height(12.dp))
         Text(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (v.channel.isNotBlank()) Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
+        // (Neon Tokyo OS: the channel and the length, what one decides by: looks critic round 21;
+        // asked of the video's own page when its card came without them, a few seconds at most:
+        // function critic round 22 found both missing on run 628's countdown)
+        var asked by remember(v.id) { mutableStateOf<Pair<String, Long>?>(null) }
+        if (com.lumera.app.os.NeonOs.active && (v.channel.isBlank() || v.durationMs <= 0)) LaunchedEffect(v.id) {
+            val meta = kotlinx.coroutines.withTimeoutOrNull(4_000L) { com.lumera.app.youtube.YtEngine.metadata(v.copy(playlistId = null)) }
+            if (meta != null) asked = meta.author.orEmpty() to meta.durationMs
+        }
+        val channel = v.channel.ifBlank { asked?.first.orEmpty() }
+        val length = v.durationMs.takeIf { it > 0 } ?: asked?.second?.takeIf { it > 0 }
+        val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(channel.takeIf { it.isNotBlank() }, length?.let { formatDuration(it) }).joinToString(" \u00B7 ") else v.channel
+        if (facts.isNotBlank()) Text(facts, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(14.dp))
-        if (passive) Text("Back to keep watching", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+        // (the Back key shown as a key and what it does, not an order: looks critic round 17 read
+        // "Back to keep watching" as one, m-97)
+        if (passive) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Back", style = Yt.body(11.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1,
+                modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp)
+            )
+            Spacer(Modifier.width(9.dp))
+            Text("Stay on this video", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+        }
         else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play)) { onPlay() }
+            TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play).onFocusChanged { playHas = it.hasFocus }) { onPlay() }
             TextChip("Cancel") { onCancel() }
         }
     }

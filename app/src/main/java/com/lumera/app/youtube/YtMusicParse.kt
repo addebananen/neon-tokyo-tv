@@ -38,7 +38,7 @@ object YtMusicParse {
     )
 
     /** A shelf; [moreId] is the page its title or "See all" leads to (an artist's every song), if any. */
-    data class Shelf(val title: String, val items: List<Item>, val moreId: String? = null)
+    data class Shelf(val title: String, val items: List<Item>, val moreId: String? = null, val moreParams: String? = null)
 
     data class Page(
         val title: String,
@@ -54,7 +54,10 @@ object YtMusicParse {
         val artistId: String? = null,
         /** An artist's header: the list its Shuffle plays and the list its Radio plays (watch playlist ids). */
         val shuffleId: String? = null,
-        val radioId: String? = null
+        val radioId: String? = null,
+        /** An artist's header: their YouTube channel (its subscribe button's), and how many follow or hear them. */
+        val channelId: String? = null,
+        val audience: String = ""
     )
 
     private val SHELVES = setOf(
@@ -90,6 +93,8 @@ object YtMusicParse {
         var artistId: String? = null
         var shuffleId: String? = null
         var radioId: String? = null
+        var channelId: String? = null
+        var audience = ""
         if (header != null) {
             title = text(header["title"])
             subtitle = text(header["subtitle"]).ifBlank { text(header["secondSubtitle"]) }
@@ -104,6 +109,15 @@ object YtMusicParse {
             }
             shuffleId = listIn("playButton")
             radioId = listIn("startRadioButton")
+            // (an artist's subscribe button names the YouTube channel their videos are on, not the
+            // music page's own id; following the page's id never lit Follow on their videos, and
+            // the count was never shown: function critic round 19)
+            findFirst(header) { key, _ -> key == "subscribeButtonRenderer" }?.let { b ->
+                channelId = b.str("channelId")?.takeIf { it.startsWith("UC") }
+                val subs = text(b["longSubscriberCountText"]).ifBlank { text(b["subscriberCountText"]) }
+                if (subs.isNotBlank()) audience = if (subs.any { it.isLetter() && it != 'K' && it != 'M' && it != 'B' }) subs else "$subs subscribers"
+            }
+            text(header["monthlyListenerCount"]).takeIf { it.isNotBlank() }?.let { audience = it }
             // (an album's or playlist's header of the 2024 layout, musicResponsiveHeaderRenderer, has
             // neither: its lists ride in its buttons, the play button's and the menu's; the radio is
             // the one named RDAMPL…. Without them an album could not be saved and its Radio began
@@ -126,7 +140,7 @@ object YtMusicParse {
         if (title.isBlank()) {
             findFirst(root) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { description = description.ifBlank { text(it["description"]) } }
         }
-        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId)
+        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId, channelId, audience)
     }
 
     /**
@@ -166,7 +180,7 @@ object YtMusicParse {
                 "gridRenderer", "gridContinuation" -> shelf.arr("items")?.mapNotNull { item(it) }.orEmpty()
                 else -> shelf.arr("contents")?.mapNotNull { item(it) }.orEmpty()
             }
-            if (items.isNotEmpty()) out += Shelf(title, items, moreOf(shelf))
+            if (items.isNotEmpty()) out += Shelf(title, items, moreOf(shelf), moreParamsOf(shelf))
             false
         }
         if (loose.isNotEmpty()) {
@@ -181,6 +195,13 @@ object YtMusicParse {
     )
     /** Results that aren't music: a podcast's episode, a podcast, a person's own channel. */
     private val NOT_MUSIC = setOf("episode", "podcast", "profile")
+
+    /** The params of the page [moreOf] leads to (an artist's discography: albums or singles), if any. */
+    private fun moreParamsOf(shelf: JsonObject): String? {
+        val title = shelf["title"] ?: shelf.obj("header")?.let { h -> findFirst(h) { _, o -> o.has("title") }?.get("title") }
+        runs(title).firstNotNullOfOrNull { it.second?.obj("browseEndpoint")?.takeIf { e -> e.str("browseId") != null } }?.let { return it.str("params") }
+        return shelf.obj("bottomEndpoint")?.obj("browseEndpoint")?.str("params")
+    }
 
     /** Where a shelf's title (or its "See all" at the foot) leads: a page's browse id, or null. */
     private fun moreOf(shelf: JsonObject): String? {
@@ -238,7 +259,9 @@ object YtMusicParse {
         val fixed = r.arr("fixedColumns")?.firstOrNull()?.obj()?.obj("musicResponsiveListItemFixedColumnRenderer")?.get("text")?.let { text(it) }.orEmpty()
         // (search rows put the time last on the second line: "Song • Queen • A Night at the Opera • 5:55")
         val time = fixed.takeIf { TIME.matches(it.trim()) } ?: rest.map { it.first.trim() }.lastOrNull { TIME.matches(it) }
-        val words = rest.map { it.first }.joinToString("").trim()
+        // (each column its own part: an artist's top songs give the artist, the plays and the album
+        // in columns of their own, which ran together as "Queen2.7B playsA Night At The Opera")
+        val words = columns.drop(1).map { c -> runs(c).joinToString("") { it.first }.trim() }.filter { it.isNotEmpty() }.joinToString(" \u2022 ")
         val type = typeOf(pageType, videoId, nav ?: findFirst(r) { key, _ -> key == "watchEndpoint" }?.let { JsonObject().apply { add("watchEndpoint", it) } }, rest.firstOrNull()?.first)
         if (title.isBlank() || (videoId == null && browseId == null)) return null
         val (artist, artistId) = artistOf(rest)
@@ -324,11 +347,26 @@ object YtMusicParse {
      * The songs of a radio or a queue (the "next" answer's playlist panel), in order. A song's
      * wrapper may carry its music video as a counterpart: that one is the same song, left out.
      */
-    fun queue(root: JsonElement): List<Item> {
+    fun queue(root: JsonElement, preferSongs: Boolean = false, swapped: MutableMap<String, String>? = null): List<Item> {
         val out = mutableListOf<Item>()
         walk(root) { key, value ->
             when {
                 key == "counterpart" -> false
+                // (Neon Tokyo OS: [preferSongs], a music video whose song is beside it as its
+                // counterpart plays as that song, the record, as YouTube Music's Song mode does:
+                // function critic round 21 found a radio of official videos, their intros skipped
+                // as "non-music", covers guessed and lyrics timed to the record)
+                preferSongs && key == "playlistPanelVideoWrapperRenderer" && value.isJsonObject -> {
+                    val w = value.asJsonObject
+                    val primary = w.obj("primaryRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) }
+                    val song = w.arr("counterpart")?.firstNotNullOfOrNull { c -> c.obj()?.obj("counterpartRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) } }
+                        ?.takeIf { it.type == Type.Song }
+                    if (primary != null && primary.type != Type.Song && song != null) {
+                        out += song.copy(albumId = song.albumId ?: primary.albumId)
+                        if (song.videoId != null && primary.videoId != null) swapped?.put(song.videoId, primary.videoId)
+                    } else primary?.let { out += it }
+                    false
+                }
                 key == "playlistPanelVideoRenderer" && value.isJsonObject -> { panelItem(value.asJsonObject)?.let { out += it }; false }
                 else -> true
             }
@@ -463,6 +501,21 @@ object YtMusicParse {
             el.isJsonObject -> for ((k, v) in el.asJsonObject.entrySet()) { if (visit(k, v)) walk(v, visit) }
             el.isJsonArray -> for (v in el.asJsonArray) walk(v, visit)
         }
+    }
+
+    /**
+     * Neon Tokyo OS: a YouTube channel page's banner from the web client's browse answer: the new
+     * page header's image banner, else the older header's TV banner or banner; the widest picture.
+     */
+    fun bannerOf(root: JsonElement): String? {
+        // (the header first; else anywhere in the answer, where a page header moved)
+        val header = root.obj()?.obj("header") ?: root.obj() ?: return null
+        val widest = { a: JsonArray? -> a?.mapNotNull { it.obj() }?.maxByOrNull { o -> o.get("width")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0 }?.str("url") }
+        val url = widest(findFirst(header) { key, _ -> key == "imageBannerViewModel" }?.obj("image")?.arr("sources"))
+            ?: widest(findFirst(header) { key, _ -> key == "tvBanner" }?.arr("thumbnails"))
+            ?: widest(findFirst(header) { key, _ -> key == "banner" }?.arr("thumbnails"))
+            ?: widest(findFirst(root) { key, _ -> key == "imageBannerViewModel" }?.obj("image")?.arr("sources"))
+        return url?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
     }
 
     /** The first object found (depth first) whose key and value pass [test]. */

@@ -76,11 +76,15 @@ object YtParty {
         val skip: SkipRule = SkipRule.Anyone,
         val paused: Boolean = false,
         val turns: Boolean = true,
+        /** Neon Tokyo OS: guests may pause and play the music from their phones (off: only the TV). */
+        val guestPause: Boolean = false,
         val people: List<Person> = emptyList(),
         /** Neon Tokyo OS: only phones that scan the QR get in (the typed code is turned away). */
         val scanOnly: Boolean = false,
         /** Neon Tokyo OS: the party's last few happenings, newest first, for the host's sheet. */
-        val recent: List<String> = emptyList()
+        val recent: List<String> = emptyList(),
+        /** When [lastEvent] came (uptime ms), so other notices wait their turn behind it. */
+        val lastEventAt: Long = 0L
     ) {
         /** KX742M as KX7-42M, easier to read out loud. */
         val pretty: String get() = code.take(3) + "-" + code.drop(3)
@@ -119,7 +123,8 @@ object YtParty {
     private val seenMessages = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 400
     }
-    private val lists = HashMap<String, YtVideo>()
+    // (in the order they came, so the oldest album goes first once there are many: function critic round 24)
+    private val lists = LinkedHashMap<String, YtVideo>()
     private var lastSkipAt = 0L
     private var lastActivityAt = 0L
     private var watched: Player? = null
@@ -169,6 +174,7 @@ object YtParty {
             // (a "Vote" kept from before votes were taken out reads as Anyone)
             skip = runCatching { SkipRule.valueOf(rules.getString("skip", null) ?: "Anyone") }.getOrDefault(SkipRule.Anyone),
             turns = rules.getBoolean("turns", true),
+            guestPause = rules.getBoolean("gpause", false),
             scanOnly = sec != null && rules.getBoolean("scan", false)
         )
         _info.value = info
@@ -178,6 +184,8 @@ object YtParty {
         // A random client id: public brokers can list who is connected, and the room code must not show there
         clients = BROKERS.map { uri -> connect(uri, "nt-" + randomHex(8)) }
         s.launch { YtPlayback.state.collectLatest { delay(300); watchPlayer(); publishState() } }
+        // (Neon Tokyo OS: a playlist of the TV's own changed: to the phones at once)
+        if (NeonOs.active) s.launch { YtLocalLists.changes.collectLatest { delay(600); publishState() } }
         s.launch {
             while (isActive) {
                 delay(15_000)
@@ -226,6 +234,7 @@ object YtParty {
         owner.clear()
         lists.clear()
         againSent = -1
+        listsSent = -1
         lastLib = null
         removed.clear()
         lobby = null
@@ -248,6 +257,14 @@ object YtParty {
     fun setPaused(paused: Boolean) {
         _info.value = _info.value?.copy(paused = paused)
         Log.i("NeonYouTube", "party adding ${if (paused) "paused" else "open"}")
+        publishState(force = true)
+    }
+
+    /** Guests may pause and play the music from their phones, or only the TV (function critic round 14). */
+    fun setGuestPause(on: Boolean) {
+        _info.value = _info.value?.copy(guestPause = on)
+        app?.getSharedPreferences("neon_party_rules", Context.MODE_PRIVATE)?.edit()?.putBoolean("gpause", on)?.apply()
+        Log.i("NeonYouTube", "party guests pause $on")
         publishState(force = true)
     }
 
@@ -306,6 +323,10 @@ object YtParty {
         val g = m.optString("g").take(40)
         val sec = secret ?: return
         if (g.isEmpty()) return
+        // (Neon Tokyo OS: a knock before the lobby is ready is left for the phone's next one, not
+        // counted as answered: run 591's Lea got "in" 0.7 s before the lobby opened and never came
+        // in; function critic round 16)
+        val l = lobby ?: run { Log.i("NeonYouTube", "party knock before the lobby opened: waits for the next"); return }
         val now = System.currentTimeMillis()
         // a phone knocks every few seconds until answered: once in 2 s is enough
         if (now - (knocks[g] ?: 0L) < 2_000) return
@@ -318,7 +339,6 @@ object YtParty {
             else -> JSONObject().put("op", "in").put("s", sec)
         }
         Log.i("NeonYouTube", "party knock from $name: ${answer.optString("op")}")
-        val l = lobby ?: return
         val bytes = l.encrypt(answer.put("m", randomHex(6)).toString())
         clients.forEach { runCatching { publishRaw(it, "$lobbyBase/to/$g", bytes, retained = false) } }
     }
@@ -456,11 +476,20 @@ object YtParty {
 
     /** [MusicListens.version] when the phones last got the TV's songs played lately. */
     private var againSent = -1
+    /** [YtLocalLists.changes] when the phones last got the TV's own playlists (function critic round 20). */
+    private var listsSent = -1
 
     private fun publishState(force: Boolean = false) {
         if (_info.value == null || clients.none { it.isConnected }) return
         // (Neon Tokyo OS: a song the box kept while the party plays goes to the phones' From the
         // TV tab too; with no account that list is all the tab has, and it is cheap to send)
+        // (and a playlist of the TV's own changed while the party plays: sent again, signed out)
+        val listsNow = YtLocalLists.changes.value
+        if (NeonOs.active && YtEngine.account.value == null && listsSent >= 0 && listsSent != listsNow) {
+            listsSent = listsNow
+            againSent = MusicListens.version
+            scope?.launch { publishLibrary() }
+        } else if (listsSent < 0) listsSent = listsNow
         if (NeonOs.active && againSent != MusicListens.version) {
             val first = againSent < 0
             againSent = MusicListens.version
@@ -488,12 +517,16 @@ object YtParty {
         val q = JSONArray()
         s.upNext.take(40).forEachIndexed { i, v -> q.put(song(v, s.addedBy[v.id]).apply { if (i < s.queued) put("m", 1) }) }
         o.put("q", q)
+        // (Neon Tokyo OS: the songs on the phones' screen whose covers the TV doesn't know yet are
+        // looked up, and the phones told again once they come: function critic round 22)
+        askCovers(listOfNotNull(s.video?.takeIf { s.music || s.showVideo }) + s.upNext.take(40))
         o.put("g", JSONArray(activeGuests()))
         if (NeonOs.active) _info.value?.let { i ->
             o.put("rule", when (i.skip) { SkipRule.Anyone -> "any"; SkipRule.TvOnly -> "tv" })
             if (i.paused) o.put("lock", true)
             // The page hides "Play next" while guests take turns, and offers to take back one's own songs
             if (i.turns) o.put("turns", true)
+            if (i.guestPause) o.put("gp", true)
             o.put("unq", 1)
         }
         val text = o.toString()
@@ -506,29 +539,75 @@ object YtParty {
     }
     private var lastStateAt = 0L
 
+    /** Songs whose covers were asked for the phones this party (each once). */
+    private val coverAsked = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun askCovers(songs: List<YtVideo>) {
+        if (!NeonOs.active) return
+        val want = songs.filter { CoverArt.wanted(it) && CoverArt.known(it) == null && coverAsked.add(it.id) }
+        if (want.isEmpty()) return
+        scope?.launch {
+            var came = false
+            // (one that found none is asked again on a later send: function critic round 23)
+            want.forEach { if (runCatching { CoverArt.find(it) }.getOrNull() != null) came = true else coverAsked.remove(it.id) }
+            if (came) publishState()
+        }
+    }
+
     /** The host's liked songs and playlists, for the phones' "Från TV:n" tab. */
     private suspend fun publishLibrary() {
         // (Neon Tokyo OS: the songs this box has played lately, MusicListens, signed in or not: a
         // TV with no account still gives the phones something of its own to pick from)
         val again = if (NeonOs.active) MusicListens.all().take(40) else emptyList()
         if (YtEngine.account.value == null) {
-            if (again.isEmpty()) return
+            // (and the songs liked on this TV, as the phones' Liked songs: function critic round 17)
+            val likedHere = if (NeonOs.active) MusicListens.liked().take(80) else emptyList()
+            // (and the albums and playlists saved on this TV as its lists, their songs read from
+            // YouTube Music when a phone opens one: function critic round 18 found none sent)
+            val savedHere = if (NeonOs.active) MusicListens.saved().take(30) else emptyList()
+            // (and the playlists made on this TV that hold songs, read from the TV itself: function
+            // critic round 19)
+            val ownHere = if (NeonOs.active) YtLocalLists.lists().mapNotNull { (k, n) ->
+                val songs = YtLocalLists.items(k).filter { it.kind == YtVideo.Kind.Music }
+                if (songs.isEmpty()) null else YtVideo(
+                    id = "tv:$k", title = n, subtitle = osEn("På TV:n · ${songs.size} låtar", "On this TV · ${songs.size} songs"), channel = "",
+                    channelId = null, thumb = songs.first().thumb, durationMs = 0, badge = null, watchedPercent = 0, isLive = false,
+                    isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
+                )
+            }.take(20) else emptyList()
+            if (again.isEmpty() && likedHere.isEmpty() && savedHere.isEmpty() && ownHere.isEmpty()) return
             val o = JSONObject().put("v", 1).put("again", JSONArray().apply { again.forEach { put(song(it)) } })
-                .put("liked", JSONArray()).put("lists", JSONArray())
+                .put("liked", JSONArray().apply { likedHere.forEach { put(song(it)) } })
+                .put("lists", JSONArray().apply {
+                    (ownHere + savedHere).forEach { pl ->
+                        lists[pl.id] = pl
+                        put(JSONObject().put("id", pl.id).put("t", pl.title).put("th", pl.thumb ?: "").put("s", pl.subtitle.ifBlank { pl.channel }))
+                    }
+                })
             lastLib = o
             send("lib", o, retained = true)
-            Log.i(TAG, "library: ${again.size} songs played lately, no account")
+            Log.i(TAG, "library: ${again.size} songs played lately, ${likedHere.size} liked here, ${savedHere.size} lists saved here, ${ownHere.size} made here, no account")
             return
         }
         val playlists = runCatching { withTimeoutOrNull(15_000) { YtEngine.playlists() } }.getOrNull()
         // The liked songs are a playlist of the account's own (YouTube Music's "Liked music", else
         // "Liked videos"); the music feed's first row is only a fallback, it is not always them
         val likedCard = likedPlaylist(playlists)
+        // (Neon Tokyo OS: with no liked list found, none is sent: the music feed's first row went
+        // to the phones as the liked songs; function critic round 26)
         val liked = likedCard?.let { c -> runCatching { withTimeoutOrNull(15_000) { YtEngine.open(c) } }.getOrNull() }
-            ?: withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
+            ?: if (NeonOs.active) null else withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
         val o = JSONObject().put("v", 1)
         if (again.isNotEmpty()) o.put("again", JSONArray().apply { again.forEach { put(song(it)) } })
-        o.put("liked", JSONArray().apply { liked?.items?.filter { it.playable }?.take(80)?.forEach { put(song(it)) } })
+        // (only music, as on the TV's music tab: an account with no "Liked music" has its liked videos
+        // narrowed to the songs among them; Adrian, 24 Dec)
+        // (the songs the music tab read from all the pages, where it has: function critic round 26)
+        val likedSongs = liked?.items?.filter { it.playable }.orEmpty().let { all ->
+            if (!NeonOs.active || (likedCard != null && com.lumera.app.youtube.HomeRows.isMusicLikes(likedCard))) all
+            else com.lumera.app.youtube.HomeRows.likedSongsNow.takeIf { it.size >= all.count { v -> com.lumera.app.youtube.HomeRows.looksLikeMusic(v) } }
+                ?: all.filter { com.lumera.app.youtube.HomeRows.looksLikeMusic(it) }
+        }
+        o.put("liked", JSONArray().apply { likedSongs.take(80).forEach { put(song(it)) } })
         o.put("lists", JSONArray().apply {
             playlists?.items?.filterNot { it === likedCard }?.take(30)?.forEach { pl ->
                 val id = pl.playlistId ?: pl.id
@@ -624,23 +703,50 @@ object YtParty {
                 // covers), YouTube's videos only when it has too few
                 // (both asked at once, the whole answer within about 10 s: one after the other they took up
                 // to 20 s and the phone had given up; function critic round 12)
+                // (neither answering is said as such, not as "no results": function critic round 13)
+                var answered = !NeonOs.active
+                // (Neon Tokyo OS: and YouTube Music's albums for the words, a few, each opened on the
+                // phone as a list of its songs: function critic round 23 found songs alone)
+                var albums = emptyList<YtVideo>()
                 val (music, rows) = kotlinx.coroutines.coroutineScope {
-                    val yt = async { withTimeoutOrNull(10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }.orEmpty() }
-                    val mu = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.search(q) }.getOrNull() }.orEmpty()
-                        .flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id } else emptyList()
+                    val yt = async { withTimeoutOrNull(10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }?.also { answered = true }.orEmpty() }
+                    val muRows = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.searchOrNull(q) }.getOrNull() }?.also { answered = true }.orEmpty() else emptyList()
+                    val mu = muRows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id }
+                    albums = muRows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Playlist && YtMusicApi.pageOf(it) == YtMusicParse.Type.Album }.distinctBy { it.id }.take(4)
                     if (mu.size >= 6) { yt.cancel(); mu to emptyList<YtRow>() } else mu to yt.await()
                 }
                 val items = JSONArray()
                 (music + rows.flatMap { it.items }.filter { it.playable && !it.isLive }).distinctBy { it.id }.take(24).forEach { items.put(song(it)) }
-                if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music")
-                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items))
+                val albumsOut = JSONArray()
+                albums.forEach { a ->
+                    // (kept for the phone's "list" ask, a few hundred at most over a party)
+                    if (lists.size > 300) lists.keys.firstOrNull { it.startsWith("MPRE") }?.let { lists.remove(it) }
+                    lists.remove(a.id); lists[a.id] = a
+                    albumsOut.put(JSONObject().put("id", a.id).put("t", a.title).put("s", a.channel.ifBlank { a.subtitle }).apply { a.thumb?.let { put("th", it) } })
+                }
+                if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music, ${albums.size} albums" + if (!answered) ", YouTube didn't answer" else "")
+                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply {
+                    if (!answered && items.length() == 0) put("noanswer", true)
+                    if (albumsOut.length() > 0) put("albums", albumsOut)
+                })
             }
             "list" -> {
-                val pl = lists[m.optString("id")] ?: return
+                // (a list the TV no longer knows, after a restart, is answered as no answer: the phone
+                // waited out its own timeout before; function critic round 24)
+                // ("gone", not "no answer": asking again can't bring it back; the phone says so and
+                // reads the TV's library afresh; function critic round 25)
+                val pl = lists[m.optString("id")] ?: run {
+                    reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("gone", true))
+                    if (NeonOs.active) lastLib?.let { send("lib", it, retained = true) }
+                    return
+                }
                 if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
                 // (10 s, inside the phone's 20: a list YouTube never sent is said as no answer, not as
                 // an empty playlist; function critic round 12)
-                val row = runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()
+                // (a list saved on this TV has no card of YouTube's: its songs come from its YouTube Music page)
+                val row = if (pl.id.startsWith("tv:")) YtRow(pl.title, YtLocalLists.items(pl.id.removePrefix("tv:")).filter { it.kind == YtVideo.Kind.Music }, null, 0)
+                    else if (pl.raw == null && NeonOs.active) runCatching { withTimeoutOrNull(10_000) { YtMusicApi.page(pl.id) } }.getOrNull()?.let { p -> YtRow(p.title, p.songs, null, 0) }
+                    else runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()
                 val items = JSONArray()
                 row?.items?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
                 reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply { if (row == null) put("noanswer", true) })
@@ -660,6 +766,26 @@ object YtParty {
                 updateGuests()
                 publishState(force = true)
             }
+            "pause" -> {
+                // Neon Tokyo OS: a guest pauses or plays the music, when the host lets guests; the
+                // phone says which it wants, so two pressing at once don't undo each other
+                if (!NeonOs.active || YtPlayback.state.value.video == null) return
+                if (_info.value?.guestPause != true) { note(g, "tvpause", "Bara TV:n pausar musiken på det här partyt", "Only the TV pauses the music at this party"); return }
+                val forId = m.optString("id")
+                if (forId.isNotEmpty() && forId != YtPlayback.state.value.video?.id) { note(g, "ended", "Den låten hade redan tagit slut", "That song had already ended"); return }
+                // (once every few seconds for the whole party: a guest can't make the music stutter
+                // by pressing on and off; function critic round 15)
+                // (a press that changes nothing blocks no one: function critic round 16)
+                val play = m.optBoolean("play")
+                if (play == YtPlayback.isPlaying()) { publishState(force = true); return }
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastPauseAt < 3_000) { note(g, "slowpause", "Vänta ett ögonblick", "Wait a moment"); publishState(force = true); return }
+                lastPauseAt = nowMs
+                YtPlayback.togglePause()
+                event(if (play) osEn("$name startade musiken igen", "$name played the music") else osEn("$name pausade musiken", "$name paused the music"))
+                Log.i("NeonYouTube", "party ${if (play) "play" else "pause"} by $name")
+                publishState(force = true)
+            }
             "skip" -> {
                 if (YtPlayback.state.value.video == null) return
                 // (Neon Tokyo OS: a skip for a song that has already ended skips nothing: sent as one
@@ -672,7 +798,7 @@ object YtParty {
                 if (NeonOs.active && YtPlayback.state.value.upNext.isEmpty()) { note(g, "nothingnext", "Inget i kön att hoppa till", "Nothing in the queue to skip to"); return }
                 // Neon Tokyo OS: the host decides who skips: any guest at once, or only the TV
                 val rule = if (NeonOs.active) _info.value?.skip ?: SkipRule.Anyone else SkipRule.Anyone
-                if (rule == SkipRule.TvOnly) { note(g, "tvonly", "Bara TV:n hoppar över låtar i kväll", "Only the TV skips songs tonight"); return }
+                if (rule == SkipRule.TvOnly) { note(g, "tvonly", "Bara TV:n hoppar över låtar på det här partyt", "Only the TV skips songs at this party"); return }
                 // One skip per eight seconds for the whole party: two guests pressing at once skip one song, not two
                 val now = System.currentTimeMillis()
                 if (now - lastSkipAt < 8_000) { note(g, "skipped", "Någon hoppade precis över", "Someone just skipped"); return }
@@ -761,6 +887,9 @@ object YtParty {
     private val asks = HashMap<String, ArrayDeque<Long>>()
 
     /** A phone's searches and lists: 40 in ten minutes, a second and a half apart at the least. */
+    /** When a guest last paused or played the music (Neon Tokyo OS). */
+    private var lastPauseAt = 0L
+
     private fun askAllowed(g: String): Boolean = synchronized(asks) {
         val now = System.currentTimeMillis()
         val seen = asks.getOrPut(g) { ArrayDeque() }
@@ -781,7 +910,7 @@ object YtParty {
     private fun reply(g: String, o: JSONObject) = send("out/$g", o)
 
     private fun event(text: String) {
-        _info.value = _info.value?.let { it.copy(lastEvent = text, recent = (listOf(text) + it.recent).take(4)) }
+        _info.value = _info.value?.let { it.copy(lastEvent = text, recent = (listOf(text) + it.recent).take(4), lastEventAt = android.os.SystemClock.uptimeMillis()) }
         updateGuests()
     }
 

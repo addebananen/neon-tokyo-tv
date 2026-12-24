@@ -75,6 +75,9 @@ class YouTubeActivity : ComponentActivity() {
         com.lumera.app.os.OsSounds.init(this)
         com.lumera.app.os.OsAppLooks.load(this)
         MusicListens.init(this)
+        YtFollows.init(this)
+        YtReminders.init(this)
+        YtLocalLists.init(this)
         LocalResume.init(this)
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
@@ -94,6 +97,17 @@ class YouTubeActivity : ComponentActivity() {
         applyIntent(intent)
         if (NeonOs.active) watchNetwork()
         if (NeonOs.active) lifecycleScope.launch { YtCast.stopped.collect { id -> castStopped(id) } }
+        // (Neon Tokyo OS: a premiere asked to be reminded of says so as it begins, here and in the
+        // Control Center's notices: function critic round 17)
+        // (the look itself runs for as long as the box's app does: function critic round 18)
+        if (NeonOs.active) {
+            YtReminders.watch(this)
+            lifecycleScope.launch {
+                YtReminders.fired.collect { f ->
+                    model.toast(if (f.agoMin >= 3) "Began ${f.agoMin} min ago: ${f.reminder.title.take(60)}" else "Starting now: ${f.reminder.title.take(60)}")
+                }
+            }
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -252,6 +266,16 @@ class YouTubeActivity : ComponentActivity() {
                     // Neon Tokyo OS: the video in the corner over the tabs, channels and lists
                     if (NeonOs.active) MiniCorner(top)
                     val pending by model.pendingAdd.collectAsState()
+                    // (Neon Tokyo OS: the corner video held small while Play or queue is asked, so its
+                    // caption never runs under the sheet: looks critic round 18, m-79)
+                    if (NeonOs.active) {
+                        val asking = pending != null
+                        val me = remember { Any() }
+                        androidx.compose.runtime.DisposableEffect(asking) {
+                            com.lumera.app.youtube.ui.YtFocusSpot.holdSmall(me, asking)
+                            onDispose { com.lumera.app.youtube.ui.YtFocusSpot.holdSmall(me, false) }
+                        }
+                    }
                     val queued by remember { derivedQueued() }.collectAsState(0)
                     AddToQueueSheet(pending?.first, queued, onChoice = { c -> choose(c) }, onDismiss = { closeAddSheet() })
                     // Neon Tokyo OS: OK held on a card
@@ -379,7 +403,7 @@ class YouTubeActivity : ComponentActivity() {
                 mini.value = false
                 miniGrowing.value = false
                 model.push(YtScreen.Player)
-            }, preferUp = top is YtScreen.Channel)
+            }, preferUp = top is YtScreen.Channel, inRail = top == null)
         }
     }
 
@@ -410,6 +434,12 @@ class YouTubeActivity : ComponentActivity() {
         lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
     }
 
+    /** Neon Tokyo OS: a video (not a song) asked into the queue while nothing plays at all. */
+    // (and a video that has ended or stopped on a problem, with nothing after it: function critic round 16)
+    private fun idleVideo(video: YtVideo): Boolean = NeonOs.active && video.kind != YtVideo.Kind.Music && YtPlayback.state.value.let { s ->
+        s.video == null || (!s.songMode && s.upNext.isEmpty() && (s.problem != null || YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED))
+    }
+
     /** Neon Tokyo OS: what was picked in a card's menu (OK held on it). */
     private fun cardAction(video: YtVideo, action: com.lumera.app.youtube.ui.CardAction) {
         android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}")
@@ -420,16 +450,23 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.Play -> if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Queue) YtPlayback.pickFromQueue(this, video) else openCard(video, null, false)
             com.lumera.app.youtube.ui.CardAction.Open -> openCard(video, null, false)
             com.lumera.app.youtube.ui.CardAction.Listen -> openCard(video, null, true)
-            com.lumera.app.youtube.ui.CardAction.PlayNext -> {
+            // (Neon Tokyo OS: a video queued with nothing playing just plays, as a video, not as the
+            // sound an idle queue would start: function critic round 15 found no way to queue one then)
+            com.lumera.app.youtube.ui.CardAction.PlayNext -> if (idleVideo(video)) openCard(video, null, false) else {
                 YtPlayback.enqueue(this, video, next = true)
                 // (Neon Tokyo OS: with nothing playing, it starts: said so)
                 model.toast(if (NeonOs.active && YtPlayback.state.value.video?.id == video.id) "Playing" else "Plays next")
             }
-            com.lumera.app.youtube.ui.CardAction.AddToQueue -> {
+            com.lumera.app.youtube.ui.CardAction.AddToQueue -> if (idleVideo(video)) openCard(video, null, false) else {
                 YtPlayback.enqueue(this, video, next = false)
                 model.toast(if (NeonOs.active && YtPlayback.state.value.video?.id == video.id) "Playing" else "Added to queue  ·  #${YtPlayback.state.value.queued}")
             }
-            com.lumera.app.youtube.ui.CardAction.WatchLater -> lifecycleScope.launch {
+            // (Neon Tokyo OS, signed out: this TV's own Watch later, in the Library: function critic round 18)
+            com.lumera.app.youtube.ui.CardAction.WatchLater -> if (NeonOs.active && YtEngine.account.value == null) {
+                val on = YtLocalLists.toggle(YtLocalLists.WATCH_LATER, video)
+                if (YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(on)
+                model.toast(if (on) "Saved to Watch later on this TV" else "Taken out of Watch later on this TV")
+            } else lifecycleScope.launch {
                 val ok = YtEngine.keepIn("WL", video.id, true)
                 if (ok && YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(true)
                 model.toast(if (ok) "Saved to Watch later" else "YouTube didn't save it, try again")
@@ -442,24 +479,61 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.Album -> YtMusicApi.albumOf(video.id)?.let { model.push(YtScreen.MusicPage(it, "")) }
             com.lumera.app.youtube.ui.CardAction.MoreFrom -> {
                 val who = com.lumera.app.youtube.ui.channelName(video)
-                model.searchQuery.value = who
-                model.openSearch(music = video.kind == YtVideo.Kind.Music)
-                model.search(who)
+                fun bySearch() {
+                    model.searchQuery.value = who
+                    model.openSearch(music = video.kind == YtVideo.Kind.Music)
+                    model.search(who)
+                }
+                // (Neon Tokyo OS: a video's channel page from its details; the name searched only
+                // when YouTube doesn't say, function critic round 16)
+                if (NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable) lifecycleScope.launch {
+                    // (said at once, the details can take a few seconds: function critic round 17)
+                    if (video.channelId?.startsWith("UC") != true) model.toast("Opening $who\u2026")
+                    // (the page goes up only where the viewer still is: Back or another page while it
+                    // was looked up and it is dropped; function critic round 18)
+                    val from = model.stack.value
+                    val fromTab = model.tab.value
+                    val id = video.channelId?.takeIf { it.startsWith("UC") }
+                        ?: kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtEngine.metadata(video) }.getOrNull() }?.channelId?.takeIf { it.isNotBlank() }
+                    android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} ${id ?: "not said, searched by name"}")
+                    if (model.stack.value != from || model.tab.value != fromTab) { android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} dropped, the viewer moved on"); return@launch }
+                    if (id != null) model.push(YtScreen.Channel(id, who)) else { model.toast("Searching for $who"); bySearch() }
+                } else bySearch()
             }
             com.lumera.app.youtube.ui.CardAction.NotInterested -> lifecycleScope.launch {
+                // (Neon Tokyo OS, signed out, a card YouTube gave no way to turn down: kept on this
+                // TV, left out of the rows from now on; function critic round 20)
+                if (NeonOs.active && YtEngine.account.value == null && video.raw?.feedbackToken == null) {
+                    com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, true)
+                    model.dropCard(video.id)
+                    model.toast("Got it: it won't show on this TV again (the Library keeps it under Turned down)")
+                    return@launch
+                }
+                // (signed out, kept out on this TV too, whatever YouTube makes of its token: it
+                // came back on the next reload; function critic round 21)
+                if (NeonOs.active && YtEngine.account.value == null) com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, true)
                 val ok = YtEngine.notInterested(video)
-                model.toast(if (ok) "Got it: fewer videos like this" else "YouTube didn't take it, try again")
+                // (Neon Tokyo OS: and the card goes from its row: function critic round 17)
+                if ((ok || (NeonOs.active && YtEngine.account.value == null)) && NeonOs.active) model.dropCard(video.id)
+                model.toast(if (ok) "Got it: fewer videos like this" else if (NeonOs.active && YtEngine.account.value == null) "Got it: it won't show on this TV again" else "YouTube didn't take it, try again")
             }
             com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {
                 // (signed out, said at once, before any ask of YouTube that can only fail)
+                // (Neon Tokyo OS: signed out, an album or playlist is kept on this TV, in the music
+                // tab's "Saved on this TV": function critic round 16)
                 model.toast(when {
+                    com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && video.kind == YtVideo.Kind.Playlist -> when (MusicListens.toggleSaved(video)) {
+                        true -> "Saved on this TV"
+                        false -> "Taken out of Saved on this TV"
+                        null -> "This list can't be kept on this TV, sign in to save it"
+                    }
                     com.lumera.app.os.NeonOs.active && YtEngine.account.value == null -> "Sign in to save to your library"
                     YtEngine.savePlaylist(video) -> "Saved to your library"
                     else -> "YouTube didn't save it, try again"
                 })
             }
             // (the menu opens the playlists in its own place)
-            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist -> {}
+            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep -> {}
             // (a song card listened to starts with nothing queued, so YouTube's radio follows it)
             com.lumera.app.youtube.ui.CardAction.StartRadio -> {
                 if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Card) openCard(video, null, true)
@@ -473,6 +547,73 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast("Removed from the queue")
             }
             com.lumera.app.youtube.ui.CardAction.Dislike -> YtPlayback.toggleDislike()
+            com.lumera.app.youtube.ui.CardAction.Follow -> lifecycleScope.launch {
+                // (a YouTube Music artist's card: the artist's own channel, read from its page, with
+                // the page kept, so it shows in "Artists you follow" and Subscriptions reads that
+                // channel, not the music page's id: function critic round 20)
+                val artist = YtMusicApi.pageOf(video) == YtMusicParse.Type.Artist
+                val kept = if (artist) YtFollows.byMusic(video.id) else null
+                // (one ask at a time, said while the artist's channel is looked up: a second OK
+                // toggled it back; function critic round 21)
+                if (followBusy) return@launch
+                followBusy = true
+                if (artist && kept == null) model.toast("Following ${video.title.take(40)}…")
+                // (an artist's page that didn't answer in time: said so, to be asked again, rather
+                // than following the music page's own id, whose feed has no uploads; function
+                // critic round 22)
+                val id = try {
+                    when {
+                        kept != null -> kept.id
+                        artist -> kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.page(video.id) }.getOrNull() }
+                            .let { page -> if (page == null) null else page.channelId ?: video.id }
+                        else -> video.channelId ?: video.id
+                    }
+                } finally { followBusy = false }
+                if (id == null) {
+                    model.toast("YouTube Music didn\u2019t answer: press Follow again")
+                    return@launch
+                }
+                // (the artist's channel already followed from its YouTube page: the music page is tied
+                // to it, not the channel let go; function critic round 21)
+                if (artist && kept == null && YtFollows.isFollowed(id)) {
+                    YtFollows.attachMusic(id, video.id, video.thumb)
+                    model.toast("Following on this TV: new videos show in Subscriptions")
+                    return@launch
+                }
+                model.toast(when (YtFollows.toggle(id, video.title, video.thumb, music = if (artist) video.id else null)) {
+                    true -> "Following on this TV: new videos show in Subscriptions"
+                    false -> "No longer followed on this TV"
+                    null -> YtFollows.refusal()
+                })
+            }
+            // (the list the card was shown in: function critic round 21)
+            com.lumera.app.youtube.ui.CardAction.OpenList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.listName(key)?.let { name ->
+                model.push(YtScreen.Grid(name, "ON THIS TV") { YtLocalLists.listRow(key) })
+            } }
+            com.lumera.app.youtube.ui.CardAction.LeaveList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.listName(key)?.let { name ->
+                YtLocalLists.set(key, video, false)
+                model.toast("Taken out of “${name.take(40)}”")
+            } }
+            // (the menu asked once more on the row itself before this came)
+            // (from a card of the list itself too, in the Library's row of them: function critic round 23)
+            com.lumera.app.youtube.ui.CardAction.PlayList -> YtLocalLists.keyOfCard(video.id)?.let { key -> YtLocalLists.listRow(key)?.let { r ->
+                val playable = r.items.filter { it.playable }
+                if (playable.isNotEmpty()) openCard(playable.first(), r.copy(items = playable), playable.count { it.kind == YtVideo.Kind.Music } * 2 > playable.size)
+            } }
+            com.lumera.app.youtube.ui.CardAction.DropList -> (com.lumera.app.youtube.ui.YtCardMenu.listKey ?: YtLocalLists.keyOfCard(video.id))?.let { key -> YtLocalLists.listName(key)?.let { name ->
+                YtLocalLists.dropList(key)
+                model.toast("“${name.take(40)}” deleted from this TV")
+            } }
+            com.lumera.app.youtube.ui.CardAction.Forget -> {
+                LocalResume.remove(video.id)
+                model.toast("Removed from History on this TV")
+            }
+            com.lumera.app.youtube.ui.CardAction.Unlike -> {
+                if (MusicListens.isLiked(video.id)) MusicListens.like(video, false)
+                com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.LIKED, video, false)
+                YtPlayback.likedChanged(video.id, false)
+                model.toast("Taken out of Liked on this TV")
+            }
             com.lumera.app.youtube.ui.CardAction.Party -> if (YtParty.info.value == null) YtParty.start(this) else model.partySheet.value = true
             com.lumera.app.youtube.ui.CardAction.PagePlay, com.lumera.app.youtube.ui.CardAction.PageShuffle,
             com.lumera.app.youtube.ui.CardAction.PagePlayNext, com.lumera.app.youtube.ui.CardAction.PageAddToQueue,
@@ -481,8 +622,71 @@ class YouTubeActivity : ComponentActivity() {
                 val gone = YtPlayback.clearQueue()
                 model.toast(if (gone == 1) "1 song taken out of the queue" else "$gone songs taken out of the queue")
             }
+            com.lumera.app.youtube.ui.CardAction.ListUp, com.lumera.app.youtube.ui.CardAction.ListDown -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key ->
+                if (!YtLocalLists.move(key, video.id, if (action == com.lumera.app.youtube.ui.CardAction.ListUp) -1 else 1)) model.toast("It can't move further")
+            }
+            com.lumera.app.youtube.ui.CardAction.Restore -> {
+                com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, false)
+                com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.DISLIKED, video, false)
+                if (video.id in MusicListens.disliked()) MusicListens.dislike(video, false)
+                YtPlayback.dislikedChanged(video.id, false)
+                model.undropCard(video.id)
+                model.toast("Back in the rows on this TV")
+            }
+            com.lumera.app.youtube.ui.CardAction.SaveQueue -> {
+                val s = YtPlayback.state.value
+                // (the songs queued, not the radio YouTube plays after them; with nothing queued by
+                // hand, the list playing: function critic round 23)
+                val songs = listOfNotNull(s.video) + (if (s.queued > 0) s.upNext.take(s.queued) else s.upNext)
+                val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date())
+                // (signed in: a new private playlist of the account's, the first song in it as it is
+                // made, the rest added one by one; function critic round 24)
+                if (YtEngine.account.value != null) {
+                    if (saveQueueJob?.isActive == true) return
+                    // (the time in its name, and the new one found as the list that wasn't there before:
+                    // two saves on one day found the first one's list; function critic round 25)
+                    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
+                    val name = "Queue, $day $time"
+                    val first = songs.firstOrNull() ?: return
+                    saveQueueJob = lifecycleScope.launch {
+                        model.toast("Saving the queue to your playlists\u2026")
+                        // (null when YouTube didn't say: then only the list of that very name is taken,
+                        // never one that only holds the first song, which may be an old list of the
+                        // listener's own; function critic round 26)
+                        val before = runCatching { YtEngine.playlistsOrNull(first.id) }.getOrNull()?.map { it.id }?.toSet()
+                        if (!YtEngine.newPlaylist(name, first.id)) { model.toast("YouTube didn\u2019t make the playlist, try again"); return@launch }
+                        var id: String? = null
+                        for (wait in longArrayOf(0L, 1_500L, 3_000L)) {
+                            if (wait > 0) kotlinx.coroutines.delay(wait)
+                            val now = runCatching { YtEngine.playlistsFor(first.id) }.getOrDefault(emptyList())
+                            id = (now.firstOrNull { (before == null || it.id !in before) && it.title == name }
+                                ?: if (before != null) now.firstOrNull { it.id !in before && it.has } else null)?.id
+                            if (id != null) break
+                        }
+                        var kept = 1
+                        if (id != null) for (v in songs.drop(1).distinctBy { it.id }.filter { it.id != first.id }.take(199)) if (YtEngine.keepIn(id, v.id, true)) kept++
+                        android.util.Log.i("NeonYouTube", "save queue: \"$name\" ${if (id == null) "made, its id not found" else "with $kept of ${songs.size} songs"}")
+                        model.toast(if (id == null && songs.size > 1) "Saved \u201C$name\u201D with its first song: YouTube didn\u2019t say where the rest go"
+                            else "Saved as \u201C$name\u201D in your playlists: ${if (kept == 1) "1 song" else "$kept songs"}")
+                    }
+                    return
+                }
+                val made = com.lumera.app.youtube.YtLocalLists.newListOf("Queue, $day", songs)
+                val kept = made?.let { com.lumera.app.youtube.YtLocalLists.items(it.first).size } ?: 0
+                model.toast(when {
+                    made != null -> "Saved as \u201C${made.second}\u201D on this TV: ${if (kept == 1) "1 song" else "$kept songs"}"
+                    com.lumera.app.youtube.YtLocalLists.lists().size >= com.lumera.app.youtube.YtLocalLists.MAX_LISTS -> "This TV keeps ${com.lumera.app.youtube.YtLocalLists.MAX_LISTS} playlists: delete one first"
+                    else -> "Not saved, try again"
+                })
+            }
         }
     }
+
+    /** Neon Tokyo OS: a TV playlist asked to be deleted, and when: a second ask within 5 s deletes it. */
+    private var followBusy = false
+
+    /** Neon Tokyo OS: the account's "Save queue" while it adds the songs one by one (a second ask meanwhile does nothing). */
+    private var saveQueueJob: kotlinx.coroutines.Job? = null
 
     /** Neon Tokyo OS: one card menu's ask for a page's songs at a time (a second OK while it loads does nothing). */
     private var pageJob: kotlinx.coroutines.Job? = null
@@ -502,6 +706,33 @@ class YouTubeActivity : ComponentActivity() {
                 return@launch
             }
             android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}, ${songs.size} songs from its page")
+            val videoList = MusicListens.isVideoList(video.id)
+            // (played whole from its card: kept for Listen again, as from its page; never a YouTube
+            // video playlist, which is no music: function critic round 19)
+            if (!videoList && (action == com.lumera.app.youtube.ui.CardAction.PagePlay || action == com.lumera.app.youtube.ui.CardAction.PageShuffle)) MusicListens.addPage(page)
+            // (a YouTube video playlist kept on this TV plays as videos: function critic round 18)
+            if (videoList) {
+                val list = video.id.removePrefix("VL")
+                val vids = songs.mapIndexed { i, v -> v.copy(kind = YtVideo.Kind.Video, playlistId = list, playlistIndex = i) }
+                when (action) {
+                    com.lumera.app.youtube.ui.CardAction.PagePlay, com.lumera.app.youtube.ui.CardAction.PageShuffle ->
+                        playVideos(vids, action == com.lumera.app.youtube.ui.CardAction.PageShuffle, uploadsAfter = false)
+                    // (queued as videos too, never as songs: function critic round 19)
+                    com.lumera.app.youtube.ui.CardAction.PagePlayNext, com.lumera.app.youtube.ui.CardAction.PageAddToQueue -> {
+                        val some = vids.take(50)
+                        val s = YtPlayback.state.value
+                        val idle = s.video == null || (YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED && s.upNext.isEmpty())
+                        val next = action == com.lumera.app.youtube.ui.CardAction.PagePlayNext && !idle
+                        // (with nothing playing, they play in the player, as videos, the rest after:
+                        // function critic round 20 found the first start sound-only)
+                        if (idle) playVideos(some, false, uploadsAfter = false)
+                        else (if (next) some.asReversed() else some).forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = next) }
+                        model.toast(if (idle) "Playing ${page.title.ifBlank { video.title }}" else if (next) "${some.size} videos play next" else "${some.size} videos added to the queue")
+                    }
+                    else -> model.toast("A list of videos has no radio")
+                }
+                return@launch
+            }
             when (action) {
                 com.lumera.app.youtube.ui.CardAction.PagePlay -> playAll(songs, false)
                 com.lumera.app.youtube.ui.CardAction.PageShuffle -> {
@@ -567,8 +798,30 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
+        // Neon Tokyo OS: a card of this TV's own playlist opens its page (function critic round 23)
+        YtLocalLists.keyOfCard(video.id)?.let { key ->
+            YtLocalLists.listName(key)?.let { name -> model.push(YtScreen.Grid(name, "ON THIS TV") { YtLocalLists.listRow(key) }) }
+            return
+        }
         // Neon Tokyo OS: an album, playlist or artist from YouTube Music opens its own page
         if (NeonOs.active && YtMusicApi.pageOf(video) != null) {
+            model.push(YtScreen.MusicPage(video.id, video.title))
+            return
+        }
+        // (a list kept with no card of YouTube's to open it by, as the music page of its id; never
+        // sent to YouTube's grid with nothing to ask by: function critic round 17)
+        // (a YouTube video playlist kept on this TV opens as YouTube's page of videos and plays with
+        // its picture, not as a sound-only music page: function critic round 18)
+        if (NeonOs.active && video.raw == null && video.kind == YtVideo.Kind.Playlist && MusicListens.isVideoList(video.id)) {
+            val list = video.id.removePrefix("VL")
+            model.push(YtScreen.Grid(video.title, "PLAYLIST") {
+                YtMusicApi.page(video.id)?.let { p ->
+                    YtRow(p.title.ifBlank { video.title }, p.songs.mapIndexed { i, v -> v.copy(kind = YtVideo.Kind.Video, playlistId = list, playlistIndex = i) }, null, 0)
+                }
+            })
+            return
+        }
+        if (NeonOs.active && video.raw == null && video.kind == YtVideo.Kind.Playlist && (video.id.startsWith("VL") || video.id.startsWith("MPRE"))) {
             model.push(YtScreen.MusicPage(video.id, video.title))
             return
         }
@@ -610,12 +863,19 @@ class YouTubeActivity : ComponentActivity() {
         // player to mix: it keeps that order, so Shuffle off puts the album back as it is (critic
         // round 5: mixed here, the mixed order was what Shuffle off went back to)
         val os = NeonOs.active
-        val first = (if (shuffle && os) songs.randomOrNull() else if (shuffle) songs.shuffled().firstOrNull() else songs.firstOrNull()) ?: return
+        // (never starting on a song disliked here: the player leaves the rest of them out, but the
+        // first was played as picked; function critic round 18)
+        val nope = if (os) MusicListens.disliked() else emptySet()
+        val pool = songs.filter { it.id !in nope }.ifEmpty { songs }
+        val first = (if (shuffle && os) pool.randomOrNull() else if (shuffle) pool.shuffled().firstOrNull() else pool.firstOrNull()) ?: return
         // (the rest handed over from the song after it round to the one before it: Shuffle off then
         // goes on from the playing song's own place in the album, not from its first track; function
         // critic round 6)
         val at = songs.indexOf(first)
-        val list = if (shuffle && !os) listOf(first) + songs.filterNot { it === first }.shuffled() else if (shuffle) listOf(first) + songs.drop(at + 1) + songs.take(at) else songs
+        val list = if (shuffle && !os) listOf(first) + songs.filterNot { it === first }.shuffled() else if (shuffle) listOf(first) + songs.drop(at + 1) + songs.take(at)
+            // (in order from the first song not disliked: with track 1 disliked, track 2 was played and
+            // then queued again behind itself; function critic round 19)
+            else listOf(first) + songs.drop(at + 1)
         mini.value = false
         miniGrowing.value = false
         // Neon Tokyo OS: Shuffle turns shuffle on as the mode, lit on Now Playing (the player
@@ -632,15 +892,16 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     /** Neon Tokyo OS: a channel's videos one after another (its Play all and Shuffle). */
-    private fun playVideos(videos: List<YtVideo>, shuffle: Boolean) {
+    private fun playVideos(videos: List<YtVideo>, shuffle: Boolean, uploadsAfter: Boolean = true) {
         val list = if (shuffle) videos.shuffled() else videos
         val first = list.firstOrNull() ?: return
         mini.value = false
         miniGrowing.value = false
         // (in order, the first plays as part of the channel's uploads list, UU…: once the row's
         // videos have played, the channel's older uploads follow rather than YouTube's picks)
-        val uploads = first.channelId?.takeIf { !shuffle && NeonOs.active && it.startsWith("UC") && it.length > 2 }?.let { "UU" + it.substring(2) }
+        val uploads = first.channelId?.takeIf { uploadsAfter && !shuffle && NeonOs.active && it.startsWith("UC") && it.length > 2 }?.let { "UU" + it.substring(2) }
         YtPlayback.play(this, if (uploads != null) first.copy(playlistId = uploads, playlistIndex = 0) else first, list.drop(1), false)
+        if (NeonOs.active) YtPlayback.playingAsList(list)
         android.util.Log.i("NeonYouTube", "channel play all: ${list.size} videos${if (shuffle) ", shuffled" else ""}${uploads?.let { ", then the uploads $it" } ?: ""}")
         model.push(YtScreen.Player)
     }
@@ -762,7 +1023,11 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("party_guest")
         }
         // Neon Tokyo OS: the live chat as last chosen (on unless turned off)
-        if (com.lumera.app.os.NeonOs.active && !chatRead) { chatRead = true; com.lumera.app.youtube.ui.liveChatOn.value = YtSettings.get(this).liveChat }
+        if (com.lumera.app.os.NeonOs.active && !chatRead) {
+            chatRead = true
+            com.lumera.app.youtube.ui.liveChatOn.value = YtSettings.get(this).liveChat
+            com.lumera.app.youtube.ui.chatReplayOn.value = YtSettings.get(this).chatReplay
+        }
         if (intent?.hasExtra("chat") == true && ciBox) {
             com.lumera.app.youtube.ui.liveChatOn.value = intent.getBooleanExtra("chat", false)
             intent.removeExtra("chat")
@@ -803,6 +1068,8 @@ class YouTubeActivity : ComponentActivity() {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search
             "explore" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Explore
+            "library" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Library
+            "account" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Account
         }
         // Neon Tokyo OS test hook: a search with a filter (`--es yt_search "city pop|Live"`)
         if (intent?.hasExtra("yt_search") == true && ciBox) intent.getStringExtra("yt_search")?.split('|')?.let { parts ->
@@ -963,7 +1230,9 @@ class YouTubeActivity : ComponentActivity() {
             override fun onAvailable(network: android.net.Network) {
                 if (skip) { skip = false; return }
                 lifecycleScope.launch {
-                    delay(1_500)
+                    // (until the network is checked to reach the internet, up to 10 s: asked again
+                    // before it was, a song failed once more and was skipped; function critic round 13)
+                    if (com.lumera.app.os.NeonOs.active) { for (i in 0 until 10) { delay(1_000); if (YtPlayback.onlineNow()) break } } else delay(1_500)
                     if (model.refreshIfFailed(model.tab.value)) android.util.Log.i("NeonYouTube", "network back: ${model.tab.value} loads again")
                     model.networkBack.tryEmit(Unit)
                     YtPlayback.networkBack()
