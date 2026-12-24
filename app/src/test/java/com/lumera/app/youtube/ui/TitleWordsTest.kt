@@ -74,4 +74,12 @@ class TitleWordsTest {
         assertEquals("25 Oct 2009", osDate("Published on Oct 25, 2009", today))
         assertEquals("3 hours ago", osDate("3 hours ago", today))
     }
+
+    @Test
+    fun aListKeepsItsKindWhileTheNameGivesWay() {
+        assertEquals(listOf("Ola Berg Lantern\u2026", "Single"), ytShorter(listOf("Ola Berg Lantern Choir", "Single")))
+        assertEquals(listOf("Ola Berg\u2026", "Single"), ytShorter(listOf("Ola Berg Lantern\u2026", "Single")))
+        assertEquals(listOf("Mira"), ytShorter(listOf("Mira", "Album")))
+        assertEquals(listOf("Mira Vale", "12K views"), ytShorter(listOf("Mira Vale", "12K views", "3d ago")))
+    }
 }
