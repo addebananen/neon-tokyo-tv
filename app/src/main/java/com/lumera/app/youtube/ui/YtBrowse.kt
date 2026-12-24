@@ -153,7 +153,7 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     }) {
                     when (t) {
                         YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
-                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
+                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions, or Follow a channel on its page"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = osEn("Ingen musik just nu", "No music right now"))
                         YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Explore -> FeedScreen(model, model.explore, open, hero = true, music = false, empty = osEn("Inget att utforska just nu", "Nothing to explore right now"))
