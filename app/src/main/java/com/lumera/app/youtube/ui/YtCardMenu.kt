@@ -330,7 +330,7 @@ private fun actionsFor(
             // (only for a card shown in that list's own row or page, and that list: function critic
             // round 21 found the first list holding it changed, and any card offering Delete)
             val listKey = YtCardMenu.listKey
-            if (com.lumera.app.os.NeonOs.active && !signedIn && listKey != null && com.lumera.app.youtube.YtLocalLists.has(listKey, video.id)) com.lumera.app.youtube.YtLocalLists.nameOf(listKey)?.let { name ->
+            if (com.lumera.app.os.NeonOs.active && !signedIn && listKey != null && com.lumera.app.youtube.YtLocalLists.has(listKey, video.id)) com.lumera.app.youtube.YtLocalLists.listName(listKey)?.let { name ->
                 val n = name.take(32)
                 if (!YtCardMenu.listPage) add(CardAction.OpenList to "Open “$n”")
                 add(CardAction.LeaveList to "Remove from “$n”")

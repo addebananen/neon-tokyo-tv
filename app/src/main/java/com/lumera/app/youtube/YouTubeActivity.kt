@@ -579,15 +579,15 @@ class YouTubeActivity : ComponentActivity() {
                 })
             }
             // (the list the card was shown in: function critic round 21)
-            com.lumera.app.youtube.ui.CardAction.OpenList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.nameOf(key)?.let { name ->
+            com.lumera.app.youtube.ui.CardAction.OpenList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.listName(key)?.let { name ->
                 model.push(YtScreen.Grid(name, "ON THIS TV") { YtLocalLists.listRow(key) })
             } }
-            com.lumera.app.youtube.ui.CardAction.LeaveList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.nameOf(key)?.let { name ->
+            com.lumera.app.youtube.ui.CardAction.LeaveList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.listName(key)?.let { name ->
                 YtLocalLists.set(key, video, false)
                 model.toast("Taken out of “${name.take(40)}”")
             } }
             // (the menu asked once more on the row itself before this came)
-            com.lumera.app.youtube.ui.CardAction.DropList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.nameOf(key)?.let { name ->
+            com.lumera.app.youtube.ui.CardAction.DropList -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key -> YtLocalLists.listName(key)?.let { name ->
                 YtLocalLists.dropList(key)
                 model.toast("“${name.take(40)}” deleted from this TV")
             } }

@@ -36,6 +36,8 @@ internal object MusicListens {
     /** [v] heard as music: first in the list (once), the oldest past [MAX] let go. */
     fun add(v: YtVideo) {
         val ctx = app ?: return
+        // (not while what is heard here is paused: function critic round 21)
+        if (com.lumera.app.os.NeonOs.active && !YtSettings.get(ctx).keepHistory) return
         if (!v.playable || v.isLive || v.isShorts || v.title.isBlank() || v.id in disliked()) return
         val kept = v.copy(raw = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, badge = null)
         val now = (listOf(kept) + all()).distinctBy { it.id }.take(MAX)
@@ -66,6 +68,33 @@ internal object MusicListens {
         val playsJson = JSONObject().apply { counts.forEach { (k, n) -> put(k, n) } }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).putString(PLAYS, playsJson.toString()).apply() }
         Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
+    }
+
+    /**
+     * Neon Tokyo OS: the songs heard here let go (Listen again, the plays behind Quick picks, the
+     * picks kept), from the YouTube settings (function critic round 21).
+     */
+    @Synchronized fun clearHeard() {
+        val ctx = app ?: return
+        cache = emptyList()
+        playsCache = null
+        pagesCache = null
+        picksRow = null
+        heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).remove(PLAYS).remove(PICKS).remove(PAGES).apply() }
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "listen again: all heard songs let go")
+    }
+
+    /** Neon Tokyo OS: the songs liked and disliked here let go (function critic round 21). */
+    @Synchronized fun clearLikes() {
+        val ctx = app ?: return
+        likedCache = emptyList()
+        nopeCache = emptySet()
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(LIKED).remove(NOPE).apply() }
+        version++
+        changes.value = version
     }
 
     // ---- Albums and playlists saved on this box, signed out (function critic round 16: Save led only to "sign in") ----

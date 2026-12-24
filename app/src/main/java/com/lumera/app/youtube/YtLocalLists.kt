@@ -70,6 +70,14 @@ internal object YtLocalLists {
     /** [video] put in list [key], or taken out when it is there; true: in it now. */
     @Synchronized fun toggle(key: String, video: YtVideo): Boolean = set(key, video, !has(key, video.id))
 
+    /** List [key] emptied (the TV's likes, dislikes, turned-down videos: function critic round 21). */
+    @Synchronized fun clear(key: String) {
+        val ctx = app ?: return
+        cache[key] = emptyList()
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(key).apply() }
+        changes.value = changes.value + 1
+    }
+
     /** [video] in list [key] ([on]) or not; true: in it now. */
     @Synchronized fun set(key: String, video: YtVideo, on: Boolean): Boolean {
         val ctx = app ?: return false
@@ -139,11 +147,11 @@ internal object YtLocalLists {
     fun isListType(type: Int): Boolean = keyOfType(type) != null
 
     /** This TV's own playlist [key]'s name (null: gone). */
-    fun nameOf(key: String): String? = lists().firstOrNull { it.first == key }?.second
+    fun listName(key: String): String? = lists().firstOrNull { it.first == key }?.second
 
     /** This TV's own playlist [key] whole, as a page's row (null: gone). */
     fun listRow(key: String): YtRow? {
-        val name = nameOf(key) ?: return null
+        val name = listName(key) ?: return null
         // (an emptied list still opens, to be filled again or deleted: function critic round 21)
         return YtRow(name, items(key), null, typeOf(key))
     }

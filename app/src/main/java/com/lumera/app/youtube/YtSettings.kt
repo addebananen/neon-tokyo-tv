@@ -85,10 +85,20 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getString(KEY_HISTORY, "").orEmpty().split('\u001F').filter { it.isNotBlank() }
         set(value) = prefs.edit().putString(KEY_HISTORY, value.take(MAX_HISTORY).joinToString("\u001F")).apply()
 
+    /**
+     * Neon Tokyo OS: whether the TV keeps what is watched and heard here (History on this TV, the
+     * songs behind Listen again and Quick picks, searches); off pauses it, as YouTube's own
+     * "Pause watch history" (function critic round 21).
+     */
+    var keepHistory: Boolean
+        get() = prefs.getBoolean("keep_history", true)
+        set(value) = prefs.edit().putBoolean("keep_history", value).apply()
+
     /** Puts [query] first in the search history (once, whatever its case). */
     fun rememberSearch(query: String) {
         val q = query.trim()
         if (q.length < 2) return
+        if (com.lumera.app.os.NeonOs.active && !keepHistory) return
         searchHistory = listOf(q) + searchHistory.filterNot { it.equals(q, ignoreCase = true) }
     }
 

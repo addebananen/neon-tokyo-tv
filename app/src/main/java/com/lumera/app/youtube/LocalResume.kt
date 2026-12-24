@@ -44,7 +44,8 @@ internal object LocalResume {
     @Synchronized fun put(video: YtVideo, posMs: Long) {
         load()
         cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
-        if (posMs >= 30_000L) touch(video.id)
+        // (not while the History on this TV is paused: function critic round 21)
+        if (posMs >= 30_000L && app?.let { YtSettings.get(it).keepHistory } != false) touch(video.id)
         put(video.id, posMs)
     }
 
@@ -90,6 +91,16 @@ internal object LocalResume {
     @Synchronized fun inHistory(id: String): Boolean {
         load()
         return id in hist
+    }
+
+    /** The History on this TV let go whole, with what counted as seen (function critic round 21). */
+    @Synchronized fun clearHistory() {
+        load()
+        hist.clear()
+        finished.clear()
+        cards.keys.retainAll(places.keys)
+        persist()
+        version.value++
     }
 
     @Synchronized fun remove(id: String) {

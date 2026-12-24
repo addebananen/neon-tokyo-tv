@@ -92,7 +92,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
 
     LazyColumn(contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("KONTO", style = YtType.eyebrow(12.sp))
+            Text(osEn("KONTO", "ACCOUNT"), style = YtType.eyebrow(12.sp))
             Row(Modifier.padding(top = 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (account?.avatar != null) {
                     AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape))
@@ -132,6 +132,28 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             item {
                 SettingRow(osEn("Länka med TV-kod", "Link with TV code"), osEn("En gång per mobil, fungerar även hemifrån", "Once per phone, works away from home too")) { model.push(YtScreen.LinkPhone) }
             }
+        }
+
+        // Neon Tokyo OS: what the TV keeps of what is watched and heard here, paused or let go, as
+        // YouTube's own history settings have it (function critic round 21 found no way to either)
+        if (com.lumera.app.os.NeonOs.active) {
+            item { Group("ON THIS TV") }
+            item {
+                ToggleRow("Keep history on this TV", "Videos watched, songs heard and searches, for History, Listen again and Quick picks", settings.keepHistory.also { rev }) {
+                    settings.keepHistory = !settings.keepHistory; rev++
+                }
+            }
+            item(key = "clear-history") { ClearRow("Clear History on this TV", "Videos watched here, and searches") {
+                com.lumera.app.youtube.LocalResume.clearHistory(); settings.searchHistory = emptyList(); model.toast("History on this TV cleared")
+            } }
+            item(key = "clear-heard") { ClearRow("Clear songs heard on this TV", "Listen again and the songs behind Quick picks") {
+                com.lumera.app.youtube.MusicListens.clearHeard(); model.toast("Songs heard on this TV cleared")
+            } }
+            item(key = "clear-likes") { ClearRow("Clear likes and dislikes on this TV", "Songs and videos liked, disliked or turned down here") {
+                com.lumera.app.youtube.MusicListens.clearLikes()
+                listOf(com.lumera.app.youtube.YtLocalLists.LIKED, com.lumera.app.youtube.YtLocalLists.DISLIKED, com.lumera.app.youtube.YtLocalLists.NOT_WANTED).forEach { com.lumera.app.youtube.YtLocalLists.clear(it) }
+                model.toast("Likes and dislikes on this TV cleared")
+            } }
         }
 
         item { Group("SPONSORBLOCK") }
@@ -174,6 +196,15 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 style = Yt.body(12.sp, Yt.Muted), modifier = Modifier.padding(top = 24.dp)
             )
         }
+    }
+}
+
+/** Neon Tokyo OS: a row that lets something go: OK once says so on the row, OK again does it. */
+@Composable
+private fun ClearRow(title: String, subtitle: String, onClear: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    SettingRow(if (armed) "Press OK again to clear" else title, if (armed) title else subtitle) {
+        if (armed) { armed = false; onClear() } else armed = true
     }
 }
 
