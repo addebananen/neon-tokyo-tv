@@ -45,7 +45,9 @@ internal object MusicListens {
         // (a song outside the page (a Play next, a guest's) no longer ends the page's play: the
         // rest of the album still counts as the album; function critic round 17)
         val page = playingPage?.takeIf { System.currentTimeMillis() - playingPageAt < 3 * 3_600_000L }
-        if (page != null && kept.id in page.second) heardFrom[kept.id] = page.first
+        // (the three hours run from the page's last song heard, not from its start: a long party
+        // playlist kept counting as the playlist; function critic round 18)
+        if (page != null && kept.id in page.second) { heardFrom[kept.id] = page.first; playingPageAt = System.currentTimeMillis() }
         else heardFrom.remove(kept.id)
         pageKnown.add(kept.id)
         cache = now
@@ -70,17 +72,24 @@ internal object MusicListens {
 
     private const val SAVED = "saved"
     @Volatile private var savedCache: List<YtVideo>? = null
+    /** The saved lists that are YouTube's video playlists: they open as videos, not as music (function critic round 18). */
+    @Volatile private var videoLists: Set<String> = emptySet()
+
+    /** [id] is a saved YouTube video playlist: it opens as a page of videos and plays with its picture. */
+    fun isVideoList(id: String): Boolean { saved(); return id in videoLists }
 
     /** The albums and playlists saved on this TV, newest first. */
     fun saved(): List<YtVideo> {
         savedCache?.let { return it }
         val ctx = app ?: return emptyList()
+        val videos = HashSet<String>()
         val list = runCatching {
             val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SAVED, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val title = o.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                if (o.optString("src") == "yt") videos.add(id)
                 // (known again as the page it is, after a restart too, so it opens as one and its
                 // menu offers Play and Shuffle: function critic round 17 found it opening nowhere)
                 YtMusicApi.notePage(id, if (o.optString("ty") == "al" || (o.optString("ty").isBlank() && id.startsWith("MPRE"))) YtMusicParse.Type.Album else YtMusicParse.Type.Playlist)
@@ -92,6 +101,7 @@ internal object MusicListens {
                 )
             }
         }.getOrDefault(emptyList())
+        videoLists = videos
         savedCache = list
         return list
     }
@@ -103,10 +113,18 @@ internal object MusicListens {
      * Null: nothing that can be opened again from what is kept.
      */
     fun savedKey(card: YtVideo): String? = when {
-        YtMusicApi.pageOf(card) != null || card.id.startsWith("MPRE") || card.id.startsWith("VL") -> card.id
-        card.playlistId?.isNotBlank() == true -> "VL" + card.playlistId
+        YtMusicApi.pageOf(card) != null || card.id.startsWith("MPRE") || card.id.startsWith("VL") -> card.id.takeUnless { mixOf(it) }
+        // (a Mix is made for the video it started from and can't be opened again as a list:
+        // function critic round 18 found "VLRD…" kept and never opening)
+        card.playlistId?.isNotBlank() == true && !mixOf(card.playlistId) -> "VL" + card.playlistId
         else -> null
     }
+
+    private fun mixOf(id: String): Boolean = id.removePrefix("VL").startsWith("RD")
+
+    /** A YouTube video playlist, kept from YouTube's own tab: not one of YouTube Music's pages. */
+    private fun fromVideos(card: YtVideo): Boolean =
+        YtMusicApi.pageOf(card) == null && !card.id.startsWith("MPRE") && !card.id.startsWith("VL") && card.playlistId?.isNotBlank() == true
 
     fun isSaved(id: String): Boolean = saved().any { it.id == id }
     fun isSaved(card: YtVideo): Boolean = savedKey(card)?.let { k -> saved().any { it.id == k } } == true
@@ -120,12 +138,14 @@ internal object MusicListens {
         val was = saved()
         val on = was.none { it.id == key }
         val now = if (on) (listOf(card.copy(id = key, raw = null, badge = null, watchedPercent = 0, kind = YtVideo.Kind.Playlist)) + was).take(60) else was.filter { it.id != key }
+        if (on && fromVideos(card)) videoLists = videoLists + key
         savedCache = now
         val arr = JSONArray()
         now.forEach { v ->
             arr.put(JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel).put("ci", v.channelId.orEmpty())
                 .put("th", v.thumb.orEmpty()).put("pl", v.playlistId.orEmpty())
-                .put("ty", if (YtMusicApi.pageTypeOf(v.id) == YtMusicParse.Type.Album) "al" else "pl"))
+                .put("ty", if (YtMusicApi.pageTypeOf(v.id) == YtMusicParse.Type.Album) "al" else "pl")
+                .put("src", if (v.id in videoLists) "yt" else "ytm"))
         }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(SAVED, arr.toString()).apply() }
         version++
@@ -179,6 +199,9 @@ internal object MusicListens {
             picksRow = picksRow?.let { r -> r.copy(items = r.items.filter { it.id != v.id }) }
         }
         runCatching { edit.apply() }
+        // (disliked, it is no longer liked: function critic round 18 found it kept in Liked on this
+        // TV and sent to the party phones as liked)
+        if (on && liked().any { it.id == v.id }) like(v, false)
         version++
         changes.value = version
         Log.i("NeonYouTube", "disliked here: ${v.title.take(40)} ${if (on) "left out from now on" else "taken back"}")
@@ -270,7 +293,7 @@ internal object MusicListens {
     @Volatile private var playingPage: Pair<String, Set<String>>? = null
     /** A song picked afresh (not a queue's next): the page's play is over unless the song is in it. */
     fun pickedAfresh(id: String) { val p = playingPage ?: return; if (id !in p.second) playingPage = null }
-    /** When [playingPage] was played: a page's play is over three hours after, whatever came between. */
+    /** When [playingPage]'s last song was heard: a page's play is over three hours after, whatever came between. */
     @Volatile private var playingPageAt = 0L
     /** The songs kept since each song's page was written down (the others keep the old guess). */
     private val pageKnown: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -315,7 +338,11 @@ internal object MusicListens {
             .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { counts[it.key] ?: it.value.size }.thenBy { e -> heardAll.indexOfFirst { it.channel.ifBlank { it.id } == e.key } })
             .take(2).map { it.value.first() }
         val lately = heardAll.filter { h -> top.none { it.channel.ifBlank { it.id } == h.channel.ifBlank { h.id } } }.distinctBy { it.channel.ifBlank { it.id } }.take(2)
-        val seeds = top + lately
+        // (and the two newest songs liked here, by artists not seeded yet: a like says more than a
+        // play; function critic round 18 found likes changing nothing in Quick picks)
+        val picked = (top + lately).map { it.channel.ifBlank { it.id } }.toSet()
+        val loved = liked().filter { it.channel.ifBlank { it.id } !in picked && it.id !in disliked() }.distinctBy { it.channel.ifBlank { it.id } }.take(2)
+        val seeds = top + lately + loved
         if (picksRow == null) loadPicks()
         val key = seeds.joinToString(",") { it.channel.ifBlank { it.id } }
         val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L

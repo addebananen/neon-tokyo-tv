@@ -535,7 +535,10 @@ object YtPlayback {
             speed = if (music) 1f else speed,
             repeat = repeatNow,
             shorts = shortsNow,
-            shuffled = shuffleNow
+            shuffled = shuffleNow,
+            // (signed out, a song liked here shows so from its first frame, not once its details
+            // come: function critic round 18 found Like liking it again when they never came)
+            liked = os && music && YtEngine.account.value == null && MusicListens.isLiked(video.id)
         )
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         player.setPlaybackSpeed(if (music) 1f else speed)
@@ -712,6 +715,8 @@ object YtPlayback {
      */
     class StandIn(val url: String, val board: String?, val boardEachMs: Int, val vtt: String?, val short: String? = null)
     @Volatile var standIn: StandIn? = null
+    /** How often the stand-in was prepared again after a fault, per video. */
+    private val standInTries = java.util.concurrent.ConcurrentHashMap<String, Int>()
     /** The stand-in plays now: its made-up 4K ladder stays as it is (the file has one size). */
     private var standInNow = false
 
@@ -1453,13 +1458,21 @@ object YtPlayback {
                 return true
             }
             // (the CI's stand-in has no YouTube streams to ask for again: it is prepared afresh)
-            if (standInNow && safeDecoderFor != video.id) {
+            // (half a second on, out of the error's own call, and twice per video: run 601's stand-in
+            // fell over again 213 ms after a re-prepare made inside it; function critic round 18)
+            if (standInNow && (standInTries[video.id] ?: 0) < 2) {
+                standInTries[video.id] = (standInTries[video.id] ?: 0) + 1
                 safeDecoderFor = video.id
                 val pos = player.currentPosition
-                Log.w("NeonYouTube", "stand-in for ${video.id} stopped (${error.errorCodeName}): prepared again from ${pos / 1000}s")
-                player.seekTo(pos)
-                player.prepare()
-                player.playWhenReady = true
+                Log.w("NeonYouTube", "stand-in for ${video.id} stopped (${error.errorCodeName}): prepared again from ${pos / 1000}s, try ${standInTries[video.id]}")
+                _state.update { if (it.video?.id == video.id) it.copy(problem = null, loading = true) else it }
+                scope.launch {
+                    delay(500)
+                    if (_state.value.video?.id != video.id || exo !== player) return@launch
+                    player.seekTo(pos)
+                    player.prepare()
+                    player.playWhenReady = true
+                }
                 return true
             }
             return recoverDecoder(player, video, error)
@@ -2047,6 +2060,13 @@ object YtPlayback {
                         if (want.isEmpty()) break
                     }
                     want.forEach { id -> lengthTries[id] = (lengthTries[id] ?: 0) + 3 }
+                    // (still untimed: asked again a minute on, at the queue's next change, up to
+                    // three rounds in all, so a network back later still times them: function
+                    // critic round 18 found them never asked again)
+                    if (want.isNotEmpty()) {
+                        delay(60_000)
+                        lengthAsked.removeAll(want.filter { (lengthTries[it] ?: 0) < 9 }.toSet())
+                    }
                 }
             }
         }
@@ -2664,9 +2684,14 @@ object YtPlayback {
                 // (nothing after it: YouTube Music's radio from it, without it and the songs turned
                 // down, else a pause; function critic round 17 found it playing on under "it won't
                 // play again")
+                // (paused at once while the radio is asked, and seeded by the last song heard that
+                // wasn't turned down, not by the one disliked: function critic round 18)
                 else scope.launch {
+                    exo?.pause()
                     val nope = MusicListens.disliked()
-                    val songs = runCatching { YtMusicApi.radio(video.id) }.getOrNull().orEmpty().filterNot { it.id == video.id || it.id in nope }
+                    val seed = s.history.firstOrNull { it.id != video.id && it.id !in nope && it.playable }
+                        ?: MusicListens.all().firstOrNull { it.id != video.id && it.id !in nope }
+                    val songs = runCatching { YtMusicApi.radio((seed ?: video).id) }.getOrNull().orEmpty().filterNot { it.id == video.id || it.id in nope }
                     val now = _state.value
                     if (now.video?.id != video.id) return@launch
                     when {
@@ -2885,6 +2910,18 @@ object YtPlayback {
         }
     }
 
+    /** Neon Tokyo OS, signed out: the song [id] liked here ([on]) or taken back, from a card's menu. */
+    fun likedChanged(id: String, on: Boolean) {
+        if (YtEngine.account.value != null) return
+        _state.update { if (it.video?.id == id && it.liked != on) it.copy(liked = on) else it }
+    }
+
+    /** Neon Tokyo OS, signed out: [channelId] followed here ([on]) or let go, from any screen. */
+    fun followChanged(channelId: String, on: Boolean) {
+        if (YtEngine.account.value != null) return
+        _state.update { if (it.channelId == channelId && it.subscribed != on) it.copy(subscribed = on) else it }
+    }
+
     fun toggleSubscribe() {
         val s = _state.value
         val channelId = s.channelId ?: return
@@ -3097,7 +3134,7 @@ object YtPlayback {
         // (Neon Tokyo OS: kept on the box too, for when YouTube keeps no place; a video near its end let go)
         if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode) {
             val dur = player.duration
-            if (dur > 0 && pos >= dur - 20_000) LocalResume.finish(id) else LocalResume.put(id, pos)
+            if (dur > 0 && pos >= dur - 20_000) LocalResume.finish(id) else LocalResume.put(if (video.durationMs <= 0 && dur > 0) video.copy(durationMs = dur) else video, pos)
         }
         scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
     }

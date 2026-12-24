@@ -98,14 +98,13 @@ class YouTubeActivity : ComponentActivity() {
         if (NeonOs.active) lifecycleScope.launch { YtCast.stopped.collect { id -> castStopped(id) } }
         // (Neon Tokyo OS: a premiere asked to be reminded of says so as it begins, here and in the
         // Control Center's notices: function critic round 17)
-        if (NeonOs.active) lifecycleScope.launch {
-            while (true) {
-                YtReminders.due().forEach { r ->
-                    android.util.Log.i("NeonYouTube", "reminder: ${r.id} begins")
-                    model.toast("Starting now: ${r.title.take(60)}")
-                    runCatching { com.lumera.app.os.OsNotices.add(this@YouTubeActivity, com.lumera.app.launcher.Glyph.Bell, "Starting now on YouTube", listOf(r.title, r.channel).filter { it.isNotBlank() }.joinToString(" \u00B7 ")) }
+        // (the look itself runs for as long as the box's app does: function critic round 18)
+        if (NeonOs.active) {
+            YtReminders.watch(this)
+            lifecycleScope.launch {
+                YtReminders.fired.collect { f ->
+                    model.toast(if (f.agoMin >= 3) "Began ${f.agoMin} min ago: ${f.reminder.title.take(60)}" else "Starting now: ${f.reminder.title.take(60)}")
                 }
-                kotlinx.coroutines.delay(20_000)
             }
         }
 
@@ -265,6 +264,16 @@ class YouTubeActivity : ComponentActivity() {
                     // Neon Tokyo OS: the video in the corner over the tabs, channels and lists
                     if (NeonOs.active) MiniCorner(top)
                     val pending by model.pendingAdd.collectAsState()
+                    // (Neon Tokyo OS: the corner video held small while Play or queue is asked, so its
+                    // caption never runs under the sheet: looks critic round 18, m-79)
+                    if (NeonOs.active) {
+                        val asking = pending != null
+                        val me = remember { Any() }
+                        androidx.compose.runtime.DisposableEffect(asking) {
+                            com.lumera.app.youtube.ui.YtFocusSpot.holdSmall(me, asking)
+                            onDispose { com.lumera.app.youtube.ui.YtFocusSpot.holdSmall(me, false) }
+                        }
+                    }
                     val queued by remember { derivedQueued() }.collectAsState(0)
                     AddToQueueSheet(pending?.first, queued, onChoice = { c -> choose(c) }, onDismiss = { closeAddSheet() })
                     // Neon Tokyo OS: OK held on a card
@@ -473,9 +482,14 @@ class YouTubeActivity : ComponentActivity() {
                 if (NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable) lifecycleScope.launch {
                     // (said at once, the details can take a few seconds: function critic round 17)
                     if (video.channelId?.startsWith("UC") != true) model.toast("Opening $who\u2026")
+                    // (the page goes up only where the viewer still is: Back or another page while it
+                    // was looked up and it is dropped; function critic round 18)
+                    val from = model.stack.value
+                    val fromTab = model.tab.value
                     val id = video.channelId?.takeIf { it.startsWith("UC") }
                         ?: kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtEngine.metadata(video) }.getOrNull() }?.channelId?.takeIf { it.isNotBlank() }
                     android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} ${id ?: "not said, searched by name"}")
+                    if (model.stack.value != from || model.tab.value != fromTab) { android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} dropped, the viewer moved on"); return@launch }
                     if (id != null) model.push(YtScreen.Channel(id, who)) else { model.toast("Searching for $who"); bySearch() }
                 } else bySearch()
             }
@@ -515,6 +529,19 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast("Removed from the queue")
             }
             com.lumera.app.youtube.ui.CardAction.Dislike -> YtPlayback.toggleDislike()
+            com.lumera.app.youtube.ui.CardAction.Follow -> {
+                val id = video.channelId ?: video.id
+                model.toast(when (YtFollows.toggle(id, video.title, video.thumb)) {
+                    true -> "Following on this TV: new videos show in Subscriptions"
+                    false -> "No longer followed on this TV"
+                    null -> "Sign in to subscribe"
+                })
+            }
+            com.lumera.app.youtube.ui.CardAction.Unlike -> {
+                MusicListens.like(video, false)
+                YtPlayback.likedChanged(video.id, false)
+                model.toast("Taken out of Liked on this TV")
+            }
             com.lumera.app.youtube.ui.CardAction.Party -> if (YtParty.info.value == null) YtParty.start(this) else model.partySheet.value = true
             com.lumera.app.youtube.ui.CardAction.PagePlay, com.lumera.app.youtube.ui.CardAction.PageShuffle,
             com.lumera.app.youtube.ui.CardAction.PagePlayNext, com.lumera.app.youtube.ui.CardAction.PageAddToQueue,
@@ -546,6 +573,12 @@ class YouTubeActivity : ComponentActivity() {
             android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}, ${songs.size} songs from its page")
             // (played whole from its card: kept for Listen again, as from its page)
             if (action == com.lumera.app.youtube.ui.CardAction.PagePlay || action == com.lumera.app.youtube.ui.CardAction.PageShuffle) MusicListens.addPage(page)
+            // (a YouTube video playlist kept on this TV plays as videos: function critic round 18)
+            if (MusicListens.isVideoList(video.id) && (action == com.lumera.app.youtube.ui.CardAction.PagePlay || action == com.lumera.app.youtube.ui.CardAction.PageShuffle)) {
+                val list = video.id.removePrefix("VL")
+                playVideos(songs.mapIndexed { i, v -> v.copy(kind = YtVideo.Kind.Video, playlistId = list, playlistIndex = i) }, action == com.lumera.app.youtube.ui.CardAction.PageShuffle, uploadsAfter = false)
+                return@launch
+            }
             when (action) {
                 com.lumera.app.youtube.ui.CardAction.PagePlay -> playAll(songs, false)
                 com.lumera.app.youtube.ui.CardAction.PageShuffle -> {
@@ -618,6 +651,17 @@ class YouTubeActivity : ComponentActivity() {
         }
         // (a list kept with no card of YouTube's to open it by, as the music page of its id; never
         // sent to YouTube's grid with nothing to ask by: function critic round 17)
+        // (a YouTube video playlist kept on this TV opens as YouTube's page of videos and plays with
+        // its picture, not as a sound-only music page: function critic round 18)
+        if (NeonOs.active && video.raw == null && video.kind == YtVideo.Kind.Playlist && MusicListens.isVideoList(video.id)) {
+            val list = video.id.removePrefix("VL")
+            model.push(YtScreen.Grid(video.title, "PLAYLIST") {
+                YtMusicApi.page(video.id)?.let { p ->
+                    YtRow(p.title.ifBlank { video.title }, p.songs.mapIndexed { i, v -> v.copy(kind = YtVideo.Kind.Video, playlistId = list, playlistIndex = i) }, null, 0)
+                }
+            })
+            return
+        }
         if (NeonOs.active && video.raw == null && video.kind == YtVideo.Kind.Playlist && (video.id.startsWith("VL") || video.id.startsWith("MPRE"))) {
             model.push(YtScreen.MusicPage(video.id, video.title))
             return
@@ -660,7 +704,11 @@ class YouTubeActivity : ComponentActivity() {
         // player to mix: it keeps that order, so Shuffle off puts the album back as it is (critic
         // round 5: mixed here, the mixed order was what Shuffle off went back to)
         val os = NeonOs.active
-        val first = (if (shuffle && os) songs.randomOrNull() else if (shuffle) songs.shuffled().firstOrNull() else songs.firstOrNull()) ?: return
+        // (never starting on a song disliked here: the player leaves the rest of them out, but the
+        // first was played as picked; function critic round 18)
+        val nope = if (os) MusicListens.disliked() else emptySet()
+        val pool = songs.filter { it.id !in nope }.ifEmpty { songs }
+        val first = (if (shuffle && os) pool.randomOrNull() else if (shuffle) pool.shuffled().firstOrNull() else pool.firstOrNull()) ?: return
         // (the rest handed over from the song after it round to the one before it: Shuffle off then
         // goes on from the playing song's own place in the album, not from its first track; function
         // critic round 6)
@@ -682,14 +730,14 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     /** Neon Tokyo OS: a channel's videos one after another (its Play all and Shuffle). */
-    private fun playVideos(videos: List<YtVideo>, shuffle: Boolean) {
+    private fun playVideos(videos: List<YtVideo>, shuffle: Boolean, uploadsAfter: Boolean = true) {
         val list = if (shuffle) videos.shuffled() else videos
         val first = list.firstOrNull() ?: return
         mini.value = false
         miniGrowing.value = false
         // (in order, the first plays as part of the channel's uploads list, UU…: once the row's
         // videos have played, the channel's older uploads follow rather than YouTube's picks)
-        val uploads = first.channelId?.takeIf { !shuffle && NeonOs.active && it.startsWith("UC") && it.length > 2 }?.let { "UU" + it.substring(2) }
+        val uploads = first.channelId?.takeIf { uploadsAfter && !shuffle && NeonOs.active && it.startsWith("UC") && it.length > 2 }?.let { "UU" + it.substring(2) }
         YtPlayback.play(this, if (uploads != null) first.copy(playlistId = uploads, playlistIndex = 0) else first, list.drop(1), false)
         if (NeonOs.active) YtPlayback.playingAsList(list)
         android.util.Log.i("NeonYouTube", "channel play all: ${list.size} videos${if (shuffle) ", shuffled" else ""}${uploads?.let { ", then the uploads $it" } ?: ""}")
@@ -849,6 +897,7 @@ class YouTubeActivity : ComponentActivity() {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search
             "explore" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Explore
+            "library" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Library
         }
         // Neon Tokyo OS test hook: a search with a filter (`--es yt_search "city pop|Live"`)
         if (intent?.hasExtra("yt_search") == true && ciBox) intent.getStringExtra("yt_search")?.split('|')?.let { parts ->

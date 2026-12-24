@@ -185,6 +185,9 @@ object YtEngine {
         return if (told == 0) null else feed.copy(items = items)
     }
 
+    /** Neon Tokyo OS: when each video read from a channel's feed came out, for lists that mix channels by date. */
+    internal val publishedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** Neon Tokyo OS: the videos of a channel's Atom feed, newest first (its Shorts left out). */
     internal fun feedVideos(input: java.io.InputStream, now: Long = System.currentTimeMillis()): List<YtVideo> {
         val p = android.util.Xml.newPullParser()
@@ -221,6 +224,7 @@ object YtEngine {
                             inEntry = false
                             if (id.isNotEmpty() && "/shorts/" !in link) {
                                 val at = runCatching { java.time.OffsetDateTime.parse(published).toInstant().toEpochMilli() }.getOrNull()
+                                if (at != null) { publishedAt[id] = at; if (publishedAt.size > 2_000) publishedAt.clear() }
                                 val meta = listOfNotNull(author.takeIf { it.isNotBlank() }, views.takeIf { it >= 0 }?.let { feedCount(it) + " views" }, at?.let { feedAge(now - it) }).joinToString(" \u00B7 ")
                                 out += YtVideo(id, title, meta, author, channel, thumb ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg", 0, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
                             }

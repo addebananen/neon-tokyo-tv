@@ -914,6 +914,16 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-captions
   # (run 548 met "Can't play" here: what the player said, kept)
   adb logcat -d -s NeonYouTube:W NeonYouTube:I | grep -E "player error|captions stopped|stopped \(|problem |sound failed" | tail -n 6 > "$OUT/yt-player-errors.txt" 2>&1 || true
+  # (run 601 lost its video here and every settings shot after it showed the problem page: the
+  # video is opened again and the step taken again, said as a warning; function critic round 18)
+  if screen_has "play this video" || screen_has "stopped playing"; then
+    echo "::warning::The player stood on its problem page at the captions step: the video opened again ($(tail -n 2 "$OUT/yt-player-errors.txt" | tr '\n' ' ' | cut -c1-200))"
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
+    ytn=$((ytn + 1)); standin_wait "$ytn" 4
+    hold_controls 40
+    adb shell input keyevent 175; sleep 2
+    step=$((step - 1)); yshot yt-captions
+  fi
   key DPAD_DOWN; key DPAD_CENTER; sleep 1.5
   # (back on the CC button: one to the right is the gear, its settings, the quality list)
   key DPAD_RIGHT DPAD_CENTER; sleep 1.5
@@ -1227,6 +1237,12 @@ yshot yt-explore
 adb logcat -d -s NeonYouTube:I | grep -E "explore: " | tail -n 6 > "$OUT/yt-explore.txt" 2>&1 || true
 # (YouTube took its Trending page away in 2025 and run 557's came back empty: any of the four counts)
 grep -qE "explore: [A-Za-z]+ [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore found no rows on any of its pages"
+# Library signed out: what this TV kept, the videos begun here first (function critic round 18)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
+sleep 5
+yshot yt-library
+adb logcat -d -s NeonYouTube:I | grep -E "library: " | tail -n 2 > "$OUT/yt-library.txt" 2>&1 || true
+grep -q "Watched on this TV" "$OUT/yt-library.txt" || echo "::warning::Library signed out showed no Watched on this TV ($(tr '\n' ' ' < "$OUT/yt-library.txt" | cut -c1-200))"
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words

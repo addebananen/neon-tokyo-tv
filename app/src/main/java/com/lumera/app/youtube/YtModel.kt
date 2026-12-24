@@ -221,7 +221,7 @@ class YtModel(private val scope: CoroutineScope) {
         // reload: function critic round 10 found the row a visit behind)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             // (later changes only: the first value comes while this model is still being made)
-            MusicListens.changes.drop(1).collect { listenAgainNow() }
+            MusicListens.changes.drop(1).collect { listenAgainNow(); libraryNow() }
         }
         // (a channel followed or let go here: the Subscriptions tab reads afresh on its next visit)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
@@ -651,7 +651,12 @@ class YtModel(private val scope: CoroutineScope) {
      * its progress. A moment's wait lets YouTube save where you stopped first.
      */
     fun refreshResume() {
-        if (YtEngine.account.value == null) return
+        // (Neon Tokyo OS: signed out, the videos begun on this TV, kept here: function critic
+        // round 18 found the places kept and Continue watching never shown)
+        if (YtEngine.account.value == null) {
+            if (com.lumera.app.os.NeonOs.active) homeExtras.update { it.copy(resume = localResume()) }
+            return
+        }
         resumeJob?.cancel()
         resumeJob = scope.launch {
             delay(2_500)
@@ -681,10 +686,14 @@ class YtModel(private val scope: CoroutineScope) {
                 } else null
                 val resume = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull())
                 homeExtras.update { it.copy(resume = resume, subs = subs?.await(), ready = true) }
-            } else homeExtras.update { it.copy(resume = null, ready = true) }
+            } else homeExtras.update { it.copy(resume = localResume(), ready = true) }
             shorts.join()
         }
     }
+
+    /** Neon Tokyo OS, signed out: "Continue watching" from the videos begun on this TV (null: none, or not the OS). */
+    private fun localResume(): YtRow? = if (!com.lumera.app.os.NeonOs.active) null
+        else LocalResume.watching().takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Fortsätt titta", "Continue watching"), it, null, 0) }
 
     private class StopFeed : kotlinx.coroutines.CancellationException("enough rows")
 
@@ -844,13 +853,32 @@ class YtModel(private val scope: CoroutineScope) {
             // (Neon Tokyo OS: signed out, the library is what this TV kept: the lists saved here and
             // what was heard here; function critic round 17 found the tab only saying "Sign in")
             if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) {
-                MusicListens.savedRow()?.let { rows += it }
-                MusicListens.likedRow()?.let { rows += it }
-                MusicListens.row()?.let { rows += it.copy(title = osEn("Spelat på TV:n", "Played on this TV")) }
+                localRows().forEach { rows += it }
+                Log.i("NeonYouTube", "library: signed out, ${rows.size} rows of this TV's own: ${rows.joinToString { "${it.title} ${it.items.size}" }}")
             }
             library.value = Feed(rows.distinctBy { it.title }.take(16), loading = false, loadedAt = System.currentTimeMillis(),
                 error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), "Nothing in your library yet") else null)
         }
+    }
+
+    /**
+     * Neon Tokyo OS, signed out: the library this TV keeps: the videos begun here, the lists saved
+     * here, the songs liked here and what was heard here (function critic rounds 17 and 18).
+     */
+    private fun localRows(): List<YtRow> = buildList {
+        LocalResume.watching(40).takeIf { it.isNotEmpty() }?.let { add(YtRow(osEn("Sett på TV:n", "Watched on this TV"), it, null, 0)) }
+        MusicListens.savedRow()?.let { add(it) }
+        MusicListens.likedRow()?.let { add(it) }
+        MusicListens.row()?.let { add(it.copy(title = osEn("Spelat på TV:n", "Played on this TV"))) }
+    }
+
+    /** Neon Tokyo OS, signed out: the library's rows of this TV's own made again at once, after a save, a like or a play. */
+    private fun libraryNow() {
+        if (!com.lumera.app.os.NeonOs.active || YtEngine.account.value != null) return
+        val f = library.value
+        if (f.loading || f.loadedAt == 0L) return
+        val local = localRows()
+        library.value = f.copy(rows = local.take(16), error = if (local.isEmpty()) f.error else null)
     }
 
     private fun loadSubscriptions() {

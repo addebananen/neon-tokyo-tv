@@ -6,6 +6,8 @@ import com.lumera.app.os.osEn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -58,13 +60,16 @@ internal object YtFollows {
         now.forEach { f -> arr.put(JSONObject().put("id", f.id).put("n", f.name).put("th", f.thumb.orEmpty())) }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
         changes.value = changes.value + 1
+        // (the player's Follow for that channel's video says so too, wherever it was followed:
+        // function critic round 18 found it stale after a follow from the channel's page)
+        YtPlayback.followChanged(id, on)
         Log.i("NeonYouTube", "follows: ${name.take(40)} ${if (on) "followed" else "let go"} on this TV, ${now.size} in all")
         return on
     }
 
     /**
      * The Subscriptions tab's rows signed out: the channels followed here, then their newest
-     * videos, newest of each first, round and round (empty: none followed).
+     * videos, newest first whichever channel they are from (empty: none followed).
      */
     suspend fun rows(): List<YtRow> = coroutineScope {
         val follows = all()
@@ -80,11 +85,29 @@ internal object YtFollows {
             },
             null, 0
         )
-        val feeds = follows.take(20).map { f -> async { runCatching { YtEngine.channelUploads(f.id) }.getOrNull()?.items.orEmpty().filter { !it.isShorts }.take(6) } }.awaitAll()
-        val mixed = buildList {
-            for (i in 0 until 6) feeds.forEach { it.getOrNull(i)?.let { v -> add(v) } }
-        }.distinctBy { it.id }
-        Log.i("NeonYouTube", "follows: ${mixed.size} videos from ${follows.size} channels followed on this TV")
+        // (every channel followed, six at a time, and all their videos newest first, whichever
+        // channel they are from: function critic round 18 found 20 of 60 channels read and the
+        // rows mixed by rank, not by date)
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        val feeds = follows.map { f ->
+            async { gate.withPermit { runCatching { YtEngine.channelUploads(f.id) }.getOrNull() } }
+        }.awaitAll()
+        val newest = feeds.filterNotNull().flatMap { r -> r.items.filter { !it.isShorts }.take(8) }
+            .distinctBy { it.id }
+            .sortedByDescending { YtEngine.publishedAt[it.id] ?: 0L }
+            .take(48)
+        // (with their lengths, read from the uploads list of each channel in the first rows)
+        val lengths = HashMap<String, YtVideo>()
+        newest.take(18).mapNotNull { it.channelId }.distinct().map { id ->
+            async {
+                gate.withPermit {
+                    val feed = feeds.firstOrNull { r -> r?.items?.firstOrNull()?.channelId == id } ?: return@withPermit
+                    runCatching { YtEngine.withUploadLengths(id, feed) }.getOrNull()?.items?.forEach { v -> if (v.durationMs > 0 || v.isLive) synchronized(lengths) { lengths[v.id] = v } }
+                }
+            }
+        }.awaitAll()
+        val mixed = newest.map { v -> lengths[v.id]?.let { f -> v.copy(durationMs = f.durationMs, isLive = f.isLive, isUpcoming = f.isUpcoming, badge = f.badge ?: v.badge) } ?: v }
+        Log.i("NeonYouTube", "follows: ${mixed.size} videos from ${follows.size} channels followed on this TV, newest first, ${lengths.size} with lengths")
         val chunks = mixed.chunked(6).mapIndexed { i, part -> YtRow(if (i == 0) osEn("Senaste från kanalerna du följer", "Latest from channels you follow") else "", part, null, 0) }
         listOf(channels) + chunks
     }
@@ -99,7 +122,8 @@ internal object YtReminders {
     private const val PREFS = "yt_reminders"
     private const val KEY = "r"
 
-    data class Reminder(val id: String, val title: String, val channel: String, val at: Long)
+    /** [at]: when to look next; [since]: when YouTube last said it starts. */
+    data class Reminder(val id: String, val title: String, val channel: String, val at: Long, val since: Long = at)
 
     @Volatile private var app: Context? = null
     @Volatile private var cache: List<Reminder>? = null
@@ -115,7 +139,7 @@ internal object YtReminders {
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.length == 11 } ?: return@mapNotNull null
-                Reminder(id, o.optString("t"), o.optString("c"), o.optLong("at"))
+                Reminder(id, o.optString("t"), o.optString("c"), o.optLong("at"), o.optLong("s").takeIf { it > 0L } ?: o.optLong("at"))
             }
         }.getOrDefault(emptyList())
         cache = list
@@ -126,7 +150,7 @@ internal object YtReminders {
         val ctx = app ?: return
         cache = list
         val arr = JSONArray()
-        list.forEach { r -> arr.put(JSONObject().put("id", r.id).put("t", r.title).put("c", r.channel).put("at", r.at)) }
+        list.forEach { r -> arr.put(JSONObject().put("id", r.id).put("t", r.title).put("c", r.channel).put("at", r.at).put("s", r.since)) }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
         changes.value = changes.value + 1
     }
@@ -149,5 +173,56 @@ internal object YtReminders {
         if (ready.isEmpty()) return emptyList()
         save(rest)
         return ready.filter { now - it.at < 6 * 3_600_000L }
+    }
+
+    /** [r] looked at again at [at]: a stream put off, or not begun yet. */
+    @Synchronized private fun again(r: Reminder, at: Long, since: Long = r.since) {
+        save(all().filter { it.id != r.id } + r.copy(at = at, since = since))
+    }
+
+    /** A reminder whose stream has begun: what it was and how long ago it began (0: just now). */
+    data class Fired(val reminder: Reminder, val agoMin: Long)
+
+    /** Each reminder as its stream begins, for the YouTube screen to say while it is open. */
+    val fired = kotlinx.coroutines.flow.MutableSharedFlow<Fired>(extraBufferCapacity = 8)
+
+    @Volatile private var watching = false
+
+    /**
+     * Looks for reminders come due every 20 s for as long as the box's app runs, not only while
+     * YouTube is open (function critic round 18: the look ran in the YouTube screen, which closes on
+     * Back). Each is checked with YouTube first: begun, it is said (and left in the Control
+     * Center's notices); put off, it waits for the new time; not begun yet, it is looked at again.
+     */
+    fun watch(context: Context) {
+        init(context)
+        if (watching) return
+        watching = true
+        val ctx = context.applicationContext
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+            while (true) {
+                kotlinx.coroutines.delay(20_000)
+                for (r in due()) {
+                    val f = runCatching { kotlinx.coroutines.withTimeoutOrNull(15_000) { YtEngine.formats(r.id) } }.getOrNull()
+                    val now = System.currentTimeMillis()
+                    if (f != null && !f.isUnplayable && f.containsMedia()) {
+                        val ago = ((now - r.since) / 60_000L).coerceAtLeast(0L)
+                        Log.i("NeonYouTube", "reminder: ${r.id} began${if (ago >= 3) " $ago min ago" else ""}")
+                        val title = if (ago >= 3) "Began $ago min ago on YouTube" else "Starting now on YouTube"
+                        runCatching { com.lumera.app.os.OsNotices.add(ctx, com.lumera.app.launcher.Glyph.Bell, title, listOf(r.title, r.channel).filter { it.isNotBlank() }.joinToString(" \u00B7 ")) }
+                        fired.tryEmit(Fired(r, ago))
+                        continue
+                    }
+                    // (put off: YouTube's new start is waited for, not said at the old one)
+                    val ts = f?.startTimestamp?.takeIf { it.isNotBlank() }?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+                    when {
+                        ts != null && ts > now + 60_000L -> { Log.i("NeonYouTube", "reminder: ${r.id} put off, now in ${(ts - now) / 60_000} min"); again(r, ts, ts) }
+                        // (not begun yet, or YouTube didn't answer: looked at again in two minutes, for up to three hours)
+                        (f == null || f.isUnplayable) && now - r.since < 3 * 3_600_000L -> { Log.i("NeonYouTube", "reminder: ${r.id} not begun yet, looked at again"); again(r, now + 120_000L) }
+                        else -> Log.i("NeonYouTube", "reminder: ${r.id} never began, let go")
+                    }
+                }
+            }
+        }
     }
 }

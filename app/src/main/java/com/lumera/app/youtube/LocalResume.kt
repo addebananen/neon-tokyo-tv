@@ -29,12 +29,36 @@ internal object LocalResume {
         places.remove(id)
         places[id] = posMs
         while (places.size > MAX) places.remove(places.keys.first())
+        cards.keys.retainAll(places.keys)
         persist()
         version.value++
     }
 
+    // ---- What the video was, to show it again signed out (function critic round 18: Continue
+    // watching needed the account's history, so the places kept here were never offered) ----
+
+    private const val CARDS = "cards"
+    private val cards = LinkedHashMap<String, YtVideo>()
+
+    /** [video] left at [posMs], kept with what it was, for "Continue watching" on this TV. */
+    @Synchronized fun put(video: YtVideo, posMs: Long) {
+        load()
+        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        put(video.id, posMs)
+    }
+
+    /** The videos begun here and not seen to their end, newest first, at most [max]. */
+    @Synchronized fun watching(max: Int = 20): List<YtVideo> {
+        load()
+        return places.entries.reversed().asSequence()
+            .filter { it.value >= 30_000L }
+            .mapNotNull { (id, pos) -> cards[id]?.let { v -> v.copy(watchedPercent = if (v.durationMs > 0) (pos * 100 / v.durationMs).toInt().coerceIn(1, 99) else 0) } }
+            .take(max).toList()
+    }
+
     @Synchronized fun remove(id: String) {
         load()
+        cards.remove(id)
         if (places.remove(id) != null) { persist(); version.value++ }
     }
 
@@ -50,6 +74,7 @@ internal object LocalResume {
     @Synchronized fun finish(id: String) {
         load()
         places.remove(id)
+        cards.remove(id)
         finished.remove(id)
         finished.add(id)
         while (finished.size > 300) finished.remove(finished.first())
@@ -68,6 +93,20 @@ internal object LocalResume {
         loaded = true
         val prefs = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
         prefs.getString(DONE, null)?.split(',')?.filter { it.isNotBlank() }?.let { finished.addAll(it) }
+        runCatching {
+            val arr = org.json.JSONArray(prefs.getString(CARDS, "[]") ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val title = o.optString("t").takeIf { it.isNotBlank() } ?: continue
+                cards[id] = YtVideo(
+                    id = id, title = title, subtitle = o.optString("st"), channel = o.optString("c"),
+                    channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
+                    durationMs = o.optLong("d"), badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                    kind = YtVideo.Kind.Video, playlistId = null, playlistIndex = 0, raw = null
+                )
+            }
+        }
         val raw = prefs.getString(KEY, null) ?: return
         raw.split(',').forEach { part ->
             val at = part.lastIndexOf(':')
@@ -77,6 +116,11 @@ internal object LocalResume {
 
     private fun persist() {
         val text = places.entries.joinToString(",") { "${it.key}:${it.value}" }
-        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.apply() }
+        val arr = org.json.JSONArray()
+        cards.values.forEach { v ->
+            arr.put(org.json.JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel)
+                .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs))
+        }
+        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.apply() }
     }
 }

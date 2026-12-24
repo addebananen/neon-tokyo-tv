@@ -387,8 +387,23 @@ private fun ArtistPage(
                                     val mine = runCatching { com.lumera.app.youtube.YtEngine.subscribedChannels() }.getOrNull()
                                     subscribed = mine?.items?.any { it.id == page.id || it.channelId == page.id } == true
                                 }
-                                TextChip(if (subscribed) "Subscribed" else "Subscribe") {
-                                    if (account == null) { com.lumera.app.youtube.YtPlayback.say("Sign in to subscribe"); return@TextChip }
+                                // (signed out, followed on this TV as a channel's page does, its new
+                                // videos in Subscriptions: function critic round 18 found the artist's
+                                // page the one place still saying Subscribe and "Sign in")
+                                val followTick by com.lumera.app.youtube.YtFollows.changes.collectAsState()
+                                val followed = account == null && remember(followTick, page.id) { com.lumera.app.youtube.YtFollows.isFollowed(page.id) }
+                                TextChip(
+                                    if (account == null) (if (followed) "Following" else "Follow") else if (subscribed) "Subscribed" else "Subscribe",
+                                    lit = followed, chosen = followed
+                                ) {
+                                    if (account == null) {
+                                        com.lumera.app.youtube.YtPlayback.say(when (com.lumera.app.youtube.YtFollows.toggle(page.id, page.title, page.thumb)) {
+                                            true -> "Following on this TV: new videos show in Subscriptions"
+                                            false -> "No longer followed on this TV"
+                                            null -> "Sign in to subscribe"
+                                        })
+                                        return@TextChip
+                                    }
                                     val was = subscribed
                                     subscribed = !was
                                     scope.launch {

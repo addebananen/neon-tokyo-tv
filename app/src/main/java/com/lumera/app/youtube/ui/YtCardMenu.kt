@@ -115,7 +115,11 @@ enum class CardAction {
     /** Neon Tokyo OS: the song's link as a QR a phone's camera opens (the menu shows it in its own place). */
     Share,
     /** Neon Tokyo OS: Now Playing's sleep timer; OK steps it on and the menu stays open. */
-    Sleep
+    Sleep,
+    /** Neon Tokyo OS, signed out: a channel's card followed on this TV, or let go. */
+    Follow,
+    /** Neon Tokyo OS, signed out: a song taken out of Liked on this TV. */
+    Unlike
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -247,7 +251,13 @@ private fun actionsFor(
         return@buildList
     }
     when (video.kind) {
-        YtVideo.Kind.Channel -> add(CardAction.Open to "Open the channel")
+        YtVideo.Kind.Channel -> {
+            add(CardAction.Open to "Open the channel")
+            // (Neon Tokyo OS: signed out, followed from its card too, as from its page: function
+            // critic round 18)
+            if (com.lumera.app.os.NeonOs.active && !signedIn && (video.channelId ?: video.id).startsWith("UC"))
+                add(CardAction.Follow to if (com.lumera.app.youtube.YtFollows.isFollowed(video.channelId ?: video.id)) "Stop following" else "Follow")
+        }
         YtVideo.Kind.Playlist -> {
             add(CardAction.Open to "Open the playlist")
             if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
@@ -276,6 +286,9 @@ private fun actionsFor(
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
             // (a video's or song's link for a phone, from its card too: function critic round 15)
             if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
+            // (a song liked here can be taken back from its card, the Liked row's own too:
+            // function critic round 18 found no way out of Liked on this TV but playing it)
+            if (com.lumera.app.os.NeonOs.active && !signedIn && com.lumera.app.youtube.MusicListens.isLiked(video.id)) add(CardAction.Unlike to "Remove from Liked on this TV")
         }
     }
 }

@@ -529,12 +529,21 @@ object YtParty {
         if (YtEngine.account.value == null) {
             // (and the songs liked on this TV, as the phones' Liked songs: function critic round 17)
             val likedHere = if (NeonOs.active) MusicListens.liked().take(80) else emptyList()
-            if (again.isEmpty() && likedHere.isEmpty()) return
+            // (and the albums and playlists saved on this TV as its lists, their songs read from
+            // YouTube Music when a phone opens one: function critic round 18 found none sent)
+            val savedHere = if (NeonOs.active) MusicListens.saved().take(30) else emptyList()
+            if (again.isEmpty() && likedHere.isEmpty() && savedHere.isEmpty()) return
             val o = JSONObject().put("v", 1).put("again", JSONArray().apply { again.forEach { put(song(it)) } })
-                .put("liked", JSONArray().apply { likedHere.forEach { put(song(it)) } }).put("lists", JSONArray())
+                .put("liked", JSONArray().apply { likedHere.forEach { put(song(it)) } })
+                .put("lists", JSONArray().apply {
+                    savedHere.forEach { pl ->
+                        lists[pl.id] = pl
+                        put(JSONObject().put("id", pl.id).put("t", pl.title).put("th", pl.thumb ?: "").put("s", pl.subtitle.ifBlank { pl.channel }))
+                    }
+                })
             lastLib = o
             send("lib", o, retained = true)
-            Log.i(TAG, "library: ${again.size} songs played lately, ${likedHere.size} liked here, no account")
+            Log.i(TAG, "library: ${again.size} songs played lately, ${likedHere.size} liked here, ${savedHere.size} lists saved here, no account")
             return
         }
         val playlists = runCatching { withTimeoutOrNull(15_000) { YtEngine.playlists() } }.getOrNull()
@@ -659,7 +668,9 @@ object YtParty {
                 if (NeonOs.active && !askAllowed(g)) { reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", JSONArray()).put("slow", true)); return }
                 // (10 s, inside the phone's 20: a list YouTube never sent is said as no answer, not as
                 // an empty playlist; function critic round 12)
-                val row = runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()
+                // (a list saved on this TV has no card of YouTube's: its songs come from its YouTube Music page)
+                val row = if (pl.raw == null && NeonOs.active) runCatching { withTimeoutOrNull(10_000) { YtMusicApi.page(pl.id) } }.getOrNull()?.let { p -> YtRow(p.title, p.songs, null, 0) }
+                    else runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()
                 val items = JSONArray()
                 row?.items?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
                 reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply { if (row == null) put("noanswer", true) })
