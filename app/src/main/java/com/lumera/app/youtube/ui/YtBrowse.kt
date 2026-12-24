@@ -694,6 +694,11 @@ fun FeedScreen(
                             val key = com.lumera.app.youtube.YtLocalLists.keyOfType(row.type)
                             if (key != null) model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "ON THIS TV") { com.lumera.app.youtube.YtLocalLists.listRow(key) })
                             else model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, LIBRARY_PAGE, library = true) { model.libraryRow(row.title, row.type) })
+                        })
+                        // (Neon Tokyo OS: the music tab's Liked songs, narrowed from liked videos, end in
+                        // a page of every song found, as many as were read: Adrian's liked music, 24 Dec)
+                        else if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs") && model.likedSongsAll() != null) ({
+                            model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "YOUR MUSIC") { model.likedSongsAll() })
                         }) else null
                     )
                     }

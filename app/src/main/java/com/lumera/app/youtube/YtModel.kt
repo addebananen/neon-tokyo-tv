@@ -829,6 +829,17 @@ class YtModel(private val scope: CoroutineScope) {
     val musicMoods = MutableStateFlow<List<YtMusicParse.Mood>>(emptyList())
     val musicMood = MutableStateFlow<YtMusicParse.Mood?>(null)
     private var shownMood: YtMusicParse.Mood? = null
+
+    /** Neon Tokyo OS: every liked song found among the account's liked videos (the Liked songs row's See all page). */
+    @Volatile private var likedSongs: List<YtVideo> = emptyList()
+    private val LIKED_ROW_MAX = 40
+    private val LIKED_SONGS_MAX = 200
+
+    /** Neon Tokyo OS: the Liked songs row's whole page, when it was narrowed from liked videos (null: it pages as it is). */
+    fun likedSongsAll(): YtRow? = likedSongs.takeIf { it.size >= 3 }?.let { all ->
+        // (as songs, so the page is square and plays them as the music tab's row does)
+        YtRow(osEn("Gillade låtar", "Liked songs"), all.map { if (it.kind == YtVideo.Kind.Video) it.copy(kind = YtVideo.Kind.Music) else it }, null, 0)
+    }
     /** The mood whose rows are on screen now (null: all of it): a failed mood goes back to it (function critic round 25). */
     private var landedMood: YtMusicParse.Mood? = null
 
@@ -849,6 +860,7 @@ class YtModel(private val scope: CoroutineScope) {
         music.value = if (moodSwitch) music.value.copy(loading = true) else Feed(loading = true)
         jobs[music] = scope.launch {
             val signedIn = YtEngine.account.value != null
+            if (!signedIn) likedSongs = emptyList()
             // Your own music first: liked music on top, your playlists under it, then YouTube's
             // music feed. All three are fetched at once and each shows the moment it arrives.
             var liked: YtRow? = null
@@ -911,6 +923,7 @@ class YtModel(private val scope: CoroutineScope) {
                 delay(7_000)
                 if (!ytmCame) { ytmCame = true; Log.i("NeonYouTube", "music: YouTube Music slow, the TV's rows go first"); publish(true) }
             } else null
+            var moreLiked: (suspend kotlinx.coroutines.CoroutineScope.() -> Unit)? = null
             val own = if (signedIn && mood == null) launch {
                 val all = runCatching { YtEngine.playlists() }.getOrNull()
                 val card = HomeRows.liked(all)
@@ -923,23 +936,38 @@ class YtModel(private val scope: CoroutineScope) {
                         // narrowed to the songs among them, and left out when few are; Adrian, 24 Dec)
                         // (a few pages of them read first, up to 20 songs, and the narrowed row never pages on
                         // by itself: its next page, unnarrowed, brought the memes back; function critic round 25)
-                        liked = if (HomeRows.isMusicLikes(card)) row.copy(title = osEn("Gillade låtar", "Liked songs"))
-                            else {
-                                val seen = row.items.toMutableList()
-                                var page: YtRow? = row
-                                var pages = 1
-                                while (pages < 4 && seen.count { HomeRows.looksLikeMusic(it) } < 20) {
-                                    val at = page ?: break
-                                    if (!at.canGrow) break
-                                    page = runCatching { YtEngine.more(at) }.getOrNull()?.takeIf { it.items.isNotEmpty() } ?: break
-                                    seen += page.items
-                                    pages++
-                                }
-                                if (!isActive) return@launch
-                                seen.distinctBy { it.id }.filter { HomeRows.looksLikeMusic(it) }.takeIf { it.size >= 3 }
-                                    ?.let { songs -> YtRow(osEn("Gillade låtar", "Liked songs"), songs, null, row.type) }
-                                    .also { Log.i("NeonYouTube", "music: liked videos narrowed to ${it?.items?.size ?: 0} songs of ${seen.size} in $pages pages") }
+                        // (and the rest of them read on page by page after the row shows, up to
+                        // LIKED_SONGS_MAX songs, all of them on the row's See all page: likedSongsAll)
+                        if (HomeRows.isMusicLikes(card)) { likedSongs = emptyList(); liked = row.copy(title = osEn("Gillade låtar", "Liked songs")) }
+                        else {
+                            val songs = LinkedHashMap<String, YtVideo>()
+                            fun take(items: List<YtVideo>) = items.filter { HomeRows.looksLikeMusic(it) }.forEach { songs.putIfAbsent(it.id, it) }
+                            fun narrowed() = songs.values.toList().takeIf { it.size >= 3 }?.let { all -> YtRow(osEn("Gillade låtar", "Liked songs"), all.take(LIKED_ROW_MAX), null, row.type) }
+                            take(row.items)
+                            var seen = row.items.size
+                            var page: YtRow = row
+                            var pages = 1
+                            // (the first pages before the row shows, so it opens with a fair few)
+                            while (pages < 3 && songs.size < 20 && page.canGrow) {
+                                page = runCatching { YtEngine.more(page) }.getOrNull()?.takeIf { it.items.isNotEmpty() } ?: break
+                                take(page.items); seen += page.items.size; pages++
                             }
+                            if (!isActive) return@launch
+                            likedSongs = songs.values.toList()
+                            liked = narrowed()
+                            Log.i("NeonYouTube", "music: liked videos narrowed to ${songs.size} songs of $seen in $pages pages")
+                            // (the rest after the tab has its last answer, never holding it back)
+                            moreLiked = {
+                                while (pages < 12 && songs.size < LIKED_SONGS_MAX && page.canGrow) {
+                                    page = runCatching { YtEngine.more(page) }.getOrNull()?.takeIf { it.items.isNotEmpty() } ?: break
+                                    take(page.items); seen += page.items.size; pages++
+                                    if (!isActive) break
+                                    likedSongs = songs.values.toList()
+                                    if (liked == null || (liked?.items?.size ?: 0) < LIKED_ROW_MAX) { liked = narrowed(); publish(music.value.loading) }
+                                }
+                                Log.i("NeonYouTube", "music: liked songs read on, ${songs.size} songs of $seen in $pages pages")
+                            }
+                        }
                     } else {
                         // Couldn't open it: it stays a card among the playlists instead of vanishing
                         playlists = all?.copy(title = osEn("Dina spellistor", "Your playlists"))
@@ -1006,6 +1034,7 @@ class YtModel(private val scope: CoroutineScope) {
             publish(false)
             Log.i("NeonYouTube", "music rows=${music.value.rows.size} (YouTube Music ${musicHome.size})")
             if (music.value.rows.isEmpty()) music.update { it.copy(error = osEn("Ingen musik kunde hämtas just nu", "Couldn't load music right now")) }
+            moreLiked?.let { more -> launch { more() } }
         }
     }
 
