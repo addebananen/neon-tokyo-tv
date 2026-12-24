@@ -1021,6 +1021,10 @@ private fun OsTubeRow(videos: List<com.lumera.app.youtube.YtVideo>, onOpen: (com
                             .onFocusChanged { focused = it.isFocused }
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onOpen(v) }
                     ) {
+                        // (under the picture, the play mark YouTube's own cards wait with: a card
+                        // whose picture has not come read as an empty glass slab, a failed
+                        // thumbnail, critic film round 28)
+                        com.lumera.app.launcher.NeonGlyph(com.lumera.app.launcher.Glyph.YouTube, Color.White.copy(alpha = 0.22f), Modifier.align(Alignment.Center).size(36.dp))
                         AsyncImage(model = v.wideThumb ?: v.thumb, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         val length = when {
                             v.isLive -> "LIVE"
