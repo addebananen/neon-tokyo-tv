@@ -312,7 +312,7 @@ private fun OsWatchedRow(
         ) {
             itemsIndexed(list, key = { _, w -> w.item.id }) { i, w ->
                 Column(Modifier.width(140.dp)) {
-                    com.lumera.app.ui.home.LumeraCard(
+                    com.lumera.app.ui.components.LumeraCard(
                         title = w.item.name,
                         posterUrl = w.item.poster,
                         onClick = { if (!swallowUntilUp) onOpen(w.item) },
