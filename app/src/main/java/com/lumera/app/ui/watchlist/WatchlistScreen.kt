@@ -124,7 +124,9 @@ fun WatchlistScreen(
 
     val isTopNav = currentProfile?.navPosition == "top"
     val startPadding = if (isTopNav) 50.dp else 120.dp
-    val topPadding = if (isTopNav) 24.dp else 16.dp
+    // (Neon Tokyo OS: WATCHLIST at the height LIVE TV's name has, 36 dp: at 24 dp the two pages'
+    // names stood at two heights, critic film round 36)
+    val topPadding = if (isTopNav) 24.dp else if (com.lumera.app.os.NeonOs.active) 28.dp else 16.dp
 
     // (a list that had titles a moment ago is not "Nothing saved yet": the last one was taken off
     // here, critic film round 29)

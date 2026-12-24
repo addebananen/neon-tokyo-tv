@@ -1159,7 +1159,7 @@ fun BasePlayerScaffold(
                             playbackController.seekTo(to)
                             // ("50%", as English writes it, critic film round 35)
                             val words = if (n == 0) "From the start" else "${n}0%  \u00B7  ${formatTime(to)}"
-                            if (showControls) notify(words) else numberJump = words
+                            if (showControls) notify(words) else { numberJump = words }
                             seekOverlayLong = true
                             if (showControls) scheduleHideControls() else showSeekOverlayTemporarily()
                             android.util.Log.i("NeonMoments", "number key $n: to ${to / 1000} s")
