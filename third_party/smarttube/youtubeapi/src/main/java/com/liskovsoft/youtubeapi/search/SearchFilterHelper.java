@@ -104,56 +104,7 @@ final class SearchFilterHelper {
 
         init();
 
-        String known = sParams[getUploadDateIndex(options)][getDurationIndex(options)][getTypeIndex(options)][getFeaturesIndex(options)][getSortByIndex(options)];
-        // (Neon Tokyo: a mix the table doesn't hold is written out as YouTube's own params)
-        return known != null ? known : encode(options);
-    }
-
-    /**
-     * Neon Tokyo: any mix of the filters (one of each kind; Live, 4K and HDR together) as YouTube's
-     * search params, a protobuf: field 1 the sort (1 rating, 2 upload date, 3 views), field 2 the
-     * filters (1 upload date, 2 type, 3 duration, 8 live, 14 4K, 25 HDR). A date or a length alone
-     * asks for videos, as YouTube's own filters do. Null for no filter at all.
-     */
-    static String encode(int options) {
-        java.io.ByteArrayOutputStream f = new java.io.ByteArrayOutputStream();
-        int date = getUploadDateIndex(options);
-        int type = getTypeIndex(options);
-        int duration = getDurationIndex(options);
-        if (date != UPLOAD_DATE_ALL) { varint(f, 1 << 3); varint(f, date); }
-        if (type != TYPE_ANY) { varint(f, 2 << 3); varint(f, type); }
-        else if (date != UPLOAD_DATE_ALL || duration != DURATION_ANY) { varint(f, 2 << 3); varint(f, TYPE_VIDEO); }
-        if (duration != DURATION_ANY) {
-            varint(f, 3 << 3);
-            varint(f, duration == DURATION_UNDER_4 ? 1 : duration == DURATION_OVER_20 ? 2 : 3);
-        }
-        if (Helpers.check(options, SearchOptions.FEATURE_LIVE)) { varint(f, 8 << 3); varint(f, 1); }
-        if (Helpers.check(options, SearchOptions.FEATURE_4K)) { varint(f, 14 << 3); varint(f, 1); }
-        if (Helpers.check(options, SearchOptions.FEATURE_HDR)) { varint(f, 25 << 3); varint(f, 1); }
-        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
-        int sort = getSortByIndex(options);
-        int sortValue = sort == SORT_BY_UPLOAD_DATE ? 2 : sort == SORT_BY_VIEW_COUNT ? 3 : sort == SORT_BY_RATING ? 1 : 0;
-        if (sortValue != 0) { varint(all, 1 << 3); varint(all, sortValue); }
-        byte[] filters = f.toByteArray();
-        if (filters.length > 0) {
-            varint(all, (2 << 3) | 2);
-            varint(all, filters.length);
-            all.write(filters, 0, filters.length);
-        }
-        byte[] out = all.toByteArray();
-        if (out.length == 0) {
-            return null;
-        }
-        return java.util.Base64.getEncoder().encodeToString(out).replace("=", "%3D");
-    }
-
-    private static void varint(java.io.ByteArrayOutputStream out, int value) {
-        int v = value;
-        while ((v & ~0x7F) != 0) {
-            out.write((v & 0x7F) | 0x80);
-            v >>>= 7;
-        }
-        out.write(v);
+        return sParams[getUploadDateIndex(options)][getDurationIndex(options)][getTypeIndex(options)][getFeaturesIndex(options)][getSortByIndex(options)];
     }
 
     private static int getUploadDateIndex(int options) {
