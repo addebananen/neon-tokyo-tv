@@ -1755,7 +1755,10 @@ object YtPlayback {
             else radioNow
             s.copy(
                 title = if (s.songMode) CoverRules.keepSong(s.title, meta.title) else meta.title?.takeIf { it.isNotBlank() } ?: s.title,
-                channel = if (s.songMode) CoverRules.keepSong(s.channel, meta.author) else meta.author?.takeIf { it.isNotBlank() } ?: s.channel,
+                // (a song from YouTube Music keeps the artist its listing gave, as the queue names it,
+                // not the video's channel's short name: looks critic round 17 read "ELO" over
+                // "Electric Light Orchestra")
+                channel = if (s.songMode) (s.channel.takeIf { os && it.isNotBlank() && s.video?.kind == YtVideo.Kind.Music && s.video.raw == null } ?: CoverRules.keepSong(s.channel, meta.author)) else meta.author?.takeIf { it.isNotBlank() } ?: s.channel,
                 channelId = meta.channelId ?: s.channelId,
                 channelAvatar = meta.authorImageUrl,
                 views = meta.viewCount.orEmpty(),
