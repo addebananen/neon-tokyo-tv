@@ -770,6 +770,13 @@ fun YtRowView(
         val ownBefore = LocalYtOwnChannel.current
         val own = if (com.lumera.app.os.NeonOs.active && row.title.startsWith("More from ")) row.title.removePrefix("More from ").trim().ifBlank { null } ?: ownBefore else ownBefore
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtOwnChannel provides own) {
+        // (Neon Tokyo OS: a card keeps its key whatever its place, a repeat counted apart, so a new
+        // first card, a song just heard in Listen again, never takes the focus off the card in
+        // it: function critic round 26)
+        val cardKeys = remember(row.items) {
+            if (!com.lumera.app.os.NeonOs.active) null
+            else { val seen = HashMap<String, Int>(); row.items.map { v -> val n = seen.merge(v.key, 1, Int::plus)!!; if (n == 1) v.key else "${v.key}#$n" } }
+        }
         LazyRow(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
@@ -785,13 +792,6 @@ fun YtRowView(
             // walk left the row for the header's search pill, where OK opened the search; function
             // critic round 23)
             val seeAllShown = onSeeAll != null && row.items.size > 1
-            // (Neon Tokyo OS: a card keeps its key whatever its place, a repeat counted apart, so a new
-            // first card, a song just heard in Listen again, never takes the focus off the card in
-            // it: function critic round 26)
-            val cardKeys = remember(row.items) {
-                if (!com.lumera.app.os.NeonOs.active) null
-                else { val seen = HashMap<String, Int>(); row.items.map { v -> val n = seen.merge(v.key, 1, Int::plus)!!; if (n == 1) v.key else "${v.key}#$n" } }
-            }
             itemsIndexed(row.items, key = { i, v -> cardKeys?.getOrNull(i) ?: "${v.key}#$i" }) { i, v ->
                 val m = (if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                     .then(if (com.lumera.app.os.NeonOs.active && i == row.items.lastIndex && !seeAllShown) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
