@@ -395,11 +395,11 @@ internal fun osStudioShort(name: String): String {
 /**
  * The sound's languages for Information, as Apple's lists them: the language it was made in, then
  * what the sources' names say they have beyond it, each with how many sources have it ("English
- * as made  ·  Multi-audio in 2 of 9 sources  ·  Audio description in 1"); null with nothing to say
+ * (original)  ·  Multi-audio in 2 of 9 sources  ·  Audio description in 1"); null with nothing to say
  * (critic film round 26: Information gave subtitles, not the sound's languages).
  */
 internal fun osAudioLanguages(original: String?, releases: List<String>): String? {
-    val made = original?.takeIf { it.isNotBlank() }?.let { "$it as made" }
+    val made = original?.takeIf { it.isNotBlank() }?.let { "$it (original)" }
     val total = releases.size
     val counts = linkedMapOf<String, Int>()
     for (r in releases) {

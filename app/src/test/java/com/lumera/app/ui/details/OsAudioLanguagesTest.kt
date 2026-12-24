@@ -8,7 +8,7 @@ class OsAudioLanguagesTest {
     @Test
     fun madeInThenWhatTheSourcesSay() {
         assertEquals(
-            "English as made  \u00B7  Multi-audio in 2 of 3 sources  \u00B7  Swedish in 1 of 3 sources",
+            "English (original)  \u00B7  Multi-audio in 2 of 3 sources  \u00B7  Swedish in 1 of 3 sources",
             osAudioLanguages(
                 "English",
                 listOf(
@@ -22,7 +22,7 @@ class OsAudioLanguagesTest {
 
     @Test
     fun subtitlesLeftToTheirOwnLine() {
-        assertEquals("Swedish as made", osAudioLanguages("Swedish", listOf("Film.2020.1080p.NORDiC.SDH")))
+        assertEquals("Swedish (original)", osAudioLanguages("Swedish", listOf("Film.2020.1080p.NORDiC.SDH")))
     }
 
     @Test

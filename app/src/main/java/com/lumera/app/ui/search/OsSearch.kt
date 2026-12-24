@@ -1112,7 +1112,9 @@ private fun OsWishHead(words: List<String>, leftOut: List<String>, onDrop: (Stri
     // after OK, the focus stays on the chip in that place, and a mark kept per word was lost, so
     // the chip in focus showed no plate and the hint named the chip gone, critic film round 28)
     var focusedAt by remember { mutableStateOf(-1) }
-    Column(Modifier.padding(start = 4.dp, bottom = 2.dp)) {
+    // (on the column's own line, where the posters and the other heads start: 4 dp in, the head
+    // and UNDERSTOOD AS stood 6 px right of them, critic film round 30)
+    Column(Modifier.padding(bottom = 2.dp)) {
         // (the key's hint on the head's own line: at the row's end it ran off the screen, "OK L")
         // (the hint at the line's right end, apart from the label: run on from it, it read as
         // part of it, critic film round 30)

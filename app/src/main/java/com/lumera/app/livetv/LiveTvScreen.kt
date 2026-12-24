@@ -1279,7 +1279,9 @@ fun LiveTvScreen(
                 // many channels named none, critic film round 29)
                 fun at(r: LiveRecordings.Recording) = "${r.channelName}  \u00B7  ${osDayWord(r.start, System.currentTimeMillis(), day)} ${hhmm(r.start)}"
                 group("Recording now", now) { r -> 'r' to "${r.title}\n${r.channelName}  \u00B7  until ${hhmm(r.stop)}" }
-                group("Set", set) { r ->
+                // ("To record": a bare "SET" over the recordings to come read as a word missing,
+                // critic film round 30)
+                group("To record", set) { r ->
                     val every = LiveRecordings.follows(r.channelId, r.title)
                     (if (every) 'e' else 's') to "${r.title}\n${at(r)}${if (every) "  \u00B7  every time" else ""}"
                 }
