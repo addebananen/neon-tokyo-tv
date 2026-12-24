@@ -1254,6 +1254,14 @@ yshot yt-library
 adb logcat -d -s NeonYouTube:I | grep -E "library: " | tail -n 2 > "$OUT/yt-library.txt" 2>&1 || true
 # (the videos watched here half a minute or more, seen to their end too: function critic round 19)
 grep -q "History on this TV" "$OUT/yt-library.txt" || echo "::warning::Library signed out showed no History on this TV ($(tr '\n' ' ' < "$OUT/yt-library.txt" | cut -c1-200))"
+# The account page: what the TV keeps, paused or cleared there (function critic round 21)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+sleep 4
+yshot yt-account
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
+yshot yt-account-tv
+screen_has "ON THIS TV" || echo "::warning::The YouTube account page showed no ON THIS TV settings"
+key BACK; sleep 1
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
