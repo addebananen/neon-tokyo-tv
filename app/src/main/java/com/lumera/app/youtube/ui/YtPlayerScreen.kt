@@ -2002,7 +2002,8 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         if (signedIn || (com.lumera.app.os.NeonOs.active && now.video?.isLive != true)) add(PickItem(MORE_WATCH_LATER, if (now.inWatchLater == true) "In Watch later" else "Save to Watch later", if (now.inWatchLater == true) "✓" else null, toggle = true))
         add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { "$it dislikes" }, toggle = true))
         // (fewer like this, as a card's menu says it: function critic round 16 found a Short without it)
-        if (com.lumera.app.os.NeonOs.active && now.video?.raw?.feedbackToken != null) add(PickItem(MORE_NOT_INTERESTED, "Not interested"))
+        // (signed out too, kept off this TV's rows: function critic round 21)
+        if (com.lumera.app.os.NeonOs.active && (now.video?.raw?.feedbackToken != null || (!signedIn && now.video != null && !now.music))) add(PickItem(MORE_NOT_INTERESTED, "Not interested"))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet("MORE", rows, start, active, dots = false, more = true, onPick = onPick)

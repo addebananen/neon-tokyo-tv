@@ -2750,13 +2750,18 @@ object YtPlayback {
 
     fun notInterested() {
         val v = _state.value.video ?: return
-        if (v.raw?.feedbackToken == null) return
+        // (Neon Tokyo OS, signed out: kept off this TV's rows whatever YouTube makes of it, as the
+        // card's own "Not interested" does; the player's row was there only with YouTube's token:
+        // function critic round 21)
+        val local = com.lumera.app.os.NeonOs.active && YtEngine.account.value == null
+        if (v.raw?.feedbackToken == null && !local) return
         scope.launch {
-            val ok = YtEngine.notInterested(v)
-            Log.i("NeonYouTube", "not interested in ${v.id}: ${if (ok) "taken" else "refused"}")
-            say(if (ok) "Got it: fewer like this" else "YouTube didn\u2019t take it, try again")
-            if (ok) notWanted.tryEmit(v.id)
-            if (ok && _state.value.shorts && _state.value.video?.id == v.id && _state.value.upNext.isNotEmpty()) app?.let { next(it, skipped = true) }
+            if (local) YtLocalLists.set(YtLocalLists.NOT_WANTED, v, true)
+            val ok = v.raw?.feedbackToken != null && YtEngine.notInterested(v)
+            Log.i("NeonYouTube", "not interested in ${v.id}: ${if (ok) "taken" else if (local) "kept on this TV" else "refused"}")
+            say(if (ok) "Got it: fewer like this" else if (local) "Got it: it won\u2019t show on this TV again" else "YouTube didn\u2019t take it, try again")
+            if (ok || local) notWanted.tryEmit(v.id)
+            if ((ok || local) && _state.value.shorts && _state.value.video?.id == v.id && _state.value.upNext.isNotEmpty()) app?.let { next(it, skipped = true) }
         }
     }
 
