@@ -637,6 +637,24 @@ class YouTubeActivity : ComponentActivity() {
                 // hand, the list playing: function critic round 23)
                 val songs = listOfNotNull(s.video) + (if (s.queued > 0) s.upNext.take(s.queued) else s.upNext)
                 val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date())
+                // (signed in: a new private playlist of the account's, the first song in it as it is
+                // made, the rest added one by one; function critic round 24)
+                if (YtEngine.account.value != null) {
+                    if (saveQueueJob?.isActive == true) return
+                    val name = "Queue, $day"
+                    val first = songs.firstOrNull() ?: return
+                    saveQueueJob = lifecycleScope.launch {
+                        model.toast("Saving the queue to your playlists\u2026")
+                        if (!YtEngine.newPlaylist(name, first.id)) { model.toast("YouTube didn\u2019t make the playlist, try again"); return@launch }
+                        val id = YtEngine.playlistsFor(first.id).firstOrNull { it.title == name && it.has }?.id
+                        var kept = 1
+                        if (id != null) for (v in songs.drop(1).distinctBy { it.id }.take(199)) if (YtEngine.keepIn(id, v.id, true)) kept++
+                        android.util.Log.i("NeonYouTube", "save queue: \"$name\" ${if (id == null) "made, its id not found" else "with $kept of ${songs.size} songs"}")
+                        model.toast(if (id == null && songs.size > 1) "Saved \u201C$name\u201D with its first song: YouTube didn\u2019t say where the rest go"
+                            else "Saved as \u201C$name\u201D in your playlists: ${if (kept == 1) "1 song" else "$kept songs"}")
+                    }
+                    return
+                }
                 val made = com.lumera.app.youtube.YtLocalLists.newListOf("Queue, $day", songs)
                 val kept = made?.let { com.lumera.app.youtube.YtLocalLists.items(it.first).size } ?: 0
                 model.toast(when {
@@ -650,6 +668,9 @@ class YouTubeActivity : ComponentActivity() {
 
     /** Neon Tokyo OS: a TV playlist asked to be deleted, and when: a second ask within 5 s deletes it. */
     private var followBusy = false
+
+    /** Neon Tokyo OS: the account's "Save queue" while it adds the songs one by one (a second ask meanwhile does nothing). */
+    private var saveQueueJob: kotlinx.coroutines.Job? = null
 
     /** Neon Tokyo OS: one card menu's ask for a page's songs at a time (a second OK while it loads does nothing). */
     private var pageJob: kotlinx.coroutines.Job? = null

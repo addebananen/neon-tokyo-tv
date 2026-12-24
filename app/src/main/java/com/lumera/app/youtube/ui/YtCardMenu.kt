@@ -241,7 +241,8 @@ private fun actionsFor(
         // (function critic round 7: no way to empty a long queue but one song at a time)
         if (com.lumera.app.os.NeonOs.active && now.queued > 0 && now.upNext.take(now.queued).any { !now.addedBy.containsKey(it.id) || !party }) add(CardAction.ClearQueue to "Clear your queue")
         // (the evening's queue kept, as YouTube Music's "Save queue": function critic round 22)
-        if (com.lumera.app.os.NeonOs.active && !signedIn && now.upNext.isNotEmpty()) add(CardAction.SaveQueue to "Save queue as a playlist on this TV")
+        // (signed in, to the account's playlists, as YouTube Music's own does: function critic round 24)
+        if (com.lumera.app.os.NeonOs.active && now.upNext.isNotEmpty()) add(CardAction.SaveQueue to if (signedIn) "Save queue as a playlist" else "Save queue as a playlist on this TV")
         return@buildList
     }
     if (place == YtCardMenu.Place.Queue) {
