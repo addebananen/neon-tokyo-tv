@@ -428,7 +428,8 @@ fun CinematicLayout(
         FocusPivotSpec(
             customOffset = titleHeadroomPx,
             skipScrollProvider = { skipVerticalScroll },
-            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() },
+            liftAware = com.lumera.app.ui.motion.NeonMotion.enabled
         )
     }
     

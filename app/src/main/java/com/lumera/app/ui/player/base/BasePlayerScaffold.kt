@@ -2743,13 +2743,17 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
                 }
             }
             val endTime = remember(remainingMs / 60_000, minute) { clockIn(context, remainingMs) }
-            Text("Ends at $endTime", style = timeStyle, color = Color.White.copy(alpha = 0.72f))
+            // (while scrubbing, both are the landing's, in the cyan of the pill over the playhead:
+            // the time left stood back and "Ends at" read as the old one, critic film round 31;
+            // white, counted from the landing beside the start's time, the two never added up,
+            // round 28)
+            val landing by androidx.compose.animation.animateColorAsState(
+                if (keepsStart) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
+                androidx.compose.animation.core.tween(160), label = "osTimeLanding"
+            )
+            Text("Ends at $endTime", style = timeStyle, color = landing.copy(alpha = if (keepsStart) 0.95f else 0.72f))
             Spacer(Modifier.width(16.dp))
-            // (while scrubbing the time left stands back: counted from where the scrub lands, beside
-            // the time it set out from on the left, the two never added up, critic film round 28;
-            // "Ends at" already says where the landing leaves the film)
-            val leftAlpha by androidx.compose.animation.core.animateFloatAsState(if (keepsStart) 0f else 0.86f, androidx.compose.animation.core.tween(160), label = "osTimeLeft")
-            Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = Color.White.copy(alpha = leftAlpha))
+            Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = landing.copy(alpha = if (keepsStart) 0.95f else 0.86f))
         }
     }
 }

@@ -434,9 +434,12 @@ fun LiveTvPlayer(
         } else toast = "No channel $typed"
         typed = ""
     }
+    // (it waits for a next digit only where a longer number could still match: "4_" waited a
+    // second and a half in a line-up of ten with no 40 to 49, critic film round 31)
+    val typedWait = if (typed.isEmpty() || channels.any { c -> c.number.toString().let { it.length > typed.length && it.startsWith(typed) } }) 1_500 else 800
     LaunchedEffect(typed) {
         if (typed.isEmpty()) return@LaunchedEffect
-        delay(1_500)
+        delay(typedWait.toLong())
         goTyped()
     }
     LaunchedEffect(toast) {
@@ -716,7 +719,8 @@ fun LiveTvPlayer(
                 val onAt = dialled?.let { c -> guide[c.epgId]?.firstOrNull { it.isOn(System.currentTimeMillis()) } }
                 OsLiveDigits(
                     typed, dialled?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp),
-                    on = onAt?.let { "${it.title}  ·  ${leftOf(it.stop - now)}" }
+                    on = onAt?.let { "${it.title}  ·  ${leftOf(it.stop - now)}" },
+                    waitMs = typedWait
                 )
             }
             if (due != null && typed.isEmpty()) OsLiveReminder(

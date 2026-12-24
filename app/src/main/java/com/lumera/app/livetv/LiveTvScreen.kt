@@ -613,7 +613,12 @@ fun LiveTvScreen(
                     // that is due stands at the line's far end (OS guide)
                     // (at the rows' foot on the right, over the last row's fade: at the head line's
                     // end it squeezed the group's name to "All c…", critic film round 30)
-                    val dueLine = if (osGuide && list.isNotEmpty()) due else null
+                    // (held while a menu is open, back on its Close: it stood out right of the
+                    // open channel menu, its Watch and Close keys behind a modal, critic film
+                    // round 31)
+                    val menuUp = channelMenu != null || recordingsOpen || recordingMenu != null ||
+                        earlierMenu != null || listMenu != null || naming != null || menu
+                    val dueLine = if (osGuide && list.isNotEmpty() && !menuUp) due else null
                     Box(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                     NeonText(
@@ -871,6 +876,7 @@ fun LiveTvScreen(
                                     now = now,
                                     favourite = channel.id in favouriteSet,
                                     last = channel.id == lastPlayed,
+                                    playingOn = channel.id == playedOn,
                                     shift = guideShift,
                                     onFocus = {
                                         guideFocus = channel
@@ -1177,7 +1183,7 @@ fun LiveTvScreen(
                         others.forEach { (c, o) ->
                             val set = LiveReminders.has(c.id, o.start)
                             val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)}" + if (!here) "  \u00B7  ${c.name}" else ""
-                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set  \u00B7  OK takes it off" else "OK reminds you of this one"}" to {
+                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set  \u00B7  OK takes it off" else "$CHOICE_ON_FOCUS" + "OK reminds you of this one"}" to {
                                 val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
                                 android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
                                 Unit
@@ -1896,8 +1902,11 @@ internal fun ChoiceDialog(
                         // (scrolled on, the lines melt in under the menu's head: a section's head
                         // stood cut in half against it, critic film round 28; over 40 dp, none of
                         // it in the top 12, so no half line can be read there, round 29)
-                        // (with a head pinned there, its band clear of the lines a little longer)
-                        .osTopFade(if (pinned != null) 48.dp else 40.dp, clear = if (pinned != null) 0.45f else 0.3f) { linesScroll.value > 0 }
+                        // (with a head pinned there, its band clear of the lines a little longer, and
+                        // the lines melting in over a longer reach under it: at 48 dp the first line
+                        // stood whole 25 dp under the pinned head, closer than any head to its lines,
+                        // critic film round 31)
+                        .osTopFade(if (pinned != null) 68.dp else 40.dp, clear = if (pinned != null) 0.38f else 0.3f) { linesScroll.value > 0 }
                         .verticalScroll(linesScroll)
                         .onPlaced { lines[0] = it }
                 ) {
@@ -2078,7 +2087,14 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         if (below == null) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         else Column {
             Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(below, color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // (a key's words only on the line in focus: "OK reminds you of this one" stood
+            // under every airing, critic film round 31; the line keeps its height)
+            val onFocusOnly = below.startsWith(CHOICE_ON_FOCUS)
+            Text(
+                below.removePrefix(CHOICE_ON_FOCUS),
+                color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = if (onFocusOnly) Modifier.graphicsLayer { alpha = lit } else Modifier
+            )
         }
     }
 }
@@ -2132,6 +2148,9 @@ internal const val CHOICE_DIVIDER = "\u2500"
 
 /** In [ChoiceDialog]'s choices: a label starting with this is a small head, not a line to choose. */
 internal const val CHOICE_HEAD = "\u2063"
+
+/** Before a menu line's second line: shown on the line in focus only (an invisible mark). */
+internal const val CHOICE_ON_FOCUS = "\u2062"
 
 /**
  * Before a choice's words, with a letter after it, the line's state as its icon: r recording now,

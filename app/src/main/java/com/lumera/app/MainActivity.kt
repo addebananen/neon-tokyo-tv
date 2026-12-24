@@ -1498,6 +1498,10 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = watchlistEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Watchlist]!!,
                                                         watchedIds = watchlistHomeVm.state.collectAsState().value.watchedIds,
+                                                        onBrowse = {
+                                                            currentNav = NavDestination.Movies
+                                                            drawerRequesters[NavDestination.Movies]?.requestFocus()
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1681,6 +1685,10 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = watchlistEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Watchlist]!!,
                                                         watchedIds = watchlistHomeVm.state.collectAsState().value.watchedIds,
+                                                        onBrowse = {
+                                                            currentNav = NavDestination.Movies
+                                                            drawerRequesters[NavDestination.Movies]?.requestFocus()
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type

@@ -115,6 +115,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.motion.osTopFade
 import com.lumera.app.ui.components.TitleLogo
 import com.lumera.app.ui.motion.kenBurns
@@ -651,6 +652,9 @@ private fun DetailsScreenBody(
                     // (OS: scrolled past the hero, the rows melt into the screen's top instead of
                     // leaving cut captions and posters on its edge, critic film round 16)
                     .then(if (com.lumera.app.os.NeonOs.active) Modifier.osTopFade(40.dp, clear = 0.15f) { listState.firstVisibleItemIndex > 0 } else Modifier)
+                    // (and the row the screen's foot cuts melts into it, as search's do: at rest the
+                    // cast's circles were cut square by the frame, critic film round 31)
+                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.osBottomFade(40.dp) { listState.canScrollForward } else Modifier)
                     .onFocusChanged { pageHasFocus = it.hasFocus },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 0.dp),
                 verticalArrangement = Arrangement.spacedBy(15.dp)
@@ -1156,7 +1160,10 @@ private fun DetailsScreenBody(
                                 // (a film only in cinemas says what the reminder is for: on its day
                                 // in cinemas, "In cinemas now" comes up; a bare "Remind me" left it
                                 // open, critic film round 28)
-                                label = if (waiting) "Reminder set" else if (osComing?.second == true) "Remind me on the day" else "Remind me",
+                                // (and which day: "Remind me on the day" and "Reminder set" never
+                                // said it, critic film round 31)
+                                label = if (waiting) "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay)
+                                    else "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay),
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
                                 isActive = waiting,
                                 alwaysLabel = true,
@@ -2516,6 +2523,33 @@ private fun RecommendationCard(item: TmdbMetaPreview, accentColor: Color, modifi
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(cardShape)
             )
+        }
+        // Neon Tokyo OS: a title not out at home yet says so on its poster, as Home's Coming soon
+        // does: "Dune: Part Three", in cinemas only, stood in the collection and More like this
+        // like any other title and led to a page with no Play, critic film round 31
+        val notOut = remember(item.releaseDate, item.type) {
+            if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsComingSoon.rowChip(item.releaseDate, film = item.type == "movie") else null
+        }
+        if (notOut != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.22f)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.7f), Color.Black.copy(alpha = 0.35f), Color.Transparent)
+                    ))
+            )
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(5.dp)
+                    .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
+                    .border(1.dp, accentColor.copy(alpha = if (isFocused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(notOut, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
     }
 }

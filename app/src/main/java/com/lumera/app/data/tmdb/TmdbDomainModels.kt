@@ -75,7 +75,9 @@ data class TmdbMetaPreview(
     /** How many have rated it (a person's best-known work first on their page); 0 when unknown. */
     val votes: Int = 0,
     /** On a person's page: who they played in it, or their job on it ("Paul Atreides", "Director"). */
-    val role: String? = null
+    val role: String? = null,
+    /** Its whole first day ("2026-12-18"), where the row needs to know if it is out yet. */
+    val releaseDate: String? = null
 )
 
 /**

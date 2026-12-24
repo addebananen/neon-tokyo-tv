@@ -326,7 +326,8 @@ class TmdbMetadataService @Inject constructor(
                     backdrop = buildImageUrl(rec.backdropPath, "w1280"),
                     description = rec.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = rec.releaseDate?.take(4) ?: rec.firstAirDate?.take(4),
-                    rating = rec.voteAverage
+                    rating = rec.voteAverage,
+                    releaseDate = rec.releaseDate ?: rec.firstAirDate
                 )
             }
 
@@ -503,7 +504,8 @@ class TmdbMetadataService @Inject constructor(
                     backdrop = buildImageUrl(part.backdropPath, "w1280"),
                     description = part.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = part.releaseDate?.take(4),
-                    rating = part.voteAverage
+                    rating = part.voteAverage,
+                    releaseDate = part.releaseDate
                 )
             }
 

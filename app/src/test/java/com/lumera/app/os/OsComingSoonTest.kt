@@ -55,4 +55,24 @@ class OsComingSoonTest {
         assertEquals(LocalDate.of(2027, 2, 20), OsComingSoon.streamDay(mapOf("GB" to days["GB"]!!, "SE" to listOf(3 to "2027-01-12"))))
         assertNull(OsComingSoon.streamDay(mapOf("SE" to listOf(3 to "2027-01-12"))))
     }
+
+    @Test
+    fun aTitleRowsPosterSaysWhenItIsNotOutAtHome() {
+        assertEquals("Cinemas 8 Jan", OsComingSoon.rowChip("2027-01-08", film = true, today = today))
+        assertEquals("Cinemas Fri", OsComingSoon.rowChip("2026-12-25", film = true, today = today))
+        assertEquals("In cinemas", OsComingSoon.rowChip("2026-12-18", film = true, today = today))
+        assertNull(OsComingSoon.rowChip("2026-10-01", film = true, today = today))
+        assertEquals("13 Feb", OsComingSoon.rowChip("2027-02-13", film = false, today = today))
+        assertNull(OsComingSoon.rowChip("2026-12-18", film = false, today = today))
+        assertNull(OsComingSoon.rowChip(null, film = true, today = today))
+    }
+
+    @Test
+    fun theRemindButtonSaysTheDay() {
+        assertEquals("Tomorrow", OsComingSoon.dayShort(today.plusDays(1), today))
+        assertEquals("Fri", OsComingSoon.dayShort(today.plusDays(2), today))
+        assertEquals("8 Jan", OsComingSoon.dayShort(LocalDate.of(2027, 1, 8), today))
+        assertEquals("Fri 8 Jan", OsComingSoon.dayLong(LocalDate.of(2027, 1, 8), today))
+        assertEquals("Sat 2 Oct 2027", OsComingSoon.dayLong(LocalDate.of(2027, 10, 2), today))
+    }
 }

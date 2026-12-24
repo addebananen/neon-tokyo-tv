@@ -45,8 +45,17 @@ class FocusPivotSpec(
     private val pivotFraction: Float = 0.1f,
     private val customOffset: Float? = null,
     private val skipScrollProvider: (() -> Boolean)? = null,
-    private val stiffnessProvider: (() -> Float)? = null
+    private val stiffnessProvider: (() -> Float)? = null,
+    // Neon Tokyo OS: the poster in focus lifts (NeonMotion, 1.08) on a layer over its own place,
+    // and the rect asked into view grows with it while the scroll still runs: a row walked down
+    // to then stood 7.5 dp under where one reached at once stood ("Coming soon" under "Popular
+    // films", critic film rounds 30 and 31). With this on, the rect is read at its size when
+    // focus came (the smallest seen in a moment), so every row's poster lands on the pivot.
+    private val liftAware: Boolean = false
 ) : BringIntoViewSpec {
+
+    private var restSize = 0f
+    private var restAt = 0L
 
     // Dynamic stiffness: StiffnessLow for single presses (premium feel),
     // StiffnessHigh for rapid navigation (keeps up with long-press)
@@ -74,8 +83,17 @@ class FocusPivotSpec(
         // Calculate the target pivot position (where item's left edge should land)
         val targetOffset = customOffset ?: (containerSize * pivotFraction)
 
+        // (the lift grows round the poster's middle: its top went up by half of what it grew)
+        var lead = offset
+        if (liftAware) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - restAt > 900L || size < restSize || size > restSize * 1.12f) restSize = size
+            restAt = now
+            lead = offset + (size - restSize) / 2f
+        }
+
         // Calculate scroll delta: how far the item is from the pivot
-        val scrollDelta = offset - targetOffset
+        val scrollDelta = lead - targetOffset
 
         // Safety: If item is already at or very close to pivot, don't scroll
         // This prevents micro-adjustments and jitter

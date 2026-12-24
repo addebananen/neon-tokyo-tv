@@ -112,6 +112,39 @@ object OsComingSoon {
         }
     }
 
+    /**
+     * A title row's poster chip for one not out at home yet, from its first day ("2026-12-18"):
+     * a film to come "Cinemas 8 Jan" (its day to stream when Home's Coming soon knows it), one in
+     * cinemas these last 30 days "In cinemas", a series to come its day; null for one that's out.
+     */
+    fun rowChip(firstDay: String?, film: Boolean, today: LocalDate = LocalDate.now()): String? {
+        val day = dayOf(firstDay) ?: return null
+        val days = ChronoUnit.DAYS.between(today, day)
+        return when {
+            days > 0 -> if (film) badge(day, today, cinema = true) else badge(day, today)
+            film && days >= -30 -> "In cinemas"
+            else -> null
+        }
+    }
+
+    /** A remind button's day in short: "Tomorrow", "Fri" this week, else "26 Dec". */
+    fun dayShort(date: LocalDate, today: LocalDate = LocalDate.now()): String {
+        val days = ChronoUnit.DAYS.between(today, date)
+        return when {
+            days == 1L -> "Tomorrow"
+            days in 2..6 -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+            else -> date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
+        }
+    }
+
+    /** A remind button's day in full: "Tomorrow", else "Fri 26 Dec" (a later year said). */
+    fun dayLong(date: LocalDate, today: LocalDate = LocalDate.now()): String {
+        val days = ChronoUnit.DAYS.between(today, date)
+        if (days == 1L) return "Tomorrow"
+        val pattern = if (date.year == today.year || days < 120) "EEE d MMM" else "EEE d MMM yyyy"
+        return date.format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
+    }
+
     /** Before a card's chip: it stands at the poster's top, not on its foot where the title art is (an invisible mark). */
     const val TOP = "\u2063"
 

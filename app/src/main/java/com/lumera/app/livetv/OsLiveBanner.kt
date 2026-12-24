@@ -318,7 +318,23 @@ internal fun OsLiveBanner(
             ) {
                 // (the clock on the right line, where a TV keeps it, with "Channel 4 of 10" before
                 // it; "4 of 10" alone read as a count of programmes, critic film round 14)
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.align(Alignment.End)) {
+                // (the column as wide as the longest key this channel's banner can say in any of
+                // its states, laid out unseen under the clock: as wide as the keys of the moment,
+                // the key chips slid 25 px between "Catch up at 1.25×" and "Normal speed", and
+                // again looking ahead, critic film round 31)
+                val ghosts = remember(catchUp != 0, replayable, count > 1) {
+                    buildList {
+                        add("What's on later"); add("Cancel reminder")
+                        if (catchUp != 0) add("Catch up at 1.25\u00D7")
+                        if (replayable) add("30 s back, on")
+                        if (count > 1) add("Change channel")
+                    }
+                }
+                Box(Modifier.align(Alignment.End), contentAlignment = Alignment.TopEnd) {
+                    Column(Modifier.layout { m, c -> val p = m.measure(c); layout(p.width, 0) {} }) {
+                        ghosts.forEach { KeyHint("OK", it) }
+                    }
+                Row(verticalAlignment = Alignment.Bottom) {
                     // (with one channel there is nothing to count or change to, whole-OS round 54:
                     // "Channel 1 of 1" and "▲ ▼ Change channel")
                     if (count > 1) {
@@ -326,6 +342,7 @@ internal fun OsLiveBanner(
                         Spacer(Modifier.width(10.dp))
                     }
                     Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold), maxLines = 1, softWrap = false)
+                }
                 }
                 if (typed.isNotEmpty()) {
                     // (round 8: "OK Start over" stood here while a number waited for OK; round 22:
@@ -557,7 +574,7 @@ internal fun OsLiveReminderLine(reminder: LiveReminders.Reminder, now: Long, mod
     Row(
         modifier
             .widthIn(max = 470.dp)
-            .height(40.dp)
+            .height(46.dp)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))))
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.08f))), shape)
@@ -566,19 +583,22 @@ internal fun OsLiveReminderLine(reminder: LiveReminders.Reminder, now: Long, mod
     ) {
         Text(when_, style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold), maxLines = 1)
         Spacer(Modifier.width(10.dp))
-        // (the programme, then its channel, the part that gives way when room is short)
-        Text(
-            androidx.compose.ui.text.buildAnnotatedString {
-                append(reminder.title)
-                withStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Normal, fontSize = 13.sp)) {
-                    append("  \u00B7  ${reminder.channelName}")
-                }
-            },
-            style = words(15.sp, Color.White, FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
+        // (the programme, its channel on a grey line under it: on one line the channel was the
+        // part that gave way, "Overtime · Hocke…", critic film round 31)
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(
+                reminder.title,
+                style = words(15.sp, Color.White, FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                reminder.channelName,
+                style = words(12.sp, Color.White.copy(alpha = 0.6f)),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Spacer(Modifier.width(14.dp))
         PlayPauseHint("Watch")
         Spacer(Modifier.width(10.dp))

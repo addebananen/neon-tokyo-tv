@@ -4,6 +4,12 @@ import com.lumera.app.os.osLabelSpaced
 import com.lumera.app.ui.theme.themed
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +61,8 @@ fun WatchlistScreen(
     drawerRequester: FocusRequester,
     onMovieClick: (MetaItem) -> Unit,
     watchedIds: Set<String> = emptySet(),
+    /** OS: the empty list's one button, to the films to pick from. */
+    onBrowse: (() -> Unit)? = null,
     viewModel: WatchlistViewModel = hiltViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -127,7 +135,11 @@ fun WatchlistScreen(
     androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides watchedIds) {
     Box(modifier = Modifier.fillMaxSize()) {
         if (movies.isEmpty() && series.isEmpty() && !showWatched) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // (OS: centred on the page's own column, right of the rail, with a button to press:
+            // centred on the whole frame with nothing to press, the focus fell into the rail,
+            // critic film round 31)
+            val os = com.lumera.app.os.NeonOs.active
+            Box(Modifier.fillMaxSize().then(if (os) Modifier.padding(start = startPadding, end = 50.dp) else Modifier), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f))
                     Spacer(Modifier.height(8.dp))
@@ -146,6 +158,39 @@ fun WatchlistScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.widthIn(max = 460.dp)
                     )
+                    if (os && onBrowse != null) {
+                        Spacer(Modifier.height(24.dp))
+                        val browseSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        val browseFocused by browseSource.collectIsFocusedAsState()
+                        val pill = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+                        Box(
+                            Modifier
+                                .focusRequester(entryRequester)
+                                .height(52.dp)
+                                .clip(pill)
+                                .background(if (browseFocused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.1f))
+                                .border(1.dp, Color.White.copy(alpha = if (browseFocused) 0f else 0.16f), pill)
+                                .clickable(interactionSource = browseSource, indication = null) {
+                                    android.util.Log.i("NeonFilm", "watchlist: browse popular films")
+                                    onBrowse()
+                                }
+                                .focusable(interactionSource = browseSource)
+                                .padding(horizontal = 26.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Browse popular films",
+                                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (browseFocused) Color(0xFF0A1426) else Color.White
+                            )
+                        }
+                        // (the last title just taken off here: the focus goes to the button, not the rail)
+                        LaunchedEffect(Unit) {
+                            if (osAfter) { kotlinx.coroutines.delay(120); runCatching { entryRequester.requestFocus() } }
+                        }
+                    }
                 }
             }
         } else {
@@ -344,7 +389,7 @@ private fun OsWatchedRow(
             )
             if (focusedAt >= 0) {
                 Spacer(Modifier.width(18.dp))
-                com.lumera.app.os.OsKeyHint("OK", "Hold to take it off the list")
+                com.lumera.app.os.OsHoldHint("Hold to take it off the list")
             }
         }
         androidx.compose.foundation.lazy.LazyRow(

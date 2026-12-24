@@ -333,6 +333,8 @@ internal fun OsGuideRow(
     now: Long,
     favourite: Boolean,
     last: Boolean,
+    /** Still playing on in the guide's window, with sound: "WATCHING", as the channel list says it. */
+    playingOn: Boolean = false,
     onFocus: () -> Unit,
     onClick: () -> Unit,
     onHold: () -> Unit,
@@ -461,8 +463,10 @@ internal fun OsGuideRow(
                 // nothing, whole-OS round 56; beside the name it cut it, "Hockey … LAST", round 24)
                 // (grey, not cyan: cyan names the one thing featured, here the programme on now,
                 // critic film round 28)
-                if (last) Text(
-                    "LAST WATCHED",
+                // ("WATCHING" while it still plays on in the window, as the channel list says it:
+                // the one playing behind the guide was "LAST WATCHED" there, critic film round 31)
+                if (last || playingOn) Text(
+                    if (playingOn) "WATCHING" else "LAST WATCHED",
                     color = lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f), lit),
                     fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
                 )
@@ -693,6 +697,24 @@ internal fun OsGuideRow(
                         )
                         continue
                     }
+                    // (a tail too narrow for its name says it began before the line, a "‹" alone:
+                    // empty, the 07:00–07:08 tails read as holes in the guide, critic film round 31)
+                    if (back && !under && bw < GUIDE_TITLED_BACK) {
+                        if (bw >= 24.dp) Text(
+                            "\u2039",
+                            color = lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), plate),
+                            fontSize = 14.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .offset(x = tx0)
+                                .width(bw)
+                                .fillMaxHeight()
+                                .padding(start = 9.dp, bottom = 9.dp)
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                        continue
+                    }
                     if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) continue
                     Column(
                         Modifier
@@ -894,14 +916,16 @@ internal fun osRecKind(channelId: String, p: Programme): Char = when {
  */
 @Composable
 internal fun OsRecMark(kind: Char, modifier: Modifier = Modifier, onPlate: Boolean = false) {
-    androidx.compose.foundation.Canvas(modifier.size(if (kind == 'e' || kind == 'k') 10.dp else 8.dp)) {
+    // (kept: 13 dp in the red of the others: a 10 dp grey tray was unreadable at three metres
+    // and unlike the row's own red marks, critic film round 31)
+    androidx.compose.foundation.Canvas(modifier.size(if (kind == 'k') 13.dp else if (kind == 'e') 10.dp else 8.dp)) {
         val r = size.minDimension / 2f
         when (kind) {
             // (kept: a tray, what is in Recordings; a ▶ beside LIVE and LAST WATCHED read as
             // "playing here", and ▶ is Play's alone, critic film round 29)
             'k' -> {
-                val ink = if (onPlate) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f)
-                val w = size.width; val h = size.height; val st = 1.4.dp.toPx()
+                val ink = OsRecRed
+                val w = size.width; val h = size.height; val st = 1.8.dp.toPx()
                 drawPath(
                     androidx.compose.ui.graphics.Path().apply { moveTo(st / 2f, h * 0.3f); lineTo(st / 2f, h - st / 2f); lineTo(w - st / 2f, h - st / 2f); lineTo(w - st / 2f, h * 0.3f) },
                     ink,
