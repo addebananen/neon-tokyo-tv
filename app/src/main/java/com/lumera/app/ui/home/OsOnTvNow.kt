@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -258,6 +260,48 @@ internal fun OsOnTvHero(l: OsLiveNow, now: Long, modifier: Modifier = Modifier) 
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.width(400.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Behind the hero over "On TV now": the film backdrop that was showing gives way to the night,
+ * with the channel's own logo where a film's picture stands and a glow in the look's light, so a
+ * live programme never sits over a film's still.
+ */
+@Composable
+internal fun OsOnTvBackdrop(l: OsLiveNow) {
+    val night = androidx.compose.material3.MaterialTheme.colorScheme.background
+    val light = androidx.tv.material3.MaterialTheme.colorScheme.primary
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .fillMaxWidth(0.65f)
+                .fillMaxHeight(0.65f)
+                // (faded at its left and foot as the backdrop it covers is, never a dark box)
+                .backdropFades(night, mask = true)
+                .drawBehind {
+                    drawRect(night.copy(alpha = 0.94f))
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            listOf(light.copy(alpha = 0.22f), light.copy(alpha = 0.06f), Color.Transparent),
+                            center = Offset(size.width * 0.62f, size.height * 0.42f),
+                            radius = size.width * 0.5f
+                        )
+                    )
+                }
+        ) {
+            if (l.channel.logo.isNotBlank()) coil.compose.AsyncImage(
+                model = l.channel.logo,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                alpha = 0.92f,
+                modifier = Modifier
+                    .align(androidx.compose.ui.BiasAlignment(0.24f, -0.16f))
+                    .width(220.dp)
+                    .height(120.dp)
             )
         }
     }

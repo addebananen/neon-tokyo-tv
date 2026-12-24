@@ -530,10 +530,13 @@ fun CinematicLayout(
         CinematicBackground(backdropShown, motion = if (heroKey == null) null else { m ->
             com.lumera.app.ui.details.OsHeroMotion(heroKey, active = true, keys = osHomeKeys, modifier = m)
         })
-        Crossfade(targetState = focusedHub?.let { it.title to it.serviceCode }, animationSpec = tween(400), label = "HubGlow") { hub ->
+        Crossfade(targetState = focusedHub?.let { Triple(it.title, it.serviceCode, it.rowId) }, animationSpec = tween(400), label = "HubGlow") { hub ->
             val serviceCode = hub?.second
+            val live = OsOnTvFocus.live
             when {
                 hub == null -> Unit
+                // ("On TV now": the channel's logo on the night, not the last film's still)
+                hub.third == OsOnTvFocus.ROW_ID && live != null -> OsOnTvBackdrop(live)
                 // A streaming service or genre shows its own scene, other folders a glow in their colour
                 serviceCode != null -> ServiceHeroArt(serviceCode)
                 else -> HubHeroGlow(hub.first)
