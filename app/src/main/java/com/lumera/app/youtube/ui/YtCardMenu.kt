@@ -443,7 +443,9 @@ fun CardMenuSheet(
                     .border(1.dp, if (paneWidth != null) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f) else Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
                     .padding(vertical = 14.dp)
             ) {
-                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                // (Neon Tokyo OS: a header of words alone, beside its card, on the rows' words' line:
+                // looks critic round 19 found it 26 dp left of them, m-71)
+                Row(Modifier.padding(start = if (com.lumera.app.os.NeonOs.active && anchor != null) 46.dp else 20.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     val round = v.kind == YtVideo.Kind.Channel
                     // Neon Tokyo OS: a song whose square cover is known (Now Playing shows it) wears
                     // that cover here too, not its video's still (round 306: Queen II's still over

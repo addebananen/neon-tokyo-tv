@@ -150,41 +150,52 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             drawRect(Color.White.copy(alpha = 0.85f), size = size.copy(width = size.width * f))
                         }
                     )
+                    if (com.lumera.app.os.NeonOs.active) {
+                        val party by com.lumera.app.youtube.YtParty.info.collectAsState()
+                        party?.let { p ->
+                            Spacer(Modifier.height(32.dp))
+                            RestPartyCard(p, Modifier)
+                        }
+                    }
                 }
             }
             // A party going on keeps its code on the screen at rest, so a guest who comes late can
             // still join without waking the TV (looks critic round 5: the code went with the buttons)
-            val party by com.lumera.app.youtube.YtParty.info.collectAsState()
-            party?.let { p ->
-                // (with the QR a late guest scans, as the party's card has it: looks critic round 7
-                // found the code alone, no way in for a phone that never saw the address)
-                val qr = remember(p.url) { com.lumera.app.ui.profiles.qrCode(p.url, 240) }
-                Row(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        // (lower, clear of the song's line above it: run 548 had the card 9 px under
-                        // the progress line's end; still inside the title-safe edge)
-                        .padding(end = if (com.lumera.app.os.NeonOs.active) 96.dp else 64.dp, bottom = 30.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color.Black.copy(alpha = 0.36f))
-                        .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    androidx.compose.foundation.layout.Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(if (p.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
-                            Spacer(Modifier.width(10.dp))
-                            Text("JOIN THE PARTY", style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.7f)))
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(p.pretty, style = YtType.display(24.sp, Color.White), maxLines = 1, softWrap = false)
-                    }
-                    if (qr != null) {
-                        Spacer(Modifier.width(14.dp))
-                        androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
-                    }
-                }
+            // (Neon Tokyo OS: under the song's line, on the words' own edge, not loose in the corner
+            // under the safe line: looks critic round 19, m-135)
+            if (!com.lumera.app.os.NeonOs.active) {
+                val party by com.lumera.app.youtube.YtParty.info.collectAsState()
+                party?.let { p -> RestPartyCard(p, Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = 30.dp)) }
             }
+        }
+    }
+}
+
+/** A party's code and QR at rest, for a guest who comes late. */
+@Composable
+private fun RestPartyCard(p: com.lumera.app.youtube.YtParty.Info, modifier: Modifier) {
+    // (with the QR a late guest scans, as the party's card has it: looks critic round 7
+    // found the code alone, no way in for a phone that never saw the address)
+    val qr = remember(p.url) { com.lumera.app.ui.profiles.qrCode(p.url, 240) }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.Black.copy(alpha = 0.36f))
+            .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.layout.Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (p.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
+                Spacer(Modifier.width(10.dp))
+                Text("JOIN THE PARTY", style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.7f)))
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(p.pretty, style = YtType.display(24.sp, Color.White), maxLines = 1, softWrap = false)
+        }
+        if (qr != null) {
+            Spacer(Modifier.width(14.dp))
+            androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
         }
     }
 }

@@ -132,26 +132,26 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     PickRow(PickItem(0, "Skipping", when (skip) {
                         YtParty.SkipRule.Anyone -> "Any guest"
                         YtParty.SkipRule.TvOnly -> "Only this TV"
-                    }), on = false, more = false, dot = false, modifier = Modifier.height(44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 0 else if (ruleFocused == 0) ruleFocused = -1 }) {
+                    }), on = false, more = false, dot = false, modifier = Modifier.height(if (os) 40.dp else 44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 0 else if (ruleFocused == 0) ruleFocused = -1 }) {
                         YtParty.setSkipRule(if (skip == YtParty.SkipRule.Anyone) YtParty.SkipRule.TvOnly else YtParty.SkipRule.Anyone)
                     }
                     PickRow(PickItem(1, "Guests\u2019 songs", if (p?.turns != false) "Take turns" else "As they come"), on = false, more = false, dot = false,
-                        modifier = Modifier.height(44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 1 else if (ruleFocused == 1) ruleFocused = -1 }) {
+                        modifier = Modifier.height(if (os) 40.dp else 44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 1 else if (ruleFocused == 1) ruleFocused = -1 }) {
                         YtParty.setTurns(p?.turns == false)
                     }
                     PickRow(PickItem(2, "Adding songs", if (p?.paused == true) "Paused" else "Open"), on = false, more = false, dot = false,
-                        modifier = Modifier.height(44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 2 else if (ruleFocused == 2) ruleFocused = -1 }) {
+                        modifier = Modifier.height(if (os) 40.dp else 44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 2 else if (ruleFocused == 2) ruleFocused = -1 }) {
                         YtParty.setPaused(p?.paused != true)
                     }
                     // (function critic round 14: guests could skip but never pause for a toast)
                     PickRow(PickItem(4, "Pause and play", if (p?.guestPause == true) "Any guest" else "Only this TV"), on = false, more = false, dot = false,
-                        modifier = Modifier.height(44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 4 else if (ruleFocused == 4) ruleFocused = -1 }) {
+                        modifier = Modifier.height(if (os) 40.dp else 44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 4 else if (ruleFocused == 4) ruleFocused = -1 }) {
                         YtParty.setGuestPause(p?.guestPause != true)
                     }
                     // Who gets in: the typed code (it knocks, the TV lets it in) or the QR alone
                     var joinFocused by remember { mutableStateOf(false) }
                     PickRow(PickItem(3, "Joining", if (p?.scanOnly == true) "QR only" else "Code or QR"), on = false, more = false, dot = false,
-                        modifier = Modifier.height(44.dp).onFocusChanged { joinFocused = it.isFocused }) {
+                        modifier = Modifier.height(if (os) 40.dp else 44.dp).onFocusChanged { joinFocused = it.isFocused }) {
                         YtParty.setScanOnly(p?.scanOnly != true)
                     }
                     // What the three rows mean tonight, in one line under them
@@ -174,7 +174,9 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             // critic round 12, m-124)
                             // (kept for the next party, which "for tonight" didn\u2019t say: function critic round 15)
                             // (and which one isn't kept, so the two lines never disagree: function critic round 17)
-                            else -> "OK on a rule changes it. The TV keeps them for the next party, all but Adding songs."
+                            // (in plainer words, and the rows 4 dp lower so the sheet keeps inside the
+                            // screen's safe edges: looks critic round 19, m-131)
+                            else -> "Press OK to change a rule. Rules carry over to your next party, except Adding songs."
                         },
                         style = Yt.body(13.sp, Yt.Muted), maxLines = 2,
                         modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 14.dp)
@@ -255,7 +257,7 @@ private fun GuestRow(person: YtParty.Person) {
     }
     PickRow(
         PickItem(person.id.hashCode(), person.name, note), on = armed, more = false, dot = false,
-        modifier = Modifier.height(44.dp).onFocusChanged { if (!it.isFocused) armed = false }
+        modifier = Modifier.height(if (com.lumera.app.os.NeonOs.active) 40.dp else 44.dp).onFocusChanged { if (!it.isFocused) armed = false }
     ) {
         if (armed) YtParty.removeGuest(person.id) else armed = true
     }
@@ -264,7 +266,8 @@ private fun GuestRow(person: YtParty.Person) {
 /** Neon Tokyo OS: the party's last few happenings, the newest lit, under the code. */
 @Composable
 private fun PartyLately(info: YtParty.Info) {
-    Column(Modifier.padding(top = 18.dp, start = 4.dp)) {
+    // (on the code card's edge: looks critic round 19, m-131)
+    Column(Modifier.padding(top = 18.dp)) {
         Text("LATELY", style = YtType.eyebrow(11.sp))
         if (info.recent.isEmpty()) {
             Text(

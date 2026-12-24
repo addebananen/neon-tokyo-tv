@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -238,7 +239,11 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                     if (now.subscribed) Icons.Rounded.HowToReg else Icons.Rounded.PersonAdd,
                     // (signed out, followed on this TV: function critic round 17)
                     if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtEngine.account.value == null) (if (now.subscribed) "Following" else "Follow") else if (now.subscribed) "Subscribed" else "Subscribe",
-                    lit = now.subscribed, compact = true, disc = disc, named = true, rest = if (now.subscribed) null else Yt.Red.copy(alpha = 0.88f)
+                    // (Neon Tokyo OS: the dark disc of the row's other buttons with a red person on it,
+                    // not a red disc outweighing the focused one: looks critic round 19, m-112)
+                    lit = now.subscribed, compact = true, disc = disc, named = true,
+                    rest = if (now.subscribed || com.lumera.app.os.NeonOs.active) null else Yt.Red.copy(alpha = 0.88f),
+                    iconRest = if (!now.subscribed && com.lumera.app.os.NeonOs.active) Color(0xFFFF4D5E) else null
                 ) { YtPlayback.toggleSubscribe() }
                 acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, disc = disc, named = true, onClick = it) }
                 acts.onMore?.let { DeckButton(Icons.Rounded.MoreHoriz, "More", compact = true, disc = disc, named = true, onClick = it) }
@@ -338,7 +343,10 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         // pile of bubbles each as wide as its words: looks critic round 16, m-102)
         val os = com.lumera.app.os.NeonOs.active
         if (lines.isNotEmpty()) Column(
-            if (os) Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xB0000000)).padding(vertical = 6.dp) else Modifier,
+            // (on the player panels' night glass and keyline, not a see-through black the horizon ran
+            // through: looks critic round 19, m-102)
+            if (os) Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Yt.Panel.copy(alpha = 0.92f))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)).padding(vertical = 6.dp) else Modifier,
             verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)
         ) {
         lines.takeLast(if (compact) 4 else 7).forEach { line ->

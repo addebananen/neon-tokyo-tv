@@ -672,7 +672,9 @@ fun YtPlayerScreen(
                     // run 527's stand-in words ran through the upcoming card, m-88/m-95)
                     // (nor under the waiting picture, where they showed through it as a ghost:
                     // looks critic round 15, m-110)
-                    val seen = if (tall || now.problem != null || now.loading || startBuffering) 0f else 1f
+                    // (nor in the small frame of the watch page, where they shrank to a few pixels
+                    // high: looks critic round 19, m-95)
+                    val seen = if (tall || now.problem != null || now.loading || startBuffering || browseShown) 0f else 1f
                     if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks
                     // critic round 5 found them flush on the bottom edge)
@@ -947,6 +949,13 @@ private fun ControlDeck(
     skipChip: FocusRequester? = null
 ) {
     val context = LocalContext.current
+    // (Neon Tokyo OS: Skip pressed, the focus goes to Undo skip, which takes the same place, and
+    // back to Play when Undo skip leaves: nothing had the focus after a skip; looks critic round 19, m-88)
+    val chipScope = androidx.compose.runtime.rememberCoroutineScope()
+    var undoFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(now.skippedFrom >= 0) {
+        if (now.skippedFrom < 0 && undoFocused) { undoFocused = false; delay(60); runCatching { playButton.requestFocus() } }
+    }
     Box(Modifier.fillMaxSize()) {
         // OS: a deeper night under the title, so its grey line reads over a bright picture too
         // (round 22: still faint over a light picture; deeper for longer, in Neon Tokyo OS)
@@ -1110,9 +1119,15 @@ private fun ControlDeck(
                     // (for the first minute; function critic round 13)
                     if (osDeck && now.resumedFrom > 0) TextChip("Start over") { YtPlayback.startOver() }
                     // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
-                    if (osDeck && now.skippedFrom >= 0) TextChip("Undo skip") { YtPlayback.undoSkip() }
+                    if (osDeck && now.skippedFrom >= 0) TextChip(
+                        "Undo skip",
+                        modifier = (if (skipChip != null && now.asking == null) Modifier.focusRequester(skipChip) else Modifier).onFocusChanged { undoFocused = it.isFocused }
+                    ) { YtPlayback.undoSkip() }
                     // Neon Tokyo OS: an offered segment playing now
-                    now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) { YtPlayback.skipAsked() } }
+                    now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) {
+                        YtPlayback.skipAsked()
+                        if (skipChip != null) chipScope.launch { delay(90); runCatching { skipChip.requestFocus() } }
+                    } }
                     // Neon Tokyo OS: a live video watched from behind its edge goes back to it
                     if (osDeck && now.video?.isLive == true && behindLive) TextChip("Go live", lit = true) { YtPlayback.goLive() }
                     // Neon Tokyo OS: the next video counting down over this one's end, played now
@@ -1242,7 +1257,8 @@ private fun ControlDeck(
                 val nextThumb = now.countdown?.next?.thumb?.takeIf { earlyLeft >= 0 && it.isNotBlank() }
                 if (osDeck) Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.widthIn(max = 500.dp)
+                    // (8 dp lower, clear of the scrub thumb's halo over the line: looks critic round 19, m-74)
+                    modifier = Modifier.padding(top = 8.dp).widthIn(max = 500.dp)
                         .graphicsLayer { alpha = hintIn }
                         .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))
                         // (one height with or without the next video's picture, so the deck doesn't
@@ -1555,6 +1571,8 @@ fun DeckButton(
     named: Boolean = false,
     /** Neon Tokyo OS: the disc's own colour at rest (Subscribe red while not subscribed) */
     rest: Color? = null,
+    /** Neon Tokyo OS: the icon's own colour at rest, on the dark disc the other buttons have. */
+    iconRest: Color? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -1595,7 +1613,7 @@ fun DeckButton(
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) (if (os) Color.White else Yt.Glow) else Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) (if (os) Color.White else Yt.Glow) else iconRest ?: Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
         // Neon Tokyo OS: a button that is on (Shuffle, Repeat, Captions, Liked) keeps a small lit
         // dot under it while the focus is elsewhere (critic round 4: on and off looked the same)
@@ -1966,7 +1984,7 @@ private fun StatsForNerds() {
             .padding(start = if (com.lumera.app.os.NeonOs.active) 56.dp else 48.dp, top = 40.dp)
             .widthIn(max = 760.dp)
             .clip(RoundedCornerShape(if (com.lumera.app.os.NeonOs.active) 20.dp else 16.dp))
-            .background(if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.9f) else Color(0xB3000000))
+            .background(if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.985f) else Color(0xB3000000))
             .then(if (com.lumera.app.os.NeonOs.active) Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp)) else Modifier)
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
@@ -2053,11 +2071,13 @@ internal fun PickSheet(
             .width(if (com.lumera.app.os.NeonOs.active) 440.dp else 400.dp)
             .heightIn(max = 470.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background((if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.94f) else Color(0xF0141416)))
+            .background((if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.985f) else Color(0xF0141416)))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(vertical = 14.dp)
     ) {
-        Text((if (back) "‹  " else "") + title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
+        // (Neon Tokyo OS: the heading on its rows' words' line, the back mark hanging left of it:
+        // looks critic round 19 found the heading 24 dp left of the rows, m-76)
+        Text((if (back) "‹  " else "") + title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = if (com.lumera.app.os.NeonOs.active) (if (back) 32.dp else 46.dp) else 22.dp, bottom = 8.dp))
         // opens scrolled to the choice in use, so focus can land on it
         val list = rememberLazyListState(initialFirstVisibleItemIndex = items.indexOfFirst { it.key == current }.coerceAtLeast(0))
         LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 10.dp)) {
@@ -2274,7 +2294,8 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
             val left by androidx.compose.runtime.produceState(upcomingAt - System.currentTimeMillis(), upcomingAt) {
                 while (true) { value = upcomingAt - System.currentTimeMillis(); delay(1_000) }
             }
-            Row(Modifier.width(860.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (on the 56 dp keyline, the picture's top on the badge's line: looks critic round 19, m-89)
+            Row(Modifier.width(848.dp), verticalAlignment = Alignment.Top) {
                 Box(Modifier.size(360.dp, 203.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f))) {
                     if (thumb != null) AsyncImage(thumb.replace("mqdefault", "hqdefault"), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }

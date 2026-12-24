@@ -120,8 +120,11 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                     transformOrigin = TransformOrigin(1f, 1f)
                     // Pinned to the corner of the screen when whole, to the padded corner when small
                     // (and tucked lower, nearer the screen's edge, as a chip)
-                    translationX = padPx * (1f - v) + padPx * 0.5f * tuck * v
-                    translationY = padPx * (1f - v) + padPx * 0.5f * tuck * v
+                    // (tucked, it keeps inside the screen's safe edges, no nearer the right than the
+                    // pages' cards and a little lower: at half a pad nearer both edges it stood 25 px
+                    // from them; looks critic round 19, m-91/m-92/m-106)
+                    translationX = padPx * (1f - v) - padPx * 0.33f * tuck * v
+                    translationY = padPx * (1f - v) + padPx * 0.25f * tuck * v
                     this.shape = RoundedCornerShape(CORNER * v)
                     clip = true
                     shadowElevation = 24.dp.toPx() * v

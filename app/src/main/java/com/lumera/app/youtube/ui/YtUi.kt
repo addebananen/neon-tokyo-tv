@@ -298,6 +298,33 @@ internal fun cjkKeepEnd(title: String): String {
 }
 
 /**
+ * Neon Tokyo OS: Japanese and Chinese words kept whole: a word joiner between the characters of
+ * each word the platform's word breaker finds (ICU's dictionary), so a line never ends inside one.
+ * Phrase breaking needs API 33 and the box's text stack still split the word for Japan; this works
+ * on every level (looks critic round 19, m-107).
+ */
+internal fun cjkKeepWords(text: String): String {
+    fun cj(c: Char) = Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA }
+    if (text.none { cj(it) }) return text
+    return runCatching {
+        val words = java.text.BreakIterator.getWordInstance(java.util.Locale.JAPANESE)
+        words.setText(text)
+        val b = StringBuilder(text.length + 16)
+        var start = words.first()
+        var end = words.next()
+        while (end != java.text.BreakIterator.DONE) {
+            val word = text.substring(start, end)
+            // (a word of up to eight such characters only: a breaker that found none gives the whole run)
+            if (word.length in 2..8 && word.all { cj(it) || it == 'ー' }) word.forEachIndexed { i, c -> if (i > 0) b.append('⁠'); b.append(c) }
+            else b.append(word)
+            start = end
+            end = words.next()
+        }
+        b.toString()
+    }.getOrDefault(text)
+}
+
+/**
  * Neon Tokyo OS: Korean breaks between words only, as CSS's keep-all has it: a word joiner between
  * the syllables of a word (looks critic round 8: a Short's title broke "강남스 / 타일").
  */
@@ -519,7 +546,7 @@ fun YtCard(
             // leaves no first line of a short word alone; else broken simply, Japanese by phrase:
             // looks critic round 17 found "Mariya" alone over a cut line, "The" alone, and the
             // word for Japan split, m-107/m-109)
-            if (osTitle) remember(video.title, plainTitle) { hangulKeepAll(cjkKeepEnd(if (plainTitle) video.title else ytKeepLastWord(video.title))).let(::titleBreaks) } else video.title,
+            if (osTitle) remember(video.title, plainTitle) { hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) video.title else ytKeepLastWord(video.title)))).let(::titleBreaks) } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st ->
                 when {
                     !osTitle -> st

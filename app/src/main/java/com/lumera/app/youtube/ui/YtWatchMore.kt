@@ -281,7 +281,8 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
         Spacer(Modifier.height(6.dp))
         Text(
             playerTitle(now.title),
-            style = YtType.headline(if (compact) 18.sp else 24.sp).copy(shadow = soft),
+            // (lines of even length, never one word alone under a long first line: looks critic round 19, m-94)
+            style = YtType.headline(if (compact) 18.sp else 24.sp).copy(shadow = soft, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
             maxLines = if (compact) 2 else 3,
             overflow = TextOverflow.Ellipsis
         )

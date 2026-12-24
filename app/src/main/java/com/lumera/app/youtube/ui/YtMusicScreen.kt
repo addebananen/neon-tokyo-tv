@@ -1116,7 +1116,7 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
         // titles with room to spare, looks critic round 18, m-132)
         if (NeonOs.active && v.durationMs > 0) {
             Spacer(Modifier.width(12.dp))
-            Text(formatDuration(v.durationMs), style = Yt.body(12.sp, plateInk(Yt.Muted, f)), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.widthIn(min = 34.dp))
+            Text(formatDuration(v.durationMs), style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.widthIn(min = 34.dp))
         }
     }
 }
@@ -1410,7 +1410,13 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         contentPadding = PaddingValues(bottom = 40.dp, start = if (NeonOs.active) 8.dp else 0.dp, end = if (NeonOs.active) 8.dp else 0.dp, top = if (NeonOs.active) 4.dp else 0.dp),
         // OS: the rows past the foot of the pane melt away rather than stop at a hard line
         // (and the rows scrolled up melt under the tabs, not cut through: looks critic round 8)
-        modifier = Modifier.osBottomFade(56.dp) { list.canScrollForward }.osTopFade(36.dp, clear = 0.2f) { list.canScrollBackward }
+        // (only while a row is cut at the foot: the list's own bottom room kept it "scrollable", and
+        // the last row, whole on screen, was dimmed: looks critic round 19, m-132)
+        modifier = Modifier.osBottomFade(56.dp) {
+            val info = list.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            list.canScrollForward && (last == null || last.index < info.totalItemsCount - 1 || last.offset + last.size > info.viewportEndOffset - info.afterContentPadding)
+        }.osTopFade(36.dp, clear = 0.2f) { list.canScrollBackward }
     ) {
         // Keyed by song, so a new song slides the others down with a spring instead of redrawing all
         itemsIndexed(shown, key = { _, v -> v.id }) { i, v ->
@@ -1503,7 +1509,7 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             // kept for every row so all titles end on one line (round 43: rows with and without a
             // time ended at different places)
             Spacer(Modifier.width(16.dp))
-            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, plateInk(Yt.Muted, f)), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(56.dp))
+            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum") /* (even digits down the column: looks critic round 19) */, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(56.dp))
         } else if (!NeonOs.active && v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted))
     }
 }

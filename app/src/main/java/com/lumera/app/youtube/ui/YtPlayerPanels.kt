@@ -182,7 +182,7 @@ private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, local: Bool
             .padding(end = 55.dp, bottom = 36.dp)
             .width(440.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Yt.Panel.copy(alpha = 0.94f))
+            .background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(horizontal = 22.dp, vertical = 16.dp)
     ) {
@@ -270,7 +270,7 @@ private fun ReadPanel(title: String, back: Boolean, content: @Composable () -> U
             // the panel against the top edge, its title outside the safe area)
             .heightIn(max = if (com.lumera.app.os.NeonOs.active) 468.dp else 600.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Yt.Panel.copy(alpha = 0.94f))
+            .background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(vertical = 16.dp)
     ) {
@@ -513,15 +513,27 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "comment")
     val os = com.lumera.app.os.NeonOs.active
-    val ink = if (os) androidx.compose.ui.graphics.lerp(Yt.Text, Color(0xFF15171C), f) else Yt.Text
-    val quiet = if (os) androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF5A5F6B), f) else Yt.Muted
+    // (Neon Tokyo OS: a comment of many lines is lit by a light plate and a bright rim, its words
+    // staying white: a solid white block of a whole comment glared on a TV; looks critic round 19, m-84)
+    val ink = Yt.Text
+    val quiet = if (os) androidx.compose.ui.graphics.lerp(Yt.Muted, Color.White.copy(alpha = 0.8f), f) else Yt.Muted
     Row(
         modifier
             .fillMaxWidth()
             .drawBehind {
                 // (Neon Tokyo OS: the white focus plate every other list has, dark words on it: a
                 // 10 % lift read as no focus at all; looks critic round 15, m-84)
-                if (f > 0.01f) drawRoundRect(if (os) Yt.GlowCore else Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = if (os) f else 0.10f * f)
+                if (f > 0.01f) {
+                    drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = if (os) 0.15f * f else 0.10f * f)
+                    if (os) {
+                        val w = 2.dp.toPx()
+                        drawRoundRect(
+                            Color.White.copy(alpha = 0.85f * f), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                            size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                            cornerRadius = CornerRadius(18.dp.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+                        )
+                    }
+                }
             }
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
             .then(if (onOpen != null) Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { onOpen() } else Modifier.focusable())
@@ -582,7 +594,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
             .padding(end = 56.dp, bottom = 48.dp)
             .width(if (small) 330.dp else 420.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Yt.Panel.copy(alpha = 0.94f))
+            .background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
             .padding(18.dp)
     ) {
