@@ -1471,8 +1471,11 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                     )
                 }
                 if (!logoFailed) {
+                    // (cropped to its lettering as the title page's logo is: Dune's own margin
+                    // set it 30 px right of TOP RESULT and the facts under it, critic film round 31)
+                    val logoCtx = androidx.compose.ui.platform.LocalContext.current
                     AsyncImage(
-                        model = item.logo,
+                        model = remember(item.logo) { item.logo?.let { com.lumera.app.ui.components.logoRequest(logoCtx, it) } },
                         contentDescription = item.name,
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart,

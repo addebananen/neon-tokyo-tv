@@ -2446,7 +2446,6 @@ private fun RecommendationRow(
             horizontalArrangement = Arrangement.spacedBy(if (os) 30.dp else 10.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding, top = if (os) 16.dp else 0.dp, bottom = if (os) 4.dp else 0.dp)
         ) {
-            val anyRole = os && items.any { !it.role.isNullOrBlank() }
             itemsIndexed(items, key = { _, it -> it.tmdbId }) { index, item ->
                 Box(modifier = Modifier.onPreviewKeyEvent {
                     if (repeatGate.shouldConsume(it)) return@onPreviewKeyEvent true
@@ -2468,11 +2467,13 @@ private fun RecommendationRow(
                             val self = selfId != null && item.tmdbId == selfId
                             val shown by animateFloatAsState(if (cardFocused || (self && focusedAt < 0)) 1f else 0f, label = "recCaption")
                             Spacer(Modifier.height(12.dp))
+                            // (the name alone on the first line, the year then whose it is on the
+                            // grey one, as search, a person's page and the film's end write a
+                            // poster's caption: "Arrival · 2016" over the director stood alone in
+                            // the OS, critic film round 31)
+                            val capYear = item.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }
                             Text(
-                                if (self && !cardFocused) "This film" else listOfNotNull(
-                                    item.name,
-                                    item.releaseInfo?.let { r -> Regex("\\d{4}").find(r)?.value }
-                                ).joinToString("  ·  "),
+                                if (self && !cardFocused) "This film" else item.name,
                                 color = if (self && !cardFocused) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -2487,8 +2488,8 @@ private fun RecommendationRow(
                             // on under Blade Runner 2049, his too, and read as its credit, critic
                             // film round 27; the line kept on every poster of the row, so the row
                             // keeps its height as it scrolls past them)
-                            if (anyRole) Text(
-                                item.role?.takeIf { it.isNotBlank() && !(self && !cardFocused) } ?: "",
+                            Text(
+                                if (self && !cardFocused) "" else listOfNotNull(capYear, item.role?.takeIf { it.isNotBlank() }).joinToString("  ·  "),
                                 color = Color.White.copy(alpha = 0.66f),
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,

@@ -264,7 +264,8 @@ private fun MultiviewStrip(
     ) {
         Text(
             "IN PLACE OF ${replacing.uppercase()}",
-            color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+            // (grey, as every list's head: cyan names the one thing featured, critic film round 31)
+            color = Color.White.copy(alpha = 0.55f),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.4.sp,
