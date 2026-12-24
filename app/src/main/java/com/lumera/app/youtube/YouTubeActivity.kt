@@ -112,6 +112,7 @@ class YouTubeActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (model.pendingAdd.value != null) { closeAddSheet(); return }
+                if (NeonOs.active && com.lumera.app.youtube.ui.YtCardMenu.shown.value != null && com.lumera.app.youtube.ui.YtCardMenu.sharing.value) { com.lumera.app.youtube.ui.YtCardMenu.sharing.value = false; android.util.Log.i("NeonYouTube", "card menu: back to its rows"); return }
                 if (com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) { closeCardMenu(); android.util.Log.i("NeonYouTube", "card menu: closed by Back"); return }
                 if (model.partySheet.value) { model.partySheet.value = false; android.util.Log.i("NeonYouTube", "party sheet: closed by Back"); return }
                 val top = model.stack.value.lastOrNull()
@@ -532,7 +533,7 @@ class YouTubeActivity : ComponentActivity() {
                 })
             }
             // (the menu opens the playlists in its own place)
-            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep -> {}
+            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep, com.lumera.app.youtube.ui.CardAction.SongFade -> {}
             // (a song card listened to starts with nothing queued, so YouTube's radio follows it)
             com.lumera.app.youtube.ui.CardAction.StartRadio -> {
                 if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Card) openCard(video, null, true)

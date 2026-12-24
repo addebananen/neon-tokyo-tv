@@ -248,6 +248,22 @@ private val RailOpen = 248.dp
 
 private data class RailItem(val tab: YtTab, val icon: ImageVector)
 
+/** Neon Tokyo OS: the Shorts tab's mark: a tall rounded frame with a play mark inside. */
+private val ShortsGlyph: ImageVector by lazy {
+    ImageVector.Builder("Shorts", 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(
+            androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+                "M9.5,2.75h5c1.8,0 3.25,1.45 3.25,3.25v12c0,1.8 -1.45,3.25 -3.25,3.25h-5c-1.8,0 -3.25,-1.45 -3.25,-3.25v-12c0,-1.8 1.45,-3.25 3.25,-3.25z"
+            ).toNodes(),
+            fill = null, stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 2f
+        )
+        addPath(
+            androidx.compose.ui.graphics.vector.PathParser().parsePathString("M10.6,8.7L15.3,12L10.6,15.3Z").toNodes(),
+            fill = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+    }.build()
+}
+
 private val railItems = listOf(
     RailItem(YtTab.Search, Icons.Rounded.Search),
     RailItem(YtTab.Home, Icons.Rounded.Home),
@@ -475,7 +491,9 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
             if (item.tab == YtTab.Account && account?.avatar != null) {
                 AsyncImage(account.avatar, null, Modifier.size(26.dp).clip(CircleShape))
             } else {
-                Icon(item.icon, null, tint = ink, modifier = Modifier.size(24.dp))
+                // (Neon Tokyo OS: Shorts with a glyph of its own, a tall frame that plays, not the
+                // bolt, which read as a setting or power: looks critic round 26)
+                Icon(if (com.lumera.app.os.NeonOs.active && item.tab == YtTab.Shorts) ShortsGlyph else item.icon, null, tint = ink, modifier = Modifier.size(24.dp))
             }
         }
         Text(
@@ -698,7 +716,7 @@ fun FeedScreen(
                         // (Neon Tokyo OS: the music tab's Liked songs, narrowed from liked videos, end in
                         // a page of every song found, as many as were read: Adrian's liked music, 24 Dec)
                         else if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs") && model.likedSongsAll() != null) ({
-                            model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "YOUR MUSIC") { model.likedSongsWhenRead() })
+                            model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "YOUR MUSIC", grows = model.likedCount) { model.likedSongsAll() })
                         }) else null,
                         seeAllNote = if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs")) {
                             val reading by model.likedReading.collectAsState()
@@ -876,6 +894,16 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
             if (row?.raw != null) return@collect
             val now = runCatching { screen.load() }.getOrNull()
             if (now == null || now.items.isEmpty()) { if (model.stack.value.lastOrNull() == screen) model.pop() } else row = now
+        }
+    }
+    // (a page still being read, Liked songs: opens with what is known and grows as more come, the
+    // cards already there kept with the focus: function critic round 26 found it waited up to 15 s)
+    val grows = screen.grows
+    if (com.lumera.app.os.NeonOs.active && grows != null) LaunchedEffect(screen) {
+        grows.drop(1).collect {
+            if (row == null) return@collect
+            val now = runCatching { screen.load() }.getOrNull() ?: return@collect
+            if (now.items.size != row?.items?.size) row = now
         }
     }
     val listEmpty = listKey != null && row?.items?.isEmpty() == true

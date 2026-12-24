@@ -1510,11 +1510,31 @@ if [ -n "$sln" ]; then
 else
   echo "::warning::Now Playing's More has no Sleep timer row"
 fi
+# (then the fade between songs, function critic round 26: OK once is 3 s, three more go round to
+# off again, so later steps hear the songs as they are)
+fdn=$(printf '%s\n' "$rows" | grep -n "^Fade between songs" | head -n 1 | cut -d: -f1)
+if [ -n "$fdn" ]; then
+  for _ in $(seq $((at + 1)) "$fdn"); do key DPAD_DOWN; done
+  at=$fdn
+  key DPAD_CENTER; sleep 1
+  adb logcat -d -s NeonYouTube:I | grep "fade between songs:" | tail -n 1 | grep -q "fade between songs: 3 s" || echo "::warning::Now Playing's Fade between songs did not step to 3 s"
+  for _ in 1 2 3; do key DPAD_CENTER; sleep 0.4; done
+  sleep 0.6
+  adb logcat -d -s NeonYouTube:I | grep "fade between songs:" | tail -n 1 | grep -q "fade between songs: off" || echo "::warning::Fade between songs did not go round to off"
+else
+  echo "::warning::Now Playing's More has no Fade between songs row"
+fi
 if [ -n "$shn" ]; then
   for _ in $(seq $((at + 1)) "$shn"); do key DPAD_DOWN; done
   key DPAD_CENTER; sleep 2
   yshot ytm-share
   adb logcat -d -s NeonYouTube:I | grep -q "card menu: share link for" || echo "::warning::The song's Share showed no link (Now Playing's More)"
+  # (the song playing can be shared from where it is, and Back goes back to the menu's rows:
+  # looks critic round 26)
+  key DPAD_CENTER; sleep 0.8
+  adb logcat -d -s NeonYouTube:I | grep -q "card menu: share start at" || echo "::warning::The song's Share had no Start at switch"
+  key BACK; sleep 1
+  adb logcat -d -s NeonYouTube:I | grep -q "card menu: back to its rows" || echo "::warning::Back on the song's Share did not go back to the menu's rows"
 else
   echo "::warning::Now Playing's More has no Share row"
 fi

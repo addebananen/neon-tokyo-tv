@@ -1145,7 +1145,9 @@ private fun ControlDeck(
                     // (with the pill's own mark: the two read as different things; looks critic round 23, m-86/m-87)
                     now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, icon = Icons.Rounded.SkipNext, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) {
                         YtPlayback.skipAsked()
-                        if (skipChip != null) chipScope.launch { delay(90); runCatching { skipChip.requestFocus() } }
+                        // (asked again until Undo skip has it: the one ask at 90 ms could come before
+                        // the chip took the requester, and the white focus was gone; looks critic round 26, m-88)
+                        if (skipChip != null) chipScope.launch { repeat(8) { delay(if (it == 0) 90L else 70L); if (undoFocused) return@launch; runCatching { skipChip.requestFocus() } } }
                     } }
                     // Neon Tokyo OS: a live video watched from behind its edge goes back to it
                     if (osDeck && now.video?.isLive == true && behindLive) TextChip("Go live", lit = true) { YtPlayback.goLive() }
@@ -1962,7 +1964,7 @@ private fun qualityChip(now: com.lumera.app.youtube.YtNowPlaying): String {
 }
 
 /** One choice in a side panel: [key] is handed back when picked, [note] sits muted at the right. */
-internal data class PickItem(val key: Int, val label: String, val note: String? = null, val toggle: Boolean = false)
+internal data class PickItem(val key: Int, val label: String, val note: String? = null, val toggle: Boolean = false, val cycles: Boolean = false)
 
 /** Neon Tokyo OS: the subtitles' sizes, times the standard one, and their names. */
 private val CAPTION_SCALES = listOf(0.8f to "Small", 1f to "Standard", 1.25f to "Large", 1.5f to "Largest")
@@ -2118,7 +2120,7 @@ private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolea
         val translations = captions.indices.filter { captions[it].translated }
             .sortedWith(compareBy({ if (captions[it].lang.substringBefore('-') in near) 0 else 1 }, { captions[it].label }))
         listOf(PickItem(-1, "Off")) + own.map { PickItem(it, captions[it].label) } +
-            PickItem(CAPTION_SIZE_KEY, "Text size", captionScaleLabel(scale), toggle = true) +
+            PickItem(CAPTION_SIZE_KEY, "Text size", captionScaleLabel(scale), toggle = true, cycles = true) +
             translations.map { PickItem(it, captions[it].label, "Auto-translated") }
     }
     PickSheet(osEn("UNDERTEXTER", "CAPTIONS"), items, if (current in captions.indices) current else -1, active, back = back, onPick = onPick)
@@ -2242,7 +2244,9 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
             Text(it, maxLines = 1, style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), f)))
         }
         // (a row that switches something, Dislike, has no way on: no chevron; looks critic round 5)
-        if (more && !item.toggle) {
+        // (a row that steps through values, Text size, has one by its value, so the value reads as
+        // one to change: looks critic round 26)
+        if ((more && !item.toggle) || (com.lumera.app.os.NeonOs.active && item.cycles)) {
             Spacer(Modifier.width(10.dp))
             Text("›", style = Yt.body(20.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color.Black, f), FontWeight.Medium))
         }
@@ -2463,9 +2467,16 @@ internal fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim
     .let { if (com.lumera.app.os.NeonOs.active) titleBreaks(hangulKeepAll(it)) else it }
 
 /** Neon Tokyo OS: YouTube's "Published on Oct 25, 2009" as "25 Oct 2009", the way dates read in the OS. */
-internal fun osDate(published: String): String {
-    val bare = published.removePrefix("Published on ").removePrefix("Premiered ").trim()
+internal fun osDate(published: String, today: java.time.LocalDate = java.time.LocalDate.now()): String {
+    val bare = published.removePrefix("Published on ").removePrefix("Premiered ").removePrefix("Streamed live on ").trim()
     val m = Regex("^([A-Z][a-z]{2}) (\\d{1,2}), (\\d{4})$").find(bare) ?: return bare
+    // (a date in the last week said the way the cards say it, "1 day ago", so a Short from
+    // yesterday doesn't read as a date to work out: looks critic round 26)
+    val days = runCatching {
+        val month = java.time.Month.values().first { it.name.startsWith(m.groupValues[1].uppercase()) }
+        java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.of(m.groupValues[3].toInt(), month, m.groupValues[2].toInt()), today)
+    }.getOrNull()
+    if (days != null && days in 0..6) return when (days) { 0L -> "Today"; 1L -> "1 day ago"; else -> "$days days ago" }
     return "${m.groupValues[2]} ${m.groupValues[1]} ${m.groupValues[3]}"
 }
 

@@ -237,6 +237,8 @@ object YtPlayback {
     val state: StateFlow<YtNowPlaying> = _state.asStateFlow()
 
     private var exo: ExoPlayer? = null
+    /** Neon Tokyo OS: where the song or video playing is now, in ms (0 with nothing playing); main thread. */
+    fun positionNowMs(): Long = exo?.currentPosition?.coerceAtLeast(0L) ?: 0L
     private val skippedOnce = HashSet<Long>()
     private var lastSaveAt = 0L
 
@@ -393,6 +395,7 @@ object YtPlayback {
         // (a player made again after a release keeps the box's choices of level and output)
         if (outsideLevel != 1f) applyVolume()
         audioOutput?.let { player.setPreferredAudioDevice(it) }
+        if (com.lumera.app.os.NeonOs.active && fadeJob == null) startSongFade(YtSettings.get(context).songFade)
         return player
     }
 
@@ -1008,7 +1011,76 @@ object YtPlayback {
      */
     private var outsideLevel = 1f
 
-    private fun applyVolume() { exo?.volume = (loudnessVolume * outsideLevel * sleepFade).coerceIn(0f, 1f) }
+    private fun applyVolume() { exo?.volume = (loudnessVolume * outsideLevel * sleepFade * songFade).coerceIn(0f, 1f) }
+
+    // ---- Neon Tokyo OS: fading between songs ----
+
+    /** Neon Tokyo OS: the steps OK on Now Playing's "Fade between songs" goes through, in seconds (0: off). */
+    private val FADE_STEPS = listOf(0, 3, 6, 10)
+    private val _songFadeSeconds = MutableStateFlow(0)
+    val songFadeSeconds: StateFlow<Int> = _songFadeSeconds.asStateFlow()
+    private var songFade = 1f
+    private var fadeJob: Job? = null
+    /** The song that faded out at its end (the one after it fades in). */
+    private var fadedOutOf: String? = null
+
+    /** Off, 3, 6, 10 s, Off: OK on the row steps through them; kept for next time. */
+    fun songFadeNext(context: Context) {
+        val i = FADE_STEPS.indexOf(_songFadeSeconds.value) + 1
+        val next = FADE_STEPS.getOrElse(i) { 0 }
+        YtSettings.get(context).songFade = next
+        startSongFade(next)
+        Log.i("NeonYouTube", "fade between songs: " + if (next == 0) "off" else "$next s")
+    }
+
+    /**
+     * A song's last seconds fade out and the next one's first seconds fade in, when it goes on to
+     * another song by itself (function critic round 26 missed YouTube Music's crossfade). Never
+     * between an album's own songs, which run into each other as recorded, nor on a song on repeat.
+     */
+    private fun startSongFade(seconds: Int) {
+        _songFadeSeconds.value = seconds
+        fadeJob?.cancel()
+        fadedOutOf = null
+        if (songFade != 1f) { songFade = 1f; applyVolume() }
+        if (!com.lumera.app.os.NeonOs.active || seconds <= 0) return
+        val span = seconds * 1000L
+        fadeJob = scope.launch {
+            var lastId: String? = null
+            var fadeIn: String? = null
+            while (isActive) {
+                val p = exo
+                val s = _state.value
+                val id = s.video?.id
+                var level = 1f
+                var near = false
+                if (id != lastId) { fadeIn = if (fadedOutOf != null && fadedOutOf != id) id else null; fadedOutOf = null; lastId = id }
+                if (p != null && id != null && s.music && !s.shorts && s.video?.isLive != true) {
+                    val pos = p.currentPosition
+                    if (fadeIn == id && pos < span) { level = (pos / span.toFloat()).coerceIn(0.04f, 1f); near = true }
+                    val dur = p.duration
+                    if (dur != C.TIME_UNSET && dur > span * 3 && p.isPlaying && fadesOut(s)) {
+                        val left = dur - pos
+                        if (left < span) {
+                            level = minOf(level, (left / span.toFloat()).coerceIn(0f, 1f)); near = true
+                            if (left < span / 2) fadedOutOf = id
+                        } else if (left < span + 1_500L) near = true
+                    }
+                }
+                if (level != songFade) { songFade = level; applyVolume() }
+                delay(if (near) 80L else 500L)
+            }
+        }
+    }
+
+    /** Whether this song goes on to another by itself, not the next of the same album. */
+    private fun fadesOut(s: YtNowPlaying): Boolean {
+        if (s.repeat == YtRepeat.One || s.countdown != null) return false
+        if (s.queued <= 0 && app?.let { goesOn(it, s) } != true) return false
+        val list = s.video?.playlistId
+        val next = s.upNext.firstOrNull() ?: return true
+        return !(list != null && (list.startsWith("OLAK5uy") || list.startsWith("MPRE")) && next.playlistId == list)
+    }
 
     // ---- Neon Tokyo OS: the sleep timer ----
 

@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
@@ -206,7 +205,12 @@ object HomeRows {
 /** The screens on top of the tabs. */
 sealed interface YtScreen {
     /** [library]: a Library row's own page (its See all), read again as what the TV keeps changes. */
-    data class Grid(val title: String, val eyebrow: String?, val library: Boolean = false, val load: suspend () -> YtRow?) : YtScreen
+    data class Grid(
+        val title: String, val eyebrow: String?, val library: Boolean = false,
+        /** Neon Tokyo OS: read again on each of its values (a page that grows while it is read) */
+        val grows: kotlinx.coroutines.flow.Flow<*>? = null,
+        val load: suspend () -> YtRow?
+    ) : YtScreen
     /** A channel's page; [avatar] is the picture the card that opened it showed (Neon Tokyo OS header). */
     data class Channel(val channelId: String, val title: String, val avatar: String? = null) : YtScreen
     data object Player : YtScreen
@@ -851,18 +855,15 @@ class YtModel(private val scope: CoroutineScope) {
     /** Neon Tokyo OS: every liked song found among the account's liked videos (the Liked songs row's See all page). */
     private var likedSongs: List<YtVideo>
         get() = HomeRows.likedSongsNow
-        set(v) { HomeRows.likedSongsNow = v }
+        set(v) { HomeRows.likedSongsNow = v; likedCount.value = v.size }
+
+    /** Neon Tokyo OS: how many liked songs are known now (the Liked songs page grows with it). */
+    val likedCount = MutableStateFlow(0)
     private val LIKED_ROW_MAX = 40
     private val LIKED_SONGS_MAX = 200
 
     /** Neon Tokyo OS: whether more pages of liked videos are still being read for Liked songs. */
     val likedReading = MutableStateFlow(false)
-
-    /** Neon Tokyo OS: the Liked songs page, once the reading has ended (up to 15 s), so it holds them all. */
-    suspend fun likedSongsWhenRead(): YtRow? {
-        kotlinx.coroutines.withTimeoutOrNull(15_000) { likedReading.first { !it } }
-        return likedSongsAll()
-    }
 
     /** Neon Tokyo OS: how many liked songs there are, "+" while more are read (the row's See all tile). */
     fun likedSongsNote(): String = "${likedSongs.size}${if (likedReading.value) "+" else ""} songs"

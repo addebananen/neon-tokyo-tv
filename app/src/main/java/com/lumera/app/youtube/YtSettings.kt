@@ -84,6 +84,14 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("chat_replay", false)
         set(value) = prefs.edit().putBoolean("chat_replay", value).apply()
 
+    /**
+     * Neon Tokyo OS: seconds one song fades out and the next fades in over, as YouTube Music's
+     * crossfade on a phone (0: off, songs run into each other as they are).
+     */
+    var songFade: Int
+        get() = prefs.getInt("song_fade", 0)
+        set(value) = prefs.edit().putInt("song_fade", value).apply()
+
     /** The music player shows the song's words instead of the queue. */
     var showLyrics: Boolean
         get() = prefs.getBoolean(KEY_LYRICS, false)

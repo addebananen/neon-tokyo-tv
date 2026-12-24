@@ -142,7 +142,21 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         val column = min(side - gap - 36.dp, 300.dp)
 
         // The line under the video, as long as the video is wide
-        Box(
+        // (Neon Tokyo OS: over the video's foot inside the screen's safe area, on a soft night of
+        // its own, rounded: on the screen's very edge a TV's overscan could cut it; looks critic round 26)
+        if (com.lumera.app.os.NeonOs.active) Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 26.dp)
+                .width(frame - 36.dp)
+                .height(4.dp)
+                .drawBehind {
+                    val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                    drawRoundRect(Color.Black.copy(alpha = 0.32f), topLeft = Offset(-1.dp.toPx(), -1.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 2.dp.toPx(), size.height + 2.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
+                    drawRoundRect(Color.White.copy(alpha = 0.3f), cornerRadius = r)
+                    if (done > 0f) drawRoundRect(Yt.Red, size = size.copy(width = (size.width * done).coerceAtLeast(size.height)), cornerRadius = r)
+                }
+        ) else Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .width(frame)
@@ -288,6 +302,22 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
 @Composable
 private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, shown: Boolean = true) {
     val ink = if (enabled) Yt.Text else Yt.Muted.copy(alpha = 0.5f)
+    // (Neon Tokyo OS: a key to press, not a pill: drawn as buttons they never took the focus, so
+    // they read as broken; the remote's key in a keycap, what it does beside it; looks critic round 26)
+    if (com.lumera.app.os.NeonOs.active) {
+        Row(
+            Modifier.graphicsLayer { alpha = if (shown) 1f else 0f }.padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(label, style = Yt.body(13.sp, if (enabled) Yt.Muted else Yt.Muted.copy(alpha = 0.5f), FontWeight.Medium), textAlign = TextAlign.End)
+            Box(
+                Modifier.size(26.dp).border(1.dp, ink.copy(alpha = if (enabled) 0.45f else 0.25f), RoundedCornerShape(7.dp)),
+                contentAlignment = Alignment.Center
+            ) { Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp)) }
+        }
+        return
+    }
     Row(
         Modifier
             .graphicsLayer { alpha = if (shown) 1f else 0f }
