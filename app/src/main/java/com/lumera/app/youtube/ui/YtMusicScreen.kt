@@ -1475,7 +1475,12 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
         if (NeonOs.active) Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f))) {
             val still = v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg"
             AsyncImage(still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(still); scaleX = z; scaleY = z })
-            com.lumera.app.youtube.CoverArt.known(v)?.takeIf { it != still }?.let { cover ->
+            // (a song whose cover isn't known yet is looked up while its row is on screen, as a
+            // card's is: function critic round 22 found the queue showing video stills only)
+            val queueCover by androidx.compose.runtime.produceState(com.lumera.app.youtube.CoverArt.known(v), v.id) {
+                if (value == null) value = com.lumera.app.youtube.CoverArt.find(v)
+            }
+            queueCover?.takeIf { it != still }?.let { cover ->
                 AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         } else AsyncImage(com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,

@@ -666,6 +666,9 @@ class YtModel(private val scope: CoroutineScope) {
         // An old feed being refreshed stays on screen until the new rows arrive (no skeleton flash)
         // (search results too: they refine live as letters are typed, without a spinner between)
         target.value = if (target.value.rows.isNotEmpty()) target.value.copy(loading = true, error = null) else Feed(loading = true)
+        // (Neon Tokyo OS: a search or a channel's own search finds what was turned down here too,
+        // so it can be found again on purpose; the feeds leave it out: function critic round 22)
+        val pass: (List<YtRow>) -> List<YtRow> = if (target === searchResults || target === channelResults) { rs -> rs } else { rs -> YtLocalLists.without(rs) }
         jobs[target] = scope.launch {
             var rows = emptyList<YtRow>()
             val askedAt = System.currentTimeMillis()
@@ -675,7 +678,7 @@ class YtModel(private val scope: CoroutineScope) {
                     target.update { it.copy(loading = false, error = if (rows.isEmpty()) osEn("YouTube svarar inte just nu", "YouTube isn't answering right now") else null) }
                 }
                 .collect { chunk ->
-                    rows = (rows + YtLocalLists.without(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    rows = (rows + pass(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
@@ -688,14 +691,14 @@ class YtModel(private val scope: CoroutineScope) {
                 // One quiet second try before anything else: a dropped connection is the usual cause
                 delay(1_500)
                 source().catch { e -> Log.w(tag, "Feed retry failed", e) }.collect { chunk ->
-                    rows = (rows + YtLocalLists.without(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    rows = (rows + pass(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
             }
             if (rows.isEmpty() && fallback != null) {
                 fallback().catch { e -> Log.w(tag, "Fallback failed", e) }.collect { chunk ->
-                    rows = (rows + YtLocalLists.without(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    rows = (rows + pass(chunk)).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= 8) throw StopFeed()
                 }
@@ -927,6 +930,10 @@ class YtModel(private val scope: CoroutineScope) {
         }
     }
 
+    // (Neon Tokyo OS: two of this TV's playlists may share a name, and a library with many lists
+    // keeps them all on the page: function critic round 22 found both cut without a word)
+    private val LIBRARY_ROWS get() = if (com.lumera.app.os.NeonOs.active) 40 else 16
+
     private fun loadLibrary() {
         jobs[library]?.cancel()
         library.value = Feed(loading = true)
@@ -940,7 +947,7 @@ class YtModel(private val scope: CoroutineScope) {
             runCatching {
                 YtEngine.playlistRows().collect { chunk ->
                     rows += chunk
-                    library.value = Feed(rows.distinctBy { it.title }.take(16), loading = true, loadedAt = System.currentTimeMillis())
+                    library.value = Feed(rows.distinctBy { if (com.lumera.app.os.NeonOs.active) it.title + "#" + it.type else it.title }.take(LIBRARY_ROWS), loading = true, loadedAt = System.currentTimeMillis())
                 }
             }
             // (Neon Tokyo OS: signed out, the library is what this TV kept: the lists saved here and
@@ -949,7 +956,7 @@ class YtModel(private val scope: CoroutineScope) {
                 localRows().forEach { rows += it }
                 Log.i("NeonYouTube", "library: signed out, ${rows.size} rows of this TV's own: ${rows.joinToString { "${it.title} ${it.items.size}" }}")
             }
-            library.value = Feed(rows.distinctBy { it.title }.take(16), loading = false, loadedAt = System.currentTimeMillis(),
+            library.value = Feed(rows.distinctBy { if (com.lumera.app.os.NeonOs.active) it.title + "#" + it.type else it.title }.take(LIBRARY_ROWS), loading = false, loadedAt = System.currentTimeMillis(),
                 error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), "Nothing in your library yet") else null)
         }
     }
@@ -975,7 +982,7 @@ class YtModel(private val scope: CoroutineScope) {
         val f = library.value
         if (f.loading || f.loadedAt == 0L) return
         val local = localRows()
-        library.value = f.copy(rows = local.take(16), error = if (local.isEmpty()) f.error else null)
+        library.value = f.copy(rows = local.take(LIBRARY_ROWS), error = if (local.isEmpty()) f.error else null)
     }
 
     private fun loadSubscriptions() {

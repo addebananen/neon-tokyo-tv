@@ -514,6 +514,9 @@ object YtParty {
         val q = JSONArray()
         s.upNext.take(40).forEachIndexed { i, v -> q.put(song(v, s.addedBy[v.id]).apply { if (i < s.queued) put("m", 1) }) }
         o.put("q", q)
+        // (Neon Tokyo OS: the songs on the phones' screen whose covers the TV doesn't know yet are
+        // looked up, and the phones told again once they come: function critic round 22)
+        askCovers(listOfNotNull(s.video?.takeIf { s.music || s.showVideo }) + s.upNext.take(8))
         o.put("g", JSONArray(activeGuests()))
         if (NeonOs.active) _info.value?.let { i ->
             o.put("rule", when (i.skip) { SkipRule.Anyone -> "any"; SkipRule.TvOnly -> "tv" })
@@ -532,6 +535,20 @@ object YtParty {
         send("state", o, retained = true)
     }
     private var lastStateAt = 0L
+
+    /** Songs whose covers were asked for the phones this party (each once). */
+    private val coverAsked = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun askCovers(songs: List<YtVideo>) {
+        if (!NeonOs.active) return
+        val want = songs.filter { CoverArt.wanted(it) && CoverArt.known(it) == null && coverAsked.add(it.id) }
+        if (want.isEmpty()) return
+        scope?.launch {
+            var came = false
+            want.forEach { if (runCatching { CoverArt.find(it) }.getOrNull() != null) came = true }
+            if (came) publishState()
+        }
+    }
 
     /** The host's liked songs and playlists, for the phones' "Från TV:n" tab. */
     private suspend fun publishLibrary() {

@@ -557,14 +557,21 @@ class YouTubeActivity : ComponentActivity() {
                 if (followBusy) return@launch
                 followBusy = true
                 if (artist && kept == null) model.toast("Following ${video.title.take(40)}…")
+                // (an artist's page that didn't answer in time: said so, to be asked again, rather
+                // than following the music page's own id, whose feed has no uploads; function
+                // critic round 22)
                 val id = try {
                     when {
                         kept != null -> kept.id
-                        artist -> kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.page(video.id) }.getOrNull() }?.channelId
-                            ?: video.channelId ?: video.id
+                        artist -> kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.page(video.id) }.getOrNull() }
+                            .let { page -> if (page == null) video.channelId else page.channelId ?: video.channelId ?: video.id }
                         else -> video.channelId ?: video.id
                     }
                 } finally { followBusy = false }
+                if (id == null) {
+                    model.toast("YouTube Music didn\u2019t answer: press Follow again")
+                    return@launch
+                }
                 // (the artist's channel already followed from its YouTube page: the music page is tied
                 // to it, not the channel let go; function critic round 21)
                 if (artist && kept == null && YtFollows.isFollowed(id)) {

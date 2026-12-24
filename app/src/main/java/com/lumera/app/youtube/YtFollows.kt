@@ -19,7 +19,9 @@ import org.json.JSONObject
 internal object YtFollows {
     private const val PREFS = "yt_follows"
     private const val KEY = "channels"
-    private const val MAX = 60
+    // (a TV's own follows are kept whole: when it holds this many, a new follow asks for an
+    // account rather than letting the oldest go unsaid; function critic round 22)
+    private const val MAX = 200
 
     /** [music]: the artist's YouTube Music page, when followed from it (their row on the music tab). */
     data class Followed(val id: String, val name: String, val thumb: String?, val music: String? = null)
@@ -58,7 +60,8 @@ internal object YtFollows {
         if (!id.startsWith("UC")) return null
         val was = all()
         val on = was.none { it.id == id }
-        val now = if (on) (listOf(Followed(id, name.ifBlank { id }, thumb, music)) + was).take(MAX) else was.filter { it.id != id }
+        if (on && was.size >= MAX) { Log.i("NeonYouTube", "follows: this TV holds $MAX already, ${name.take(40)} not followed"); return null }
+        val now = if (on) listOf(Followed(id, name.ifBlank { id }, thumb, music)) + was else was.filter { it.id != id }
         cache = now
         val arr = JSONArray()
         now.forEach { f -> arr.put(JSONObject().put("id", f.id).put("n", f.name).put("th", f.thumb.orEmpty()).put("m", f.music.orEmpty())) }

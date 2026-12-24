@@ -99,7 +99,11 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                     .padding(24.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
+                    // (the song's cover looked up when it isn't known yet: function critic round 22)
+                    val sheetCover by androidx.compose.runtime.produceState(com.lumera.app.youtube.CoverArt.known(v), v.id) {
+                        if (value == null && com.lumera.app.os.NeonOs.active) value = com.lumera.app.youtube.CoverArt.find(v)
+                    }
+                    AsyncImage(sheetCover ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {

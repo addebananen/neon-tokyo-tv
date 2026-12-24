@@ -107,6 +107,8 @@ internal object YtLocalLists {
     // there only with an account) ----
 
     private const val NAMES = "names"
+    /** How many playlists of its own this TV keeps. */
+    const val MAX_LISTS = 50
     @Volatile private var names: List<Pair<String, String>>? = null
 
     /** This TV's own playlists, newest first: their keys and names. */
@@ -125,8 +127,11 @@ internal object YtLocalLists {
     @Synchronized fun newList(name: String, video: YtVideo?): String? {
         val ctx = app ?: return null
         val was = lists()
+        // (no list is let go to make room for a new one: its songs would stay behind unseen;
+        // function critic round 22)
+        if (was.size >= MAX_LISTS) return null
         val key = "p" + ((was.mapNotNull { it.first.drop(1).toIntOrNull() }.maxOrNull() ?: 0) + 1)
-        val now = (listOf(key to name.trim().take(150)) + was).take(50)
+        val now = listOf(key to name.trim().take(150)) + was
         names = now
         val arr = JSONArray()
         now.forEach { (k, n) -> arr.put(JSONObject().put("k", k).put("n", n)) }

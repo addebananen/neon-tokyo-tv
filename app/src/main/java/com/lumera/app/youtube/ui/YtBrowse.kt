@@ -818,6 +818,22 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     }
     val listEmpty = listKey != null && row?.items?.isEmpty() == true
     LaunchedEffect(row != null) { if (row != null) runCatching { delay(60); first.requestFocus() } }
+    // (Neon Tokyo OS: a card taken out of the TV's own list hands the focus to the one that came
+    // into its place, or to Delete playlist once none is left: function critic round 22 found the
+    // focus lost with the last card)
+    var focusedAt by remember(screen) { mutableStateOf(0) }
+    var refocusAt by remember(screen) { mutableStateOf(-1) }
+    var sizeWas by remember(screen) { mutableStateOf(-1) }
+    val again = remember { FocusRequester() }
+    if (com.lumera.app.os.NeonOs.active && listKey != null) LaunchedEffect(row?.items?.size) {
+        val n = row?.items?.size ?: return@LaunchedEffect
+        val shrank = sizeWas > n
+        sizeWas = n
+        if (!shrank) return@LaunchedEffect
+        if (n > 0) refocusAt = focusedAt.coerceAtMost(n - 1)
+        delay(80)
+        runCatching { if (n == 0) first.requestFocus() else again.requestFocus() }
+    }
     Box(Modifier.fillMaxSize()) {
         YtBackground()
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
@@ -895,9 +911,10 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                                 YtCard(
                                     v,
                                     onClick = { open(v, r, music) },
-                                    onFocused = { model.focused.value = v },
+                                    onFocused = { model.focused.value = v; focusedAt = i },
                                     square = music,
-                                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                                    modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier)
+                                        .then(if (i == refocusAt) Modifier.focusRequester(again) else Modifier),
                                     fill = true
                                 )
                             }

@@ -124,7 +124,9 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
         NewPlaylistSheet(active, music = com.lumera.app.youtube.YtPlayback.state.value.let { it.songMode && it.video?.id == videoId } || video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music, local = local, onDone = { name ->
             naming = false
             if (name != null && local) {
-                made = if (com.lumera.app.youtube.YtLocalLists.newList(name, video) != null) "\u2713 Made on this TV" else "Not made, try again"
+                made = if (com.lumera.app.youtube.YtLocalLists.newList(name, video) != null) "\u2713 Made on this TV"
+                    else if (com.lumera.app.youtube.YtLocalLists.lists().size >= com.lumera.app.youtube.YtLocalLists.MAX_LISTS) "This TV keeps ${com.lumera.app.youtube.YtLocalLists.MAX_LISTS} playlists: delete one first"
+                    else "Not made, try again"
                 asked++
             } else if (name != null) scope.launch {
                 slots = null
