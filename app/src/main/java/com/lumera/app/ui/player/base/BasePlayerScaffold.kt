@@ -3388,15 +3388,18 @@ private fun FocusableSeekBar(
     fun scrubStep() {
         skippedAt = System.currentTimeMillis()
     }
+    // (no finally: a step cancels the last step's wait, and that wait's finally ran after the new
+    // step had set "scrubbing", so a scrub of several steps lost its time pill at once, runs
+    // 640/646/652; the shared flag goes when the line itself goes)
     LaunchedEffect(skippedAt) {
         if (skippedAt == 0L) return@LaunchedEffect
         scrubbing = true
         OsScrubbing.value = true
-        try { delay(2_500) } finally {
-            scrubbing = false
-            OsScrubbing.value = false
-        }
+        delay(2_500)
+        scrubbing = false
+        OsScrubbing.value = false
     }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { OsScrubbing.value = false } }
 
     Box(
         modifier = Modifier

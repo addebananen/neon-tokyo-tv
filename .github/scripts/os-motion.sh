@@ -673,6 +673,10 @@ with open(out + "/guide.xml", "w") as f:
         i = 0
         while at < now + 5 * 3600:
             length = random.choice([30, 45, 60, 60, 90, 120]) * 60
+            # (the hockey match is on for the whole Live TV walk, its score on the banner: a
+            # short draw ended it before the walk began, run 652; the draw itself still made, so
+            # no other channel's times move)
+            if cid == "hockey" and i == 0: length = max(length, now - at + 40 * 60)
             title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
             # (what comes next on Cinema Blue is a film of the catalog, so the channel menu offers
             # its page, "About the film · Dune: Part Two"; the title alone, no time moves)
