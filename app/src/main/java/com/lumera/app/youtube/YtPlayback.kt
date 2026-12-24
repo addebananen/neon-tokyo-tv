@@ -2636,6 +2636,21 @@ object YtPlayback {
         }
     }
 
+    /**
+     * Neon Tokyo OS: "Not interested" from the player's More, as on a card: YouTube is told, and a
+     * Short goes on to the next one (function critic round 16 found Shorts without it).
+     */
+    fun notInterested() {
+        val v = _state.value.video ?: return
+        if (v.raw?.feedbackToken == null) return
+        scope.launch {
+            val ok = YtEngine.notInterested(v)
+            Log.i("NeonYouTube", "not interested in ${v.id}: ${if (ok) "taken" else "refused"}")
+            say(if (ok) "Got it: fewer like this" else "YouTube didn\u2019t take it, try again")
+            if (ok && _state.value.shorts && _state.value.video?.id == v.id && _state.value.upNext.isNotEmpty()) app?.let { next(it, skipped = true) }
+        }
+    }
+
     /** Neon Tokyo OS: a few words in the player's and Now Playing's toast. */
     fun say(text: String) {
         Log.i("NeonYouTube", "note: $text")

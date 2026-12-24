@@ -149,6 +149,7 @@ private const val MORE_DISLIKE = 100
 private const val MORE_WATCH_LATER = 101
 private const val MORE_CHAT = 102
 private const val MORE_NO_COMMENTS = 104
+private const val MORE_NOT_INTERESTED = 106
 /** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
 private const val SET_AUTOPLAY = 103
 /** Neon Tokyo OS: the settings' sleep timer row, OK stepping through its times (function critic round 15). */
@@ -827,6 +828,7 @@ fun YtPlayerScreen(
                     // (a switch: on or off, and back to the video, as the stats are)
                     MORE_CHAT -> { liveChatOn.value = !liveChatOn.value; YtSettings.get(context).liveChat = liveChatOn.value; closeMenu() }
                     MORE_NO_COMMENTS -> if (YtPlayback.detailsOf.value != now.video?.id) YtPlayback.refreshDetails()
+                    MORE_NOT_INTERESTED -> { YtPlayback.notInterested(); closeMenu() }
                     else -> openMenu(Menu.values()[key], fromSettings = true)
                 }
             }
@@ -1901,6 +1903,8 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))
         if (signedIn) add(PickItem(MORE_WATCH_LATER, if (now.inWatchLater == true) "In Watch later" else "Save to Watch later", if (now.inWatchLater == true) "✓" else null, toggle = true))
         add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { "$it dislikes" }, toggle = true))
+        // (fewer like this, as a card's menu says it: function critic round 16 found a Short without it)
+        if (com.lumera.app.os.NeonOs.active && now.video?.raw?.feedbackToken != null) add(PickItem(MORE_NOT_INTERESTED, "Not interested"))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet("MORE", rows, start, active, dots = false, more = true, onPick = onPick)
