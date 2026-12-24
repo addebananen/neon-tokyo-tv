@@ -2,6 +2,10 @@ package com.lumera.app.youtube.ui
 
 import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -45,6 +50,8 @@ import com.lumera.app.youtube.YtPlayback
 import androidx.compose.ui.text.withStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * Neon Tokyo OS: the video in the bottom-right corner while you browse for more (Back from a
@@ -54,7 +61,7 @@ import kotlinx.coroutines.flow.collectLatest
  * page brings it back to the whole screen, Back on the Home tab closes it.
  */
 @Composable
-fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = false) {
+fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = false, inRail: Boolean = false) {
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
     val grown by rememberUpdatedState(onGrown)
@@ -92,16 +99,24 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
             // (and small while the focus moves from card to card, full again after three quiet
             // seconds: looks critic round 12 found it over cards and their titles in every browse
             // shot, the channel's and search's too)
-            androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect }.collectLatest { r ->
-                // (focus off the cards, on a button or a chip: out again)
+            // (and small for as long as the focus is on the cards, not only while it moves: grown
+            // after three quiet seconds it stood over the cards and titles being read; full again
+            // only once the focus is off the cards. Search keeps it small: its results run under
+            // the corner whatever has the focus; looks critic round 13, m-89/m-91/m-104)
+            androidx.compose.runtime.snapshotFlow { YtFocusSpot.rect to YtFocusSpot.keepSmall }.collectLatest { (r, small) ->
                 val under = r != null && r.overlaps(low)
-                if (first) { first = false; set(under); return@collectLatest }
-                if (r == null) { set(false); return@collectLatest }
+                if (first) { first = false; set(under || small); return@collectLatest }
+                if (small) { set(true); return@collectLatest }
+                // (focus off the cards, on a button or a chip: out again, after a moment, so a
+                // step across a chip row doesn't pump it)
+                if (r == null) { delay(1_200); set(false); return@collectLatest }
                 set(true)
-                if (!under) { delay(3_000); set(false) }
             }
         }
         val tuck by androidx.compose.animation.core.animateFloatAsState(if (tucked && !growing) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 320f), label = "miniTuck")
+        // (a video that can't play keeps its small window with what happened on it)
+        val problemNow by remember { YtPlayback.state.map { it.problem != null }.distinctUntilChanged() }.collectAsState(false)
+        val disc = com.lumera.app.os.NeonOs.active && !problemNow
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
@@ -109,14 +124,20 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                 .size(w, h)
                 .graphicsLayer {
                     val v = p.value
-                    val s = (full + (1f - full) * v) * (1f - TUCK * tuck * v)
+                    // (Neon Tokyo OS: tucked, the window goes all the way into its corner and a small
+                    // disc stands there for it: the chip at a third of its size still covered a
+                    // card's name and length in every browse shot; looks critic round 20, m-90..92)
+                    val s = (full + (1f - full) * v) * (if (disc) (1f - tuck * v).coerceAtLeast(0.002f) else 1f - TUCK * tuck * v)
                     scaleX = s
                     scaleY = s
                     transformOrigin = TransformOrigin(1f, 1f)
                     // Pinned to the corner of the screen when whole, to the padded corner when small
                     // (and tucked lower, nearer the screen's edge, as a chip)
-                    translationX = padPx * (1f - v) + padPx * 0.4f * tuck * v
-                    translationY = padPx * (1f - v) + padPx * 0.4f * tuck * v
+                    // (tucked, it keeps inside the screen's safe edges, no nearer the right than the
+                    // pages' cards and a little lower: at half a pad nearer both edges it stood 25 px
+                    // from them; looks critic round 19, m-91/m-92/m-106)
+                    translationX = padPx * (1f - v) - padPx * 0.33f * tuck * v
+                    translationY = padPx * (1f - v) + padPx * 0.25f * tuck * v
                     this.shape = RoundedCornerShape(CORNER * v)
                     clip = true
                     shadowElevation = 24.dp.toPx() * v
@@ -147,9 +168,10 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         subtitleView?.visibility = android.view.View.GONE
                         this.player = player
+                        screenOnWhilePlaying(player)
                     }
                 },
-                onRelease = { it.player = null },
+                onRelease = { screenOnReleased(it); it.player = null },
                 modifier = Modifier.fillMaxSize()
             )
             // Neon Tokyo OS: a video that can't play keeps its picture in the corner, with what
@@ -184,8 +206,10 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                 if (problem == null && v != null) Box(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth()
                         .graphicsLayer { alpha = ((p.value - 0.75f) / 0.25f).coerceIn(0f, 1f) * (1f - tuck) }
-                        .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f)))
-                        .padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 8.dp)
+                        // (deeper and taller, so the name reads over a bright cover too: looks critic
+                        // round 15 found it lost over a pink sleeve, m-90)
+                        .background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.88f)))
+                        .padding(start = 12.dp, end = 12.dp, top = 30.dp, bottom = 8.dp)
                 ) {
                     Column {
                         // (the end's countdown shows here too, as it does over the whole player:
@@ -249,6 +273,20 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                 }
             }
         }
+        // (the disc in the window's place: the video's progress round it, three red bars while it
+        // plays, two while paused, and the count while the next one counts down)
+        // (out of the cards' way altogether: on a tab, in the rail's free place above the account,
+        // where the music button stands while music plays; on a page with no rail, at the top
+        // right, which a page's head leaves empty. Looks critic round 21 found it over a Short's
+        // picture and title, and over a search result's length, m-91/m-106)
+        if (disc && tuck > 0.02f) TuckedDisc(
+            player, tuck * p.value,
+            when {
+                inRail -> Modifier.align(Alignment.BottomStart).offset(x = 36.dp - 20.dp, y = -(91.dp - 20.dp))
+                else -> Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = PAD * 0.66f)
+            },
+            origin = if (inRail) TransformOrigin.Center else TransformOrigin(1f, 0f)
+        )
     }
 }
 
@@ -262,6 +300,14 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
  */
 internal object YtFocusSpot {
     var rect by androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    /**
+     * A screen whose own content runs under the corner (search's results, a channel's rows) keeps
+     * the window small while it shows; held by each such screen, so one closing as the next opens
+     * doesn't let it out (looks critic round 14 found it grown over a channel's Videos row, m-102).
+     */
+    private val smallBy = androidx.compose.runtime.mutableStateListOf<Any>()
+    val keepSmall: Boolean get() = smallBy.isNotEmpty()
+    fun holdSmall(by: Any, on: Boolean) { if (on) { if (smallBy.none { it === by }) smallBy.add(by) } else smallBy.removeAll { it === by } }
     internal var owner: Any? = null
 }
 
@@ -291,6 +337,96 @@ private fun countdownLeft(cd: com.lumera.app.youtube.YtCountdown): Long {
 
 private const val WIDTH = 0.28f
 /** How much smaller the window gets, tucked out of a focused card's way. */
-private const val TUCK = 0.58f
+// (0.66: at 0.58 the chip still stood over the next row's last title; looks critic round 15, m-92)
+private const val TUCK = 0.66f
 private val PAD = 36.dp
 private val CORNER = 18.dp
+
+/**
+ * Neon Tokyo OS: what stands in the corner while the video is tucked away for the cards: a 40 dp
+ * disc of night glass, its rim the video's progress, red bars while it plays. Read once a second.
+ */
+@Composable
+private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modifier: Modifier, origin: TransformOrigin = TransformOrigin(1f, 1f)) {
+    var playing by remember { androidx.compose.runtime.mutableStateOf(player.isPlaying) }
+    // (Neon Tokyo OS: waiting for the stream is not paused: a turning arc while it loads, a play
+    // mark only when paused; function critic round 21 found buffering shown as the paused bars)
+    fun loadingNow() = player.playWhenReady && player.playbackState == androidx.media3.common.Player.STATE_BUFFERING
+    var loading by remember { androidx.compose.runtime.mutableStateOf(loadingNow()) }
+    androidx.compose.runtime.DisposableEffect(player) {
+        val l = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; loading = loadingNow() }
+            override fun onPlaybackStateChanged(state: Int) { loading = loadingNow() }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { loading = loadingNow() }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
+    val done by androidx.compose.runtime.produceState(0f, player) {
+        while (true) {
+            val d = player.duration
+            value = if (d > 0) (player.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f
+            delay(1_000)
+        }
+    }
+    val now by YtPlayback.state.collectAsState()
+    val cd = now.countdown
+    val turn = if (loading) rememberInfiniteTransition(label = "discLoad").animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1_100, easing = LinearEasing)), label = "discTurn"
+    ) else null
+    Box(
+        modifier.size(40.dp).graphicsLayer {
+            val a = ((shown - 0.45f) / 0.55f).coerceIn(0f, 1f)
+            alpha = a
+            val sc = 0.7f + 0.3f * a
+            scaleX = sc; scaleY = sc
+            transformOrigin = origin
+        }.drawWithContent {
+            val r = size.minDimension / 2f
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val ring = 2.dp.toPx()
+            drawCircle(Color(0xF00D0F1C), r, c)
+            drawCircle(Color.White.copy(alpha = 0.16f), r - ring / 2f, c, style = Stroke(ring))
+            if (done > 0f) drawArc(
+                Yt.Red, -90f, 360f * done, false,
+                topLeft = Offset(ring / 2f, ring / 2f), size = Size(size.width - ring, size.height - ring),
+                style = Stroke(ring, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            )
+            if (cd == null && turn != null && !playing) {
+                val inner = r * 0.42f
+                drawArc(
+                    Color.White.copy(alpha = 0.85f), turn.value, 250f, false,
+                    topLeft = Offset(c.x - inner, c.y - inner), size = Size(inner * 2f, inner * 2f),
+                    style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
+            } else if (cd == null && !playing) {
+                // (a play mark: what OK on it would do)
+                val h = size.height * 0.3f
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x - h * 0.36f, c.y - h / 2f); lineTo(c.x + h * 0.5f, c.y); lineTo(c.x - h * 0.36f, c.y + h / 2f); close()
+                }
+                drawPath(path, Color.White)
+            } else if (cd == null) {
+                val bw = 3.dp.toPx()
+                val gap = 3.dp.toPx()
+                val heights = floatArrayOf(0.42f, 0.7f, 0.52f)
+                val total = heights.size * bw + (heights.size - 1) * gap
+                heights.forEachIndexed { i, hf ->
+                    val h = size.height * hf * 0.62f
+                    drawRoundRect(
+                        Yt.Red,
+                        topLeft = Offset(c.x - total / 2f + i * (bw + gap), c.y + size.height * 0.22f - h),
+                        size = Size(bw, h), cornerRadius = CornerRadius(bw / 2f)
+                    )
+                }
+            }
+            drawContent()
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        if (cd != null) androidx.compose.foundation.text.BasicText(
+            "${countdownLeft(cd)}", style = Yt.body(13.sp, Color.White, androidx.compose.ui.text.font.FontWeight.SemiBold)
+        )
+    }
+}

@@ -76,8 +76,14 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     val w = size.width; val h = size.height
                     val a = Offset(w * (0.3f + 0.12f * cos(t)), h * (0.45f + 0.15f * sin(t * 2f)))
                     val b = Offset(w * (0.72f + 0.1f * sin(t)), h * (0.6f + 0.12f * cos(t * 1.5f)))
-                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = 0.55f), Color.Transparent), center = a, radius = w * 0.55f))
-                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = 0.32f), Color.Transparent), center = b, radius = w * 0.45f))
+                    // (a faint wash of it over the whole night first, so no corner stays cold navy
+                    // beside the warm pools: looks critic round 20, m-135)
+                    // (Neon Tokyo OS: softer all round, the wash and the pools: a small blue label
+                    // in the picture turned the whole screen royal blue; looks critic round 22, m-137)
+                    val os = com.lumera.app.os.NeonOs.active
+                    if (os) drawRect(c.copy(alpha = 0.06f))
+                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = if (os) 0.40f else 0.55f), Color.Transparent), center = a, radius = w * 0.55f))
+                    drawRect(Brush.radialGradient(listOf(c.copy(alpha = if (os) 0.24f else 0.32f), Color.Transparent), center = b, radius = w * 0.45f))
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f))))
                 }
         ) {
@@ -101,7 +107,20 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 Spacer(Modifier.width(56.dp))
                 Column(Modifier.weight(1f)) {
                     val by = now.video?.id?.let { now.addedBy[it] }
-                    Text(if (by != null) "PICKED BY ${by.uppercase()}" else "NOW PLAYING", style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)))
+                    // (Neon Tokyo OS: a sleep timer running says so at rest too, beside what plays:
+                    // function critic round 15 found it only under Now Playing's bar)
+                    val sleep by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
+                    val sleepWords by androidx.compose.runtime.produceState<String?>(null, sleep) {
+                        val s = sleep ?: run { value = null; return@produceState }
+                        while (true) {
+                            value = if (s.endOfSong) "PAUSES AFTER THIS SONG" else "PAUSES IN ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} MIN"
+                            kotlinx.coroutines.delay(10_000)
+                        }
+                    }
+                    Text(
+                        (if (by != null) "PICKED BY ${by.uppercase()}" else "NOW PLAYING") + (sleepWords?.let { "  \u00B7  \u263E $it" } ?: ""),
+                        style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)), maxLines = 1
+                    )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         playerTitle(now.title.ifBlank { video?.title.orEmpty() }), style = YtType.display(40.sp), maxLines = 2, overflow = TextOverflow.Ellipsis
@@ -121,54 +140,73 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         // critic round 12 read a sung line cut off at rest, m-129)
                         val os = com.lumera.app.os.NeonOs.active
                         val size = if (!os || line.length <= 70) 26.sp else if (line.length <= 110) 22.sp else 19.sp
-                        Text(line.ifBlank { "\u266A" }, style = Yt.body(size, Color.White, FontWeight.SemiBold).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = if (os) 3 else 2, overflow = TextOverflow.Ellipsis)
-                        if (next.isNotBlank()) Text(next, style = Yt.body(20.sp, Color.White.copy(alpha = 0.45f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        // (a pause as the lyrics pane shows one, the three dots: looks critic round 17)
+                        Text(if (lyricGap(line)) (if (os) "\u2022  \u2022  \u2022" else "\u266A") else line, style = Yt.body(size, Color.White, FontWeight.SemiBold).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = if (os) 3 else 2, overflow = TextOverflow.Ellipsis)
+                        if (!lyricGap(next)) Text(next, style = Yt.body(20.sp, Color.White.copy(alpha = 0.45f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
                     Spacer(Modifier.height(28.dp))
                     // A fine line for where the song is, read while drawing
                     Box(
-                        Modifier.fillMaxWidth(0.8f).height(3.dp).drawBehind {
+                        // (Neon Tokyo OS: out to the page's right line, where the party's card ends
+                        // too, so the two line up: looks critic round 13, m-129)
+                        Modifier.fillMaxWidth(if (com.lumera.app.os.NeonOs.active) 1f else 0.8f).height(3.dp).drawBehind {
                             val d = dur()
                             val f = if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f
                             drawRect(Color.White.copy(alpha = 0.18f))
                             drawRect(Color.White.copy(alpha = 0.85f), size = size.copy(width = size.width * f))
                         }
                     )
+                    if (com.lumera.app.os.NeonOs.active) {
+                        val party by com.lumera.app.youtube.YtParty.info.collectAsState()
+                        party?.let { p ->
+                            Spacer(Modifier.height(32.dp))
+                            // (as wide as the song's line over it, the QR at its right end: looks
+                            // critic round 24 found the card stopping short of the line, m-140)
+                            RestPartyCard(p, Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
             // A party going on keeps its code on the screen at rest, so a guest who comes late can
             // still join without waking the TV (looks critic round 5: the code went with the buttons)
-            val party by com.lumera.app.youtube.YtParty.info.collectAsState()
-            party?.let { p ->
-                // (with the QR a late guest scans, as the party's card has it: looks critic round 7
-                // found the code alone, no way in for a phone that never saw the address)
-                val qr = remember(p.url) { com.lumera.app.ui.profiles.qrCode(p.url, 240) }
-                Row(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        // (lower, clear of the song's line above it: run 548 had the card 9 px under
-                        // the progress line's end; still inside the title-safe edge)
-                        .padding(end = 64.dp, bottom = 30.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color.Black.copy(alpha = 0.36f))
-                        .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    androidx.compose.foundation.layout.Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(if (p.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
-                            Spacer(Modifier.width(10.dp))
-                            Text("JOIN THE PARTY", style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.7f)))
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(p.pretty, style = YtType.display(24.sp, Color.White), maxLines = 1, softWrap = false)
-                    }
-                    if (qr != null) {
-                        Spacer(Modifier.width(14.dp))
-                        androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
-                    }
-                }
+            // (Neon Tokyo OS: under the song's line, on the words' own edge, not loose in the corner
+            // under the safe line: looks critic round 19, m-135)
+            if (!com.lumera.app.os.NeonOs.active) {
+                val party by com.lumera.app.youtube.YtParty.info.collectAsState()
+                party?.let { p -> RestPartyCard(p, Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = 30.dp)) }
             }
+        }
+    }
+}
+
+/** A party's code and QR at rest, for a guest who comes late. */
+@Composable
+private fun RestPartyCard(p: com.lumera.app.youtube.YtParty.Info, modifier: Modifier) {
+    // (with the QR a late guest scans, as the party's card has it: looks critic round 7
+    // found the code alone, no way in for a phone that never saw the address)
+    val qr = remember(p.url) { com.lumera.app.ui.profiles.qrCode(p.url, 240) }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.Black.copy(alpha = 0.36f))
+            .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.layout.Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (p.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
+                Spacer(Modifier.width(10.dp))
+                Text("JOIN THE PARTY", style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.7f)))
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(p.pretty, style = YtType.display(24.sp, Color.White), maxLines = 1, softWrap = false)
+        }
+        if (qr != null) {
+            Spacer(Modifier.width(14.dp))
+            if (com.lumera.app.os.NeonOs.active) Spacer(Modifier.weight(1f))
+            // (scannable from a sofa: 64 dp was the smallest QR in the OS, under the party card's;
+            // looks critic round 23 asked for one at least as big, m-139)
+            androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(if (com.lumera.app.os.NeonOs.active) 90.dp else 64.dp).clip(RoundedCornerShape(10.dp)))
         }
     }
 }

@@ -77,20 +77,40 @@ internal fun ChannelHeader(
     // (Neon Tokyo OS: else the picture already seen this session, as the player's head had it:
     // looks critic round 11 found a letter where m-74 had the real face)
     var avatar by remember(screen.channelId) { mutableStateOf(screen.avatar?.takeIf { it.isNotBlank() } ?: (if (com.lumera.app.os.NeonOs.active) ChannelPictures.of(screen.channelId) else null)) }
-    var subscribers by remember(screen.channelId) { mutableStateOf<String?>(null) }
+    // (kept for the session as the picture is: the count went missing once the screen was built
+    // again, m-90/91; function critic round 16)
+    var subscribers by remember(screen.channelId) { mutableStateOf<String?>(if (com.lumera.app.os.NeonOs.active) ChannelPictures.subscribersOf(screen.channelId) else null) }
     var subscribed by remember(screen.channelId) { mutableStateOf<Boolean?>(null) }
     // (the channel's facts read from its own first video, not the sorted one: no new ask per sort)
     val probe = rows.firstOrNull { r -> r.items.count { it.playable && !it.isShorts && !it.isLive } >= 3 }?.items?.firstOrNull { it.playable } ?: rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.playable && it.channelId == screen.channelId } }
+    // (Neon Tokyo OS: two more of the channel's own videos asked when the first sends no details or
+    // is someone else's, so the head is not left without its count; function critic round 13)
+    val spares = remember(rows, probe?.id) {
+        if (!com.lumera.app.os.NeonOs.active) emptyList()
+        else rows.flatMap { it.items }.filter { it.playable && it.id != probe?.id && it.channelId == screen.channelId && !it.isLive }.distinctBy { it.id }.take(2)
+    }
     LaunchedEffect(probe?.id) {
         val v = probe ?: return@LaunchedEffect
-        val meta = YtEngine.metadata(v) ?: return@LaunchedEffect
+        // (the channel's own videos asked in turn until its count and picture have both come,
+        // each answer adding what it has: function critic round 14 found a first answer without a
+        // count ending the search)
+        var any = false
+        for (s in listOf(v) + spares) {
+            // (an answer that names no channel counts only for a card that is the channel's own: a
+            // featured video of someone else's gave its picture and count; function critic round 15)
+            val meta = YtEngine.metadata(s)?.takeIf { it.channelId == screen.channelId || (it.channelId == null && s.channelId == screen.channelId) } ?: continue
+            if (any) Log.i("NeonYouTube", "channel ${screen.title}: more facts from its video ${s.id}")
+            any = true
+            if (avatar == null) avatar = meta.authorImageUrl?.takeIf { it.isNotBlank() }
+            if (subscribers == null) subscribers = meta.subscriberCount?.takeIf { it.isNotBlank() }
+            if (subscribed == null) subscribed = meta.isSubscribed
+            if (!com.lumera.app.os.NeonOs.active || (avatar != null && subscribers != null)) break
+        }
         // Only when the video is the channel's own (a "featured" row can lead with someone else's)
-        if (meta.channelId != null && meta.channelId != screen.channelId) return@LaunchedEffect
-        if (avatar == null) avatar = meta.authorImageUrl?.takeIf { it.isNotBlank() }
+        if (!any) return@LaunchedEffect
         avatar?.let { ChannelPictures.keep(screen.channelId, it) }
-        subscribers = meta.subscriberCount?.takeIf { it.isNotBlank() }
-        subscribed = meta.isSubscribed
-        Log.i("NeonYouTube", "channel ${screen.title}: ${subscribers ?: "no count"}, subscribed=${meta.isSubscribed}")
+        subscribers?.let { ChannelPictures.keepSubscribers(screen.channelId, it) }
+        Log.i("NeonYouTube", "channel ${screen.title}: ${subscribers ?: "no count"}, subscribed=$subscribed")
     }
     val play = remember { FocusRequester() }
     LaunchedEffect(videos.isNotEmpty()) { runCatching { delay(120); play.requestFocus() } }
@@ -146,7 +166,7 @@ internal fun ChannelHeader(
             Column(Modifier.weight(1f)) {
                 Text("CHANNEL", style = YtType.eyebrow(11.sp))
                 Text(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) (if (sortName != null && !sortName.equals("Latest", true)) "Sorted by ${sortName.lowercase()}" else null /* (no count of the loaded page: "24 latest videos" read as all there were; function critic round 11) */) else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
+                val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) null /* (no count of the loaded page: "24 latest videos" read as all there were, function critic round 11; nor the sort, said by its chip and the row's title: looks critic round 16) */ else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
                 Text(facts.ifEmpty { " " }, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // (Neon Tokyo OS: Play all only once there is something to play: on a page that
@@ -159,8 +179,19 @@ internal fun ChannelHeader(
                     // Neon Tokyo OS: Subscribe stands here signed out too, and says what it needs
                     // (critic round 4 found no Subscribe on the channel's own page)
                     // (and opens the sign-in from here: critic round 4 found a toast alone a dead end)
-                    if (account == null && com.lumera.app.os.NeonOs.active) TextChip("Subscribe") {
-                        if (onSignIn != null) { YtPlayback.say("Sign in to subscribe"); onSignIn() } else YtPlayback.say("Sign in to subscribe")
+                    // (signed out, followed on this TV instead: its newest videos come to the
+                    // Subscriptions tab from the channel's own feed; function critic round 17 found
+                    // a sign-in the only way on)
+                    if (account == null && com.lumera.app.os.NeonOs.active) {
+                        val followTick by com.lumera.app.youtube.YtFollows.changes.collectAsState()
+                        val followed = remember(followTick, screen.channelId) { com.lumera.app.youtube.YtFollows.isFollowed(screen.channelId) }
+                        TextChip(if (followed) "Following" else "Follow", lit = followed, chosen = followed) {
+                            when (com.lumera.app.youtube.YtFollows.toggle(screen.channelId, screen.title, avatar)) {
+                                true -> YtPlayback.say("Following on this TV: new videos show in Subscriptions")
+                                false -> YtPlayback.say("No longer followed on this TV")
+                                null -> if (onSignIn != null && !com.lumera.app.youtube.YtFollows.refusal().startsWith("This TV")) { YtPlayback.say("Sign in to subscribe"); onSignIn() } else YtPlayback.say(com.lumera.app.youtube.YtFollows.refusal())
+                            }
+                        }
                     }
                     if (account != null && on != null) TextChip(if (on) "Subscribed" else "Subscribe", lit = false) {
                         subscribed = !on
@@ -182,4 +213,7 @@ internal object ChannelPictures {
     private val known = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun keep(id: String, url: String) { if (known.size < 200) known[id] = url }
     fun of(id: String): String? = known[id]
+    private val counts = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun keepSubscribers(id: String, count: String) { if (counts.size < 200) counts[id] = count }
+    fun subscribersOf(id: String): String? = counts[id]
 }

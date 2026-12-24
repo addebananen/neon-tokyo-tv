@@ -127,7 +127,11 @@ fun YtMusicPageScreen(
                 else EmptyNote("YouTube Music didn't open this page. Try again in a moment")
             }
             artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList)
-            else -> AlbumPage(model, page, first, open, onPlay, onRadio, onRadioList)
+            // (an album or playlist played from its page is kept for Listen again: function critic round 14)
+            else -> AlbumPage(model, page, first, open, { songs, shuffle ->
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.MusicListens.addPage(page)
+                onPlay(songs, shuffle)
+            }, onRadio, onRadioList)
         }
         }
     }
@@ -212,7 +216,14 @@ private fun AlbumPage(
                                         if (songs.size >= 3) onRadioList(songs) else onRadio(page.songs.first())
                                     }
                                 }
-                                TextChip("Save") {
+                                // (signed out, the chip says when the page is kept on this TV, as a
+                                // button that is on: function critic round 17 found it always "Save",
+                                // a second press silently taking it out)
+                                val savedTick by com.lumera.app.youtube.MusicListens.changes.collectAsState()
+                                val keptHere = remember(savedTick, page.id) {
+                                    com.lumera.app.youtube.YtEngine.account.value == null && com.lumera.app.youtube.MusicListens.isSaved(page.id)
+                                }
+                                TextChip(if (keptHere) "Saved" else "Save", lit = keptHere, chosen = keptHere) {
                                     if (busy) return@TextChip
                                     busy = true
                                     scope.launch {
@@ -222,6 +233,16 @@ private fun AlbumPage(
                                             isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = page.shuffleId, playlistIndex = 0, raw = null
                                         )
                                         val signedIn = com.lumera.app.youtube.YtEngine.account.value != null
+                                        // (Neon Tokyo OS: signed out, kept on this TV: function critic round 16)
+                                        if (!signedIn && com.lumera.app.os.NeonOs.active) {
+                                            busy = false
+                                            model.toast(when (com.lumera.app.youtube.MusicListens.toggleSaved(card)) {
+                                                true -> "Saved on this TV"
+                                                false -> "Taken out of Saved on this TV"
+                                                null -> "This list can't be kept on this TV"
+                                            })
+                                            return@launch
+                                        }
                                         val ok = signedIn && com.lumera.app.youtube.YtEngine.savePlaylist(card)
                                         busy = false
                                         model.toast(when { ok -> "Saved to your library"; !signedIn -> "Sign in to save to your library"; page.shuffleId == null && page.id.startsWith("MPRE") -> "YouTube Music gives this album no list to save"; else -> "YouTube didn't save it, try again" })
@@ -295,6 +316,9 @@ private fun ArtistPage(
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val pinScope = androidx.compose.runtime.rememberCoroutineScope()
     val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
+    // (Neon Tokyo OS: every card on an artist's page is theirs: their name left off the cards, as
+    // on a channel's page; looks critic round 13, m-117/m-118)
+    androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides page.title.takeIf { com.lumera.app.os.NeonOs.active }) {
     YtRowsPivot {
         LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "head") {
@@ -307,6 +331,9 @@ private fun ArtistPage(
                     Column(Modifier.weight(1f)) {
                         Text("ARTIST", style = YtType.eyebrow(11.sp))
                         Text(page.title, style = YtType.headline(34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        if (com.lumera.app.os.NeonOs.active && page.audience.isNotBlank()) Text(
+                            page.audience, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(top = 4.dp)
+                        )
                         if (page.description.isNotBlank()) Text(
                             page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 6.dp).widthIn(max = 600.dp)
@@ -350,28 +377,42 @@ private fun ArtistPage(
                                     if (songs.size >= 3) onRadioList(songs) else onRadio(page.songs.first())
                                 }
                             }
-                            val everyId = page.allSongsId
-                            if (com.lumera.app.os.NeonOs.active && everyId != null) TextChip("All songs") {
-                                android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $everyId")
-                                model.push(com.lumera.app.youtube.YtScreen.MusicPage(everyId, page.title))
-                            }
+                            // (no "All songs" chip here any more: the top songs end in "Show all songs",
+                            // and two ways to the same list read as a mistake: looks critic round 14)
                             // (Neon Tokyo OS: the artist followed from their page, as YouTube Music's
                             // own Subscribe: function critic round 7 found no way to; signed out it
                             // says to sign in. Whether you follow them already, from your channels)
-                            if (com.lumera.app.os.NeonOs.active && page.id.startsWith("UC")) {
+                            if (com.lumera.app.os.NeonOs.active && (page.channelId ?: page.id).startsWith("UC")) {
+                                // (the artist's YouTube channel, which their videos name: function critic round 19)
+                                val channel = page.channelId ?: page.id
                                 val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
-                                var subscribed by remember(page.id) { mutableStateOf(false) }
-                                LaunchedEffect(page.id, account != null) {
+                                var subscribed by remember(channel) { mutableStateOf(false) }
+                                LaunchedEffect(channel, account != null) {
                                     if (account == null) return@LaunchedEffect
                                     val mine = runCatching { com.lumera.app.youtube.YtEngine.subscribedChannels() }.getOrNull()
-                                    subscribed = mine?.items?.any { it.id == page.id || it.channelId == page.id } == true
+                                    subscribed = mine?.items?.any { it.id == channel || it.channelId == channel || it.id == page.id } == true
                                 }
-                                TextChip(if (subscribed) "Subscribed" else "Subscribe") {
-                                    if (account == null) { com.lumera.app.youtube.YtPlayback.say("Sign in to subscribe"); return@TextChip }
+                                // (signed out, followed on this TV as a channel's page does, its new
+                                // videos in Subscriptions: function critic round 18 found the artist's
+                                // page the one place still saying Subscribe and "Sign in")
+                                val followTick by com.lumera.app.youtube.YtFollows.changes.collectAsState()
+                                val followed = account == null && remember(followTick, channel) { com.lumera.app.youtube.YtFollows.isFollowed(channel) || com.lumera.app.youtube.YtFollows.isFollowed(page.id) }
+                                TextChip(
+                                    if (account == null) (if (followed) "Following" else "Follow") else if (subscribed) "Subscribed" else "Subscribe",
+                                    lit = followed, chosen = followed
+                                ) {
+                                    if (account == null) {
+                                        com.lumera.app.youtube.YtPlayback.say(when (com.lumera.app.youtube.YtFollows.toggle(if (com.lumera.app.youtube.YtFollows.isFollowed(page.id)) page.id else channel, page.title, page.thumb, music = page.id)) {
+                                            true -> "Following on this TV: new videos show in Subscriptions"
+                                            false -> "No longer followed on this TV"
+                                            null -> com.lumera.app.youtube.YtFollows.refusal()
+                                        })
+                                        return@TextChip
+                                    }
                                     val was = subscribed
                                     subscribed = !was
                                     scope.launch {
-                                        val ok = com.lumera.app.youtube.YtEngine.subscribe(page.id, !was)
+                                        val ok = com.lumera.app.youtube.YtEngine.subscribe(channel, !was)
                                         android.util.Log.i("NeonYouTube", "artist ${page.id}: ${if (!was) "subscribe" else "unsubscribe"} ${if (ok) "taken" else "not taken"}")
                                         if (!ok) { subscribed = was; com.lumera.app.youtube.YtPlayback.say("YouTube didn\u2019t take it, try again") }
                                     }
@@ -391,9 +432,17 @@ private fun ArtistPage(
                     Text("Top songs", style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), modifier = Modifier.padding(start = LocalYtGutter.current, top = 4.dp))
                 }
                 itemsIndexed(page.songs.take(5), key = { i, v -> "song:${v.id}#$i" }) { i, v ->
-                    TrackRow(v, i + 1, showCover = true, hideArtist = true, modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
+                    TrackRow(v, i + 1, showCover = true, hideArtist = true, numbered = true, modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
                         android.util.Log.i("NeonYouTube", "artist ${page.id}: top song ${i + 1} played")
                         onPlay(page.songs.drop(i), false)
+                    }
+                }
+                // (the list ends in a way to all of them, as YouTube Music's "Show all")
+                val every = page.allSongsId
+                if (every != null) item(key = "songs-all") {
+                    TrackLink("Show all songs", modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
+                        android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $every (from the list)")
+                        model.push(com.lumera.app.youtube.YtScreen.MusicPage(every, page.title))
                     }
                 }
             }
@@ -404,10 +453,27 @@ private fun ArtistPage(
                     onFocused = { model.focused.value = it },
                     onNeedMore = { },
                     square = squareFor(row),
-                    firstRequester = if (i == 0 && page.songs.isEmpty()) first else null
+                    firstRequester = if (i == 0 && page.songs.isEmpty()) first else null,
+                    // (Neon Tokyo OS: Albums and Singles & EPs end in See all, the artist's whole
+                    // discography of that kind: function critic round 23)
+                    // (and Videos, its playlist page, Live performances and Playlists by the artist:
+                    // function critic round 24)
+                    onSeeAll = page.more[row.title]?.takeIf { com.lumera.app.os.NeonOs.active }?.let { (id, params) ->
+                        if (id.startsWith("VL")) ({ model.push(com.lumera.app.youtube.YtScreen.MusicPage(id, "${page.title}: ${row.title}")) })
+                        else ({ model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, page.title.uppercase()) { com.lumera.app.youtube.YtMusicApi.discography(row.title, id, params) }) })
+                    },
+                    seeAllNote = if (page.more[row.title] == null) null else when {
+                        row.title.startsWith("Album", true) -> "Every album"
+                        row.title.startsWith("Single", true) -> "Every single and EP"
+                        row.title.startsWith("Video", true) -> "Every video"
+                        row.title.startsWith("Playlist", true) -> "Every playlist"
+                        row.title.startsWith("Live", true) -> "Every live performance"
+                        else -> "All of them"
+                    }
                 )
             }
         }
+    }
     }
 }
 
@@ -420,15 +486,25 @@ private fun squareFor(row: YtRow): Boolean {
 
 /** One song in an album's or a playlist's list: its number (or cover), name, singer, time. */
 @Composable
-private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, onClick: () -> Unit) {
+private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, numbered: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
+    // (Neon Tokyo OS: a numbered list with no lengths, the artist's top songs, as wide as its words
+    // need, not the page's whole width: looks critic round 14 found a white plate to the screen's
+    // edge round words that end mid-screen, m-119)
+    val narrow = com.lumera.app.os.NeonOs.active && numbered && v.durationMs <= 0
     Row(
         modifier
+            .then(if (narrow) Modifier.widthIn(max = TOP_SONGS_W) else Modifier)
             .fillMaxWidth()
             // (a few dp wider in focus, whatever the row's width: 1.5 % of a whole-width row moved
             // its number and title 9 dp off the others' line; run 435's album page)
-            .graphicsLayer { val s = 1f + f * (if (com.lumera.app.os.NeonOs.active) 10.dp.toPx() / size.width.coerceAtLeast(1f) else 0.015f); scaleX = s; scaleY = s }
+            // (Neon Tokyo OS: grown from its left edge, so the number and cover keep their line)
+            // (Neon Tokyo OS: not grown at all, the white plate is the focus: grown from its left,
+            // the plate ran 14 px past the page's right keyline; looks critic round 20, m-120)
+            .graphicsLayer {
+                if (!com.lumera.app.os.NeonOs.active) { val s = 1f + f * 0.015f; scaleX = s; scaleY = s }
+            }
             // in focus a bright glass plate in a neon rim, as Up next's rows
             .drawBehind {
                 if (f > 0.01f) {
@@ -449,6 +525,9 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // (Neon Tokyo OS: a numbered list with covers shows both, the number first: function critic
+        // round 13 found the artist's top songs a list with no numbers)
+        if (numbered && showCover) { Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(24.dp)); Spacer(Modifier.width(14.dp)) }
         if (showCover) AsyncImage(
             v.thumb, null, contentScale = ContentScale.Crop,
             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.06f))
@@ -456,10 +535,45 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (v.channel.isNotBlank() && !hideArtist) Text(v.channel, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // (on the artist's own page: what YouTube Music says under it there, the plays and the
+            // album, with the artist's name left out)
+            val second = if (hideArtist && numbered) v.subtitle.split(" \u2022 ").map { it.trim() }.filter { it.isNotEmpty() && !it.equals(v.channel, true) }.joinToString("  \u00B7  ") else v.channel.takeIf { !hideArtist }.orEmpty()
+            if (second.isNotBlank()) Text(second, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.width(16.dp))
-        Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+        // (no empty column where YouTube Music gives no length)
+        if (v.durationMs > 0 || !numbered) {
+            Spacer(Modifier.width(16.dp))
+            // (even digits down the column, as the queue's: looks critic round 20, m-119)
+            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(13.sp, ink(Yt.Muted, f)).let { if (com.lumera.app.os.NeonOs.active) it.copy(fontFeatureSettings = "tnum") else it }, textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+        }
+    }
+}
+
+/** Neon Tokyo OS: a list's last row that leads on ("Show all songs"), focused as its song rows are. */
+/** Neon Tokyo OS: an artist's top songs (no lengths) and their "Show all songs", as wide as such lines need. */
+private val TOP_SONGS_W = 600.dp
+
+@Composable
+private fun TrackLink(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "trackLink")
+    Row(
+        modifier
+            // (as wide as the top songs it ends: run 576 showed its "›" at the screen's far edge)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = TOP_SONGS_W) else Modifier)
+            .fillMaxWidth()
+            .drawBehind { if (f > 0.01f) drawRoundRect(Color(0xFFF5F5F7), cornerRadius = CornerRadius(12.dp.toPx()), alpha = f) }
+            .clip(RoundedCornerShape(12.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // (Neon Tokyo OS: on the titles' line, past the numbers and covers it ends: looks critic
+        // round 18 found it on the covers' line, m-120)
+        Spacer(Modifier.width(if (com.lumera.app.os.NeonOs.active) 96.dp else 38.dp))
+        Text(label, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.SemiBold), modifier = Modifier.weight(1f))
+        Text("\u203A", style = Yt.body(20.sp, ink(Yt.Muted, f), FontWeight.Medium))
     }
 }
 

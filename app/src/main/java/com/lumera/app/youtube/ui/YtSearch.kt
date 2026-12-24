@@ -122,6 +122,12 @@ fun YtSearch(
     val feed = if (channel != null) model.channelResults else model.searchResults
     val results by feed.collectAsState()
     fun runSearch(q: String) { if (channel != null) model.searchChannel(channel.channelId, channel.title, q) else model.search(q) }
+    // (Neon Tokyo OS: the corner video small while results are on the page: they run under it)
+    if (com.lumera.app.os.NeonOs.active) {
+        val any = results.rows.isNotEmpty()
+        val me = remember { Any() }
+        androidx.compose.runtime.DisposableEffect(any) { YtFocusSpot.holdSmall(me, any); onDispose { YtFocusSpot.holdSmall(me, false) } }
+    }
 
     fun setQuery(q: String) {
         query = q
@@ -152,7 +158,17 @@ fun YtSearch(
     LaunchedEffect(query) {
         if (query.isBlank()) { suggestions = emptyList(); return@LaunchedEffect }
         delay(200)
-        suggestions = YtEngine.suggestions(query).take(6)
+        // (Neon Tokyo OS: a channel's search suggests the channel's own titles that hold every
+        // word typed, then YouTube's; function critic round 17, m-106)
+        val own = if (com.lumera.app.os.NeonOs.active && channel != null) {
+            val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            // (the channel's own name taken off each title's front: inside its search every line
+            // began "Rick Astley -" and was cut; looks critic round 22, m-106)
+            // (after a bracketed mark too, "[mark] Name - ...": looks critic round 23, m-106)
+            model.channelTitles[channel.channelId].orEmpty().filter { t -> val l = t.lowercase(); words.all { it in l } }
+                .map { t -> withoutOwnName(t, channel.title).take(60) }.distinct().take(6)
+        } else emptyList()
+        suggestions = if (own.size >= 6) own else (own + YtEngine.suggestions(query).filter { s -> own.none { it.equals(s, true) } }).take(6)
     }
     // ...and so do the results, once you stop typing for a moment
     LaunchedEffect(query) {
@@ -203,6 +219,9 @@ fun YtSearch(
     }
     val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
 
+    // (Neon Tokyo OS: in a channel's search every card is the channel's: its name left off them,
+    // as on its page; looks critic round 13, m-104)
+    androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides channel?.title) {
     Row(
         Modifier
             .fillMaxSize()
@@ -302,6 +321,7 @@ fun YtSearch(
                 }
             }
         }
+    }
     }
 }
 
@@ -409,7 +429,9 @@ private fun SearchFilters(chosen: Int, music: Boolean = false, onPick: (Int) -> 
                 val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
                 layout(c.maxWidth, p.height) { p.place(0, 0) }
             } else Modifier.fillMaxWidth())
-            .padding(top = 4.dp, bottom = 10.dp)
+            // (Neon Tokyo OS: centred on the query field's line beside them: looks critic round 18
+            // found the chips 8 px above it, m-107)
+            .padding(top = if (com.lumera.app.os.NeonOs.active) 9.dp else 4.dp, bottom = if (com.lumera.app.os.NeonOs.active) 8.dp else 10.dp)
             .osTrailingFade(64.dp, clear = 4.dp) { row.canScrollForward }
     ) {
         items(chips.size, key = { i -> "${if (music) "m" else "y"}$i" }) { i ->
@@ -427,14 +449,23 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "filter")
     Text(
         label,
-        style = Yt.body(13.sp, if (focused) Yt.Night else if (on) Yt.Text else Yt.Muted, if (on) FontWeight.SemiBold else FontWeight.Medium),
+        style = Yt.body(13.sp, if (focused) Yt.Night else if (on) Yt.Text else Yt.Muted, if (on && com.lumera.app.os.NeonOs.active) FontWeight.Bold else if (on) FontWeight.SemiBold else FontWeight.Medium),
         modifier = Modifier
+            // (Neon Tokyo OS: the chosen one's dot under it, as every chosen chip has, the channel's
+            // sorts and the moods: looks critic round 18 found it here alone without, m-107)
+            .then(if (on && com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
+                drawCircle(Color.White, 2.5.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height + 7.dp.toPx()), alpha = 1f - 0.4f * f)
+            } else Modifier)
             .graphicsLayer { val k = 1f + 0.05f * f; scaleX = k; scaleY = k }
             .clip(RoundedCornerShape(18.dp))
             // (Neon Tokyo OS: the chosen one lit red as the channel's sort chips are, so it never reads
             // as a dimmer focus: whole-OS critic round 55 read "All" mid-grey beside the focused
             // near-white "Live" as two kinds of chosen, m-103/104)
-            .background(if (focused) Yt.GlowCore else if (on) (if (com.lumera.app.os.NeonOs.active) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.2f)) else Color.White.copy(alpha = 0.07f))
+            // (Neon Tokyo OS: chosen as the channel's sort chips and every lit chip are, a dark plate
+            // with a white rim: a tinted fill read as grey; looks critic round 15)
+            // (and then as a button that is on: a light plate under bold words, the bright rim left
+            // to the focus; looks critic round 17 read the rimmed chosen chip as focused, m-107)
+            .background(if (focused) Yt.GlowCore else if (on) (if (com.lumera.app.os.NeonOs.active) Color(0x4DFFFFFF) else Color.White.copy(alpha = 0.2f)) else Color.White.copy(alpha = 0.07f))
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
@@ -609,20 +640,37 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
         Icon(icon, null, tint = lerp(Yt.Muted, Yt.Night, f), modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(10.dp))
         val start = typed.trim()
-        val lead = if (start.isNotEmpty() && text.startsWith(start, ignoreCase = true)) text.substring(0, start.length) else ""
+        // (Neon Tokyo OS: the words typed grey wherever they begin a word in the line, not only at
+        // its front, and no gap left before a colon or comma: looks critic round 23 read a word, a
+        // gap and a colon, and grey on two rows of six, m-106)
+        val os = com.lumera.app.os.NeonOs.active
+        val shown = if (os) fullWidthGaps(text.replace(GAP_BEFORE_MARK, "$1")) else text
+        val at = when {
+            start.isEmpty() -> -1
+            // (a line that is just what was typed reads whole and white: all grey it looked
+            // turned off; looks critic round 24, m-107)
+            os && shown.trim().equals(start, ignoreCase = true) -> -1
+            shown.startsWith(start, ignoreCase = true) -> 0
+            os -> Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(start), RegexOption.IGNORE_CASE).find(shown)?.range?.first ?: -1
+            else -> -1
+        }
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
-                if (lead.isNotEmpty()) {
+                val bold = androidx.compose.ui.text.SpanStyle(fontWeight = if (at >= 0) FontWeight.Bold else FontWeight.Medium)
+                if (at > 0) { pushStyle(bold); append(shown.substring(0, at)); pop() }
+                if (at >= 0) {
                     pushStyle(androidx.compose.ui.text.SpanStyle(color = lerp(Yt.Muted, Yt.Night.copy(alpha = 0.6f), f)))
-                    append(lead); pop()
+                    append(shown.substring(at, at + start.length)); pop()
                 }
-                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = if (lead.isNotEmpty()) FontWeight.Bold else FontWeight.Medium))
-                append(text.substring(lead.length)); pop()
+                pushStyle(bold)
+                append(shown.substring(if (at >= 0) at + start.length else 0)); pop()
             },
             style = Yt.body(15.sp, ink), maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
 }
+
+private val GAP_BEFORE_MARK = Regex("\\s+([:;,!?])")
 
 /** A result: a video or playlist card in the grid, or a channel across the whole width. */
 private sealed interface Hit {
@@ -691,6 +739,9 @@ private fun SearchResults(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(if (sleeves) 4 else 3),
                     state = grid,
+                    // (always: its room under the last row keeps the end clear of the fade, and run 643's
+                    // channel and music answers showed none; looks critic round 24, m-106/m-109)
+                    modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytFootFade { true } else Modifier,
                     // room under the last row for the mini player
                     contentPadding = PaddingValues(top = 8.dp, bottom = 150.dp, start = 6.dp, end = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
