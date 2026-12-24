@@ -327,14 +327,15 @@ private fun deep(light: String, name: String, blurb: String, tag: String) =
 internal val OsThemes: List<OsTheme> by lazy {
     // (the TV app's OS look plays Deep Blue as it was filmed: the relight by sun and season needs
     // the SK3's GPU, so its lights are not offered on the TCL)
-    if (com.lumera.app.os.NeonOs.lite) return@lazy allThemes().filter { it.light.isNullOrEmpty() }.map {
+    if (com.lumera.app.os.NeonOs.lite) return@lazy allThemes().filter { it.light.isNullOrEmpty() && it.style in HomeStyle.choices }.map {
         if (it.key != "deepblue") it else OsTheme(
             it.key, it.style, it.light, it.name,
             "The girl adrift under the sea, in 4K at 60 frames as it was filmed, drifting behind Home all day.",
             listOf("Living film", "4K60", "Liquid glass"), "Films"
         )
     }
-    allThemes()
+    // (on the SK3 its own films, and none of the paintings Adrian took off it: 2026-12-24)
+    allThemes().filter { it.style in HomeStyle.choices }
 }
 
 private fun allThemes(): List<OsTheme> =
@@ -359,10 +360,16 @@ private fun allThemes(): List<OsTheme> =
             "icelake", HomeStyle.IceLake, null, "Ice Lake",
             HomeStyle.IceLake.blurb + ".", listOf("Living film", "Liquid glass"), "Films"
         ),
+        OsTheme("falls", HomeStyle.Falls, null, "Silent Falls", HomeStyle.Falls.blurb + ".", listOf("Living film", "Painted", "Liquid glass"), "Films"),
+        OsTheme("sakuratree", HomeStyle.SakuraTree, null, "Sakura Tree", HomeStyle.SakuraTree.blurb + ".", listOf("Living film", "Painted", "Liquid glass"), "Films"),
+        OsTheme("blocksunset", HomeStyle.BlockSunset, null, "Block Sunset", HomeStyle.BlockSunset.blurb + ".", listOf("Living film", "Golden hour", "Liquid glass"), "Films"),
+        OsTheme("synthwave", HomeStyle.Synthwave, null, "Synthwave", HomeStyle.Synthwave.blurb + ".", listOf("Living film", "Retro", "Liquid glass"), "Films"),
         OsTheme("aurora", HomeStyle.Aurora, null, "Aurora", HomeStyle.Aurora.blurb + ".", listOf("Painting", "Moving light", "Liquid glass"), "Paintings"),
         OsTheme("dusk", HomeStyle.Dusk, null, "Golden Dusk", HomeStyle.Dusk.blurb + ".", listOf("Painting", "Moving light"), "Paintings"),
         OsTheme("nature", HomeStyle.Nature, null, "Nature", HomeStyle.Nature.blurb + ".", listOf("Photo", "Slow drift", "Frosted glass"), "Paintings"),
-        OsTheme("neon", HomeStyle.Neon, null, "Neon", HomeStyle.Neon.blurb + ".", listOf("Drawn live", "Follows the focus"), "Neon & quiet"),
+        OsTheme("neon", HomeStyle.Neon, null, "Neon", HomeStyle.Neon.blurb + ".", listOf("Drawn live", "Follows the focus"),
+            // (alone in its row on the SK3 now Clean is off it)
+            if (com.lumera.app.os.NeonOs.box) "Drawn live" else "Neon & quiet"),
         OsTheme("clean", HomeStyle.Clean, null, "Clean", HomeStyle.Clean.blurb + ".", listOf("Still", "Frosted glass"), "Neon & quiet")
     )
 
@@ -652,6 +659,8 @@ private fun lookPicks(): List<ThemePick> {
         yt = apps[key]?.first, film = apps[key]?.second, look = true
     )
     val home = com.lumera.app.dream.NeonDreamStyle.HOME
+    // (the SK3 has no Golden Dusk or Clean any more: Sunset drive and Minimal wear its own films)
+    val box = com.lumera.app.os.NeonOs.box
     val every = listOf(
         look(
             "neontokyo", "Neon Tokyo", if (com.lumera.app.os.NeonOs.lite) "The OS as it was made: Deep Blue, liquid glass and every app's own icon, the neon sign as the TV comes on."
@@ -676,8 +685,9 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Neon", "Line signs", "Skyline"), "neon", HomeGlass.Liquid, IconPack.Neon, IconTint.Own, GlassFocus.Rim, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "neon", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
-            "sunset", "Sunset drive", osTv("Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the box rests."),
-            listOf("Warm", "Painting", "Night drive"), "dusk", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Glow, "stacked", com.lumera.app.dream.NeonDreamStyle.DRIVE, "neon", com.lumera.app.os.OsSounds.Voice.Warm
+            "sunset", "Sunset drive", if (box) "The synthwave drive into a striped sun, icons remixed from wine red to amber, the stacked clock and a night drive when the box rests."
+                else osTv("Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the box rests."),
+            listOf("Warm", if (box) "Synthwave" else "Painting", "Night drive"), if (box) "synthwave" else "dusk", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Glow, "stacked", com.lumera.app.dream.NeonDreamStyle.DRIVE, "neon", com.lumera.app.os.OsSounds.Voice.Warm
         ),
         look(
             "sakura", "Sakura", "Spring under the sea: cherry petals sinking through the light, every icon in blossom pink, a breathing light in focus and a glass dial.",
@@ -692,8 +702,9 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Retro", "Lit edges", "Old TV"), "neon", HomeGlass.Off, IconPack.Original, IconTint.Arcade, null, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "crt", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
-            "minimal", "Minimal", "Clean and still: frosted glass, black and white icons, no intro and the quietest sounds. All the colour is in what you watch.",
-            listOf("Still", "Mono", "Instant"), "clean", HomeGlass.Frost, IconPack.Original, IconTint.Mono, null, "classic", home, "off", com.lumera.app.os.OsSounds.Voice.Whisper
+            "minimal", "Minimal", if (box) "Quiet and grey: Silent Falls behind frosted glass, black and white icons, no intro and the quietest sounds."
+                else "Clean and still: frosted glass, black and white icons, no intro and the quietest sounds. All the colour is in what you watch.",
+            listOf(if (box) "Quiet" else "Still", "Mono", "Instant"), if (box) "falls" else "clean", HomeGlass.Frost, IconPack.Original, IconTint.Mono, null, "classic", home, "off", com.lumera.app.os.OsSounds.Voice.Whisper
         )
     )
     // (the looks made of one of Deep Blue's lights are the SK3's: on the TCL the film plays as filmed)
@@ -723,7 +734,8 @@ private fun lookPicks(): List<ThemePick> {
 /** The looks kept in Settings ([OsMyLooks]), whole looks of the person's own, first among the Looks. */
 private fun myLookPicks(): List<ThemePick> = OsMyLooks.list.reversed().mapNotNull { s ->
     runCatching {
-        val theme = OsThemes.first { it.key == s.theme }
+        // (a look kept on a wallpaper since taken off the box wears Deep Blue in its place)
+        val theme = OsThemes.firstOrNull { it.key == s.theme } ?: OsThemes.first { it.key == "deepblue" }
         val glass = HomeGlass.valueOf(s.glass)
         val voice = com.lumera.app.os.OsSounds.Voice.valueOf(s.sound)
         val wake = when (s.wake) {
