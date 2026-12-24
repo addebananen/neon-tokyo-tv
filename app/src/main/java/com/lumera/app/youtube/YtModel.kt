@@ -846,7 +846,10 @@ class YtModel(private val scope: CoroutineScope) {
                     // (and the TV's own playlists of songs after them: function critic round 20)
                     val songLists = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) YtLocalLists.songListRows() else emptyList()
                     val mine = listOfNotNull(again, saved, likedHere, artistsHere) + songLists
-                    if (mine.isNotEmpty() && picks != null) { addAll(mine); addAll(musicHome) }
+                    // (signed out, what this TV kept comes first, before YouTube Music's public
+                    // shelves: looks critic round 22 found it below a stranger's first shelf)
+                    val ownFirst = picks != null || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null)
+                    if (mine.isNotEmpty() && ownFirst) { addAll(mine); addAll(musicHome) }
                     else if (mine.isNotEmpty() && musicHome.isNotEmpty()) { add(musicHome.first()); addAll(mine); addAll(musicHome.drop(1)) }
                     else { addAll(musicHome); addAll(mine) }
                     // The feed's own liked row would only repeat ours
