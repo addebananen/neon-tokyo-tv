@@ -450,8 +450,13 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
                     drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.22f * lit, style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
                     drawRoundRect(Yt.GlowCore, cornerRadius = r, alpha = lit)
                 }
-                val quiet = (if (selected) 1f else 0f) * (1f - lit) * (1f - labels())
-                if (quiet > 0.01f) drawRoundRect(Yt.Glow, size = androidx.compose.ui.geometry.Size(size.height, size.height), cornerRadius = r, alpha = 0.12f * quiet)
+                // (Neon Tokyo OS: the same faint plate with the menu open, grown to the whole pill
+                // under the name: looks critic round 17 found the tab marked by a plate closed and
+                // by bold words alone open, m-78/m-110)
+                val os = com.lumera.app.os.NeonOs.active
+                val quiet = (if (selected) 1f else 0f) * (1f - lit) * (if (os) 1f else 1f - labels())
+                val w = if (os) size.height + (size.width - size.height) * labels() else size.height
+                if (quiet > 0.01f) drawRoundRect(Yt.Glow, size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = r, alpha = 0.12f * quiet)
             }
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(item.tab); if (item.tab == YtTab.Search) onSearchClick() },

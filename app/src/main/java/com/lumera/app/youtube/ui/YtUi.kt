@@ -500,7 +500,9 @@ fun YtCard(
             )
             // (OS music covers wear no pill: the line under the card says what the list is, round
             // 31's PLAYLIST chips still sat on the charts' lettering)
-            CardBadges(video, quiet = com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist)
+            // (and a song's square sleeve wears no length either, as YouTube Music's own covers
+            // never carry one: looks critic round 17 found one cover with a length in a row, m-136)
+            CardBadges(video, quiet = com.lumera.app.os.NeonOs.active && square && (video.kind == YtVideo.Kind.Playlist || video.kind == YtVideo.Kind.Music))
         }
         Spacer(Modifier.height(8.dp))
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":

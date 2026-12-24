@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -278,6 +279,8 @@ private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     Row(
         Modifier
             .graphicsLayer { alpha = if (shown) 1f else 0f }
+            // (Neon Tokyo OS: Previous and Next as wide as each other: looks critic round 17, m-101)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.widthIn(min = 118.dp) else Modifier)
             .clip(RoundedCornerShape(18.dp))
             .background(Color.White.copy(alpha = if (enabled) 0.1f else 0.04f))
             .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
