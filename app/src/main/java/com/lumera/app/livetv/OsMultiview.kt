@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
@@ -84,7 +85,9 @@ internal fun OsMultiview(
     /** The household's channels, favourites first, to swap one in from. */
     others: List<IptvChannel> = emptyList(),
     /** The picture at an index changes channel. */
-    onSwap: (Int, IptvChannel) -> Unit = { _, _ -> }
+    onSwap: (Int, IptvChannel) -> Unit = { _, _ -> },
+    /** A channel joins the pictures (up to four); null where none can. */
+    onAdd: ((IptvChannel) -> Unit)? = null
 ) {
     var framed by remember { mutableIntStateOf(0) }
     // (two layouts, Play/Pause between them, as Apple TV's multiview: a grid, or the framed
@@ -100,6 +103,11 @@ internal fun OsMultiview(
     // place; here channels came only from the guide's menu)
     var picking by remember { mutableStateOf(false) }
     var pick by remember { mutableIntStateOf(0) }
+    // (big picture with one beside it: the room over the small one holds "Add a channel", framed
+    // with Up; OK opens the strip to add one, critic film round 37: a 367 x 213 px black void
+    // stood there)
+    var onAddTile by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
     val choices = remember(others, channels) { others.filter { o -> channels.none { it.id == o.id } }.take(60) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -135,16 +143,49 @@ internal fun OsMultiview(
                         Key.DirectionRight -> pick = (pick + 1).coerceAtMost(choices.lastIndex)
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                             choices.getOrNull(pick)?.let { c ->
-                                android.util.Log.i("NeonLive", "multiview: ${channels.getOrNull(framed)?.name} swapped for ${c.name}")
-                                onSwap(framed, c)
-                                // (the channel swapped in is heard, as the framed one is)
-                                soundAt = framed
+                                if (adding && onAdd != null) {
+                                    android.util.Log.i("NeonLive", "multiview: ${c.name} added")
+                                    onAdd(c)
+                                    framed = n
+                                    soundAt = n
+                                } else {
+                                    android.util.Log.i("NeonLive", "multiview: ${channels.getOrNull(framed)?.name} swapped for ${c.name}")
+                                    onSwap(framed, c)
+                                    // (the channel swapped in is heard, as the framed one is)
+                                    soundAt = framed
+                                }
                             }
                             picking = false
+                            adding = false
+                            onAddTile = false
                         }
-                        Key.DirectionUp, Key.Back, Key.Escape -> picking = false
+                        Key.DirectionUp, Key.Back, Key.Escape -> { picking = false; adding = false }
                         else -> return@onPreviewKeyEvent false
                     }
+                    return@onPreviewKeyEvent true
+                }
+                val addRoom = featured && n == 2 && onAdd != null && choices.isNotEmpty()
+                if (onAddTile) {
+                    if (!addRoom) onAddTile = false
+                    else {
+                        when (e.key) {
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                adding = true
+                                picking = true
+                                pick = 0
+                                android.util.Log.i("NeonLive", "multiview: channel strip to add one")
+                            }
+                            Key.DirectionDown, Key.DirectionLeft -> onAddTile = false
+                            Key.Back, Key.Escape -> onClose()
+                            Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { onAddTile = false; featured = false }
+                            else -> {}
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                }
+                if (addRoom && e.key == Key.DirectionUp) {
+                    onAddTile = true
+                    android.util.Log.i("NeonLive", "multiview: add a channel in focus")
                     return@onPreviewKeyEvent true
                 }
                 if (e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause) {
@@ -243,7 +284,7 @@ internal fun OsMultiview(
                             MultiviewTile(
                                 channel = channel,
                                 onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
-                                framed = i == framed,
+                                framed = i == framed && !onAddTile,
                                 sound = i == soundAt,
                                 onDead = { onDead(i) },
                                 modifier = Modifier.fillMaxWidth()
@@ -255,6 +296,19 @@ internal fun OsMultiview(
                     }
                 }
             }
+            // ("Add a channel" in the room over a lone small picture)
+            if (featured && channels.size == 2 && onAdd != null && choices.isNotEmpty() && framed in 0..1) {
+                val big = spots.getOrNull(framed)
+                val small = spots.getOrNull(1 - framed)
+                if (big != null && small != null) {
+                    val top = big.y.coerceAtMost(small.y)
+                    val room = small.y - top - MV_GAP
+                    if (room >= 72f) MultiviewAddTile(
+                        focused = onAddTile,
+                        modifier = Modifier.offset(x = small.x.dp, y = top.dp).width(small.w.dp).height(room.dp)
+                    )
+                }
+            }
         }
         // The keys, quiet, at the foot, as keycaps as everywhere else (critic film round 23: bare
         // glyphs in running text here only)
@@ -264,20 +318,54 @@ internal fun OsMultiview(
             verticalAlignment = Alignment.CenterVertically
         ) {
             com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", "Move the sound")
-            com.lumera.app.os.OsKeyHint("OK", "Watch it alone")
+            if (!onAddTile) com.lumera.app.os.OsKeyHint("OK", "Watch it alone")
             PlayPauseHint(if (featured) "Grid" else "Big picture")
-            if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 else framed + columns >= channels.size)) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
+            if (onAddTile) com.lumera.app.os.OsKeyHint("OK", "Add a channel")
+            else if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 else framed + columns >= channels.size)) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
             // (the words Back has everywhere else, critic film round 26: "Leave" only here)
             com.lumera.app.os.OsKeyHint("Back", "Close")
         }
         if (picking) MultiviewStrip(
             choices = choices,
             pick = pick,
-            replacing = channels.getOrNull(framed)?.name.orEmpty(),
+            replacing = if (adding) "" else channels.getOrNull(framed)?.name.orEmpty(),
             guide = guide,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
+    }
+}
+
+/** The room over a lone small picture: "+ Add a channel", a quiet outline until framed. */
+@Composable
+private fun MultiviewAddTile(focused: Boolean, modifier: Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier
+            .background(if (focused) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.03f), shape)
+            .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color.White.copy(alpha = 0.14f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Rounded.Add, contentDescription = null,
+                tint = Color.White.copy(alpha = if (focused) 0.95f else 0.5f),
+                modifier = Modifier.size(30.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Add a channel",
+                color = Color.White.copy(alpha = if (focused) 0.95f else 0.6f),
+                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                fontSize = 15.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (!focused) {
+                Spacer(Modifier.height(2.dp))
+                Text("\u25B2  Up to add one", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp, lineHeight = 15.sp)
+            }
+        }
     }
 }
 
@@ -361,7 +449,7 @@ private fun MultiviewStrip(
             .padding(top = 28.dp)
     ) {
         Text(
-            "IN PLACE OF ${replacing.uppercase()}",
+            if (replacing.isEmpty()) "ADD A CHANNEL" else "IN PLACE OF ${replacing.uppercase()}",
             // (grey, as every list's head: cyan names the one thing featured, critic film round 31)
             color = Color.White.copy(alpha = 0.55f),
             fontSize = 12.sp,

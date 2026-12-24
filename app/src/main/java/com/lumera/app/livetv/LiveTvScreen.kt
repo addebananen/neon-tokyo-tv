@@ -139,6 +139,7 @@ import com.lumera.app.ui.motion.osMoreBelow
 import com.lumera.app.ui.motion.osMoreAbove
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -975,7 +976,8 @@ fun LiveTvScreen(
                 val loved = favourites.toSet()
                 every.filter { it.id in loved } + every.filter { it.id !in loved }
             },
-            onSwap = { at, c -> multiPicks = multiPicks.toMutableList().also { if (at in it.indices) it[at] = c } }
+            onSwap = { at, c -> multiPicks = multiPicks.toMutableList().also { if (at in it.indices) it[at] = c } },
+            onAdd = { c -> if (multiPicks.size < 4 && multiPicks.none { it.id == c.id }) multiPicks = multiPicks + c }
         )
     }
 
@@ -1969,7 +1971,9 @@ internal fun ChoiceDialog(
                 // (scrolled on, a line comes to rest whole under the top fade, 42 dp down, so under a
                 // pinned head the first line stands as far below it as at rest; the focus never
                 // pivots lines to the middle, critic film rounds 35-36)
-                val reservePx = with(menuDensity) { 42.dp.toPx() }
+                // (32 dp: at 42 the first line stood 68 px under a pinned head, 55 at rest, critic
+                // film round 37)
+                val reservePx = with(menuDensity) { 32.dp.toPx() }
                 val headClearPx = with(menuDensity) { 6.dp.toPx() }
                 val pinned by remember(choices) {
                     androidx.compose.runtime.derivedStateOf {
@@ -2006,7 +2010,7 @@ internal fun ChoiceDialog(
                         // (clear down to 30 dp, the room a head has over its first row at rest:
                         // at 26 the row stood 14 px under the pinned head, against 40 at rest,
                         // critic film round 35)
-                        .osTopFade(if (pinned != null) 42.dp else 40.dp, clear = if (pinned != null) 0.72f else 0.3f) { linesScroll.value > 0 }
+                        .osTopFade(32.dp, clear = if (pinned != null) 0.72f else 0.375f) { linesScroll.value > 0 }
                         .verticalScroll(linesScroll)
                         .onPlaced { lines[0] = it }
                 ) {
@@ -2118,6 +2122,7 @@ internal fun ChoiceDialog(
 }
 
 /** OS: one line of [ChoiceDialog]'s glass menu: its icon (told by what it does) and its words. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -2201,11 +2206,21 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
     val onFocusOnly = below?.startsWith(CHOICE_ON_FOCUS) == true
     val twoLines = below != null && (!onFocusOnly || focused)
     val rowHeight by androidx.compose.animation.core.animateDpAsState(if (twoLines) 56.dp else 42.dp, androidx.compose.animation.core.tween(150), label = "choiceRowHeight")
+    // (grown to two lines in focus, it is brought into view again at its new height: scrolled to
+    // at one line's, its foot lay under the menu's foot fade, critic film round 37)
+    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(focused, onFocusOnly) {
+        if (focused && onFocusOnly) {
+            delay(170)
+            runCatching { bring.bringIntoView() }
+        }
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .height(rowHeight)
+            .then(if (onFocusOnly) Modifier.bringIntoViewRequester(bring) else Modifier)
             .clip(RoundedCornerShape(12.dp))
             .background(androidx.compose.ui.graphics.lerp(Color.Transparent, Color(0xF2F4F9FF), lit))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)

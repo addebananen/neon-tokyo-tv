@@ -884,7 +884,14 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     # Play/Pause: the big picture, the framed channel large and the other beside it (a bare cap)
     key 85; sleep 1.8
     adb exec-out screencap -p > "$OUT/live-multiview-big.png"
-    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 16 > "$OUT/live-multiview-log.txt"
+    # Up: "Add a channel" over the small picture; OK opens the strip, OK again adds the first
+    key DPAD_UP; sleep 1.2
+    adb exec-out screencap -p > "$OUT/live-multiview-add.png"
+    key DPAD_CENTER; sleep 1.5
+    key DPAD_CENTER; sleep 4
+    adb exec-out screencap -p > "$OUT/live-multiview-added.png"
+    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 20 > "$OUT/live-multiview-log.txt"
+    grep -q "multiview: .* added" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's Add a channel added nothing"
     grep -q "multiview: big picture" "$OUT/live-multiview-log.txt" || echo "::warning::Play/Pause gave the multiview no big picture"
     grep -q "multiview: playing" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview showed no picture"
     grep -q "swapped for" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's channel strip swapped nothing"
