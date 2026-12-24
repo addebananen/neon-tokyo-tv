@@ -2588,6 +2588,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onBack = { sessionResult ->
                                     torrentProgress = null
+                                    // (a kept Live TV recording remembers where it was left)
+                                    if (com.lumera.app.BuildConfig.NEON_OS && selectedVideoUrl.startsWith("file:")) {
+                                        com.lumera.app.livetv.LiveRecordings.watched(selectedVideoUrl, sessionResult.positionMs, sessionResult.durationMs, sessionResult.isCompleted)
+                                    }
                                     // A next episode still being looked up must not start after the player is gone
                                     playerState.episodeSwitchJob?.cancel()
                                     playerState.episodeSwitchJob = null

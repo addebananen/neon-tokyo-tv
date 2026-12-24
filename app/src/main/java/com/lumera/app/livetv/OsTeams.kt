@@ -1,0 +1,100 @@
+package com.lumera.app.livetv
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * Neon Tokyo OS: a team followed in the guide, as YouTube TV follows one: hold OK on a channel
+ * showing "SHL: Luleå – Frölunda" and "Remind me of every Luleå match" sets a reminder on every
+ * match of theirs the guide has, on any channel, and on each one the guide brings later (critic
+ * film round 27). "Stop reminding me of Luleå matches" takes the rule and its reminders back.
+ */
+object OsTeams {
+    private const val PREFS = "neon_live_teams"
+    private const val TAG = "NeonLive"
+    /** How far ahead the guide's matches get their reminders. */
+    private const val AHEAD_MS = 7 * 24 * 60 * 60_000L
+
+    /** The teams followed, as the titles name them ("Luleå"); read in composition. */
+    var followed by mutableStateOf<List<String>>(emptyList())
+        private set
+    private var loaded = false
+
+    private val sides = Regex("\\s+(?:\u2013|\u2014|-|vs\\.?|v)\\s+", RegexOption.IGNORE_CASE)
+
+    /**
+     * The two sides of a match a programme's title names: "SHL: Luleå – Frölunda" and "Real
+     * Madrid vs Barcelona" have two, "Studio: Matchday" and "Football Tonight" none. A plain
+     * "A – B" with no league before it ("Rock - The Movie") is not taken for a match.
+     */
+    fun teamsOf(title: String): List<String> {
+        val league = title.indexOf(": ")
+        val body = (if (league in 1..24) title.substring(league + 2) else title).substringBefore(" (").trim()
+        val split = sides.findAll(body).toList()
+        if (split.size != 1) return emptyList()
+        val versus = split[0].value.trim().lowercase().startsWith("v")
+        if (league !in 1..24 && !versus) return emptyList()
+        val two = listOf(body.substring(0, split[0].range.first), body.substring(split[0].range.last + 1)).map { it.trim() }
+        return two.takeIf { t -> t.all { it.length in 2..32 && it.any(Char::isLetter) } } ?: emptyList()
+    }
+
+    /** Whether [title] is a match [team] plays in. */
+    fun plays(title: String, team: String): Boolean = teamsOf(title).any { it.equals(team, ignoreCase = true) }
+
+    fun follows(team: String): Boolean = followed.any { it.equals(team, ignoreCase = true) }
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        followed = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("teams", null).orEmpty().split('\n').filter { it.isNotBlank() }
+    }
+
+    /** Follows [team] (its reminders set from [guide] at once) or stops (its reminders taken off). */
+    fun follow(context: Context, team: String, on: Boolean, channels: List<IptvChannel>, guide: Map<String, List<Programme>>) {
+        load(context)
+        followed = if (on) (followed.filterNot { it.equals(team, true) } + team) else followed.filterNot { it.equals(team, true) }
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("teams", followed.joinToString("\n")).apply()
+        if (on) {
+            val n = remindAll(channels, guide, System.currentTimeMillis())
+            android.util.Log.i(TAG, "teams: follow $team, $n reminders")
+        } else {
+            val now = System.currentTimeMillis()
+            val gone = LiveReminders.all.filter { it.start > now && plays(it.title, team) }
+            LiveReminders.all.removeAll(gone)
+            android.util.Log.i(TAG, "teams: stop $team, ${gone.size} reminders off")
+        }
+    }
+
+    /**
+     * The reminders every match of a followed team the guide has from now on would take (one
+     * channel each when a match is on several), not yet set. Reads only: safe off the main thread.
+     */
+    fun matches(channels: List<IptvChannel>, guide: Map<String, List<Programme>>, now: Long, teams: List<String> = followed): List<LiveReminders.Reminder> {
+        if (teams.isEmpty()) return emptyList()
+        val seen = HashSet<String>()
+        val out = ArrayList<LiveReminders.Reminder>()
+        channels.forEach { c ->
+            guide[c.epgId].orEmpty().forEach { p ->
+                if (p.start <= now || p.start > now + AHEAD_MS) return@forEach
+                if (teams.none { plays(p.title, it) }) return@forEach
+                if (!seen.add("${p.title.lowercase()}@${p.start}")) return@forEach
+                out += LiveReminders.Reminder(c.id, c.name, p.title, p.start)
+            }
+        }
+        return out
+    }
+
+    /** Sets [found] that are not set yet (on the main thread: the reminders are read in composition); the number set. */
+    fun remind(found: List<LiveReminders.Reminder>): Int {
+        var n = 0
+        found.forEach { r -> if (!LiveReminders.has(r.channelId, r.start)) { LiveReminders.all.add(r); n++ } }
+        return n
+    }
+
+    /** [matches] then [remind], for a guide already in hand. */
+    fun remindAll(channels: List<IptvChannel>, guide: Map<String, List<Programme>>, now: Long): Int =
+        remind(matches(channels, guide, now))
+}

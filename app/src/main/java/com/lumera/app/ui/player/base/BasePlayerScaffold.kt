@@ -3088,7 +3088,9 @@ private fun OsPopoverRow(
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!detail.isNullOrBlank()) {
-                Text(detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.6f), Color(0xFF3A4452), plate), maxLines = 1)
+                // (13 sp, as the menus' second lines: at 11 the popovers' sublines were the
+                // smallest words on the screen, critic film round 27)
+                Text(detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 16.sp), color = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.62f), Color(0xFF3A4452), plate), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (checked) Icon(Icons.Default.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
@@ -3159,7 +3161,7 @@ private fun ControlButton(
             val shown by animateFloatAsState(if (focused && !open) 1f else 0f, tween(if (focused) 180 else 120), label = "controlLabel")
             Text(
                 contentDescription,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
                 color = Color.White.copy(alpha = 0.9f),
                 maxLines = 1,
                 modifier = Modifier

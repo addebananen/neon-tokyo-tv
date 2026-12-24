@@ -27,4 +27,10 @@ class OsDayWordTest {
     @Test fun withinTheWeekTheWeekday() = assertEquals("Mon", osDayWord(t("2026-12-28 20:00"), now, far, zone))
 
     @Test fun furtherTheDate() = assertEquals("Fri 8 Jan", osDayWord(t("2027-01-08 20:00"), now, far, zone))
+
+    @Test fun aPlaceAsAClock() {
+        assertEquals("12:30", clockOf(750_000L))
+        assertEquals("1:02:30", clockOf(3_750_000L))
+        assertEquals("0:05", clockOf(5_000L))
+    }
 }

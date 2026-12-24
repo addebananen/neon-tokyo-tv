@@ -53,7 +53,13 @@ object LiveRecordings {
         /** How long past the programme's end it goes on (a match that runs over), in [stop] already. */
         val over: Long = 0L,
         /** The programme's story as the guide had it, to know a repeat of it again (null in old lists). */
-        val about: String? = null
+        val about: String? = null,
+        /** Where the viewer left it, ms (0: not begun, or seen to the end). */
+        val seenMs: Long = 0L,
+        /** Seen to its end (it moves under "Watched" in the list). */
+        val seen: Boolean = false,
+        /** Its length as the player found it, ms (0 until it has played). */
+        val lengthMs: Long = 0L
     )
 
     /**
@@ -297,6 +303,39 @@ object LiveRecordings {
         list = list.filterNot { it.id == id }
         save()
         Log.i(TAG, "deleted: ${r.title}")
+    }
+
+    /** The kept recording a played file is ("file:///…/recordings/x.ts" or its path). */
+    private fun ofFile(url: String): Recording? {
+        val path = runCatching { android.net.Uri.parse(url).path }.getOrNull()?.takeIf { it.isNotEmpty() } ?: url
+        return list.firstOrNull { it.file == path && it.state == DONE }
+    }
+
+    /** A recording played once from its start whatever was seen of it (its menu's "Play from the start"). */
+    @Volatile var fromStartOnce: String? = null
+
+    /**
+     * Where the player picks a kept recording up: where it was left, unless it was seen to the end
+     * or asked from the start (Plex DVR's resume, critic film round 27). 0 for any other file.
+     */
+    fun resumeOf(url: String): Long {
+        if (fromStartOnce == url) { fromStartOnce = null; return 0L }
+        return ofFile(url)?.takeIf { !it.seen }?.seenMs ?: 0L
+    }
+
+    /** What was seen of a kept recording, as the player closed on it: where, and whether to the end. */
+    fun watched(url: String, positionMs: Long, durationMs: Long?, completed: Boolean) {
+        val r = ofFile(url) ?: return
+        val length = durationMs?.takeIf { it > 0L } ?: r.lengthMs
+        val done = completed || (length > 0L && positionMs >= length - 60_000L)
+        val at = if (done || positionMs < 15_000L) 0L else positionMs
+        update(r.id) { it.copy(seenMs = at, seen = done || (it.seen && at == 0L), lengthMs = length) }
+        Log.i(TAG, "watched: ${r.title} " + if (done) "to the end" else "to ${at / 1000} s")
+    }
+
+    /** Takes off every kept recording seen to its end (the list's "Delete the watched ones"). */
+    fun deleteWatched() {
+        list.filter { it.state == DONE && it.seen }.forEach { delete(it.id) }
     }
 
     /** Free room on the box for recordings, in GB (one decimal), or null when it can't be read. */

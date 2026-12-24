@@ -16,3 +16,10 @@ internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zon
         else -> far.apply { timeZone = zone }.format(java.util.Date(at))
     }
 }
+
+/** A place in a recording as a clock: "12:30", "1:02:30". */
+internal fun clockOf(ms: Long): String {
+    val s = (ms / 1000L).coerceAtLeast(0L)
+    val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(java.util.Locale.ROOT, h, m, sec) else "%d:%02d".format(java.util.Locale.ROOT, m, sec)
+}

@@ -228,7 +228,8 @@ fun WelcomeView(onStart: () -> Unit, onTrakt: (() -> Unit)? = null) {
                     Text(
                         if (trakt) "The same three steps, then your history from Trakt" else "Three short steps: your name, a picture and a look",
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                        color = Color.White.copy(alpha = 0.5f)
+                        // (.66: at .5 over the film's light it was still faint, critic film round 25)
+                        color = Color.White.copy(alpha = 0.66f)
                     )
                 }
             } else {
@@ -699,7 +700,7 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
     ) {
         if (initialName.isEmpty()) {
             Text("Step 1 of 3", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
         }
         Text(
             if (initialName.isEmpty()) "What should we call you?" else "Update your name",
@@ -714,7 +715,9 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
             fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp,
             color = Color.White.copy(alpha = 0.6f)
         )
-        Spacer(Modifier.height(20.dp))
+        // (closer, so the keys' last row ends inside the title-safe line: Next stood 37 px from
+        // the screen's foot)
+        Spacer(Modifier.height(14.dp))
         // The name as it is typed, on a quiet line with a cyan caret, after the disc that will
         // stand for the profile until a picture is chosen (its first letter, as it is typed)
         Row(
@@ -753,7 +756,7 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
             )
             Box(Modifier.padding(start = 2.dp).width(2.dp).height(26.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
         com.lumera.app.ui.search.OsNameKeys(
             nameState = nameState,
             onDone = { onNext(nameState.value.trim()) },

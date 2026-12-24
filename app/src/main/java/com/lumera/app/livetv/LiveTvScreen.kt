@@ -172,6 +172,17 @@ fun LiveTvScreen(
         val ready = followState as? LiveTv.State.Ready ?: return@LaunchedEffect
         withContext(Dispatchers.Default) { LiveRecordings.keepFollowed(context, ready.index.channels, followGuide) }
     }
+    // (a followed team's coming matches get their reminders as each guide comes in)
+    LaunchedEffect(followGuide, followState) {
+        if (!com.lumera.app.os.NeonOs.active || followGuide.isEmpty()) return@LaunchedEffect
+        OsTeams.load(context)
+        if (OsTeams.followed.isEmpty()) return@LaunchedEffect
+        val ready = followState as? LiveTv.State.Ready ?: return@LaunchedEffect
+        val teams = OsTeams.followed
+        val found = withContext(Dispatchers.Default) { OsTeams.matches(ready.index.channels, followGuide, System.currentTimeMillis(), teams) }
+        val n = OsTeams.remind(found)
+        if (n > 0) android.util.Log.i("NeonLive", "teams: $n reminders from the guide")
+    }
     var recordingsOpen by remember { mutableStateOf(false) }
     var recordingMenu by remember { mutableStateOf<LiveRecordings.Recording?>(null) }
     val scope = rememberCoroutineScope()
@@ -1076,6 +1087,27 @@ fun LiveTvScreen(
                     (onNowP ?: remindable)?.let { everyLine(it) }
                 }
                 }
+                // (OS: a match on the channel today, its two teams to follow: every match of theirs
+                // on any channel reminded of, now and as each guide comes in, as YouTube TV follows
+                // a team, critic film round 27)
+                if (osGuide && !aboutLater) {
+                    val match = listOfNotNull(onNowP, nextP).firstOrNull { OsTeams.teamsOf(it.title).isNotEmpty() }
+                        ?: guide[channel.epgId].orEmpty().firstOrNull { it.stop > tMenu && it.start < tMenu + 24 * 3_600_000L && OsTeams.teamsOf(it.title).isNotEmpty() }
+                    match?.let { m ->
+                        OsTeams.load(context)
+                        val every = when (val s = state) {
+                            is LiveTv.State.Ready -> s.index.channels
+                            is LiveTv.State.Failed -> s.index.channels
+                            else -> emptyList()
+                        }
+                        OsTeams.teamsOf(m.title).forEach { team ->
+                            val on = OsTeams.follows(team)
+                            add((if (on) "Stop reminding me of $team matches" else "Remind me of every $team match") to {
+                                OsTeams.follow(context, team, !on, every, guide)
+                            })
+                        }
+                    }
+                }
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
                 // (OS on the box: up to four channels at once, as sport is watched, critic film
                 // round 21: "Add to multiview", then "Watch 2 in multiview")
@@ -1134,7 +1166,10 @@ fun LiveTvScreen(
         // rows had no icons, critic film round 26)
         val now = all.filter { it.state == LiveRecordings.RECORDING }
         val set = all.filter { it.state == LiveRecordings.SCHEDULED }.sortedBy { it.start }
-        val kept = all.filter { it.state == LiveRecordings.DONE }
+        // (seen to the end, under a head of their own with a way to clear them, Plex DVR's
+        // "Delete watched", critic film round 27)
+        val kept = all.filter { it.state == LiveRecordings.DONE && !it.seen }
+        val watched = all.filter { it.state == LiveRecordings.DONE && it.seen }
         val lost = all.filter { it.state == LiveRecordings.FAILED }
         fun count(n: Int, one: String) = n.takeIf { it > 0 }?.let { "$it $one" }
         // ("1 set · 1 every time" over one row read as two recordings: the airings set, and how
@@ -1150,7 +1185,7 @@ fun LiveTvScreen(
             title = "Recordings",
             subtitle = listOfNotNull(
                 count(now.size, "recording"),
-                count(kept.size, "kept"),
+                count(kept.size + watched.size, "kept"),
                 setWords,
                 LiveRecordings.freeGb()?.let { "$it GB free" }
             ).joinToString("  ·  "),
@@ -1169,7 +1204,14 @@ fun LiveTvScreen(
                     val every = LiveRecordings.follows(r.channelId, r.title)
                     (if (every) 'e' else 's') to "${r.title}\n${at(r)}${if (every) "  \u00B7  every time" else ""}"
                 }
-                group("Kept", kept) { r -> 'k' to "${r.title}\n${at(r)}  \u00B7  ${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min" }
+                // (where it was left, "12 min left", as Continue watching says it)
+                fun left(r: LiveRecordings.Recording): String {
+                    val length = r.lengthMs.takeIf { it > 0L } ?: (r.stop - r.start)
+                    return if (r.seenMs > 0L) "  \u00B7  ${((length - r.seenMs) / 60_000L).coerceAtLeast(1L)} min left" else ""
+                }
+                group("Kept", kept) { r -> 'k' to "${r.title}\n${at(r)}  \u00B7  ${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min${left(r)}" }
+                group("Watched", watched) { r -> 'w' to "${r.title}\n${at(r)}  \u00B7  ${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min" }
+                if (watched.isNotEmpty()) add((if (watched.size == 1) "Delete the watched one" else "Delete the ${watched.size} watched ones") to { LiveRecordings.deleteWatched() })
                 group("Not kept", lost) { r -> 'x' to "${r.title}\n${at(r)}" }
             },
             onDismiss = { recordingsOpen = false }
@@ -1187,10 +1229,27 @@ fun LiveTvScreen(
             ).joinToString("  ·  "),
             choices = buildList<Pair<String, () -> Unit>> {
                 val kept = java.io.File(r.file).length() > 0
-                if (kept && (r.state == LiveRecordings.DONE || r.state == LiveRecordings.RECORDING)) add("Play" to {
+                val fileUrl = android.net.Uri.fromFile(java.io.File(r.file)).toString()
+                // (a recording left part way says where it picks up, and offers its start, as a
+                // film's page does, critic film round 27)
+                val resumable = kept && r.state == LiveRecordings.DONE && !r.seen && r.seenMs > 0L
+                if (resumable) {
+                    add("Play from ${clockOf(r.seenMs)}" to {
+                        android.util.Log.i("NeonRecord", "play: ${r.title} from ${r.seenMs / 1000} s")
+                        recordingsOpen = false
+                        onPlayRecording?.invoke(fileUrl)
+                    })
+                    add("Play from the start" to {
+                        android.util.Log.i("NeonRecord", "play: ${r.title} from the start")
+                        recordingsOpen = false
+                        LiveRecordings.fromStartOnce = fileUrl
+                        onPlayRecording?.invoke(fileUrl)
+                    })
+                } else if (kept && (r.state == LiveRecordings.DONE || r.state == LiveRecordings.RECORDING)) add("Play" to {
                     android.util.Log.i("NeonRecord", "play: ${r.title}")
                     recordingsOpen = false
-                    onPlayRecording?.invoke(android.net.Uri.fromFile(java.io.File(r.file)).toString())
+                    if (r.seen) LiveRecordings.fromStartOnce = fileUrl
+                    onPlayRecording?.invoke(fileUrl)
                 })
                 when (r.state) {
                     LiveRecordings.RECORDING -> add("Stop recording" to { LiveRecordings.cancel(r.id) })
@@ -1825,6 +1884,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         mark == 'e' -> Icons.Rounded.FiberSmartRecord
         mark == 's' -> Icons.Rounded.Schedule
         mark == 'k' -> Icons.Rounded.PlayArrow
+        mark == 'w' -> Icons.Rounded.CheckCircleOutline
         mark == 'x' -> Icons.Rounded.Close
         mark != null -> null
         label.startsWith("Keep every one") || label.startsWith("Keep only the last") -> Icons.Rounded.History
@@ -1841,6 +1901,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
         label.startsWith("Remind me") -> Icons.Rounded.NotificationAdd
         label.startsWith("Cancel reminder") -> Icons.Rounded.NotificationsOff
+        label.startsWith("Stop reminding") -> Icons.Rounded.NotificationsOff
         label == "Add to Favourites" || label == "Add to favourites" -> Icons.Rounded.StarBorder
         label == "Remove from Favourites" || label == "Remove from favourites" -> Icons.Rounded.Star
         label.startsWith("Add to ") -> Icons.AutoMirrored.Rounded.PlaylistAdd
@@ -1867,7 +1928,8 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label == "End the recording on time" -> Icons.Rounded.Schedule
         label.startsWith("Record") -> Icons.Rounded.FiberManualRecord
         label.startsWith("Stop recording") || label.startsWith("Cancel recording") -> Icons.Rounded.Stop
-        label == "Play" || label.startsWith("Play the recording") -> Icons.Rounded.PlayArrow
+        label.startsWith("Play from the start") -> Icons.Rounded.Replay
+        label == "Play" || label.startsWith("Play the recording") || label.startsWith("Play from ") -> Icons.Rounded.PlayArrow
         else -> null
     }
     Row(
@@ -1947,6 +2009,6 @@ internal const val CHOICE_HEAD = "\u2063"
 
 /**
  * Before a choice's words, with a letter after it, the line's state as its icon: r recording now,
- * e kept every time, s set, k kept, x not kept (the Recordings list).
+ * e kept every time, s set, k kept, w kept and watched, x not kept (the Recordings list).
  */
 internal const val CHOICE_MARK = "\u2064"

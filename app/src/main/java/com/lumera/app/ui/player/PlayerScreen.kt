@@ -222,6 +222,8 @@ fun PlayerScreen(
         // (Neon Tokyo OS test hook: the CI's test file picked up again at a given spot)
         val resumePosition = com.lumera.app.os.OsPlayerPreview.resumeAtMs
             .takeIf { com.lumera.app.os.NeonOs.active && it > 0L && videoUrl == com.lumera.app.os.OsPlayerPreview.testFile }
+            // (a kept Live TV recording picks up where it was left, critic film round 27)
+            ?: (if (com.lumera.app.BuildConfig.NEON_OS && videoUrl.startsWith("file:")) com.lumera.app.livetv.LiveRecordings.resumeOf(videoUrl).takeIf { it > 0L } else null)
             ?: savedPosition
         if (resumePosition > 0L && !isTrailer) {
             resumeNotice = "Picking up at ${clockFor(resumePosition)}" + if (rewound) " · 10 s back into the scene" else ""

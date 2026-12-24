@@ -840,6 +840,31 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     echo "::warning::no Record every in the channel menu"
     key BACK; sleep 1
   fi
+  # A team followed: up to the top row and down to the hockey channel (its match on now, "SHL:
+  # Luleå – Frölunda"), OK held, "Remind me of every Luleå match" (tapped by its words): every
+  # match of theirs in the guide gets a reminder (logged); the menu again, the focus on the line
+  # now "Stop reminding me of Luleå matches" (a bare cap), which OK takes back with its reminders
+  # (so none comes up over the walk's later steps)
+  quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Remind me of every Lule"; then
+    sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    if focus_seek "Stop reminding me of Lule" DPAD_DOWN 18; then
+      adb exec-out screencap -p > "$OUT/live-team.png"
+      key DPAD_CENTER; sleep 1.5
+    else
+      echo "::warning::the menu never showed Stop reminding me of Luleå matches"
+      key BACK; sleep 1
+    fi
+    adb logcat -d -s NeonLive:* | grep "teams:" | tail -n 4 > "$OUT/live-team-log.txt"
+    grep -q "teams: follow Luleå, [1-9]" "$OUT/live-team-log.txt" || echo "::warning::following Luleå set no reminder"
+  else
+    echo "::warning::no Remind me of every Luleå match in the hockey channel's menu"
+    key BACK; sleep 1
+  fi
   # The box's recordings: Back to the groups, Up to "Recordings" and OK: what was kept, what
   # records now, the every-time rules and the room left (a bare cap); Back closes it
   key BACK; sleep 1.5
