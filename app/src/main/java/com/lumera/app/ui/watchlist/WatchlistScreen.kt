@@ -118,6 +118,8 @@ fun WatchlistScreen(
 
     // Resolve missing posters (e.g., items pulled from Trakt)
     LaunchedEffect(movies) { movies.forEach { viewModel.resolvePosterIfNeeded(it) } }
+    // (the days they came out, for "Newest release": a saved title keeps none)
+    LaunchedEffect(savedMovies, savedSeries, order) { if (order == WatchlistOrder.NEWEST) viewModel.learnReleased(savedMovies + savedSeries) }
     LaunchedEffect(series) { series.forEach { viewModel.resolvePosterIfNeeded(it) } }
 
     val isTopNav = currentProfile?.navPosition == "top"

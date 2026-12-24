@@ -28,13 +28,37 @@ class WatchlistViewModel @Inject constructor(
     val movieRowState = androidx.compose.foundation.lazy.LazyListState()
     val seriesRowState = androidx.compose.foundation.lazy.LazyListState()
 
-    val movieItems: StateFlow<List<MetaItem>> = dao.getWatchlistByType("movie")
-        .map { list -> list.map { it.toMetaItem() } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /**
+     * Release days (or years) learnt for saved titles, by id: a saved entry keeps none, so the
+     * "Newest release" order had nothing to sort by and kept the order they were saved in.
+     */
+    private val releasedById = kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>(emptyMap())
+    private val releaseAsked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
-    val seriesItems: StateFlow<List<MetaItem>> = dao.getWatchlistByType("series")
-        .map { list -> list.map { it.toMetaItem() } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val movieItems: StateFlow<List<MetaItem>> = kotlinx.coroutines.flow.combine(dao.getWatchlistByType("movie"), releasedById) { list, days ->
+        list.map { it.toMetaItem(days[it.id]) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val seriesItems: StateFlow<List<MetaItem>> = kotlinx.coroutines.flow.combine(dao.getWatchlistByType("series"), releasedById) { list, days ->
+        list.map { it.toMetaItem(days[it.id]) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Looks up when the saved titles came out, those not known yet, one after another. */
+    fun learnReleased(items: List<MetaItem>) {
+        val missing = items.filter { it.released.isNullOrBlank() && releaseAsked.add(it.id) }
+        if (missing.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            var n = 0
+            missing.forEach { m ->
+                val meta = runCatching { repository.resolveMetaDetails(m.type, m.id) }.getOrNull() ?: return@forEach
+                val day = meta.released?.take(10)?.takeIf { it.length >= 4 }
+                    ?: meta.releaseInfo?.let { Regex("\\d{4}").find(it)?.value } ?: return@forEach
+                releasedById.value = releasedById.value + (m.id to day)
+                n++
+            }
+            android.util.Log.i("NeonFilm", "watchlist: release days for $n of ${missing.size}")
+        }
+    }
 
     /**
      * Neon Tokyo OS: what this profile watched lately, once per title, newest first, with when
@@ -75,11 +99,12 @@ class WatchlistViewModel @Inject constructor(
     }
 }
 
-private fun WatchlistEntity.toMetaItem() = MetaItem(
+private fun WatchlistEntity.toMetaItem(released: String? = null) = MetaItem(
     id = id,
     type = type,
     name = title,
-    poster = poster
+    poster = poster,
+    released = released
 )
 
 /** A title in the history: [item] as the rows show it, when it was last watched, and its rows' ids. */
