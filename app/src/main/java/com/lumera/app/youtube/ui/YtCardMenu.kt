@@ -608,9 +608,11 @@ fun CardMenuSheet(
                     // the screen's foot with no way to them)
                     // (and melting under the header once scrolled: the first row slid under it
                     // whole; looks critic round 20, m-128)
+                    // (and no sliver of a row above the first left at the top: the clear band deeper;
+                    // looks critic round 27, m-133)
                     // (and the foot melting too while rows wait below it, so a row cut through its
                     // words never stands at the bottom: looks critic round 22, m-71)
-                    if (com.lumera.app.os.NeonOs.active) Modifier.weight(1f, fill = false).osTopFade(22.dp, clear = 0.15f) { rowsScroll.value > 0 }
+                    if (com.lumera.app.os.NeonOs.active) Modifier.weight(1f, fill = false).osTopFade(30.dp, clear = 0.45f) { rowsScroll.value > 0 }
                         .footFade(28.dp) { rowsScroll.value < rowsScroll.maxValue }.verticalScroll(rowsScroll) else Modifier
                 ) {
                     actions.forEachIndexed { i, (action, label) ->

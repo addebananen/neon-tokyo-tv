@@ -944,7 +944,14 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
         YtBackground()
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
             // (a TV playlist's page carries its name as it is now: it can be renamed here)
-            SectionTitle(if (listKey != null) row?.title ?: screen.title else screen.title, screen.eyebrow, Modifier.padding(start = gridGutter, bottom = 12.dp))
+            // (Neon Tokyo OS: how many it holds beside its eyebrow once it is all there, as an album's
+            // page says "12 songs": looks critic round 27 found the grid page with no count, m-118)
+            val countNote = row?.takeIf { com.lumera.app.os.NeonOs.active && !it.canGrow && it.items.isNotEmpty() && it.items.all { v -> v.playable } }?.let { r0 ->
+                val songs = r0.items.count { it.kind == YtVideo.Kind.Music } > r0.items.size / 2
+                "${r0.items.size} " + if (songs) (if (r0.items.size == 1) "SONG" else "SONGS") else (if (r0.items.size == 1) "VIDEO" else "VIDEOS")
+            }
+            val eyebrowShown = if (countNote != null) listOfNotNull(screen.eyebrow, countNote).joinToString("  \u00B7  ") else screen.eyebrow
+            SectionTitle(if (listKey != null) row?.title ?: screen.title else screen.title, eyebrowShown, Modifier.padding(start = gridGutter, bottom = 12.dp))
             val r = row
             // A playlist plays straight through, or mixed up, from here
             val playable = r?.items?.filter { it.playable }.orEmpty()

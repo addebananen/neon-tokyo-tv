@@ -322,8 +322,8 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
         ) {
             Text(playerTitle(now.title), style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
             val facts = listOfNotNull(
-                now.channel.takeIf { it.isNotBlank() },
-                now.views.takeIf { it.isNotBlank() },
+                now.channel.trim().takeIf { it.isNotBlank() },
+                now.views.trim().takeIf { it.isNotBlank() },
                 osDate(now.published).takeIf { it.isNotBlank() },
                 now.likeCount.takeIf { it.isNotBlank() }?.let { "$it likes" }
             ).joinToString("  ·  ")
@@ -680,7 +680,9 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         val channel = v.channel.ifBlank { asked?.first.orEmpty() }
         val length = v.durationMs.takeIf { it > 0 } ?: asked?.second?.takeIf { it > 0 }
         val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(channel.takeIf { it.isNotBlank() }, length?.let { formatDuration(it) }).joinToString(" \u00B7 ") else v.channel
-        if (facts.isNotBlank()) Text(facts, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // (Neon Tokyo OS: its line's room kept from the first frame, so the card doesn't grow 23 px
+        // when the facts come: looks critic round 27, m-97 against m-98)
+        if (facts.isNotBlank() || com.lumera.app.os.NeonOs.active) Text(facts.ifBlank { " " }, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(14.dp))
         // (the Back key shown as a key and what it does, not an order: looks critic round 17 read
         // "Back to keep watching" as one, m-97)

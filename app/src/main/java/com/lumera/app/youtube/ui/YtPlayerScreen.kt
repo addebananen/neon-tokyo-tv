@@ -1107,7 +1107,7 @@ private fun ControlDeck(
                 ) else Modifier
                 if (!os || titleIn > 0f) Column(pool) {
                     Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
-                    val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
+                    val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).map { if (os) it.trim() else it }.filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come
                     Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
                 }
@@ -2411,10 +2411,19 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
             // (the buttons on a line of their own under the picture and the words, from the
             // picture's edge: squeezed beside the words, "Open in the YouTube app" took two lines
             // and the page's foot stood empty; looks critic round 20, m-89)
-            Column(Modifier.width(848.dp)) {
+            // (a little under the middle: the badge and the bare foot under the buttons made the block
+            // read as sitting high; looks critic round 27, m-89)
+            Column(Modifier.width(848.dp).offset(y = 18.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Box(Modifier.size(360.dp, 203.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f))) {
-                    if (thumb != null) AsyncImage(thumb.replace("mqdefault", "hqdefault"), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    // (the sharp wide still first, and a little larger than its frame so the thin bars
+                    // some uploads carry at their sides stay outside it: looks critic round 27 found
+                    // black bars inside the frame, m-89)
+                    val wides = remember(video?.id, thumb) { listOfNotNull(video?.id?.takeIf { it.length == 11 }?.let { "https://i.ytimg.com/vi/$it/hq720.jpg" }, video?.id?.takeIf { it.length == 11 }?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, thumb).distinct() }
+                    var tried by remember(video?.id) { mutableStateOf(0) }
+                    val pic = wides.getOrNull(tried)
+                    if (pic != null) AsyncImage(pic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = maxOf(barsZoom(pic), 1.07f); scaleX = z; scaleY = z },
+                        onError = { if (tried < wides.size - 1) tried++ })
                 }
                 Spacer(Modifier.width(36.dp))
                 Column(Modifier.weight(1f)) {

@@ -174,7 +174,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = side + frame + gap)
-                .width(column)
+                // (Neon Tokyo OS: the words end on the safe line too, where the buttons under them end:
+                // looks critic round 27 found the title running to x1223, m-111)
+                .width(if (com.lumera.app.os.NeonOs.active) column - 20.dp else column)
                 .graphicsLayer { alpha = words() }
                 .padding(bottom = 48.dp)
         ) {
@@ -222,7 +224,8 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                     Text(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
                 Text(
-                    playerTitle(title),
+                    // (a closing emoji kept on its word's line, never alone on one: looks critic round 27, m-112)
+                    playerTitle(title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
                     style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 4, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 12.dp)
                 )
@@ -298,6 +301,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         }
     }
 }
+
+/** Neon Tokyo OS: the emoji (and their joiners) a title ends with, and the gap before them. */
+private val TRAILING_EMOJI = Regex("""\s+((?:[\p{So}\p{Sk}\uFE0F\u200D]|[\uD800-\uDBFF][\uDC00-\uDFFF])+)\s*$""")
 
 @Composable
 private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, shown: Boolean = true) {

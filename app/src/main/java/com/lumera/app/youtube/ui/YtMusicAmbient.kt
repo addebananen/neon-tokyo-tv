@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -149,9 +150,13 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         // (and a long one smaller, on up to three lines, never cut with "…": function
                         // critic round 12 read a sung line cut off at rest, m-129)
                         val os = com.lumera.app.os.NeonOs.active
-                        val size = if (!os || line.length <= 70) 26.sp else if (line.length <= 110) 22.sp else 19.sp
+                        val start = if (!os || line.length <= 70) 26 else if (line.length <= 110) 22 else 19
+                        // (and a step smaller while it would still take three rows, so a line stands in
+                        // two even halves: looks critic round 27 found one on three rows, m-140)
+                        var size by remember(line) { androidx.compose.runtime.mutableIntStateOf(start) }
                         // (a pause as the lyrics pane shows one, the three dots: looks critic round 17)
-                        Text(if (lyricGap(line)) (if (os) "\u2022  \u2022  \u2022" else "\u266A") else line, style = Yt.body(size, Color.White, FontWeight.SemiBold).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = if (os) 3 else 2, overflow = TextOverflow.Ellipsis)
+                        Text(if (lyricGap(line)) (if (os) "\u2022  \u2022  \u2022" else "\u266A") else line, style = Yt.body(size.sp, Color.White, FontWeight.SemiBold).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = if (os) 3 else 2, overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { r -> if (os && r.lineCount > 2 && size > 19) size -= 3 })
                         if (!lyricGap(next)) Text(next, style = Yt.body(20.sp, Color.White.copy(alpha = 0.45f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
                     Spacer(Modifier.height(gap))

@@ -287,7 +287,7 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(6.dp))
-        val meta = listOf(now.channel, now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString("  ·  ")
+        val meta = listOf(now.channel, now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
         Text(meta, style = Yt.body(14.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // (round 49: an empty line under the words while the video can't play said nothing)
         if (now.problem == null) {
@@ -299,6 +299,8 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
             // (round 47: "▲ FULL SCREEN" in spaced capitals was the one hint in the OS not said as
             // its key in a chip, then the word)
             KeyHint(osEn("Upp", "Up"), if (now.problem != null) osEn("Försök igen", "Try again") else osEn("Hela skärmen", "Full screen"))
+            // (and some air under it before "Up next": looks critic round 27 read the two as cramped, m-94)
+            Spacer(Modifier.height(10.dp))
         }
     }
 }
