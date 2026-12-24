@@ -587,6 +587,17 @@ object YtPlayback {
         countdownJob?.cancel()
         fetchDislikes(video)
         if (!music) fetchWatchLater(video)
+        // (Neon Tokyo OS: a song's radio asked for after 6 s even when its details never come, so the
+        // music goes on past the queue when YouTube refuses them: the radio was asked only with the
+        // details; function critic round 29)
+        if (os && music) scope.launch {
+            delay(6_000)
+            val s = _state.value
+            if (s.video?.id == video.id && s.songMode && s.upNext.size - s.queued < 3 && musicRadioFor != video.id) {
+                Log.i("NeonYouTube", "music radio: asked for ${video.id} without its details")
+                fetchMusicRadio(video)
+            }
+        }
         standInNow = false
         // (Neon Tokyo OS: the sound track and loudness are the new video's own, set once its streams are known)
         audioWanted = null
@@ -1551,9 +1562,14 @@ object YtPlayback {
             // (and only when the captions' own part failed, or nothing names the part but the fault
             // came from the text code: any runtime check with no part named turned the captions off
             // for the rest of the video; function critic round 28, m-76 to m-79)
+            // (by the fault's own class or media3's text code only: plain words matched "context",
+            // "texture" and "rescue"; function critic round 29)
             val textFault = failedMime?.let { MimeTypes.isText(it) }
-                ?: (listOf("subtitle", "webvtt", "ttml", "cue", "text").any { it in why } ||
-                    generateSequence(error.cause) { it.cause }.take(4).any { c -> c.stackTrace.take(12).any { ".text." in it.className } })
+                ?: generateSequence(error.cause) { it.cause }.take(4).any { c ->
+                    c.javaClass.name.endsWith(".SubtitleDecoderException") ||
+                        c.javaClass.name.startsWith("androidx.media3.extractor.text.") ||
+                        c.stackTrace.take(12).any { it.className.startsWith("androidx.media3.extractor.text.") || it.className.startsWith("androidx.media3.exoplayer.text.") }
+                }
             if (error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK && _state.value.caption >= 0 && captionsOffFor != video.id && textFault) {
                 captionsOffFor = video.id
                 val pos = player.currentPosition
@@ -2718,7 +2734,14 @@ object YtPlayback {
             // the next video counted down over this one's end: it plays now
             if (s.countdown?.early == true) { playCountdown(); return }
             // its next one was turned down: the ended video stays, to play again or leave
-            if (countdownRefusedFor == s.video?.id) return
+            // (with the end card, never the last frame alone: function critic round 29)
+            if (countdownRefusedFor == s.video?.id) { _state.update { if (it.video?.id == s.video?.id) it.copy(endedAlone = true) else it }; return }
+            // (Autoplay off: the end card too, with what would come next on it)
+            if (s.video != null && !s.video.isLive && !YtSettings.get(ctx).autoplay) {
+                Log.i("NeonYouTube", "end card: ${s.video.id} ended with Autoplay off")
+                _state.update { if (it.video?.id == s.video.id) it.copy(endedAlone = true) else it }
+                return
+            }
         }
         // Neon Tokyo OS: a video that ends shows what comes next and counts down first, as YouTube
         // does (Back stays, OK plays it now); songs and a queue of one's own go straight on
@@ -2768,7 +2791,16 @@ object YtPlayback {
                     val found = if (words.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(10_000) {
                         runCatching { YtEngine.search(words).first() }.getOrNull()
                     }.orEmpty().flatMap { it.items }
-                    val pick = found.firstOrNull { it.playable && !it.isLive && !it.isShorts && it.id !in seen && !LocalResume.seen(it.id) && it.kind != YtVideo.Kind.Channel }
+                    // (not one turned down here, and the same channel's first, no longer than three
+                    // times the one that ended: function critic round 29 found any first hit taken)
+                    val nope = YtLocalLists.nope()
+                    val ok = found.filter {
+                        it.playable && !it.isLive && !it.isShorts && it.id !in seen && !LocalResume.seen(it.id) && it.kind != YtVideo.Kind.Channel &&
+                            it.id !in nope && it.id !in HomeRows.dropped &&
+                            (ended.durationMs <= 0 || it.durationMs <= 0 || it.durationMs <= ended.durationMs * 3)
+                    }
+                    val ownChannel = ended.channelId ?: _state.value.channelId
+                    val pick = ok.firstOrNull { ownChannel != null && it.channelId == ownChannel } ?: ok.firstOrNull()
                     if (pick != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
                         Log.i("NeonYouTube", "up next: ${pick.id} from a search for \"$words\" after ${ended.id}")
                         _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(pick)) else it }
@@ -2830,9 +2862,20 @@ object YtPlayback {
         countdownJob?.cancel()
         if (_state.value.countdown?.early == true) countdownRefusedFor = _state.value.video?.id
         if (_state.value.countdown != null) {
-            _state.update { it.copy(countdown = null) }
+            // (over a video that has ended, the end card takes its place: Play again, what was next,
+            // more videos; function critic round 29 found the last frame left alone)
+            val ended = _state.value.countdown?.early != true
+            _state.update { it.copy(countdown = null, endedAlone = if (com.lumera.app.os.NeonOs.active && ended) true else it.endedAlone) }
             Log.i("NeonYouTube", "up next: cancelled")
         }
+    }
+
+    /** Neon Tokyo OS: the end card's next video, played now (Autoplay off, or its countdown turned down). */
+    fun playEndNext(context: Context) {
+        if (_state.value.upNext.isEmpty()) return
+        _state.update { it.copy(endedAlone = false) }
+        Log.i("NeonYouTube", "end card: playing ${_state.value.upNext.first().id}")
+        next(context.applicationContext)
     }
 
     /** Neon Tokyo OS: thumbs down, or taken back (a like goes, as on YouTube). */
