@@ -1960,14 +1960,30 @@ internal fun ChoiceDialog(
                 // lost what they act on once "NOW · FOOTBALL TONIGHT" had gone up, critic film
                 // round 30)
                 val headAt = remember(choices) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+                // (and where each line stands, so the head pinned is the one of the first line seen
+                // whole: the last head gone up was pinned over no lines of its own, its section
+                // gone and the next one's head coming up under it, critic film round 36)
+                val rowAt = remember(choices) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
                 val lines = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+                val menuDensity = androidx.compose.ui.platform.LocalDensity.current
+                // (scrolled on, a line comes to rest whole under the top fade, 42 dp down, so under a
+                // pinned head the first line stands as far below it as at rest; the focus never
+                // pivots lines to the middle, critic film rounds 35-36)
+                val reservePx = with(menuDensity) { 42.dp.toPx() }
+                val headClearPx = with(menuDensity) { 6.dp.toPx() }
                 val pinned by remember(choices) {
                     androidx.compose.runtime.derivedStateOf {
                         val y = linesScroll.value
-                        if (y <= 0) null else headAt.entries.filter { it.value <= y }.maxByOrNull { it.value }?.key
+                        if (y <= 0) null else {
+                            val firstRow = rowAt.entries.filter { it.value >= y + reservePx - headClearPx }.minByOrNull { it.value }?.key
+                            val section = if (firstRow == null) null else headAt.keys.filter { it < firstRow }.maxOrNull()
+                            // (none while that head stands in its place, below the fade)
+                            section?.takeIf { (headAt[it] ?: 0) - y < reservePx - headClearPx }
+                        }
                     }
                 }
                 Box {
+                OsMenuScroll(reservePx, with(menuDensity) { 64.dp.toPx() }) {
                 Column(
                     Modifier
                         .heightIn(max = 384.dp)
@@ -2019,12 +2035,22 @@ internal fun ChoiceDialog(
                                     // (where the head stands among the lines, the scroll aside)
                                     lines[0]?.takeIf { it.isAttached && c.isAttached }?.let { headAt[index] = it.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero).y.roundToInt() }
                                 }
+                                // (gone while it is the one pinned, or up under the fade: half a
+                                // head showed there under its pinned copy)
+                                .graphicsLayer {
+                                    val y = linesScroll.value
+                                    alpha = if (pinned == index || (y > 0 && (headAt[index] ?: Int.MAX_VALUE) - y < reservePx - headClearPx)) 0f else 1f
+                                }
                         )
                         return@forEachIndexed
                     }
                     OsChoiceRow(
                         label,
                         (if (index == focusAt) Modifier.focusRequester(first) else Modifier).then(
+                            Modifier.onPlaced { c ->
+                                lines[0]?.takeIf { it.isAttached && c.isAttached }?.let { rowAt[index] = it.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero).y.roundToInt() }
+                            }
+                        ).then(
                             if (onStep == null) Modifier else Modifier.onPreviewKeyEvent { e ->
                                 val right = e.key == Key.DirectionRight
                                 if (e.type != KeyEventType.KeyDown || (!right && e.key != Key.DirectionLeft)) false
@@ -2036,6 +2062,7 @@ internal fun ChoiceDialog(
                         if (onStep == null || !label.startsWith(CHOICE_STEP) || !onStep(label, true)) { onDismiss(); action() }
                     }
                     if (index < choices.lastIndex && choices[index + 1].first != CHOICE_DIVIDER) Spacer(Modifier.height(6.dp))
+                }
                 }
                 }
                 pinned?.let { at ->
@@ -2279,3 +2306,33 @@ internal const val CHOICE_MARK = "\u2064"
 
 /** A menu line that steps through values with Left and Right (the menu's onStep says how). */
 internal const val CHOICE_STEP = "\u2061"
+
+/**
+ * Neon Tokyo OS: a menu's lines scroll only as far as the line in focus needs, and come to rest
+ * whole: [topPx] under the top (clear of its fade, where a pinned head stands) and [footPx] over
+ * the foot (clear of the fade while more lies below), never pivoted to the middle as the TV's
+ * lists are (critic film rounds 35-36: the line under a pinned head stood closer than at rest).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun OsMenuScroll(topPx: Float, footPx: Float, content: @Composable () -> Unit) {
+    val spec = remember(topPx, footPx) {
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val top = topPx.coerceAtMost(containerSize / 3f)
+                val foot = footPx.coerceAtMost(containerSize / 3f)
+                val end = offset + size
+                return when {
+                    size > containerSize - top - foot -> offset - top
+                    offset < top -> offset - top
+                    end > containerSize - foot -> end - (containerSize - foot)
+                    else -> 0f
+                }
+            }
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec,
+        content = content
+    )
+}
