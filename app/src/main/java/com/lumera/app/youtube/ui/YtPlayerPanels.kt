@@ -221,21 +221,30 @@ private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, local: Bool
     }
 }
 
+/** The player's Share switch and the second it holds, kept while the panel comes and goes (function critic round 31). */
+internal class ShareHold {
+    var at by mutableStateOf(-1)
+    var fromHere by mutableStateOf(false)
+}
+
 /**
  * Neon Tokyo OS: YouTube's "Share" for a TV: the video's link as a QR a phone's camera opens, the
  * short link under it, and a switch to have it start where the TV is now.
  */
 @Composable
-internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, back: Boolean) {
+internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, back: Boolean, hold: ShareHold) {
     val id = now.video?.id ?: return
     // (the time as the panel opened: a link that changed under the camera would never be read)
     // (but the switch's time follows the video while it's off, as the card menu's does, and holds
     // from the second it's turned on: looks critic round 29 found it stood at the opening second)
     // (kept with the switch, so a panel opened again with it on holds the second it was set to:
     // function critic round 30)
-    var at by remember(id) { mutableStateOf((posMs() / 1000L).toInt()) }
-    var fromHere by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, active, fromHere) { while (active && !fromHere) { at = (posMs() / 1000L).toInt(); delay(500) } }
+    // (the switch and its second live in the player, not here: the panel goes from the screen when it
+    // closes, so it reopened Off every time; function critic round 31)
+    var live by remember(id) { mutableStateOf((posMs() / 1000L).toInt()) }
+    val fromHere = hold.fromHere
+    LaunchedEffect(id, active, fromHere) { while (active && !fromHere) { live = (posMs() / 1000L).toInt(); delay(500) } }
+    val at = if (fromHere && hold.at >= 0) hold.at else live
     // (a live stream has no time to start at, and a Short opens as a Short: function critic round 13)
     val timed = at >= 5 && now.video?.isLive != true && !now.shorts
     val url = if (now.shorts) "https://youtube.com/shorts/$id" else "https://youtu.be/$id" + if (fromHere && timed) "?t=$at" else ""
@@ -251,7 +260,7 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
             }
             Spacer(Modifier.width(24.dp))
             Column(Modifier.weight(1f)) {
-                Text(playerTitle(now.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                CutText(playerTitle(now.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(url.removePrefix("https://"), style = Yt.body(16.sp, Yt.Text, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
                 Text("Point a phone\u2019s camera at the code to open the video on YouTube.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
                 // (the row's words on the column's line: its plate reaches out by its own 16 dp
@@ -259,7 +268,10 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
                 // (no room kept for a chosen mark either: "Start at" stood 20 dp in from the title;
                 // looks critic round 20, m-85)
                 if (timed) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, dot = false, modifier = Modifier.offset(x = (-16).dp).focusRequester(me)) {
-                    if (active) { fromHere = !fromHere; android.util.Log.i("YtPlayer", "share: start at ${if (fromHere) "$at s" else "the start"}") }
+                    if (active) {
+                        if (!hold.fromHere) { hold.at = live; hold.fromHere = true } else hold.fromHere = false
+                        android.util.Log.i("YtPlayer", "share: start at ${if (hold.fromHere) "${hold.at} s" else "the start"}")
+                    }
                 }
                 // (with no switch to stand on, the panel itself holds the focus, so Back still closes it)
                 else Box(Modifier.size(1.dp).focusRequester(me).focusable())
@@ -325,7 +337,7 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
                 .verticalScroll(scroll)
                 .padding(horizontal = 24.dp)
         ) {
-            Text(playerTitle(now.title), style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            CutText(playerTitle(now.title), style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
             val facts = listOfNotNull(
                 now.channel.trim().takeIf { it.isNotBlank() },
                 now.views.trim().takeIf { it.isNotBlank() },
@@ -432,7 +444,7 @@ private fun RepliesPanel(parent: YtComment, key: String, active: Boolean) {
         Row(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp).alpha(0.72f)) {
             Text(parent.author, style = Yt.body(13.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1)
             Spacer(Modifier.width(10.dp))
-            Text(parent.text, style = Yt.body(13.sp, Yt.Muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            CutText(parent.text, style = Yt.body(13.sp, Yt.Muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         when {
             replies.isEmpty() && failed -> Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
@@ -565,10 +577,10 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.author, style = Yt.body(14.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                CutText(c.author, style = Yt.body(14.sp, ink, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (c.published.isNotBlank()) Text("  ·  ${c.published}", style = Yt.body(13.sp, quiet), maxLines = 1)
             }
-            Text(c.text, style = Yt.body(15.sp, ink).copy(lineHeight = 22.sp), maxLines = if (focused) 12 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            CutText(c.text, style = Yt.body(15.sp, ink).copy(lineHeight = 22.sp), maxLines = if (focused) 12 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             val counts = listOfNotNull(
                 c.likes.takeIf { it.isNotBlank() && it != "0" }?.let { "${it.trim().replace(Regex("(?i)\\s*(likes|like)$"), "")} likes" },
                 c.replies.takeIf { it.isNotBlank() && it != "0" }?.let {
@@ -673,7 +685,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        CutText(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
         // (Neon Tokyo OS: the channel and the length, what one decides by: looks critic round 21;
         // asked of the video's own page when its card came without them, a few seconds at most:
         // function critic round 22 found both missing on run 628's countdown)
@@ -687,7 +699,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(channel.takeIf { it.isNotBlank() }, length?.let { formatDuration(it) }).joinToString(" \u00B7 ") else v.channel
         // (Neon Tokyo OS: its line's room kept from the first frame, so the card doesn't grow 23 px
         // when the facts come: looks critic round 27, m-97 against m-98)
-        if (facts.isNotBlank() || com.lumera.app.os.NeonOs.active) Text(facts.ifBlank { " " }, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (facts.isNotBlank() || com.lumera.app.os.NeonOs.active) CutText(facts.ifBlank { " " }, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(14.dp))
         // (the Back key shown as a key and what it does, not an order: looks critic round 17 read
         // "Back to keep watching" as one, m-97)
@@ -744,11 +756,11 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             Column(Modifier.weight(1f)) {
                 Text(if (live) "STREAM ENDED" else "VIDEO ENDED", style = YtType.eyebrow(11.sp))
                 Spacer(Modifier.height(6.dp))
-                Text(playerTitle(title).ifBlank { if (live) "This stream" else "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                CutText(playerTitle(title).ifBlank { if (live) "This stream" else "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(
+        CutText(
             when {
                 next != null && autoplayOff -> "Autoplay is off. Up next: ${playerTitle(next)}"
                 next != null -> "Up next: ${playerTitle(next)}"

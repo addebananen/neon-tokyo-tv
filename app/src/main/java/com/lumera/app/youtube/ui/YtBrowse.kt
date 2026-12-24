@@ -455,7 +455,7 @@ private fun RailMusicButton(labels: () -> Float) {
             Column(Modifier.padding(start = 10.dp, end = 12.dp).graphicsLayer { alpha = labels() }) {
                 val ink = androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, lit)
                 Text(if (playing) osEn("Pausa musiken", "Pause music") else osEn("Spela musiken", "Play music"), style = Yt.body(14.sp, ink, FontWeight.Bold), maxLines = 1)
-                Text(now.title, style = Yt.body(11.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), lit)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CutText(now.title, style = Yt.body(11.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), lit)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -499,7 +499,7 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
                 Icon(if (com.lumera.app.os.NeonOs.active && item.tab == YtTab.Shorts) ShortsGlyph else item.icon, null, tint = ink, modifier = Modifier.size(24.dp))
             }
         }
-        Text(
+        CutText(
             if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: osEn("Logga in", "Sign in") else item.tab.label,
             style = Yt.body(15.sp, ink, if (selected) FontWeight.Bold else FontWeight.Medium),
             maxLines = 1,

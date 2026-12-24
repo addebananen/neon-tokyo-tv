@@ -67,6 +67,20 @@ internal object LocalResume {
         while (hist.size > MAX) hist.remove(hist.first())
     }
 
+    /**
+     * A live stream watched here half a minute or more: in History on this TV, with no place to go
+     * on from (a stream has none; function critic round 31 found streams never kept).
+     */
+    @Synchronized fun watchedLive(video: YtVideo) {
+        if (!keeping()) return
+        load()
+        if (hist.lastOrNull() == video.id && cards.containsKey(video.id)) return
+        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        touch(video.id)
+        persist()
+        version.value++
+    }
+
     /** The videos watched here, newest first, at most [max]; one seen to its end shows as whole. */
     @Synchronized fun history(max: Int = 40): List<YtVideo> {
         load()

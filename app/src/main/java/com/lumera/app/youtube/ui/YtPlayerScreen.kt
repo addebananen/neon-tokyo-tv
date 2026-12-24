@@ -198,6 +198,8 @@ fun YtPlayerScreen(
     val capApplied = remember { floatArrayOf(0f) }
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
+    // (the Share panel's switch, kept per video while the panel comes and goes)
+    val shareHold = remember(now.video?.id) { ShareHold() }
     // Neon Tokyo OS: the next video's pictures fetched ahead, so the up-next card shows its still
     // at once (run 395's card stood black on the emulator's slow line)
     val nextUp = now.upNext.firstOrNull()
@@ -318,8 +320,10 @@ fun YtPlayerScreen(
     // (Neon Tokyo OS: buffering counts as playing, so a stream that rebuffers doesn't hold the
     // deck up for good: run 375's subtitles shot still had it after seven seconds)
     val goingOn by remember { derivedStateOf { clock.playing || (os && clock.buffering) } }
-    LaunchedEffect(controls, goingOn, upNext, menu) {
-        if (controls && goingOn && !upNext && menu == null) {
+    // (and over the end card, so the card comes back after Up showed the bar: function critic round 31)
+    val overEndCard = os && now.endedAlone && now.countdown == null
+    LaunchedEffect(controls, goingOn, upNext, menu, overEndCard) {
+        if (controls && (goingOn || overEndCard) && !upNext && menu == null) {
             androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
                 delay(controlsHideMs()); controls = false; runCatching { root.requestFocus() }
             }
@@ -461,7 +465,12 @@ fun YtPlayerScreen(
                         Key.Back, Key.Escape -> YtPlayback.endCardAway()
                         // (the remote's Play plays it again, as the card's first button does: function
                         // critic round 30 found two presses changing nothing at the end)
-                        Key.MediaPlayPause, Key.MediaPlay -> { if (repeat == 0 && now.video?.isLive != true) YtPlayback.playAgain(); return@onPreviewKeyEvent true }
+                        // (a stream that ended can't play again: Play goes on to what is next, when
+                        // something is; function critic round 31)
+                        Key.MediaPlayPause, Key.MediaPlay -> {
+                            if (repeat == 0) { if (now.video?.isLive != true) YtPlayback.playAgain() else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context) }
+                            return@onPreviewKeyEvent true
+                        }
                         // (Up shows the bar, the card kept, to seek back into the video; it comes again
                         // when the bar goes: function critic round 30 found no way back into the video)
                         Key.DirectionUp -> { if (repeat == 0) { toBar[0] = true; controls = true }; return@onPreviewKeyEvent true }
@@ -507,7 +516,9 @@ fun YtPlayerScreen(
                     // (Neon Tokyo OS: at the video's end, Play plays it again: flipping playWhenReady
                     // there does nothing; function critic round 30)
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
-                        if (os && player.playbackState == Player.STATE_ENDED && e.key != Key.MediaPause) YtPlayback.playAgain()
+                        if (os && player.playbackState == Player.STATE_ENDED && e.key != Key.MediaPause) {
+                            if (now.video?.isLive != true) YtPlayback.playAgain() else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context)
+                        }
                         else player.playWhenReady = !player.playWhenReady
                         if (!sheet) show(); true
                     }
@@ -529,7 +540,9 @@ fun YtPlayerScreen(
                             true
                         }
                         upNext -> { if (repeat == 0) { upNext = false; controls = true }; true }
-                        browse -> { if (repeat == 0) { browse = false; controls = true; android.util.Log.i("YtPlayer", "browse: back to the video") }; true }
+                        // (over the end card, back to the card itself, not a deck over the last frame:
+                        // function critic round 31)
+                        browse -> { if (repeat == 0) { browse = false; controls = !(os && now.endedAlone); android.util.Log.i("YtPlayer", "browse: back to the video") }; true }
                         // (still loading, Back leaves at once: nothing there yet to put away)
                         controls && canShow && !now.loading -> { if (repeat == 0) { controls = false; runCatching { root.requestFocus() } }; true }
                         seekBubble != null -> { if (repeat == 0) seekBubble = null; true }
@@ -852,6 +865,7 @@ fun YtPlayerScreen(
         else if (os && chat == null && now.video?.isLive == true && liveChatOn.value && !browseShown && menu == null &&
             com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value != now.video?.id) {
             val failed = com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value == now.video?.id
+            val asksOver = com.lumera.app.youtube.YtPlayback.liveAsksOver.collectAsState().value == now.video?.id
             Column(
                 // (on the foot line every panel at the lower right keeps, 36 dp: looks critic round 29)
                 Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 36.dp).width(340.dp)
@@ -861,7 +875,8 @@ fun YtPlayerScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) { LiveChatHead(watching = now.views) }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    if (failed) "YouTube didn\u2019t send the chat. It\u2019s asked for again every 30 seconds." else "Waiting for the chat\u2026",
+                    // (once the asks ran out, no promise of another: function critic round 31)
+                    if (failed && asksOver) "YouTube didn\u2019t send the chat." else if (failed) "YouTube didn\u2019t send the chat. It\u2019s asked for again every 30 seconds." else "Waiting for the chat\u2026",
                     style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 21.sp)
                 )
             }
@@ -900,7 +915,11 @@ fun YtPlayerScreen(
                 buffering = buffering || (waiting && now.problem == null),
                 // (Neon Tokyo OS: on a video that has ended, Play plays it again from its start: play()
                 // alone did nothing there; function critic round 29)
-                onPlayPause = { if (os && player.playbackState == Player.STATE_ENDED) YtPlayback.playAgain() else if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
+                onPlayPause = {
+                    if (os && player.playbackState == Player.STATE_ENDED) { if (now.video?.isLive != true) YtPlayback.playAgain() else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context) }
+                    else if (player.isPlaying) player.pause() else player.play()
+                    poke.longValue = System.currentTimeMillis()
+                },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
@@ -956,7 +975,7 @@ fun YtPlayerScreen(
             ChaptersSheet(now, { player.currentPosition }, active = menu == Menu.Chapters, back = viaSettings) { ms -> player.seekTo(ms); closeMenu() }
         }
         SidePanel(menu == Menu.Share && now.video != null) {
-            SharePanel(now, { player.currentPosition }, active = menu == Menu.Share, back = viaSettings)
+            SharePanel(now, { player.currentPosition }, active = menu == Menu.Share, back = viaSettings, hold = shareHold)
         }
         SidePanel(menu == Menu.Comments && now.commentsKey != null) {
             now.commentsKey?.let { k -> CommentsPanel(k, active = menu == Menu.Comments, back = viaSettings) }
@@ -1023,7 +1042,7 @@ fun YtPlayerScreen(
 
         // Neon Tokyo OS: the video ended with nothing found after it: Play again or more videos
         if (os && now.endedAlone && now.countdown == null && now.problem == null && !browseShown && !controls && menu == null)
-            EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { YtPlayback.endCardAway(); browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
+            EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
                 // (a next video with no name yet still offered: function critic round 30)
                 next = now.upNext.firstOrNull()?.let { v -> v.title.ifBlank { "the next video" } }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) },
                 still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, live = now.video?.isLive == true)
@@ -1191,10 +1210,10 @@ private fun ControlDeck(
                     padStart = 96.dp, padEnd = 132.dp, padY = 36.dp
                 ) else Modifier
                 if (!os || titleIn > 0f) Column(pool) {
-                    Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
+                    CutText(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                     val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).map { if (os) it.trim() else it }.filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come
-                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
+                    CutText(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
                 }
             }
             // Neon Tokyo OS: the title ends well clear of the clock
@@ -1334,7 +1353,7 @@ private fun ControlDeck(
             // Neon Tokyo OS: the chapter line keeps its place (empty) so the bar never moves when it arrives
             // (white, semibold, on a soft shadow: muted lavender over bright water could not be
             // read; looks critic round 14, m-98)
-            if (osDeck && now.chapters.isNotEmpty()) Text(
+            if (osDeck && now.chapters.isNotEmpty()) CutText(
                 chapter?.title ?: "",
                 style = Yt.body(15.sp, Color.White.copy(alpha = 0.88f), FontWeight.SemiBold).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(0f, 1f), 14f)),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp)
@@ -1419,11 +1438,10 @@ private fun ControlDeck(
                         AsyncImage(nextThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(width = 40.dp, height = 23.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)))
                         Spacer(Modifier.width(10.dp))
                     }
-                    Text(
+                    CutText(
                         // (and names what comes: critic round 4 read a count to nothing)
                         if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
-                        style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium),
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium)
                     )
                 }
                 if (osDeck) Spacer(Modifier.weight(1f))
@@ -2191,7 +2209,7 @@ private fun StatsForNerds() {
         lines.forEach { (name, value) ->
             Row(Modifier.padding(vertical = 1.dp)) {
                 Text(name, style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.width(112.dp))
-                Text(value, style = Yt.body(13.sp, Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CutText(value, style = Yt.body(13.sp, Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -2316,7 +2334,7 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
             Box(Modifier.size(8.dp).background(if (on) androidx.compose.ui.graphics.lerp(Yt.Glow, Color(0xFF15171C), f) else Color.Transparent, CircleShape))
             Spacer(Modifier.width(12.dp))
         }
-        Text(
+        CutText(
             item.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             style = Yt.body(16.sp, androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, f), if (on) FontWeight.Bold else FontWeight.Medium)
         )
@@ -2523,12 +2541,12 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
                 }
                 Spacer(Modifier.width(36.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    CutText(
                         // (near-black on the amber: the eyebrow's own grey stood pale on it, looks critic round 12)
                         "UPCOMING", style = YtType.eyebrow(12.sp).copy(color = Color(0xFF1A1200), fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.padding(bottom = 12.dp).clip(RoundedCornerShape(6.dp)).background(Yt.Sun).padding(horizontal = 9.dp, vertical = 3.dp)
                     )
-                    if (!video?.title.isNullOrBlank()) Text(
+                    if (!video?.title.isNullOrBlank()) CutText(
                         playerTitle(video!!.title), style = YtType.headline(22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                     // (the wait counted, large, and when it begins under it: looks critic round 14
@@ -2546,7 +2564,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
             buttons()
             }
         } else Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
-            if (os && !video?.title.isNullOrBlank()) Text(
+            if (os && !video?.title.isNullOrBlank()) CutText(
                 playerTitle(video!!.title), style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
             )

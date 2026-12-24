@@ -128,7 +128,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
         item {
-            SettingRow(if (account == null) osEn("Logga in med Google", "Sign in with Google") else osEn("Lägg till ett konto", "Add an account"), osEn("Med en kod på youtube.com/activate", "With a code at youtube.com/activate"), accent = account == null) {
+            SettingRow(if (account == null) osEn("Logga in med Google", "Sign in with Google") else osEn("Lägg till ett konto", "Add an account"), osEn("Med en kod på youtube.com/activate", "With a code at youtube.com/activate"), accent = account == null, opens = true) {
                 model.push(YtScreen.SignIn)
             }
         }
@@ -154,7 +154,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 }
             }
             item {
-                SettingRow(osEn("Länka med TV-kod", "Link with TV code"), osEn("En gång per mobil, fungerar även hemifrån", "Once per phone, works away from home too")) { model.push(YtScreen.LinkPhone) }
+                SettingRow(osEn("Länka med TV-kod", "Link with TV code"), osEn("En gång per mobil, fungerar även hemifrån", "Once per phone, works away from home too"), opens = true) { model.push(YtScreen.LinkPhone) }
             }
         }
 
@@ -271,7 +271,7 @@ private fun Group(text: String) {
 }
 
 @Composable
-fun SettingRow(title: String, subtitle: String?, accent: Boolean = false, enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+fun SettingRow(title: String, subtitle: String?, accent: Boolean = false, enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null, opens: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "row")
     Row(
@@ -297,6 +297,9 @@ fun SettingRow(title: String, subtitle: String?, accent: Boolean = false, enable
             if (!subtitle.isNullOrBlank()) Text(subtitle, style = Yt.body(13.sp, if (focused) Color(0xFF555555) else Yt.Muted), maxLines = 2)
         }
         trailing?.invoke()
+        // (Neon Tokyo OS: a row that opens a page of its own says so with "›", as the player's
+        // sheets' rows do: looks critic round 30 found Sign in and Link with TV code without it)
+        if (trailing == null && opens && com.lumera.app.os.NeonOs.active) Text("\u203A", style = Yt.body(22.sp, if (focused) Color.Black.copy(alpha = 0.7f) else Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -601,7 +604,7 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
             AsyncImage("https://i.ytimg.com/vi/${v?.id}/mqdefault.jpg", null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(48.dp).clip(CircleShape))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(now.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CutText(now.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(now.channel, style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
             }
             QueueBadge(now.queued, Modifier.padding(end = 8.dp))

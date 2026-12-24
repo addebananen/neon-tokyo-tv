@@ -577,6 +577,10 @@ fun YtCard(
         val ownName = LocalYtOwnChannel.current
         var plainTitle by remember(video.title) { mutableStateOf(false) }
         val cjkTitle = remember(video.title) { osTitle && video.title.any { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL } } }
+        val titleText = if (osTitle) remember(video.title, plainTitle, ownName) { val t0 = halfWidthLatin(withoutOwnName(video.title, ownName)); val t = if (video.isLive) liveTitle(t0) else t0; hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) it else titleBreaks(it) } } else video.title
+        // (a title still cut once it's broken simply ends on its last whole word: looks critic round 31
+        // found "Gamin…" and "70s …" on cards)
+        var cutTitle by remember(titleText) { mutableStateOf<String?>(null) }
         Text(
             // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
             // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
@@ -593,7 +597,7 @@ fun YtCard(
             // (and on a channel's own page, or in its search, without the channel's name at its front,
             // after a bracketed mark too: every card there read "Rick Astley - ..." and was cut;
             // looks critic round 23, m-102/m-106)
-            if (osTitle) remember(video.title, plainTitle, ownName) { val t0 = halfWidthLatin(withoutOwnName(video.title, ownName)); val t = if (video.isLive) liveTitle(t0) else t0; hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) it else titleBreaks(it) } } else video.title,
+            cutTitle ?: titleText,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st ->
                 when {
                     !osTitle -> st
@@ -613,6 +617,10 @@ fun YtCard(
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
                 if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
+                else if (osTitle && cutTitle == null && r.lineCount > 0) {
+                    val last = minOf(r.lineCount, 2) - 1
+                    if (r.isLineEllipsized(last)) cutAtWord(titleText, r.getLineStart(last), r.getLineEnd(last, visibleEnd = true))?.let { cutTitle = it }
+                }
             },
             modifier = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * lift; translationY = 4.dp.toPx() * lift }
         )
@@ -966,6 +974,54 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: 
  * of the Rings") keeps the first; then the last part goes (how long ago, then the views); a channel
  * alone loses whole words from its end, never cut mid-word.
  */
+/**
+ * Neon Tokyo OS: a line cut with "…" ends on its last word, never on a space before the dots
+ * ("Madison …", "States. …"): where the cut falls at a space, the words up to it are set again with
+ * the dots right after them (looks critic round 30). Elsewhere as a plain Text.
+ */
+@Composable
+internal fun CutText(
+    text: String, style: TextStyle = androidx.compose.material3.LocalTextStyle.current, modifier: Modifier = Modifier, maxLines: Int = 1,
+    @Suppress("UNUSED_PARAMETER") overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: androidx.compose.ui.text.style.TextAlign? = null
+) {
+    if (!com.lumera.app.os.NeonOs.active) { Text(text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = textAlign); return }
+    var shown by remember(text) { mutableStateOf(text) }
+    Text(
+        shown, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = textAlign,
+        onTextLayout = { r ->
+            if (shown == text && r.lineCount > 0) {
+                val last = minOf(r.lineCount, maxLines) - 1
+                if (r.isLineEllipsized(last)) cutAtWord(text, r.getLineStart(last), r.getLineEnd(last, visibleEnd = true))?.let { shown = it }
+            }
+        }
+    )
+}
+
+/**
+ * Where a line cut with "…" at [end] (its last line from [lineStart]) should stop instead: at the
+ * end of its last whole word, without the space, full stop, dash or bracket before the dots (looks
+ * critic rounds 30 and 31: "hard rock an…", "States.…", "Queen (…"). A word cut in the middle goes
+ * back to the word before, unless that would give up more than two fifths of the line (one long
+ * word, or writing without spaces, is cut where it ends). Null: nothing to change.
+ */
+internal fun cutAtWord(text: String, lineStart: Int, end: Int): String? {
+    val e = end.coerceIn(0, text.length)
+    if (e <= 0) return null
+    val atSpace = text[e - 1].isWhitespace() || (e < text.length && text[e].isWhitespace())
+    var stop = e
+    if (!atSpace) {
+        val sp = (e - 1 downTo lineStart.coerceAtLeast(0) + 1).firstOrNull { text[it].isWhitespace() } ?: -1
+        val lineLen = (e - lineStart).coerceAtLeast(1)
+        if (sp > lineStart && e - sp <= maxOf(4, (lineLen * 2) / 5)) stop = sp
+    }
+    val head = text.substring(0, stop).trimEnd().trimEnd('\u00B7', '-', '|', ',', ':', ';', '/', '&', '(', '[', '\u3010', '.', '\u2013', '\u2014', '+').trimEnd()
+    if (head.isEmpty()) return null
+    // (cut mid-word with nowhere to go back to, and nothing to take off: as the line cut itself)
+    if (!atSpace && stop == e && head.length == e) return null
+    return head + "\u2026"
+}
+
 internal fun ytShorter(parts: List<String>): List<String> {
     if (parts.isEmpty()) return parts
     val first = parts.first()

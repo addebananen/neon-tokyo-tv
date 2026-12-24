@@ -563,11 +563,11 @@ fun CardMenuSheet(
                         Spacer(Modifier.width(14.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        CutText(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         // (Neon Tokyo OS: the channel alone, not YouTube's raw "• views • 12 hours ago"
                         // line, which no card writes so: looks critic round 18, m-71/m-79)
                         val who = if (com.lumera.app.os.NeonOs.active) channelName(v) else v.channel
-                        if (who.isNotBlank() && !round) Text(who, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (who.isNotBlank() && !round) CutText(who, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -603,7 +603,7 @@ fun CardMenuSheet(
                         Box(Modifier.size(176.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(9.dp)) {
                             if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the link", Modifier.fillMaxSize())
                         }
-                        Text(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
+                        CutText(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
                         Text(
                             if (asSong) "Point a phone\u2019s camera at the code to open the song in YouTube Music." else "Point a phone\u2019s camera at the code to open the video on YouTube.",
                             style = Yt.body(14.sp, Yt.Muted), maxLines = 3, modifier = Modifier.padding(top = 6.dp)

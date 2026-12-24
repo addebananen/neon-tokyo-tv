@@ -1044,6 +1044,13 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.liveChatOn.value = intent.getBooleanExtra("chat", false)
             intent.removeExtra("chat")
         }
+        // Neon Tokyo OS test hook: Autoplay off or on again (the CI's end card: function critic round 31
+        // found no step meeting it)
+        if (intent?.hasExtra("autoplay") == true && ciBox) {
+            YtSettings.get(this).autoplay = intent.getBooleanExtra("autoplay", true)
+            android.util.Log.i("NeonYouTube", "autoplay ${if (YtSettings.get(this).autoplay) "on" else "off"} (test hook)")
+            intent.removeExtra("autoplay")
+        }
         // Neon Tokyo OS test hook: the video's last seconds (the CI's shot of the countdown to the next)
         if (intent?.getBooleanExtra("seek_end", false) == true && ciBox) {
             intent.removeExtra("seek_end")

@@ -270,6 +270,54 @@ internal object MusicListens {
 
     fun isLiked(id: String): Boolean = liked().any { it.id == id }
 
+    private const val ACCOUNT_SEEDS = "account_seeds"
+    @Volatile private var seedsCache: Pair<String, List<YtVideo>>? = null
+
+    /**
+     * Neon Tokyo OS: the signed-in account's first liked songs (YouTube Music's own Liked music
+     * too), kept for this account only, so Quick picks are seeded by them from a fresh start, before
+     * the list is read again (function critic round 31: they came only on a later reload, and never
+     * for an account whose liked songs are YouTube Music's own list).
+     */
+    fun keepAccountSeeds(key: String, songs: List<YtVideo>) {
+        val ctx = app ?: return
+        val first = songs.filter { it.playable && !it.isLive && !it.isShorts && it.title.isNotBlank() }.take(20)
+        if (first.isEmpty()) return
+        if (seedsCache?.let { (k, l) -> k == key && l.map { it.id } == first.map { it.id } } == true) return
+        seedsCache = key to first
+        val arr = JSONArray()
+        first.forEach { v -> arr.put(JSONObject().put("id", v.id).put("t", v.title).put("c", v.channel).put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs)) }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ACCOUNT_SEEDS, JSONObject().put("k", seedOwner(key)).put("s", arr).toString()).apply() }
+    }
+
+    /** Whose the kept seeds are, as stored: a hash of the account's key, never the key itself. */
+    private fun seedOwner(key: String) = "a" + Integer.toHexString(key.hashCode())
+
+    /** The songs [keepAccountSeeds] kept for the account [key] (none for another account). */
+    fun accountSeeds(key: String?): List<YtVideo> {
+        if (key == null) return emptyList()
+        seedsCache?.let { (k, l) -> if (k == key) return l }
+        val ctx = app ?: return emptyList()
+        val kept = runCatching {
+            val o = JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACCOUNT_SEEDS, "{}") ?: "{}")
+            val arr = o.optJSONArray("s") ?: JSONArray()
+            (if (o.optString("k") == seedOwner(key)) key else "") to (0 until arr.length()).mapNotNull { i ->
+                val e = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = e.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = e.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                YtVideo(
+                    id = id, title = title, subtitle = e.optString("c"), channel = e.optString("c"),
+                    channelId = e.optString("ci").takeIf { it.isNotBlank() }, thumb = e.optString("th").takeIf { it.isNotBlank() },
+                    durationMs = e.optLong("d"), badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                    kind = YtVideo.Kind.Music, playlistId = null, playlistIndex = -1, raw = null
+                )
+            }
+        }.getOrNull() ?: return emptyList()
+        if (kept.first != key) return emptyList()
+        seedsCache = kept
+        return kept.second
+    }
+
     /** [v] liked here ([on]) or taken back; liked, it is no longer disliked. */
     @Synchronized fun like(v: YtVideo, on: Boolean) {
         val ctx = app ?: return
@@ -368,7 +416,8 @@ internal object MusicListens {
         // an account has Quick picks from its first start and a like made on a phone counts:
         // function critic round 30)
         val accountLoved = if (com.lumera.app.os.NeonOs.active) runCatching {
-            HomeRows.likedSongsFor(HomeRows.accountKey()).filter { it.playable && it.id !in disliked() }
+            val key = HomeRows.accountKey()
+            HomeRows.likedSongsFor(key).ifEmpty { accountSeeds(key) }.filter { it.playable && it.id !in disliked() }
                 .distinctBy { it.channel.ifBlank { it.id } }.take(2)
         }.getOrDefault(emptyList()) else emptyList()
         if (heardAll.size < ROW_AT && accountLoved.isEmpty()) return null

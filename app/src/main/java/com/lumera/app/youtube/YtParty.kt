@@ -513,10 +513,11 @@ object YtParty {
         // party reads that list again, at most every 30 s, so the phones' Liked follows; function
         // critic round 30 found it never sent again)
         if (NeonOs.active && !likedNarrowed && YtEngine.account.value != null) {
-            val ps = YtPlayback.state.value
-            val mark = ps.video?.id?.let { "$it:${ps.liked}" }
-            if (mark != null && likeMark != null && mark != likeMark && mark.substringBefore(':') == likeMark?.substringBefore(':')) likeChangedAt = System.currentTimeMillis()
-            likeMark = mark
+            // (by the likes made here, never by the thumb's state: a song's details coming with its
+            // like turned it on and counted as one; function critic round 31)
+            val made = YtPlayback.likesMadeHere
+            if (likesSeen >= 0 && made != likesSeen) likeChangedAt = System.currentTimeMillis()
+            likesSeen = made
             if (likeChangedAt > likedSentAt && System.currentTimeMillis() - likedSentAt > 30_000 && System.currentTimeMillis() - likeChangedAt > 3_000) {
                 likedSentAt = System.currentTimeMillis()
                 Log.i(TAG, "library: a like changed here, Liked music read again")
@@ -669,7 +670,7 @@ object YtParty {
     @Volatile private var likedFromList = false
     @Volatile private var likedSentAt = 0L
     /** Neon Tokyo OS: the playing item and whether it is liked, to see a like change here. */
-    @Volatile private var likeMark: String? = null
+    @Volatile private var likesSeen = -1
     @Volatile private var likeChangedAt = 0L
     private const val LIKED_SENT_MAX = 200
 

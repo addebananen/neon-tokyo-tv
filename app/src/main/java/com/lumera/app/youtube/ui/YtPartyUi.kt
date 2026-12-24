@@ -334,7 +334,7 @@ private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
             if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(104.dp).clip(RoundedCornerShape(10.dp)))
         }
         AnimatedContent(info.lastEvent?.takeIf { events }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
-            Text(
+            CutText(
                 if (e != null) "\u266A $e" else "Works on any network, 4G too.",
                 style = Yt.body(13.sp, if (e != null) Yt.Sun else Yt.Muted, FontWeight.Medium),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)

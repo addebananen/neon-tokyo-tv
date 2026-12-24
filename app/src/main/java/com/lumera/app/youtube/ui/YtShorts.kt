@@ -221,9 +221,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                         )
                         Spacer(Modifier.width(10.dp))
                     }
-                    Text(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    CutText(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
-                Text(
+                CutText(
                     // (a closing emoji kept on its word's line, never alone on one: looks critic round 27, m-112)
                     playerTitle(title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
                     style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 4, overflow = TextOverflow.Ellipsis,
@@ -231,7 +231,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 )
             }
             val facts = listOfNotNull(now.views.ifBlank { null }, now.published.ifBlank { null }?.let { osDate(it) }).joinToString("  ·  ")
-            if (facts.isNotEmpty()) Text(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            if (facts.isNotEmpty()) CutText(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             // (Subscribe among the Short's own buttons, reached as they are: function critic round 5
             // found no way to subscribe from a Short, round 6 found the chip by the name out of reach;
             // five buttons sit a little closer, on smaller discs, to fit beside the video)
@@ -372,7 +372,7 @@ internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Bo
         )
         Spacer(Modifier.width(10.dp))
     }
-    Text(
+    CutText(
         if (replay) "CHAT REPLAY" else ("CHAT" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  ${it.uppercase()}" } ?: "")),
         style = YtType.eyebrow(11.sp, Yt.Muted),
         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -490,7 +490,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     )
                     Spacer(Modifier.width(10.dp))
                 }
-                Text(
+                CutText(
                     "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
                     style = Yt.body(13.sp, Color.White, FontWeight.Medium),
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -519,7 +519,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     .background(Color.White.copy(alpha = 0.07f)).padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 Text(if (pollEnded) "POLL ENDED" else "POLL", style = YtType.eyebrow(10.sp, if (pollEnded) Yt.Muted else Yt.Text))
-                if (pl.question.isNotBlank()) Text(
+                if (pl.question.isNotBlank()) CutText(
                     "\u2068" + pl.question + "\u2069", style = Yt.body(13.sp, Yt.Text, FontWeight.SemiBold),
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
                 )
@@ -528,12 +528,12 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
                         if (part != null && part > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(part).background(Yt.Red.copy(alpha = if (pollEnded) 0.2f else 0.34f)))
                         Row(Modifier.matchParentSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("\u2068" + choice + "\u2069", style = Yt.body(12.sp, Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            CutText("\u2068" + choice + "\u2069", style = Yt.body(12.sp, Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (share != null) Text(share, style = Yt.body(12.sp, Yt.Muted, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"), modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                 }
-                if (!compact) pl.note?.let { Text(it, style = Yt.body(11.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp)) }
+                if (!compact) pl.note?.let { CutText(it, style = Yt.body(11.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp)) }
             }
         }
         if (lines.isEmpty()) Text(
