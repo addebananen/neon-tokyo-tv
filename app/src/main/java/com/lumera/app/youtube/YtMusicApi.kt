@@ -299,7 +299,13 @@ object YtMusicApi {
             shuffleId = page.shuffleId, radioId = page.radioId,
             artistId = page.artistId?.takeIf { type != YtMusicParse.Type.Artist && it != browseId },
             channelId = page.channelId?.takeIf { type == YtMusicParse.Type.Artist }, audience = page.audience.takeIf { type == YtMusicParse.Type.Artist }.orEmpty(),
-            more = if (type == YtMusicParse.Type.Artist) page.shelves.filter { it.moreId?.startsWith("MPAD") == true }.associate { it.title to (it.moreId!! to it.moreParams) } else emptyMap())
+            // (Albums and Singles (MPAD…), Videos (a VL… playlist), Live performances and Playlists by
+            // the artist (their channel with params); never a podcast's episodes: function critic round 24)
+            more = if (type == YtMusicParse.Type.Artist) page.shelves.filter { sh ->
+                val id = sh.moreId ?: return@filter false
+                id.startsWith("MPAD") || id.startsWith("VL") ||
+                    (id.startsWith("UC") && sh.moreParams != null && !sh.title.contains("episode", true) && !sh.title.contains("podcast", true))
+            }.associate { it.title to (it.moreId!! to it.moreParams) } else emptyMap())
     }
 
     /** Music search: YouTube Music's top result and its shelves of songs, albums, artists, videos, playlists. */

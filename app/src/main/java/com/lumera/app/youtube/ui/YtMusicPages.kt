@@ -456,12 +456,18 @@ private fun ArtistPage(
                     firstRequester = if (i == 0 && page.songs.isEmpty()) first else null,
                     // (Neon Tokyo OS: Albums and Singles & EPs end in See all, the artist's whole
                     // discography of that kind: function critic round 23)
+                    // (and Videos, its playlist page, Live performances and Playlists by the artist:
+                    // function critic round 24)
                     onSeeAll = page.more[row.title]?.takeIf { com.lumera.app.os.NeonOs.active }?.let { (id, params) ->
-                        { model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, page.title.uppercase()) { com.lumera.app.youtube.YtMusicApi.discography(row.title, id, params) }) }
+                        if (id.startsWith("VL")) ({ model.push(com.lumera.app.youtube.YtScreen.MusicPage(id, "${page.title}: ${row.title}")) })
+                        else ({ model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, page.title.uppercase()) { com.lumera.app.youtube.YtMusicApi.discography(row.title, id, params) }) })
                     },
                     seeAllNote = if (page.more[row.title] == null) null else when {
                         row.title.startsWith("Album", true) -> "Every album"
                         row.title.startsWith("Single", true) -> "Every single and EP"
+                        row.title.startsWith("Video", true) -> "Every video"
+                        row.title.startsWith("Playlist", true) -> "Every playlist"
+                        row.title.startsWith("Live", true) -> "Every live performance"
                         else -> "All of them"
                     }
                 )
