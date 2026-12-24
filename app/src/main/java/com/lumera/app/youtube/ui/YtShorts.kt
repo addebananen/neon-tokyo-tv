@@ -222,7 +222,8 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 horizontalArrangement = if (subscribe) androidx.compose.foundation.layout.Arrangement.SpaceBetween else androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
                 // (on the words' own column, first disc to last: looks critic round 17 found the row
                 // 22 px left of it and past the title's right edge, m-112)
-                modifier = Modifier.padding(top = 18.dp).then(if (subscribe) Modifier.width(column) else Modifier)
+                // (and ending on the deck's own safe line, not 20 dp past it: looks critic round 18, m-112)
+                modifier = Modifier.padding(top = 18.dp).then(if (subscribe) Modifier.width(if (com.lumera.app.os.NeonOs.active) column - 20.dp else column) else Modifier)
             ) {
                 DeckButton(
                     if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,

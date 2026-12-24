@@ -1200,7 +1200,16 @@ private fun ControlDeck(
                 // (Neon Tokyo OS: the green under the bar named, the part still to come or playing:
                 // whole-OS critic round 55 found the band with no word for it, m-86)
                 val bandName by remember(now.segments) {
-                    derivedStateOf { now.segments.firstOrNull { it.endMs > clock().pos }?.let { askName(it.category).replaceFirstChar { c -> c.uppercase() } } }
+                    // (only the part playing, or one starting within ten seconds, and only a part the
+                    // bar draws: looks critic round 18 found a part named far off, or not drawn, m-76/m-96)
+                    derivedStateOf {
+                        val p = clock().pos
+                        val d = clock().dur
+                        now.segments.firstOrNull { s ->
+                            s.endMs > p && s.startMs <= p + 10_000L && s.endMs - s.startMs >= 1_000L &&
+                                (d <= 0L || (s.endMs - s.startMs) * 1_000L / d >= 3L)
+                        }?.let { askName(it.category).replaceFirstChar { c -> c.uppercase() } }
+                    }
                 }
                 // (laid out at no width of its own: Up next stays in the middle of the line, run 557
                 // had it pushed half the label's width to the right, m-86)

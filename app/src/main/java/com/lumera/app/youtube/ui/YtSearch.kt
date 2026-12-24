@@ -444,8 +444,13 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "filter")
     Text(
         label,
-        style = Yt.body(13.sp, if (focused) Yt.Night else if (on) Yt.Text else Yt.Muted, if (on) FontWeight.SemiBold else FontWeight.Medium),
+        style = Yt.body(13.sp, if (focused) Yt.Night else if (on) Yt.Text else Yt.Muted, if (on && com.lumera.app.os.NeonOs.active) FontWeight.Bold else if (on) FontWeight.SemiBold else FontWeight.Medium),
         modifier = Modifier
+            // (Neon Tokyo OS: the chosen one's dot under it, as every chosen chip has, the channel's
+            // sorts and the moods: looks critic round 18 found it here alone without, m-107)
+            .then(if (on && com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
+                drawCircle(Color.White, 2.5.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height + 7.dp.toPx()), alpha = 1f - 0.4f * f)
+            } else Modifier)
             .graphicsLayer { val k = 1f + 0.05f * f; scaleX = k; scaleY = k }
             .clip(RoundedCornerShape(18.dp))
             // (Neon Tokyo OS: the chosen one lit red as the channel's sort chips are, so it never reads

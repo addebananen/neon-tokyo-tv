@@ -523,10 +523,12 @@ fun YtCard(
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st ->
                 when {
                     !osTitle -> st
+                    // (in the title's own language, which phrase breaking needs: looks critic round 18
+                    // found the word for Japan still split, m-107)
                     cjkTitle -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak(
                         androidx.compose.ui.text.style.LineBreak.Strategy.Balanced, androidx.compose.ui.text.style.LineBreak.Strictness.Strict,
                         androidx.compose.ui.text.style.LineBreak.WordBreak.Phrase
-                    ))
+                    ), localeList = androidx.compose.ui.text.intl.LocaleList(if (video.title.any { it in '\uAC00'..'\uD7A3' } && video.title.none { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA } }) "ko" else "ja"))
                     plainTitle -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple)
                     else -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
                 }
@@ -534,7 +536,7 @@ fun YtCard(
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
-                if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4))) plainTitle = true
+                if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
             },
             modifier = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * lift; translationY = 4.dp.toPx() * lift }
         )
@@ -1016,6 +1018,19 @@ internal val YtPageGutter = 55.dp
  * line ended with one (whole-OS critic round 55: "(Part 2) -" over "Rick Astley"). The word joiner
  * keeps the break out of the gap between the mark and the no-break space after it.
  */
+/**
+ * Neon Tokyo OS: a card title broken inside a word, between two letters ("Se / lf-Made"): a glued
+ * last run wider than the card was split to fit (looks critic round 18, m-109).
+ */
+internal fun brokeInWord(r: androidx.compose.ui.text.TextLayoutResult): Boolean {
+    val t = r.layoutInput.text.text
+    for (i in 0 until r.lineCount - 1) {
+        val e = r.getLineEnd(i, visibleEnd = false)
+        if (e in 1 until t.length && t[e - 1].isLetterOrDigit() && t[e].isLetterOrDigit()) return true
+    }
+    return false
+}
+
 internal fun titleBreaks(t: String): String =
     listOf(" - ", " \u2013 ", " \u2014 ", " | ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + "\u2060\u00A0") }
         // (and a number kept with the word it counts, "Season 2", "Part 3", "Ep. 12", never "Season"

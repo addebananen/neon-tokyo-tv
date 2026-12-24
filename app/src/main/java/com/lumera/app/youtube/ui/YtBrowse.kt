@@ -815,7 +815,20 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                 r == null -> EmptyNote(osEn("Det här gick inte att hämta just nu", "Couldn't load this right now"))
                 else -> {
                     val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2
+                    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     LazyVerticalGrid(
+                        state = gridState,
+                        // (Neon Tokyo OS: rows scrolled up melt under the page's head, never sliced
+                        // to a sliver of lengths at its edge: looks critic round 18, m-91/m-92)
+                        modifier = if (com.lumera.app.os.NeonOs.active) Modifier
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                if (gridState.canScrollBackward) drawRect(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            } else Modifier,
                         columns = GridCells.Fixed(if (music) 5 else 4),
                         contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 12.dp, bottom = 96.dp),
                         horizontalArrangement = Arrangement.spacedBy(22.dp),
@@ -995,8 +1008,13 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                         Column {
                             ChannelHeader(screen, shownRows, onPlayAll, sortName = sorts.getOrNull(sortPick)?.first?.takeIf { sorted != null }, sortedRow = sorted, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) })
                             // (the orders under the head, quiet chips, the chosen one lit)
+                            // (gone whole once the page has scrolled on, the chosen one's dot with
+                            // them: the top fade left the dot bright under a faded chip, looks
+                            // critic round 18, m-105)
+                            val chipsShown by androidx.compose.animation.core.animateFloatAsState(if (channelList.canScrollBackward && !chipsFocused) 0f else 1f, androidx.compose.animation.core.tween(220), label = "sortChips")
                             if (sorts.size > 1 && pageRows.isNotEmpty()) Row(
                                 Modifier.padding(start = LocalYtGutter.current, top = 4.dp, bottom = 4.dp)
+                                    .graphicsLayer { alpha = chipsShown }
                                     .onFocusChanged { f ->
                                         chipsFocused = f.hasFocus
                                         if (f.hasFocus) scope.launch { delay(16); channelList.animateScrollToItem(0) }

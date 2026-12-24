@@ -482,7 +482,8 @@ function renderNow(changed = false) {
   // the heading: looks critic round 17 found "PICKED BY SARA" unlike both)
   $('npEyebrow').textContent = np.pl ? T.nowPlaying : T.paused;
   $('npTitle').textContent = np.t;
-  $('npArtist').innerHTML = esc(np.c || '') + (np.by ? `${np.c ? ' · ' : ''}<span class="by">♪ ${esc(np.by)}</span>` : '');
+  // (the artist gives way, never who picked it: looks and function critics round 18 found "♪ Sara" cut off)
+  $('npArtist').innerHTML = `<span class="a">${esc(np.c || '')}</span>` + (np.by ? `<span class="k">${np.c ? ' · ' : ''}<span class="by">♪ ${esc(np.by)}</span></span>` : '');
   if ($('npCover').dataset.id !== np.id + (np.th || '')) { $('npCover').style.visibility = ''; $('npCover').dataset.alt = thumb(np.id); $('npCover').src = cover(np); $('npCover').dataset.id = np.id + (np.th || ''); }
   clearInterval(progressTimer);
   const tick = () => {

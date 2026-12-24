@@ -578,7 +578,9 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                         val inset = w / 2
                         val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
                         drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-                        if (!passive) drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        // (over the video's last seconds the ring runs out too, white, to the video's
+                        // end: a still grey ring read as a button out of focus, looks critic round 18, m-97)
+                        drawArc(if (passive) Color.White.copy(alpha = 0.72f) else Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                     }
                     // (over a video still playing nothing counts yet: the ring holds the next mark,
                     // not a "0"; looks critic round 14, m-86)

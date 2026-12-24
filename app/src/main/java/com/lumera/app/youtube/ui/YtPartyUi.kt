@@ -70,7 +70,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
         LaunchedEffect(Unit) { runCatching { delay(80); done.requestFocus() } }
         // (a deeper scrim: the cover and its letters peeked at the edges; looks critic round 5)
         // (round 7: the cover's grey edge still showed at the sheet's corner: deeper in the OS)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.93f else 0.84f)), contentAlignment = Alignment.Center) {
+        // (round 18: the song's white title and red line still showed beside the sheet, m-129)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.975f else 0.84f)), contentAlignment = Alignment.Center) {
             val pop = remember { Animatable(0.94f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
             // (Neon Tokyo OS: the two sides end level, the left's buttons at the foot beside the last
@@ -86,7 +87,10 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     // (the night of the OS's other sheets and menus, not a grey of its own: looks critic round 5)
                     .background(Yt.Panel.copy(alpha = 1f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
-                    .padding(28.dp),
+                    // (Neon Tokyo OS: less at the right, where the rules' rows keep room of their own
+                    // for their focus, so the words end as far in as the code card begins: looks
+                    // critic round 18 measured 37 px left against 58 px right, m-129)
+                    .padding(start = 28.dp, top = 28.dp, bottom = 28.dp, end = if (com.lumera.app.os.NeonOs.active) 16.dp else 28.dp),
                 content = {
                 Column(Modifier.width(340.dp)) {
                     Text("Listen together", style = YtType.headline(26.sp))
