@@ -100,6 +100,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -767,8 +768,9 @@ fun YtPlayerScreen(
         // (and under a sheet from its More too, its colour and words kept at half under it: the
         // surround went black and the words left; looks critic round 20, m-113)
         val shortsUnder by animateFloatAsState(if (menu == null) 1f else 0.5f, tween(200), label = "shortsUnder")
+        val shortsWords by animateFloatAsState(if (menu == null) 1f else 0f, tween(160), label = "shortsWords")
         if (os && now.shorts && !controls && !browseShown && now.problem == null && now.countdown == null) ShortsInfo(
-            now, player, modifier = Modifier.graphicsLayer { alpha = shortsUnder },
+            now, player, modifier = Modifier.graphicsLayer { alpha = shortsUnder }, words = { shortsWords },
             acts = if (!shortsActs || menu != null) null else ShortsActs(
                 shortsFirst,
                 onComments = if (now.commentsKey != null) ({ shortsActs = false; openMenu(Menu.Comments) }) else null,
@@ -1103,25 +1105,14 @@ private fun ControlDeck(
             val deck: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().graphicsLayer { alpha = deckAway }.padding(top = if (osDeck) 0.dp else 18.dp, bottom = if (osDeck) 6.dp else 0.dp)) {
                 // Neon Tokyo OS: the channel's chips fade in when the channel is known instead of popping
                 val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
-                Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // Neon Tokyo OS: while a chip of the moment shows (Skip intro, Undo skip, Go live) the
-                    // Subscribe chip steps aside: three chips ran into Previous (run 352's m-84)
-                    val behindLive by remember { derivedStateOf { clock().behindLive > 20_000 } }
-                    val early = osDeck && now.countdown?.early == true
-                    val extras = if (!osDeck) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive, early, now.resumedFrom > 0).count { it }
-                    // (Neon Tokyo OS: a live video's chat on the deck itself, in Subscribe's place, the
-                    // stream's own thing to turn on: it was two steps away in More; the channel's page
-                    // still subscribes)
-                    // (and kept beside one other chip, Go live, in Channel's place then: function critic
-                    // round 17 found it gone as soon as the viewer fell behind the edge)
-                    val chatChip = osDeck && now.video?.isLive == true && now.chatKey != null
-                    if (now.channelId != null && extras < 2 && !(chatChip && extras == 1)) TextChip(osEn("Kanal", "Channel")) { onChannel() }
-                    if (chatChip && extras < 2) TextChip(if (liveChatOn.value) "Hide chat" else "Show chat") {
-                        liveChatOn.value = !liveChatOn.value
-                        YtSettings.get(context).liveChat = liveChatOn.value
-                        android.util.Log.i("YtPlayer", "live chat ${if (liveChatOn.value) "on" else "off"} from the deck")
-                    }
-                    else if (now.channelId != null && extras == 0) TextChip(if (osDeck && com.lumera.app.youtube.YtEngine.account.value == null) (if (now.subscribed) "Following" else "Follow") else if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
+                // (Neon Tokyo OS: Channel and Follow keep their places on the deck's centre line, and
+                // a chip of the moment (Skip intro, Undo skip, Go live, Start over, Play next now)
+                // stands in its own row just over them: it took Follow's place while the part ran,
+                // so the buttons changed under the thumb, and the pills sat 7 px under the discs'
+                // centre; looks critic round 21, m-74/m-87/m-88)
+                val behindLive by remember { derivedStateOf { clock().behindLive > 20_000 } }
+                val early = osDeck && now.countdown?.early == true
+                val moments: @Composable () -> Unit = {
                     // Neon Tokyo OS: a video that went on from where it was left, from its start
                     // (for the first minute; function critic round 13)
                     if (osDeck && now.resumedFrom > 0) TextChip("Start over") { YtPlayback.startOver() }
@@ -1141,6 +1132,33 @@ private fun ControlDeck(
                     // from the deck too (its card steps aside while the deck shows; function critic
                     // round 11 found no way to it but Next)
                     if (early) TextChip("Play next now", lit = true) { YtPlayback.playCountdown() }
+                }
+                val apart = com.lumera.app.os.NeonOs.active && osDeck
+                if (apart) Row(
+                    Modifier.align(Alignment.TopStart).graphicsLayer { alpha = chipsIn }.layout { m, c ->
+                        val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                        layout(p.width, 0) { p.place(0, -p.height - 14.dp.roundToPx()) }
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
+                ) { moments() }
+                Row(Modifier.align(Alignment.CenterStart).then(if (apart) Modifier.offset(y = (-5).dp) else Modifier).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Neon Tokyo OS: while a chip of the moment shows (Skip intro, Undo skip, Go live) the
+                    // Subscribe chip steps aside: three chips ran into Previous (run 352's m-84)
+                    val extras = if (!osDeck || apart) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive, early, now.resumedFrom > 0).count { it }
+                    // (Neon Tokyo OS: a live video's chat on the deck itself, in Subscribe's place, the
+                    // stream's own thing to turn on: it was two steps away in More; the channel's page
+                    // still subscribes)
+                    // (and kept beside one other chip, Go live, in Channel's place then: function critic
+                    // round 17 found it gone as soon as the viewer fell behind the edge)
+                    val chatChip = osDeck && now.video?.isLive == true && now.chatKey != null
+                    if (now.channelId != null && extras < 2 && !(chatChip && extras == 1)) TextChip(osEn("Kanal", "Channel")) { onChannel() }
+                    if (chatChip && extras < 2) TextChip(if (liveChatOn.value) "Hide chat" else "Show chat") {
+                        liveChatOn.value = !liveChatOn.value
+                        YtSettings.get(context).liveChat = liveChatOn.value
+                        android.util.Log.i("YtPlayer", "live chat ${if (liveChatOn.value) "on" else "off"} from the deck")
+                    }
+                    else if (now.channelId != null && extras == 0) TextChip(if (osDeck && com.lumera.app.youtube.YtEngine.account.value == null) (if (now.subscribed) "Following" else "Follow") else if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
+                    if (!apart) moments()
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }
@@ -1465,11 +1483,22 @@ private fun SeekBar(
                 // (the part on the track itself, a light tint where it is still to play, cut off by
                 // a fine gap at each end: green appeared nowhere else, and a second line under the
                 // bar read as another bar; looks critic round 20, m-87)
+                // (striped, not a flat tint, so it never reads as the buffer's lighter grey, and
+                // its end gaps only where it is still to play: once played they were dark notches in
+                // the red; looks critic round 21, m-87/m-88)
                 val from = maxOf(x0, played)
-                if (x1 > from) drawRect(Color.White.copy(alpha = 0.55f), Offset(from, y), Size(x1 - from, h))
+                if (x1 > from) clipRect(from, y, x1, y + h) {
+                    drawRect(Color.White.copy(alpha = 0.22f), Offset(from, y), Size(x1 - from, h))
+                    val step = 4.dp.toPx()
+                    var sx = from - h
+                    while (sx < x1) {
+                        drawLine(Color.White.copy(alpha = 0.8f), Offset(sx, y + h), Offset(sx + h, y), strokeWidth = 1.5.dp.toPx())
+                        sx += step
+                    }
+                }
                 val gap = 2.dp.toPx()
-                drawRect(Color(0xFF07080C), Offset(x0 - gap / 2, y - 1f), Size(gap, h + 2f))
-                drawRect(Color(0xFF07080C), Offset(x1 - gap / 2, y - 1f), Size(gap, h + 2f))
+                if (x0 > played) drawRect(Color(0xFF07080C), Offset(x0 - gap / 2, y - 1f), Size(gap, h + 2f))
+                if (x1 > played) drawRect(Color(0xFF07080C), Offset(x1 - gap / 2, y - 1f), Size(gap, h + 2f))
             } else drawRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f).coerceAtMost(size.width - x0), h))
         }
         chapters.drop(1).forEach { c ->
@@ -1622,6 +1651,8 @@ fun DeckButton(
                         // (on: the light plate and the dot under it, the white rim left to the focus
                         // that rims cards and chips; looks critic round 16 read a lit CC as focused)
                         if (f < 0.99f) drawCircle(Color.White.copy(alpha = (if (lit) 0.26f else 0.18f) * (1f - f)), this.size.minDimension / 2f - 0.5f.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1f.dp.toPx()))
+                        // (on: a soft pool of YouTube's red behind its red icon: looks critic round 21)
+                        if (lit && f < 0.99f) drawCircle(LitRed, this.size.minDimension * 0.36f, alpha = 0.22f * (1f - f))
                     } else drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.GlowCore, f))
                 }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
@@ -1629,13 +1660,15 @@ fun DeckButton(
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Glow else iconRest ?: Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
+            // (Neon Tokyo OS: on, the icon in YouTube's red, not the look's pale glow, which sat
+            // dimmer than the off icons; looks critic round 21, m-87/m-123/m-126)
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) (if (os) LitRed else Yt.Glow) else iconRest ?: Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
         // Neon Tokyo OS: a button that is on (Shuffle, Repeat, Captions, Liked) keeps a small lit
         // dot under it while the focus is elsewhere (critic round 4: on and off looked the same)
         if (os && lit) Box(
             Modifier.align(Alignment.BottomCenter).offset(y = 9.dp).size(5.dp)
-                .graphicsLayer { alpha = 1f - f }.clip(CircleShape).background(Yt.Glow)
+                .graphicsLayer { alpha = 1f - f }.clip(CircleShape).background(LitRed)
         )
         // Still loading: a ring round the button rather than one over the picture
         if (busy) NeonSpinner(Modifier.align(Alignment.Center).graphicsLayer { scaleX = 1.32f; scaleY = 1.32f }, size = size)
@@ -1672,6 +1705,9 @@ fun DeckButton(
         )
     }
 }
+
+/** Neon Tokyo OS: a deck button that is on: YouTube's red, a touch lighter for the dark disc. */
+internal val LitRed = Color(0xFFFF4D63)
 
 @Composable
 fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, chosen: Boolean = false, onClick: () -> Unit) {

@@ -522,7 +522,8 @@ fun CardMenuSheet(
                     LaunchedEffect(url) { android.util.Log.i("NeonYouTube", "card menu: share link for ${v.id}") }
                     // (named as the player's Share panel is, the link whole on one line under the code:
                     // looks critic round 14 found it broken at "/" beside the code, m-125)
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).focusRequester(first).focusable()) {
+                    // (in Now Playing's pane on the line its rows' words start on: looks critic round 21, m-129)
+                    Column(Modifier.padding(horizontal = if (paneWidth != null) 28.dp else 20.dp, vertical = 6.dp).focusRequester(first).focusable()) {
                         Text("SHARE", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp))
                         // (the code, its link under it, and what to do in two lines under that, one
                         // column: the words in a narrow strip beside the code ran to five lines;

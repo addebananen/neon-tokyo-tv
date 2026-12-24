@@ -1244,7 +1244,9 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                     }
                 }
                 .focusable()
-                .padding(horizontal = 6.dp)
+                // (Neon Tokyo OS: on the line the queue's and Related's words start on: they stood
+                // 13 px further left; looks critic round 21, m-133)
+                .padding(horizontal = if (NeonOs.active) 16.dp else 6.dp)
         ) {
             if (intro) item(key = "intro") { LyricsIntro(waiting = current < 0) }
             itemsIndexed(lines) { i, line ->
@@ -1260,7 +1262,7 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                 })
             }
         }
-        Text(osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, start = 6.dp))
+        Text(osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, start = if (NeonOs.active) 16.dp else 6.dp))
     }
 }
 

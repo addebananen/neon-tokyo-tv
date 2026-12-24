@@ -80,7 +80,7 @@ internal class ShortsActs(
  * before (Up) and after (Down). A thin line under the video runs with it as it loops.
  */
 @Composable
-internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = Modifier, acts: ShortsActs? = null) {
+internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = Modifier, acts: ShortsActs? = null, words: () -> Float = { 1f }) {
     // The video's own shape and how far it is, read five times a second while this shows
     var aspect by remember { mutableFloatStateOf(9f / 16f) }
     var done by remember { mutableFloatStateOf(0f) }
@@ -154,11 +154,14 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         )
 
         // Right: who made it, its words, its likes
+        // (Neon Tokyo OS: gone while a sheet from its More stands over them, the colour kept: they
+        // showed through the sheet's glass beside its rows; looks critic round 21, m-113)
         Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = side + frame + gap)
                 .width(column)
+                .graphicsLayer { alpha = words() }
                 .padding(bottom = 48.dp)
         ) {
             val title = now.title.ifBlank { now.video?.title.orEmpty() }
@@ -244,7 +247,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                     // not a red disc outweighing the focused one: looks critic round 19, m-112)
                     lit = now.subscribed, compact = true, disc = disc, named = true,
                     rest = if (now.subscribed || com.lumera.app.os.NeonOs.active) null else Yt.Red.copy(alpha = 0.88f),
-                    iconRest = if (!now.subscribed && com.lumera.app.os.NeonOs.active) Color(0xFFFF4D5E) else null
+                    // (white until followed, red once it is, as every button that is on: the red
+                    // person read as on before anything was; looks critic round 21, m-112)
+                    iconRest = null
                 ) { YtPlayback.toggleSubscribe() }
                 acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, disc = disc, named = true, onClick = it) }
                 acts.onMore?.let { DeckButton(Icons.Rounded.MoreHoriz, "More", compact = true, disc = disc, named = true, onClick = it) }
@@ -424,9 +429,11 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     // (Neon Tokyo OS: an Arabic or Hebrew message read as its own script runs, right to
                     // left, its lines wrapping from the right: looks critic round 18 found them
                     // starting at the left, m-102)
+                    // (the row itself left to right, as the screen is: the name first beside its
+                    // picture, the message in its own direction inside its isolate; looks critic
+                    // round 21 found a right-to-left row moving "@name" to the line's far end, m-102)
                     style = Yt.body(13.sp, Yt.Text).let { st ->
-                        val rtl = os && remember(line.text) { runCatching { !java.text.Bidi(line.text, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight() }.getOrDefault(false) }
-                        if (rtl) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Rtl) else st
+                        if (os) st.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr) else st
                     },
                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis
                 )

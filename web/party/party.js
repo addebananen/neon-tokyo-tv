@@ -28,7 +28,7 @@ const WORDS = {
     connecting: 'Ansluter…', codeSix: 'Koden har sex tecken, som KX7-42M', noCrypto: 'Den här webbläsaren saknar kryptering. Prova Safari eller Chrome.',
     tvAway: 'TV:N ÄR INTE ANSLUTEN', tvBack: (n) => (n === 1 ? 'TV:n är tillbaka, din låt är skickad' : `TV:n är tillbaka, ${n} låtar skickade`),
     ended: 'Partyt är slut. Tack för låtarna!', removed: 'Värden tog bort dig från partyt.', scanOnly: 'Värden släpper bara in den som skannar QR-koden på TV:n i kväll.', waitingTv: 'Väntar på TV:n… stämmer koden?', noTv: 'Ingen TV svarade på koden. Kolla koden på TV:n och försök igen.', leave: 'Lämna partyt och gå med i ett annat rum?',
-    here: (n, names) => `${n} med: ${names}`, nowPlaying: 'SPELAS NU', paused: 'PAUSAD', pickedBy: (n) => `VALD AV ${n}`, nothing: 'Inget spelas just nu',
+    here: (n, names) => `${n} här: ${names}`, nowPlaying: 'SPELAS NU', paused: 'PAUSAD', pickedBy: (n) => `VALD AV ${n}`, nothing: 'Inget spelas just nu',
     addFirst: 'Lägg till den första låten!', toTv: 'Ansluter till TV:n…', skipAsk: (t) => `Hoppa över ”${t}”?`,
     add: 'Lägg till', songAway: 'TV:n är inte ansluten. Låten skickas när den är tillbaka', songLater: 'Ingen anslutning just nu. Låten skickas så fort den är tillbaka',
     plays: (t) => `Spelas härnäst: ${t}`, sent: (t) => `Skickad: ${t}`, queuedAt: (p, t) => `I kön som nr ${p}: ${t}`, playingNow: (t) => `Spelas nu: ${t}`,
@@ -528,7 +528,7 @@ function songRow(s, i, opts = {}) {
   // critic round 17 found the length gone behind a wide "plays in" pill)
   const sub = (s.c ? `<span class="a">${esc(s.c)}</span>` : '') +
     [s.d && fmt(s.d), s.by && !opts.mine && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? ' · ' : ''}${x}</span>`).join('');
-  li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
+  li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(s.t)}" data-key="${esc(s.id || s.t)}"><div class="txt"><div class="t">${esc(s.t)}</div><div class="s">${sub}</div></div>` +
     (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +
     (opts.remove ? `<button class="rm" aria-label="${esc(T.takeBack)}">×</button>` : '');
@@ -818,7 +818,9 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 // letter in a colour of its own (an empty hole read as a broken list; function critic round 7)
 // (from a fixed set of hues far apart, by the key, never the one of the tile beside it: two
 // neighbours' hashes both came out green; looks critic round 20)
-const HUES = [330, 200, 40, 270, 150, 12, 230, 95];
+// (five hues 72 degrees apart, one green among them, keyed by the song's id so a song keeps its
+// colour from tab to tab: lime beside teal read as two greens; looks critic round 21)
+const HUES = [340, 52, 124, 196, 268];
 const hueAt = (t) => { let h = 0; for (const c of String(t || '')) h = (h * 31 + c.codePointAt(0)) % 7919; return h % HUES.length; };
 const hueBeside = (img, t) => {
   const tile = img.parentElement;

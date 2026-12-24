@@ -303,7 +303,10 @@ internal fun cjkKeepEnd(title: String): String {
  * Phrase breaking needs API 33 and the box's text stack still split the word for Japan; this works
  * on every level (looks critic round 19, m-107).
  */
-internal fun cjkKeepWords(raw: String): String {
+internal fun cjkKeepWords(raw0: String): String {
+    // (a letter-spaced word, "K Y O T O  1 9 8 0", held whole: its spaces no-break ones; looks
+    // critic round 21 found it broken inside, m-107)
+    val raw = holdSpacedLetters(raw0)
     fun cj(c: Char) = Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA }
     // (a run of fullwidth letters or digits held as one word too: "１９８０" broke after its "８";
     // looks critic round 20, m-107)
@@ -328,6 +331,24 @@ internal fun cjkKeepWords(raw: String): String {
         }
         b.toString()
     }.getOrDefault(text)
+}
+
+/**
+ * Neon Tokyo OS: three or more single letters or digits in a row, each after a plain space (a
+ * word spelled out letter by letter), joined by no-break spaces, so a line never breaks inside it.
+ */
+internal fun holdSpacedLetters(s: String): String {
+    if (s.indexOf(' ') < 0) return s
+    val parts = s.split(' ')
+    val out = StringBuilder(s.length)
+    var i = 0
+    while (i < parts.size) {
+        var j = i
+        while (j < parts.size && parts[j].length == 1 && parts[j][0].isLetterOrDigit()) j++
+        if (j - i >= 3) { out.append(parts.subList(i, j).joinToString("\u00A0")); i = j } else { out.append(parts[i]); i++ }
+        if (i < parts.size) out.append(' ')
+    }
+    return out.toString()
 }
 
 /**
@@ -555,7 +576,11 @@ fun YtCard(
             // leaves no first line of a short word alone; else broken simply, Japanese by phrase:
             // looks critic round 17 found "Mariya" alone over a cut line, "The" alone, and the
             // word for Japan split, m-107/m-109)
-            if (osTitle) remember(video.title, plainTitle) { hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) video.title else ytKeepLastWord(video.title)))).let(::titleBreaks) } else video.title,
+            // (broken simply, without the glue round its dashes and bars either: "Season 2 | Official"
+            // held as one word left "3 Body Problem:" alone over a cut line; looks critic round 21, m-90/m-107)
+            // (a live video's title without its own red dot and "LIVE", which its badge says: looks
+            // critic round 21, m-92)
+            if (osTitle) remember(video.title, plainTitle) { val t = if (video.isLive) liveTitle(video.title) else video.title; hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) it else titleBreaks(it) } } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium).let { st ->
                 when {
                     !osTitle -> st
@@ -1064,6 +1089,15 @@ internal val YtPageGutter = 55.dp
  * Neon Tokyo OS: a card title broken inside a word, between two letters ("Se / lf-Made"): a glued
  * last run wider than the card was split to fit (looks critic round 18, m-109).
  */
+/**
+ * Neon Tokyo OS: a live video's title without the red dot and "LIVE" it starts with ("🔴LIVE |
+ * Name" → "Name"), its badge saying so already; the title as it was if nothing would be left.
+ */
+internal fun liveTitle(t: String): String {
+    val cut = t.replaceFirst(Regex("^\\s*(?:\uD83D\uDD34|\u2B55|\u25CF)?\\s*(?:[\\[(]?LIVE(?:\\s*NOW)?\\b[\\])]?\\s*(?:[|:\\-\u2013\u2014!]+\\s*)?)?", RegexOption.IGNORE_CASE), "")
+    return cut.ifBlank { t }
+}
+
 internal fun brokeInWord(r: androidx.compose.ui.text.TextLayoutResult): Boolean {
     val t = r.layoutInput.text.text
     for (i in 0 until r.lineCount - 1) {

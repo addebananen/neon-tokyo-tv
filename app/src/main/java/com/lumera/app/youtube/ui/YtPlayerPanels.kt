@@ -618,19 +618,19 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                         drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
                         // (over the video's last seconds the ring runs out too, white, to the video's
                         // end: a still grey ring read as a button out of focus, looks critic round 18, m-97)
-                        drawArc(if (passive) Color.White.copy(alpha = 0.72f) else Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        // (red on both cards, the seconds to the video's end in it over its last
+                        // seconds too: a thin light ring holding a mark said neither what nor when;
+                        // looks critic round 21, m-97/m-98)
+                        drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                     }
-                    // (over a video still playing nothing counts yet: the ring holds the next mark,
-                    // not a "0"; looks critic round 14, m-86)
-                    if (passive) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.SkipNext, null, tint = Yt.Text, modifier = Modifier.size(20.dp))
-                    else Text("$seconds", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold))
+                    Text("$seconds", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Up next", style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold))
                     // (the ring already says the seconds: "Plays in 7 s" beside it said it twice, looks critic round 13)
-                    // (one line for both cards: looks critic round 17 read two wordings, m-97/m-99)
-                    Text("Starts on its own", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                    // (what the seconds count to: the video's end, or the next one's start)
+                    Text(if (passive) "Plays when this video ends" else "Starts on its own", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
                 }
             }
         } else Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
@@ -656,7 +656,9 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         }
         Spacer(Modifier.height(12.dp))
         Text(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (v.channel.isNotBlank()) Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
+        // (Neon Tokyo OS: the channel and the length, what one decides by: looks critic round 21)
+        val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(v.channel.takeIf { it.isNotBlank() }, v.durationMs.takeIf { it > 0 }?.let { formatDuration(it) }).joinToString(" \u00B7 ") else v.channel
+        if (facts.isNotBlank()) Text(facts, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(14.dp))
         // (the Back key shown as a key and what it does, not an order: looks critic round 17 read
         // "Back to keep watching" as one, m-97)

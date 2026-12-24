@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -56,7 +57,7 @@ import kotlinx.coroutines.flow.map
  * page brings it back to the whole screen, Back on the Home tab closes it.
  */
 @Composable
-fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = false) {
+fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = false, inRail: Boolean = false) {
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
     val grown by rememberUpdatedState(onGrown)
@@ -270,12 +271,17 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
         }
         // (the disc in the window's place: the video's progress round it, three red bars while it
         // plays, two while paused, and the count while the next one counts down)
+        // (out of the cards' way altogether: on a tab, in the rail's free place above the account,
+        // where the music button stands while music plays; on a page with no rail, at the top
+        // right, which a page's head leaves empty. Looks critic round 21 found it over a Short's
+        // picture and title, and over a search result's length, m-91/m-106)
         if (disc && tuck > 0.02f) TuckedDisc(
             player, tuck * p.value,
-            Modifier.align(Alignment.BottomEnd).padding(PAD).graphicsLayer {
-                translationX = -padPx * 0.33f * tuck
-                translationY = padPx * 0.25f * tuck
-            }
+            when {
+                inRail -> Modifier.align(Alignment.BottomStart).offset(x = 36.dp - 20.dp, y = -(91.dp - 20.dp))
+                else -> Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = PAD * 0.66f)
+            },
+            origin = if (inRail) TransformOrigin.Center else TransformOrigin(1f, 0f)
         )
     }
 }
@@ -337,7 +343,7 @@ private val CORNER = 18.dp
  * disc of night glass, its rim the video's progress, red bars while it plays. Read once a second.
  */
 @Composable
-private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modifier: Modifier) {
+private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modifier: Modifier, origin: TransformOrigin = TransformOrigin(1f, 1f)) {
     var playing by remember { androidx.compose.runtime.mutableStateOf(player.isPlaying) }
     // (Neon Tokyo OS: waiting for the stream is not paused: a turning arc while it loads, a play
     // mark only when paused; function critic round 21 found buffering shown as the paused bars)
@@ -370,7 +376,7 @@ private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modi
             alpha = a
             val sc = 0.7f + 0.3f * a
             scaleX = sc; scaleY = sc
-            transformOrigin = TransformOrigin(1f, 1f)
+            transformOrigin = origin
         }.drawWithContent {
             val r = size.minDimension / 2f
             val c = Offset(size.width / 2f, size.height / 2f)
