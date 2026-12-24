@@ -89,7 +89,12 @@ object HomeRows {
         val seen = HashMap<String, Int>()
         return rows.map { r ->
             // "Fortsätt titta" is one place whatever was watched last, so a fresh one never moves focus
-            val base = if (r.title == osEn("Fortsätt titta", "Continue watching") && r.raw == null) "resume" else "${r.title}|${r.items.firstOrNull()?.key.orEmpty()}"
+            // (Neon Tokyo OS: so is any row the app makes itself, with no page of YouTube's behind it:
+            // Listen again, Quick picks, Liked songs, what this TV kept, YouTube Music's shelves; their
+            // first card changes with each song heard, and the focus on them was lost; function critic round 25)
+            val base = if (r.title == osEn("Fortsätt titta", "Continue watching") && r.raw == null) "resume"
+                else if (com.lumera.app.os.NeonOs.active && r.raw == null && r.title.isNotBlank()) "own|${r.title}"
+                else "${r.title}|${r.items.firstOrNull()?.key.orEmpty()}"
             val n = seen.merge(base, 1, Int::plus)!!
             if (n == 1) base else "$base#$n"
         }
@@ -151,14 +156,14 @@ object HomeRows {
     /**
      * Whether a liked video is music, for the music tab: a song of YouTube Music's, a "Topic" or VEVO
      * channel's, an official video or audio, or "Artist - Song" on the artist's own channel; never a
-     * Short, a live stream, or a clip under 75 s or over 15 min. Adrian found his liked memes and
+     * Short, a live stream, or a clip under 90 s or over 15 min. Adrian found his liked memes and
      * pranks on the music tab (24 Dec, from the TV): only liked music goes there.
      */
     fun looksLikeMusic(v: YtVideo): Boolean {
         if (v.kind == YtVideo.Kind.Music) return true
         if (!v.playable || v.isShorts || v.isLive || v.isUpcoming) return false
         val d = v.durationMs
-        if ((d in 1 until 75_000) || d > 15 * 60_000) return false
+        if ((d in 1 until 90_000) || d > 15 * 60_000) return false
         val t = v.title
         if (NOT_MUSIC.containsMatchIn(t)) return false
         val ch = v.channel.trim()
@@ -173,7 +178,8 @@ object HomeRows {
     fun isMusicTitle(title: String): Boolean = title.contains("music", true) || title.contains("musik", true) || title.contains("låtar", true) || title.contains("songs", true)
 
     private val MUSIC_TITLE = Regex("""official\s+(music\s+)?(video|audio|visuali[sz]er|lyric\s+video)|\blyrics?\b|\blyric\s+video\b|\((official\s+)?audio\)|\bmusic\s+video\b|\bofficial\s+mv\b|\[mv]|\(mv\)""", RegexOption.IGNORE_CASE)
-    private val NOT_MUSIC = Regex("""#(shorts?|memes?|funny|prank|comedy|tiktok)\b|\bprank\b|\brecipe\b|\breaction\b|\btutorial\b|\breview\b|\bpodcast\b|\bvlog\b|\bgameplay\b|\btrailer\b|\bunboxing\b""", RegexOption.IGNORE_CASE)
+    // (and talk about music is not music: reacting, explained, interviews, Q&A, the making of; function critic round 25)
+    private val NOT_MUSIC = Regex("""#(shorts?|memes?|funny|prank|comedy|tiktok)\b|\bprank\b|\brecipe\b|\breact(ion|ions|ing|s)?\b|\btutorial\b|\breview\b|\bpodcast\b|\bvlog\b|\bgameplay\b|\btrailer\b|\bunboxing\b|\bcompilation\b|\bexplained\b|\binterview\b|\bq\s?&\s?a\b|\bbehind the scenes\b|\bmaking of\b|\bbreakdown\b|\bhow to\b""", RegexOption.IGNORE_CASE)
     private val ARTIST_DASH = Regex("""\s[-\u2013\u2014]\s""")
 
     /** The liked-music playlist among the account's playlists: YouTube Music's own first, then liked videos. */
@@ -823,6 +829,8 @@ class YtModel(private val scope: CoroutineScope) {
     val musicMoods = MutableStateFlow<List<YtMusicParse.Mood>>(emptyList())
     val musicMood = MutableStateFlow<YtMusicParse.Mood?>(null)
     private var shownMood: YtMusicParse.Mood? = null
+    /** The mood whose rows are on screen now (null: all of it): a failed mood goes back to it (function critic round 25). */
+    private var landedMood: YtMusicParse.Mood? = null
 
     /** Neon Tokyo OS: a mood picked over the music tab (again, or null: back to all of it). */
     fun pickMood(mood: YtMusicParse.Mood?) {
@@ -837,7 +845,6 @@ class YtModel(private val scope: CoroutineScope) {
         // (Neon Tokyo OS: a mood's shelves take the place of the rows on screen once they come,
         // so the chips and the focus on them stay put meanwhile)
         val moodSwitch = com.lumera.app.os.NeonOs.active && music.value.rows.isNotEmpty() && (musicMood.value != null || shownMood != null)
-        val moodBefore = shownMood
         shownMood = musicMood.value
         music.value = if (moodSwitch) music.value.copy(loading = true) else Feed(loading = true)
         jobs[music] = scope.launch {
@@ -900,6 +907,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
                 music.value = Feed(HomeRows.keepGrown(music.value.rows, all.take(24)), loading = loading, loadedAt = System.currentTimeMillis())
                 if (all.isNotEmpty()) shownRows = true
+                landedMood = mood
             }
             if (mood == null && !moodSwitch) publish(true)
             // (Neon Tokyo OS: the TV's music videos wait for YouTube Music's own shelves, up to a few
@@ -919,10 +927,25 @@ class YtModel(private val scope: CoroutineScope) {
                     if (row != null) {
                         // (only music on the music tab: all liked videos, memes and Shorts too, are
                         // narrowed to the songs among them, and left out when few are; Adrian, 24 Dec)
+                        // (a few pages of them read first, up to 20 songs, and the narrowed row never pages on
+                        // by itself: its next page, unnarrowed, brought the memes back; function critic round 25)
                         liked = if (HomeRows.isMusicLikes(card)) row.copy(title = osEn("Gillade låtar", "Liked songs"))
-                            else row.items.filter { HomeRows.looksLikeMusic(it) }.takeIf { it.size >= 3 }
-                                ?.let { songs -> row.copy(title = osEn("Gillade låtar", "Liked songs"), items = songs) }
-                        Log.i("NeonYouTube", "music: liked ${if (HomeRows.isMusicLikes(card)) "music" else "videos narrowed to ${liked?.items?.size ?: 0} songs of ${row.items.size}"}")
+                            else {
+                                val seen = row.items.toMutableList()
+                                var page: YtRow? = row
+                                var pages = 1
+                                while (pages < 4 && seen.count { HomeRows.looksLikeMusic(it) } < 20) {
+                                    val at = page ?: break
+                                    if (!at.canGrow) break
+                                    page = runCatching { YtEngine.more(at) }.getOrNull()?.takeIf { it.items.isNotEmpty() } ?: break
+                                    seen += page.items
+                                    pages++
+                                }
+                                if (!isActive) return@launch
+                                seen.distinctBy { it.id }.filter { HomeRows.looksLikeMusic(it) }.takeIf { it.size >= 3 }
+                                    ?.let { songs -> YtRow(osEn("Gillade låtar", "Liked songs"), songs, null, row.type) }
+                                    .also { Log.i("NeonYouTube", "music: liked videos narrowed to ${it?.items?.size ?: 0} songs of ${seen.size} in $pages pages") }
+                            }
                     } else {
                         // Couldn't open it: it stays a card among the playlists instead of vanishing
                         playlists = all?.copy(title = osEn("Dina spellistor", "Your playlists"))
@@ -965,8 +988,10 @@ class YtModel(private val scope: CoroutineScope) {
                 if (mood != null && musicHome.isEmpty() && moodSwitch) {
                     Log.w("NeonYouTube", "music mood ${mood.name}: YouTube Music sent nothing, the rows stay")
                     YtPlayback.say("Couldn\u2019t load ${mood.name} right now")
-                    shownMood = moodBefore
-                    musicMood.value = moodBefore
+                    // (back to the mood on screen, not the one asked for before: a mood asked for and
+                    // replaced before it came never showed; function critic round 25)
+                    shownMood = landedMood
+                    musicMood.value = landedMood
                     music.update { it.copy(loading = false) }
                     return@launch
                 }
