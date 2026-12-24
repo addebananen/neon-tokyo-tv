@@ -57,16 +57,20 @@ focus_seek() {
   for i in $(seq 0 "${3:-14}"); do
     timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
     adb shell cat /sdcard/ui.xml > "$OUT/.focus.xml" 2>/dev/null
-    python3 - "$OUT/.focus.xml" "$1" <<'PY_FOCUS' && return 0
+    python3 - "$OUT/.focus.xml" "$1" "$OUT/focus-seek.txt" <<'PY_FOCUS' && return 0
 import sys, xml.etree.ElementTree as ET
+log = open(sys.argv[3], "a")
 try:
     root = ET.parse(sys.argv[1]).getroot()
 except Exception:
-    sys.exit(1)
+    log.write("seek %s: no dump\n" % sys.argv[2]); sys.exit(1)
 for n in root.iter("node"):
     if n.get("focused") == "true":
         words = [d.get("text", "") for d in n.iter("node")] + [d.get("content-desc", "") for d in n.iter("node")]
+        # (what held the focus at each step, so a seek that never got there says where it was)
+        log.write("seek %s: focus on %s\n" % (sys.argv[2], " | ".join(w for w in words if w)[:120]))
         sys.exit(0 if any(sys.argv[2] in w for w in words) else 1)
+log.write("seek %s: nothing in focus\n" % sys.argv[2])
 sys.exit(1)
 PY_FOCUS
     adb shell input keyevent "$2"; sleep 0.4
@@ -585,9 +589,12 @@ grep -q "titles" "$OUT/search-wish.txt" || echo "::warning::a search said as a w
 # (with the remote, as a viewer does: Right into the titles, Up to the chips, along them to
 # "1990s", OK. A tap put the box in touch mode, where nothing holds the focus, so the shot showed
 # no chip in focus and no hint, critic film round 25)
-for i in 1 2 3 4 5 6 7; do adb shell input keyevent DPAD_RIGHT; sleep 0.35; done
-key DPAD_UP
-if focus_seek "1990s" DPAD_RIGHT 4 || focus_seek "1990s" DPAD_LEFT 4; then
+# (Right from the keyboard's top row lands on the chips themselves, which stand level with it:
+# seven Rights went along them and Up then left the page, so first to "Comedy", then on)
+wish_chips=no
+if focus_seek "Comedy" DPAD_RIGHT 6; then wish_chips=yes
+else key DPAD_UP; focus_seek "Comedy" DPAD_LEFT 6 && wish_chips=yes; fi
+if [ "$wish_chips" = yes ] && focus_seek "1990s" DPAD_RIGHT 3; then
   key DPAD_CENTER
   sleep 7
   adb exec-out screencap -p > "$OUT/search-wish-less.png"
