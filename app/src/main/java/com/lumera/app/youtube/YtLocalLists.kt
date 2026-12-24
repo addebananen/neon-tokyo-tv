@@ -149,6 +149,16 @@ internal object YtLocalLists {
         changes.value = changes.value + 1
     }
 
+    /** A row of one of the TV's own playlists on the music tab: its [YtRow.type], to find it again. */
+    const val SONG_LIST_ROW = 9_901
+
+    /** The music tab's rows of the TV's own playlists that are mostly songs (function critic round 20). */
+    fun songListRows(): List<YtRow> = lists().mapNotNull { (k, n) ->
+        val items = items(k)
+        if (items.isEmpty() || items.count { it.kind == YtVideo.Kind.Music } * 2 <= items.size) null
+        else YtRow(n, items.take(40), null, SONG_LIST_ROW)
+    }
+
     /** The Library's rows of this TV's own playlists, those with something in them. */
     fun listRows(): List<YtRow> = lists().mapNotNull { (k, n) -> items(k).takeIf { it.isNotEmpty() }?.let { YtRow(n, it.take(40), null, 0) } }
 

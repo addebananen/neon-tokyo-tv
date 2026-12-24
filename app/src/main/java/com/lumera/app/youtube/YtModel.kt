@@ -231,7 +231,7 @@ class YtModel(private val scope: CoroutineScope) {
         }
         // (a video kept in this TV's Watch later or liked here: in the Library at once)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
-            YtLocalLists.changes.drop(1).collect { libraryNow() }
+            YtLocalLists.changes.drop(1).collect { libraryNow(); if (YtEngine.account.value == null) songListsNow() }
         }
         // (a video watched here: in the Library's history and Home's Continue watching at once,
         // not at the tab's next reload twenty minutes on: function critic round 19)
@@ -275,6 +275,23 @@ class YtModel(private val scope: CoroutineScope) {
                     f.copy(rows = f.rows.toMutableList().also { it.add(if (after >= 0) after + 1 else minOf(1, it.size), row) })
                 else -> f
             }
+        }
+    }
+
+    /**
+     * Neon Tokyo OS, signed out: the TV's own playlists of songs on the music tab, after the rows
+     * the box keeps itself, made again as one is saved to (function critic round 20 found them in
+     * the Library alone).
+     */
+    private fun songListsNow() {
+        val rows = YtLocalLists.songListRows()
+        music.update { f ->
+            if (f.rows.isEmpty() || f.loading || musicMood.value != null) return@update f
+            val kept = f.rows.filter { it.type != YtLocalLists.SONG_LIST_ROW }
+            val mine = listOf(osEn("Artister du följer", "Artists you follow"), osEn("Gillat på TV:n", "Liked on this TV"), osEn("Sparat på TV:n", "Saved on this TV"), osEn("Lyssna igen", "Listen again"))
+            val after = mine.firstNotNullOfOrNull { t -> kept.indexOfFirst { it.title == t }.takeIf { it >= 0 } } ?: 0
+            val now = kept.toMutableList().also { it.addAll((after + 1).coerceAtMost(it.size), rows) }
+            if (now.map { it.title to it.items.map { v -> v.id } } == f.rows.map { it.title to it.items.map { v -> v.id } }) f else f.copy(rows = now)
         }
     }
 
@@ -820,7 +837,9 @@ class YtModel(private val scope: CoroutineScope) {
                     val likedHere = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) MusicListens.likedRow() else null
                     // (and the artists followed here, signed out: function critic round 19)
                     val artistsHere = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) YtFollows.artistsRow() else null
-                    val mine = listOfNotNull(again, saved, likedHere, artistsHere)
+                    // (and the TV's own playlists of songs after them: function critic round 20)
+                    val songLists = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) YtLocalLists.songListRows() else emptyList()
+                    val mine = listOfNotNull(again, saved, likedHere, artistsHere) + songLists
                     if (mine.isNotEmpty() && picks != null) { addAll(mine); addAll(musicHome) }
                     else if (mine.isNotEmpty() && musicHome.isNotEmpty()) { add(musicHome.first()); addAll(mine); addAll(musicHome.drop(1)) }
                     else { addAll(musicHome); addAll(mine) }

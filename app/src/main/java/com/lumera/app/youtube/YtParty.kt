@@ -181,6 +181,8 @@ object YtParty {
         // A random client id: public brokers can list who is connected, and the room code must not show there
         clients = BROKERS.map { uri -> connect(uri, "nt-" + randomHex(8)) }
         s.launch { YtPlayback.state.collectLatest { delay(300); watchPlayer(); publishState() } }
+        // (Neon Tokyo OS: a playlist of the TV's own changed: to the phones at once)
+        if (NeonOs.active) s.launch { YtLocalLists.changes.collectLatest { delay(600); publishState() } }
         s.launch {
             while (isActive) {
                 delay(15_000)
@@ -229,6 +231,7 @@ object YtParty {
         owner.clear()
         lists.clear()
         againSent = -1
+        listsSent = -1
         lastLib = null
         removed.clear()
         lobby = null
@@ -470,11 +473,20 @@ object YtParty {
 
     /** [MusicListens.version] when the phones last got the TV's songs played lately. */
     private var againSent = -1
+    /** [YtLocalLists.changes] when the phones last got the TV's own playlists (function critic round 20). */
+    private var listsSent = -1
 
     private fun publishState(force: Boolean = false) {
         if (_info.value == null || clients.none { it.isConnected }) return
         // (Neon Tokyo OS: a song the box kept while the party plays goes to the phones' From the
         // TV tab too; with no account that list is all the tab has, and it is cheap to send)
+        // (and a playlist of the TV's own changed while the party plays: sent again, signed out)
+        val listsNow = YtLocalLists.changes.value
+        if (NeonOs.active && YtEngine.account.value == null && listsSent >= 0 && listsSent != listsNow) {
+            listsSent = listsNow
+            againSent = MusicListens.version
+            scope?.launch { publishLibrary() }
+        } else if (listsSent < 0) listsSent = listsNow
         if (NeonOs.active && againSent != MusicListens.version) {
             val first = againSent < 0
             againSent = MusicListens.version
