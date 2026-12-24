@@ -1090,7 +1090,16 @@ private fun ControlDeck(
                     val early = osDeck && now.countdown?.early == true
                     val extras = if (!osDeck) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive, early, now.resumedFrom > 0).count { it }
                     if (now.channelId != null && extras < 2) TextChip(osEn("Kanal", "Channel")) { onChannel() }
-                    if (now.channelId != null && extras == 0) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
+                    // (Neon Tokyo OS: a live video's chat on the deck itself, in Subscribe's place, the
+                    // stream's own thing to turn on: it was two steps away in More; the channel's page
+                    // still subscribes)
+                    val chatChip = osDeck && now.video?.isLive == true && now.chatKey != null
+                    if (chatChip && extras == 0) TextChip(if (liveChatOn.value) "Hide chat" else "Show chat") {
+                        liveChatOn.value = !liveChatOn.value
+                        YtSettings.get(context).liveChat = liveChatOn.value
+                        android.util.Log.i("YtPlayer", "live chat ${if (liveChatOn.value) "on" else "off"} from the deck")
+                    }
+                    else if (now.channelId != null && extras == 0) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                     // Neon Tokyo OS: a video that went on from where it was left, from its start
                     // (for the first minute; function critic round 13)
                     if (osDeck && now.resumedFrom > 0) TextChip("Start over") { YtPlayback.startOver() }
