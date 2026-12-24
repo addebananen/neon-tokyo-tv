@@ -1,5 +1,6 @@
 package com.lumera.app.ui.profiles
 
+import com.lumera.app.os.osLabelSpaced
 import com.lumera.app.ui.theme.themed
 
 import androidx.activity.compose.BackHandler
@@ -194,7 +195,7 @@ fun WelcomeView(onStart: () -> Unit, onTrakt: (() -> Unit)? = null) {
                 .padding(start = 96.dp)
                 .widthIn(max = 520.dp)
         ) {
-            NeonText("WELCOME TO", style = NeonType.eyebrow(15.sp).themed())
+            NeonText("WELCOME TO", style = NeonType.eyebrow(15.sp).themed().osLabelSpaced(3.5f))
             Spacer(Modifier.height(6.dp))
             if (com.lumera.app.os.NeonOs.active) OsNeonWordmark()
             else NeonText("NEON TOKYO", style = NeonType.display(64.sp).themed())

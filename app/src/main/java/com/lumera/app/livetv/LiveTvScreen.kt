@@ -2,6 +2,7 @@
 
 package com.lumera.app.livetv
 
+import com.lumera.app.os.osLabelSpaced
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -489,7 +490,7 @@ fun LiveTvScreen(
                         }
                     else Modifier.width(250.dp)).fillMaxHeight()
                 ) {
-                    NeonText("LIVE TV", style = NeonType.eyebrow(13.sp))
+                    NeonText("LIVE TV", style = NeonType.eyebrow(13.sp).osLabelSpaced(3f))
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if ((state as? LiveTv.State.Ready)?.refreshing == true) "Updating the channels…" else "${channels.size} channels",
@@ -1764,7 +1765,7 @@ fun LiveTvSetupDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
                 .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            NeonText("LIVE TV", style = NeonType.eyebrow(13.sp))
+            NeonText("LIVE TV", style = NeonType.eyebrow(13.sp).osLabelSpaced(3f))
             Spacer(Modifier.height(6.dp))
             NeonText("Scan with your phone", style = NeonType.headline(26.sp))
             Spacer(Modifier.height(8.dp))

@@ -1,5 +1,6 @@
 package com.lumera.app.ui.watchlist
 
+import com.lumera.app.os.osLabelSpaced
 import com.lumera.app.ui.theme.themed
 
 import androidx.compose.foundation.background
@@ -121,7 +122,7 @@ fun WatchlistScreen(
         if (movies.isEmpty() && series.isEmpty() && !showWatched) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed())
+                    NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f))
                     Spacer(Modifier.height(8.dp))
                     NeonText(if (hadTitles && com.lumera.app.os.NeonOs.active) "Nothing on your list" else "Nothing saved yet", style = NeonType.headline(30.sp).themed())
                     Spacer(Modifier.height(12.dp))
@@ -152,7 +153,7 @@ fun WatchlistScreen(
                 ) {
                     NeonText(
                         text = watchlistCount(movies.size, series.size),
-                        style = NeonType.eyebrow(13.sp).themed(),
+                        style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f),
                         maxLines = 1
                     )
                     Spacer(Modifier.weight(1f))

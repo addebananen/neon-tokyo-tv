@@ -324,6 +324,9 @@ fun SidebarItem(
             // barely lighter than the rail on Ice, Ember and Sakura, critic film round 19)
             glass && showIndicator && !isDrawerActive && com.lumera.app.os.NeonOs.active -> androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.45f)
             showIndicator -> Color.White
+            // (OS: a third of the way to white from the look's muted ink: on Midnight and Ice the
+            // grey icons sank into the rail, critic film round 29)
+            com.lumera.app.os.NeonOs.active -> androidx.compose.ui.graphics.lerp(LocalTextMuted.current, Color.White, 0.35f)
             else -> LocalTextMuted.current
         },
         label = "contentColor"
