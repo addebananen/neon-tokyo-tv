@@ -309,7 +309,10 @@ internal fun cjkKeepEnd(title: String): String {
 internal fun cjkKeepWords(raw0: String): String {
     // (a letter-spaced word, "K Y O T O  1 9 8 0", held whole: its spaces no-break ones; looks
     // critic round 21 found it broken inside, m-107)
-    val raw = holdSpacedLetters(raw0)
+    // (and a word joiner each side of those no-break spaces: the phrase breaker of Japanese titles
+    // broke "1 9 8 / 0" at a no-break space alone, as it does not at a word joiner, which already
+    // holds the full-width "１９８０"; looks critic round 42, m-108)
+    val raw = holdSpacedLetters(raw0).replace(HELD_SPACE, "\u2060\u00A0\u2060")
     fun cj(c: Char) = Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA }
     // (a run of fullwidth letters or digits held as one word too: "１９８０" broke after its "８";
     // looks critic round 20, m-107)
@@ -365,6 +368,7 @@ internal fun holdSpacedLetters(s: String): String {
     return out.toString()
 }
 private val SPACE_LIKE = Regex("[ \u3000\u2000-\u200A]")
+private val HELD_SPACE = Regex("(?<=[\\p{L}\\p{N}])\u00A0(?=[\\p{L}\\p{N}])")
 
 /**
  * Neon Tokyo OS: Korean breaks between words only, as CSS's keep-all has it: a word joiner between
@@ -686,6 +690,9 @@ fun YtCard(
             // (Neon Tokyo OS: a Short's title on two lines as well: one line cut nearly every one;
             // looks critic round 23)
             maxLines = if (vertical && !com.lumera.app.os.NeonOs.active) 1 else 2,
+            // (Neon Tokyo OS: two lines kept for every title, so a row's facts lines share one
+            // baseline whether a title took one line or two: looks critic round 42, m-90/m-94)
+            minLines = if (osTitle) 2 else 1,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
                 if (cutTitle != null && !cutPlain && !cjkTitle && (r.hasVisualOverflow || brokeInWord(r))) cutPlain = true
@@ -784,9 +791,13 @@ internal fun playlistWord(video: YtVideo): String {
         // (an album's page id says it is one when its line says only the year: an artist's
         // Albums row read "Playlist · 2026" in critic round 4)
         if (video.id.startsWith("MPREb_")) return "ALBUM"
+        // (and an album's own list, by its id or its title, never called a playlist under a title
+        // ending "(Album)": looks critic round 42, m-107)
+        if (video.id.startsWith("OLAK5uy_") || video.playlistId?.startsWith("OLAK5uy_") == true || ALBUM_WORD.containsMatchIn(video.title)) return "ALBUM"
     }
     return com.lumera.app.os.osEn("SPELLISTA", "PLAYLIST")
 }
+private val ALBUM_WORD = Regex("\\b(full )?album\\b", RegexOption.IGNORE_CASE)
 
 /** The card's own line under it says what list it is ("Playlist", "Album", "Single", "EP"). */
 private fun saysItsKind(video: YtVideo): Boolean =

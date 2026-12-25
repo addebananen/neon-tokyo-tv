@@ -1782,7 +1782,8 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
     }
     LazyColumn(
         state = list,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        // (Neon Tokyo OS: 2 dp, as Related's rows, one pitch in both lists: looks critic round 42)
+        verticalArrangement = Arrangement.spacedBy(if (NeonOs.active) 2.dp else 4.dp),
         // (Neon Tokyo OS: room either side for a row's rim as it grows in focus: run 395's rim was
         // cut off at both sides of the pane)
         contentPadding = PaddingValues(bottom = 40.dp, start = if (NeonOs.active) 8.dp else 0.dp, end = if (NeonOs.active) 8.dp else 0.dp, top = if (NeonOs.active) 4.dp else 0.dp),
@@ -1881,6 +1882,9 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             // card's is: function critic round 22 found the queue showing video stills only)
             val queueCover by androidx.compose.runtime.produceState(com.lumera.app.youtube.CoverArt.known(v), v.id) {
                 if (value == null) value = com.lumera.app.youtube.CoverArt.find(v)
+                // (none found, the square cover of its record on YouTube Music, as Now Playing
+                // shows it: looks critic round 42 found one song with two pictures)
+                if (value == null && NeonOs.active) value = com.lumera.app.youtube.YtMusicApi.recordCover(v)
             }
             queueCover?.takeIf { it != still }?.let { cover ->
                 AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -1907,7 +1911,9 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
                         if (singer != null) append(singer)
                         if (by != null) {
                             if (singer != null) append("  ·  ")
-                            withStyle(androidx.compose.ui.text.SpanStyle(color = androidx.compose.ui.graphics.lerp(Yt.Sun, Color(0xFF7A4E00), f))) { append("♪ $by") }
+                            // (darker on the white plate and there early in its lift, in a firmer weight:
+                            // the light amber read faintly on it; looks critic round 42, m-138)
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = androidx.compose.ui.graphics.lerp(Yt.Sun, Color(0xFF5E3B00), (f * 1.6f).coerceAtMost(1f)), fontWeight = FontWeight.Medium)) { append("♪ $by") }
                         }
                     },
                     style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.6f), f)),

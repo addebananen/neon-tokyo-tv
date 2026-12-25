@@ -550,6 +550,18 @@ object YtMusicParse {
         return url?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
     }
 
+    /**
+     * Neon Tokyo OS: a channel page's own round picture from YouTube's web answer: the page
+     * header's avatar (its new view model or the older tabbed header's), the largest one.
+     */
+    fun channelAvatarOf(root: JsonElement): String? {
+        val header = root.obj()?.obj("header") ?: return null
+        val widest = { a: JsonArray? -> a?.mapNotNull { it.obj() }?.maxByOrNull { o -> o.get("width")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0 }?.str("url") }
+        val url = widest(findFirst(header) { key, _ -> key == "avatarViewModel" }?.obj("image")?.arr("sources"))
+            ?: widest(findFirst(header) { key, _ -> key == "c4TabbedHeaderRenderer" }?.obj("avatar")?.arr("thumbnails"))
+        return url?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
+    }
+
     /** The first object found (depth first) whose key and value pass [test]. */
     private fun findFirst(el: JsonElement, test: (String, JsonObject) -> Boolean): JsonObject? {
         var found: JsonObject? = null

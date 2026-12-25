@@ -574,7 +574,9 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
                 // (Neon Tokyo OS: the white focus plate every other list has, dark words on it: a
                 // 10 % lift read as no focus at all; looks critic round 15, m-84)
                 if (f > 0.01f) {
-                    drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = if (os) 0.16f * f else 0.10f * f)
+                    // (Neon Tokyo OS: the ring alone, without a faint plate under it, as the cards have
+                    // it: looks critic round 42, m-84)
+                    if (!os) drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.10f * f)
                     if (os) {
                         // (the cards' own focus, one white ring of 2 dp, no halo round it: a third
                         // focus style of its own; looks critic round 41, m-84)
@@ -670,7 +672,9 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
     // (hq720 is missing for many videos, run 326's among them: then the card's own still, then
     // the plain hqdefault every video has; run 352's card stayed empty on a painter that never loaded)
     val stills = remember(v.id) {
-        listOfNotNull(v.wideThumb, v.thumb, "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg").filter { it.isNotBlank() }.distinct()
+        // (Neon Tokyo OS: hqdefault, cropped, before a list's mqdefault, whose 4:3 videos hold side
+        // bars: looks critic round 42)
+        listOfNotNull(v.wideThumb, v.thumb?.takeUnless { com.lumera.app.os.NeonOs.active && it.contains("mqdefault") }, "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg", v.thumb).filter { it.isNotBlank() }.distinct()
     }
     var tried by remember(v.id) { mutableStateOf(0) }
     var asked by remember(v.id) { mutableStateOf<Pair<String, Long>?>(null) }
@@ -913,7 +917,10 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
         // length, so Play now says what it starts as the countdown card does: looks critic round 38)
         else if (next != null && nextVideo != null && com.lumera.app.os.NeonOs.active) {
             val nv = nextVideo
-            val stills = remember(nv.id) { listOfNotNull(nv.wideThumb, nv.thumb, "https://i.ytimg.com/vi/${nv.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
+            // (hqdefault, cropped to 16:9, before a list's mqdefault: a 4:3 video's mqdefault holds
+            // side bars, hqdefault's bars are top and bottom and the crop takes them, as for the
+            // ended still beside it; looks critic round 42, m-100)
+            val stills = remember(nv.id) { listOfNotNull(nv.wideThumb?.takeUnless { it.contains("mqdefault") }, "https://i.ytimg.com/vi/${nv.id}/hqdefault.jpg", nv.thumb, "https://i.ytimg.com/vi/${nv.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
             var tried by remember(nv.id) { mutableStateOf(0) }
             // (the channel and length asked of the video's details when the list didn't carry them,
             // as the countdown card does: run 722's card said the length alone)

@@ -702,6 +702,7 @@ object YtParty {
         // (Neon Tokyo OS: two phones with one name, both "Guest" when left blank, told apart as
         // "Guest" and "Guest 2": their songs, turns and rows ran together; function critic round 41)
         val name = if (NeonOs.active) uniqueName(g, askedName, guest, isNew) else askedName
+        if (NeonOs.active && name != askedName && name != guest.name) Log.i("NeonYouTube", "party: a second $askedName is $name here")
         guest.name = name
         guest.seen = System.currentTimeMillis()
         lastActivityAt = guest.seen

@@ -221,7 +221,9 @@ object YtMusicApi {
         recordCovers[v.id]?.let { return@withContext it }
         if (records[v.id] == "") return@withContext null
         runCatching { recordOf(v.id, v.title, v.channel, v.durationMs) }.getOrNull()
-        recordCovers[v.id]
+        // (kept as the song's cover everywhere, the queue, its menu and the cards too: Now Playing
+        // showed the record's cover and those the video's still; looks critic round 42)
+        recordCovers[v.id]?.also { CoverArt.given(v.id, it) }
     }
 
     private val relatedIds = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -552,6 +554,21 @@ object YtMusicApi {
         return withContext(Dispatchers.Default) { bannerFetched(channelId) }
     }
 
+    /** Neon Tokyo OS: channels' own round pictures read with their banners ("" when the answer had none). */
+    private val avatars = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Neon Tokyo OS: a YouTube channel's own round picture, read from the same signed-out web
+     * answer as its banner, so asking it leaves nothing in the account's search history (function
+     * critic round 42: signed in, the player's header had no way to a creator's face).
+     */
+    suspend fun channelAvatar(channelId: String): String? {
+        if (!channelId.startsWith("UC")) return null
+        avatars[channelId]?.let { return it.ifEmpty { null } }
+        withContext(Dispatchers.Default) { bannerFetched(channelId) }
+        return avatars[channelId]?.ifEmpty { null }
+    }
+
     private suspend fun bannerFetched(channelId: String): String? {
         val web = "2." + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(System.currentTimeMillis() - 4 * 86_400_000L)) + ".01.00"
         val body = "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"$web\",\"hl\":\"en\",\"gl\":\"$region\"},\"user\":{}},\"browseId\":${quote(channelId)}}"
@@ -576,6 +593,8 @@ object YtMusicApi {
             }
         } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null } ?: return null
         val root = YtMusicParse.parse(text)
+        root?.let { r -> YtMusicParse.channelAvatarOf(r) }?.let { avatars[channelId] = it }
+            ?: run { if (root?.takeIf { it.isJsonObject }?.asJsonObject?.has("header") == true) avatars[channelId] = "" }
         var url = root?.let { YtMusicParse.bannerOf(it) }
         // (an artist's channel: YouTube Music's wide picture of them when YouTube's answer has no
         // banner; run 665's channel answer came with none at all)

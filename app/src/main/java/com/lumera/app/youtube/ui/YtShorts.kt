@@ -436,6 +436,9 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         }
         // (a membership has its own line where it has no message: kept)
         if ((line.text.isBlank() && (!os || (line.note == null && line.amount == null))) || lines.any { it.id == line.id && line.id.isNotEmpty() }) return
+        // (Neon Tokyo OS: a message of a lone "." or "," takes a row and says nothing: one with no
+        // letter, digit or emoji left out, unless it carries a note or an amount; looks critic round 42, m-103)
+        if (os && line.note == null && line.amount == null && line.text.none { c -> c.isLetterOrDigit() || Character.isSurrogate(c) || Character.getType(c) == Character.OTHER_SYMBOL.toInt() }) return
         lines.add(line)
         while (lines.size > 9) lines.removeAt(0)
     }

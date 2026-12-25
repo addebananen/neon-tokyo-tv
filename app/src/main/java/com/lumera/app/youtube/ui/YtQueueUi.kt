@@ -102,6 +102,8 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                     // (the song's cover looked up when it isn't known yet: function critic round 22)
                     val sheetCover by androidx.compose.runtime.produceState(com.lumera.app.youtube.CoverArt.known(v), v.id) {
                         if (value == null && com.lumera.app.os.NeonOs.active) value = com.lumera.app.youtube.CoverArt.find(v)
+                        // (its record's cover, as Now Playing and the queue show it: looks critic round 42)
+                        if (value == null && com.lumera.app.os.NeonOs.active) value = com.lumera.app.youtube.YtMusicApi.recordCover(v)
                     }
                     AsyncImage(sheetCover ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))

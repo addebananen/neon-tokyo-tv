@@ -1700,6 +1700,11 @@ yt_log | grep -q "party: Moa's play-next waits its turn" || echo "::warning::A g
 yt_log | grep -q "party unqueue by Sara" || echo "::warning::A guest could not take back their own song"
 yt_log | grep -q "party unqueue by Erik" && echo "::warning::A guest took back someone else's song"
 yt_log | grep -qE "party search \"plastic love\": [1-9]" || echo "::warning::A guest's search found no songs on YouTube Music"
+# a second phone named like a guest already in is told apart by a number, and goes with a goodbye
+# (function critic round 42)
+pg '{"op":"hello","g":"gsara00005","n":"Sara","l":"en"}'; sleep 1.5
+yt_log | grep -q "party: a second Sara is Sara 2 here" || echo "::warning::A second phone named Sara was not told apart as Sara 2"
+pg '{"op":"bye","g":"gsara00005","n":"Sara"}'; sleep 0.5
 # The song's words (the pane's choice is kept; the hook picks it for the shot); a sheet Back
 # left up gets one more Back first (run 352's words and rest shots were of the sheet)
 if [ "${psa:-0}" -le "${psb:-0}" ]; then key BACK; sleep 1.5; fi

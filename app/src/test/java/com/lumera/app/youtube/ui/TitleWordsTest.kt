@@ -22,6 +22,12 @@ class TitleWordsTest {
     }
 
     @Test
+    fun aSpelledYearInAJapaneseTitleIsHeldByWordJoiners() {
+        val held = cjkKeepWords("\u4EAC\u90FD 1 9 8 0")
+        assertTrue(held, held.contains("1\u2060\u00A0\u20609\u2060\u00A0\u20608\u2060\u00A0\u20600"))
+    }
+
+    @Test
     fun fullwidthDigitsAreJoined() {
         val held = cjkKeepWords("\uFF11\uFF19\uFF18\uFF10")
         assertEquals("\uFF11\u2060\uFF19\u2060\uFF18\u2060\uFF10", held)
