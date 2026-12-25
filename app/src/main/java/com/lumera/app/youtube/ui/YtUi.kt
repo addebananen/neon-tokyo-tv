@@ -1447,7 +1447,9 @@ internal fun withoutOwnName(title: String, own: String?): String {
     return if (mark.isEmpty()) rest else if (mark.last() == '\u3011') "$mark$rest" else "$mark $rest"
 }
 
-private val CLOSE_BAR = Regex("""(?<=\S)[\u2502\uFF5C]""")
+// (a bar already held by a no-break space before it is left as it is: round 38's tests found a
+// second, joining mark put in front of it)
+private val CLOSE_BAR = Regex("""(?<=[^\s\u00A0])[\u2502\uFF5C]""")
 private val NUMBERED = Regex("""\b(Season|Part|Pt\.|Episode|Ep\.|Vol\.|Volume|Chapter|Book|Act|Day|Week|Round|Game|Level|No\.)\s+(\d+)""", RegexOption.IGNORE_CASE)
 
 
