@@ -279,7 +279,13 @@ if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER; sleep 2
   key DPAD_CENTER; sleep 4
 fi
-wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app showed no rows at its first start"
+# (and past Who's watching?, as the motion pass does: without this press every health run until 745
+# measured the film app standing on that page, with no rows, no posters and no hero)
+key DPAD_CENTER
+if ! wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40; then
+  adb exec-out screencap -p > "$OUT/health-films-first.png"
+  warn "the film app showed no rows at its first start (health-films-first.png)"
+fi
 # (its screen finished behind Home, so a new one is made in the process that runs: a real warm
 # start, not a task brought to the front with no time of its own, the speed critic, round 8. A
 # cleared task did not do it (MainActivity is singleTask: LaunchState UNKNOWN), nor did Back,
@@ -318,6 +324,9 @@ for _ in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && b
 start_home > /dev/null; sleep 8
 sample base
 
+# Past the film app's Who's watching?, where it asks (its screen made again each cycle): the soak
+# walked only that page before run 745, so its rows, posters and title pages were never in the sums
+films_in() { screen_has "watching?" && { key DPAD_CENTER; sleep 6; }; return 0; }
 cycle() {
   start_home > /dev/null; sleep 4
   key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_UP
@@ -325,9 +334,12 @@ cycle() {
   adb shell am start -n "$HOME_ACT" --es panel settings > /dev/null 2>&1; sleep 5; key DPAD_DOWN DPAD_DOWN; key BACK; sleep 2
   adb shell am start -n "$HOME_ACT" --es panel themes > /dev/null 2>&1; sleep 6; key DPAD_RIGHT DPAD_RIGHT; key BACK; sleep 2
   adb shell am start -n "$FILMS_ACT" > /dev/null 2>&1; sleep 7
+  films_in
   key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_DOWN; sleep 2
+  # (a title's own page too: its backdrop, cast and episodes come and go with it)
+  key DPAD_CENTER; sleep 6; key DPAD_DOWN; sleep 1; key BACK; sleep 2
   # Back out of the film app all the way (its screens are finished, not only covered)
-  for _ in 1 2 3 4; do case "$(resumed)" in *MainActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
+  for _ in 1 2 3 4 5 6; do case "$(resumed)" in *MainActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
   adb shell am start -n "$YT_ACT" > /dev/null 2>&1; sleep 7
   key DPAD_RIGHT DPAD_DOWN DPAD_RIGHT; sleep 2
   for _ in 1 2 3 4; do case "$(resumed)" in *YouTubeActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
