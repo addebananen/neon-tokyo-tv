@@ -196,6 +196,7 @@ class HomeViewModel @Inject constructor(
         val mixedRows: List<HomeRowItem> = emptyList(),
         val rows: List<HomeRow> = emptyList(),
         val hubRows: List<HubGroupRow> = emptyList(),
+        /** What was left part way (the finished ones stay in the database). */
         val history: List<WatchHistoryEntity> = emptyList(),
         val seriesNextUp: List<com.lumera.app.data.model.SeriesNextUpEntity> = emptyList(),
         val isLoading: Boolean = true,
@@ -773,6 +774,9 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** When the profile last watched anything, finished ones too (the smart rows are as old as this). */
+    private var lastWatchedAt = 0L
+
     /** When the rows on the screen were asked for (elapsed realtime). */
     private var rowsAt = 0L
 
@@ -833,8 +837,7 @@ class HomeViewModel @Inject constructor(
         ) {
             isRestoringPosition = true
             // Tonight's episodes move on with the clock: rebuild stale smart rows quietly
-            val historyStamp = _state.value.history.maxOfOrNull { it.lastWatched } ?: 0L
-            if (screenName == "home" && currentProfileId != null && smartHome.cached(currentProfileId, historyStamp) == null) {
+            if (screenName == "home" && currentProfileId != null && smartHome.cached(currentProfileId, lastWatchedAt) == null) {
                 refreshSmartRows(currentProfileId)
             }
             return
@@ -879,16 +882,18 @@ class HomeViewModel @Inject constructor(
             // Load History + Series Next Up only for Home
             if (screenName == "home") {
                 launch {
-                    dao.getWatchHistory().distinctUntilChanged().collect { history ->
+                    dao.getUnfinishedHistory().distinctUntilChanged().collect { history ->
                         _state.update { it.copy(history = history) }
                     }
                 }
+                launch { dao.getLastWatchedAt().collect { lastWatchedAt = it ?: 0L } }
                 launch {
                     dao.getActiveSeriesNextUp().distinctUntilChanged().collect { nextUp ->
                         _state.update { it.copy(seriesNextUp = nextUp) }
                     }
                 }
             } else {
+                lastWatchedAt = 0L
                 _state.update { now -> now.copy(history = emptyList(), seriesNextUp = emptyList()) }
             }
 

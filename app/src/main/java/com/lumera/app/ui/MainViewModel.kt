@@ -98,10 +98,11 @@ class MainViewModel @Inject constructor(
     private fun startStremioWatchSync() {
         stremioSyncJob?.cancel()
         stremioSyncJob = viewModelScope.launch(Dispatchers.IO) {
-            if (!stremioWatchSync.appliesNow()) return@launch
+            // (it does nothing for a profile the account isn't kept with; asked each time, so an
+            // account linked, or given to this profile, later on is kept too)
             stremioWatchSync.sync()
             launch {
-                dao.getWatchHistory()
+                dao.getLastWatchedAt()
                     .drop(1)
                     .debounce(STREMIO_PUSH_DELAY_MS)
                     // the player saves progress every 10 s: one push per half minute at most while watching

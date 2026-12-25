@@ -45,9 +45,14 @@ class StremioWatchSync @Inject constructor(
         try {
             val items = datastore.get(key, emptyList())
             val since = if (pullAll) 0L else prefs.getLong("pull_$stamp", 0L)
-            val pulled = absorb(items, since)
-            val pushed = push(key, items, prefs.getLong("push_$stamp", 0L))
-            prefs.edit().putLong("pull_$stamp", startedAt).putLong("push_$stamp", startedAt).apply()
+            val seen = if (pullAll) null else prefs.getStringSet("seen_$stamp", null)
+            val pulled = absorb(profileId, items, since, seen)
+            val pushedItems = push(profileId, key, items, prefs.getLong("push_$stamp", 0L))
+            val pushed = pushedItems.size
+            prefs.edit()
+                .putLong("pull_$stamp", startedAt).putLong("push_$stamp", startedAt)
+                .putStringSet("seen_$stamp", seenIn(items.associateBy { it.str("_id") } + pushedItems, startedAt))
+                .apply()
             if (pulled + pushed > 0) Log.i(TAG, "Stremio Continue watching: $pulled in, $pushed out")
         } catch (e: StremioDatastore.AuthException) {
             Log.w(TAG, "Stremio sign-in no longer works: ${e.message}")
@@ -56,8 +61,19 @@ class StremioWatchSync @Inject constructor(
         }
     }
 
-    /** Stremio items with progress, changed since [since], into this profile's history. */
-    private suspend fun absorb(items: List<JsonObject>, since: Long): Int {
+    /** What each of the account's recent items said, as [isNews] asks at the next sync. */
+    private fun seenIn(items: Map<String, JsonObject>, at: Long): Set<String> =
+        items.mapNotNull { (id, item) -> lastWatchedOf(item).takeIf { it > at - LATE_MS }?.let { seenMark(id, it) } }.toSet()
+
+    private fun lastWatchedOf(item: JsonObject): Long =
+        HandoffProtocol.parseIso(item.get("state")?.takeIf { it.isJsonObject }?.asJsonObject?.str("lastWatched")).takeIf { it > 0L }
+            ?: HandoffProtocol.parseIso(item.str("_mtime"))
+
+    /**
+     * Stremio items with progress, changed since [since], into [profileId]'s history: that
+     * profile's by name, as another may have been chosen while the account answered.
+     */
+    private suspend fun absorb(profileId: Int, items: List<JsonObject>, since: Long, seen: Set<String>?): Int {
         var n = 0
         val oldest = System.currentTimeMillis() - MAX_PULL_AGE_MS
         for (item in items) {
@@ -65,16 +81,15 @@ class StremioWatchSync @Inject constructor(
             if (type != "movie" && type != "series") continue
             val itemId = item.str("_id").takeIf { it.isNotBlank() } ?: continue
             val state = item.get("state")?.takeIf { it.isJsonObject }?.asJsonObject ?: continue
-            val lastWatched = HandoffProtocol.parseIso(state.str("lastWatched")).takeIf { it > 0L }
-                ?: HandoffProtocol.parseIso(item.str("_mtime"))
-            if (lastWatched <= since || lastWatched < oldest) continue
+            val lastWatched = lastWatchedOf(item)
+            if (lastWatched < oldest || !isNews(itemId, lastWatched, since, seen)) continue
             val video = state.str("video_id").ifBlank { if (type == "movie") itemId else "" }
             if (video.isBlank() || (type == "series" && !isEpisodeId(video))) continue
             val offset = state.num("timeOffset").coerceAtLeast(0L)
             val duration = state.num("duration").coerceAtLeast(0L)
             val flagged = state.num("flaggedWatched") > 0L
             if (offset <= 0L && !flagged) continue
-            val local = dao.getHistoryItem(video)
+            val local = dao.getHistoryItemOf(profileId, video)
             if (local != null && local.lastWatched >= lastWatched - SAME_CHANGE_MS) continue
             val name = item.str("name")
             val title = if (type == "series") {
@@ -86,7 +101,7 @@ class StremioWatchSync @Inject constructor(
                 local != null && local.duration > 0L && !local.isShare -> local.duration
                 else -> offset + 1L
             }
-            dao.upsertHistory(
+            dao.insertHistoryRows(listOf(
                 WatchHistoryEntity(
                     id = video,
                     title = local?.title ?: title,
@@ -98,20 +113,21 @@ class StremioWatchSync @Inject constructor(
                     lastWatched = lastWatched,
                     type = type,
                     watched = flagged && offset == 0L,
-                    scrobbled = local?.scrobbled ?: false
+                    scrobbled = local?.scrobbled ?: false,
+                    profileId = profileId
                 )
-            )
+            ))
             n++
         }
         return n
     }
 
-    /** This profile's history changed since [since] as Stremio items, merged into the account's own. */
-    private suspend fun push(key: String, items: List<JsonObject>, since: Long): Int {
+    /** [profileId]'s history changed since [since] as Stremio items, merged into the account's own; what was sent. */
+    private suspend fun push(profileId: Int, key: String, items: List<JsonObject>, since: Long): Map<String, JsonObject> {
         val remote = items.associateBy { it.str("_id") }
         val out = LinkedHashMap<String, JsonObject>()
-        val changed = dao.getAllWatchHistoryOnce()
-            .filter { it.lastWatched > since && !it.isShare && it.duration > 0L && (it.type == "movie" || it.type == "series") }
+        val changed = dao.getHistorySinceOf(profileId, since)
+            .filter { !it.isShare && it.duration > 0L && (it.type == "movie" || it.type == "series") }
             .sortedBy { it.lastWatched }
         for (e in changed) {
             val video = e.id
@@ -141,7 +157,7 @@ class StremioWatchSync @Inject constructor(
             out[itemId] = it
         }
         if (out.isNotEmpty()) datastore.put(key, out.values.toList())
-        return out.size
+        return out
     }
 
     private fun seriesName(e: WatchHistoryEntity): String =
@@ -158,6 +174,22 @@ class StremioWatchSync @Inject constructor(
         private const val SAME_CHANGE_MS = 5_000L
         /** On a first sync, only what was watched in the last two months comes in. */
         private const val MAX_PULL_AGE_MS = 60L * 24 * 3_600_000L
+
+        /** How late a change made elsewhere may reach the account and still come in (a phone that was offline). */
+        private const val LATE_MS = 7L * 24 * 3_600_000L
+
+        internal fun seenMark(id: String, lastWatched: Long) = "$id|$lastWatched"
+
+        /**
+         * Whether an item of the account's is news here. Its time is when it was watched, not when
+         * it reached the account: a film stopped on the phone seconds before a sync, or watched on
+         * a plane, arrives with a time before [since], so within [LATE_MS] what counts is whether
+         * the last sync saw it as it is ([seen]; null before the first, or when all is asked for).
+         * What was seen and taken away here since stays away.
+         */
+        internal fun isNews(id: String, lastWatched: Long, since: Long, seen: Set<String>?): Boolean =
+            if (seen == null) lastWatched > since
+            else lastWatched > since - LATE_MS && seenMark(id, lastWatched) !in seen
 
         fun isEpisodeId(id: String): Boolean {
             val p = id.split(':')
