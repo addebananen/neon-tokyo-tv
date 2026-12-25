@@ -12,7 +12,7 @@ object StatusLink {
     fun ask(command: String, timeoutMs: Int): String? = runCatching {
         Socket().use { s ->
             s.connect(InetSocketAddress("127.0.0.1", SiriStatusServer.PORT), 800)
-            s.soTimeout = timeoutMs
+            s.soTimeout = timeoutMs * com.lumera.app.os.OsHealth.patience
             s.getOutputStream().apply { write("$command\n".toByteArray()); flush() }
             s.getInputStream().bufferedReader().readLine()
         }

@@ -61,6 +61,7 @@ sample() {
   if [ -n "$line" ]; then
     echo "$line" | tee -a "$OUT/health-samples.txt"
     hlog | grep "threads $1:" | tail -n 1 | sed 's/.*NeonHealth: //' >> "$OUT/health-threads.txt"
+    hlog | grep "files $1:" | tail -n 1 | sed 's/.*NeonHealth: //' >> "$OUT/health-files.txt"
   else
     warn "no health sample for $1 (the app's probe didn't answer)"
   fi
@@ -609,11 +610,17 @@ if [ -n "$first" ] && [ -n "$last" ]; then
   r1=$(grep "^sample round1 " "$OUT/health-samples.txt" | head -n 1)
   jwarm=$(field java "$first"); [ -n "$r1" ] && [ "$(field java "$r1")" -gt "$jwarm" ] && jwarm=$(field java "$r1")
   djava=$(( ($(field java "$last") - jwarm) / 1024 ))
-  dthreads=$(( $(field threads "$last") - $(field threads "$first") ))
-  dfds=$(( $(field fds "$last") - $(field fds "$first") ))
-  md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB (from rounds 1-2's higher), threads ${dthreads}, open files ${dfds}."
-  [ "$dthreads" -gt 12 ] && fail "threads grew by $dthreads over $((CYCLES - 2)) rounds (a thread leak: see health-threads.txt)"
-  [ "$dfds" -gt 40 ] && fail "open files grew by $dfds over $((CYCLES - 2)) rounds (a file/socket leak)"
+  # (threads and open files stand between bounds: a connection is kept a minute or five after its
+  # request, and with the film app's catalogs in the soak one round had 14 threads and 73 files
+  # more than round 2 with nothing kept, run 749: 92 98 87 98 106 and 566 676 640 623 639. A leak
+  # never comes down again, so it is the least of the last two rounds against the most of rounds 2-3)
+  of() { grep "^sample round$2 " "$OUT/health-samples.txt" | head -n 1 | tr ' ' '\n' | sed -n "s/^$1=//p"; }
+  grown() { local a b c d; a=$(of "$1" 2); b=$(of "$1" 3); c=$(of "$1" $((CYCLES - 1))); d=$(of "$1" "$CYCLES"); b=${b:-$a}; c=${c:-$d}; [ "$b" -gt "$a" ] && a=$b; [ "$d" -lt "$c" ] && c=$d; echo $((c - a)); }
+  dthreads=$(grown threads)
+  dfds=$(grown fds)
+  md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB (from rounds 1-2's higher), threads ${dthreads}, open files ${dfds} (the least of the last two rounds against the most of rounds 2-3)."
+  [ "$dthreads" -gt 6 ] && fail "threads grew by $dthreads and stayed (a thread leak: see health-threads.txt)"
+  [ "$dfds" -gt 20 ] && fail "open files grew by $dfds and stayed (a file/socket leak: see health-files.txt)"
   # (the speed critic, round 7: 8dfe8830's 27 MB of kept depth bytes passed green; runs since
   # round 2 of this pass measured Java -1..+1 MB and PSS -9..0 MB)
   if [ "$djava" -gt 10 ]; then fail "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds (fails past 10 MB)"
@@ -694,6 +701,6 @@ grep "NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" | sed 's/.*NeonHealth: 
 md '```'
 md ""
 md "First stack of each kind: health-strict.txt. Freezes: health-stalls.txt (Android's own dumps of the first ones, RenderThread included: health-stall-dumps.txt)."
-md "Threads by name per round: health-threads.txt. The app's own journal: health-journal.txt."
+md "Threads by name per round: health-threads.txt, open files by kind: health-files.txt. The app's own journal: health-journal.txt."
 cat "$SUMMARY"
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

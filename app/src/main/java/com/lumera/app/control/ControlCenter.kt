@@ -499,7 +499,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private val sleepTick = object : Runnable {
         override fun run() = sleepStep()
     }
-    private val idle = Runnable { if (SystemClock.uptimeMillis() - lastKey >= IDLE_MS - 50) close() }
+    private val idleMs get() = IDLE_MS * com.lumera.app.os.OsHealth.patience
+    private val idle = Runnable { if (SystemClock.uptimeMillis() - lastKey >= idleMs - 50) close() }
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -571,7 +572,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 if (action == KeyEvent.ACTION_DOWN) {
                     lastKey = SystemClock.uptimeMillis()
                     handler.removeCallbacks(idle)
-                    handler.postDelayed(idle, IDLE_MS)
+                    handler.postDelayed(idle, idleMs)
                     press(code, event.repeatCount)
                 } else if (action == KeyEvent.ACTION_UP && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE)) {
                     back()
@@ -657,7 +658,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         lastKey = SystemClock.uptimeMillis()
         if (isOpen) {
             handler.removeCallbacks(idle)
-            handler.postDelayed(idle, IDLE_MS)
+            handler.postDelayed(idle, idleMs)
         }
         val page = Shortcuts.page(shortcut)
         if (page != null) {
@@ -770,7 +771,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         CcShown.on = true
         sounds?.open()
         lastKey = SystemClock.uptimeMillis()
-        handler.postDelayed(idle, IDLE_MS)
+        handler.postDelayed(idle, idleMs)
         if (page != CcPage.Main) show(page)
         openFocus?.let { f -> if (CcLayout.CELLS.any { it.item == f }) model.focus = f }
         openFocus = null

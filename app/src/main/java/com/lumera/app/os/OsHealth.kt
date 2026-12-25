@@ -126,6 +126,14 @@ object OsHealth {
     @Volatile var tideScaleTest: Float? = null
         private set
 
+    /**
+     * How much longer than on the box a wait may last: Android's own multiplier for hardware far
+     * slower than a device, which the CI sets on its emulators (drawn on the CPU, a frame can take
+     * seconds there). 1 on every real device.
+     */
+    @Volatile var patience = 1
+        private set
+
     /** When an activity of the OS last came to the front (uptime ms): someone is at the TV. */
     @Volatile var lastActiveAt = 0L
         private set
@@ -148,6 +156,7 @@ object OsHealth {
             dir = runCatching { File(app.getExternalFilesDir(null) ?: app.filesDir, "health").apply { mkdirs() } }.getOrNull()
             write("start pid ${android.os.Process.myPid()} ${processName()}")
             if (Build.VERSION.SDK_INT >= 30) runCatching { exits() }.onFailure { Log.w(TAG, "exit reasons: ${it.message}") }
+            if (emulator()) patience = prop("ro.hw_timeout_multiplier").toIntOrNull()?.coerceIn(1, 10) ?: 1
             testing = prop("debug.neon.health") == "1"
             if (testing) {
                 tideScaleTest = prop("debug.neon.tidescale").toFloatOrNull()?.takeIf { it > 0f && it < 1f }
@@ -614,6 +623,20 @@ object OsHealth {
             .groupingBy { it.replace(Regex("[-_ #]*\\d+$"), "").ifBlank { "?" } }.eachCount()
             .entries.sortedByDescending { it.value }.take(12)
         Log.i(TAG, "threads $label: " + names.joinToString(", ") { "${it.key}=${it.value}" })
+        // Open files by kind, the same way
+        val kinds = File("/proc/self/fd").list().orEmpty()
+            .mapNotNull { runCatching { android.system.Os.readlink("/proc/self/fd/$it") }.getOrNull() }
+            .groupingBy(::fileKind).eachCount().entries.sortedByDescending { it.value }.take(14)
+        Log.i(TAG, "files $label: " + kinds.joinToString(", ") { "${it.key}=${it.value}" })
+    }
+
+    /** What an open file is, from its link in /proc: "socket", "eventfd", or where a real file lies. */
+    private fun fileKind(link: String): String = when {
+        !link.startsWith("/") -> link.substringAfter("anon_inode:").substringBefore(":").trim('[', ']')
+        link.startsWith("/data/app/") -> "the app's own files"
+        link.contains("/files/") || link.contains("/cache/") || link.contains("/databases/") ->
+            link.substringAfter(app.packageName + "/").split("/").take(2).joinToString("/")
+        else -> link.trimStart('/').split("/", ":").take(2).joinToString("/").replace(Regex("\\d+"), "").take(28)
     }
 
     private fun strictSummary() {

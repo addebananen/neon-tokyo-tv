@@ -1616,7 +1616,13 @@ if [ -n "$rkey" ]; then
   sleep 4
   adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
   sleep 4
-  for k in down down up; do
+  # (a bridge just started on a slow emulator answers late: the first key is pressed until it does)
+  for i in $(seq 1 8); do
+    r=$(curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"down"}' "http://127.0.0.1:18765/api/key"); echo "$r" >> "$pc"
+    case "$r" in *'"ok"'*) break ;; esac
+    sleep 3
+  done
+  for k in down up; do
     curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d "{\"key\":\"$k\"}" "http://127.0.0.1:18765/api/key" >> "$pc"; echo >> "$pc"
     sleep 1
   done
