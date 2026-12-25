@@ -309,6 +309,25 @@ internal object YtFocusSpot {
     val keepSmall: Boolean get() = smallBy.isNotEmpty()
     fun holdSmall(by: Any, on: Boolean) { if (on) { if (smallBy.none { it === by }) smallBy.add(by) } else smallBy.removeAll { it === by } }
     internal var owner: Any? = null
+    /**
+     * The card's own picture inside [rect] and its corner, for the ring an open card menu leaves on
+     * it: the same ring as the card's focus, round the picture (looks critic round 35 found a ring
+     * round the whole card under the menu, m-71, and round the picture alone everywhere else, m-90).
+     */
+    var picture: androidx.compose.ui.geometry.Rect? = null
+    var pictureCorner: androidx.compose.ui.unit.Dp = 0.dp
+    internal var pictureOwner: Any? = null
+}
+
+/** Neon Tokyo OS: tells [YtFocusSpot] where this card's picture is while the card has the focus. */
+internal fun Modifier.ytPictureSpot(focused: Boolean, corner: androidx.compose.ui.unit.Dp): Modifier = if (!com.lumera.app.os.NeonOs.active) this else this.composed {
+    val me = remember { Any() }
+    androidx.compose.runtime.DisposableEffect(focused) {
+        onDispose { if (YtFocusSpot.pictureOwner === me) { YtFocusSpot.pictureOwner = null; YtFocusSpot.picture = null } }
+    }
+    this.then(Modifier.onGloballyPositioned { c ->
+        if (focused) { YtFocusSpot.pictureOwner = me; YtFocusSpot.picture = c.boundsInRoot(); YtFocusSpot.pictureCorner = corner }
+    })
 }
 
 /** Neon Tokyo OS: tells [YtFocusSpot] where this item is while it has the focus. */

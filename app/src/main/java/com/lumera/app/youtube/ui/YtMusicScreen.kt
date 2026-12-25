@@ -1149,10 +1149,25 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
     }
     val list = rows
     when {
-        list == null -> if (NeonOs.active) Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // (said under the spinner, as the lyrics' is: looks critic round 28, m-139)
-            NeonSpinner(size = 32.dp)
-            Text("Looking for related songs\u2026", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
+        // (Neon Tokyo OS: the rows to come as quiet shapes, breathing, where they will stand, the
+        // heading's place too, and the words under them: looks critic round 35 asked for the
+        // shapes of the list rather than a spinner in the middle of the pane)
+        list == null -> if (NeonOs.active) Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp)) {
+            val breath = loadingBreath()
+            Column(Modifier.graphicsLayer { alpha = breath.value }) {
+                Box(Modifier.padding(start = 8.dp, top = 3.dp, bottom = 9.dp).width(132.dp).height(9.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.08f)))
+                listOf(0.74f, 0.58f, 0.66f, 0.5f, 0.7f).forEachIndexed { i, w ->
+                    Row(Modifier.fillMaxWidth().padding(8.dp).padding(top = if (i == 0) 0.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f)))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Box(Modifier.fillMaxWidth(w).height(12.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.08f)))
+                            Box(Modifier.padding(top = 8.dp).fillMaxWidth(w * 0.55f).height(9.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.06f)))
+                        }
+                    }
+                }
+            }
+            Text("Looking for related songs\u2026", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(start = 8.dp, top = 12.dp))
         } else Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 32.dp) }
         // (centred where the spinner stood, as the lyrics pane's own notes are: looks critic round 29)
         failed && !fromTv -> Column(Modifier.fillMaxWidth().padding(top = if (NeonOs.active) 40.dp else 8.dp, start = 8.dp, end = 8.dp), horizontalAlignment = if (NeonOs.active) Alignment.CenterHorizontally else Alignment.Start) {

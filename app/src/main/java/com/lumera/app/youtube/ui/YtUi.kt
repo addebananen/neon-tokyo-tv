@@ -466,6 +466,8 @@ fun YtCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(ratio)
+                // (where the picture stands, for the ring an open menu leaves on it)
+                .ytPictureSpot(focused, if (channel) width / 2 else Yt.CardCorner)
                 // Neon Tokyo OS: the card tips toward you from where focus came, as on Apple TV
                 .then(
                     if (com.lumera.app.ui.motion.NeonMotion.enabled) {

@@ -25,6 +25,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -276,7 +279,17 @@ internal fun BoxScope.WatchMore(
 @Composable
 private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, compact: Boolean, modifier: Modifier) {
     val soft = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 12f)
+    // (looks critic round 35, m-94: the corner over the words stood empty beside the frame's top;
+    // the channel's face and name now stand there, on the frame's top line, and leave the line
+    // under the title to the views and the date. Only while the title takes two lines or fewer,
+    // so the column never runs out of room)
+    val who = now.channel.trim()
+    val channelUp = !compact && who.isNotEmpty() && playerTitle(now.title).length <= 48
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
+        if (channelUp) {
+            WatchChannel(now, who, soft)
+            Spacer(Modifier.weight(1f))
+        }
         Text(osEn("SPELAS NU", "NOW PLAYING"), style = YtType.eyebrow(11.sp).copy(color = Color.White.copy(alpha = 0.72f), shadow = soft))
         Spacer(Modifier.height(6.dp))
         CutText(
@@ -287,7 +300,7 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(6.dp))
-        val meta = listOf(now.channel, now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
+        val meta = listOf(if (channelUp) "" else now.channel, now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
         CutText(meta, style = Yt.body(14.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // (round 49: an empty line under the words while the video can't play said nothing)
         if (now.problem == null) {
@@ -302,6 +315,27 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
             // (and some air under it before "Up next": looks critic round 27 read the two as cramped, m-94)
             Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+/** The channel's face (its initial on its colour until the picture comes) and its name. */
+@Composable
+private fun WatchChannel(now: YtNowPlaying, who: String, soft: Shadow) {
+    val pic = now.channelAvatar ?: now.channelId?.let { ChannelPictures.of(it) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape)
+                .background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(who.take(1).uppercase(), style = Yt.body(15.sp, Color.White, androidx.compose.ui.text.font.FontWeight.SemiBold))
+            if (pic != null) AsyncImage(
+                coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(pic).crossfade(200).build(), null,
+                Modifier.matchParentSize().clip(CircleShape), contentScale = ContentScale.Crop
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        CutText(who, style = Yt.body(15.sp, Color.White.copy(alpha = 0.92f), androidx.compose.ui.text.font.FontWeight.Medium).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

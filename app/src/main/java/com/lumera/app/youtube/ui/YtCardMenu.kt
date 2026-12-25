@@ -426,6 +426,12 @@ fun CardMenuSheet(
         var anchorKept by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
         if (video != null) anchorKept = anchorNow
         val anchor = if (video != null) anchorNow else anchorKept
+        // (the ring round the card's picture, as its focus ring stands, where the picture lies in
+        // the card: looks critic round 35, m-71 against m-90; the page still dims round the whole card)
+        val ringAt = remember(anchor) {
+            val pic = YtFocusSpot.picture
+            if (anchor != null && pic != null && anchor.contains(pic.center) && pic.width <= anchor.width + 1f) pic to YtFocusSpot.pictureCorner else null
+        }
         // (beside its card: the page dims round the card, which stays lit with a ring, so the menu
         // reads as that card's: looks critic round 8 found the cards behind as bright as the menu
         // and the card itself unmarked. Over the video player only the ring: it is never dimmed)
@@ -448,7 +454,18 @@ fun CardMenuSheet(
                         drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f))
                         drawRoundRect(androidx.compose.ui.graphics.Color.Black, at, box, r, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
                     }
-                    drawRoundRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), at, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
+                    val ring = ringAt?.first
+                    if (ring == null) drawRoundRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), at, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
+                    else {
+                        val gap = 3.dp.toPx()
+                        drawRoundRect(
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
+                            androidx.compose.ui.geometry.Offset(ring.left - gap, ring.top - gap),
+                            androidx.compose.ui.geometry.Size(ring.width + 2 * gap, ring.height + 2 * gap),
+                            androidx.compose.ui.geometry.CornerRadius(ringAt.second.toPx() + gap),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx())
+                        )
+                    }
                 })
         }
         // (Neon Tokyo OS: the menu stood bare over Now Playing's buttons and the cards, which read as
