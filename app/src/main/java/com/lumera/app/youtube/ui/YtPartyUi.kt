@@ -268,8 +268,19 @@ private fun GuestRow(person: YtParty.Person) {
     var armed by remember(person.id) { mutableStateOf(false) }
     // (the ask lapses after a few seconds, as every other second-OK ask does: function critic round 23)
     androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4_000); armed = false } }
+    // (Neon Tokyo OS: their next song named, with its place in the queue: every guest read "1 song
+    // to come" alike; looks critic round 40, m-137)
+    val os = com.lumera.app.os.NeonOs.active
+    val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()
+    val next = if (!os) null else remember(now.upNext, now.queued, now.addedBy, person.name) {
+        now.upNext.take(now.queued).withIndex().firstOrNull { now.addedBy[it.value.id] == person.name }
+    }
     val note = when {
         armed -> "OK again removes them"
+        next != null -> {
+            val t = playerTitle(next.value.title).let { if (it.length > 26) it.take(25).trimEnd(' ', ',', '-', '\u00B7') + "\u2026" else it }
+            "$t  \u00B7  #${next.index + 1}" + if (person.songs > 1) "  \u00B7  +${person.songs - 1}" else ""
+        }
         person.songs == 1 -> "1 song to come"
         person.songs > 1 -> "${person.songs} songs to come"
         else -> "No songs queued"

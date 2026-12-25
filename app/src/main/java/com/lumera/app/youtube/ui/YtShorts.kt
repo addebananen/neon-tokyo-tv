@@ -406,7 +406,7 @@ internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Bo
  * whole). Fetched only while it shows.
  */
 @Composable
-internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null) {
+internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null, width: androidx.compose.ui.unit.Dp = 340.dp) {
     val chatContext = androidx.compose.ui.platform.LocalContext.current
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
     // (Neon Tokyo OS: the message pinned over the chat, on its own line at the panel's top, as
@@ -490,7 +490,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
     // its LIVE line its eyebrow inside, on the 22 dp inset: the see-through pool, its own corner
     // and a black header floating apart read as three things; looks critic round 20, m-102)
     Column(
-        if (os) modifier.width(340.dp).clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
+        if (os) modifier.width(width).clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp)).padding(top = 16.dp, bottom = 10.dp)
         else modifier.width(320.dp),
         verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)

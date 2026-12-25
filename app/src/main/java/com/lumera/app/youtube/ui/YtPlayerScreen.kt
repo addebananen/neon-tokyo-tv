@@ -779,8 +779,8 @@ fun YtPlayerScreen(
                         // found the words running under its last messages)
                         // (Neon Tokyo OS: its own 340 dp and 55 dp margin, and the panel that waits for the
                         // chat too: run 697's words ran under the waiting panel, m-103)
-                        now.chatKey != null && chatShown(now) && !browseShown -> if (os) 340f + 55f else 320f + 40f
-                        chatWaiting && !browseShown -> 340f + 55f
+                        now.chatKey != null && chatShown(now) && !browseShown -> if (os) 440f + 55f else 320f + 40f
+                        chatWaiting && !browseShown -> 440f + 55f
                         else -> 0f
                     }
                     // (and never nearer the screen's edges than the OS's keylines: run 414's words,
@@ -934,7 +934,9 @@ fun YtPlayerScreen(
         val chat = now.chatKey
         if (os && chat != null && chatShown(now) && !browseShown && menu == null) {
             LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else if (os) 36.dp else 48.dp), compact = controls, watching = now.views,
-                replayAt = if (chatIsReplay(now)) ({ player.currentPosition }) else null)
+                replayAt = if (chatIsReplay(now)) ({ player.currentPosition }) else null,
+                // (the player's sheets' own 440 dp: looks critic round 40 counted four panel widths)
+                width = 440.dp)
         }
         // (a live video with its chat on whose details haven't come: the chat's place says so, as the
         // description does, never a bare picture; looks critic round 28, m-102)
@@ -947,7 +949,7 @@ fun YtPlayerScreen(
             val asksOver = com.lumera.app.youtube.YtPlayback.liveAsksOver.collectAsState().value == now.video?.id
             Column(
                 // (on the foot line every panel at the lower right keeps, 36 dp: looks critic round 29)
-                Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 36.dp).width(340.dp)
+                Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 36.dp).width(440.dp)
                     .clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp)).padding(horizontal = 22.dp, vertical = 16.dp)
             ) {
@@ -2420,7 +2422,8 @@ private fun StatsForNerds() {
             // edge round it: a grey see-through slab stood apart from every other panel; looks
             // critic round 15)
             .padding(start = if (com.lumera.app.os.NeonOs.active) 56.dp else 48.dp, top = 40.dp)
-            .widthIn(max = 760.dp)
+            // (Neon Tokyo OS: the reading panels' 600 dp: looks critic round 40 counted four widths)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.width(600.dp) else Modifier.widthIn(max = 760.dp))
             // (the sheets' own corner, glow edge and eyebrow heading: it stood apart from every
             // other panel with neither; looks critic round 20, m-81)
             .clip(RoundedCornerShape(if (com.lumera.app.os.NeonOs.active) 24.dp else 16.dp))
