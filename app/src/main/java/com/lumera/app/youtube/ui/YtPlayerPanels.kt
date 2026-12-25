@@ -692,8 +692,9 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play).onFocusChanged { playHas = it.hasFocus }) { onPlay() }
+                // (the end card's name and place for it: looks critic round 34)
+                onReplay?.let { TextChip("Watch from the start") { it() } }
                 TextChip("Cancel") { onCancel() }
-                onReplay?.let { TextChip("From the start") { it() } }
             }
         }
         return
@@ -793,6 +794,11 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
     val first = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { first.requestFocus() }; delay(50) } }
+    // (a replay that YouTube names late, while More videos held the focus as the only way on, takes
+    // the focus as the card's first chip: function critic round 34)
+    LaunchedEffect(live && next == null && onReplay != null) {
+        if (live && next == null && onReplay != null) repeat(6) { runCatching { first.requestFocus() }; delay(50) }
+    }
     Column(
         modifier
             // (the sheets' own foot and side lines: looks critic round 29 found 48 dp beside their 36)
@@ -852,8 +858,11 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             val focus = Modifier.focusRequester(first).onFocusChanged { has = it.hasFocus }
             if (!live) TextChip("Play again", lit = true, modifier = focus) { onAgain() }
             // (a stream that ended and is a replay now: from its start; function critic round 32)
-            if (live && onReplay != null) TextChip("Watch from the start", lit = next == null, modifier = if (next == null) focus else Modifier) { onReplay() }
+            // (one name and one place for the replay on both cards, after Play now: looks critic
+            // round 34 found "From the start" last on the countdown and "Watch from the start"
+            // first here)
             if (next != null) TextChip("Play now", lit = live, modifier = if (live) focus else Modifier) { onNext() }
+            if (live && onReplay != null) TextChip("Watch from the start", lit = next == null, modifier = if (next == null) focus else Modifier) { onReplay() }
             TextChip("More videos", modifier = if (live && next == null && onReplay == null) focus else Modifier) { onMore() }
         }
     }

@@ -303,7 +303,11 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.key) {
                     // (through the player's own toggle: after a song ended or stopped, flipping playWhenReady did nothing)
-                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { if (NeonOs.active) YtPlayback.togglePause() else player.playWhenReady = !player.playWhenReady; true }
+                    // (Neon Tokyo OS: a remote's own Play plays and its Pause pauses; only Play/Pause
+                    // toggles: function critic round 34 found Play pausing a playing song)
+                    Key.MediaPlay -> { if (NeonOs.active) YtPlayback.resume() else player.playWhenReady = !player.playWhenReady; true }
+                    Key.MediaPause -> { if (NeonOs.active) YtPlayback.hold() else player.playWhenReady = !player.playWhenReady; true }
+                    Key.MediaPlayPause -> { if (NeonOs.active) YtPlayback.togglePause() else player.playWhenReady = !player.playWhenReady; true }
                     Key.MediaNext -> { YtPlayback.next(context); true }
                     Key.MediaPrevious -> { YtPlayback.previous(context); true }
                     Key.MediaFastForward -> { val t = player.currentPosition + 10_000; player.seekTo(t); pos.longValue = t; true }

@@ -429,6 +429,10 @@ internal object MusicListens {
      * change, and at most every six hours, not after every song. Null with fewer than [ROW_AT]
      * songs heard, or when the radios bring under six. (Function critic rounds 11 and 12.)
      */
+    /** One artist's key everywhere in Quick picks: the name without " - Topic", any case. */
+    private fun artistKeyOf(name: String) = name.substringBefore(" - Topic").trim().lowercase()
+    private fun artistKey(v: YtVideo) = artistKeyOf(v.channel).ifBlank { v.id }
+
     suspend fun picks(): YtRow? {
         val heardAll = all()
         // (signed in, the account's liked songs seed it too, two artists of them, so a box new to
@@ -437,25 +441,28 @@ internal object MusicListens {
         val accountLoved = if (com.lumera.app.os.NeonOs.active) runCatching {
             val key = HomeRows.accountKey()
             HomeRows.likedSongsFor(key).ifEmpty { accountSeeds(key) }.filter { it.playable && it.id !in disliked() }
-                .distinctBy { it.channel.ifBlank { it.id } }.take(2)
+                .distinctBy { artistKey(it) }.take(2)
         }.getOrDefault(emptyList()) else emptyList()
         if (heardAll.size < ROW_AT && accountLoved.isEmpty()) return null
         // the two most heard artists first (a tie goes to the one heard last), one seed song each,
         // then the last two songs heard by others, so one artist heard most doesn't fill the row
         // (function critic round 14: run 570's row came from Queen's radio alone)
-        val counts = plays()
-        val top = heardAll.groupBy { it.channel.ifBlank { it.id } }.entries
-            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { counts[it.key] ?: it.value.size }.thenBy { e -> heardAll.indexOfFirst { it.channel.ifBlank { it.id } == e.key } })
+        // (plays are kept under the channel's own name; summed here under one artist key, so
+        // "Mira Vale" and "Mira Vale - Topic" are one artist in the seeds, the counts and the cap:
+        // function critic round 34)
+        val counts = plays().entries.groupBy({ artistKeyOf(it.key) }, { it.value }).mapValues { it.value.sum() }
+        val top = heardAll.groupBy { artistKey(it) }.entries
+            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { counts[it.key] ?: it.value.size }.thenBy { e -> heardAll.indexOfFirst { artistKey(it) == e.key } })
             .take(2).map { it.value.first() }
-        val lately = heardAll.filter { h -> top.none { it.channel.ifBlank { it.id } == h.channel.ifBlank { h.id } } }.distinctBy { it.channel.ifBlank { it.id } }.take(2)
+        val lately = heardAll.filter { h -> top.none { artistKey(it) == artistKey(h) } }.distinctBy { artistKey(it) }.take(2)
         // (and the two newest songs liked here, by artists not seeded yet: a like says more than a
         // play; function critic round 18 found likes changing nothing in Quick picks)
-        val picked = (top + lately).map { it.channel.ifBlank { it.id } }.toSet()
-        val loved = liked().filter { it.channel.ifBlank { it.id } !in picked && it.id !in disliked() }.distinctBy { it.channel.ifBlank { it.id } }.take(2)
-        val lovedWho = (picked + loved.map { it.channel.ifBlank { it.id } }).toSet()
-        val seeds = top + lately + loved + accountLoved.filter { it.channel.ifBlank { it.id } !in lovedWho }
+        val picked = (top + lately).map { artistKey(it) }.toSet()
+        val loved = liked().filter { artistKey(it) !in picked && it.id !in disliked() }.distinctBy { artistKey(it) }.take(2)
+        val lovedWho = (picked + loved.map { artistKey(it) }).toSet()
+        val seeds = top + lately + loved + accountLoved.filter { artistKey(it) !in lovedWho }
         if (picksRow == null) loadPicks()
-        val key = seeds.joinToString(",") { it.channel.ifBlank { it.id } }
+        val key = seeds.joinToString(",") { artistKey(it) }
         val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L
         val heard = heardAll.map { it.id }.toSet() + disliked()
         // (kept while the same artists lead and six hours haven't passed, the songs heard since
@@ -472,7 +479,7 @@ internal object MusicListens {
         while (out.size < 20 && radios.any { i < it.size }) {
             radios.forEach { l ->
                 l.getOrNull(i)?.let { v ->
-                    val who = v.channel.substringBefore(" - Topic").trim().lowercase().ifBlank { v.id }
+                    val who = artistKey(v)
                     if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 }
                 }
             }
@@ -483,7 +490,7 @@ internal object MusicListens {
         var from = "the radios"
         // (a box that has heard one artist only: more of theirs allowed in the stand-ins, or three
         // each never reached the row's six and no row came; function critic round 32)
-        val seedArtists = seeds.map { it.channel.substringBefore(" - Topic").trim().lowercase() }.filter { it.isNotBlank() }.distinct().size
+        val seedArtists = seeds.filter { it.channel.isNotBlank() }.map { artistKey(it) }.distinct().size
         val oneArtistCap = if (seedArtists < 2) 8 else 3
         if (out.size < 6) {
             Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios, YouTube's picks asked")
@@ -498,7 +505,7 @@ internal object MusicListens {
             }
             var j = 0
             while (out.size < 20 && picks.any { j < it.size }) {
-                picks.forEach { l -> l.getOrNull(j)?.let { v -> val who = v.channel.substringBefore(" - Topic").trim().lowercase().ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                picks.forEach { l -> l.getOrNull(j)?.let { v -> val who = artistKey(v); if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
                 j++
             }
             from = "YouTube's picks"
@@ -517,7 +524,7 @@ internal object MusicListens {
             }
             var k = 0
             while (out.size < 20 && found.any { k < it.size }) {
-                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = v.channel.substringBefore(" - Topic").trim().lowercase().ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = artistKey(v); if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
                 k++
             }
             if (out.size >= 6) from = "YouTube Music's search for ${artists.joinToString { it.take(20) }}"
@@ -544,7 +551,7 @@ internal object MusicListens {
         val recent = heardAll.take(5).map { it.id }.toSet()
         val nope = disliked()
         val known = heardAll.filter { it.id !in recent && it.id !in nope && row.items.none { r -> r.id == it.id } }
-            .groupBy { it.channel.ifBlank { it.id } }.entries
+            .groupBy { artistKey(it) }.entries
             .sortedByDescending { counts[it.key] ?: it.value.size }
             .mapNotNull { e -> e.value.firstOrNull() }.take(4)
         if (known.isEmpty()) return row

@@ -833,7 +833,9 @@ object YtParty {
                 val nowMs = System.currentTimeMillis()
                 if (nowMs - lastPauseAt < 3_000) { note(g, "slowpause", "Vänta ett ögonblick", "Wait a moment"); publishState(force = true); return }
                 lastPauseAt = nowMs
-                YtPlayback.togglePause()
+                // (what the phone asked for, never a toggle: a press while the song was still
+                // buffering after a seek flipped it the other way; function critic round 34)
+                if (play) YtPlayback.resume() else YtPlayback.hold()
                 event(if (play) osEn("$name startade musiken igen", "$name played the music") else osEn("$name pausade musiken", "$name paused the music"))
                 Log.i("NeonYouTube", "party ${if (play) "play" else "pause"} by $name")
                 publishState(force = true)

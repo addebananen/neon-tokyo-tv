@@ -1,0 +1,48 @@
+package com.lumera.app.youtube
+
+/**
+ * Whether two titles name one song in different takes (official video, audio, live, remaster),
+ * used to keep Up next and the end of a song from playing the same song again. Plain words only,
+ * so it is tested on the JVM (SongMatchTest).
+ */
+internal object SongMatch {
+    /** Words every upload of a song carries, left out when two titles are compared for the same song. */
+    private val SAME_SONG_STOP = setOf(
+        "official", "video", "music", "audio", "lyric", "lyrics", "visualizer", "visualiser", "hd", "4k", "hq",
+        "remaster", "remastered", "live", "mv", "ft", "feat", "the", "version", "clip", "performance"
+    )
+    // (numbers kept, one digit too: "Part 1" and "Part 2" lost theirs and read as one; function critic round 33)
+    // (sizes, rates and lengths taken out first, "1080p", "60fps", "8D", "432Hz", "1 hour", which
+    // split real takes; numbers glued to letters, "EP10", "S01E02", "Part2", read apart, and leading
+    // zeros dropped: function critic round 34)
+    private val NOISE_NUMBER = Regex("(?i)(?<![\\p{L}\\p{N}])\\d+\\s*(p|fps|k|d|hz|khz|kbps|bit|bits|hours?|hrs?|h|mins?|minutes?)(?![\\p{L}\\p{N}])")
+    private val LETTER_DIGIT = Regex("(?<=\\p{L})(?=\\p{N})|(?<=\\p{N})(?=\\p{L})")
+    internal fun titleWords(t: String) = t.lowercase().replace(NOISE_NUMBER, " ").replace(LETTER_DIGIT, " ")
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.length > 1 || (it.isNotEmpty() && it[0].isDigit()) }
+        .map { if (it[0].isDigit()) it.trimStart('0').ifEmpty { "0" } else it }
+        .toSet()
+    private val YEAR = Regex("(19|20)\\d\\d")
+
+    /**
+     * Neon Tokyo OS: whether [otherTitle] is the song or video titled [title] (by [channels]) in another
+     * take: their titles' own words compared, without the channel's name and the words every upload
+     * of a song carries. The same when 60 % or more of the larger core is shared, or when the first
+     * one's whole core, two words or more, stands inside the other's ("Glass Tide (Live at the Hall)").
+     */
+    fun same(title: String, channels: List<String>, otherTitle: String): Boolean {
+        val own = channels.flatMap { titleWords(it) }.toSet() + SAME_SONG_STOP
+        val a = titleWords(title) - own
+        if (a.isEmpty()) return false
+        val b = titleWords(otherTitle) - own
+        if (b.isEmpty()) return false
+        // (a number one has and the other lacks, other than a year, is another part, episode or
+        // day of a series, never the same song: function critic round 33 found YouTube's next
+        // episode moved to the end of Up next)
+        val na = a.filter { it[0].isDigit() && !YEAR.matches(it) }.toSet()
+        val nb = b.filter { it[0].isDigit() && !YEAR.matches(it) }.toSet()
+        if (na != nb) return false
+        val shared = (a intersect b).size
+        return shared >= 0.6f * maxOf(a.size, b.size) || (a.size >= 2 && shared == a.size)
+    }
+}

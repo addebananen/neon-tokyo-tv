@@ -1,0 +1,41 @@
+package com.lumera.app.youtube
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Made-up names only (Mira Vale, Paper Lanterns, Lantern Show). */
+class SongMatchTest {
+    private val by = listOf("Mira Vale")
+
+    @Test
+    fun anotherTakeOfTheSongIsTheSameSong() {
+        assertTrue(SongMatch.same("Mira Vale - Paper Lanterns (Official Video)", by, "Paper Lanterns (Live 2019)"))
+        assertTrue(SongMatch.same("Paper Lanterns (2009 Remaster)", by, "Paper Lanterns"))
+    }
+
+    @Test
+    fun sizesRatesAndLengthsDoNotSplitTakes() {
+        assertTrue(SongMatch.same("Paper Lanterns", by, "Paper Lanterns (1080p 60fps)"))
+        assertTrue(SongMatch.same("Paper Lanterns", by, "Paper Lanterns 8D Audio"))
+        assertTrue(SongMatch.same("Paper Lanterns", by, "Paper Lanterns 1 Hour Loop"))
+    }
+
+    @Test
+    fun episodesAndPartsOfASeriesAreNotTheSame() {
+        assertFalse(SongMatch.same("Lantern Trip Day 1", by, "Lantern Trip Day 2"))
+        assertFalse(SongMatch.same("Lantern Show EP10", by, "Lantern Show EP11"))
+        assertFalse(SongMatch.same("Lantern Show S01E02", by, "Lantern Show S01E03"))
+        assertFalse(SongMatch.same("Lantern Trip Part2", by, "Lantern Trip Part3"))
+    }
+
+    @Test
+    fun numbersGluedToLettersAndLeadingZerosReadAlike() {
+        assertTrue(SongMatch.same("Lantern Show S01E02", by, "Lantern Show S1E2 (HD)"))
+    }
+
+    @Test
+    fun aTitleOfOnlyTheChannelsNameMatchesNothing() {
+        assertFalse(SongMatch.same("Mira Vale", by, "Mira Vale - Paper Lanterns"))
+    }
+}

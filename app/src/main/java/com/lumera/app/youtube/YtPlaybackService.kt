@@ -73,5 +73,23 @@ class YtPlaybackService : MediaSessionService() {
         override fun seekToNextMediaItem() = YtPlayback.next(applicationContext)
         override fun seekToPrevious() = YtPlayback.previous(applicationContext)
         override fun seekToPreviousMediaItem() = YtPlayback.previous(applicationContext)
+
+        // Neon Tokyo OS: Play from a headset, Bluetooth or the TV's media controls at a video's end
+        // does what the remote's Play does there (the countdown's video, the replay, what is next),
+        // never the dead stream prepared again or a video started over under its countdown. The
+        // session asks prepare or a seek to the start before play at an end, so all three ask
+        // first (function critic round 34).
+        private var endTakenAt = 0L
+        private fun tookEnd(): Boolean {
+            if (android.os.SystemClock.uptimeMillis() - endTakenAt < 600) return true
+            if (!com.lumera.app.os.NeonOs.active || !YtPlayback.hasEnded()) return false
+            if (YtPlayback.playAtEnd(applicationContext)) endTakenAt = android.os.SystemClock.uptimeMillis()
+            else if (YtPlayback.state.value.video?.isLive == true) { YtPlayback.say("The stream is over"); endTakenAt = android.os.SystemClock.uptimeMillis() }
+            else return false
+            return true
+        }
+        override fun prepare() { if (!tookEnd()) super.prepare() }
+        override fun seekToDefaultPosition() { if (!tookEnd()) super.seekToDefaultPosition() }
+        override fun play() { if (!tookEnd()) super.play() }
     }
 }

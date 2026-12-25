@@ -513,6 +513,10 @@ fun YtPlayerScreen(
                                 Key.MediaPrevious -> YtPlayback.previousShort(context)
                                 Key.MediaFastForward -> seekBy(10_000)
                                 Key.MediaRewind -> seekBy(-10_000)
+                                // (a remote's own Play plays and its Pause pauses; only Play/Pause
+                                // toggles: function critic round 34)
+                                Key.MediaPlay -> YtPlayback.resume()
+                                Key.MediaPause -> YtPlayback.hold()
                                 else -> { player.playWhenReady = !player.playWhenReady }
                             }
                             return@onPreviewKeyEvent true
@@ -537,6 +541,10 @@ fun YtPlayerScreen(
                         if (os && YtPlayback.hasEnded() && e.key != Key.MediaPause) {
                             if (!YtPlayback.playAtEnd(context) && now.video?.isLive == true) { browse = true; controls = false }
                         }
+                        // (a remote's own Play plays and its Pause pauses, as HDMI-CEC remotes send
+                        // them apart; only Play/Pause toggles: function critic round 34)
+                        else if (os && e.key == Key.MediaPlay) YtPlayback.resume()
+                        else if (os && e.key == Key.MediaPause) YtPlayback.hold()
                         else player.playWhenReady = !player.playWhenReady
                         if (!sheet) show(); true
                     }
@@ -1078,7 +1086,9 @@ fun YtPlayerScreen(
                 val face = remember { captionFace(context) }
                 val fs = with(density) { (androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * capScale * screenH).toSp() }
                 Text(
-                    "${captionScaleLabel(capScale)}: captions look like this",
+                    // (and said when captions are off, so a size picked first isn't taken for one
+                    // already on screen: function critic round 34)
+                    "${captionScaleLabel(capScale)}: captions look like this" + if (now.caption < 0) " \u00B7 captions are off" else "",
                     style = androidx.compose.ui.text.TextStyle(
                         color = Color.White, fontSize = fs,
                         fontFamily = face?.let { androidx.compose.ui.text.font.FontFamily(it) }
@@ -1539,7 +1549,13 @@ private fun ControlDeck(
                 // (the next video counting down over this one's end keeps counting here while the
                 // deck hides its card: critic round 4)
                 val earlyLeft by remember(now.countdown) {
-                    derivedStateOf { if (now.countdown?.early == true) ((clock().dur - clock().pos) / 1000L).coerceAtLeast(0L) else -1L }
+                    // (from the countdown's own end and rounded up, as the card counts: the chip read
+                    // one second under the card beside it; looks critic round 34. The clock read
+                    // keeps it ticking.)
+                    derivedStateOf {
+                        val cd = now.countdown
+                        if (cd?.early == true) { clock().pos; kotlin.math.ceil((cd.at - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0L) / 1000.0).toLong().coerceAtLeast(1L) } else -1L
+                    }
                 }
                 // (Neon Tokyo OS: counting down, the next video's own picture leads the line, so what
                 // comes is seen and not only read while the deck hides the card: looks critic round 14)

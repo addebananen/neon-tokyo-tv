@@ -77,7 +77,9 @@ internal object LocalResume {
         if (hist.lastOrNull() == video.id && cards.containsKey(video.id)) return
         // (kept as a video, not a LIVE card: by the time History is opened the stream has most
         // likely ended; the player asks YouTube again either way; function critic round 32)
-        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, isLive = false)
+        // (with "WAS LIVE" where a length would stand, so the card says what it was: looks critic
+        // round 34 found a stream in History with nothing on its picture)
+        cards[video.id] = video.copy(raw = null, badge = "WAS LIVE", watchedPercent = 0, playlistId = null, playlistIndex = 0, isLive = false, durationMs = 0L)
         touch(video.id)
         persist()
         version.value++
@@ -185,7 +187,7 @@ internal object LocalResume {
                 cards[id] = YtVideo(
                     id = id, title = title, subtitle = o.optString("st"), channel = o.optString("c"),
                     channelId = o.optString("ci").takeIf { it.isNotBlank() }, thumb = o.optString("th").takeIf { it.isNotBlank() },
-                    durationMs = o.optLong("d"), badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+                    durationMs = o.optLong("d"), badge = o.optString("b").takeIf { it.isNotBlank() }, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
                     kind = YtVideo.Kind.Video, playlistId = null, playlistIndex = 0, raw = null
                 )
             }
@@ -205,7 +207,7 @@ internal object LocalResume {
         val arr = org.json.JSONArray()
         cards.values.forEach { v ->
             arr.put(org.json.JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel)
-                .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs))
+                .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs).apply { if (v.badge == "WAS LIVE") put("b", v.badge) })
         }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
     }

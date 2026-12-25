@@ -597,6 +597,9 @@ object YtPlayback {
             .build()
         val settings = YtSettings.get(context)
         countdownJob?.cancel()
+        // (a touched end card is the old video's: a later video of the same id, played again from a
+        // list, counts down as any; function critic round 34)
+        endCardTouched = null
         fetchDislikes(video)
         if (!music) fetchWatchLater(video)
         // (Neon Tokyo OS: a song's radio asked for after 6 s even when its details never come, so the
@@ -757,36 +760,8 @@ object YtPlayback {
      */
     class StandIn(val url: String, val board: String?, val boardEachMs: Int, val vtt: String?, val short: String? = null)
     @Volatile var standIn: StandIn? = null
-    /** Words every upload of a song carries, left out when two titles are compared for the same song. */
-    private val SAME_SONG_STOP = setOf(
-        "official", "video", "music", "audio", "lyric", "lyrics", "visualizer", "visualiser", "hd", "4k", "hq",
-        "remaster", "remastered", "live", "mv", "ft", "feat", "the", "version", "clip", "performance"
-    )
-    // (numbers kept, one digit too: "Part 1" and "Part 2" lost theirs and read as one; function critic round 33)
-    private fun titleWords(t: String) = t.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 || (it.isNotEmpty() && it[0].isDigit()) }.toSet()
-    private val YEAR = Regex("(19|20)\\d\\d")
-
-    /**
-     * Neon Tokyo OS: whether [other] is the song or video titled [title] (by [channels]) in another
-     * take: their titles' own words compared, without the channel's name and the words every upload
-     * of a song carries. The same when 60 % or more of the larger core is shared, or when the first
-     * one's whole core, two words or more, stands inside the other's ("Glass Tide (Live at the Hall)").
-     */
-    internal fun sameSong(title: String, channels: List<String>, other: YtVideo): Boolean {
-        val own = channels.flatMap { titleWords(it) }.toSet() + SAME_SONG_STOP
-        val a = titleWords(title) - own
-        if (a.isEmpty()) return false
-        val b = titleWords(other.title) - own
-        if (b.isEmpty()) return false
-        // (a number one has and the other lacks, other than a year, is another part, episode or
-        // day of a series, never the same song: function critic round 33 found YouTube's next
-        // episode moved to the end of Up next)
-        val na = a.filter { it[0].isDigit() && !YEAR.matches(it) }.toSet()
-        val nb = b.filter { it[0].isDigit() && !YEAR.matches(it) }.toSet()
-        if (na != nb) return false
-        val shared = (a intersect b).size
-        return shared >= 0.6f * maxOf(a.size, b.size) || (a.size >= 2 && shared == a.size)
-    }
+    /** Neon Tokyo OS: whether [other] is the song or video titled [title] (by [channels]) in another take (see [SongMatch]). */
+    internal fun sameSong(title: String, channels: List<String>, other: YtVideo): Boolean = SongMatch.same(title, channels, other.title)
 
     /** How often the stand-in was prepared again after a fault, per video. */
     private val standInTries = java.util.concurrent.ConcurrentHashMap<String, Int>()
@@ -1979,6 +1954,10 @@ object YtPlayback {
             ?.takeUnless { os && _state.value.songMode && it.playlistId?.startsWith("RD") == true }
             // (and a song without a picture of its own gets its video's still)
             ?.let { v -> if (os && v.thumb.isNullOrBlank() && v.playable) v.copy(thumb = "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg") else v }
+            // (the suggestions' own copy of it where they hold it, with its length and views: the bare
+            // "next" came first and won, the first Up next card and the countdown's facts empty;
+            // function critic round 34, m-94)
+            ?.let { n -> if (os) suggestions.firstOrNull { it.id == n.id }?.let { rich -> rich.copy(playlistId = n.playlistId ?: rich.playlistId) } ?: n else n }
         val playing = _state.value.video
         // Neon Tokyo OS: songs follow YouTube Music's own radio while one runs (the song playing is
         // in it); YouTube's video suggestions only stand in until it is read
@@ -3041,10 +3020,17 @@ object YtPlayback {
      * so a cleanly ended stream never offered "Watch from the start" (function critic round 33).
      */
     private var replayAsk: Job? = null
+    private var replayAskFor: String? = null
     private fun askForReplay(video: YtVideo) {
-        if (liveReplay == video.id || (replayAsk?.isActive == true)) return
+        // (an ask still running for another stream gives way: it kept a second stream's end from
+        // ever being asked; function critic round 34)
+        if (liveReplay == video.id || (replayAsk?.isActive == true && replayAskFor == video.id)) return
+        replayAsk?.cancel()
+        replayAskFor = video.id
         replayAsk = scope.launch {
-            for (wait in longArrayOf(0L, 30_000L, 90_000L)) {
+            // (and once more 10 min after the end: YouTube often sends the replay later than 2 min;
+            // function critic round 34)
+            for (wait in longArrayOf(0L, 30_000L, 90_000L, 480_000L)) {
                 if (wait > 0) delay(wait)
                 if (_state.value.video?.id != video.id || !hasEnded()) return@launch
                 val f = runCatching { fetchFormats(video) }.getOrNull() ?: continue
@@ -3359,7 +3345,9 @@ object YtPlayback {
         // round 30)
         // (and at the end card it plays the video again, the card put away; a stream that ended
         // goes on to its replay or what is next, never starts over: function critic rounds 31, 33)
-        if (com.lumera.app.os.NeonOs.active && hasEnded()) { app?.let { playAtEnd(it) }; return }
+        // (a stream that is over with nothing after it says so, never a press that does nothing:
+        // function critic round 34)
+        if (com.lumera.app.os.NeonOs.active && hasEnded()) { app?.let { if (!playAtEnd(it) && _state.value.video?.isLive == true) say("The stream is over") }; return }
         if (com.lumera.app.os.NeonOs.active && _state.value.endedAlone && _state.value.video?.isLive == true && player.playbackState != Player.STATE_READY) return
         if (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) {
             player.pause()
@@ -3369,6 +3357,24 @@ object YtPlayback {
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
         player.play()
     }
+
+    /**
+     * Plays, never pauses: the remote's own Play key (TV remotes over HDMI-CEC send Play and Pause
+     * apart), a guest's play: at the end what the end offers, from a stopped player it prepares
+     * again. Play on a playing video paused it, as both keys went through the toggle: function
+     * critic round 34.
+     */
+    fun resume() {
+        val player = exo ?: return
+        if (com.lumera.app.os.NeonOs.active && hasEnded()) { app?.let { if (!playAtEnd(it) && _state.value.video?.isLive == true) say("The stream is over") }; return }
+        if (com.lumera.app.os.NeonOs.active && _state.value.endedAlone && _state.value.video?.isLive == true && player.playbackState != Player.STATE_READY) return
+        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
+        if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+        player.play()
+    }
+
+    /** Pauses, never plays (the remote's own Pause key, a guest's pause). */
+    fun hold() { exo?.pause() }
 
     /** Neon Tokyo OS: how many likes and unlikes were made on this TV with an account (the party reads Liked music again on a change). */
     @Volatile var likesMadeHere = 0

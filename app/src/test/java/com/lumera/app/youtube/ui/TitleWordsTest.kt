@@ -102,6 +102,14 @@ class TitleWordsTest {
     }
 
     @Test
+    fun aBracketThatOpensTheLastLineGoesWhole() {
+        // (the line above ends with the dots: looks critic round 34)
+        val t = "Paper Lanterns at the Harbour (From the Night Bus Tapes)"
+        assertEquals("Paper Lanterns at the Harbour\u2026", cutAtWord(t, t.indexOf('('), 45))
+        assertEquals("Paper Lanterns at the Harbour\u2026", cutAtWord(t, t.indexOf('(') - 1, 45))
+    }
+
+    @Test
     fun aCutLineEndsOnAWholeWordWithNoMarkBeforeTheDots() {
         // (spaces and marks off together: no comma left before the dots; looks critic round 32)
         assertEquals("Mira Vale\u2026", cutAtWord("Mira Vale, (Night Bus)", 0, 13))

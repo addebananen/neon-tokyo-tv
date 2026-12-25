@@ -273,8 +273,18 @@ internal object ChannelPictures {
     fun keep(id: String, url: String) {
         if (prefs == null && known.size >= 200 && !known.containsKey(id)) return
         if (known.put(id, url) == url) return
-        prefs?.let { p -> p.edit().putString("all", synchronized(known) { org.json.JSONObject(known.toMap()) }.toString()).apply() }
+        if (prefs == null) return
+        // (written once a row of pictures has come in, off the main thread: each picture wrote the
+        // whole list of 500 there as it came; function critic round 34)
+        writeJob?.cancel()
+        writeJob = writeScope.launch {
+            kotlinx.coroutines.delay(2_000)
+            val all = synchronized(known) { org.json.JSONObject(known.toMap()) }.toString()
+            prefs?.edit()?.putString("all", all)?.apply()
+        }
     }
+    private val writeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    @Volatile private var writeJob: kotlinx.coroutines.Job? = null
     fun of(id: String): String? = known[id]
     private val counts = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun keepSubscribers(id: String, count: String) { if (counts.size < 200) counts[id] = count }

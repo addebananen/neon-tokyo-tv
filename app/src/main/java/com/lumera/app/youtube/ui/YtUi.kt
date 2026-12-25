@@ -1030,7 +1030,10 @@ internal fun cutAtWord(text: String, lineStart: Int, end: Int): String? {
     val open = text.lastIndexOfAny(charArrayOf('(', '[', '\u3010', '\uFF08'), e - 1)
     val closed = open >= 0 && text.indexOfAny(charArrayOf(')', ']', '\u3011', '\uFF09'), open) in open until e
     val inBracket = open > lineStart && !closed && open - lineStart >= maxOf(4, lineLen / 3)
-    if (inBracket) stop = open
+    // (and a bracket that opens the last line itself: the line above ends "…", the name whole,
+    // never a last line of "(From the…" alone; looks critic round 34)
+    val opensLine = lineStart > 0 && open >= lineStart && !closed && text.substring(lineStart, open).isBlank()
+    if (inBracket || opensLine) stop = open
     else if (!atSpace) {
         val sp = (e - 1 downTo lineStart.coerceAtLeast(0) + 1).firstOrNull { text[it].isWhitespace() } ?: -1
         if (sp > lineStart && e - sp <= maxOf(4, (lineLen * 2) / 5)) stop = sp

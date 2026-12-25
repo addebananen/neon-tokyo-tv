@@ -510,7 +510,7 @@ class YouTubeActivity : ComponentActivity() {
                     // first artist too: function critic round 33 found 6 s with no word, and joint
                     // names never matched)
                     model.toast("Opening $bare\u2026")
-                    val first = bare.split(Regex("\\s*(?:,|&|\\bfeat\\.?|\\bft\\.?|/)\\s*", RegexOption.IGNORE_CASE)).firstOrNull { it.isNotBlank() }?.trim() ?: bare
+                    val first = bare.split(Regex("\\s*(?:,|&|\u00D7|\\bfeat\\.?|\\bft\\.?|/|\\s+(?:x|and|with|vs\\.?)\\s+)\\s*", RegexOption.IGNORE_CASE)).firstOrNull { it.isNotBlank() }?.trim() ?: bare
                     val artists = kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.searchKind(bare, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
                     val same = artists.firstOrNull { it.title.trim().equals(bare, ignoreCase = true) && it.id.startsWith("UC") }
                         ?: artists.firstOrNull { first != bare && it.title.trim().equals(first, ignoreCase = true) && it.id.startsWith("UC") }

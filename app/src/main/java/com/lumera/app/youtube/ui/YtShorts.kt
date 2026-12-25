@@ -654,13 +654,19 @@ internal fun blankPicture(d: android.graphics.drawable.Drawable): Boolean = runC
     if (b.config == android.graphics.Bitmap.Config.HARDWARE) return@runCatching false
     val small = android.graphics.Bitmap.createScaledBitmap(b, 8, 8, true)
     var brightest = 0
+    var darkest = 255
+    var seen = 0
     for (y in 0 until 8) for (x in 0 until 8) {
         val c = small.getPixel(x, y)
         if ((c ushr 24) < 40) continue
         val l = (((c shr 16) and 255) * 3 + ((c shr 8) and 255) * 6 + (c and 255)) / 10
         if (l > brightest) brightest = l
+        if (l < darkest) darkest = l
+        seen++
     }
-    brightest < 30
+    // (and one flat tone with nothing on it, the grey stand-in a picture-less account gets: an
+    // empty grey disc beside a name; looks critic round 34)
+    brightest < 30 || (seen >= 16 && brightest - darkest < 12)
 }.getOrDefault(false)
 
 /**
