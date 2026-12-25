@@ -299,7 +299,8 @@ fun AddonsScreen(
             VoidButton(
                 text = "Rename",
                 onClick = {
-                    renameOp = RenameOperation(selectedAddon!!.transportUrl, selectedAddon!!.nickname ?: selectedAddon!!.name)
+                    // (gone already at the second of two quick presses in a busy moment)
+                    selectedAddon?.let { renameOp = RenameOperation(it.transportUrl, it.nickname ?: it.name) }
                     selectedAddon = null
                 },
                 modifier = Modifier.fillMaxWidth(),

@@ -236,8 +236,14 @@ object LiveRecordings {
     private fun arm(r: Recording) {
         jobs[r.id]?.cancel()
         jobs[r.id] = scope.launch {
-            val wait = r.start - EARLY_MS - System.currentTimeMillis()
-            if (wait > 0) delay(wait)
+            // (waited for in steps, short ones in the box's first quarter of an hour: one without a
+            // battery for its clock boots years back until the network tells the time, and a single
+            // wait counted from there slept through the programme)
+            while (true) {
+                val wait = r.start - EARLY_MS - System.currentTimeMillis()
+                if (wait <= 0) break
+                delay(minOf(wait, if (android.os.SystemClock.elapsedRealtime() < 15 * 60_000L) 20_000L else 30 * 60_000L))
+            }
             capture(r)
             jobs.remove(r.id)
         }

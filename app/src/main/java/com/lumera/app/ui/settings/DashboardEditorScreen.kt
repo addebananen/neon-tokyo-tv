@@ -926,29 +926,19 @@ fun DashboardEditorScreen(
                     item = selectedManageItem!!,
                     onDismiss = { selectedManageItem = null },
                     onRename = { newName ->
-                        viewModel.renameHubRowItem(
-                            currentHub.id,
-                            selectedManageItem!!.configUniqueId,
-                            newName
-                        )
+                        // (?.: the second of two quick presses in a busy moment finds it gone)
+                        selectedManageItem?.let { viewModel.renameHubRowItem(currentHub.id, it.configUniqueId, newName) }
                     },
                     onStartReorder = {
                         reorderingHubItem = selectedManageItem
                         selectedManageItem = null
                     },
                     onRemove = {
-                        viewModel.removeCategoryFromHubRow(
-                            currentHub.id,
-                            selectedManageItem!!.configUniqueId
-                        )
+                        selectedManageItem?.let { viewModel.removeCategoryFromHubRow(currentHub.id, it.configUniqueId) }
                         selectedManageItem = null
                     },
                     onRemoveImage = {
-                        viewModel.updateHubItemImage(
-                            currentHub.id,
-                            selectedManageItem!!.configUniqueId,
-                            null
-                        )
+                        selectedManageItem?.let { viewModel.updateHubItemImage(currentHub.id, it.configUniqueId, null) }
                     }
                 )
             }

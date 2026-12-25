@@ -443,7 +443,8 @@ fun ProfileSelectorView(
             profile = activeProfileForOptions!!,
             onDismiss = { activeProfileForOptions = null },
             onEdit = {
-                onEdit(activeProfileForOptions!!)
+                // (gone already at the second of two quick presses in a busy moment: nothing to do)
+                activeProfileForOptions?.let(onEdit)
                 activeProfileForOptions = null
             },
             onChangePhoto = {
@@ -451,7 +452,7 @@ fun ProfileSelectorView(
                 activeProfileForOptions = null
             },
             onDelete = {
-                onDelete(activeProfileForOptions!!)
+                activeProfileForOptions?.let(onDelete)
                 activeProfileForOptions = null
             }
         )

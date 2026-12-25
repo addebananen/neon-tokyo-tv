@@ -122,7 +122,8 @@ internal object HomeHockey {
         if (kept != null) {
             val (list, at) = kept
             val hot = list.any { it.live(now) || (it.coming && it.start - now in 0..15 * 60_000L) }
-            if (now - at < if (hot) LIVE_FRESH_MS else FRESH_MS) return list.also { warmCrests(context, it) }
+            // (0 at the least: kept "later" than now, the clock is not set yet after a boot)
+            if (now - at in 0 until if (hot) LIVE_FRESH_MS else FRESH_MS) return list.also { warmCrests(context, it) }
         }
         val fetched = fetch(team)?.also { warmCrests(context, it) } ?: return kept?.first?.also { warmCrests(context, it) }
         val text = JSONObject().put("team", team).put("at", now).put("games", JSONArray(fetched.map(::gameJson))).toString()
@@ -133,7 +134,7 @@ internal object HomeHockey {
     }
 
     /** Whether [games] has only old ones to give: the last fetch failed, or there was none yet. */
-    fun stale(context: Context, now: Long = System.currentTimeMillis()): Boolean = kept(context)?.let { now - it.second >= FRESH_MS } ?: true
+    fun stale(context: Context, now: Long = System.currentTimeMillis()): Boolean = kept(context)?.let { now - it.second !in 0 until FRESH_MS } ?: true
 
     @Volatile private var warmed = false
 

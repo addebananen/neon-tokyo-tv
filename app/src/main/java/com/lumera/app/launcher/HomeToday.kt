@@ -258,7 +258,7 @@ private fun rememberForecast(on: Boolean): Forecast? {
                 got?.let { forecast = it }
                 // Neon Tokyo OS: a fetch that failed (the box just woke and its Wi-Fi is not up yet)
                 // is tried again soon, a little later each time, not half an hour on
-                val fresh = got != null && System.currentTimeMillis() - got.now.at < HomeWeather.FRESH_MS
+                val fresh = got != null && HomeWeather.fresh(got)
                 if (com.lumera.app.os.NeonOs.active && !fresh) {
                     delay(retry)
                     retry = (retry * 2).coerceAtMost(HomeWeather.FRESH_MS)
