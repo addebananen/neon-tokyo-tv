@@ -551,6 +551,8 @@ fun YtCard(
                     .fillMaxSize()
                     .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z; alpha = if (plate) 0f else 1f }
             )
+            // Neon Tokyo OS: a video's card rested on plays YouTube's own few seconds of it
+            if (com.lumera.app.os.NeonOs.active && !square && !vertical && !channel && !squareArt && video.kind == YtVideo.Kind.Video) MovingStill(video, focused)
             // (Neon Tokyo OS: "Your mix" wears four of its songs' covers, as YouTube Music's own
             // lists of one's songs do, never the first pick's cover beside the pick itself)
             if (com.lumera.app.os.NeonOs.active && video.id == com.lumera.app.youtube.MusicListens.MIX_ID) {

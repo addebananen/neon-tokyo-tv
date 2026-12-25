@@ -75,6 +75,11 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("live_chat", true)
         set(value) = prefs.edit().putBoolean("live_chat", value).apply()
 
+    /** Neon Tokyo OS: a card rested on plays a few silent seconds of its video. */
+    var movingPreviews: Boolean
+        get() = prefs.getBoolean("moving_previews", true)
+        set(value) = prefs.edit().putBoolean("moving_previews", value).apply()
+
     /** Neon Tokyo OS: how many visits have been told that OK held opens a card's menu, and whether it has been opened. */
     var holdHints: Int
         get() = prefs.getInt("hold_hints", 0)

@@ -1369,6 +1369,12 @@ grep -qE "home from disk: [1-9]" "$OUT/yt-from-disk.txt" || echo "::warning::Hom
 # What Home leads with, large at its top, and "Play something" beside it: an evening dealt from the
 # page, one video after another (gap critic, 25 Dec: a grid of equal cards gave no answer to "what now?")
 yshot yt-home-lead
+# (a card rested on plays YouTube's own few seconds of it: gap critic, 25 Dec)
+key DPAD_DOWN; sleep 6
+yshot yt-preview
+yt_log | grep "preview: " | tail -n 4 > "$OUT/yt-preview.txt" 2>&1 || true
+grep -q "preview: .* moves" "$OUT/yt-preview.txt" || echo "::warning::A card rested on for six seconds played no preview ($(tr '\n' ' ' < "$OUT/yt-preview.txt" | cut -c1-160))"
+key DPAD_UP; sleep 1
 key DPAD_RIGHT; sleep 1
 yshot yt-home-something
 key DPAD_CENTER

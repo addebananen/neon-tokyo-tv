@@ -1,0 +1,133 @@
+package com.lumera.app.youtube.ui
+
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import com.lumera.app.youtube.YtPlayback
+import com.lumera.app.youtube.YtSettings
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+
+/** How long a card is rested on before it moves. */
+private const val PREVIEW_AFTER = 1_100L
+/** YouTube's own previews are a few hundred kB; anything far larger is not one. */
+private const val PREVIEW_MOST = 4 * 1024 * 1024
+
+/** Whether a card of [v] may move: YouTube sent a preview with it, and nothing it would compete with is on. */
+internal fun mayPreview(preview: String?, on: Boolean, still: Boolean, filmPlays: Boolean): Boolean =
+    on && !still && !filmPlays && preview != null && preview.startsWith("https://") && preview.contains("ytimg.com/")
+
+/**
+ * Neon Tokyo OS: a video's card rested on plays YouTube's own few seconds of it, silently, in the
+ * card's picture, as YouTube's TV app does (gap critic, 25 Dec: a wall of stills told nothing of
+ * what a video is like). Never while a film plays in the corner, with motion reduced, or with it
+ * turned off in the account's Playback. Drawn only: its frames never recompose the card.
+ */
+@Composable
+internal fun BoxScope.MovingStill(v: YtVideo, focused: Boolean) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+    val url = v.raw?.videoPreviewUrl ?: return
+    Moving(v.id, url, focused)
+}
+
+@RequiresApi(Build.VERSION_CODES.P)
+@Composable
+private fun BoxScope.Moving(id: String, url: String, focused: Boolean) {
+    val context = LocalContext.current
+    var film by remember(url) { mutableStateOf<AnimatedImageDrawable?>(null) }
+    LaunchedEffect(url, focused) {
+        if (!focused) { film = null; return@LaunchedEffect }
+        delay(PREVIEW_AFTER)
+        val s = YtPlayback.state.value
+        val filmPlays = s.video != null && !s.music && YtPlayback.playerOrNull?.playWhenReady == true
+        if (!mayPreview(url, YtSettings.get(context).movingPreviews, com.lumera.app.os.OsAccess.reduceMotion, filmPlays)) return@LaunchedEffect
+        film = moving(url)?.also { it.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; it.start() }
+        Log.i("NeonYouTube", if (film != null) "preview: $id moves" else "preview: $id has none to show")
+    }
+    val d = film ?: return
+    var frame by remember(d) { mutableIntStateOf(0) }
+    val shown = remember(d) { Animatable(0f) }
+    LaunchedEffect(d) { shown.animateTo(1f, tween(320)) }
+    DisposableEffect(d) {
+        val main = Handler(Looper.getMainLooper())
+        d.callback = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) { frame++ }
+            override fun scheduleDrawable(who: Drawable, what: Runnable, at: Long) { main.postAtTime(what, who, at) }
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) { main.removeCallbacks(what, who) }
+        }
+        onDispose { d.stop(); d.callback = null; main.removeCallbacksAndMessages(null) }
+    }
+    Box(Modifier.matchParentSize().drawBehind {
+        @Suppress("UNUSED_EXPRESSION") frame
+        val w = d.intrinsicWidth.coerceAtLeast(1)
+        val h = d.intrinsicHeight.coerceAtLeast(1)
+        // (as the still under it: filling the card, its middle kept)
+        val k = maxOf(size.width / w, size.height / h)
+        val x = ((size.width - w * k) / 2f)
+        val y = ((size.height - h * k) / 2f)
+        d.setBounds(x.toInt(), y.toInt(), (x + w * k).toInt() + 1, (y + h * k).toInt() + 1)
+        d.alpha = (shown.value * 255f).toInt().coerceIn(0, 255)
+        drawIntoCanvas { c ->
+            c.save()
+            c.clipRect(0f, 0f, size.width, size.height)
+            d.draw(c.nativeCanvas)
+            c.restore()
+        }
+    })
+}
+
+/** The preview at [url], read whole and ready to play; null when it is a plain picture or never came. */
+@RequiresApi(Build.VERSION_CODES.P)
+private suspend fun moving(url: String): AnimatedImageDrawable? = withContext(Dispatchers.IO) {
+    val from = SystemClock.uptimeMillis()
+    runCatching {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 5_000
+        c.readTimeout = 8_000
+        try {
+            if (c.responseCode != 200) return@runCatching null
+            val bytes = c.inputStream.use { s ->
+                val out = java.io.ByteArrayOutputStream(256 * 1024)
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = s.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > PREVIEW_MOST) return@runCatching null
+                }
+                out.toByteArray()
+            }
+            val d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
+            Log.i("NeonYouTube", "preview: ${bytes.size / 1024} kB in ${SystemClock.uptimeMillis() - from} ms")
+            d as? AnimatedImageDrawable
+        } finally { c.disconnect() }
+    }.getOrNull()
+}

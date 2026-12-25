@@ -268,6 +268,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
         // Neon Tokyo OS: the box's own picture and sound
         if (com.lumera.app.os.NeonOs.active) {
             item { ToggleRow("HDR", "HDR videos in HDR when the TV shows it", settings.hdr.also { rev }) { settings.hdr = !settings.hdr; rev++ } }
+            item { ToggleRow("Moving previews", "A card you rest on plays a few silent seconds of its video", settings.movingPreviews.also { rev }) { settings.movingPreviews = !settings.movingPreviews; rev++ } }
             item { ToggleRow("Even out loudness", "Loud videos and songs turned down to YouTube's level", settings.evenLoudness.also { rev }) { settings.evenLoudness = !settings.evenLoudness; rev++ } }
         }
         item { ToggleRow(osEn("Musik fortsätter i bakgrunden", "Music keeps playing in the background"), osEn("Även på Neon Home och i andra appar", "Also on Home and in other apps"), settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }
