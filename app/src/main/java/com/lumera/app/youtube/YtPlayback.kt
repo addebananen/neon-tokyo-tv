@@ -2622,6 +2622,17 @@ object YtPlayback {
             }
             Log.w("NeonYouTube", "details of ${video.id}: none after three more asks")
             if (_state.value.video?.id == video.id) detailsFailed.value = video.id
+            // (Neon Tokyo OS: what comes next looked for now, while it still plays, from the channel's
+            // uploads and YouTube's search, so the deck's Up next, the early countdown and the end
+            // all have a video; it was looked for only at the end, behind "Finding what's next…" and
+            // a second wait for the details; function critic round 40)
+            val st = _state.value
+            if (com.lumera.app.os.NeonOs.active && st.video?.id == video.id && !st.songMode && !video.isLive && !video.isShorts && st.queued == 0 && st.upNext.isEmpty()) {
+                Log.i("NeonYouTube", "up next: looked for while ${video.id} plays, its details refused")
+                val asks = nextAsks(video)
+                nextFallbacks(video, asks)
+                asks.cancel()
+            }
             liveDetailsAsks(video)
         }
     }
@@ -2973,7 +2984,8 @@ object YtPlayback {
         val uploads = scope.async {
             // (a video opened by its id alone: its uploads asked as soon as the details name its
             // channel, not after the details' whole ask; function critic round 39)
-            val id = channel ?: kotlinx.coroutines.withTimeoutOrNull(10_000) {
+            // (not waited for when the details were already refused: they would never name it)
+            val id = channel ?: if (detailsFailed.value == ended.id) null else kotlinx.coroutines.withTimeoutOrNull(10_000) {
                 _state.first { it.video?.id != ended.id || it.channelId != null }.takeIf { it.video?.id == ended.id }?.channelId
             }
             id?.let { kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtEngine.channelUploads(it) }.getOrNull() } }?.items.orEmpty()
@@ -3010,17 +3022,23 @@ object YtPlayback {
             // (seen to its end here, or mostly watched on YouTube, counts as seen too: function critic round 16)
             fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && !LocalResume.seen(v.id) && v.watchedPercent < 90 && !YtLocalLists.channelTurnedDown(v)
             val at = uploads.indexOfFirst { it.id == ended.id }
-            val upload = (if (at > 0) uploads.take(at).lastOrNull(::fresh) else null) ?: uploads.firstOrNull(::fresh)
-            if (upload != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
-                Log.i("NeonYouTube", "up next: ${upload.id} from the channel's uploads after ${ended.id}")
-                _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(upload)) else it }
+            // (Neon Tokyo OS: up to ten, those put out after it first in the order they came, then the
+            // newest not yet seen: one video alone left a one-card Up next row and the whole look
+            // again at the next end; function critic round 40, m-94)
+            val after = if (at > 0) uploads.take(at).asReversed().filter(::fresh) else emptyList()
+            val list = (after + uploads.filter(::fresh)).distinctBy { it.id }.take(10)
+            if (list.isNotEmpty() && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
+                Log.i("NeonYouTube", "up next: ${list.first().id} and ${list.size - 1} more from the channel's uploads after ${ended.id}")
+                _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = list) else it }
             }
         }
         // (and else YouTube's search for the channel's name, or the title's first words: it
         // still answered while the video's details and the channel were refused; function
         // critic round 28)
-        if (_state.value.upNext.isEmpty() && _state.value.video?.id == ended.id) {
-            val seen = (_state.value.history.map { it.id } + ended.id).toSet()
+        // (and topped up from the search while the channel gave fewer than six)
+        val fromUploads = _state.value.upNext.takeIf { _state.value.queued == 0 }
+        if (fromUploads != null && fromUploads.size < 6 && _state.value.video?.id == ended.id) {
+            val seen = (_state.value.history.map { it.id } + ended.id + fromUploads.map { it.id }).toSet()
             val words = asks.words
             val found = runCatching { asks.search.await() }.getOrDefault(emptyList())
             // (not one turned down here, and the same channel's first, no longer than three
@@ -3040,10 +3058,11 @@ object YtPlayback {
             val endedChannels = listOf(_state.value.channel.ifBlank { ended.channel }, ended.channel)
             val others = ok.filterNot { sameSong(endedTitle, endedChannels, it) }
             val ownChannel = ended.channelId ?: _state.value.channelId
-            val pick = others.firstOrNull { ownChannel != null && it.channelId == ownChannel } ?: others.firstOrNull()
-            if (pick != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
-                Log.i("NeonYouTube", "up next: ${pick.id} from a search for \"$words\" after ${ended.id}")
-                _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(pick)) else it }
+            // (the same channel's first, then the rest, up to ten in all)
+            val picks = (others.filter { ownChannel != null && it.channelId == ownChannel } + others).distinctBy { it.id }.take(10 - fromUploads.size)
+            if (picks.isNotEmpty() && _state.value.video?.id == ended.id && _state.value.upNext == fromUploads) {
+                Log.i("NeonYouTube", "up next: ${picks.first().id}${if (picks.size > 1) " and ${picks.size - 1} more" else ""} from a search for \"$words\" after ${ended.id}")
+                _state.update { if (it.video?.id == ended.id && it.upNext == fromUploads) it.copy(upNext = fromUploads + picks) else it }
             }
         }
     }
@@ -3087,7 +3106,8 @@ object YtPlayback {
                 if (ask) scope.launch {
                     // (the stand-ins asked beside the details, not after them: function critic round 37)
                     val asks = nextAsks(ended)
-                    val meta = kotlinx.coroutines.withTimeoutOrNull(10_000) { YtEngine.metadata(ended) }
+                    // (no second wait for details refused three times already: function critic round 40)
+                    val meta = if (detailsFailed.value == ended.id) null else kotlinx.coroutines.withTimeoutOrNull(10_000) { YtEngine.metadata(ended) }
                     if (_state.value.video?.id != ended.id) { asks.cancel(); return@launch }
                     if (meta != null) applyMetadata(meta)
                     Log.i("NeonYouTube", "up next: ${_state.value.upNext.size} after ${ended.id} on the second ask (Autoplay off)")
@@ -3125,7 +3145,8 @@ object YtPlayback {
                 // (the stand-ins asked beside the details, not one after the other: up to 30 s of
                 // "Finding what's next…"; function critic round 37)
                 val asks = nextAsks(ended)
-                val meta = kotlinx.coroutines.withTimeoutOrNull(10_000) { YtEngine.metadata(ended) }
+                // (no second wait for details refused three times already: function critic round 40)
+                val meta = if (detailsFailed.value == ended.id) null else kotlinx.coroutines.withTimeoutOrNull(10_000) { YtEngine.metadata(ended) }
                 if (_state.value.video?.id != ended.id) { asks.cancel(); return@launch }
                 if (meta != null) applyMetadata(meta)
                 Log.i("NeonYouTube", "up next: ${_state.value.upNext.size} after ${ended.id} on the second ask")
