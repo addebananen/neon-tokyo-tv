@@ -124,19 +124,31 @@ enum class TodayCard(val title: String) {
 }
 
 /**
- * Which Today cards each home profile shows. All of them are on until a profile turns one off:
- * a card with nothing to say (no lights at home, say) keeps out of the row by itself.
+ * Which Today cards each home profile shows. In the Google TV app all of them are on until a
+ * profile turns one off; on the SK3 the weather and the hockey wait until a profile adds them
+ * (Adrian, 2026-12-25: not there from the start, but there to add). A card with nothing to say
+ * (no lights at home, say) keeps out of the row by itself, and with none the row is gone.
  */
 object HomeToday {
     private const val PREFS = "neon_home_today"
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
+    /** What a profile shows before it has chosen. */
+    internal fun defaults(box: Boolean = com.lumera.app.os.NeonOs.box): Set<TodayCard> =
+        if (box) TodayCard.entries.toSet() - setOf(TodayCard.Weather, TodayCard.Hockey) else TodayCard.entries.toSet()
+
     fun cards(context: Context, profileId: String): Set<TodayCard> = runCatching {
-        val text = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(profileId, null) ?: return TodayCard.entries.toSet()
+        val text = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(profileId, null) ?: return defaults()
         val off = JSONArray(text).let { a -> (0 until a.length()).mapNotNull { i -> runCatching { TodayCard.valueOf(a.getString(i)) }.getOrNull() } }
         TodayCard.entries.toSet() - off.toSet()
-    }.getOrDefault(TodayCard.entries.toSet())
+    }.getOrDefault(defaults())
+
+    /** Back to what a new profile shows ([defaults]). */
+    fun reset(context: Context, profileId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(profileId).apply()
+        _version.update { it + 1 }
+    }
 
     fun set(context: Context, profileId: String, cards: Set<TodayCard>) {
         val off = TodayCard.entries.filter { it !in cards }.map { it.name }

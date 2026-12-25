@@ -835,11 +835,8 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, blurTex[1])
         GLES20.glUniform1i(loc(progPane, "uBlur"), 0)
-        // Liquid glass shows more of the film's shapes: the 1/8 step of the chain, less blurred
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[1])
-        GLES20.glUniform1i(loc(progPane, "uClear"), 2)
-        // The quarter-size film before the blur: the rim bends real detail, not only colour
+        // The quarter-size film before the blur: liquid glass's face (softened a little in the
+        // shader) and the real detail its rim bends
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[0])
         GLES20.glUniform1i(loc(progPane, "uSharp"), 1)
@@ -1980,7 +1977,6 @@ void main() {
 precision highp float;
 uniform sampler2D uBlur;
 uniform sampler2D uSharp;
-uniform sampler2D uClear;
 uniform vec2 uOut;
 uniform vec4 uRect;
 uniform vec2 uShape;
@@ -2008,11 +2004,17 @@ float box(vec2 p, vec2 hs, float r) {
 vec3 soft(vec2 px) {
     return texture2D(uBlur, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
 }
-vec3 clear(vec2 px) {
-    return texture2D(uClear, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
-}
 vec3 sharp(vec2 px) {
     return texture2D(uSharp, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+// Liquid glass's face: the quarter-size film gently softened, four bilinear taps 1.25 of its
+// texels out on the diagonals (a smooth tent). The 1/8 step it showed before, stretched eight
+// times, drew its blocks as streaks over a sharp film (Adrian, 2026-12-25: "inte så bra ut").
+vec3 calm(vec2 px) {
+    vec2 uv = vec2(px.x / uOut.x, 1.0 - px.y / uOut.y);
+    vec2 t = 5.0 / uOut;
+    return 0.25 * (texture2D(uSharp, uv + vec2(-t.x, -t.y)).rgb + texture2D(uSharp, uv + vec2(t.x, -t.y)).rgb
+        + texture2D(uSharp, uv + vec2(-t.x, t.y)).rgb + texture2D(uSharp, uv + vec2(t.x, t.y)).rgb);
 }
 vec3 wide(vec2 px) {
     return texture2D(uWide, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
@@ -2068,11 +2070,12 @@ void main() {
     vec2 q = px - n * bend;
     vec3 col;
     if (kind < 0.5) {
+        col = mix(calm(q), soft(q), 0.4);
+        // Near the rim the lens bends what is really behind, sharp and split a little into its
+        // colours, as thick glass does
         float split = rim * rim * rim * 2.5;
-        col = vec3(clear(q - n * split).r, clear(q).g, clear(q + n * split).b);
-        col = mix(col, soft(q), 0.35);
-        // Near the rim the lens bends what is really behind, sharp, as thick glass does
-        col = mix(col, sharp(q), rim * rim * rim * 0.5);
+        vec3 edge = vec3(sharp(q - n * split).r, sharp(q).g, sharp(q + n * split).b);
+        col = mix(col, edge, rim * rim * rim * 0.5);
     } else {
         col = soft(q);
     }
@@ -2087,9 +2090,14 @@ void main() {
         // Liquid glass tones itself to what is behind: a bright film is dimmed under it so
         // white writing on it stays clear, a dark one lifted a little so the pane still reads
         col = col * mix(1.04, 0.76, smoothstep(0.42, 0.85, luma)) + 0.03 * (1.0 - luma);
-        // and over a bright one it leans to the deep blue of the night sea, so the white
-        // writing on it keeps its contrast (the colour of the film still shows through)
-        col = mix(col, vec3(0.043, 0.133, 0.22), 0.26 * smoothstep(0.45, 0.85, luma));
+        // and over a bright one it leans to a deep shade of the film's own colour round it (the
+        // night sea's blue on Deep Blue, a dark amber on a sunset, slate under a grey sky), so the
+        // white writing keeps its contrast without a blue-grey wash that belongs to no other film
+        vec3 w = wide(q);
+        vec3 deep = 0.2 * w / max(max(w.r, max(w.g, w.b)), 0.02);
+        col = mix(col, deep, 0.3 * smoothstep(0.45, 0.85, luma));
+        // and a faint sheen from above, the top of the pane catching the room's light
+        col += vec3(0.03) * clamp(0.5 - 0.5 * p.y / hs.y, 0.0, 1.0);
     }
     // The glass's own thickness catching light just inside the rim, and the light from the top
     // left caught along that edge (strongest at the corner), with a fainter bounce opposite

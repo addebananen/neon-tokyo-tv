@@ -208,6 +208,10 @@ return 0
 if want a; then
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 12
+# (the weather and hockey cards are off on a new profile on the SK3 since 2026-12-25: turned on
+# here for the Today row's shots, its sky and hockey panels)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1
+sleep 4
 shot home
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
