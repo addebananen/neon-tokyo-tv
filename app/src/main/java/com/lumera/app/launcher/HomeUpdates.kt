@@ -144,7 +144,7 @@ internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (val s = state) {
                         is UpdateState.UpdateAvailable -> UpdateButton("Update now", Modifier.focusRequester(first)) {
-                            scope.launch { updates.downloadAndInstall(s.info.apkUrl) }
+                            updates.downloadAndInstall(s.info.apkUrl)
                         }
                         UpdateState.Checking, is UpdateState.Downloading -> Unit
                         else -> UpdateButton("Check again", Modifier.focusRequester(first)) {

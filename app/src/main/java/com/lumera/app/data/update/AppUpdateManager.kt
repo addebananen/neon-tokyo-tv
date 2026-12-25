@@ -11,9 +11,13 @@ import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import com.lumera.app.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -72,11 +76,17 @@ class AppUpdateManager @Inject constructor(
 
     private val gson = Gson()
 
+    // A download goes on when the page that began it is closed, and is there again on the next one
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var download: Job? = null
+
     /** Cached release body from the last checkForUpdate, used for checksum extraction. */
     @Volatile
     private var lastReleaseBody: String? = null
 
     suspend fun checkForUpdate() {
+        // (the film app looks as it opens: not over a download begun on Home)
+        if (download?.isActive == true) return
         _state.value = UpdateState.Checking
         try {
             val release = withContext(Dispatchers.IO) { fetchLatestRelease() }
@@ -111,26 +121,40 @@ class AppUpdateManager @Inject constructor(
                 }
             } else {
                 _state.value = UpdateState.UpToDate
+                // (what the last update left behind, well over a hundred megabytes)
+                withContext(Dispatchers.IO) { runCatching { updateDir().deleteRecursively() } }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            if (_state.value is UpdateState.Checking) _state.value = UpdateState.Idle
+            throw e
         } catch (e: Exception) {
             _state.value = UpdateState.Error(e.message ?: "Failed to check for updates.")
         }
     }
 
-    suspend fun downloadAndInstall(apkUrl: String) {
+    /** Downloads the update and hands it to Android, one at a time; how it goes is in [state]. */
+    @Synchronized
+    fun downloadAndInstall(apkUrl: String) {
+        if (download?.isActive == true) return
+        download = scope.launch { fetchAndInstall(apkUrl) }
+    }
+
+    private suspend fun fetchAndInstall(apkUrl: String) {
         if (!isAllowedDownloadUrl(apkUrl)) {
             _state.value = UpdateState.Error("Download URL is not from a trusted source.")
             return
         }
         _state.value = UpdateState.Downloading(0f)
         try {
-            val apkFile = withContext(Dispatchers.IO) { downloadApk(apkUrl) }
+            val apkFile = downloadApk(apkUrl)
             // Neon Tokyo OS: an update that would stop a box with the module from booting is refused
-            withContext(Dispatchers.IO) { com.lumera.app.os.PrivappGuard.problem(context, apkFile) }?.let { why ->
+            com.lumera.app.os.PrivappGuard.problem(context, apkFile)?.let { why ->
                 apkFile.delete()
                 _state.value = UpdateState.Error(why)
                 return
             }
+            // (copied into Android's installer here, off the main thread: the screen stood still
+            // for the whole file)
             _state.value = UpdateState.ReadyToInstall(apkFile)
             installApk(apkFile)
         } catch (e: Exception) {
@@ -141,6 +165,13 @@ class AppUpdateManager @Inject constructor(
     fun resetState() {
         _state.value = UpdateState.Idle
     }
+
+    /** Android put the update on, or it was turned down there: the next look starts over. */
+    fun installEnded() {
+        if (_state.value is UpdateState.ReadyToInstall) _state.value = UpdateState.Idle
+    }
+
+    private fun updateDir() = File(context.cacheDir, "updates")
 
     private fun fetchLatestRelease(): GitHubRelease? {
         // Neon Tokyo OS has its own channel: pre-releases tagged os-v..., which GitHub never
@@ -155,10 +186,12 @@ class AppUpdateManager @Inject constructor(
             .cacheControl(okhttp3.CacheControl.Builder().maxAge(0, java.util.concurrent.TimeUnit.SECONDS).build())
             .build()
 
-        val response = okHttpClient.newCall(request).execute()
-        if (!response.isSuccessful) return null
-
-        val body = response.body?.string() ?: return null
+        val body = okHttpClient.newCall(request).execute().use { response ->
+            // (404: nothing published yet. Any other no is no answer, not "the newest version")
+            if (response.code == 404) return null
+            if (!response.isSuccessful) throw java.io.IOException("Couldn't look for updates (GitHub answered ${response.code}). Try again in a while.")
+            response.body?.string() ?: return null
+        }
         if (NeonOs.box) {
             return gson.fromJson(body, Array<GitHubRelease>::class.java).firstOrNull { it.tagName.startsWith(OS_TAG) }
         }
@@ -172,7 +205,7 @@ class AppUpdateManager @Inject constructor(
 
         if (!response.isSuccessful) throw Exception("HTTP ${response.code}")
 
-        val updateDir = File(context.cacheDir, "updates")
+        val updateDir = updateDir()
         updateDir.mkdirs()
         val apkFile = File(updateDir, "lumera-update.apk")
 
@@ -182,13 +215,16 @@ class AppUpdateManager @Inject constructor(
 
         response.body?.byteStream()?.use { input ->
             apkFile.outputStream().use { output ->
-                val buffer = ByteArray(8192)
+                val buffer = ByteArray(64 * 1024)
                 var bytesRead: Int
+                var told = 0L
                 while (input.read(buffer).also { bytesRead = it } != -1) {
                     output.write(buffer, 0, bytesRead)
                     digest.update(buffer, 0, bytesRead)
                     downloadedBytes += bytesRead
-                    if (totalBytes > 0) {
+                    val now = System.nanoTime() / 1_000_000L
+                    if (totalBytes > 0 && (now - told >= 100L || downloadedBytes == totalBytes)) {
+                        told = now
                         _state.value = UpdateState.Downloading(
                             progress = downloadedBytes.toFloat() / totalBytes,
                             downloadedMb = downloadedBytes / (1024f * 1024f),
@@ -239,7 +275,11 @@ class AppUpdateManager @Inject constructor(
                 session.commit(done.intentSender)
             }
         }.isSuccess
-        if (viaSession) return
+        if (viaSession) {
+            // (Android has its own copy now)
+            apkFile.delete()
+            return
+        }
 
         val uri: Uri = FileProvider.getUriForFile(
             context,

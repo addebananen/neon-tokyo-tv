@@ -2115,7 +2115,7 @@ fun AboutSettings(
                         RoundedCornerShape(8.dp)
                     )
                     .clickable(interactionSource = dlInteraction, indication = null) {
-                        scope.launch { updateManager.downloadAndInstall(info.apkUrl) }
+                        updateManager.downloadAndInstall(info.apkUrl)
                     }
                     .focusable(interactionSource = dlInteraction)
                     .padding(horizontal = 16.dp),

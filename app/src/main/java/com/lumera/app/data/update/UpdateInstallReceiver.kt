@@ -23,6 +23,8 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
             else -> {
+                // (our own update, not an app put on for the owner: the Updates page starts over)
+                if (intent.getStringExtra(EXTRA_LABEL) == null) runCatching { com.lumera.app.launcher.homeUpdates(context).installEnded() }
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 Log.w("UpdateInstall", "Install failed ($status): $message")
                 if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {

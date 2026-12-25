@@ -2700,7 +2700,7 @@ class MainActivity : ComponentActivity() {
                                     info = state.info,
                                     onUpdate = {
                                         updateDownloadStarted = true
-                                        updateScope.launch { appUpdateManager.downloadAndInstall(state.info.apkUrl) }
+                                        appUpdateManager.downloadAndInstall(state.info.apkUrl)
                                     },
                                     onDismiss = { updateDismissed = true },
                                     onDontShowAgain = {
