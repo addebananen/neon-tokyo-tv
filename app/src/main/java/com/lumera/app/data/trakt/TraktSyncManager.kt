@@ -37,6 +37,7 @@ class TraktSyncManager @Inject constructor(
         // Half-seen titles handed to Trakt per run; each is its own request, kept under Trakt's 1 POST/s
         private const val MAX_PAUSED_PUSH = 30
         private const val PAUSED_PUSH_GAP_MS = 1_100L
+        private const val PROGRESS_FRESH_MS = 6 * 60 * 60_000L
         // A pause on Trakt this much after the last save here was made somewhere else
         private const val ELSEWHERE_MARGIN_MS = 90_000L
     }
@@ -49,6 +50,13 @@ class TraktSyncManager @Inject constructor(
     @Volatile private var lastWatchlistActivity: String? = null
     @Volatile private var lastPlaybackActivity: String? = null
     @Volatile private var lastWatchedActivity: String? = null
+
+    /**
+     * When each show's next episode was last asked for, and what had been watched of it then. A
+     * request a show: only those watched since are asked for again, the rest every few hours (for
+     * episodes that have aired), not all of them for every episode finished.
+     */
+    private val progressAsked = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, Long>>()
 
     /** Titles sent to Trakt's watchlist since the start: one it doesn't know is not sent each time. */
     private val listSent = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -615,6 +623,9 @@ class TraktSyncManager @Inject constructor(
                 // Sync watched movies from Trakt
                 val moviesResponse = traktSyncApi.getWatchedMovies()
                 val traktWatchedMovieIds = mutableSetOf<String>()
+                // (written together: one at a time, a first link's thousands had every row that shows
+                // the history read again and drawn for each)
+                val seen = mutableListOf<WatchHistoryEntity>()
                 if (moviesResponse.isSuccessful) {
                     moviesResponse.body()?.forEach { watchedMovie ->
                         val ids = TraktContentIds.keys(watchedMovie.movie.ids)
@@ -622,7 +633,7 @@ class TraktSyncManager @Inject constructor(
                         traktWatchedMovieIds.addAll(ids)
                         val existing = ids.firstNotNullOfOrNull { dao.getHistoryItem(it) }
                         if (existing == null) {
-                            dao.upsertHistory(
+                            seen.add(
                                 WatchHistoryEntity(
                                     id = ids.first(),
                                     title = watchedMovie.movie.title ?: "Unknown",
@@ -635,11 +646,12 @@ class TraktSyncManager @Inject constructor(
                                     scrobbled = true
                                 )
                             )
-                        } else if (!existing.watched) {
-                            dao.upsertHistory(existing.copy(watched = true))
+                        } else if (watchedSince(existing, watchedMovie.lastWatchedAt)) {
+                            seen.add(existing.copy(watched = true))
                         }
                     }
                 }
+                if (seen.isNotEmpty()) dao.upsertHistoryItems(seen.toList())
 
                 // Get all watched shows from Trakt
                 val showsResponse = traktSyncApi.getWatchedShows()
@@ -662,13 +674,14 @@ class TraktSyncManager @Inject constructor(
                     } ?: ids.first()
 
                     // Create watched history entries for episodes marked watched on Trakt
+                    seen.clear()
                     show.seasons?.forEach { season ->
                         season.episodes?.forEach { ep ->
                             val playbackId = "$imdbId:${season.number}:${ep.number}"
                             ids.forEach { traktWatchedEpisodeIds.add("$it:${season.number}:${ep.number}") }
                             val existing = dao.getHistoryItem(playbackId)
                             if (existing == null) {
-                                dao.upsertHistory(
+                                seen.add(
                                     WatchHistoryEntity(
                                         id = playbackId,
                                         title = "S${season.number}:E${ep.number} - $showTitle",
@@ -681,16 +694,21 @@ class TraktSyncManager @Inject constructor(
                                         scrobbled = true
                                     )
                                 )
-                            } else if (!existing.watched) {
-                                dao.upsertHistory(existing.copy(watched = true))
+                            } else if (watchedSince(existing, ep.lastWatchedAt)) {
+                                seen.add(existing.copy(watched = true))
                             }
                         }
                     }
+                    if (seen.isNotEmpty()) dao.upsertHistoryItems(seen.toList())
 
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val asked = progressAsked[traktSlug]
+                    if (asked != null && asked.first == show.lastWatchedAt && now - asked.second < PROGRESS_FRESH_MS) continue
                     try {
                         val progressResponse = traktSyncApi.getShowProgress(traktSlug)
                         if (!progressResponse.isSuccessful) continue
                         val progress = progressResponse.body() ?: continue
+                        progressAsked[traktSlug] = show.lastWatchedAt to now
 
                         val nextEp = progress.nextEpisode
                         val existing = dao.getSeriesNextUp(imdbId)
@@ -761,6 +779,13 @@ class TraktSyncManager @Inject constructor(
             }
         }
 
+    /**
+     * Whether a title half-seen here was seen to its end elsewhere after that. (One seen before, on
+     * Trakt since years, and watched again now is not: its place was lost at every start.)
+     */
+    private fun watchedSince(here: WatchHistoryEntity, lastWatchedAt: String?): Boolean =
+        !here.watched && parseIsoTimestamp(lastWatchedAt) > here.lastWatched
+
     /** Mark IDs as pending deletion so the sync poll doesn't re-add them. */
     fun markPendingDelete(ids: List<String>) {
         for (id in ids) {
@@ -782,6 +807,7 @@ class TraktSyncManager @Inject constructor(
         lastWatchlistActivity = null
         lastPlaybackActivity = null
         lastWatchedActivity = null
+        progressAsked.clear()
     }
 
     // ── Internal ──
