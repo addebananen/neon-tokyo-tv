@@ -1254,6 +1254,12 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS test hook: hours with no key pressed (the CI's shot of "Still watching?")
         if (intent?.getBooleanExtra("night_test", false) == true && ciBox) { intent.removeExtra("night_test"); YtNight.test() }
+        // Neon Tokyo OS test hook: the box as if its network had gone, or come back (the music read ahead)
+        if (intent?.hasExtra("yt_offline") == true && ciBox) {
+            YtPlayback.testOffline = intent.getBooleanExtra("yt_offline", false)
+            intent.removeExtra("yt_offline")
+            if (YtPlayback.testOffline) lifecycleScope.launch { offlineSaid() }
+        }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
         if (intent?.getBooleanExtra("lyrics", false) == true && ciBox) {
             // (on Now Playing: a song playing behind another screen comes forward first)
@@ -1448,6 +1454,13 @@ class YouTubeActivity : ComponentActivity() {
         val cb = object : android.net.ConnectivityManager.NetworkCallback() {
             // (the callback answers once at once for the network already there: that is no return)
             private var skip = cm.activeNetwork != null
+            // Neon Tokyo OS: the network gone while music plays: how far it goes on by itself ([YtAhead])
+            override fun onLost(network: android.net.Network) {
+                if (com.lumera.app.os.NeonOs.active) lifecycleScope.launch {
+                    delay(3_000)
+                    if (!YtPlayback.onlineNow()) offlineSaid()
+                }
+            }
             override fun onAvailable(network: android.net.Network) {
                 if (skip) { skip = false; return }
                 lifecycleScope.launch {
@@ -1467,6 +1480,13 @@ class YouTubeActivity : ComponentActivity() {
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb); netWatch = cb }
+    }
+
+    private suspend fun offlineSaid() {
+        val n = YtPlayback.readyAhead()
+        if (n < 0) return
+        android.util.Log.i("NeonYouTube", "offline: $n songs after this one are on the disk")
+        model.toast(when (n) { 0 -> "No connection. This song plays on"; 1 -> "No connection. This song and the next play on"; else -> "No connection. This song and the next $n play on" })
     }
 
     override fun onDestroy() = timed("onDestroy") {

@@ -1864,6 +1864,18 @@ key MEDIA_PAUSE; sleep 1.5
 yshot ytm-rest-woken
 [ "$(yt_log | grep -c "remote pause: paused" || true)" -gt "$rpp" ] || echo "::warning::The remote's Pause at rest did not pause the song"
 key MEDIA_PLAY; sleep 1.5
+# The network away under the music: the song and the next three are read whole to the disk while it
+# plays, so the next one starts from there with YouTube not asked (gap critic, 25 Dec; the hook
+# takes the network from the player alone, the emulator keeps its own)
+for i in $(seq 1 30); do yt_log | grep -qE "ahead: [0-9]+ of [0-9]+ songs whole" && break; sleep 2; done
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline true > /dev/null 2>&1; sleep 2
+yshot ytm-offline
+key MEDIA_NEXT; sleep 5
+yshot ytm-from-disk
+yt_log | grep -E "ahead: |offline: " | tail -n 6 > "$OUT/ytm-ahead.txt" 2>&1 || true
+grep -qE "ahead: [1-9][0-9]* of" "$OUT/ytm-ahead.txt" || echo "::warning::No songs were read ahead to the disk"
+grep -q "plays from the disk" "$OUT/ytm-ahead.txt" || echo "::warning::With the network away the next song did not play from the disk"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline false > /dev/null 2>&1; sleep 1
 # Gapless music: in a song's last seconds the next one waits in the player behind it, and the
 # music runs into it with no pause (the log says so; the shot shows the next song playing)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1

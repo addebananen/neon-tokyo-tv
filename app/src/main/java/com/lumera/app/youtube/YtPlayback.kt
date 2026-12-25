@@ -643,6 +643,11 @@ object YtPlayback {
             val segments = async {
                 if (settings.sponsorBlock && !video.isLive) YtEngine.sponsorSegments(video.id, sbCategories(settings)) else emptyList()
             }
+            // Neon Tokyo OS: with no network, a song read ahead plays from the disk ([YtAhead])
+            if (os && music && !continued && !online()) withContext(Dispatchers.IO) { YtAhead.whole(context, video.id) }?.let { song ->
+                playFromDisk(context, player, video, song, settings, meta)
+                return@launch
+            }
             // Neon Tokyo OS test hook: the CI's stand-in plays in place of YouTube's streams (which
             // YouTube never sends to a cloud address), so the player is pictured while it plays
             standIn?.takeIf { com.lumera.app.os.NeonOs.active }?.let { sub ->
@@ -659,6 +664,11 @@ object YtPlayback {
                 ?: takePrefetched(video.id)?.also { Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
                 ?: fetchFormats(video)
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
+                // (Neon Tokyo OS: a song read ahead plays though YouTube didn't answer for it now)
+                if (os && music && !continued) withContext(Dispatchers.IO) { YtAhead.whole(context, video.id) }?.let { song ->
+                    playFromDisk(context, player, video, song, settings, meta)
+                    return@launch
+                }
                 val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: osEn("YouTube svarade inte", "YouTube didn't answer")
                 Log.w("NeonYouTube", "problem ${video.id}: $why")
                 if (demoQualities) {
@@ -1633,7 +1643,8 @@ object YtPlayback {
     private fun maybePrefetch(player: ExoPlayer) {
         val s = _state.value
         val next = s.upNext.firstOrNull() ?: return
-        if (next.isLive || prefetched?.id == next.id || prefetchJob?.isActive == true || recoverJob?.isActive == true) return
+        // (streams read ahead early in the song, then hours of pause: asked for afresh)
+        if (next.isLive || prefetched?.let { it.id == next.id && System.currentTimeMillis() - it.at < 20 * 60_000L } == true || prefetchJob?.isActive == true || recoverJob?.isActive == true) return
         val duration = player.duration
         if (duration == C.TIME_UNSET || duration <= 0 || duration - player.currentPosition > 25_000) return
         val ctx = app ?: return
@@ -1937,10 +1948,103 @@ object YtPlayback {
         sessionLink = null
     }
 
+    /** The client YouTube's addresses were made for: asked for as another, they are refused. */
+    private fun agentOf(formats: MediaItemFormatInfo): String = formats.clientInfo?.userAgent?.takeIf { it.isNotBlank() }
+        ?: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
+
+    // ---- Neon Tokyo OS: the music read ahead ([YtAhead]) ----
+
+    /** The streams the last songs were made from, for reading the rest of the one playing. */
+    private val streamsOf = java.util.concurrent.ConcurrentHashMap<String, MediaItemFormatInfo>()
+    private var aheadJob: Job? = null
+    /** The song and those after it [aheadJob] was last started for. */
+    private var aheadFor: List<String>? = null
+    private var aheadAgainAt = 0L
+    /** Neon Tokyo OS test hook: the box plays as if it had no network. */
+    @Volatile var testOffline = false
+
+    /** A song a little way in: the rest of it, then the next few, read whole to the disk, one at a time. */
+    private fun maybeAhead(player: ExoPlayer) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val s = _state.value
+        val v = s.video ?: return
+        if (!s.songMode || s.shorts || v.isLive || player.currentPosition < 12_000L || !YtAhead.fits(player.duration.coerceAtLeast(0L))) return
+        val ctx = app ?: return
+        val after = if (s.queued == 0 && !goesOn(ctx, s)) emptyList()
+            else s.upNext.asSequence().take(YtAhead.SONGS).filter { it.playable && !it.isLive && YtAhead.fits(it.durationMs) }.toList()
+        val ids = listOf(v.id) + after.map { it.id }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (ids == aheadFor || now < aheadAgainAt) return
+        if (!online()) { aheadAgainAt = now + 10_000L; return }
+        aheadFor = ids
+        aheadJob?.cancel()
+        val itag = player.audioFormat?.id?.removeSuffix("-drc")
+        aheadJob = scope.launch {
+            var whole = 0
+            for ((i, song) in (listOf(v) + after).withIndex()) {
+                if (withContext(Dispatchers.IO) { YtAhead.whole(ctx, song.id) } != null) { whole++; continue }
+                val sub = standIn
+                val done = if (sub != null) YtAhead.read(ctx, song.id, YtAhead.Sound(sub.url, "", 0L), "", OkHttpDataSource.Factory(http), null, song.title, song.channel)
+                else {
+                    val f = streamsOf[song.id] ?: prefetched?.takeIf { it.id == song.id }?.formats
+                        ?: (if (i == 0) null else runCatching { YtEngine.formats(song.id) }.onFailure { if (it is CancellationException) throw it }.getOrNull())
+                    if (f == null || f.isUnplayable || !f.containsMedia() || onlySabr(f) || !fullQuality(f)) false
+                    else {
+                        // (the next song's streams, had already: it starts, and joins on, from them)
+                        if (i == 1 && prefetched?.id != song.id && _state.value.upNext.firstOrNull()?.id == song.id) prefetched = Prefetched(song.id, f, System.currentTimeMillis())
+                        YtAhead.soundOf(f, itag)?.let { sound ->
+                            YtAhead.read(ctx, song.id, sound, agentOf(f), OkHttpDataSource.Factory(http).setUserAgent(agentOf(f)), f, f.title ?: song.title, f.author ?: song.channel)
+                        } ?: false
+                    }
+                }
+                if (done) whole++
+                delay(400)
+            }
+            Log.i("NeonYouTube", "ahead: $whole of ${ids.size} songs whole on the disk, ${withContext(Dispatchers.IO) { YtAhead.megabytes(ctx) }} MB in all")
+            // (some didn't come: once more in a while, if the queue is still the same)
+            if (whole < ids.size) { aheadAgainAt = android.os.SystemClock.elapsedRealtime() + 60_000L; if (aheadFor == ids) aheadFor = null }
+        }
+    }
+
+    /** How many of the songs coming up would play with no network (-1: no music plays, or not even this song to its end). */
+    suspend fun readyAhead(): Int {
+        val ctx = app ?: return -1
+        val s = _state.value
+        if (!com.lumera.app.os.NeonOs.active || !s.songMode || s.video == null || exo?.playWhenReady != true) return -1
+        return withContext(Dispatchers.IO) { YtAhead.count(ctx, listOf(s.video.id) + s.upNext.take(YtAhead.SONGS).map { it.id }) } - 1
+    }
+
+    /** [video] played from what was read ahead of it, with nobody to ask; its details follow when they can. */
+    private suspend fun playFromDisk(context: Context, player: ExoPlayer, video: YtVideo, song: YtAhead.Song, settings: YtSettings, meta: kotlinx.coroutines.Deferred<MediaItemMetadata?>) {
+        val net = if (testOffline) null else OkHttpDataSource.Factory(http).apply { if (song.agent.isNotBlank()) setUserAgent(song.agent) }
+        val data = YtAhead.source(context, song, net) ?: return
+        val title = CoverRules.keepSong(_state.value.title, song.title)
+        val artist = CoverRules.keepSong(_state.value.channel, song.artist)
+        val item = MediaItem.Builder().setMediaId(video.id).setUri(song.uri).setMediaMetadata(
+            MediaMetadata.Builder().setTitle(title.ifBlank { video.title }).setArtist(artist.ifBlank { video.channel })
+                .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/hqdefault.jpg")).build()
+        ).build()
+        loudnessLevel = song.loudness
+        loudnessVolume = if (settings.evenLoudness) YtAv.volumeOf(song.loudness) else 1f
+        applyVolume()
+        streamKind = "read ahead, from the disk"
+        player.setMediaSource(ProgressiveMediaSource.Factory(data).createMediaSource(item), 0L)
+        if (inBackground && !settings.musicInBackground) { suspended = true; player.playWhenReady = false }
+        else { player.prepare(); player.playWhenReady = true }
+        _state.update { if (it.video?.id == video.id) it.copy(loading = false, title = title, channel = artist) else it }
+        Log.i("NeonYouTube", "ahead: ${video.id} plays from the disk, YouTube not asked")
+        applyMetadata(meta.await())
+    }
+
     private fun sourceFor(formats: MediaItemFormatInfo, video: YtVideo): MediaSource {
-        val agent = formats.clientInfo?.userAgent?.takeIf { it.isNotBlank() }
-            ?: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
-        val data = OkHttpDataSource.Factory(http).setUserAgent(agent)
+        val net = OkHttpDataSource.Factory(http).setUserAgent(agentOf(formats))
+        // (Neon Tokyo OS: a song's sound goes through the buffer on the disk, kept as it plays)
+        val ctx = app
+        val data: androidx.media3.datasource.DataSource.Factory = if (com.lumera.app.os.NeonOs.active && ctx != null && _state.value.songMode && !video.isLive && !formats.isLive) {
+            if (streamsOf.size > 8) streamsOf.clear()
+            streamsOf[video.id] = formats
+            YtAhead.over(ctx, video.id, net)
+        } else net
         val item = MediaItem.Builder()
             .setMediaId(video.id)
             .setMediaMetadata(
@@ -2557,6 +2661,7 @@ object YtPlayback {
 
     /** Whether the box has a network that reaches the internet now (true when it can't be told). */
     private fun online(): Boolean {
+        if (testOffline) return false
         val ctx = app ?: return true
         return runCatching {
             val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
@@ -4045,6 +4150,8 @@ object YtPlayback {
         recoverJob?.cancel()
         prefetchJob?.cancel()
         prefetched = null
+        aheadJob?.cancel()
+        aheadFor = null
         // The media session stays bound while YouTube is open (released in releaseIfIdle): ending
         // and binding it again around every video stopped and started the service and its
         // notification on the main thread just as the screen changed, a hitch going in and out
@@ -4077,6 +4184,7 @@ object YtPlayback {
                 }
                 skipSegments(player)
                 maybePrefetch(player)
+                maybeAhead(player)
                 maybeAppend(player)
                 maybeEarlyCountdown(player)
                 maybeKeepListen(player)
@@ -4174,7 +4282,7 @@ object YtPlayback {
             Log.i("NeonYouTube", "gapless: ${next.id} waits behind $current")
             return
         }
-        val f = prefetched?.takeIf { it.id == next.id }?.formats ?: return
+        val f = prefetched?.takeIf { it.id == next.id && System.currentTimeMillis() - it.at < 20 * 60_000L }?.formats ?: return
         appendJob = scope.launch {
             val source = runCatching { withContext(Dispatchers.IO) { sourceFor(f, next) } }.getOrNull() ?: return@launch
             val now = _state.value

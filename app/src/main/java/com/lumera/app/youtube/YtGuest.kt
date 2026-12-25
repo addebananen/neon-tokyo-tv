@@ -119,6 +119,7 @@ internal object YtGuest {
         YtSeries.turned()
         MusicListens.turned()
         YtSession.turned()
+        YtAhead.forget()
     }
 
     private fun wipe(ctx: Context) {
