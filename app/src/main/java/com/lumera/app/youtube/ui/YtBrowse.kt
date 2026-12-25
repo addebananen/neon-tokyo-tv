@@ -157,7 +157,8 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     }) {
                     when (t) {
                         YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
-                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions, or Follow a channel on its page"), onSignIn = if (account == null && !guest) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
+                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = if (guest) "Nothing here yet\nChannels a guest follows show here until they leave"
+                            else osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions, or Follow a channel on its page"), onSignIn = if (account == null && !guest) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = osEn("Ingen musik just nu", "No music right now"))
                         YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = if (guest) "Nothing here yet\nWhat a guest watches and likes shows here until they leave"
                             else if (com.lumera.app.os.NeonOs.active && account == null)
@@ -732,6 +733,8 @@ fun FeedScreen(
                 if (com.lumera.app.os.NeonOs.active && onSignIn != null) SignInNote(empty, onSignIn)
                 // Neon Tokyo OS: a page that failed offers to try again (and loads by itself when the network returns)
                 else if (com.lumera.app.os.NeonOs.active && state.error != null) RetryNote(state.error!!) { model.refresh(model.tab.value) }
+                // (a guest's own tab, empty at first: said as the signed-out one is, with nothing to press)
+                else if (com.lumera.app.os.NeonOs.active && state.error == null && '\n' in empty) SignInNote(empty, null)
                 else EmptyNote(state.error ?: empty)
             }
             // With the header on top, the first row's cards rest exactly where they are drawn (under
@@ -1440,7 +1443,7 @@ internal fun YtRowsPivot(at: androidx.compose.ui.unit.Dp = 48.dp, skip: (() -> B
 
 /** Neon Tokyo OS: a signed-out tab, centred: its mark, what signing in brings, and the way in. */
 @Composable
-private fun SignInNote(text: String, onSignIn: () -> Unit) {
+private fun SignInNote(text: String, onSignIn: (() -> Unit)?) {
     Box(Modifier.fillMaxSize().padding(bottom = 80.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.size(56.dp))
@@ -1452,8 +1455,10 @@ private fun SignInNote(text: String, onSignIn: () -> Unit) {
                 text.substringAfter('\n', "").ifBlank { "With a code at youtube.com/activate on your phone or computer" },
                 style = Yt.body(15.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 620.dp)
             )
-            Spacer(Modifier.height(22.dp))
-            TextChip("Sign in", lit = true, onClick = onSignIn)
+            if (onSignIn != null) {
+                Spacer(Modifier.height(22.dp))
+                TextChip("Sign in", lit = true, onClick = onSignIn)
+            }
         }
     }
 }

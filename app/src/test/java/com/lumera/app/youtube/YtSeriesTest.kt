@@ -66,4 +66,11 @@ class YtSeriesTest {
         assertEquals("Next part", YtSeries.nextWord("Building a boat, part 3"))
         assertEquals("Next episode", YtSeries.nextWord("Harbour Days #13"))
     }
+
+    @Test
+    fun aNumberAloneIsNoHashtag() {
+        assertEquals("The Ferry: Harbour Days #2", osTitle("The Ferry: Harbour Days #2"))
+        assertEquals("The Ferry: Harbour Days #2", osTitle("The Ferry: Harbour Days #2 #harbour #ferry2go"))
+        assertEquals("Fog over the pier", osTitle("Fog over the pier #4k #2morrow"))
+    }
 }

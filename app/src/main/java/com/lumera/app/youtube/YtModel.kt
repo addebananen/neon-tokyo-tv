@@ -1703,8 +1703,9 @@ class YtModel(private val scope: CoroutineScope) {
      * didn't answer (a list asked since [askedAt] went unanswered) or that there is nothing yet,
      * never "Sign in" to someone who is (function critic round 10).
      */
-    private fun emptyAccountNote(askedAt: Long, signIn: String, nothingYet: String): String = when {
-        com.lumera.app.os.NeonOs.active && YtGuest.on.value -> "Nothing here yet"
+    private fun emptyAccountNote(askedAt: Long, signIn: String, nothingYet: String): String? = when {
+        // (a guest's own tab, empty as it should be: no error to try again, the tab's own words say what comes)
+        com.lumera.app.os.NeonOs.active && YtGuest.on.value -> null
         !com.lumera.app.os.NeonOs.active || YtEngine.account.value == null -> signIn
         YtEngine.noAnswerAt >= askedAt -> "YouTube didn\u2019t answer. Try again"
         else -> nothingYet

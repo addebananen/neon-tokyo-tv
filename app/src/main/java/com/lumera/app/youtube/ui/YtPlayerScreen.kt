@@ -734,6 +734,7 @@ fun YtPlayerScreen(
             player.addListener(l)
             onDispose { player.removeListener(l) }
         }
+        val nightAsks = os && com.lumera.app.youtube.YtNight.card.collectAsState().value != null
         AndroidView(
             factory = { ctx ->
                 // From a layout with only the picture and the subtitles: building media3's own
@@ -841,7 +842,8 @@ fun YtPlayerScreen(
                     // looks critic round 15, m-110)
                     // (nor in the small frame of the watch page, where they shrank to a few pixels
                     // high: looks critic round 19, m-95)
-                    val seen = if (tall || now.problem != null || now.loading || startBuffering || browseShown) 0f else 1f
+                    // (nor beside the night's question, which stands where they do: run 744 had it cut them)
+                    val seen = if (tall || nightAsks || now.problem != null || now.loading || startBuffering || browseShown) 0f else 1f
                     if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks
                     // critic round 5 found them flush on the bottom edge)

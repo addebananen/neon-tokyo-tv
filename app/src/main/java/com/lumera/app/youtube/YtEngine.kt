@@ -677,7 +677,7 @@ data class YtVideo(
             val title = item.title?.trim().orEmpty().let { raw ->
                 if (!com.lumera.app.os.NeonOs.active) raw
                 // A title that is only tags says less than who made it
-                else osTitle(raw).takeUnless { it.startsWith("#") } ?: item.author?.trim()?.takeIf { it.isNotEmpty() } ?: raw
+                else osTitle(raw).takeUnless { it.startsWith("#") && it.getOrNull(1)?.isDigit() != true } ?: item.author?.trim()?.takeIf { it.isNotEmpty() } ?: raw
             }
             if (id.isEmpty() && item.reloadPageKey == null && item.channelId == null) return null
             if (title.isEmpty()) return null
@@ -716,7 +716,8 @@ data class YtVideo(
     }
 }
 
-private val tagWord = Regex("(?<=\\s|^)#[\\p{L}\\p{N}_]+")
+// (a number alone is no tag: "Harbour Days #2" is its second part, and lost its number here)
+private val tagWord = Regex("(?<=\\s|^)#(?=[\\p{N}_]*\\p{L})[\\p{L}\\p{N}_]+")
 private val manySpaces = Regex("\\s{2,}")
 
 /** "Appreciate today 💚 #pov #wordoftheday" -> "Appreciate today 💚"; a title of only tags keeps them. */
