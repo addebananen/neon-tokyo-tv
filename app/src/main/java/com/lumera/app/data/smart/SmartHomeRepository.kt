@@ -168,7 +168,9 @@ class SmartHomeRepository @Inject constructor(
             cinemeta?.takeIf { !it.videos.isNullOrEmpty() }
                 ?: runCatching { repository.resolveMetaDetails("series", id) }.getOrNull()
         }
-        seriesCache[id] = Timed(System.currentTimeMillis(), meta)
+        // (one that didn't come is asked for again next time: kept as an answer, a moment without the
+        // network left the series out of the new episodes for three hours)
+        if (meta != null) seriesCache[id] = Timed(System.currentTimeMillis(), meta)
         return meta
     }
 

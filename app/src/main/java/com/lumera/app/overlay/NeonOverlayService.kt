@@ -1079,23 +1079,32 @@ class NeonOverlayService : AccessibilityService() {
         padListener = listener
         input.registerInputDeviceListener(listener, handler)
         com.lumera.app.os.OsGames.lightAll(this)
-        // A pad running low says so once, as AirPods do (looked at every few minutes)
+        // A pad running low says so once, as AirPods do (looked at every few minutes). A round that
+        // fails (a pad going away as it is asked) is that round alone, not the end of them all
         scope.launch {
             val warned = HashSet<String>()
             while (true) {
                 delay(4 * 60_000L)
-                // The light bars follow the hour's light as it turns
-                com.lumera.app.os.OsGames.lightAll(this@NeonOverlayService)
-                input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> com.lumera.app.os.OsGames.isPad(d) } }
-                    .distinctBy { it.descriptor }
-                    .forEach { d ->
-                        val pad = com.lumera.app.os.OsGames.pad(d)
+                try {
+                    // The light bars follow the hour's light as it turns
+                    com.lumera.app.os.OsGames.lightAll(this@NeonOverlayService)
+                    val pads = withContext(Dispatchers.Default) {
+                        input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> com.lumera.app.os.OsGames.isPad(d) } }
+                            .distinctBy { it.descriptor }
+                            .map { d -> d.descriptor to com.lumera.app.os.OsGames.pad(d) }
+                    }
+                    pads.forEach { (id, pad) ->
                         val low = pad.battery != null && pad.battery <= 15 && !pad.charging
-                        if (low && warned.add(d.descriptor) && !com.lumera.app.control.Quiet.on(this@NeonOverlayService)) {
+                        if (low && warned.add(id) && !com.lumera.app.control.Quiet.on(this@NeonOverlayService)) {
                             showBanner(BannerNote(com.lumera.app.os.OsGames.glyphOf(pad.kind), com.lumera.app.os.OsGames.shortName(pad), "Battery low", pad.battery))
                         }
-                        if (!low) warned.remove(d.descriptor)
+                        if (!low) warned.remove(id)
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("NeonOverlay", "pads could not be looked at: ${e.message}")
+                }
             }
         }
     }

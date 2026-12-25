@@ -696,7 +696,8 @@ class TmdbMetadataService @Inject constructor(
     }
 
     /**
-     * Fetch discover results for a company or network.
+     * Fetch discover results for a company or network, and how many pages there are ([NO_ANSWER]
+     * when TMDB didn't say: not the same as none left).
      */
     suspend fun fetchDiscover(
         entityId: Int,
@@ -737,10 +738,12 @@ class TmdbMetadataService @Inject constructor(
                     releaseInfo = year, rating = r.voteAverage
                 )
             } ?: emptyList()
-            Pair(items, resp?.totalPages ?: 1)
+            Pair(items, resp?.totalPages ?: NO_ANSWER)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to discover $mediaType for $kind $entityId: ${e.message}")
-            Pair(emptyList(), 1)
+            Pair(emptyList(), NO_ANSWER)
         }
     }
 
@@ -920,6 +923,8 @@ class TmdbMetadataService @Inject constructor(
     }
 
     companion object {
+        /** [fetchDiscover]'s number of pages when TMDB gave no answer. */
+        const val NO_ANSWER = -1
         private val DEFAULT_LANGUAGE_REGIONS = mapOf("pt" to "PT", "es" to "ES")
     }
 }

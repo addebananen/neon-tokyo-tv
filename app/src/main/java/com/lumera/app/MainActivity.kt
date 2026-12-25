@@ -1000,7 +1000,8 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.DisposableEffect(mainViewModel) {
                 val resumeObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
                     if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) mainViewModel.onResumed()
-                    if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) mainViewModel.onStopped()
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { mainViewModel.onStopped(); com.lumera.app.ui.AppAway.left() }
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_START) com.lumera.app.ui.AppAway.back()
                 }
                 this@MainActivity.lifecycle.addObserver(resumeObserver)
                 onDispose { this@MainActivity.lifecycle.removeObserver(resumeObserver) }
@@ -1394,7 +1395,7 @@ class MainActivity : ComponentActivity() {
                                                     val tab = if(currentNav == NavDestination.Home) "home" else if(currentNav == NavDestination.Movies) "movies" else "series"
                                                     val dashboardTab = DashboardTab.fromString(tab)
 
-                                                    key(tab) {
+                                                    key(tab, com.lumera.app.ui.AppAway.returns) {
                                                         LaunchedEffect(tab, currentProfile?.id) { vm.loadScreen(tab, currentProfile) }
                                                         HomeScreen(
                                                             tab = dashboardTab,
@@ -1578,7 +1579,7 @@ class MainActivity : ComponentActivity() {
                                                     val tab = if(currentNav == NavDestination.Home) "home" else if(currentNav == NavDestination.Movies) "movies" else "series"
                                                     val dashboardTab = DashboardTab.fromString(tab)
 
-                                                    key(tab) {
+                                                    key(tab, com.lumera.app.ui.AppAway.returns) {
                                                         LaunchedEffect(tab, currentProfile?.id) { vm.loadScreen(tab, currentProfile) }
                                                         HomeScreen(
                                                             tab = dashboardTab,

@@ -70,6 +70,9 @@ class StudioDetailViewModel @Inject constructor(
                 voteCountGte = if (railType == "top_rated") 200 else null,
                 dateLte = if (railType == "recent") LocalDate.now().toString() else null
             )
+            // (one page that didn't come is asked for again as the row reaches its end: it ended the
+            // row for good before)
+            if (totalPages == TmdbMetadataService.NO_ANSWER) { inFlightLoads.remove(loadKey); return@launch }
             // (put into the rails as they are now: two rails growing at once each wrote back the page
             // as it was when they asked, and the later answer took the other's new titles away)
             _state.update { now ->

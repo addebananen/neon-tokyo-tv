@@ -16,6 +16,9 @@ import com.lumera.app.domain.HubGroupRow
 import com.lumera.app.ui.utils.ImagePrefetcher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -240,7 +243,8 @@ class HomeViewModel @Inject constructor(
 
     // Track which rows are currently loading more items to prevent duplicate fetches
     private val loadingMoreRows = mutableSetOf<String>()
-    private val metadataFallbackCache = mutableMapOf<String, MetadataFallback?>()
+    private val metadataFallbackCache = mutableMapOf<String, MetadataFallback>()
+    private val metadataFailedAt = mutableMapOf<String, Long>()
     private val metadataRequestsInFlight = mutableSetOf<String>()
     private val hubInitialLoadCount = 100
     private val initialDashboardBatchSize = 6
@@ -249,6 +253,12 @@ class HomeViewModel @Inject constructor(
     // UI batching: per-row pending buffers and dedup tracking
     companion object {
         private const val ROW_BATCH_SIZE = 50
+        /** A title's art that could not be fetched is asked for again after this. */
+        private const val ASK_AGAIN_MS = 60_000L
+        /** A title with no trailer, or whose seasons did not come, is looked up again after this. */
+        private const val LOOK_AGAIN_MS = 15 * 60_000L
+        /** Rows older than this are fetched anew when the app comes back after a while away. */
+        private const val ROWS_FRESH_MS = 3 * 60 * 60_000L
     }
     private val pendingRowItems = mutableMapOf<String, MutableList<MetaItem>>()
     private val allFetchedRowIds = mutableMapOf<String, MutableSet<String>>()
@@ -408,14 +418,12 @@ class HomeViewModel @Inject constructor(
         if (item == null || !needsMetadataFallback(item)) return
         val key = "${item.type}:${item.id}"
 
-        if (metadataFallbackCache.containsKey(key)) {
-            val cachedFallback = metadataFallbackCache[key]
-            if (cachedFallback != null) {
-                applyMetadataFallbackToState(type = item.type, id = item.id, fallback = cachedFallback, sourceItem = item)
-            }
+        metadataFallbackCache[key]?.let { cached ->
+            applyMetadataFallbackToState(type = item.type, id = item.id, fallback = cached, sourceItem = item)
             return
         }
 
+        metadataFailedAt[key]?.let { if (android.os.SystemClock.elapsedRealtime() - it < ASK_AGAIN_MS) return }
         if (!metadataRequestsInFlight.add(key)) return
 
         viewModelScope.launch {
@@ -466,8 +474,12 @@ class HomeViewModel @Inject constructor(
                         }
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
-                metadataFallbackCache[key] = null
+                // (asked again after a while: one moment without the network left the title without
+                // its art for as long as the app stood behind Home, which is days)
+                metadataFailedAt[key] = android.os.SystemClock.elapsedRealtime()
             } finally {
                 metadataRequestsInFlight.remove(key)
             }
@@ -630,15 +642,27 @@ class HomeViewModel @Inject constructor(
     // Neon Tokyo OS on the box: the hero's trailer per title ("type:id" to its YouTube key), for
     // Home's motion hero (critic film round 21: the Apple TV app's and Netflix's Home heroes move)
     private val heroTrailerKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val heroTrailerAsked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val heroTrailerAsked = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val _heroTrailer = MutableStateFlow<Pair<String, String>?>(null)
     val heroTrailer: StateFlow<Pair<String, String>?> = _heroTrailer
+
+    /**
+     * Whether [id] is asked for now: not when it was within the last [LOOK_AGAIN_MS]. (Asked once
+     * and never again, a title looked up while the network was away had no trailer for days.)
+     */
+    private fun askNow(asked: java.util.concurrent.ConcurrentHashMap<String, Long>, id: String): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val before = asked[id]
+        if (before != null && now - before < LOOK_AGAIN_MS) return false
+        asked[id] = now
+        return true
+    }
 
     fun requestHeroTrailer(item: MetaItem?) {
         if (!com.lumera.app.BuildConfig.NEON_OS || item == null) return
         val id = "${item.type}:${item.id}"
         heroTrailerKeys[id]?.let { _heroTrailer.value = id to it; return }
-        if (!heroTrailerAsked.add(id)) return
+        if (!askNow(heroTrailerAsked, id)) return
         val language = tmdbProfileCache?.tmdbLanguage?.ifBlank { null } ?: "en"
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -653,12 +677,12 @@ class HomeViewModel @Inject constructor(
 
     // Neon Tokyo OS: a series' seasons for Home's facts line, for a catalog's series that comes
     // without its episodes ("Series · Drama · 2026" said nothing of its size, critic film round 22)
-    private val osSeasonsAsked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val osSeasonsAsked = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     fun ensureOsSeasons(item: MetaItem?) {
         if (!com.lumera.app.os.NeonOs.active || item == null || item.type != "series") return
         if (!item.videos.isNullOrEmpty() || OsHomeSeasons.known.containsKey(item.id)) return
-        if (!osSeasonsAsked.add(item.id)) return
+        if (!askNow(osSeasonsAsked, item.id)) return
         val language = tmdbProfileCache?.tmdbLanguage?.ifBlank { null } ?: "en"
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -744,6 +768,23 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** When the rows on the screen were asked for (elapsed realtime). */
+    private var rowsAt = 0L
+
+    /**
+     * The app came back from a while behind Home or asleep, and its rows are hours old: the box
+     * keeps the app for days, and its catalogs were those of the day it was first opened. Only
+     * then, so a long film watched here still comes back to its row; and only with the internet
+     * there (a box just woken may still be finding it): old rows are better than none.
+     */
+    private fun rowsOld(): Boolean =
+        com.lumera.app.ui.AppAway.backAt > rowsAt && android.os.SystemClock.elapsedRealtime() - rowsAt > ROWS_FRESH_MS && online()
+
+    private fun online(): Boolean = runCatching {
+        val cm = context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
+        cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }.getOrDefault(false)
+
     fun loadScreen(screenName: String, currentProfile: com.lumera.app.data.model.ProfileEntity?) {
         val currentProfileId = currentProfile?.id
         // ... (existing code)
@@ -752,6 +793,7 @@ class HomeViewModel @Inject constructor(
             _state.value.loadedScreen == screenName &&
             _state.value.loadedProfileId == currentProfileId &&
             _state.value.rows.isNotEmpty() &&
+            !rowsOld() &&
             (screenName != "home" || loadedSmartVersion == smartHome.version.value)
         ) {
             isRestoringPosition = true
@@ -765,6 +807,7 @@ class HomeViewModel @Inject constructor(
 
         loadJob?.cancel()
         smartJob?.cancel()
+        rowsAt = android.os.SystemClock.elapsedRealtime()
         baseMixedRows = emptyList()
         val smartProfileId: Int? = if (screenName == "home") currentProfileId else null
         loadedSmartVersion = smartHome.version.value
@@ -801,12 +844,12 @@ class HomeViewModel @Inject constructor(
             // Load History + Series Next Up only for Home
             if (screenName == "home") {
                 launch {
-                    dao.getWatchHistory().collect { history ->
+                    dao.getWatchHistory().distinctUntilChanged().collect { history ->
                         _state.update { it.copy(history = history) }
                     }
                 }
                 launch {
-                    dao.getActiveSeriesNextUp().collect { nextUp ->
+                    dao.getActiveSeriesNextUp().distinctUntilChanged().collect { nextUp ->
                         _state.update { it.copy(seriesNextUp = nextUp) }
                     }
                 }
@@ -816,12 +859,14 @@ class HomeViewModel @Inject constructor(
 
             // Load watched IDs for all tabs (watched indicator on posters)
             launch {
-                dao.getWatchedIds().collect { ids ->
-                    // Extract canonical series ID from episode IDs (tt123:1:3 → tt123)
-                    val canonicalIds = ids.map { id ->
+                // Extract canonical series ID from episode IDs (tt123:1:3 → tt123). Off main: the whole
+                // history comes again with every place saved, each ten seconds of a film
+                dao.getWatchedIds().distinctUntilChanged().map { ids ->
+                    ids.mapTo(HashSet<String>()) { id ->
                         val parts = id.split(":")
                         if (parts.size >= 3) parts.first() else id
-                    }.toSet()
+                    }
+                }.distinctUntilChanged().flowOn(Dispatchers.Default).collect { canonicalIds ->
                     _state.update { it.copy(watchedIds = canonicalIds) }
                 }
             }
@@ -925,6 +970,9 @@ class HomeViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // (another tab or profile is loading by now: its "loading" is not this one's to end)
+                throw e
             } catch (e: Exception) {
                 _state.update { it.copy(isLoading = false) }
             }
