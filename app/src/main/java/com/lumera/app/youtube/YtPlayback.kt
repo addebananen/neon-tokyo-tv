@@ -3100,7 +3100,9 @@ object YtPlayback {
             }
             id?.let { kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtEngine.channelUploads(it) }.getOrNull() } }?.items.orEmpty()
         }
-        val search = scope.async {
+        // (signed in, asked only once it is waited for, when the uploads fall short: every search
+        // asked for the account stands in its YouTube search history; function critic round 41)
+        val search = scope.async(start = if (YtEngine.account.value != null) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT) {
             if (words.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(10_000) {
                 runCatching { YtEngine.search(words).first() }.getOrNull()
             }.orEmpty().flatMap { it.items }

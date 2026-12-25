@@ -1367,7 +1367,9 @@ private fun ControlDeck(
                         // (and else YouTube's own search for the channel, its channel card of that very
                         // name: a creator, not an artist, kept its letter all session though its page
                         // had its face; looks critic round 40, m-72/m-104)
-                        if (value == null) {
+                        // (signed out only: a search asked for the account would stand in its YouTube
+                        // search history; function critic round 41)
+                        if (value == null && com.lumera.app.youtube.YtEngine.account.value == null) {
                             val found = kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { com.lumera.app.youtube.YtEngine.search(bare).first() }.getOrNull() }.orEmpty().flatMap { it.items }
                             val chan = found.firstOrNull { it.kind == com.lumera.app.youtube.YtVideo.Kind.Channel && (it.id == now.channelId || it.channelId == now.channelId && now.channelId != null || it.title.trim().equals(bare, ignoreCase = true)) }
                             chan?.thumb?.takeIf { it.isNotBlank() }?.let { url ->
