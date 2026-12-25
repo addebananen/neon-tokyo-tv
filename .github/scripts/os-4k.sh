@@ -1678,7 +1678,7 @@ if [ -n "$rkey" ]; then
   ri=$(curl -s -m 15 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"phone":"iphone"}' "http://127.0.0.1:18765/api/share")
   echo "share from an iPhone: $ri" >> "$pc"
   echo "$ri" | grep -q '"result":"ok"' || fail "share my screen: an iPhone's ask did not open the TV's page ($ri)"
-  for _ in $(seq 1 40); do [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] && break; sleep 0.5; done
+  for _ in $(seq 1 90); do [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] && break; sleep 0.5; done
   [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] || echo "::warning::share my screen: the TV's page for an iPhone was not drawn"
   key BACK; sleep 2
   # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:

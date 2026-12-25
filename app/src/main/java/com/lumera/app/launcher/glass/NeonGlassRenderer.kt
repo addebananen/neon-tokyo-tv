@@ -1367,6 +1367,9 @@ internal class NeonGlassRenderer private constructor() {
         @Volatile private var bootDepthAsked = false
         /** How long a renderer [warm] started waits for a Home to take it. */
         private const val EARLY_KEPT_MS = 20_000L
+        /** How long [create] waits before the plain surface shows the film meanwhile, and in all. */
+        private const val SLOW_MS = 3_500L
+        private const val LATE_MS = 30_000L
 
         /** A frame this late at the 95th percentile means the film behind Home stutters. */
         private const val TIDE_LATE_MS = 18
@@ -1395,6 +1398,7 @@ internal class NeonGlassRenderer private constructor() {
             init {
                 r.handler.post {
                     val t = SystemClock.elapsedRealtime()
+                    com.lumera.app.os.OsHealth.slowGlassMs().let { if (it > 0) SystemClock.sleep(it) }
                     ok[0] = runCatching { r.setup() }.onFailure { Log.w(TAG, "setup failed", it) }.getOrDefault(false)
                     setupMs = SystemClock.elapsedRealtime() - t
                     done.countDown()
@@ -1440,15 +1444,23 @@ internal class NeonGlassRenderer private constructor() {
 
         /**
          * A renderer with its GL thread running, or null where the chip can't do it (the old path
-         * stays). Waits up to 3.5 s for its setup: never call it on the main thread.
+         * stays). Waits for its setup, up to [LATE_MS]: never call it on the main thread. [slow] is
+         * told once it has taken [SLOW_MS], so a film needn't wait for it on the plain surface.
          */
-        fun create(): NeonGlassRenderer? {
+        fun create(slow: () -> Unit = {}): NeonGlassRenderer? {
             val startedAt = SystemClock.elapsedRealtime()
             val s = synchronized(earlyLock) { early.also { early = null } } ?: Started(NeonGlassRenderer())
             val r = s.r
             // (a box has it up in a few milliseconds; a slow chip, the CI's software one under load,
-            // can take seconds to build the shaders, and runs 161-162 lost the glass at 1.5 s)
-            if (!s.done.await(3500, TimeUnit.MILLISECONDS) || !s.ok[0]) {
+            // can take seconds to build the shaders, and runs 161-162 lost the glass at 1.5 s, run
+            // 764 at 3.5 s, for the rest of Home's life)
+            var up = s.done.await(SLOW_MS, TimeUnit.MILLISECONDS)
+            if (!up) {
+                Log.w(TAG, "NeonGlass is slow to come up: the plain video surface until it is")
+                slow()
+                up = s.done.await(LATE_MS - SLOW_MS, TimeUnit.MILLISECONDS)
+            }
+            if (!up || !s.ok[0]) {
                 Log.w(TAG, "NeonGlass unavailable, using the plain video surface")
                 r.release()
                 return null

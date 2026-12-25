@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -1247,7 +1248,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                             ThemeCard(
                                                 pick.label,
                                                 inUse = here && lookWorn,
-                                                modifier = if (here) Modifier.focusRequester(first) else Modifier,
+                                                // (the ends of the row hold the focus: Right from the last of a few
+                                                // cards went on to the tab further right on the bar above and opened
+                                                // that one instead, Night Drive to Wake in run 764)
+                                                modifier = (if (here) Modifier.focusRequester(first) else Modifier).focusProperties {
+                                                    if (pick === groups.first().second.first()) left = FocusRequester.Cancel
+                                                    if (pick === groups.last().second.last()) right = FocusRequester.Cancel
+                                                },
                                                 waiting = here && !reached,
                                                 onFocus = { reached = true; focused = pick },
                                                 onPick = { choose(pick) },

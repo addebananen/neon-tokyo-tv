@@ -389,13 +389,31 @@ for i in $(seq 1 "$CYCLES"); do
     adb shell am start -n "$FILMS_ACT" > /dev/null 2>&1; sleep 6
     adb shell am start -n "$YT_ACT" > /dev/null 2>&1; sleep 6
     start_home > /dev/null; sleep 3
-    d0=$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")
-    adb shell settings put system font_scale 1.15; sleep 6
-    adb shell settings put system font_scale 1.0; sleep 8
     # (sampled once the new glass has its depth in, whatever it took: round 8's 14 MB against
-    # 53 MB before was only when the sample fell, the speed critic, round 8)
+    # 53 MB before was only when the sample fell, the speed critic, round 8. The first change's
+    # glass gets its depth in too before the second one: in run 764 the second rebuild came as the
+    # first one's glass was still sending it to the emulator's GL, and Home froze 5.1 s in between)
+    depth_in() {
+      local _
+      for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")" -gt "$1" ] && return 0; sleep 0.5; done
+      return 1
+    }
+    depths() { adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready"; }
+    d0=$(depths)
+    # (the first change's glass is held up 8 s, past the 3.5 s Home waits for it: the plain surface
+    # shows the film meanwhile and the glass takes over; in run 764 one slow setup left Home on the
+    # plain surface for good, its film decoded for nothing at 19 % of a core)
+    [ -n "$LITE" ] || adb shell am broadcast -a com.neontokyo.os.HEALTH --es do slowglass > /dev/null 2>&1
+    adb shell settings put system font_scale 1.15; sleep 6
+    if [ -z "$LITE" ]; then
+      depth_in "$d0" || echo "::warning::the glass after the first font change had no depth in 20 s"
+      [ "$(adb logcat -d -s PlaneSurface:I 2>/dev/null | grep -c "takes over from the plain surface")" -gt 0 ] \
+        || fail "a glass slow to come up never took over from the plain video surface: Home is left without its glass"
+    fi
+    d0=$(depths)
+    adb shell settings put system font_scale 1.0; sleep 8
     dok=""
-    for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")" -gt "$d0" ] && { dok=1; break; }; sleep 0.5; done
+    [ -n "$LITE" ] || { depth_in "$d0" && dok=1; }
     # (run 454: the depth never came in the whole soak, so this row measured a glass without it)
     [ -n "$dok" ] || [ -n "$LITE" ] || fail "the rebuilt glass had no depth 20 s after the rebuild: the rebuilt row has none of it in"
     sleep 2
@@ -474,9 +492,13 @@ stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
 # (a freeze counts against the app when its main thread stood in the app's own code: one of the
 # first frames is com.lumera's and none is a wait on the draw, which on the emulator's software GL
 # is the emulator's; the speed critic, round 7: freezes in app code never failed)
+# (nor one where main stood in plain code but was hardly on a core: the machine was, not the code;
+# a wait of the app's own, on a lock, the disk or another process, still counts)
 stalls_code=$(awk '
-  function out() { if (own && !draw) print head }
-  /NeonHealth: STALL/ { if (head != "") out(); head = $0; n = 0; draw = 0; own = 0; next }
+  function out() { if (own && !draw && !starved) print head }
+  /NeonHealth: STALL/ { if (head != "") out(); head = $0; n = 0; draw = 0; own = 0; starved = 0
+    core = 100; if (match($0, /on a core [0-9]+/)) core = substr($0, RSTART + 10, RLENGTH - 10) + 0
+    next }
   /NeonHealth: beside it:/ { n = 99; next }
   head != "" && n < 40 && /NeonHealth: +at / {
     n++
@@ -484,6 +506,7 @@ stalls_code=$(awk '
     # layout, composition or drawing) anywhere in the first 40 lines are the app: round 8 saw 8.2 s
     # in a Compose measure pass, with nothing of the app in the top four)
     if (n <= 2 && $0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
+    if (n == 1 && core < 35 && $0 !~ /Native Method|:-2|[.]wait\(|[.]park/) starved = 1
     if ($0 ~ /at com[.]lumera[.]|at androidx[.]compose[.]/) own = 1
   }
   END { if (head != "") out() }' "$OUT/health-stalls.txt" 2>/dev/null | sed 's/.*NeonHealth: //')

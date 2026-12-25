@@ -104,13 +104,13 @@ else
   echo "::warning::Play never showed the screensaver full screen"
 fi
 # (back from the screensaver the picker's focus is not where the tab walk expects it: run 51079084501
-# walked on to Sound, so the picker is turned to its Wake tab as Look & feel turns it, and Down
-# brings the focus from the tabs onto the cards; run 51129730792 left it on the tabs)
-w0=$(t_count OsThemes "trying wake:")
+# walked on to Sound, so the picker is closed and opened again on its Wake tab, as Look & feel opens
+# it, the focus on the card in use; asked for while it still stood, it never turned, runs 759 and 764)
+key BACK; sleep 4
+w0=$(t_count OsThemes "shown")
 t_home --es panel themes:wake
-t_wait OsThemes "trying wake:" "$w0" 60 || echo "::warning::the picker never turned to its Wake tab"
-sleep 4
-key DPAD_DOWN; sleep 4
+t_wait OsThemes "shown" "$w0" 60 || echo "::warning::the picker never opened on its Wake tab"
+sleep 5
 # The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
 # emulator draws a playing sample frame by frame)
 t_walk wake:crt 3

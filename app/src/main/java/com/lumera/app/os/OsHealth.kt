@@ -126,6 +126,10 @@ object OsHealth {
     @Volatile var tideScaleTest: Float? = null
         private set
 
+    /** The CI's health pass makes the next glass slow to set up (`--es do slowglass`), once. */
+    private val slowGlass = java.util.concurrent.atomic.AtomicLong(0L)
+    fun slowGlassMs(): Long = if (testing) slowGlass.getAndSet(0L) else 0L
+
     /**
      * How much longer than on the box a wait may last: Android's own multiplier for hardware far
      * slower than a device, which the CI sets on its emulators (drawn on the CPU, a frame can take
@@ -333,6 +337,8 @@ object OsHealth {
                     }
                     Thread.sleep(TICK_MS)
                     if (synchronized(answered) { answered[0] }) continue
+                    val ranBefore = mainRan()
+                    val ranFrom = SystemClock.uptimeMillis()
                     var stack: Array<StackTraceElement>? = null
                     var besides: List<String> = emptyList()
                     while (!synchronized(answered) { answered[0] }) {
@@ -350,7 +356,7 @@ object OsHealth {
                         Thread.sleep(50)
                     }
                     if (SystemClock.uptimeMillis() < quietUntil) continue
-                    stack?.let { stalled(SystemClock.uptimeMillis() - askedAt, it, besides) }
+                    stack?.let { st -> stalled(SystemClock.uptimeMillis() - askedAt, st, besides, ranSaid(ranBefore, mainRan(), SystemClock.uptimeMillis() - ranFrom)) }
                 } catch (e: InterruptedException) {
                     return@thread
                 } catch (e: Throwable) {
@@ -361,12 +367,28 @@ object OsHealth {
         }
     }
 
-    private fun stalled(ms: Long, stack: Array<StackTraceElement>, besides: List<String>) {
+    /** The main thread's time on a core and in the queue for one so far (ns), or null. */
+    private fun mainRan(): LongArray? = runCatching {
+        File("/proc/self/task/${android.os.Process.myPid()}/schedstat").readText().trim().split(' ').let { longArrayOf(it[0].toLong(), it[1].toLong()) }
+    }.getOrNull()
+
+    /**
+     * What the main thread did in a freeze's last [ms]: busy itself, in the queue for a core, or
+     * waiting for something else. One look at its stack can't tell those apart (run 764: Compose's
+     * own drawing at the 5 s mark, while the emulator's GL held every core).
+     */
+    internal fun ranSaid(before: LongArray?, after: LongArray?, ms: Long): String {
+        if (before == null || after == null || ms <= 0) return ""
+        fun part(i: Int) = ((after[i] - before[i]) / 10_000 / ms).coerceIn(0, 100)
+        return " (on a core ${part(0)} % of it, in the queue for one ${part(1)} %)"
+    }
+
+    private fun stalled(ms: Long, stack: Array<StackTraceElement>, besides: List<String>, ran: String) {
         val kind = signature(stack, 3)
         val seen = stallKinds.getOrPut(kind) { AtomicInteger() }.incrementAndGet()
         if (stalls.incrementAndGet() > MAX_STALLS && seen > 1) return
         if (seen > 3 && seen % 10 != 0) return
-        note("STALL $ms ms (seen $seen x) main thread at:\n" + stack.take(28).joinToString("\n") { "    at $it" })
+        note("STALL $ms ms (seen $seen x)$ran main thread at:\n" + stack.take(28).joinToString("\n") { "    at $it" })
         // (one log line each: logcat cuts a message past 4 KB)
         besides.forEach { Log.w(TAG, it) }
     }
@@ -546,6 +568,7 @@ object OsHealth {
                     "sample" -> io.execute { sample(label) }
                     "strict" -> io.execute { strictSummary() }
                     "heap" -> io.execute { heap() }
+                    "slowglass" -> slowGlass.set(8_000L)
                     // (what nobody caught, on a thread and in coroutines: the process lives on)
                     "throw" -> {
                         kotlin.concurrent.thread(name = "neon-health-test") { error(OsSurvive.TEST) }
