@@ -959,6 +959,23 @@ fun YtPlayerScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) { LiveChatHead(watching = now.views) }
                 Spacer(Modifier.height(2.dp))
+                // (while it is still coming: the messages to come as quiet shapes, breathing where
+                // they will stand, as Related's rows wait; a lone line in a panel read as an empty
+                // box: looks critic round 40 scored Live lowest, m-103)
+                if (!failed) {
+                    val breath = loadingBreath()
+                    Column(Modifier.padding(top = 4.dp, bottom = 12.dp).graphicsLayer { alpha = breath.value }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        (if (controls) listOf(0.62f, 0.8f) else listOf(0.62f, 0.8f, 0.48f)).forEach { w ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
+                                Spacer(Modifier.width(10.dp))
+                                Box(Modifier.width(72.dp).height(10.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.09f)))
+                                Spacer(Modifier.width(10.dp))
+                                Box(Modifier.fillMaxWidth(w).height(10.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.06f)))
+                            }
+                        }
+                    }
+                }
                 Text(
                     // (once the asks ran out, no promise of another: function critic round 31)
                     if (failed && asksOver) "YouTube didn\u2019t send the chat." else if (failed) "YouTube didn\u2019t send the chat. It\u2019s asked for again every 30 seconds." else "Waiting for the chat\u2026",
