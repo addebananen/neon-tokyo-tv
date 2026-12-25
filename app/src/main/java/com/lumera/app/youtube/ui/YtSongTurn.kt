@@ -46,6 +46,8 @@ internal fun songStep(by: Dp = 48.dp): Int = with(LocalDensity.current) { by.rou
 
 /** The turn itself, [step] px along; [behind] ms after the sleeve for its words, [deep] for the sleeve's own step back. */
 internal fun AnimatedContentTransitionScope<*>.songTurn(step: Int, behind: Int = 0, deep: Boolean = true): ContentTransform {
+    // (with Reduce motion one fades into the other)
+    if (com.lumera.app.os.OsAccess.still) return fadeIn(tween(320)) togetherWith fadeOut(tween(240)) using SizeTransform(clip = false)
     val way = if (YtPlayback.steppedBackNow) -1 else 1
     val come = fadeIn(tween(SONG_TURN_MS * 2 / 3, behind + 90)) + slideInHorizontally(tween(SONG_TURN_MS, behind, Settle)) { way * step }
     val go = fadeOut(tween(SONG_TURN_MS / 2, behind)) + slideOutHorizontally(tween(SONG_TURN_MS, behind, Settle)) { -way * step }

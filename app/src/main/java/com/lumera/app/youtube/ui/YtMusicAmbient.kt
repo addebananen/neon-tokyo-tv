@@ -73,7 +73,12 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
     var place by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     androidx.compose.runtime.LaunchedEffect(shown) {
         val ease = androidx.compose.animation.core.FastOutSlowInEasing
-        if (shown) {
+        // (with Reduce motion the sleeve doesn't travel, the screen fades over)
+        if (com.lumera.app.os.OsAccess.still) {
+            if (shown) way.snapTo(1f)
+            night.animateTo(if (shown) 1f else 0f, tween(if (shown) 1_000 else 340))
+            if (!shown) way.snapTo(0f)
+        } else if (shown) {
             launch { night.animateTo(1f, tween(1_000)) }
             way.animateTo(1f, tween(900, easing = ease))
         } else {
@@ -82,7 +87,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
         }
     }
     val there by remember { derivedStateOf { night.value > 0f || way.value > 0f } }
-    val travels = (shown || there) && place != null && RestSleeve.home != null
+    // (whether both places are known, not where: they are written on every frame of a song's turn)
+    val known by remember { derivedStateOf { place != null && RestSleeve.home != null } }
+    val travels = (shown || there) && known && !com.lumera.app.os.OsAccess.still
     androidx.compose.runtime.SideEffect { RestSleeve.away = travels }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { RestSleeve.away = false } }
     if (!shown && !there) { if (place != null) androidx.compose.runtime.SideEffect { place = null } }
@@ -146,7 +153,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             // known, in with the rest)
                             val from = RestSleeve.home
                             val to = place
-                            if (from == null || to == null || to.width < 1f) { alpha = night.value; return@graphicsLayer }
+                            if (com.lumera.app.os.OsAccess.still || from == null || to == null || to.width < 1f) { alpha = night.value; return@graphicsLayer }
                             val at = way.value
                             val s = androidx.compose.ui.util.lerp(from.height / to.height, 1f, at)
                             scaleX = s; scaleY = s

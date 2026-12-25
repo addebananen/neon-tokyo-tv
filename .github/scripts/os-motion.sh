@@ -1416,6 +1416,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-opening
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei opening_hold 0 --ez warm_test false > /dev/null 2>&1
   yt_log | grep -E "opening: |warm: " | tail -n 12 > "$OUT/yt-opening.txt" 2>&1 || true
+  adb logcat -d -s YtPlayer:I | grep "opening: " | tail -n 3 >> "$OUT/yt-opening.txt" 2>&1 || true
+  grep -q "with its name over it" "$OUT/yt-opening.txt" || echo "::warning::The video opened without its name over it"
   grep -q "opening: .* grows from its card" "$OUT/yt-opening.txt" || echo "::warning::The picked card's picture did not grow into the player ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
   grep -q "opening: first frame of" "$OUT/yt-opening.txt" || echo "::warning::A video's first frame was never told of ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
   grep -q "warm: " "$OUT/yt-opening.txt" || echo "::warning::A card rested on never asked for its streams"

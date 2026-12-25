@@ -347,7 +347,13 @@ fun YtPlayerScreen(
         LaunchedEffect(opening, overOpening, began) {
             if (!opening) return@LaunchedEffect
             if (overOpening) { opening = false; return@LaunchedEffect }
-            if (began) { delay(maxOf(OPENING_WORDS_MS, openingHoldForTest)); opening = false }
+            if (began) {
+                android.util.Log.i("YtPlayer", "opening: ${now.video?.id} with its name over it")
+                delay(maxOf(OPENING_WORDS_MS, openingHoldForTest))
+                opening = false
+                // (paused as it opened, Home pressed meanwhile: the deck says so, never a still picture alone)
+                if (!player.playWhenReady && now.problem == null) controls = true
+            }
         }
     }
 
@@ -461,6 +467,9 @@ fun YtPlayerScreen(
     }
 
     fun seekBy(delta: Long) {
+        // (nothing to seek in while it opens: the place read was the last video's, and the seek could
+        // land on this one's start point)
+        if (os && YtPlayback.state.value.loading) return
         val dur = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
         val from = if (pendingSeek[0] >= 0) pendingSeek[0] else player.currentPosition
         val target = (from + delta).coerceIn(0, dur)
@@ -731,7 +740,8 @@ fun YtPlayerScreen(
         val chatWaiting = os && now.chatKey == null && now.video?.isLive == true && liveChatOn.value && detailsCame != now.video?.id && !chatGone
         // Neon Tokyo OS: a live video steps back to the left for its chat's own column ([YtChatBeside]),
         // whole again for the end's card, a problem's page and a Short
-        val chatAside = os && chatBesideOn.value && !now.shorts && now.problem == null && now.countdown == null && !now.endedAlone && ((now.chatKey != null && chatShown(now)) || chatWaiting)
+        // (and not while the card's picture is on its way: it lands whole, then steps back)
+        val chatAside = os && YtFlight.flight == null && chatBesideOn.value && !now.shorts && now.problem == null && now.countdown == null && !now.endedAlone && ((now.chatKey != null && chatShown(now)) || chatWaiting)
         val asideIn = animateFloatAsState(if (chatAside) 1f else 0f, tween(460, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "chatAside")
         val asideShown by remember { derivedStateOf { asideIn.value > 0f } }
         if (os) LaunchedEffect(chatAside) { if (chatAside) android.util.Log.i("YtPlayer", "chat: beside the picture") }
@@ -1114,6 +1124,8 @@ fun YtPlayerScreen(
                 // alone did nothing there; function critic round 29)
                 onPlayPause = {
                     if (os && YtPlayback.hasEnded()) { if (!YtPlayback.playAtEnd(context) && now.video?.isLive == true) { browse = true; controls = false } }
+                    // (as every other way to pause: the sound falls, never cuts)
+                    else if (os) YtPlayback.togglePause()
                     else if (player.isPlaying) player.pause() else player.play()
                     poke.longValue = System.currentTimeMillis()
                 },

@@ -273,6 +273,15 @@ object YtPlayback {
     /** The video waiting while the TV changes to its frame rate, dark for a moment (its still stands through it). */
     val switching = MutableStateFlow<String?>(null)
 
+    /** Pause while the TV changes its mode: the video, held for the change, stays paused after it. */
+    private fun heldForSwitch(): Boolean {
+        if (switching.value == null) return false
+        switching.value = null
+        exo?.pause()
+        Log.i("NeonYouTube", "frame rate: paused while the TV switched, it stays paused")
+        return true
+    }
+
     private fun firstFrameShown(told: Boolean) {
         val id = _state.value.video?.id ?: return
         if (_firstFrame.value == id) return
@@ -314,7 +323,7 @@ object YtPlayback {
             warmed.remove(video.id)
             warmed[video.id] = Prefetched(video.id, f!!, System.currentTimeMillis())
             while (warmed.size > 4) warmed.remove(warmed.keys.first())
-            knock(f)
+            withContext(Dispatchers.IO) { knock(f) }
         }
     }
 
@@ -334,7 +343,8 @@ object YtPlayback {
 
     /** [id]'s streams read ahead while its card was rested on, waited for when they are on their way. */
     private suspend fun takeWarmed(id: String): MediaItemFormatInfo? {
-        if (warmFor == id) warmJob?.takeIf { it.isActive }?.let { j -> kotlinx.coroutines.withTimeoutOrNull(8_000L) { j.join() } }
+        // (three seconds at most: one that hangs is let go, so the video's own ask isn't kept behind it)
+        if (warmFor == id) warmJob?.takeIf { it.isActive }?.let { j -> if (kotlinx.coroutines.withTimeoutOrNull(3_000L) { j.join() } == null) j.cancel() }
         return warmed.remove(id)?.takeIf { System.currentTimeMillis() - it.at < 20 * 60_000L }?.formats
     }
     private var prefetchJob: Job? = null
@@ -459,8 +469,6 @@ object YtPlayback {
                     if (com.lumera.app.os.NeonOs.active && _firstFrame.value != _state.value.video?.id && _state.value.showVideo) _state.value.video?.id?.let { id ->
                         scope.launch { delay(2_500); if (_state.value.video?.id == id && exo?.isPlaying == true) firstFrameShown(told = false) }
                     }
-                    // (and the sound comes up over a moment, as it goes)
-                    if (com.lumera.app.os.NeonOs.active && !falling) { pressFade = 0f; glide(1f, 180) }
                     startTicking(); failedInARow = 0
                     if (outputGoodSince == 0L) outputGoodSince = android.os.SystemClock.uptimeMillis()
                     // (Neon Tokyo OS: when a live stream began to play here, for its end card and
@@ -911,7 +919,8 @@ object YtPlayback {
         Log.i("NeonYouTube", "stand-in for ${video.id}: ${sub.url}")
         _state.update {
             it.copy(
-                loading = false, storyboard = board, captions = captions, caption = -1,
+                // (it loads until it plays, as YouTube's own streams do: the opening is pictured with it)
+                storyboard = board, captions = captions, caption = -1,
                 qualities = listOf(2160, 1440, 1080, 720, 480, 360).map { h -> YtQuality(h, if (h >= 720) 60 else 30) },
                 playingQuality = YtQuality(if (qualityPick > 0) qualityPick else 2160, 60)
             )
@@ -1262,6 +1271,14 @@ object YtPlayback {
         if (!com.lumera.app.os.NeonOs.active || !player.isPlaying) { player.pause(); return }
         falling = true
         glide(0f, 120) { falling = false; player.pause(); pressFade = 1f; applyVolume() }
+    }
+    /** Plays on, the sound coming up over a moment (for a press: a seek or a stall never dips it). */
+    private fun softPlay(player: ExoPlayer) {
+        if (!com.lumera.app.os.NeonOs.active || player.isPlaying) { player.play(); return }
+        pressFade = 0f
+        applyVolume()
+        player.play()
+        glide(1f, 180)
     }
     /** The sound is on its way down to a pause. */
     private var falling = false
@@ -4177,6 +4194,12 @@ object YtPlayback {
         if (player != null && player.audioAttributes.contentType != C.AUDIO_CONTENT_TYPE_MOVIE) {
             player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         }
+        // (sound alone, as a song from the disk, has no first frame to wait for: its still goes all the same)
+        val id = _state.value.video?.id
+        if (com.lumera.app.os.NeonOs.active && id != null) scope.launch {
+            delay(4_000)
+            if (_state.value.video?.id == id && _state.value.showVideo && exo?.isPlaying == true) firstFrameShown(told = false)
+        }
         Log.i("NeonYouTube", "watch ${_state.value.video?.id}")
     }
 
@@ -4231,13 +4254,14 @@ object YtPlayback {
         // item under the problem panel; function critic round 35)
         if (com.lumera.app.os.NeonOs.active && _state.value.problem != null && !_state.value.loading && !player.isPlaying) { app?.let { retry(it) }; return }
         if (falling) { falling = false; glide(1f, 120); return }
+        if (heldForSwitch()) return
         if (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) {
             softPause(player)
             return
         }
         if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
-        player.play()
+        softPlay(player)
     }
 
     /**
@@ -4255,11 +4279,11 @@ object YtPlayback {
         if (com.lumera.app.os.NeonOs.active && _state.value.problem != null && !_state.value.loading && !player.isPlaying) { app?.let { retry(it) }; return }
         if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
-        player.play()
+        softPlay(player)
     }
 
     /** Pauses, never plays (the remote's own Pause key, a guest's pause). */
-    fun hold(by: String = "remote") { exo?.let { Log.i("NeonYouTube", "$by pause: ${if (it.isPlaying || it.playWhenReady) "paused" else "kept paused"}"); if (!falling) softPause(it) } }
+    fun hold(by: String = "remote") { if (!heldForSwitch()) exo?.let { Log.i("NeonYouTube", "$by pause: ${if (it.isPlaying || it.playWhenReady) "paused" else "kept paused"}"); if (!falling) softPause(it) } }
 
     /** Neon Tokyo OS: how many likes and unlikes were made on this TV with an account (the party reads Liked music again on a change). */
     @Volatile var likesMadeHere = 0

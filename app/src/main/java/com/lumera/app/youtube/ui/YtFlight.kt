@@ -68,7 +68,8 @@ internal object YtFlight {
 
     /** The card in focus grows into [video]'s screen, when it is that video's card and its picture is on the screen. */
     fun launch(video: YtVideo) {
-        if (!NeonOs.active) return
+        // (with Reduce motion the video opens in place)
+        if (!NeonOs.active || com.lumera.app.os.OsAccess.still) return
         val spot = YtFocusSpot
         val rect = spot.picture ?: return
         if (spot.pictureId != video.id || rect.width < 40f || rect.height < 40f) return
@@ -76,6 +77,8 @@ internal object YtFlight {
         val upright = abs(ratio - 9f / 16f) < 0.04f
         // (a square sleeve, a round face or a card half off the screen has no way into a wide screen)
         if (!upright && abs(ratio - 16f / 9f) > 0.09f) return
+        // (a Short on a wide card, or a video on a tall one, would land in the other's shape)
+        if (video.isShorts != upright) return
         // (as large as the focus drew it)
         val lift = spot.pictureLift
         val from = Rect(rect.center.x - rect.width * lift / 2f, rect.center.y - rect.height * lift / 2f, rect.center.x + rect.width * lift / 2f, rect.center.y + rect.height * lift / 2f)
@@ -106,6 +109,8 @@ internal fun YtFlightLayer() {
         p.animateTo(1f, tween(GROW_MS, easing = FastOutSlowInEasing))
         YtFlight.land(f)
     }
+    // (the screen gone in the middle of it: never flown again over the next one)
+    androidx.compose.runtime.DisposableEffect(f) { onDispose { YtFlight.land(f) } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val screen = constraints.maxWidth.toFloat()
         // Laid out once as large as it lands (an upright Short on its own frame in the middle, a
@@ -172,10 +177,13 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
  */
 @Composable
 internal fun OpeningLine(modifier: Modifier) {
+    val still = com.lumera.app.os.OsAccess.still
     val run by rememberInfiniteTransition(label = "openingLine").animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Restart), label = "openingRun")
     Box(modifier.drawBehind {
         val r = CornerRadius(size.height / 2f)
         drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = r)
+        // (with Reduce motion the line breathes where it is)
+        if (still) { drawRoundRect(Color.White.copy(alpha = 0.6f * (1f - abs(run * 2f - 1f))), cornerRadius = r); return@drawBehind }
         val w = size.width * 0.24f
         val x = lerp(-w, size.width, run)
         val from = x.coerceAtLeast(0f)

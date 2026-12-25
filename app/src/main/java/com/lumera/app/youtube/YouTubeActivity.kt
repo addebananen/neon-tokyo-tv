@@ -131,6 +131,8 @@ class YouTubeActivity : ComponentActivity() {
                 if (model.partySheet.value) { model.partySheet.value = false; android.util.Log.i("NeonYouTube", "party sheet: closed by Back"); return }
                 val top = model.stack.value.lastOrNull()
                 if (top == YtScreen.Player) {
+                    // (a card's picture still on its way in goes no further)
+                    com.lumera.app.youtube.ui.YtFlight.flight?.let { com.lumera.app.youtube.ui.YtFlight.land(it) }
                     val s = YtPlayback.state.value
                     // A song's video, opened from the music screen: back to listening, not a stop
                     if (s.startedAsMusic && s.video != null && s.problem == null) {
@@ -1606,10 +1608,13 @@ class YouTubeActivity : ComponentActivity() {
         // (a rate read from YouTube's rounded name alone never blanks a TV whose own mode shows it
         // evenly; and 25 and 30 fps go out at twice that, each frame shown twice, so the deck and
         // the pages over the video still move at the TV's full pace)
-        val own = com.lumera.app.os.HdmiModeOwner.uiMode(com.lumera.app.os.HdmiModeOwner.read(this).first, com.lumera.app.os.DisplayPrefs.uiPick(this))?.hz ?: 0f
+        val modes = com.lumera.app.os.HdmiModeOwner.read(this).first
+        val own = com.lumera.app.os.HdmiModeOwner.uiMode(modes, com.lumera.app.os.DisplayPrefs.uiPick(this))
+        // (twice the rate only where the TV has it at the page's own size: over an old HDMI some have 4K at 25 and not at 50)
+        val twice = p.fps in 24.9f..30.1f && modes.any { it.width == own?.width && it.height == own?.height && kotlin.math.abs(it.hz - p.fps * 2f) < 0.2f }
         val rate = when {
-            p.guessed && YtRates.fits(own, p.fps) -> own
-            p.fps in 24.9f..30.1f -> p.fps * 2f
+            own != null && p.guessed && YtRates.fits(own.hz, p.fps) -> own.hz
+            twice -> p.fps * 2f
             else -> p.fps
         }
         val switched = com.lumera.app.os.HdmiModeOwner.claim(this, "youtube", rate, false, p.width, p.height)
@@ -1633,15 +1638,18 @@ class YouTubeActivity : ComponentActivity() {
         dm.registerDisplayListener(listener, android.os.Handler(mainLooper))
         switchHold?.cancel()
         switchHold = lifecycleScope.launch {
+            // (paused by hand meanwhile, it stays paused: [YtPlayback.switching] is let go then)
+            var stillWanted = false
             try {
                 kotlinx.coroutines.withTimeoutOrNull(4_000L) { changed.await() }
                 // (the TV takes a moment more to lock on to the new mode)
                 delay(900)
+                stillWanted = YtPlayback.switching.value == videoId
             } finally {
                 dm.unregisterDisplayListener(listener)
                 if (YtPlayback.switching.value == videoId) YtPlayback.switching.value = null
             }
-            if (YtPlayback.state.value.video?.id == videoId && !player.playWhenReady) player.play()
+            if (stillWanted && YtPlayback.state.value.video?.id == videoId && !player.playWhenReady) player.play()
         }
     }
 
