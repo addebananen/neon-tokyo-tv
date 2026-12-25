@@ -2529,27 +2529,33 @@ object YtPlayback {
             }
             Log.w("NeonYouTube", "details of ${video.id}: none after three more asks")
             if (_state.value.video?.id == video.id) detailsFailed.value = video.id
-            // (Neon Tokyo OS: a live stream's asked for every 30 s for as long as it plays, so its
-            // chat, which comes with them, still comes, as its waiting panel says: function critic
-            // round 30 found the panel promising an ask that never ran)
-            if (com.lumera.app.os.NeonOs.active && video.isLive) {
-                var tries = 0
-                while (tries < 20 && _state.value.video?.id == video.id && detailsFailed.value == video.id) {
-                    delay(30_000)
-                    // (only while it plays: a paused stream, or one behind another app, isn't asked
-                    // for every half minute; function critic round 31)
-                    if (exo?.isPlaying != true) continue
-                    tries++
-                    if (_state.value.video?.id != video.id) return@launch
-                    val meta = YtEngine.metadata(video) ?: continue
-                    if (_state.value.video?.id != video.id) return@launch
-                    applyMetadata(meta)
-                    detailsFailed.value = null
-                    Log.i("NeonYouTube", "details of the stream ${video.id} came on ask ${tries + 3}")
-                }
-                // (the asks ran out: the panel no longer promises another)
-                if (_state.value.video?.id == video.id && detailsFailed.value == video.id) liveAsksOver.value = video.id
+            liveDetailsAsks(video)
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: a live stream's details asked for every 30 s for as long as it plays, so its
+     * chat, which comes with them, still comes, as its waiting panel says (function critic round 30
+     * found the panel promising an ask that never ran). Runs in the caller's job ([detailsRetry]).
+     */
+    private suspend fun liveDetailsAsks(video: YtVideo) {
+        if (com.lumera.app.os.NeonOs.active && video.isLive) {
+            var tries = 0
+            while (tries < 20 && _state.value.video?.id == video.id && detailsFailed.value == video.id) {
+                delay(30_000)
+                // (only while it plays: a paused stream, or one behind another app, isn't asked
+                // for every half minute; function critic round 31)
+                if (exo?.isPlaying != true) continue
+                tries++
+                if (_state.value.video?.id != video.id) return
+                val meta = YtEngine.metadata(video) ?: continue
+                if (_state.value.video?.id != video.id) return
+                applyMetadata(meta)
+                detailsFailed.value = null
+                Log.i("NeonYouTube", "details of the stream ${video.id} came on ask ${tries + 3}")
             }
+            // (the asks ran out: the panel no longer promises another)
+            if (_state.value.video?.id == video.id && detailsFailed.value == video.id) liveAsksOver.value = video.id
         }
     }
 
@@ -2567,10 +2573,16 @@ object YtPlayback {
         val v = _state.value.video ?: return
         if (detailsJob?.isActive == true && detailsJobFor == v.id) return
         detailsJobFor = v.id
+        // (the asks again stop while this one runs, and take up again after it if it fails on a
+        // stream: the two raced, one clearing the failure the other's every-30-s loop went by, so
+        // the loop ended for good; function critic round 32)
+        detailsRetry?.cancel()
         detailsJob = scope.launch {
             // (its name and maker first from YouTube's small public answer (oEmbed), which comes
             // when the whole details don't: function critic round 10 found Shorts nameless in CI)
-            if (com.lumera.app.os.NeonOs.active && _state.value.let { it.title.isBlank() && it.channel.isBlank() }) {
+            // (the channel alone missing too: a Short's card brings its name but not its maker;
+            // looks critic round 32, m-112)
+            if (com.lumera.app.os.NeonOs.active && _state.value.channel.isBlank()) {
                 launch { namedFromOembed(v) }
             }
             if (detailsFailed.value == v.id) detailsFailed.value = null
@@ -2587,6 +2599,10 @@ object YtPlayback {
             if (meta == null) {
                 detailsFailed.value = v.id
                 Log.w("NeonYouTube", "details of ${v.id}: none when asked again")
+                if (com.lumera.app.os.NeonOs.active && v.isLive && liveAsksOver.value != v.id) {
+                    detailsRetry?.cancel()
+                    detailsRetry = scope.launch { liveDetailsAsks(v) }
+                }
                 return@launch
             }
             applyMetadata(meta)

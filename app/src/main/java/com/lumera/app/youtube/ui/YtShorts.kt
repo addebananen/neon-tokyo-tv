@@ -193,7 +193,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             LaunchedEffect(now.video?.id) {
                 // (asked again already at 2 s, as a name from the small answer comes quickly)
                 delay(2_000)
-                if (YtPlayback.state.value.let { it.title.isBlank() && it.channel.isBlank() }) YtPlayback.refreshDetails()
+                // (a Short whose name came with its card but not its channel is asked for too, so
+                // the channel's line comes: looks critic round 32 found a name alone, m-112)
+                if (YtPlayback.state.value.channel.isBlank()) YtPlayback.refreshDetails()
                 delay(4_000)
                 if (YtPlayback.state.value.let { it.title.isNotBlank() || it.channel.isNotBlank() }) return@LaunchedEffect
                 gaveUp = true
@@ -213,7 +215,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 Box(Modifier.padding(top = 16.dp).width(column * 0.9f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
                 Box(Modifier.padding(top = 8.dp).width(column * 0.65f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (channel.isNotBlank() || !now.channelAvatar.isNullOrBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!now.channelAvatar.isNullOrBlank()) {
                         AsyncImage(
                             now.channelAvatar, null, contentScale = ContentScale.Crop,
@@ -226,8 +228,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 CutText(
                     // (a closing emoji kept on its word's line, never alone on one: looks critic round 27, m-112)
                     playerTitle(title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
-                    style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 4, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 12.dp)
+                    // (its lines balanced, no last word alone on one: looks critic round 32, m-112)
+                    style = Yt.body(18.sp, Yt.Text, FontWeight.Medium).let { if (com.lumera.app.os.NeonOs.active) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = if (channel.isBlank()) 0.dp else 12.dp)
                 )
             }
             val facts = listOfNotNull(now.views.ifBlank { null }, now.published.ifBlank { null }?.let { osDate(it) }).joinToString("  ·  ")

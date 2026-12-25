@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -669,7 +670,10 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
         // (a suggestion too long for its line ends on its last whole word, no space before the dots:
         // looks critic round 31, m-107)
         var cut by remember(shown) { mutableStateOf<String?>(null) }
-        val body = cut ?: shown
+        // (focused, a line cut short runs on slowly to show the rest, as a focused song's name does
+        // in the Control Center: looks critic round 32 could not read the end of a long one, m-107)
+        val runs = os && focused && cut != null
+        val body = if (runs) shown else cut ?: shown
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
                 val bold = androidx.compose.ui.text.SpanStyle(fontWeight = if (at >= 0) FontWeight.Bold else FontWeight.Medium)
@@ -684,13 +688,22 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
                 append(body.substring(if (at >= 0) a1 else 0)); pop()
             },
             // (a line opening with a full-width bracket set flush with the others: looks critic round 26, m-106)
-            style = Yt.body(15.sp, ink).let { if (os && opensFullWidth(shown)) it.copy(fontFeatureSettings = "halt") else it }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = Yt.body(15.sp, ink).let { if (os && opensFullWidth(shown)) it.copy(fontFeatureSettings = "halt") else it }, maxLines = 1,
+            overflow = if (runs) TextOverflow.Clip else TextOverflow.Ellipsis,
+            modifier = if (runs) Modifier.suggestionRuns() else Modifier,
             onTextLayout = { r -> if (os && cut == null && r.lineCount > 0 && r.isLineEllipsized(0)) cutAtWord(shown, 0, r.getLineEnd(0, visibleEnd = true))?.let { cut = it } }
         )
     }
 }
 
 private val GAP_BEFORE_MARK = Regex("\\s+([:;,!?])")
+
+/** A focused suggestion's whole line running on slowly, from a pause, with a gap before it comes round. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Modifier.suggestionRuns(): Modifier = basicMarquee(
+    iterations = Int.MAX_VALUE, initialDelayMillis = 1200, repeatDelayMillis = 0,
+    spacing = androidx.compose.foundation.MarqueeSpacing(48.dp)
+)
 
 /** A result: a video or playlist card in the grid, or a channel across the whole width. */
 private sealed interface Hit {

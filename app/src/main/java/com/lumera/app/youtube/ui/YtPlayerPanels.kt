@@ -676,7 +676,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                         Text("UP NEXT  \u00B7  STARTS ON ITS OWN", style = YtType.eyebrow(11.sp), maxLines = 1)
                     }
                     Spacer(Modifier.height(6.dp))
-                    CutText(playerTitle(v.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    CutText(playerTitle(v.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -811,7 +811,7 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             Column(Modifier.weight(1f)) {
                 Text(if (live) "STREAM ENDED" else "VIDEO ENDED", style = YtType.eyebrow(11.sp))
                 Spacer(Modifier.height(6.dp))
-                CutText(playerTitle(title).ifBlank { if (live) "This stream" else "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                CutText(playerTitle(title).ifBlank { if (live) "This stream" else "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold).let { if (com.lumera.app.os.NeonOs.active) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(8.dp))

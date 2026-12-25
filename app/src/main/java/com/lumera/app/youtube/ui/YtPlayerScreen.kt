@@ -199,6 +199,8 @@ fun YtPlayerScreen(
     /** Neon Tokyo OS: the captions' sheet's top in the window, in px (its visible plate, not its box). */
     var captionSheetTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val capApplied = remember { floatArrayOf(0f) }
+    /** Neon Tokyo OS: when the captions' size was last stepped (a sample line shows it if no words are on screen). */
+    var capSteppedAt by remember { mutableLongStateOf(0L) }
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
     // (the Share panel's switch, kept per video while the panel comes and goes)
@@ -631,7 +633,14 @@ fun YtPlayerScreen(
         // beside it, not over half of it (looks critic round 31, m-114); the wide reading panels
         // leave no room beside an upright video, so under those it stays put
         val detailsCame by com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState()
-        val chatWaiting = os && now.chatKey == null && now.video?.isLive == true && liveChatOn.value && detailsCame != now.video?.id
+        // (once the asks ran out, the waiting panel says so for 8 s and goes, the picture whole again;
+        // the description keeps saying it: function critic round 32)
+        val asksOverFor by com.lumera.app.youtube.YtPlayback.liveAsksOver.collectAsState()
+        val chatGone by androidx.compose.runtime.produceState(false, asksOverFor, now.video?.id) {
+            value = false
+            if (asksOverFor != null && asksOverFor == now.video?.id) { delay(8_000); value = true }
+        }
+        val chatWaiting = os && now.chatKey == null && now.video?.isLive == true && liveChatOn.value && detailsCame != now.video?.id && !chatGone
         val shortAside by animateFloatAsState(
             if (os && now.shorts && !browseShown && menu in SHORT_ASIDE_MENUS) 1f else 0f,
             tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "shortAside"
@@ -894,8 +903,7 @@ fun YtPlayerScreen(
         // chat has none, and the panel stayed with no way to turn it off; function critic round 29)
         // (the chat panel's own glass, width and LIVE chip, so it doesn't change when the chat comes:
         // looks critic round 29)
-        else if (os && chat == null && now.video?.isLive == true && liveChatOn.value && !browseShown && menu == null &&
-            com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState().value != now.video?.id) {
+        else if (chatWaiting && !browseShown && menu == null) {
             val failed = com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value == now.video?.id
             val asksOver = com.lumera.app.youtube.YtPlayback.liveAsksOver.collectAsState().value == now.video?.id
             Column(
@@ -1028,9 +1036,44 @@ fun YtPlayerScreen(
                 if (i == CAPTION_SIZE_KEY) {
                     capScale = CAPTION_SCALES.getOrElse(CAPTION_SCALES.indexOfFirst { it.first == capScale } + 1) { CAPTION_SCALES.first() }.first
                     YtSettings.get(context).captionScale = capScale
+                    capSteppedAt = System.currentTimeMillis()
                     android.util.Log.i("NeonYouTube", "caption size ${captionScaleLabel(capScale)}")
                 } else { YtPlayback.selectCaption(context, i); closeMenu() }
             } }
+        }
+        // (Neon Tokyo OS: a size stepped while no words are on screen, between two lines or before
+        // the first, shows a sample line where the words will stand, at that size, for a few seconds;
+        // the size could only be judged when the video happened to speak: looks critic round 32, m-79)
+        if (os && !now.shorts) {
+            val sampleOn by androidx.compose.runtime.produceState(false, capSteppedAt) {
+                if (capSteppedAt == 0L) return@produceState
+                value = player.currentCues.cues.isEmpty()
+                delay(2_600)
+                value = false
+            }
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density.density
+            AnimatedVisibility(
+                sampleOn && menu == Menu.Captions && captionSheetTop > 0f && captionSheetH < 0.62f * screenH,
+                enter = fadeIn(tween(140)), exit = fadeOut(tween(220)),
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                var sampleH by remember { mutableIntStateOf(0) }
+                val face = remember { captionFace(context) }
+                val fs = with(density) { (androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * capScale * screenH).toSp() }
+                Text(
+                    "Captions look like this at this size",
+                    style = androidx.compose.ui.text.TextStyle(
+                        color = Color.White, fontSize = fs,
+                        fontFamily = face?.let { androidx.compose.ui.text.font.FontFamily(it) }
+                    ),
+                    modifier = Modifier
+                        .offset { androidx.compose.ui.unit.IntOffset(0, (captionSheetTop - sampleH - 28.dp.toPx()).toInt().coerceAtLeast(0)) }
+                        .onSizeChanged { sampleH = it.height }
+                        .background(Color(0xB3000000))
+                        .padding(horizontal = 6.dp)
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -1806,6 +1849,8 @@ fun DeckButton(
     rest: Color? = null,
     /** Neon Tokyo OS: the icon's own colour at rest, on the dark disc the other buttons have. */
     iconRest: Color? = null,
+    /** Neon Tokyo OS: the focused name starts at the disc's left edge (a row's first button, on the keyline). */
+    labelStart: Boolean = false,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -1901,7 +1946,9 @@ fun DeckButton(
             // (Neon Tokyo OS: Play's larger disc hangs 6 dp lower in its row of centred discs: its name
             // that much higher, so every focused name stands on one line; looks critic round 24 read
             // "Pause" 8 px under "Repeat all", m-128/m-130)
-            modifier = (if (os) Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true) else Modifier)
+            // (a row's first button's name starts on its disc's left edge, the page's keyline, not
+            // hanging out past it: looks critic round 32 read "Shuffle on" left of the cover, m-132)
+            modifier = (if (os) Modifier.wrapContentWidth(if (labelStart) Alignment.Start else Alignment.CenterHorizontally, unbounded = true) else Modifier)
                 // (drawn higher, not laid out higher: the row's discs stay centred on one another)
                 .padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).offset(y = if (os && big) (-6).dp else 0.dp).graphicsLayer { alpha = f }
         )

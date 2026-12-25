@@ -415,7 +415,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        DeckSlot(disc) { DeckButton(Icons.Rounded.Shuffle, if (now.shuffled) "Shuffle on" else "Shuffle", lit = now.shuffled, compact = true, disc = disc) { YtPlayback.toggleShuffle() } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.Shuffle, if (now.shuffled) "Shuffle on" else "Shuffle", lit = now.shuffled, compact = true, disc = disc, labelStart = true) { YtPlayback.toggleShuffle() } }
                         Spacer(Modifier.width(inner))
                         DeckSlot(disc) { DeckButton(Icons.Rounded.SkipPrevious, "Previous", compact = true, disc = disc) { YtPlayback.previous(context) } }
                         Spacer(Modifier.width(inner))
