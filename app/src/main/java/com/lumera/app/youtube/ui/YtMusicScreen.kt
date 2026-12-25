@@ -354,8 +354,10 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 val disc = 44.dp
                 val discs = disc * 8 + 56.dp
                 val spare = (maxWidth - discs).coerceAtLeast(0.dp)
-                val inner = if (spare >= 170.dp) 20.dp else spare / 8.5f
-                val between = inner * 1.5f
+                // (the gap between the groups 24 dp at least, so the two groups read apart on the
+                // narrow column too: looks critic round 34 found them one even row there)
+                val inner = if (spare >= 170.dp) 20.dp else if (com.lumera.app.os.NeonOs.active) ((spare - minOf(24.dp, spare / 3)) / 7) else spare / 8.5f
+                val between = if (spare >= 170.dp || !com.lumera.app.os.NeonOs.active) inner * 1.5f else minOf(24.dp, spare / 3)
                 val rowWidth = discs + inner * 7 + between
                 val title = now.title.ifBlank { video?.title.orEmpty() }.ifBlank { if (now.loading) "Loading…" else "Now playing" }
                 // (a song that can't play says so where the artist stands, and the next one comes by itself)

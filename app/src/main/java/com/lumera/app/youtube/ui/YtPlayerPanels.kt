@@ -285,11 +285,11 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
 
 /** A wider glass panel for words to read (the description, the comments), at the bottom right. */
 @Composable
-private fun ReadPanel(title: String, back: Boolean, content: @Composable () -> Unit) {
+private fun ReadPanel(title: String, back: Boolean, width: androidx.compose.ui.unit.Dp = 660.dp, content: @Composable () -> Unit) {
     Column(
         Modifier
             .padding(end = if (com.lumera.app.os.NeonOs.active) 55.dp else 36.dp, bottom = 36.dp)
-            .width(660.dp)
+            .width(width)
             // (Neon Tokyo OS: held off the screen's top as from its foot: looks critic round 7 found
             // the panel against the top edge, its title outside the safe area)
             .heightIn(max = if (com.lumera.app.os.NeonOs.active) 468.dp else 600.dp)
@@ -316,7 +316,9 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
     val me = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
     LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { me.requestFocus() } } }
-    ReadPanel("DESCRIPTION", back) {
+    // (Neon Tokyo OS: the panel as wide as its reading line, 540 dp and its sides: the words
+    // stopped 72 dp short of its right edge; looks critic round 34)
+    ReadPanel("DESCRIPTION", back, width = if (com.lumera.app.os.NeonOs.active) 588.dp else 660.dp) {
         Column(
             Modifier
                 .focusRequester(me)
@@ -662,27 +664,29 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                 .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
                 .padding(start = 18.dp, top = 18.dp, end = 18.dp)
         ) {
+            // (the ring and its seconds on the next video's still, as YouTube counts down on the
+            // picture, and the words beside it in the end card's own lines, eyebrow then title: the
+            // ring beside the eyebrow made the words a taller block than the still, the still left
+            // floating in its middle; looks critic round 34)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(Yt.Raised)) {
+                Box(Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(Yt.Raised), contentAlignment = Alignment.Center) {
                     AsyncImage(stills.getOrNull(tried), null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(), onError = { if (tried < stills.size - 1) tried++ })
+                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.38f)))
+                    // (the seconds as large as on the small card: looks critic round 33)
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                            val w = 3.dp.toPx()
+                            val inset = w / 2
+                            val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+                            drawArc(Color.White.copy(alpha = 0.22f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                            drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        }
+                        Text("$secondsNow", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"))
+                    }
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // (the seconds as large as on the small card: looks critic round 33)
-                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                                val w = 3.dp.toPx()
-                                val inset = w / 2
-                                val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
-                                drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-                                drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                            }
-                            Text("$secondsNow", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"))
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text("UP NEXT", style = YtType.eyebrow(11.sp), maxLines = 1)
-                    }
+                    Text("UP NEXT", style = YtType.eyebrow(11.sp), maxLines = 1)
                     Spacer(Modifier.height(6.dp))
                     CutText(playerTitle(v.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

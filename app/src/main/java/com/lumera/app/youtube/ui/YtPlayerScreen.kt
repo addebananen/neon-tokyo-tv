@@ -1296,7 +1296,10 @@ private fun ControlDeck(
                     val pic by androidx.compose.runtime.produceState<String?>(null, now.video?.id, now.channelAvatar, who) {
                         value = now.channelAvatar ?: now.channelId?.let { ChannelPictures.of(it) }
                         if (value != null || who.isBlank() || !com.lumera.app.os.NeonOs.active) return@produceState
-                        delay(1_500)
+                        // (asked at once, not after 1.5 s: the details' own picture, when it comes,
+                        // starts this again and wins; looks critic round 34 found the letter there
+                        // for seconds)
+                        delay(250)
                         val artists = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(who, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
                         val bare = who.substringBefore(" - Topic").trim()
                         // (by its id, or by its name only where the channel is an artist's (a Topic
