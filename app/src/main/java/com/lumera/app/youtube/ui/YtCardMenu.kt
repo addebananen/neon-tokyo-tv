@@ -702,13 +702,13 @@ fun CardMenuSheet(
                             // (and as near the room's foot as a cut partway into a row allows, never a
                             // row's height short of it: looks critic round 31 found a dead band 65 px
                             // tall under the melt, m-133)
+                            // (the row under the last whole one shown to 55 % of its height, so the top of
+                            // its words reads as melting into the foot: 20 dp of it showed no words at
+                            // all and read as an empty band under the menu; looks critic round 39, m-71)
                             val cap = if (c.hasBoundedHeight && actions.size * pitch > c.maxHeight) {
                                 val r = c.maxHeight % pitch
-                                when {
-                                    r >= pitch / 5 && r <= pitch * 9 / 10 -> c.maxHeight
-                                    r > pitch * 9 / 10 -> c.maxHeight - (r - pitch * 4 / 5)
-                                    else -> (c.maxHeight - r - pitch / 5).coerceAtLeast(peek)
-                                }
+                                val part = pitch * 55 / 100
+                                if (r >= part) c.maxHeight - r + part else (c.maxHeight - r - pitch + part).coerceAtLeast(peek)
                             } else c.maxHeight
                             val p = m.measure(c.copy(minHeight = minOf(c.minHeight, cap), maxHeight = cap))
                             layout(p.width, p.height) { p.place(0, 0) }
