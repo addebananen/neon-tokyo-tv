@@ -795,7 +795,9 @@ fun YtPlayerScreen(
                     // their own line, kept clear of the pill at both sides, not lifted over it;
                     // looks critic round 24, m-86)
                     val pillAtFoot = os && now.asking != null && !controls && menu == null && !browseShown
-                    val chipSide = if (panelW != 0f) 0 else if (momentChip) (190f * dp).toInt() else if (pillAtFoot) (205f * dp).toInt() else 0
+                    // (214 dp beside a chip of the moment, the chip's 190 and 24 of air: Large words
+                    // ended 10 px from "Play next now"; looks critic round 39, m-97/m-88)
+                    val chipSide = if (panelW != 0f) 0 else if (momentChip) (214f * dp).toInt() else if (pillAtFoot) (205f * dp).toInt() else 0
                     val left = side + maxOf(keyline, chipSide)
                     // (beside a panel, the gap to it is the panel's own margin and a little: the
                     // whole keyline there too made a narrow column, large words on three lines;

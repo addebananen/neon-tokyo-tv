@@ -483,7 +483,9 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
                 // by bold words alone open, m-78/m-110)
                 val os = com.lumera.app.os.NeonOs.active
                 val quiet = (if (selected) 1f else 0f) * (1f - lit) * (if (os) 1f else 1f - labels())
-                val w = if (os) size.height + (size.width - size.height) * labels() else size.height
+                // (but kept the icon's disc with the menu open, as it is closed: grown to the whole
+                // pill it had the focus's own shape right over the focused tab; looks critic round 39, m-111)
+                val w = size.height
                 if (quiet > 0.01f) drawRoundRect(Yt.Glow, size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = r, alpha = 0.12f * quiet)
             }
             .onFocusChanged { focused = it.isFocused }
