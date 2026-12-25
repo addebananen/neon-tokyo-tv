@@ -2321,7 +2321,7 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
     val failedFor = com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState().value
     // (what opens first, what switches after: looks critic round 5 found Dislike, a switch, at the top)
     val rows = buildList {
-        add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }))
+        add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }))
         if (now.chapters.isNotEmpty()) add(PickItem(Menu.Chapters.ordinal, "Chapters", "${now.chapters.size}"))
         if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
         // (always named, saying why when there are none to open: looks critic round 13 found More

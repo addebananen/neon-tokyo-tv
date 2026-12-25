@@ -684,7 +684,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
     }
     val channel = v.channel.ifBlank { asked?.first.orEmpty() }
     val length = v.durationMs.takeIf { it > 0 } ?: asked?.second?.takeIf { it > 0 }
-    val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(channel.takeIf { it.isNotBlank() }, length?.let { formatDuration(it) }).joinToString(" \u00B7 ") else v.channel
+    val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(channel.takeIf { it.isNotBlank() }, length?.let { formatDuration(it) }).joinToString("  \u00B7  ") else v.channel
     // (never "0" in an empty ring at its last instant: looks critic round 22, m-98)
     val secondsNow = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt().coerceAtLeast(1)
     // Neon Tokyo OS: at a video's end, the countdown in the end card's own shape: the next video's
@@ -903,13 +903,13 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             val nv = nextVideo
             val stills = remember(nv.id) { listOfNotNull(nv.wideThumb, nv.thumb, "https://i.ytimg.com/vi/${nv.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
             var tried by remember(nv.id) { mutableStateOf(0) }
-            val facts = listOfNotNull(nv.channel.takeIf { it.isNotBlank() }, nv.durationMs.takeIf { it > 0 }?.let { formatDuration(it) }).joinToString(" \u00B7 ")
+            val facts = listOfNotNull(nv.channel.takeIf { it.isNotBlank() }, nv.durationMs.takeIf { it > 0 }?.let { formatDuration(it) }).joinToString("  \u00B7  ")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(stills.getOrNull(tried), null, contentScale = ContentScale.Crop, onError = { if (tried < stills.size - 1) tried++ },
                     modifier = Modifier.width(80.dp).height(45.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (autoplayOff) "Autoplay is off \u00B7 Up next" else "Up next", style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
+                    Text(if (autoplayOff) "Autoplay is off  \u00B7  Up next" else "Up next", style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
                     CutText(playerTitle(next), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (facts.isNotBlank()) CutText(facts, style = Yt.body(12.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
