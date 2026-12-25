@@ -78,15 +78,20 @@ internal object YtAhead {
         context.applicationContext.getSharedPreferences(INDEX, Context.MODE_PRIVATE).edit().putString("s", a.toString()).apply()
     }
     @Volatile private var cache: SimpleCache? = null
-    @Volatile private var refused = false
+    /** When the buffer last couldn't be opened (elapsed time, 0: it never failed). */
+    @Volatile private var refusedAt = 0L
 
     /** Counts up as what [ready] knows changes: the buffer opened, a song read whole. */
     val news = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     private fun cache(context: Context): SimpleCache? = cache ?: synchronized(this) {
-        cache ?: if (refused) null else runCatching {
+        // (a disk full for a moment is asked again in ten minutes, not given up until the next start)
+        cache ?: if (refusedAt != 0L && android.os.SystemClock.elapsedRealtime() - refusedAt < 10 * 60_000L) null else runCatching {
+            // (made, it only keeps what went wrong to itself: asked, and let go of so that the next
+            // try finds the folder free)
             SimpleCache(File(context.applicationContext.cacheDir, "yt_ahead"), LeastRecentlyUsedCacheEvictor(BYTES), StandaloneDatabaseProvider(context.applicationContext))
-        }.onFailure { refused = true; Log.w(TAG, "ahead: no buffer on the disk", it) }.getOrNull().also { cache = it; if (it != null) news.update { n -> n + 1 } }
+                .also { c -> try { c.checkInitialization() } catch (e: Exception) { runCatching { c.release() }; throw e } }
+        }.onFailure { refusedAt = android.os.SystemClock.elapsedRealtime(); Log.w(TAG, "ahead: no buffer on the disk", it) }.getOrNull().also { cache = it; if (it != null) news.update { n -> n + 1 } }
     }
 
     /**

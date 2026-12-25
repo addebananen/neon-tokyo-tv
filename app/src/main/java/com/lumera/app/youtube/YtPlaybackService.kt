@@ -100,7 +100,9 @@ class YtPlaybackService : MediaSessionService() {
             YtPlayback.retry(applicationContext)
             return true
         }
-        override fun prepare() { if (!tookEnd() && !triedAgain()) super.prepare() }
+        // (nor the last song's item under one whose streams are on their way: Play in a headset
+        // sounded it a moment; code critic, 25 Dec)
+        override fun prepare() { if (!YtPlayback.opening() && !tookEnd() && !triedAgain()) super.prepare() }
         override fun seekToDefaultPosition() { if (!tookEnd()) super.seekToDefaultPosition() }
         // (and Play over a video that failed tries it again, as the remote's Play does: a headset's
         // or Neon Home's Play did nothing there; function critic round 37)

@@ -46,13 +46,18 @@ object YtMusicApi {
     private val region: String get() = Locale.getDefault().country.takeIf { it.length == 2 } ?: "SE"
 
     /** What each page card leads to, by its id: kept as the cards are made, read when one is opened. */
-    private val pages = java.util.concurrent.ConcurrentHashMap<String, YtMusicParse.Type>()
+    private val pages = kept<YtMusicParse.Type>(6_000)
+
+    /** What is read is kept while it is used, the longest untouched let go past [most]: a box runs for months. */
+    private fun <V> kept(most: Int): MutableMap<String, V> = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, V>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?) = size > most
+    })
 
     /** Neon Tokyo OS: the album each song read from YouTube Music is on, by the song's id (for "Go to album"). */
-    private val albums = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val albums = kept<String>(6_000)
 
     /** ... and that album's name and year, as Now Playing says them after the artist. */
-    private val albumLines = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val albumLines = kept<String>(6_000)
     fun albumLine(videoId: String): String? = albumLines[videoId]
     /** Counts up as records become known, for what shows one to look again. */
     val albumNews = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -64,7 +69,7 @@ object YtMusicApi {
      * (function critic round 45).
      */
     suspend fun findAlbum(v: YtVideo) = withContext(Dispatchers.IO) {
-        if (albumLines[v.id] != null || !albumAsked.add(v.id)) return@withContext
+        if (albumLines[v.id] != null || !albumAsked.also { if (it.size > 4_000) it.clear() }.add(v.id)) return@withContext
         val (who, song) = CoverRules.query(v.title, v.channel) ?: return@withContext
         // (asked again the next time when this one was cut short: the song changed, the screen left)
         val row = try { searchKind("$who $song", -1) } catch (e: kotlinx.coroutines.CancellationException) { albumAsked.remove(v.id); throw e }
@@ -221,7 +226,7 @@ object YtMusicApi {
         return items
     }
 
-    private val records = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val records = kept<String>(2_000)
 
     /**
      * Neon Tokyo OS: a music video's record, YouTube Music's own song of it: the first of a songs
@@ -247,7 +252,7 @@ object YtMusicApi {
         return hit?.id
     }
 
-    private val recordCovers = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val recordCovers = kept<String>(2_000)
 
     /**
      * Neon Tokyo OS: the square cover of a music video's own record on YouTube Music, for Now
@@ -263,8 +268,8 @@ object YtMusicApi {
         recordCovers[v.id]?.also { CoverArt.given(v.id, it) }
     }
 
-    private val relatedIds = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val relatedRows = java.util.concurrent.ConcurrentHashMap<String, List<YtRow>>()
+    private val relatedIds = kept<String>(500)
+    private val relatedRows = kept<List<YtRow>>(40)
 
     /**
      * Neon Tokyo OS: a song's Related, as YouTube Music's Now Playing has it: songs you might
@@ -401,7 +406,7 @@ object YtMusicApi {
             Log.i(TAG, "similar to $artist: ${mixed.size} songs by ${likes.joinToString { it.title }}")
             mixed.distinctBy { it.id }
         }
-        if (out.isNotEmpty()) synchronized(similarKept) { similarKept[key] = out }
+        if (out.isNotEmpty()) synchronized(similarKept) { if (similarKept.size >= 40) similarKept.clear(); similarKept[key] = out }
         return out
     }
 
@@ -586,7 +591,7 @@ object YtMusicApi {
     private fun quote(s: String): String = com.google.gson.JsonPrimitive(s).toString()
 
     /** Neon Tokyo OS: channels' banners read this session, by channel id ("" when it has none). */
-    private val banners = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val banners = kept<String>(500)
 
     /**
      * Neon Tokyo OS: a YouTube channel's banner, the wide picture over its page on YouTube's own
@@ -602,7 +607,7 @@ object YtMusicApi {
     }
 
     /** Neon Tokyo OS: channels' own round pictures read with their banners ("" when the answer had none). */
-    private val avatars = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val avatars = kept<String>(1_000)
 
     /**
      * Neon Tokyo OS: a YouTube channel's own round picture, read from the same signed-out web
@@ -671,6 +676,7 @@ object YtMusicApi {
      * asked for as a stranger, the home's continuation came back empty.
      */
     @Volatile private var visitor: String? = null
+    private val REFUSALS = setOf(400, 403, 429)
 
     /**
      * Posts to YouTube Music's web API; [fields] goes in the body after the client. Null on any failure.
@@ -705,7 +711,12 @@ object YtMusicApi {
                 }
                 override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
                     val got = runCatching {
-                        response.use { r -> if (!r.isSuccessful) { Log.w(TAG, "$endpoint: HTTP ${r.code}"); null } else r.body?.string() }
+                        response.use { r -> if (!r.isSuccessful) {
+                            Log.w(TAG, "$endpoint: HTTP ${r.code}")
+                            // (who we are taken for may be what is refused: the next answer gives a new one)
+                            if (com.lumera.app.os.NeonOs.active && r.code in REFUSALS) visitor = null
+                            null
+                        } else r.body?.string() }
                     }
                     if (cont.isActive) cont.resumeWith(got)
                 }

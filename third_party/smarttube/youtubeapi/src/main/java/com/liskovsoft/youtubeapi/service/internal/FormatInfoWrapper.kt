@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.service.internal
 
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.sharedutils.helpers.Helpers
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
@@ -88,6 +89,12 @@ internal object FormatInfoWrapper {
     fun resetClient() {
         resetClientInt()
         PoTokenGate.resetCache()
+    }
+
+    /** Neon Tokyo: [resetClient] without throwing the proof-of-origin tokens away: they are still good. */
+    @JvmStatic
+    fun firstClientAgain() {
+        mNextClient = null
     }
 
     @JvmStatic
@@ -184,7 +191,15 @@ internal object FormatInfoWrapper {
     }
 
     private fun checkSigned() {
-        getSignInService().checkAuth()
+        try {
+            getSignInService().checkAuth()
+        } catch (e: IllegalStateException) {
+            // Neon Tokyo: a hiccup at the sign-in is no reason not to play: this one is asked for as
+            // a stranger. One that was withdrawn is told as before.
+            if (!NeonEdition.os || NeonEdition.isRefused(e)) {
+                throw e
+            }
+        }
     }
 
     private fun getSignInService(): YouTubeSignInService {

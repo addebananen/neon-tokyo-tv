@@ -169,6 +169,10 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     val now by YtPlayback.state.collectAsState()
     val party by YtParty.info.collectAsState()
     var playing by remember { mutableStateOf(player.isPlaying) }
+    // (Neon Tokyo OS: what the button says: Pause already while the song is on its way, as a press
+    // then keeps it from starting; code critic, 25 Dec)
+    var going by remember { mutableStateOf(YtPlayback.isPlaying()) }
+    LaunchedEffect(now.loading, now.video?.id, now.problem) { going = YtPlayback.isPlaying() }
     // Read only by the progress bar and its times, so the clock never recomposes the whole screen
     val pos = remember { mutableLongStateOf(0L) }
     val dur = remember { mutableLongStateOf(0L) }
@@ -205,6 +209,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onEvents(player: Player, events: Player.Events) { going = YtPlayback.isPlaying() }
             // the clock loop rests while paused: a new song or a jump still shows on the bar
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
                 pos.longValue = player.currentPosition.coerceAtLeast(0)
@@ -334,7 +339,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     // toggles: function critic round 34 found Play pausing a playing song)
                     Key.MediaPlay -> { if (NeonOs.active) YtPlayback.resume() else player.playWhenReady = !player.playWhenReady; true }
                     Key.MediaPause -> { if (NeonOs.active) YtPlayback.hold() else player.playWhenReady = !player.playWhenReady; true }
-                    Key.MediaPlayPause -> { if (NeonOs.active) YtPlayback.togglePause() else player.playWhenReady = !player.playWhenReady; true }
+                    Key.MediaPlayPause -> { if (NeonOs.active) YtPlayback.togglePause(byHand = true) else player.playWhenReady = !player.playWhenReady; true }
                     Key.MediaNext -> { YtPlayback.next(context); true }
                     Key.MediaPrevious -> { YtPlayback.previous(context); true }
                     Key.MediaFastForward -> { val t = player.currentPosition + 10_000; player.seekTo(t); pos.longValue = t; true }
@@ -474,8 +479,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         DeckSlot(disc) { DeckButton(Icons.Rounded.SkipPrevious, "Previous", compact = true, tight = true, disc = disc) { YtPlayback.previous(context) } }
                         Spacer(Modifier.width(inner))
                         DeckSlot(56.dp) {
-                            DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", big = true, requester = playRequester, compact = true, tight = true, disc = 56.dp) {
-                                YtPlayback.togglePause()
+                            val pauses = if (NeonOs.active) going else playing
+                            DeckButton(if (pauses) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (pauses) "Pause" else "Play", big = true, requester = playRequester, compact = true, tight = true, disc = 56.dp) {
+                                YtPlayback.togglePause(byHand = true)
                             }
                         }
                         Spacer(Modifier.width(inner))

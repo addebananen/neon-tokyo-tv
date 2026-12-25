@@ -56,7 +56,7 @@ internal fun mayPreview(preview: String?, on: Boolean, still: Boolean, filmPlays
 /** Whether a card may move just now: chosen, motion not reduced, and no film playing in the corner. */
 private fun mayMove(context: android.content.Context): Boolean {
     val s = YtPlayback.state.value
-    val filmPlays = s.video != null && !s.music && YtPlayback.playerOrNull?.playWhenReady == true
+    val filmPlays = s.video != null && !s.music && s.problem == null && YtPlayback.playerOrNull?.playWhenReady == true
     return YtSettings.get(context).movingPreviews && !com.lumera.app.os.OsAccess.reduceMotion && !filmPlays
 }
 

@@ -133,10 +133,12 @@ object YtParty {
     private var lastActivityAt = 0L
     /** The last time anyone was heard of: a guest's phone, or the host's remote ([YtNight]). Music playing is no one. */
     @Volatile private var someoneAt = 0L
+    /** When someone last did something with the party, a phone's page left open not counted (it says hello by itself). */
+    @Volatile private var actedAt = 0L
     /** How long since a guest's phone was last heard of (while there is a party). */
     fun quietFor(): Long = System.currentTimeMillis() - someoneAt
     /** The host is here: a key pressed ([YtNight.touched]). */
-    fun hostHere() { someoneAt = System.currentTimeMillis() }
+    fun hostHere() { someoneAt = System.currentTimeMillis(); actedAt = someoneAt }
     private var watched: Player? = null
 
     /** Play, pause and jumps on the TV reach the phones at once, not with the next 15-second update. */
@@ -191,6 +193,7 @@ object YtParty {
         _info.value = info
         lastActivityAt = System.currentTimeMillis()
         someoneAt = lastActivityAt
+        actedAt = lastActivityAt
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = s
         // A random client id: public brokers can list who is connected, and the room code must not show there
@@ -450,10 +453,13 @@ object YtParty {
         if (activeGuests().isNotEmpty()) someoneAt = now
         // (a radio never ends by itself: the music alone holds the room open for six hours with no
         // phone and no key, not for days with last night's code; function critic round 45)
-        val held = YtPlayback.playerOrNull?.isPlaying == true && (!NeonOs.active || now - someoneAt < ALONE_END_MS)
+        // (nor does a phone left on a shelf with its page open hold it for a week: twelve hours with
+        // nobody adding, asking or pressing anything; resilience critic, 25 Dec)
+        val left = NeonOs.active && (now - someoneAt > ALONE_END_MS || now - actedAt > 2 * ALONE_END_MS)
+        val held = YtPlayback.playerOrNull?.isPlaying == true && !left
         if (held || activeGuests().isNotEmpty()) lastActivityAt = now
-        if (now - lastActivityAt > IDLE_END_MS || (NeonOs.active && now - someoneAt > ALONE_END_MS)) {
-            Log.i("NeonYouTube", "party closed after ${(now - someoneAt) / 3_600_000L} quiet hours")
+        if (now - lastActivityAt > IDLE_END_MS || left) {
+            Log.i("NeonYouTube", "party closed after ${(now - minOf(someoneAt, actedAt)) / 3_600_000L} quiet hours")
             stop()
             return
         }
@@ -796,6 +802,8 @@ object YtParty {
         guest.seen = System.currentTimeMillis()
         lastActivityAt = guest.seen
         someoneAt = guest.seen
+        // (the page's own hello, once a minute, says no language; one opened or come back to does)
+        if (m.optString("op") != "hello" || m.has("l")) actedAt = guest.seen
         if (isNew) { event(osEn("$name är med", "$name joined")); publishState() }
         val ctx = app ?: return
         when (m.optString("op")) {

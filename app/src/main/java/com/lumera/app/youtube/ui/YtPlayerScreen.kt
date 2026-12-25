@@ -346,7 +346,8 @@ fun YtPlayerScreen(
             player.bufferedPosition,
             // (Neon Tokyo OS: a video loading on its way to play counts as playing: Pause on the deck,
             // the ring round it; looks critic round 7 read Play over a loading video as paused)
-            player.isPlaying || (os && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING),
+            // (and one whose streams are still being fetched)
+            player.isPlaying || (os && player.playWhenReady && (player.playbackState == Player.STATE_BUFFERING || (player.playbackState == Player.STATE_IDLE && now.loading && now.problem == null))),
             player.playbackState == Player.STATE_BUFFERING,
             // (Neon Tokyo OS: how far behind a live video's edge it plays, 0 at the edge or not live)
             if (player.isCurrentMediaItemLive) player.currentLiveOffset.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.coerceAtLeast(0) ?: 0 else 0
@@ -624,7 +625,7 @@ fun YtPlayerScreen(
                                 Key.MediaPause -> YtPlayback.hold()
                                 // (through the player's own toggle, which tries a failed Short again:
                                 // flipping playWhenReady left it on its problem; function critic round 36)
-                                else -> { if (os) YtPlayback.togglePause() else player.playWhenReady = !player.playWhenReady }
+                                else -> { if (os) YtPlayback.togglePause(byHand = true) else player.playWhenReady = !player.playWhenReady }
                             }
                             return@onPreviewKeyEvent true
                         }
@@ -655,7 +656,7 @@ fun YtPlayerScreen(
                         // (Play/Pause, the one play key most remotes have, through the player's own
                         // toggle: on a video that failed it tries again, where flipping
                         // playWhenReady did nothing; function critic round 36)
-                        else if (os) YtPlayback.togglePause()
+                        else if (os) YtPlayback.togglePause(byHand = true)
                         else player.playWhenReady = !player.playWhenReady
                         if (!sheet && !(os && now.problem != null)) show(); true
                     }
@@ -1216,7 +1217,7 @@ fun YtPlayerScreen(
                 onPlayPause = {
                     if (os && YtPlayback.hasEnded()) { if (!YtPlayback.playAtEnd(context) && now.video?.isLive == true) { browse = true; controls = false } }
                     // (as every other way to pause: the sound falls, never cuts)
-                    else if (os) YtPlayback.togglePause()
+                    else if (os) YtPlayback.togglePause(byHand = true)
                     else if (player.isPlaying) player.pause() else player.play()
                     poke.longValue = System.currentTimeMillis()
                 },

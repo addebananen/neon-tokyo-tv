@@ -28,10 +28,12 @@ internal object YtDropped {
 
     @Synchronized private fun read() {
         val ctx = app ?: return
+        // (a time still to come is the clock's fault, not the card's: a box starts on an old date and
+        // threw them all away before the network set it; resilience critic, 25 Dec)
         val now = System.currentTimeMillis()
         kept = runCatching {
             val o = JSONObject(YtGuest.prefs(ctx, PREFS).getString(KEY, "{}") ?: "{}")
-            o.keys().asSequence().map { it to o.optLong(it) }.filter { now - it.second in 0 until KEEP_MS }.sortedBy { it.second }.toMap(LinkedHashMap())
+            o.keys().asSequence().map { it to o.optLong(it) }.filter { now - it.second < KEEP_MS }.sortedBy { it.second }.toMap(LinkedHashMap())
         }.getOrDefault(LinkedHashMap())
         HomeRows.dropped += kept.keys
     }

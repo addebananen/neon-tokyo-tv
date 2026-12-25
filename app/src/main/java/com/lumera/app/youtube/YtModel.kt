@@ -36,7 +36,8 @@ data class Feed(
     val stale: Boolean get() {
         if (loading) return false
         val age = System.currentTimeMillis() - loadedAt
-        return loadedAt == 0L || (rows.isEmpty() && age > 15_000L) || age > 20 * 60_000L
+        // (below nothing: the clock was set back since)
+        return loadedAt == 0L || (rows.isEmpty() && age > 15_000L) || age > 20 * 60_000L || (age < -60_000L && com.lumera.app.os.NeonOs.active)
     }
 }
 
@@ -1001,13 +1002,30 @@ class YtModel(private val scope: CoroutineScope) {
         val f = when (tab.value) { YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions; YtTab.Explore -> explore; else -> return }.value
         // (a mood's shelves are what was chosen: they stay as they are)
         if (tab.value == YtTab.Music && musicMood.value != null) return
-        // (a page that says it couldn't load has its own way back, by a press or the network's return)
+        // (a page that says it couldn't load is asked for again once YouTube can be reached: a line
+        // down behind a router that stayed up never says that it is back; resilience critic, 25 Dec)
+        if (f.rows.isEmpty() && f.error != null && !f.loading && againJob?.isActive != true) {
+            val t = tab.value
+            againJob = scope.launch {
+                if (YtPlayback.reaches() && tab.value == t && stack.value.isEmpty() && refreshIfFailed(t)) {
+                    Log.i("NeonYouTube", "$t couldn't load: asked for again by itself")
+                    // (ever more seldom while YouTube is there and answers with nothing)
+                    againWait = (againWait * 2).coerceAtMost(15 * 60_000L)
+                }
+                delay(againWait)
+            }
+            return
+        }
+        if (f.rows.isNotEmpty()) againWait = 30_000L
         if (f.rows.isEmpty() || !f.stale || !YtPlayback.onlineNow()) return
         // (never under a thumb on its way through the rows)
         if (touched && android.os.SystemClock.uptimeMillis() - touchedAt < 4_000L) return
         Log.i("NeonYouTube", "${tab.value} asked for again, ${(System.currentTimeMillis() - f.loadedAt) / 60_000} min old")
         ensure(tab.value)
     }
+
+    private var againJob: Job? = null
+    private var againWait = 30_000L
 
     private val jobs = HashMap<MutableStateFlow<Feed>, Job>()
 

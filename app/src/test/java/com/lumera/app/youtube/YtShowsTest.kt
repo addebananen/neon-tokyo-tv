@@ -87,6 +87,10 @@ class YtShowsTest {
         assertEquals(listOf("five", "boat"), YtBecause.seeds(hist, at, now, 5).map { it.id })
         assertEquals("Because you watched Harbour Days", YtBecause.title(five))
         assertEquals("Because you watched Building a boat by hand", YtBecause.title(hist[5]))
+        // (shouted, and owning what was cut away: just the name, and the same as the plain one)
+        assertEquals("Because you watched Mira Vale", YtBecause.title(v("y", "MIRA VALE'S | Evening Show - Full Concert")))
+        assertTrue(YtBecause.same(v("y", "MIRA VALE'S | Evening Show"), v("z", "Mira Vale - Live at the Harbour")))
+        assertTrue(!YtBecause.same(five, hist[5]))
         assertEquals("Because you watched A very long name for a film about boats", YtBecause.title(v("x", "A very long name for a film about boats and harbours in the north")))
         // (about the same first, four from a channel at most; what is about nothing of it after them)
         val among = listOf(five, v("new", "Sails for beginners", "UCsail")) + (1..8).map { v("same$it", "Ferries $it of many", "UCsame") }

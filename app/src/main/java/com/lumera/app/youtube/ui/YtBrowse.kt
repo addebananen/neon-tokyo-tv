@@ -496,8 +496,14 @@ private fun RailMusicButton(labels: () -> Float, tells: (Any, Boolean) -> Unit) 
     val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()
     val player = com.lumera.app.youtube.YtPlayback.playerOrNull
     var playing by remember(player) { mutableStateOf(player?.isPlaying == true) }
+    // (what the button says: Pause already while the song is on its way)
+    var going by remember(player) { mutableStateOf(com.lumera.app.youtube.YtPlayback.isPlaying()) }
+    LaunchedEffect(now.loading, now.video?.id, now.problem) { going = com.lumera.app.youtube.YtPlayback.isPlaying() }
     androidx.compose.runtime.DisposableEffect(player) {
-        val l = object : androidx.media3.common.Player.Listener { override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying } }
+        val l = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onEvents(player: androidx.media3.common.Player, events: androidx.media3.common.Player.Events) { going = com.lumera.app.youtube.YtPlayback.isPlaying() }
+        }
         player?.addListener(l)
         onDispose { player?.removeListener(l) }
     }
@@ -529,13 +535,14 @@ private fun RailMusicButton(labels: () -> Float, tells: (Any, Boolean) -> Unit) 
                     }
                 }
                 .onFocusChanged { focused = it.isFocused; tells("music", it.isFocused) }
-                .clickable(remember { MutableInteractionSource() }, indication = null) { com.lumera.app.youtube.YtPlayback.togglePause() },
+                .clickable(remember { MutableInteractionSource() }, indication = null) { com.lumera.app.youtube.YtPlayback.togglePause(byHand = true) },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 val ink = androidx.compose.ui.graphics.lerp(Yt.Glow, Color.Black, lit)
                 if (focused || !playing) {
-                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa musiken", "Pause music") else osEn("Spela musiken", "Play music"), tint = ink, modifier = Modifier.size(24.dp))
+                    val pauses = if (com.lumera.app.os.NeonOs.active) going else playing
+                    Icon(if (pauses) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (pauses) osEn("Pausa musiken", "Pause music") else osEn("Spela musiken", "Play music"), tint = ink, modifier = Modifier.size(24.dp))
                 } else {
                     androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
                         val w = size.width / 5f

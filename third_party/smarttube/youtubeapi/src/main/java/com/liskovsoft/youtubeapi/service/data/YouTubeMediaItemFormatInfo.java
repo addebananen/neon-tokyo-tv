@@ -412,6 +412,11 @@ public class YouTubeMediaItemFormatInfo implements MediaItemFormatInfo {
     }
 
     @Override
+    public String getPlayabilityWords() {
+        return mPlayabilityReason;
+    }
+
+    @Override
     public boolean isStreamSeekable() {
         return mIsStreamSeekable;
     }

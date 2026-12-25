@@ -491,7 +491,7 @@ class YouTubeActivity : ComponentActivity() {
             if (NeonOs.active) when (keyCode) {
                 android.view.KeyEvent.KEYCODE_MEDIA_PLAY -> YtPlayback.resume()
                 android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> YtPlayback.hold()
-                else -> YtPlayback.togglePause()
+                else -> YtPlayback.togglePause(byHand = true)
             } else {
                 val playing = YtPlayback.playerOrNull?.isPlaying == true
                 if (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
@@ -2055,7 +2055,8 @@ class YouTubeActivity : ComponentActivity() {
         if (away < awayAnew) return
         val s = YtPlayback.state.value
         // (the night's own question is what meets one who fell asleep: [YtNight])
-        if (YtPlayback.playerOrNull?.playWhenReady == true || YtParty.info.value != null || YtNight.dark.value) return
+        // (a video stopped on a problem plays nothing, though it was to)
+        if ((YtPlayback.playerOrNull?.playWhenReady == true && (s.problem == null || s.songMode)) || YtParty.info.value != null || YtNight.dark.value) return
         if (s.video != null && !s.songMode) { mini.value = false; YtPlayback.stop() }
         android.util.Log.i("NeonYouTube", "back after ${away / 60_000} min: Home from its top")
         com.lumera.app.youtube.ui.YtCardMenu.close()
@@ -2102,6 +2103,7 @@ class YouTubeActivity : ComponentActivity() {
         val cb = object : android.net.ConnectivityManager.NetworkCallback() {
             // (the callback answers once at once for the network already there: that is no return)
             private var skip = cm.activeNetwork != null
+            private var checked = true
             // Neon Tokyo OS: the network gone while music plays: how far it goes on by itself ([YtAhead])
             override fun onLost(network: android.net.Network) {
                 if (com.lumera.app.os.NeonOs.active) lifecycleScope.launch {
@@ -2112,23 +2114,34 @@ class YouTubeActivity : ComponentActivity() {
             // (and back, whenever it is checked to reach the internet: a router that took longer than
             // the ten seconds below left "Offline" up for good; code critic, 25 Dec)
             override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                // (a line that dropped behind a router that stayed up is a return too, though no new
+                // network came: what failed meanwhile stood until a press; resilience critic, 25 Dec)
+                val was = checked
+                checked = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (NeonOs.active && checked && !was) back()
                 if ((YtPlayback.netAway.value != null || YtPlayback.offline.value) && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) && YtPlayback.onlineNow()) { YtPlayback.netAway(null); YtPlayback.offline(false) }
             }
             override fun onAvailable(network: android.net.Network) {
                 if (skip) { skip = false; return }
-                lifecycleScope.launch {
+                back()
+            }
+            private var backJob: kotlinx.coroutines.Job? = null
+            private fun back() {
+                if (NeonOs.active && backJob?.isActive == true) return
+                backJob = lifecycleScope.launch {
                     // (until the network is checked to reach the internet, up to 10 s: asked again
                     // before it was, a song failed once more and was skipped; function critic round 13)
                     if (com.lumera.app.os.NeonOs.active) { for (i in 0 until 10) { delay(1_000); if (YtPlayback.onlineNow()) break } } else delay(1_500)
                     if (YtPlayback.onlineNow()) { YtPlayback.netAway(null); YtPlayback.offline(false) }
                     if (model.refreshIfFailed(model.tab.value)) android.util.Log.i("NeonYouTube", "network back: ${model.tab.value} loads again")
+                    YtEngine.firstClientAgain()
                     model.networkBack.tryEmit(Unit)
                     YtPlayback.networkBack()
                     val s = YtPlayback.state.value
                     // (only a problem the network could have caused: a removed or private video stays as it is)
                     if (s.problem != null && s.video != null && YtPlayback.problemMayHeal()) {
                         android.util.Log.i("NeonYouTube", "network back: ${s.video.id} asked for again")
-                        YtPlayback.retry(this@YouTubeActivity)
+                        YtPlayback.retry(this@YouTubeActivity, byItself = true)
                     }
                 }
             }

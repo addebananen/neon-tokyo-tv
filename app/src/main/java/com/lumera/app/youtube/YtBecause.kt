@@ -64,10 +64,29 @@ internal object YtBecause {
         val show = if (YtSeries.of(v.title) != null) YtSeries.name(listOf(v.title)).takeIf { it.length >= 5 }.orEmpty() else ""
         val whole = show.ifEmpty { v.title.trim() }
         val first = whole.split(Regex("""\s*[|\u2502\uFF5C]\s*|\s[-\u2013\u2014]\s""")).firstOrNull { it.isNotBlank() }?.trim() ?: whole
-        val said = if (first.length >= 8) first else whole
+        // ("MICHAEL JACKSON'S | ..." is somebody's something, the something cut away: just them; and a
+        // name shouted whole is said as a name; run 774)
+        val said = calm((if (first.length >= 8) first else whole).replace(OWNERS, ""))
         val cut = if (said.length <= MOST) said else said.take(MOST + 1).substringBeforeLast(' ', said.take(MOST)).trimEnd(' ', ',', ':', ';', '-', '\u2013', '(', '&').replace(DANGLING, "")
         return "$WORDS $cut"
     }
+
+    /** A name shouted all in capitals, written as a name is (an abbreviation of up to three letters left alone). */
+    private fun calm(s: String): String {
+        val words = s.split(' ').filter { it.isNotEmpty() }
+        if (s.any { it.isLowerCase() } || (words.count { w -> w.count { it.isLetter() } > 3 } < 2 && words.none { w -> w.count { it.isLetter() } > 4 })) return s
+        return words.joinToString(" ") { w -> if (w.count { it.isLetter() } <= 3) w else w.lowercase().replaceFirstChar { it.uppercase() } }
+    }
+    private val OWNERS = Regex("['\u2019][sS]$")
+
+    /** Whether two rows would go from the same thing: every telling word of the one's name is in the other's. */
+    internal fun same(a: YtVideo, b: YtVideo): Boolean {
+        val x = telling(a)
+        val y = telling(b)
+        if (x.isEmpty() || y.isEmpty()) return false
+        return if (x.size <= y.size) y.containsAll(x) else x.containsAll(y)
+    }
+    private fun telling(v: YtVideo): Set<String> = title(v).removePrefix(WORDS).lowercase().split(WORDS_IN).filter { it.length >= 4 && it !in PLAIN }.map { it.removeSuffix("s") }.toSet()
 
     private const val MOST = 46
     /** Small words a cut name never ends on. */
@@ -85,10 +104,13 @@ internal object YtBecause {
         val shown = HashSet(besides)
         val out = ArrayList<YtRow>()
         val used = ArrayList<String>()
+        val went = ArrayList<YtVideo>()
         var lost = false
         val thin = ArrayList<String>()
         for (seed in seeds) {
             if (out.size >= max) break
+            // (two rows from two videos of the same show or person said the same twice; run 774)
+            if (went.any { same(it, seed) }) continue
             val had = synchronized(kept) { kept[seed.id]?.takeIf { now - it.at < KEEP_MS } }
             val all = had?.items ?: run {
                 val meta = YtEngine.metadata(seed)
@@ -100,6 +122,7 @@ internal object YtBecause {
             if (picks.size < 5) { thin += "${seed.id} ${picks.size} of ${all.size}"; continue }
             shown += picks.map { it.id }
             used += seed.id
+            went += seed
             out += YtRow(title(seed), picks, null, 0)
         }
         Log.i("NeonYouTube", "because you watched: ${out.size} rows from ${seeds.size} videos${if (lost) ", some didn't answer" else ""}${if (thin.isEmpty()) "" else ", too few fit: " + thin.joinToString()}")

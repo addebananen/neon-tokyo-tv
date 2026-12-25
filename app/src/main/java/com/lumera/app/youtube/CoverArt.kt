@@ -168,7 +168,10 @@ object CoverArt {
                 val f = file ?: return@runCatching
                 if (f.exists()) {
                     val o = JSONObject(f.readText())
-                    synchronized(known) { o.keys().forEach { k -> known[k] = o.optString(k) } }
+                    // (none found is kept with its day, a month: a new song's cover comes later than
+                    // the song, and was never looked for again; resilience critic, 25 Dec)
+                    if (com.lumera.app.os.NeonOs.active) synchronized(known) { o.keys().forEach { k -> told(o.optString(k), today())?.let { known[k] = it; if (it == NONE) noneOn[k] = o.optString(k).drop(1).toLongOrNull() ?: today() } } }
+                    else synchronized(known) { o.keys().forEach { k -> known[k] = o.optString(k) } }
                 }
             }.onFailure { Log.w(TAG, "Covers file unreadable, starting over: ${it.message}") }
             loaded = true
@@ -244,15 +247,33 @@ object CoverArt {
         return (answer as? Answer.Found)?.url
     }
 
+    /** The day each "none" was found on (OS). */
+    private val noneOn = HashMap<String, Long>()
+    private fun today() = System.currentTimeMillis() / 86_400_000L
+    private const val NONE_DAYS = 30L
+
+    /** What a cover's line on the disk says on [day]: its address, none, or nothing any more (a "none" of a month ago, or with no day). */
+    internal fun told(line: String, day: Long): String? =
+        if (!line.startsWith(NONE)) line.ifBlank { null } else line.drop(1).toLongOrNull()?.takeIf { day - it < NONE_DAYS }?.let { NONE }
+
     private fun keep(id: String, value: String) {
-        synchronized(known) { known[id] = value }
+        synchronized(known) { known[id] = value; if (value == NONE) noneOn[id] = today() else noneOn.remove(id) }
         // Written a few seconds after the last answer, all at once, off the main thread
         synchronized(this) {
             saveJob?.cancel()
             saveJob = scope.launch {
                 kotlinx.coroutines.delay(3_000)
-                val json = synchronized(known) { JSONObject(HashMap(known) as Map<*, *>).toString() }
-                runCatching { file?.writeText(json) }
+                if (com.lumera.app.os.NeonOs.active) {
+                    val json = synchronized(known) {
+                        noneOn.keys.retainAll(known.keys)
+                        JSONObject(known.mapValues { (k, v) -> if (v == NONE) NONE + (noneOn[k] ?: today()) else v }).toString()
+                    }
+                    // (whole or not at all: the power pulled in the middle left half a file, and none)
+                    runCatching { file?.let { f -> val part = java.io.File(f.path + ".part"); part.writeText(json); if (!part.renameTo(f)) { f.delete(); part.renameTo(f) } } }
+                } else {
+                    val json = synchronized(known) { JSONObject(HashMap(known) as Map<*, *>).toString() }
+                    runCatching { file?.writeText(json) }
+                }
             }
         }
     }

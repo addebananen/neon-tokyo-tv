@@ -182,7 +182,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 }
                 Column {
                     Text(account?.name?.ifBlank { null } ?: if (guest) "Guest" else if (lost != null) "${lost.name} is signed out" else osEn("Inte inloggad", "Not signed in"), style = if (os && account == null) Yt.body(22.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.SemiBold) else YtType.headline(30.sp))
-                    Text(account?.email?.ifBlank { null } ?: if (guest) "Nothing watched, liked or searched here is kept" else if (lost != null) "Google asked for a new sign-in. Your likes, lists and history are safe in your account" else osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
+                    Text(account?.email?.ifBlank { null } ?: if (guest) "Nothing watched, liked or searched here is kept" else if (lost != null) "Google asked for a new sign-in. Your likes, lists and history are safe in your account" else if (os && account != null) "Signed in on this TV" else osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
                 }
             }
         }

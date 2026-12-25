@@ -99,8 +99,24 @@ object YtEngine {
      * kind of YouTube client next time, which is how SmartTube gets past a client YouTube refuses.
      */
     fun freshStreams(otherClient: Boolean) {
+        if (otherClient) switchedAt = android.os.SystemClock.elapsedRealtime()
         runCatching { if (otherClient) manager.switchNextClientNow() else manager.invalidateFormatCache() }
             .onFailure { Log.w(TAG, "Could not reset streams", it) }
+    }
+
+    /** When another kind of client was last asked for (0: the first one is in use). */
+    @Volatile private var switchedAt = 0L
+
+    /**
+     * Neon Tokyo OS: YouTube asked as the best kind of client again. One refused for a moment left
+     * every later video to the next in turn, for as long as the box was on, and a few such moments
+     * to one with less picture (resilience critic, 25 Dec).
+     */
+    fun firstClientAgain() {
+        if (switchedAt == 0L || !com.lumera.app.os.NeonOs.active) return
+        switchedAt = 0L
+        runCatching { manager.firstClientAgain() }.onFailure { Log.w(TAG, "Could not go back to the first client", it) }
+        Log.i("NeonYouTube", "client: the first one again")
     }
 
     /** Reads the signed-in account again, off the main thread. */
@@ -470,7 +486,12 @@ object YtEngine {
      * The streams for [videoId]. Cancellable: skipping through songs quickly drops the requests
      * of the ones passed by, instead of leaving them running to the end on IO threads.
      */
-    suspend fun formats(videoId: String): MediaItemFormatInfo = io { items.getFormatInfoObserve(videoId).off(0).awaitFirst() }
+    suspend fun formats(videoId: String): MediaItemFormatInfo = io {
+        if (switchedAt != 0L && android.os.SystemClock.elapsedRealtime() - switchedAt > CLIENT_KEPT_MS) firstClientAgain()
+        items.getFormatInfoObserve(videoId).off(0).awaitFirst()
+    }
+    /** How long another kind of client is kept once one was refused: two hours. */
+    private const val CLIENT_KEPT_MS = 2 * 3_600_000L
 
     suspend fun metadata(video: YtVideo): MediaItemMetadata? = io {
         runCatching {

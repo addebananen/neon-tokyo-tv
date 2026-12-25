@@ -53,7 +53,8 @@ internal object KeptPages {
             val o = JSONObject(f.readText())
             if (o.optInt("v") != VERSION || o.optString("who") != lastWho()) return null
             val at = o.optLong("at")
-            if (System.currentTimeMillis() - at !in 0..MAX_AGE_MS) return null
+            // (kept at a time still to come: the box started on an old date, the page is as good)
+            if (System.currentTimeMillis() - at > MAX_AGE_MS) return null
             // (what was live or about to be has most likely ended since)
             val old = System.currentTimeMillis() - at > LIVE_MS
             fun live(r: YtRow?): YtRow? = if (r == null || !old) r else r.copy(items = r.items.filterNot { it.isLive || it.isUpcoming }).takeIf { it.items.isNotEmpty() }
