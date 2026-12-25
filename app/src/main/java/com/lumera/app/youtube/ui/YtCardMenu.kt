@@ -533,7 +533,10 @@ fun CardMenuSheet(
                     // (Neon Tokyo OS: solid, the cards' titles no longer read through it: critic round 4)
                     .background(Yt.Panel.copy(alpha = if (com.lumera.app.os.NeonOs.active) 1f else 0.95f))
                     .border(1.dp, if (paneWidth != null) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f) else Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
-                    .padding(vertical = 14.dp)
+                    // (Neon Tokyo OS: in Now Playing's pane the rows run on to its foot, melting there,
+                    // with no band of their own under them: looks critic round 32 found 45 px empty
+                    // under the last row, m-133)
+                    .padding(top = 14.dp, bottom = if (com.lumera.app.os.NeonOs.active && paneWidth != null) 2.dp else 14.dp)
             ) {
                 // (Neon Tokyo OS: a header of words alone, beside its card, on the rows' words' line:
                 // looks critic round 19 found it 26 dp left of them, m-71)
@@ -648,9 +651,9 @@ fun CardMenuSheet(
                             val cap = if (c.hasBoundedHeight && actions.size * pitch > c.maxHeight) {
                                 val r = c.maxHeight % pitch
                                 when {
-                                    r >= pitch * 3 / 10 && r <= pitch * 85 / 100 -> c.maxHeight
-                                    r > pitch * 85 / 100 -> c.maxHeight - (r - pitch * 3 / 4)
-                                    else -> (c.maxHeight - r - pitch / 4).coerceAtLeast(peek)
+                                    r >= pitch / 5 && r <= pitch * 9 / 10 -> c.maxHeight
+                                    r > pitch * 9 / 10 -> c.maxHeight - (r - pitch * 4 / 5)
+                                    else -> (c.maxHeight - r - pitch / 5).coerceAtLeast(peek)
                                 }
                             } else c.maxHeight
                             val p = m.measure(c.copy(minHeight = minOf(c.minHeight, cap), maxHeight = cap))

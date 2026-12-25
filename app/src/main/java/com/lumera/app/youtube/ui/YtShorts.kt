@@ -650,12 +650,14 @@ internal fun blankPicture(d: android.graphics.drawable.Drawable): Boolean = runC
 }.getOrDefault(false)
 
 /**
- * Neon Tokyo OS: how far an upright Short steps left so a list sheet at the right (440 dp wide,
- * 55 dp off the edge) stands beside it with 28 dp between, never past 24 dp from the left edge.
+ * Neon Tokyo OS: how far an upright Short steps left so it stands in the middle of the room a list
+ * sheet at the right (440 dp wide, 55 dp off the edge) leaves, as much dark at either side of it
+ * (looks critic round 32 found 178 px at its left and 39 px to the sheet, m-114), never nearer the
+ * left edge than 24 dp.
  */
 internal fun shortAsidePx(w: Float, h: Float, density: Float): Float {
     if (w <= 0f || h <= 0f) return 0f
     val frame = h * 9f / 16f
-    val want = frame / 2f - w / 2f + (440f + 55f + 28f) * density
+    val want = (440f + 55f) * density / 2f
     return want.coerceIn(0f, ((w - frame) / 2f - 24f * density).coerceAtLeast(0f))
 }

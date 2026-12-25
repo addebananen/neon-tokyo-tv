@@ -617,7 +617,9 @@ fun YtCard(
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
                 if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
-                else if (osTitle && cutTitle == null && r.lineCount > 0) {
+                // (a Short's title too, upright in its tile: function and looks critics round 32 found
+                // a word cut midway and a comma before the dots there, m-91/m-92)
+                else if ((osTitle || (vertical && com.lumera.app.os.NeonOs.active)) && cutTitle == null && r.lineCount > 0) {
                     val last = minOf(r.lineCount, 2) - 1
                     if (r.isLineEllipsized(last)) cutAtWord(titleText, r.getLineStart(last), r.getLineEnd(last, visibleEnd = true))?.let { cutTitle = it }
                 }
@@ -998,6 +1000,9 @@ internal fun CutText(
     )
 }
 
+/** The marks taken off a cut line's end before its dots, with the spaces round them. */
+private const val CUT_TRIM = "\u00B7-|,:;/&([\u3010.\u2013\u2014+\u300C\u300E"
+
 /**
  * Where a line cut with "…" at [end] (its last line from [lineStart]) should stop instead: at the
  * end of its last whole word, without the space, full stop, dash or bracket before the dots (looks
@@ -1015,7 +1020,9 @@ internal fun cutAtWord(text: String, lineStart: Int, end: Int): String? {
         val lineLen = (e - lineStart).coerceAtLeast(1)
         if (sp > lineStart && e - sp <= maxOf(4, (lineLen * 2) / 5)) stop = sp
     }
-    val head = text.substring(0, stop).trimEnd().trimEnd('\u00B7', '-', '|', ',', ':', ';', '/', '&', '(', '[', '\u3010', '.', '\u2013', '\u2014', '+').trimEnd()
+    // (spaces and marks taken off together, so "Name, (" ends "Name…", not "Name,…": looks critic
+    // round 32 found a comma before the dots, m-91/m-92)
+    val head = text.substring(0, stop).trimEnd { it.isWhitespace() || it in CUT_TRIM }
     if (head.isEmpty()) return null
     // (cut mid-word with nowhere to go back to, and nothing to take off: as the line cut itself)
     if (!atSpace && stop == e && head.length == e) return null

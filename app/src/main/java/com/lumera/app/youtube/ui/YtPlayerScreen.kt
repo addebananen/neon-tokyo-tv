@@ -471,7 +471,14 @@ fun YtPlayerScreen(
                         // (a stream that ended can't play again: Play goes on to what is next, when
                         // something is; function critic round 31)
                         Key.MediaPlayPause, Key.MediaPlay -> {
-                            if (repeat == 0) { if (now.video?.isLive != true) YtPlayback.playAgain() else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context) }
+                            // (and with nothing next, its replay from the start when YouTube sends one, else
+                            // more videos: Play did nothing there; function critic round 32)
+                            if (repeat == 0) {
+                                if (now.video?.isLive != true) YtPlayback.playAgain()
+                                else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context)
+                                else if (YtPlayback.liveReplay == now.video?.id) YtPlayback.watchReplay(context)
+                                else { browse = true; controls = false }
+                            }
                             return@onPreviewKeyEvent true
                         }
                         // (Up shows the bar, the card kept, to seek back into the video; it comes again
@@ -713,11 +720,15 @@ fun YtPlayerScreen(
                     // 24 and 26, m-79. Not over a sheet so tall it would push them to the top.)
                     val overSheet = os && !short && menu == Menu.Captions && captionSheetH > 0 && captionSheetH < 0.62f * h
                     val panelW = when {
+                        // (a Short that stepped aside from a list sheet keeps its words on itself: the
+                        // sheet's width as well as the Short's own sides left them no room, and none
+                        // were drawn; function critic round 32, m-114)
+                        os && short && menu in SHORT_ASIDE_MENUS -> 0f
                         menu != null && menu != Menu.Stats && !tall && !overSheet -> if (os) 476f else 436f
                         // (only while the card shows: put away under the deck, it left the words
                         // standing left over an empty right; whole-OS critic round 54, m-93)
                         now.countdown != null && !browseShown && !(now.countdown?.early == true && (controls || upNext || menu != null)) ->
-                            if (now.countdown?.early == true) 386f else 476f
+                            if (now.countdown?.early == true) 386f else if (os) 460f + 55f else 476f
                         // (a live video's chat at the right is a panel too: looks critic round 8
                         // found the words running under its last messages)
                         // (Neon Tokyo OS: its own 340 dp and 55 dp margin, and the panel that waits for the
@@ -1066,7 +1077,9 @@ fun YtPlayerScreen(
             EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
                 // (a next video with no name yet still offered: function critic round 30)
                 next = now.upNext.firstOrNull()?.let { v -> v.title.ifBlank { "the next video" } }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) },
-                still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, live = now.video?.isLive == true)
+                still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, live = now.video?.isLive == true,
+                finding = now.findingNext,
+                onReplay = if (now.video?.isLive == true && YtPlayback.liveReplay == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null)
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
         if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
@@ -1203,7 +1216,24 @@ private fun ControlDeck(
                     // (Neon Tokyo OS: the channel's picture over its initial, so a picture slow to
                     // come, or never coming, leaves the initial rather than an empty spot: looks
                     // critic round 20, m-72)
-                    if (now.channelAvatar != null && com.lumera.app.os.NeonOs.active) AsyncImage(now.channelAvatar, null, Modifier.matchParentSize().clip(CircleShape))
+                    // (and with the video's details refused, the picture its channel's page already
+                    // found, else the artist's round picture from YouTube Music's Artists search, as
+                    // the channel's page has it: looks critic round 32 found a letter here while the
+                    // same channel's face showed on its page, m-72/m-104)
+                    val pic by androidx.compose.runtime.produceState<String?>(null, now.video?.id, now.channelAvatar, who) {
+                        value = now.channelAvatar ?: now.channelId?.let { ChannelPictures.of(it) }
+                        if (value != null || who.isBlank() || !com.lumera.app.os.NeonOs.active) return@produceState
+                        delay(4_000)
+                        val artists = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(who, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
+                        val bare = who.substringBefore(" - Topic").trim()
+                        val same = artists.firstOrNull { it.id == now.channelId } ?: artists.firstOrNull { it.title.trim().equals(bare, ignoreCase = true) }
+                        same?.thumb?.takeIf { it.isNotBlank() }?.replace(Regex("""=w\d+-h\d+"""), "=w240-h240")?.let { url ->
+                            value = url
+                            now.channelId?.let { ChannelPictures.keep(it, url) }
+                            android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube Music's artist")
+                        }
+                    }
+                    if (pic != null && com.lumera.app.os.NeonOs.active) AsyncImage(pic, null, Modifier.matchParentSize().clip(CircleShape))
                 }
                 Spacer(Modifier.width(16.dp))
             }

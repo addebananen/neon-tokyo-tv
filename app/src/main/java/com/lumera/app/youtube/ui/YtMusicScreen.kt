@@ -1381,14 +1381,23 @@ private fun LyricsIntro(waiting: Boolean) {
     LaunchedEffect(waiting) {
         if (!waiting) { pulse.animateTo(0f, tween(300)); return@LaunchedEffect }
         // (Neon Tokyo OS: breathing between lit and nearly lit, never as grey as the lines to come)
-        val low = if (NeonOs.active) 0.62f else 0.4f
+        // (by their size more than their light, held near white: looks critic round 32 still read
+        // them as grey caught mid-breath, m-143)
+        val low = if (NeonOs.active) 0.85f else 0.4f
         while (true) {
             pulse.animateTo(if (NeonOs.active) 1f else 0.95f, tween(800))
             pulse.animateTo(low, tween(800))
         }
     }
     // (the dots of every gap at one size: looks critic round 17 found 26 here and 22 between lines)
-    Text("•  •  •", style = Yt.body(if (NeonOs.active) 22.sp else 26.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = pulse.value })
+    Text("•  •  •", style = Yt.body(if (NeonOs.active) 22.sp else 26.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer {
+        alpha = pulse.value
+        if (NeonOs.active && waiting) {
+            val sc = 0.86f + 0.14f * ((pulse.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+            scaleX = sc; scaleY = sc
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+        }
+    })
 }
 
 /**
@@ -1415,11 +1424,18 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
         LaunchedEffect(lit) {
             if (!lit) { breathe.animateTo(1f, tween(300)); return@LaunchedEffect }
             while (true) {
-                breathe.animateTo(0.62f, tween(800))
+                breathe.animateTo(0.85f, tween(800))
                 breathe.animateTo(1f, tween(800))
             }
         }
-        if (NeonOs.active) Text("•  •  •", style = Yt.body(22.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown * breathe.value })
+        if (NeonOs.active) Text("•  •  •", style = Yt.body(22.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer {
+            alpha = shown * breathe.value
+            if (lit) {
+                val sc = 0.86f + 0.14f * ((breathe.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                scaleX = sc; scaleY = sc
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+            }
+        })
         else Text("♪", style = Yt.body(18.sp, Yt.Muted), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
         return
     }

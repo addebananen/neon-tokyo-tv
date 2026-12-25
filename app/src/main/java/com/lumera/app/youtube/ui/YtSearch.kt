@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -520,8 +521,19 @@ private fun QueryBox(
                 if (query.isEmpty()) {
                     caret()
                     CutText(hint, style = Yt.body(18.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (com.lumera.app.os.NeonOs.active) {
+                    // (Neon Tokyo OS: a query longer than the box shows its end, the words being
+                    // typed, by the caret, its start passing out at the left: function critic
+                    // round 32 found the typed end hidden behind "…")
+                    val run = androidx.compose.foundation.rememberScrollState()
+                    LaunchedEffect(query, run.maxValue) { run.scrollTo(run.maxValue) }
+                    Text(
+                        query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, softWrap = false,
+                        modifier = Modifier.weight(1f, fill = false).horizontalScroll(run, enabled = false)
+                    )
+                    caret()
                 } else {
-                    CutText(
+                    Text(
                         query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )

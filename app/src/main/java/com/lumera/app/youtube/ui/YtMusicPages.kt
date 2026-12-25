@@ -194,7 +194,9 @@ private fun AlbumPage(
                             .background(Color.White.copy(alpha = 0.06f))
                     )
                     Spacer(Modifier.width(28.dp))
-                    Column(Modifier.weight(1f).then(if (osHead) Modifier.heightIn(min = 208.dp) else Modifier)) {
+                    // (the cover's 208 dp and the chips' own 18 dp under their pills, so the pills end on
+                    // the cover's foot: looks critic round 32 found them 25 px short of it, m-125)
+                    Column(Modifier.weight(1f).then(if (osHead) Modifier.heightIn(min = 226.dp) else Modifier)) {
                         Text(eyebrowOf(page.id, page), style = YtType.eyebrow(11.sp))
                         CutText(
                             com.lumera.app.launcher.keepLastWord(page.title), style = YtType.headline(30.sp),
@@ -341,12 +343,16 @@ private fun ArtistPage(
                 // (Neon Tokyo OS: the picture's top on the eyebrow's line, as on a channel's page:
                 // looks critic round 31, m-127)
                 Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 8.dp), verticalAlignment = if (com.lumera.app.os.NeonOs.active) Alignment.Top else Alignment.CenterVertically) {
+                    // (Neon Tokyo OS: the album page's header in a round picture: as large as its cover,
+                    // the words at the same line, the eyebrow on the picture's top and the buttons on its
+                    // foot: looks critic round 32 found two headers, 206 px against 277, m-125/m-127)
+                    val osHead = com.lumera.app.os.NeonOs.active
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
+                        modifier = Modifier.size(if (osHead) 208.dp else 156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
                     )
                     Spacer(Modifier.width(28.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).then(if (osHead) Modifier.heightIn(min = 226.dp) else Modifier)) {
                         Text("ARTIST", style = YtType.eyebrow(11.sp))
                         CutText(page.title, style = YtType.headline(34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         if (com.lumera.app.os.NeonOs.active && page.audience.isNotBlank()) Text(
@@ -357,6 +363,7 @@ private fun ArtistPage(
                             modifier = Modifier.padding(top = 6.dp).widthIn(max = 600.dp)
                         )
                         Spacer(Modifier.height(14.dp))
+                        if (osHead) Spacer(Modifier.weight(1f))
                         // (Neon Tokyo OS: Shuffle plays all the artist's songs, not only the five on
                         // the page, and Radio is the artist's own; the page's songs when YouTube
                         // Music gives neither)

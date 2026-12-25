@@ -87,4 +87,12 @@ class TitleWordsTest {
         assertEquals(listOf("Lanter\u2026", "Album"), ytShorter(listOf("LanternS\u2026", "Album")))
         assertEquals(listOf("Ola Berg", "Album"), ytShorter(listOf("Ola Berg", "Album", "2019")))
     }
+
+    @Test
+    fun aCutLineEndsOnAWholeWordWithNoMarkBeforeTheDots() {
+        // (spaces and marks off together: no comma left before the dots; looks critic round 32)
+        assertEquals("Mira Vale\u2026", cutAtWord("Mira Vale, (Night Bus)", 0, 13))
+        assertEquals("Paper Lanterns\u2026", cutAtWord("Paper Lanterns - Ola Berg", 0, 17))
+        assertEquals(null, cutAtWord("Lanternsongsofthenight", 0, 12))
+    }
 }
