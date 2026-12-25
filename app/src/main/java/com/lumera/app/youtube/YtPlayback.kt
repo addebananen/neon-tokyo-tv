@@ -459,6 +459,8 @@ object YtPlayback {
                     if (com.lumera.app.os.NeonOs.active && _firstFrame.value != _state.value.video?.id && _state.value.showVideo) _state.value.video?.id?.let { id ->
                         scope.launch { delay(2_500); if (_state.value.video?.id == id && exo?.isPlaying == true) firstFrameShown(told = false) }
                     }
+                    // (and the sound comes up over a moment, as it goes)
+                    if (com.lumera.app.os.NeonOs.active && !falling) { pressFade = 0f; glide(1f, 180) }
                     startTicking(); failedInARow = 0
                     if (outputGoodSince == 0L) outputGoodSince = android.os.SystemClock.uptimeMillis()
                     // (Neon Tokyo OS: when a live stream began to play here, for its end card and
@@ -580,6 +582,7 @@ object YtPlayback {
         problemCode = null
         // (a step back is kept only for the video it led to; previous() sets it again after this)
         steppedBack = null
+        steppedBackNow = steppingBack
         // (a list picked afresh starts its own count of refused songs: function critic round 14)
         if (fresh) failedInARow = 0
         val shortsNow = os && shortsMode && video.isShorts && !music
@@ -679,7 +682,7 @@ object YtPlayback {
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         player.setPlaybackSpeed(if (music) 1f else speed)
         setVideoShown(!music)
-        if (!continued) player.stop()
+        if (!continued) { pressOver(); player.stop() }
         // the last video's subtitle choice must not carry over to this one's tracks (a quality
         // picked by hand does: it holds until Auto is picked again)
         captionsWanted = -2
@@ -1231,7 +1234,44 @@ object YtPlayback {
      */
     private var outsideLevel = 1f
 
-    private fun applyVolume() { exo?.volume = (loudnessVolume * outsideLevel * sleepFade * songFade).coerceIn(0f, 1f) }
+    private fun applyVolume() { exo?.volume = (loudnessVolume * outsideLevel * sleepFade * songFade * pressFade).coerceIn(0f, 1f) }
+
+    // ---- Neon Tokyo OS: a press never cuts the sound ----
+
+    private var pressFade = 1f
+    private var pressJob: Job? = null
+
+    private fun glide(to: Float, ms: Long, then: () -> Unit = {}) {
+        pressJob?.cancel()
+        val from = pressFade
+        val began = android.os.SystemClock.uptimeMillis()
+        pressJob = scope.launch {
+            while (true) {
+                val x = ((android.os.SystemClock.uptimeMillis() - began).toFloat() / ms).coerceIn(0f, 1f)
+                pressFade = from + (to - from) * x
+                applyVolume()
+                if (x >= 1f) break
+                delay(16)
+            }
+            then()
+        }
+    }
+
+    /** Pauses on a short fall of the sound instead of a cut (gap critic, 25 Dec); a pause already falling is let go on again. */
+    private fun softPause(player: ExoPlayer) {
+        if (!com.lumera.app.os.NeonOs.active || !player.isPlaying) { player.pause(); return }
+        falling = true
+        glide(0f, 120) { falling = false; player.pause(); pressFade = 1f; applyVolume() }
+    }
+    /** The sound is on its way down to a pause. */
+    private var falling = false
+
+    /** The sound whole again at once: another video begins, or the player goes. */
+    private fun pressOver() {
+        pressJob?.cancel()
+        falling = false
+        if (pressFade != 1f) { pressFade = 1f; applyVolume() }
+    }
 
     // ---- Neon Tokyo OS: fading between songs ----
 
@@ -3477,7 +3517,8 @@ object YtPlayback {
         val queue = if (radioHead || videoBack) s.upNext.take(if (radioHead) 0 else s.queued) else listOfNotNull(s.video) + s.upNext.take(s.queued)
         val radioRest = if (com.lumera.app.os.NeonOs.active && s.songMode) (if (radioHead) listOfNotNull(s.video) else emptyList()) + s.upNext.drop(s.queued).filterNot { it.id == back.id } else emptyList()
         carryRadio(back, radioRest)
-        playInMode(context, back, queue)
+        steppingBack = true
+        try { playInMode(context, back, queue) } finally { steppingBack = false }
         keepRadio(back, radioRest)
         _state.update { it.copy(history = s.history.drop(1)) }
         val left = s.video
@@ -3492,6 +3533,11 @@ object YtPlayback {
 
     /** Neon Tokyo OS: [videos] play as one list (see [pickedList]). */
     fun playingAsList(videos: List<YtVideo>) { pickedList = videos.map { it.id }.toSet() }
+
+    /** Neon Tokyo OS: the song now playing was stepped back to: its sleeve comes in from the other side. */
+    @Volatile var steppedBackNow = false
+        private set
+    private var steppingBack = false
 
     /** Neon Tokyo OS: the video now playing (by id) and the one stepped back from it, kept first in its Up next. */
     private var steppedBack: Pair<String, YtVideo>? = null
@@ -4184,8 +4230,9 @@ object YtPlayback {
         // (a video stopped on a problem is tried again, its panel put away: Play prepared the dead
         // item under the problem panel; function critic round 35)
         if (com.lumera.app.os.NeonOs.active && _state.value.problem != null && !_state.value.loading && !player.isPlaying) { app?.let { retry(it) }; return }
+        if (falling) { falling = false; glide(1f, 120); return }
         if (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) {
-            player.pause()
+            softPause(player)
             return
         }
         if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
@@ -4202,6 +4249,7 @@ object YtPlayback {
     fun resume(by: String = "remote") {
         val player = exo ?: return
         Log.i("NeonYouTube", "$by play: ${if (player.isPlaying) "kept playing" else "plays"}")
+        if (falling) { falling = false; glide(1f, 120); return }
         if (com.lumera.app.os.NeonOs.active && hasEnded()) { app?.let { if (!playAtEnd(it) && _state.value.video?.isLive == true) say("The stream is over") }; return }
         if (com.lumera.app.os.NeonOs.active && _state.value.endedAlone && _state.value.video?.isLive == true && player.playbackState != Player.STATE_READY) return
         if (com.lumera.app.os.NeonOs.active && _state.value.problem != null && !_state.value.loading && !player.isPlaying) { app?.let { retry(it) }; return }
@@ -4211,7 +4259,7 @@ object YtPlayback {
     }
 
     /** Pauses, never plays (the remote's own Pause key, a guest's pause). */
-    fun hold(by: String = "remote") { exo?.let { Log.i("NeonYouTube", "$by pause: ${if (it.isPlaying || it.playWhenReady) "paused" else "kept paused"}"); it.pause() } }
+    fun hold(by: String = "remote") { exo?.let { Log.i("NeonYouTube", "$by pause: ${if (it.isPlaying || it.playWhenReady) "paused" else "kept paused"}"); if (!falling) softPause(it) } }
 
     /** Neon Tokyo OS: how many likes and unlikes were made on this TV with an account (the party reads Liked music again on a change). */
     @Volatile var likesMadeHere = 0

@@ -1948,8 +1948,14 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics 
 sleep 3
 # Now Playing at rest (after 45 s with no key; the hook asks at once): the song has the screen,
 # its words' line when they are timed; the first key only wakes it
+# (the sleeve travels there from Now Playing's own place: ten times slower for one shot of its way,
+# the emulator draws four frames a second; gap critic, 25 Dec)
+adb shell settings put global animator_duration_scale 10; sleep 0.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1
-sleep 7
+sleep 3.5
+yshot ytm-rest-travels
+adb shell settings put global animator_duration_scale 1
+sleep 6
 yshot ytm-rest
 yt_log | grep "artist picture: " | tail -n 3 > "$OUT/ytm-rest-picture.txt" 2>&1 || true
 grep -q "artist picture: found" "$OUT/ytm-rest-picture.txt" || echo "::warning::The resting screen has no artist's picture behind the words"
@@ -1978,6 +1984,12 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_en
 sleep 7
 yshot ytm-gapless
 yt_log | grep -E "gapless|stand-in for" | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
+# One song giving way to the next, slowed for a shot of the turn: the old sleeve going left, the new
+# one coming from the right, its name behind it
+adb shell settings put global animator_duration_scale 12; sleep 0.5
+key MEDIA_NEXT; sleep 2.6
+yshot ytm-turn
+adb shell settings put global animator_duration_scale 1; sleep 3
 # The party ended from its sheet: the songs it heard are offered as a playlist, one OK keeps them
 # (gap critic, 25 Dec: a night's songs were gone with the party)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party_heard true --ez party true > /dev/null 2>&1; sleep 3

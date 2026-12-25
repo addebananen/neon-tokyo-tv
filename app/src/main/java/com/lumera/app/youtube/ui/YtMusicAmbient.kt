@@ -1,6 +1,5 @@
 package com.lumera.app.youtube.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -43,6 +42,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +52,7 @@ import coil.compose.AsyncImage
 import com.lumera.app.youtube.LyricsFinder
 import com.lumera.app.youtube.YtLyrics
 import com.lumera.app.youtube.YtNowPlaying
+import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -64,7 +66,27 @@ import kotlin.math.sin
 internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, tone: () -> Color, pos: () -> Long, dur: () -> Long) {
     // (their picture was asked for by Now Playing itself: [ArtistBehind])
     val artist = (now.video?.channelId ?: now.channelId)?.takeIf { now.music }
-    AnimatedVisibility(shown, enter = fadeIn(tween(1200)), exit = fadeOut(tween(260))) {
+    // The night and the words fade in round the sleeve, which travels here from Now Playing's own
+    // place and back again when a key wakes the screen ([RestSleeve])
+    val night = remember { androidx.compose.animation.core.Animatable(0f) }
+    val way = remember { androidx.compose.animation.core.Animatable(0f) }
+    var place by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    androidx.compose.runtime.LaunchedEffect(shown) {
+        val ease = androidx.compose.animation.core.FastOutSlowInEasing
+        if (shown) {
+            launch { night.animateTo(1f, tween(1_000)) }
+            way.animateTo(1f, tween(900, easing = ease))
+        } else {
+            launch { night.animateTo(0f, tween(340)) }
+            way.animateTo(0f, tween(440, easing = ease))
+        }
+    }
+    val there by remember { derivedStateOf { night.value > 0f || way.value > 0f } }
+    val travels = (shown || there) && place != null && RestSleeve.home != null
+    androidx.compose.runtime.SideEffect { RestSleeve.away = travels }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { RestSleeve.away = false } }
+    if (!shown && !there) { if (place != null) androidx.compose.runtime.SideEffect { place = null } }
+    else Box(Modifier.fillMaxSize()) {
         val drift = rememberInfiniteTransition(label = "ambient")
         val t by drift.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(48_000, easing = LinearEasing)), label = "drift")
         val breathe by drift.animateFloat(1f, 1.025f, infiniteRepeatable(tween(6_000), RepeatMode.Reverse), label = "breathe")
@@ -77,6 +99,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
         Box(
             Modifier
                 .fillMaxSize()
+                .graphicsLayer { alpha = night.value }
                 .background(Yt.Deep)
                 .drawBehind {
                     // Two pools of the cover's colour wander slowly round the screen
@@ -98,6 +121,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             // (Neon Tokyo OS: the artist's own wide picture far behind the words, dim, on the same slow
             // drift: the cover stood on a wash of one colour, however long the music played)
             if (com.lumera.app.os.NeonOs.active) RestPicture(artist) { t }
+        }
             val wide = cover?.contains("ytimg") == true
             // (Neon Tokyo OS: with the party's card under the words the cover grows a little and
             // the gaps close up, so the words stand about as tall as the cover beside them: looks
@@ -111,6 +135,27 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 // line after it leave the card's foot on the cover's: looks critic round 31 found the
                 // block 16 px past the cover at both ends, m-141)
                 val gap = if (partyOn && !wide) 14.dp else if (partyOn) 20.dp else 28.dp
+                val step = songStep(56.dp)
+                androidx.compose.animation.AnimatedContent(
+                    SongFace(video?.id, cover), contentKey = { it.id }, contentAlignment = if (wide && partyOn) Alignment.BottomStart else Alignment.CenterStart,
+                    transitionSpec = { songTurn(step) }, label = "restSleeve",
+                    modifier = Modifier
+                        .onGloballyPositioned { c -> c.boundsInRoot().let { r -> if (r.width > 1f && r != place) place = r } }
+                        .graphicsLayer {
+                            // (from Now Playing's sleeve to its own place here; where that one isn't
+                            // known, in with the rest)
+                            val from = RestSleeve.home
+                            val to = place
+                            if (from == null || to == null || to.width < 1f) { alpha = night.value; return@graphicsLayer }
+                            val at = way.value
+                            val s = androidx.compose.ui.util.lerp(from.height / to.height, 1f, at)
+                            scaleX = s; scaleY = s
+                            translationX = (from.center.x - to.center.x) * (1f - at)
+                            translationY = (from.center.y - to.center.y) * (1f - at)
+                        }
+                ) { face ->
+                val cover = face.cover
+                val wide = cover?.contains("ytimg") == true
                 Box(
                     Modifier
                         .size(width = if (wide) 400.dp else if (partyOn) 352.dp else 320.dp, height = if (wide) 225.dp else if (partyOn) 352.dp else 320.dp)
@@ -132,16 +177,18 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     val restCover = remember(cover) {
                         coil.request.ImageRequest.Builder(restCtx).data(cover)
                             .apply { cover?.let { placeholderMemoryCacheKey(coil.memory.MemoryCache.Key(it)) } }
+                            .crossfade(240)
                             .build()
                     }
                     AsyncImage(restCover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.12f; scaleY = 1.12f } })
+                }
                 }
                 Spacer(Modifier.width(56.dp))
                 // (Neon Tokyo OS: with the party's card, the words at least as tall as the cover, the
                 // card's foot on the cover's foot and the eyebrow on its top, any room left between the
                 // song's line and the card: looks critic round 26 found the block 12 px over the
                 // cover's top and 17 px under its foot, m-140)
-                Column(Modifier.weight(1f).then(if (partyOn && !wide) Modifier.heightIn(min = 352.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min) else Modifier)) {
+                Column(Modifier.weight(1f).graphicsLayer { alpha = night.value }.then(if (partyOn && !wide) Modifier.heightIn(min = 352.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min) else Modifier)) {
                     val by = now.video?.id?.let { now.addedBy[it] }
                     // (Neon Tokyo OS: a sleep timer running says so at rest too, beside what plays:
                     // function critic round 15 found it only under Now Playing's bar)
@@ -166,22 +213,26 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     androidx.compose.runtime.LaunchedEffect(video?.id) { kotlinx.coroutines.delay(8_000); settled = true }
                     val sing = com.lumera.app.os.NeonOs.active && timed != null && settled && !partyOn
                     androidx.compose.runtime.LaunchedEffect(sing) { if (sing) android.util.Log.i("NeonYouTube", "rest: the words large") }
-                    val name: @Composable (Boolean) -> Unit = { small ->
+                    val name: @Composable (SongFace) -> Unit = { face ->
+                        val small = face.small
                         Column(Modifier.fillMaxWidth()) {
                             CutText(
-                                playerTitle(now.title.ifBlank { video?.title.orEmpty() }), style = YtType.display(if (small) 22.sp else 40.sp), maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis
+                                playerTitle(face.title), style = YtType.display(if (small) 22.sp else 40.sp), maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis
                             )
                             CutText(
-                                now.channel.ifBlank { video?.channel.orEmpty() }, style = Yt.body(if (small) 15.sp else 20.sp, Color.White.copy(alpha = 0.78f), FontWeight.Medium),
+                                face.by, style = Yt.body(if (small) 15.sp else 20.sp, Color.White.copy(alpha = 0.78f), FontWeight.Medium),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (small) 2.dp else 6.dp)
                             )
                         }
                     }
-                    if (com.lumera.app.os.NeonOs.active) androidx.compose.animation.AnimatedContent(
-                        sing, transitionSpec = {
-                            (fadeIn(tween(520, 160)) togetherWith fadeOut(tween(260))) using androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(620) }
+                    // (a new song's name comes just behind its sleeve; the same song's gives way to its words)
+                    androidx.compose.animation.AnimatedContent(
+                        SongFace(video?.id, null, now.title.ifBlank { video?.title.orEmpty() }, now.channel.ifBlank { video?.channel.orEmpty() }, small = sing),
+                        contentKey = { it.id to it.small }, transitionSpec = {
+                            if (initialState.id != targetState.id) songTurn(step, behind = 80, deep = false)
+                            else (fadeIn(tween(520, 160)) togetherWith fadeOut(tween(260))) using androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(620) }
                         }, label = "restName"
-                    ) { small -> name(small) } else name(false)
+                    ) { face -> name(face) }
                     if (sing && timed != null) {
                         val at by remember(timed) { derivedStateOf { timed.lines.indexOfLast { it.atMs <= pos() + 250 } } }
                         Spacer(Modifier.height(24.dp))
@@ -251,7 +302,6 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 val party by com.lumera.app.youtube.YtParty.info.collectAsState()
                 party?.let { p -> RestPartyCard(p, Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = 30.dp)) }
             }
-        }
     }
 }
 

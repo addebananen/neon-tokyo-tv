@@ -289,6 +289,15 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
         if (NeonOs.active && v != null && value == null) value = com.lumera.app.youtube.YtMusicApi.recordCover(v)
     }
     val cover = realCover ?: video?.let { "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" }
+    // (Neon Tokyo OS: the next song's sleeve looked up and read ahead, so it comes in as itself
+    // when the song turns, never as an empty plate or its video's still first)
+    val nextSong = now.upNext.firstOrNull()?.takeIf { NeonOs.active && active }
+    LaunchedEffect(nextSong?.id) {
+        val n = nextSong ?: return@LaunchedEffect
+        delay(2_500)
+        val url = (com.lumera.app.youtube.CoverArt.known(n) ?: runCatching { com.lumera.app.youtube.CoverArt.find(n) }.getOrNull()) ?: return@LaunchedEffect
+        coil.Coil.imageLoader(context.applicationContext).enqueue(ImageRequest.Builder(context.applicationContext).data(url).size(720).build())
+    }
     // Neon Tokyo OS: the network away: how many songs go on from the disk, counted as they change
     val away by YtPlayback.netAway.collectAsState()
     LaunchedEffect(away != null, video?.id, now.upNext.size) {
@@ -387,20 +396,31 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     // (a song with no square sleeve shows its video's picture whole, 16:9, not cut
                     // to a square: round 43 found a music video's faces cropped in half)
-                    val wide = cover?.contains("ytimg") == true
-                    OsArtwork(
-                        cover, now.loading, { tone?.value ?: Yt.GlowDeep },
-                        Modifier.weight(1f, fill = false).sizeIn(maxWidth = if (wide) 520.dp else 340.dp, maxHeight = 340.dp).aspectRatio(if (wide) 16f / 9f else 1f)
-                    )
+                    // (the old sleeve goes as the new one comes, the way the music went: [songTurn])
+                    val step = songStep()
+                    AnimatedContent(
+                        SongFace(video?.id, cover), contentKey = { it.id }, contentAlignment = Alignment.CenterStart,
+                        transitionSpec = { songTurn(step) }, label = "sleeve", modifier = Modifier.weight(1f, fill = false)
+                    ) { face ->
+                        val wide = face.cover?.contains("ytimg") == true
+                        val current = face.id == video?.id
+                        OsArtwork(
+                            face.cover, now.loading && current, { tone?.value ?: Yt.GlowDeep },
+                            Modifier.sizeIn(maxWidth = if (wide) 520.dp else 340.dp, maxHeight = 340.dp).aspectRatio(if (wide) 16f / 9f else 1f),
+                            home = current
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     AnimatedContent(
-                        video?.id,
-                        transitionSpec = { (fadeIn(tween(300, 120)) + slideInHorizontally(tween(420)) { it / 8 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 10 }) },
-                        label = "song"
-                    ) { _ ->
+                        SongFace(video?.id, null, title, artist, of = video, guest = video?.id?.let { now.addedBy[it] }), contentKey = { it.id },
+                        transitionSpec = { songTurn(step, behind = 80, deep = false) }, label = "song"
+                    ) { face ->
+                        val title = face.title
+                        val artist = face.by
+                        val video = face.of
                         // Still waiting for the song's name: quiet shapes where the words will stand, so the
                         // sleeve's own ring is the only thing that says it is loading
-                        val waiting = now.loading && now.title.isBlank() && video?.title.isNullOrBlank() && now.problem == null
+                        val waiting = face.id == now.video?.id && now.loading && now.title.isBlank() && video?.title.isNullOrBlank() && now.problem == null
                         if (waiting) {
                             val breath = loadingBreath()
                             Column(Modifier.graphicsLayer { alpha = breath.value }) {
@@ -419,9 +439,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                                 // (the record it is on, quieter, where YouTube Music names it and the
                                 // line has the room; looks critic round 44)
                                 val record = remember(video?.id, title, now.upNext.size) { video?.id?.let { id -> com.lumera.app.youtube.YtMusicParse.recordLine(com.lumera.app.youtube.YtMusicApi.albumLine(id), title) } }
-                                if (record != null && now.problem == null && artist.length + record.length <= 48 && now.addedBy[video?.id.orEmpty()] == null)
+                                if (record != null && now.problem == null && artist.length + record.length <= 48 && face.guest == null)
                                     Text("  \u00B7  $record", style = Yt.body(16.sp, Color.White.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
-                                now.video?.let { v -> now.addedBy[v.id] }?.let { by ->
+                                face.guest?.let { by ->
                                     // (Neon Tokyo OS: who picked it in the party's amber words, as the
                                     // queue's rows say it, not a filled chip here alone: looks critic round 16)
                                     // (after the same " · " the queue and the phones put there: looks critic round 18, m-135)
@@ -707,7 +727,7 @@ private fun washOf(c: Color): Color = com.lumera.app.os.glowOf(c, Yt.GlowDeep)
  * and a video's picture is zoomed past its black bars.
  */
 @Composable
-private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modifier: Modifier) {
+private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modifier: Modifier, home: Boolean = false) {
     // (a video's 4:3 picture in a 16:9 frame loses exactly its black bars; a hair more hides their edge)
     // (1.12: a hair more left the foot of an old video's burned-in "HD" mark as a white wedge in its
     // corner; both critics of round 24 read it as a drawing fault, m-137-m-139)
@@ -723,7 +743,10 @@ private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modif
     androidx.compose.runtime.SideEffect { shown[0] = cover }
     Box(
         modifier
+            // (where it stands, for the resting screen, which takes this very sleeve: [RestSleeve])
+            .then(if (home) Modifier.onGloballyPositioned { c -> c.boundsInRoot().let { r -> if (r.width > 1f && r != RestSleeve.home) RestSleeve.home = r } } else Modifier)
             .graphicsLayer {
+                alpha = if (RestSleeve.away) 0f else 1f
                 shadowElevation = 28.dp.toPx()
                 shape = RoundedCornerShape(18.dp)
                 clip = true
