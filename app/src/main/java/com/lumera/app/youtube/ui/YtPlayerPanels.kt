@@ -904,6 +904,7 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             val stills = remember(nv.id) { listOfNotNull(nv.wideThumb, nv.thumb, "https://i.ytimg.com/vi/${nv.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
             var tried by remember(nv.id) { mutableStateOf(0) }
             val facts = listOfNotNull(nv.channel.takeIf { it.isNotBlank() }, nv.durationMs.takeIf { it > 0 }?.let { formatDuration(it) }).joinToString("  \u00B7  ")
+            LaunchedEffect(nv.id) { android.util.Log.i("NeonYouTube", "end card: next video shown with its still (${nv.id}${if (facts.isNotBlank()) ", " + facts else ""})") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(stills.getOrNull(tried), null, contentScale = ContentScale.Crop, onError = { if (tried < stills.size - 1) tried++ },
                     modifier = Modifier.width(80.dp).height(45.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)))

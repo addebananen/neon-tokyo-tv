@@ -1196,6 +1196,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   for i in $(seq 1 30); do [ "$(yt_log | grep -c "end card: " || true)" -gt "${ecb:-0}" ] && break; sleep 1; done
   sleep 2
   yshot yt-end-card
+  # (the next video as a small card of its own, its still, channel and length: looks critic round 38)
+  if screen_has "Up next" && ! yt_log | grep -q "end card: next video shown with its still"; then echo "::warning::The end card named a next video without its still"; fi
+  yt_log | grep "end card: next video shown" | tail -n 1 || true
   if [ "$(yt_log | grep -c "end card: " || true)" -gt "${ecb:-0}" ]; then
     # (the chip in focus is what Play presses: one step right, off Play again, and Play plays what
     # that chip offers; function critic round 36)
