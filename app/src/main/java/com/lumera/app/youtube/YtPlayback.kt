@@ -2148,7 +2148,7 @@ object YtPlayback {
                 val played = s.history.map { it.id }.toHashSet()
                 val own = s.upNext.take(s.queued)
                 val nope = MusicListens.disliked()
-                val radio = songs.filterNot { it.id in played || it.id == video.id || it.id in nope || own.any { o -> o.id == it.id } }
+                val radio = songs.filterNot { it.id in played || it.id == video.id || it.id in nope || own.any { o -> o.id == it.id } || YtLocalLists.channelTurnedDown(it) }
                     .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
                 s.copy(upNext = (own + radio).take(200))
             }
@@ -2880,7 +2880,7 @@ object YtPlayback {
             if (row != null) shortsRow = row
             // (never one disliked on this TV: function critic round 20)
             val nope = YtLocalLists.nope()
-            val more = row?.items.orEmpty().filter { it.playable && it.id !in nope }
+            val more = row?.items.orEmpty().filter { it.playable && it.id !in nope && !YtLocalLists.channelTurnedDown(it) }
             _state.update { now ->
                 if (!now.shorts) return@update now
                 val seen = (now.upNext.take(now.queued) + now.history + listOfNotNull(now.video)).map { it.id }.toHashSet()
@@ -3005,7 +3005,11 @@ object YtPlayback {
     fun channelTurnedDown() {
         _state.update { s ->
             val rest = s.upNext.drop(s.queued)
-            if (rest.none { YtLocalLists.channelTurnedDown(it) }) s else s.copy(upNext = s.upNext.take(s.queued) + rest.filterNot { YtLocalLists.channelTurnedDown(it) })
+            // (and an early countdown already dealt to one of its videos goes: function critic round 40)
+            val cd = s.countdown?.takeIf { c -> c.early && s.queued == 0 && YtLocalLists.channelTurnedDown(c.next) }
+            if (cd != null) Log.i("NeonYouTube", "countdown to ${cd.next.id} called off: its channel turned down")
+            if (rest.none { YtLocalLists.channelTurnedDown(it) } && cd == null) s
+            else s.copy(upNext = s.upNext.take(s.queued) + rest.filterNot { YtLocalLists.channelTurnedDown(it) }, countdown = if (cd != null) null else s.countdown)
         }
     }
 

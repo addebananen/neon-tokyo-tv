@@ -491,7 +491,10 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** Neon Tokyo OS: every card [out] says goes (a channel turned down), from every feed at once. */
     fun dropWhere(out: (YtVideo) -> Boolean) {
-        listOf(home, explore, music, library, subscriptions).forEach { f ->
+        // (what is recommended only: Library and Subscriptions are one's own and stay as they are,
+        // as YouTube's "Don't recommend channel" leaves them; function critic round 40)
+        homeExtras.update { x -> x.shorts?.takeIf { r -> r.items.any(out) }?.let { r -> x.copy(shorts = r.copy(items = r.items.filterNot(out))) } ?: x }
+        listOf(home, explore, music).forEach { f ->
             f.update { feed ->
                 if (feed.rows.none { r -> r.items.any(out) }) feed
                 else feed.copy(rows = feed.rows.map { r -> if (r.items.any(out)) r.copy(items = r.items.filterNot(out)) else r }.filter { it.items.isNotEmpty() })
@@ -708,6 +711,9 @@ class YtModel(private val scope: CoroutineScope) {
             // down on this TV, as the first page was: function critic round 21)
             val page = more?.let { m -> YtLocalLists.nope().takeIf { it.isNotEmpty() }?.let { nope -> m.copy(items = m.items.filter { it.id !in nope }) } ?: m }
                 ?.let { m -> if (com.lumera.app.os.NeonOs.active && droppedIds.isNotEmpty()) m.copy(items = m.items.filter { it.id !in droppedIds }) else m }
+                // (and without the channels turned down here: function critic round 40 found them back
+                // on a row's next page)
+                ?.let { m -> if (com.lumera.app.os.NeonOs.active && m.items.any { YtLocalLists.channelTurnedDown(it) }) m.copy(items = m.items.filterNot { YtLocalLists.channelTurnedDown(it) }) else m }
             feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(page) else it }) }
             // The Shorts fetched beside the home feed grow in their own place
             if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(page)) else x }
@@ -873,7 +879,9 @@ class YtModel(private val scope: CoroutineScope) {
             val signedIn = YtEngine.account.value != null
             val shorts = launch {
                 runCatching { YtEngine.shorts() }.getOrNull()?.let { s ->
+                    // (nor a channel's turned down here: function critic round 40)
                     val kept = YtLocalLists.nope().let { nope -> if (nope.isEmpty()) s else s.copy(items = s.items.filter { it.id !in nope }) }
+                        .let { r -> if (r.items.any { YtLocalLists.channelTurnedDown(it) }) r.copy(items = r.items.filterNot { YtLocalLists.channelTurnedDown(it) }) else r }
                     homeExtras.update { it.copy(shorts = kept) }
                 }
             }
@@ -1252,6 +1260,8 @@ class YtModel(private val scope: CoroutineScope) {
                 val at = rows.indexOfFirst { it.title == osEn("Spellistor", "Playlists") }
                 if (at >= 0) rows.add(at + 1, cards) else rows.add(minOf(rows.size, 1), cards)
             }
+            // (signed in too, the channels not recommended here, last: function critic round 40)
+            if (com.lumera.app.os.NeonOs.active && YtEngine.account.value != null) turnedDownChannelsRow()?.let { rows += it }
             // (Neon Tokyo OS: signed out, the library is what this TV kept: the lists saved here and
             // what was heard here; function critic round 17 found the tab only saying "Sign in")
             if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) {
@@ -1282,6 +1292,16 @@ class YtModel(private val scope: CoroutineScope) {
         // function critic round 22)
         (YtLocalLists.items(YtLocalLists.NOT_WANTED) + YtLocalLists.items(YtLocalLists.DISLIKED)).distinctBy { it.id }
             .takeIf { it.isNotEmpty() }?.let { add(YtRow("Turned down on this TV", it, null, 0)) }
+        turnedDownChannelsRow()?.let { add(it) }
+    }
+
+    /** Neon Tokyo OS: the channels not recommended on this TV, as channel cards to let back (function critic round 40). */
+    private fun turnedDownChannelsRow(): YtRow? =
+        YtLocalLists.turnedDownChannels().takeIf { it.isNotEmpty() }?.let { YtRow("Channels not recommended", it, null, 0) }
+
+    /** Neon Tokyo OS: a channel let back: the recommended rows load afresh at their next look, so it comes back. */
+    fun channelLetBack() {
+        listOf(home, explore, music).forEach { f -> f.update { if (it.loading) it else it.copy(loadedAt = 0L) } }
     }
 
     /**

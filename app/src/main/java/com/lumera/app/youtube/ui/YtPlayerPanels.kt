@@ -921,9 +921,11 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
                     modifier = Modifier.width(80.dp).height(45.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (autoplayOff) "Autoplay is off  \u00B7  Up next" else "Up next", style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
+                    Text(if (autoplayOff) "Autoplay is off  \u00B7  Up next" else "Up next", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
                     CutText(playerTitle(next), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (facts.isNotBlank()) CutText(facts, style = Yt.body(12.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // (its line kept from the start, empty while the details are asked, so the card
+                    // never grows under the eye when they come; 13 sp: looks critic round 40)
+                    CutText(facts.ifBlank { "\u00A0" }, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

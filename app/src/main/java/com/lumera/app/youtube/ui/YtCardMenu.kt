@@ -322,6 +322,9 @@ private fun actionsFor(
             // critic round 18)
             if (com.lumera.app.os.NeonOs.active && !signedIn && (video.channelId ?: video.id).startsWith("UC"))
                 add(CardAction.Follow to if (com.lumera.app.youtube.YtFollows.isFollowed(video.channelId ?: video.id) || com.lumera.app.youtube.YtFollows.byMusic(video.id) != null) "Stop following" else "Follow")
+            // (one turned down, as the Library's row shows them: let back from there; function critic round 40)
+            if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtLocalLists.channelIsTurnedDown(video))
+                add(CardAction.RestoreChannel to "Recommend ${video.title.ifBlank { channelName(video) }.take(40)} again")
         }
         // (Neon Tokyo OS: a card of this TV's own playlist: opened, played or deleted from it;
         // function critic round 23)
@@ -370,7 +373,8 @@ private fun actionsFor(
             // TV signed in or out; let back from any of its cards: function critic round 39)
             if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable && channelName(video).isNotBlank() && place == YtCardMenu.Place.Card) {
                 if (com.lumera.app.youtube.YtLocalLists.channelTurnedDown(video)) add(CardAction.RestoreChannel to "Recommend ${channelName(video).take(40)} again")
-                else add(CardAction.NotChannel to "Don't recommend channel")
+                // (naming the channel, as its undo does: looks critic round 40)
+                else add(CardAction.NotChannel to "Don't recommend ${channelName(video).take(40)}")
             }
             if (com.lumera.app.os.NeonOs.active && !signedIn && com.lumera.app.youtube.LocalResume.inHistory(video.id)) add(CardAction.Forget to "Remove from History on this TV")
             // (one turned down here, found again by a search or in the library's Turned down row,

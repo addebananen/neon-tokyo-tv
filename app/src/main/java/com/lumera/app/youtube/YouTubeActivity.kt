@@ -672,14 +672,15 @@ class YouTubeActivity : ComponentActivity() {
                     model.dropWhere { YtLocalLists.channelTurnedDown(it) }
                     YtPlayback.channelTurnedDown()
                     android.util.Log.i("NeonYouTube", "card menu: channel $name turned down")
-                    model.toast("Got it: $name won't be recommended on this TV (its cards' menu lets it back)")
+                    model.toast("Got it: $name won't be recommended on this TV (Library lets it back)")
                 } else model.toast("This card names no channel")
             }
             com.lumera.app.youtube.ui.CardAction.RestoreChannel -> {
-                val name = com.lumera.app.youtube.ui.channelName(video)
+                val name = if (video.kind == YtVideo.Kind.Channel) video.title else com.lumera.app.youtube.ui.channelName(video)
                 YtLocalLists.turnDownChannel(video, false)
+                model.channelLetBack()
                 android.util.Log.i("NeonYouTube", "card menu: channel $name let back")
-                model.toast("$name can be recommended again (the rows bring it back as they load)")
+                model.toast("$name can be recommended again")
             }
             com.lumera.app.youtube.ui.CardAction.Restore -> {
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, false)

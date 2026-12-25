@@ -88,10 +88,33 @@ internal object YtLocalLists {
         return list.any { (id != null && it.channelId == id) || (name.isNotEmpty() && it.channel.equals(name, ignoreCase = true)) }
     }
 
+    /** Whether the channel [v] names (a channel's own card too) is one turned down here. */
+    fun channelIsTurnedDown(v: YtVideo): Boolean {
+        if (!com.lumera.app.os.NeonOs.active) return false
+        val list = items(NO_CHANNEL)
+        if (list.isEmpty()) return false
+        val id = (if (v.kind == YtVideo.Kind.Channel) v.channelId ?: v.id else v.channelId)?.takeIf { it.isNotBlank() }
+        val name = if (v.kind == YtVideo.Kind.Channel) v.title.ifBlank { channelNameOf(v) } else channelNameOf(v)
+        return list.any { (id != null && it.channelId == id) || (name.isNotEmpty() && it.channel.equals(name, ignoreCase = true)) }
+    }
+
+    /**
+     * Neon Tokyo OS: the channels turned down here as channel cards, the newest first, for the
+     * Library's row where each can be let back (function critic round 40 found the way back only
+     * through a search for one of the channel's videos).
+     */
+    fun turnedDownChannels(): List<YtVideo> = items(NO_CHANNEL).map { e ->
+        YtVideo(
+            id = e.channelId ?: e.id, title = e.channel.ifBlank { e.title }, subtitle = "Not recommended", channel = e.channel, channelId = e.channelId,
+            thumb = e.channelId?.let { com.lumera.app.youtube.ui.ChannelPictures.of(it) }, durationMs = 0L, badge = null, watchedPercent = 0,
+            isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Channel, playlistId = null, playlistIndex = 0, raw = null
+        )
+    }
+
     /** The channel of [v] turned down ([on]) or let back; false when the card names no channel. */
     fun turnDownChannel(v: YtVideo, on: Boolean): Boolean {
-        val name = channelNameOf(v)
-        val id = v.channelId?.takeIf { it.isNotBlank() }
+        val name = if (v.kind == YtVideo.Kind.Channel) v.title.ifBlank { channelNameOf(v) } else channelNameOf(v)
+        val id = (if (v.kind == YtVideo.Kind.Channel) v.channelId ?: v.id.takeIf { it.startsWith("UC") } else v.channelId)?.takeIf { it.isNotBlank() }
         if (name.isEmpty() && id == null) return false
         if (!on) {
             items(NO_CHANNEL).filter { (id != null && it.channelId == id) || (name.isNotEmpty() && it.channel.equals(name, ignoreCase = true)) }.forEach { set(NO_CHANNEL, it, false) }
