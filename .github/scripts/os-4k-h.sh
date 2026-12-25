@@ -258,12 +258,18 @@ yt2=$(adb logcat -d -s TopShelf:I | grep -c "showing")
 key DPAD_LEFT
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt2" ] && break; sleep 0.5; done
 sleep 2
-key MEDIA_PLAY_PAUSE; sleep 10
-# (run 534's slow emulator let one play key go unanswered, the shelf still showing: once more)
-if ! adb logcat -d -s TopShelf:I | grep -q "TopShelf: play "; then
-  echo "play key: no answer in 10 s, pressed again" >> "$h_log"
-  key MEDIA_PLAY_PAUSE; sleep 10
+# (run 534's slow emulator let one play key go unanswered, the shelf still showing; run 745's main
+# waited 72 s for one frame of the emulator's just here: up to a minute for the answer, twice)
+yt_played() {
+  for _ in $(seq 1 60); do adb logcat -d -s TopShelf:I | grep -q "TopShelf: play " && return 0; sleep 1; done
+  return 1
+}
+key MEDIA_PLAY_PAUSE
+if ! yt_played; then
+  echo "play key: no answer in a minute, pressed again" >> "$h_log"
+  key MEDIA_PLAY_PAUSE; yt_played
 fi
+sleep 8
 h_shot yt-shelf-play
 adb logcat -d -s TopShelf:I | grep "play " | tail -n 1 >> "$h_log"
 if [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ]; then
