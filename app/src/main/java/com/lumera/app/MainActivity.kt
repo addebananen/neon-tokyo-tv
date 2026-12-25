@@ -387,8 +387,8 @@ private fun UpdateAvailableDialog(
 }
 
 @Composable
-private fun UpdateDownloadingDialog(progress: Float, downloadedMb: Float, totalMb: Float) {
-    Dialog(onDismissRequest = {}) {
+private fun UpdateDownloadingDialog(progress: Float, downloadedMb: Float, totalMb: Float, onHide: () -> Unit) {
+    Dialog(onDismissRequest = onHide) {
         Box(
             modifier = Modifier
                 .width(480.dp)
@@ -1395,8 +1395,10 @@ class MainActivity : ComponentActivity() {
                                                     val tab = if(currentNav == NavDestination.Home) "home" else if(currentNav == NavDestination.Movies) "movies" else "series"
                                                     val dashboardTab = DashboardTab.fromString(tab)
 
-                                                    key(tab, com.lumera.app.ui.AppAway.returns) {
+                                                    key(tab) {
                                                         LaunchedEffect(tab, currentProfile?.id) { vm.loadScreen(tab, currentProfile) }
+                                                        val returnsBefore = remember { com.lumera.app.ui.AppAway.returns }
+                                                        LaunchedEffect(com.lumera.app.ui.AppAway.returns) { if (com.lumera.app.ui.AppAway.returns != returnsBefore) vm.cameBack(tab, currentProfile) }
                                                         HomeScreen(
                                                             tab = dashboardTab,
                                                             viewModel = vm,
@@ -1579,8 +1581,10 @@ class MainActivity : ComponentActivity() {
                                                     val tab = if(currentNav == NavDestination.Home) "home" else if(currentNav == NavDestination.Movies) "movies" else "series"
                                                     val dashboardTab = DashboardTab.fromString(tab)
 
-                                                    key(tab, com.lumera.app.ui.AppAway.returns) {
+                                                    key(tab) {
                                                         LaunchedEffect(tab, currentProfile?.id) { vm.loadScreen(tab, currentProfile) }
+                                                        val returnsBefore = remember { com.lumera.app.ui.AppAway.returns }
+                                                        LaunchedEffect(com.lumera.app.ui.AppAway.returns) { if (com.lumera.app.ui.AppAway.returns != returnsBefore) vm.cameBack(tab, currentProfile) }
                                                         HomeScreen(
                                                             tab = dashboardTab,
                                                             viewModel = vm,
@@ -2709,11 +2713,14 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
-                            is UpdateState.Downloading -> {
+                            // (one begun on Home or in Settings goes on by itself there: this page
+                            // stood over the film app until it was done, and Back did nothing)
+                            is UpdateState.Downloading -> if (updateDownloadStarted) {
                                 UpdateDownloadingDialog(
                                     progress = state.progress,
                                     downloadedMb = state.downloadedMb,
-                                    totalMb = state.totalMb
+                                    totalMb = state.totalMb,
+                                    onHide = { updateDismissed = true }
                                 )
                             }
                             // A failed background check (TV still joining Wi-Fi, GitHub down) stays silent;

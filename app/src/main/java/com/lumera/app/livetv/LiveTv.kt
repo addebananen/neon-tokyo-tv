@@ -248,7 +248,7 @@ object LiveTv {
                     // An OutOfMemoryError too: a list too big for the TV must not take the app down
                     Log.w(TAG, "Channels could not be fetched: ${e.javaClass.simpleName}")
                     _state.value = if (kept.isNotEmpty()) State.Ready(keptIndex)
-                    else State.Failed(if (e is Exception) describe(e) else "The channel list is too big for this TV")
+                    else State.Failed(if (e is Exception) describe(e) else TOO_BIG)
                     return@withContext
                 } finally {
                     _progress.value = null
@@ -260,6 +260,8 @@ object LiveTv {
             if (stale || _guide.value.isEmpty() || now - guideAt > GUIDE_FRESH_MS) refreshGuide(source, channels)
         }
     }
+
+    const val TOO_BIG = "The channel list is too big for this TV"
 
     private class Fetched(val channels: List<IptvChannel>, val guideUrl: String)
 

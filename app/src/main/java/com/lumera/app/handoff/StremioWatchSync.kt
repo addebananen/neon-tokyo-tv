@@ -61,6 +61,38 @@ class StremioWatchSync @Inject constructor(
         }
     }
 
+    /**
+     * Only what changed here, to the account: while a film plays its place is saved every ten
+     * seconds, and each push read the account's whole library first (hundreds of kilobytes, read
+     * and thrown away twice a minute for as long as the film was).
+     */
+    suspend fun pushChanges() = mutex.withLock {
+        val key = auth.getStoredAuthKey() ?: return@withLock
+        val profileId = dao.getActiveProfileId() ?: return@withLock
+        if (auth.watchSyncProfileId(dao) != profileId) return@withLock
+        val stamp = "${profileId}_${key.takeLast(8)}"
+        // (nothing told of yet: the first sync takes the account's side in too)
+        val since = prefs.getLong("push_$stamp", 0L).takeIf { it > 0L } ?: return@withLock
+        val startedAt = System.currentTimeMillis()
+        try {
+            val ids = dao.getHistorySinceOf(profileId, since)
+                .filter { !it.isShare && it.duration > 0L && (it.type == "movie" || it.type == "series") }
+                .mapTo(LinkedHashSet()) { if (it.type == "series") seriesId(it.id) else it.id }
+            if (ids.isEmpty()) return@withLock
+            val pushed = push(profileId, key, datastore.get(key, ids.toList()), since)
+            // (none seen yet, after an update from before it was kept: left for a whole sync to begin)
+            val seen = prefs.getStringSet("seen_$stamp", null)
+            prefs.edit().putLong("push_$stamp", startedAt)
+                .apply { if (seen != null) putStringSet("seen_$stamp", seen + seenIn(pushed, startedAt)) }
+                .apply()
+            if (pushed.isNotEmpty()) Log.i(TAG, "Stremio Continue watching: ${pushed.size} out")
+        } catch (e: StremioDatastore.AuthException) {
+            Log.w(TAG, "Stremio sign-in no longer works: ${e.message}")
+        } catch (e: Exception) {
+            Log.w(TAG, "Stremio push failed: ${e.message}")
+        }
+    }
+
     /** What each of the account's recent items said, as [isNews] asks at the next sync. */
     private fun seenIn(items: Map<String, JsonObject>, at: Long): Set<String> =
         items.mapNotNull { (id, item) -> lastWatchedOf(item).takeIf { it > at - LATE_MS }?.let { seenMark(id, it) } }.toSet()

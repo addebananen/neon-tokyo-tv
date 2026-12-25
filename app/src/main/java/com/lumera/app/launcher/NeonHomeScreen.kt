@@ -329,6 +329,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     LaunchedEffect(Unit) {
         delay(if (com.lumera.app.os.NeonOs.active) 30_000 else 4000)
         if (updates.state.value is UpdateState.Idle) updates.checkForUpdate()
+        // (and once a day after that: a box that is never switched off looked once, and one that
+        // had no network just then not at all)
+        var looked = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            delay(30 * 60_000L)
+            val failed = updates.state.value is UpdateState.Error
+            if (!failed && updates.state.value !is UpdateState.UpToDate) continue
+            if (failed || android.os.SystemClock.elapsedRealtime() - looked > 24 * 60 * 60_000L) {
+                looked = android.os.SystemClock.elapsedRealtime()
+                updates.checkForUpdate()
+            }
+        }
     }
     // Only a move the remote made ticks: not the focus the screen sets itself as it opens
     val lastArrow = remember { longArrayOf(0L) }

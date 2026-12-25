@@ -144,9 +144,14 @@ class AppUpdateManager @Inject constructor(
             _state.value = UpdateState.Error("Download URL is not from a trusted source.")
             return
         }
+        if (recording()) return
         _state.value = UpdateState.Downloading(0f)
         try {
             val apkFile = downloadApk(apkUrl)
+            if (recording()) {
+                apkFile.delete()
+                return
+            }
             // Neon Tokyo OS: an update that would stop a box with the module from booting is refused
             com.lumera.app.os.PrivappGuard.problem(context, apkFile)?.let { why ->
                 apkFile.delete()
@@ -158,8 +163,17 @@ class AppUpdateManager @Inject constructor(
             _state.value = UpdateState.ReadyToInstall(apkFile)
             installApk(apkFile)
         } catch (e: Exception) {
+            // (half an update is of no use, and it is well over a hundred megabytes)
+            runCatching { updateDir().deleteRecursively() }
             _state.value = UpdateState.Error("Download failed: ${e.message}")
         }
+    }
+
+    /** A recording is under way: the update would end it halfway, so it waits, and says why. */
+    private fun recording(): Boolean {
+        if (!com.lumera.app.livetv.LiveRecordings.busy()) return false
+        _state.value = UpdateState.Error("A recording is under way. Update when it is done.")
+        return true
     }
 
     fun resetState() {
@@ -201,12 +215,19 @@ class AppUpdateManager @Inject constructor(
     private fun downloadApk(apkUrl: String): File {
         // The APK goes straight to its file, never through the HTTP cache too
         val request = Request.Builder().url(apkUrl).cacheControl(okhttp3.CacheControl.Builder().noStore().build()).build()
-        val response = okHttpClient.newCall(request).execute()
+        return okHttpClient.newCall(request).execute().use { downloadApk(it) }
+    }
 
+    private fun downloadApk(response: okhttp3.Response): File {
         if (!response.isSuccessful) throw Exception("HTTP ${response.code}")
 
         val updateDir = updateDir()
         updateDir.mkdirs()
+        // (the file, Android's own copy of it and the app it makes: on a full box the download
+        // filled the last of it and failed at the end with "write failed")
+        val needs = (response.body?.contentLength() ?: 0L) * 3
+        val room = updateDir.usableSpace
+        if (needs > 0 && room in 1 until needs) throw Exception("the box needs ${(needs - room) / (1024 * 1024) + 1} MB more free room")
         val apkFile = File(updateDir, "lumera-update.apk")
 
         val totalBytes = response.body?.contentLength() ?: -1L
@@ -255,11 +276,15 @@ class AppUpdateManager @Inject constructor(
      * The TV still asks the viewer to confirm. The old hand-over is kept for when a session fails.
      */
     private fun installApk(apkFile: File) {
+        val installer = context.packageManager.packageInstaller
+        // (a try that failed left its session behind, with the whole app in it)
+        runCatching { installer.mySessions.filter { it.appPackageName == context.packageName }.forEach { runCatching { installer.abandonSession(it.sessionId) } } }
+        var made = 0
         val viaSession = runCatching {
-            val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 .apply { setAppPackageName(context.packageName) }
             val id = installer.createSession(params)
+            made = id
             installer.openSession(id).use { session ->
                 apkFile.inputStream().use { input ->
                     session.openWrite("neon-tokyo.apk", 0, apkFile.length()).use { out ->
@@ -274,7 +299,7 @@ class AppUpdateManager @Inject constructor(
                 )
                 session.commit(done.intentSender)
             }
-        }.isSuccess
+        }.onFailure { if (made != 0) runCatching { installer.abandonSession(made) } }.isSuccess
         if (viaSession) {
             // (Android has its own copy now)
             apkFile.delete()

@@ -154,6 +154,9 @@ object LiveRecordings {
 
     fun has(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && (it.state == SCHEDULED || it.state == RECORDING) }
 
+    /** One is being recorded now: the app must not be ended (an update would). */
+    fun busy(): Boolean = list.any { it.state == RECORDING }
+
     fun isRecording(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && it.state == RECORDING }
 
     /** Keeps [p] on [channel]; false when it is already kept, over, or there is no room for it. */
@@ -256,7 +259,7 @@ object LiveRecordings {
         val out = File(r.file)
         var problem: String? = null
         try {
-            FileOutputStream(out, true).use { os ->
+            RoomGuard(FileOutputStream(out, true), MIN_FREE / 3) { out.parentFile?.usableSpace ?: Long.MAX_VALUE }.use { os ->
                 var failures = 0
                 while (coroutineContext.isActive && System.currentTimeMillis() < until) {
                     if ((out.parentFile?.usableSpace ?: Long.MAX_VALUE) < MIN_FREE / 3) { problem = "The box ran out of room"; break }
@@ -269,6 +272,8 @@ object LiveRecordings {
                         failures = 0
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
+                    } catch (e: RoomGuard.Full) {
+                        problem = "The box ran out of room"; break
                     } catch (e: Exception) {
                         failures++
                         Log.w(TAG, "${r.title}: ${e.message} (try $failures)")
@@ -384,4 +389,30 @@ object LiveRecordings {
     private fun resolve(base: String, ref: String): String =
         if (ref.startsWith("http://") || ref.startsWith("https://")) ref
         else base.toHttpUrlOrNull()?.resolve(ref)?.toString() ?: ref
+}
+
+/**
+ * A recording's file that stops while the box still has [keep] bytes free ([free] is asked every
+ * [EVERY] bytes written). A channel's stream is one connection for hours: the room looked at only
+ * before each connection let a long match fill the box to its last byte, where the box's own
+ * settings and databases fail too.
+ */
+internal class RoomGuard(private val to: OutputStream, private val keep: Long, private val free: () -> Long) : OutputStream() {
+    class Full : java.io.IOException("no room left")
+
+    private var since = 0L
+
+    private fun check(n: Int) {
+        since += n
+        if (since < EVERY) return
+        since = 0L
+        if (free() < keep) throw Full()
+    }
+
+    override fun write(b: Int) { to.write(b); check(1) }
+    override fun write(b: ByteArray, off: Int, len: Int) { to.write(b, off, len); check(len) }
+    override fun flush() = to.flush()
+    override fun close() = to.close()
+
+    companion object { const val EVERY = 16L * 1024 * 1024 }
 }

@@ -66,7 +66,7 @@ if reboot_and_wait 420; then say "booted with Neon in priv-app"; else
 fi
 rooted || true
 say "ro.control_privapp_permissions in force: $(prop ro.control_privapp_permissions)"
-[ "$(prop ro.control_privapp_permissions)" = enforce ] || echo "::warning::the privileged boot ran without enforce (the property could not be set); Android's own log of missing permissions is read instead"
+[ "$(prop ro.control_privapp_permissions)" = enforce ] || fail "the privileged boot ran without enforce (the property could not be set), so a permission missing from the list would not have stopped it as it stops the box"
 
 adb logcat -d 2>/dev/null | tr -d '\r' | grep -iE "privapp-permissions|Privileged permission" | tee -a "$log" > "$OUT/privapp-log.txt"
 grep "$PKG" "$OUT/privapp-log.txt" | head -n 3 > "$OUT/privapp-ours.txt"

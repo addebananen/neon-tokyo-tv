@@ -109,12 +109,15 @@ class MainViewModel @Inject constructor(
                     // the player saves progress every 10 s: one push per half minute at most while watching
                     .conflate()
                     .collect {
-                        stremioWatchSync.sync()
+                        stremioWatchSync.pushChanges()
                         delay(STREMIO_PUSH_GAP_MS)
                     }
             }
+            var watching = 0
             while (isActive) {
                 delay(if (inFront) STREMIO_POLL_INTERVAL_MS else STREMIO_POLL_AWAY_MS)
+                // (what changed on the phone can wait while a film plays here: every fifth time)
+                if (com.lumera.app.overlay.PlaybackSignal.current?.playing == true && ++watching % 5 != 0) continue
                 // (Neon Tokyo OS: not while the screen is off)
                 if (com.lumera.app.os.OsScreen.off()) continue
                 stremioWatchSync.sync()

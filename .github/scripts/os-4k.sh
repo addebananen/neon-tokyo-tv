@@ -1483,8 +1483,14 @@ adb logcat -d -s ScreenShare:I | tail -n 12 >> "$ss"
 # (how long the receiver's stop held the main thread, where it stopped there; 16 ms on the box,
 # the speed critic, round 8: the stop was budgeted but never read)
 sleep 2
+if [ -n "$port" ]; then
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es share switch-off > /dev/null 2>&1
+  for _ in $(seq 1 20); do adb logcat -d -s AirPlayService:I | grep -q "stop took" && break; sleep 0.5; done
+fi
 st_ms=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*stop took \([0-9]*\) ms on the main thread.*/\1/p' | tail -n 1)
-if [ -n "$st_ms" ]; then echo "receiver stop on the main thread: $st_ms ms" >> "$ss"; else echo "receiver stop on the main thread: no stop logged (the receiver kept running)" >> "$ss"; fi
+if [ -n "$st_ms" ]; then echo "receiver stop on the main thread: $st_ms ms" >> "$ss"; else echo "receiver stop on the main thread: no stop logged" >> "$ss"; fi
+if [ -n "$port" ] && [ -z "$st_ms" ]; then echo "::warning::screen sharing: turned off in Settings, the receiver logged no stop on the main thread"; fi
+[ -n "$port" ] && adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es share switch-on > /dev/null 2>&1
 if [ -n "$st_ms" ] && [ "$st_ms" -gt 16 ]; then echo "::warning::screen sharing: the receiver's stop held the main thread $st_ms ms (16 ms on the box)"; fi
 cat "$ss"
 key BACK; sleep 3

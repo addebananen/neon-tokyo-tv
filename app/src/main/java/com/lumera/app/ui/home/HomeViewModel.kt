@@ -170,7 +170,7 @@ class HomeViewModel @Inject constructor(
             if (current.loadedScreen != "home" || current.loadedProfileId != profileId) return@update current
             // Keep what the shown rows picked up since (more pages, filled-in posters)
             val shown = current.mixedRows.filterNot { it.id.startsWith(SmartHome.ROW_PREFIX) }.associateBy { it.id }
-            current.copy(mixedRows = withSmart(baseMixedRows.map { shown[it.id] ?: it }))
+            current.copy(mixedRows = keepToFocus(current.mixedRows, withSmart(baseMixedRows.map { shown[it.id] ?: it }), lastFocusedKeyMemory))
         }
     }
 
@@ -244,6 +244,8 @@ class HomeViewModel @Inject constructor(
 
     // Track which rows are currently loading more items to prevent duplicate fetches
     private val loadingMoreRows = mutableSetOf<String>()
+    /** When a row's next page last brought nothing (elapsed realtime). */
+    private val rowEndAt = mutableMapOf<String, Long>()
     private val metadataFallbackCache = mutableMapOf<String, MetadataFallback>()
     private val metadataFailedAt = mutableMapOf<String, Long>()
     private val metadataRequestsInFlight = mutableSetOf<String>()
@@ -256,10 +258,16 @@ class HomeViewModel @Inject constructor(
         private const val ROW_BATCH_SIZE = 50
         /** A title's art that could not be fetched is asked for again after this. */
         private const val ASK_AGAIN_MS = 60_000L
+        /** A row whose next page brought nothing is asked again after this. */
+        private const val ROW_END_MS = 15_000L
         /** A title with no trailer, or whose seasons did not come, is looked up again after this. */
         private const val LOOK_AGAIN_MS = 15 * 60_000L
         /** Rows older than this are fetched anew when the app comes back after a while away. */
         private const val ROWS_FRESH_MS = 3 * 60 * 60_000L
+        /** Old rows that could not be fetched anew are asked for again at a return this much later. */
+        private const val RENEW_AGAIN_MS = 10 * 60_000L
+        /** With the old rows still on the screen, the new ones get longer to come. */
+        private const val RENEW_TIMEOUT_MS = 10_000L
         /** Rows that didn't come are asked for again after this, then after twice as long each time. */
         private const val LATE_FIRST_MS = 3_000L
         private const val LATE_TRIES = 6
@@ -288,6 +296,9 @@ class HomeViewModel @Inject constructor(
      */
     fun loadMoreItems(configId: String) {
         if (configId in loadingMoreRows) return // Already loading
+        // (its end reached a moment ago, or its add-on didn't answer: not asked at every step right)
+        val now = android.os.SystemClock.elapsedRealtime()
+        rowEndAt[configId]?.let { if (now - it < ROW_END_MS) return }
 
         // Find the row in the current state
         val currentRows = _state.value.rows
@@ -334,7 +345,8 @@ class HomeViewModel @Inject constructor(
                             .addAll(newUniqueItems.drop(ROW_BATCH_SIZE))
                     }
                     appendItemsToRow(configId, batch)
-                }
+                    rowEndAt.remove(configId)
+                } else rowEndAt[configId] = android.os.SystemClock.elapsedRealtime()
             } catch (_: Exception) {
                 // Silently fail - user can try scrolling again
             } finally {
@@ -779,6 +791,8 @@ class HomeViewModel @Inject constructor(
 
     /** When the rows on the screen were asked for (elapsed realtime). */
     private var rowsAt = 0L
+    /** When rows grown old were last asked for anew without all of them coming. */
+    private var renewFailedAt = 0L
 
     /**
      * The app came back from a while behind Home or asleep, and its rows are hours old: the box
@@ -787,7 +801,18 @@ class HomeViewModel @Inject constructor(
      * there (a box just woken may still be finding it): old rows are better than none.
      */
     private fun rowsOld(): Boolean =
-        com.lumera.app.ui.AppAway.backAt > rowsAt && android.os.SystemClock.elapsedRealtime() - rowsAt > ROWS_FRESH_MS && com.lumera.app.data.Online.answered(context)
+        com.lumera.app.ui.AppAway.backAt > rowsAt && android.os.SystemClock.elapsedRealtime() - rowsAt > ROWS_FRESH_MS &&
+            (renewFailedAt == 0L || android.os.SystemClock.elapsedRealtime() - renewFailedAt > RENEW_AGAIN_MS) && com.lumera.app.data.Online.answered(context)
+
+    /**
+     * The app is back after a while away, on a page of rows: [loadScreen] looks at their age and at
+     * tonight's episodes. The page itself is not made again (it was, at every such return, however
+     * fresh its rows, with the focus back at its top).
+     */
+    fun cameBack(screenName: String, currentProfile: com.lumera.app.data.model.ProfileEntity?) {
+        val now = _state.value
+        if (now.loadedScreen == screenName && now.loadedProfileId == currentProfile?.id && now.rows.isNotEmpty()) loadScreen(screenName, currentProfile, returned = true)
+    }
 
     /**
      * The rows whose catalogs didn't answer in time are asked for again and slot in where they
@@ -824,18 +849,19 @@ class HomeViewModel @Inject constructor(
 
     private fun connected(): Boolean = com.lumera.app.data.Online.connected(context)
 
-    fun loadScreen(screenName: String, currentProfile: com.lumera.app.data.model.ProfileEntity?) {
+    fun loadScreen(screenName: String, currentProfile: com.lumera.app.data.model.ProfileEntity?, returned: Boolean = false) {
         val currentProfileId = currentProfile?.id
         // ... (existing code)
         // Skip reload if this screen is already loaded with data
+        val old = rowsOld()
         if (
             _state.value.loadedScreen == screenName &&
             _state.value.loadedProfileId == currentProfileId &&
             _state.value.rows.isNotEmpty() &&
-            !rowsOld() &&
+            !old &&
             (screenName != "home" || loadedSmartVersion == smartHome.version.value)
         ) {
-            isRestoringPosition = true
+            if (!returned) isRestoringPosition = true
             // Tonight's episodes move on with the clock: rebuild stale smart rows quietly
             if (screenName == "home" && currentProfileId != null && smartHome.cached(currentProfileId, lastWatchedAt) == null) {
                 refreshSmartRows(currentProfileId)
@@ -845,8 +871,17 @@ class HomeViewModel @Inject constructor(
 
         loadJob?.cancel()
         smartJob?.cancel()
-        rowsAt = android.os.SystemClock.elapsedRealtime()
-        baseMixedRows = emptyList()
+        // Rows of this very page, grown old: they stay until the new ones are here (with its add-ons
+        // out of reach the page stood empty, where it had yesterday's rows)
+        val shown = _state.value
+        val renew = old && shown.loadedScreen == screenName && shown.loadedProfileId == currentProfileId && shown.rows.isNotEmpty() &&
+            (screenName != "home" || loadedSmartVersion == smartHome.version.value)
+        val keptSmart = smartRows
+        val renewFrom = lastFocusedKeyMemory
+        if (!renew) {
+            rowsAt = android.os.SystemClock.elapsedRealtime()
+            baseMixedRows = emptyList()
+        }
         val smartProfileId: Int? = if (screenName == "home") currentProfileId else null
         loadedSmartVersion = smartHome.version.value
         val cachedSmart = smartProfileId?.let { smartHome.cached(it) }
@@ -857,27 +892,31 @@ class HomeViewModel @Inject constructor(
                 async { runCatching { smartHome.build(smartProfileId) }.getOrNull() }
             } else null
             // Clear 'rows' immediately so the UI doesn't show "Ghost Data" from the previous tab
-            pendingRowItems.clear()
-            allFetchedRowIds.clear()
-            _state.update { now -> now.copy(
-                isLoading = true,
-                mixedRows = emptyList(),
-                rows = emptyList(),
-                hubRows = emptyList(),
-                lastFocusedKey = null,  // Reset focus when loading new screen
-                rowScrollPositions = emptyMap(),  // Reset scroll positions for new screen
-                verticalScrollPosition = Pair(0, 0),  // Reset vertical scroll for new screen
-                loadedProfileId = null,
-                enrichedMeta = emptyMap(),
-                tmdbEnrichedIds = emptySet(),
-                tmdbEnabled = currentProfile?.tmdbEnabled == true
-            ) }
-            tmdbEnrichmentInFlight.clear()
-            lastFocusedKeyMemory = null
-            rowScrollPositionsMemory.clear()
-            verticalScrollPositionMemory = Pair(0, 0)
-            hadHistoryWhenPositionSaved = false
-            isRestoringPosition = false
+            fun clear() {
+                pendingRowItems.clear()
+                allFetchedRowIds.clear()
+                rowEndAt.clear()
+                _state.update { now -> now.copy(
+                    isLoading = true,
+                    mixedRows = emptyList(),
+                    rows = emptyList(),
+                    hubRows = emptyList(),
+                    lastFocusedKey = null,  // Reset focus when loading new screen
+                    rowScrollPositions = emptyMap(),  // Reset scroll positions for new screen
+                    verticalScrollPosition = Pair(0, 0),  // Reset vertical scroll for new screen
+                    loadedProfileId = null,
+                    enrichedMeta = emptyMap(),
+                    tmdbEnrichedIds = emptySet(),
+                    tmdbEnabled = currentProfile?.tmdbEnabled == true
+                ) }
+                tmdbEnrichmentInFlight.clear()
+                lastFocusedKeyMemory = null
+                rowScrollPositionsMemory.clear()
+                verticalScrollPositionMemory = Pair(0, 0)
+                hadHistoryWhenPositionSaved = false
+                isRestoringPosition = false
+            }
+            if (!renew) clear()
 
             // Load History + Series Next Up only for Home
             if (screenName == "home") {
@@ -918,13 +957,24 @@ class HomeViewModel @Inject constructor(
                         screen = screenName,
                         skipConfigs = 0,
                         maxConfigs = initialDashboardBatchSize,
-                        catalogTimeoutMs = initialDashboardTimeoutMs
+                        catalogTimeoutMs = if (renew) RENEW_TIMEOUT_MS else initialDashboardTimeoutMs
                     )
                 }
                 val hubRowsDeferred = async { repository.getHubRows(screenName) }
 
                 val initialRows = initialRowsDeferred.await()
                 val hubRows = hubRowsDeferred.await()
+
+                if (renew) {
+                    // (half of them gone: the page stays as it is)
+                    if (initialRows.size * 2 <= minOf(shown.rows.size, initialDashboardBatchSize)) {
+                        Log.i("HomeRows", "$screenName: the old rows stay (${initialRows.size} new came)")
+                        renewFailedAt = android.os.SystemClock.elapsedRealtime()
+                        val smart = smartDeferred?.await()
+                        if (smart != null) applySmartRows(currentProfileId, smart) else if (cachedSmart == null) smartRows = keptSmart
+                        return@launch
+                    }
+                }
 
                 // Fetch HERO row separately (even if hidden in dashboard).
                 val tabEnum = DashboardTab.fromString(screenName)
@@ -941,14 +991,31 @@ class HomeViewModel @Inject constructor(
                 // Prefetch first visible images BEFORE updating state.
                 prefetchFirstVisibleImages(initialRows)
 
-                val initialMixedList = (hubRows + initialRows.map { CategoryRow.fromHomeRow(it) })
-                    .sortedBy { it.order }
-                baseMixedRows = initialMixedList
-
                 // Give the smart rows a moment so the page doesn't shift right after it opens
                 if (smartDeferred != null) {
                     kotlinx.coroutines.withTimeoutOrNull(1_200) { smartDeferred.await() }?.let { smartRows = it }
                 }
+
+                if (renew) {
+                    // (the viewer is among the old rows by now: they stay until the next return)
+                    if (lastFocusedKeyMemory != renewFrom) {
+                        Log.i("HomeRows", "$screenName: the old rows stay, somebody is choosing among them")
+                        renewFailedAt = android.os.SystemClock.elapsedRealtime()
+                        smartDeferred?.await()?.let { smartRows = it }
+                        applySmartRows(currentProfileId, smartRows.takeUnless { it.isEmpty } ?: keptSmart)
+                        return@launch
+                    }
+                    Log.i("HomeRows", "$screenName: new rows in the old ones' place")
+                    renewFailedAt = 0L
+                    rowsAt = android.os.SystemClock.elapsedRealtime()
+                    clear()
+                    // (a few frames with nothing: the page lets its focus go and takes it anew)
+                    kotlinx.coroutines.delay(48)
+                }
+
+                val initialMixedList = (hubRows + initialRows.map { CategoryRow.fromHomeRow(it) })
+                    .sortedBy { it.order }
+                baseMixedRows = initialMixedList
 
                 // Cache profile for TMDB enrichment (called per-item as they become visible)
                 tmdbProfileCache = currentProfile
@@ -1001,7 +1068,7 @@ class HomeViewModel @Inject constructor(
                         // (what the shown rows picked up since is kept: more pages, filled-in posters)
                         val shown = currentState.mixedRows.filterNot { it.id.startsWith(SmartHome.ROW_PREFIX) }.associateBy { it.id }
                         currentState.copy(
-                            mixedRows = withSmart(mixedList.map { shown[it.id] ?: it }),
+                            mixedRows = keepToFocus(currentState.mixedRows, withSmart(mixedList.map { shown[it.id] ?: it }), lastFocusedKeyMemory),
                             rows = allRows,
                             heroRow = resolvedHeroRow
                         )
@@ -1015,6 +1082,7 @@ class HomeViewModel @Inject constructor(
                 // (another tab or profile is loading by now: its "loading" is not this one's to end)
                 throw e
             } catch (e: Exception) {
+                if (renew) { renewFailedAt = android.os.SystemClock.elapsedRealtime(); smartRows = keptSmart }
                 _state.update { it.copy(isLoading = false) }
             }
         }
@@ -1068,4 +1136,32 @@ class HomeViewModel @Inject constructor(
 /** Neon Tokyo OS: series' season counts from TMDB, by id, for Home's facts line. */
 internal object OsHomeSeasons {
     val known = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+}
+
+/**
+ * [next], the page with rows that came later slotted in, but with everything down to the row in
+ * focus as it is [shown]: a row that belongs higher up goes in right under it. A card's key holds
+ * its row's place, so a row put in above it took the card in focus away with its focus.
+ */
+internal fun keepToFocus(shown: List<HomeRowItem>, next: List<HomeRowItem>, focusKey: String?): List<HomeRowItem> {
+    val at = when {
+        focusKey == null -> -1
+        focusKey.startsWith("hub_") -> shown.indexOfFirst { it is HubGroupRow && focusKey.startsWith("hub_${it.id}_") }
+        // ("3_tt123_7": the fourth row; Continue watching is "-1_", the big picture "hero_", both above every row)
+        else -> focusKey.substringBefore('_').toIntOrNull() ?: -1
+    }
+    if (at !in shown.indices) return next
+    val fresh = next.associateBy { it.id }
+    val head = shown.take(at + 1).mapIndexed { i, row ->
+        val new = fresh[row.id] ?: return@mapIndexed row
+        // (the row in focus takes its new titles only if the card in focus stays where it is)
+        if (i == at && row is CategoryRow && new is CategoryRow) {
+            val card = focusKey.orEmpty().substringAfter('_')
+            val place = card.substringAfterLast('_').toIntOrNull() ?: -1
+            if (new.items.getOrNull(place)?.id != card.substringBeforeLast('_')) return@mapIndexed row
+        }
+        new
+    }
+    val there = head.mapTo(HashSet()) { it.id }
+    return head + next.filterNot { it.id in there }
 }

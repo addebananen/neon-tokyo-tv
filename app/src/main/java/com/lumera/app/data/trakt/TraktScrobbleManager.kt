@@ -118,8 +118,7 @@ class TraktScrobbleManager @Inject constructor(
     /** Written on the title's own line, for the syncs to go by ([AddonDao.getScrobbledInProgressItems]). */
     private suspend fun mark(playbackId: String, there: Boolean) {
         known[playbackId] = there
-        val item = dao.getHistoryItem(playbackId)
-        if (item != null && item.scrobbled != there) dao.upsertHistory(item.copy(scrobbled = there))
+        dao.setScrobbled(playbackId, there)
         // If item doesn't exist yet, saveProgress will pick up the flag via knows()
     }
 

@@ -168,6 +168,8 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val cut = remember { com.lumera.app.ui.player.base.NetworkCut(context, scope) }
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -193,6 +195,8 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 shown = true
+                failed = false
+                cut.back()
                 android.util.Log.i("NeonLive", "multiview: playing ${channel.name}")
             }
 
@@ -200,6 +204,11 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 failed = true
                 shown = false
                 android.util.Log.i("NeonLive", "multiview: no picture on ${channel.name} (${error.errorCodeName})")
+                // (the network was gone for a moment: on again, live)
+                cut.lost(error) {
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                }
             }
         }
         player.addListener(listener)
@@ -210,7 +219,7 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             player.release()
         }
     }
-    PlayerRests(player, live = true)
+    PlayerRests(player, live = true, onRest = cut::back)
     // The sound follows the frame
     LaunchedEffect(framed) { player.volume = if (framed) 1f else 0f }
     val lit by animateFloatAsState(if (framed) 1f else 0f, tween(180), label = "multiview")

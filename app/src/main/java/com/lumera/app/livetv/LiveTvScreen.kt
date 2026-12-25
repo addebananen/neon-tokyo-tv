@@ -237,11 +237,18 @@ fun LiveTvScreen(
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            var tries = 0
             while (true) {
                 val offline = !com.lumera.app.data.Online.connected(context)
                 LiveTv.load(context)
                 if (offline) do delay(5_000) while (!com.lumera.app.data.Online.connected(context))
-                else delay(30 * 60_000L)
+                else {
+                    // (no channels came: again in half a minute, then further apart, not in half an
+                    // hour; a list too big for the memory only fills it again)
+                    val failed = (LiveTv.state.value as? LiveTv.State.Failed)?.let { !it.message.startsWith(LiveTv.TOO_BIG) } == true
+                    delay(if (failed) (30_000L shl tries.coerceAtMost(4)).coerceAtMost(5 * 60_000L) else 30 * 60_000L)
+                    tries = if (failed) tries + 1 else 0
+                }
             }
         }
     }

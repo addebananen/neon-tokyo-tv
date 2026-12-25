@@ -80,7 +80,9 @@ android {
             useSupportLibrary = true
         }
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // (the SK3 runs 64-bit apps: the 32-bit copies, 74 MB of torrent engine alone, went along
+            // in every update of the OS and were never used)
+            abiFilters += if (neonOs) listOf("arm64-v8a") else listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 

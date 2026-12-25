@@ -419,10 +419,15 @@ class NeonHomeActivity : ComponentActivity() {
     /**
      * Neon Tokyo OS: the screen sharing page, which isn't open to other apps, asked for through
      * Home (`--es share ready|music|mirror|video|connecting`: the CI's demo states, "ready" the
-     * real one).
+     * real one; "switch-off" and "switch-on" are its switch in Settings, so the time the
+     * receiver's stop holds Home can be read).
      */
     private fun shareAsk(intent: Intent): Boolean {
         if (!com.lumera.app.os.NeonOs.active || !intent.hasExtra("share")) return false
+        when (intent.getStringExtra("share")) {
+            "switch-off" -> { com.lumera.app.os.share.ScreenShare.setOn(this, false); return true }
+            "switch-on" -> { com.lumera.app.os.share.ScreenShare.setOn(this, true); return true }
+        }
         val demo = intent.getStringExtra("share")?.takeIf { it.isNotEmpty() && it != "ready" }
         runCatching {
             startActivity(Intent(this, ScreenShareActivity::class.java).apply { if (demo != null) putExtra("demo", demo) }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

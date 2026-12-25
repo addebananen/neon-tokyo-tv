@@ -225,6 +225,9 @@ class ExoPlayerBackend(
     private var pendingHintTrackRefresh: Boolean = false
     private var hintTrackRefreshJob: Job? = null
     private var pendingStartPositionMs: Long = 0L
+    private val networkCut = NetworkCut(appContext, scope)
+    /** The [loadToken] of the source that has played: only that one waits for the network. */
+    private var playedToken = -1L
     private var isTorrentStream: Boolean = false
     private var cachedIsTvDevice: Boolean? = null
     private val sharedExtractorsFactory by lazy { createExtractorsFactory() }
@@ -279,6 +282,8 @@ class ExoPlayerBackend(
                 ioAutoRetryCountForCurrentSource = 0
             }
             if (playbackState == Player.STATE_READY) {
+                networkCut.back()
+                playedToken = loadToken
                 val pendingSeekMs = pendingStartPositionMs
                 if (pendingSeekMs > 0L) {
                     pendingStartPositionMs = 0L
@@ -333,6 +338,7 @@ class ExoPlayerBackend(
             _sourceOptions.value.firstOrNull { it.id == currentSourceId }?.let { PlaybackWarmup.forget(it.url) }
             if (retryFromStartAfter416(error)) return
             if (attemptAutoRetryFromIoError(error)) return
+            if (waitOutNetworkCut(error)) return
             // Parsing errors near the end of a stream are common with some sources.
             // Treat them as playback completion instead of showing an error.
             if (isParsingErrorNearEnd(error)) {
@@ -561,6 +567,7 @@ class ExoPlayerBackend(
     override fun load(request: PlayerLoadRequest) {
         if (released) return
         loadToken++
+        networkCut.back()
 
         // Emit loading state immediately so Compose can render the spinner
         _uiState.update {
@@ -667,6 +674,12 @@ class ExoPlayerBackend(
     override fun suspendForBackground() {
         if (released) return
         val player = exoPlayer ?: return
+        if (networkCut.waiting) {
+            networkCut.back()
+            player.pause()
+            suspendedInBackground = true
+            return
+        }
         // Idle holds nothing; ended would end again on return and play the next episode
         if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) return
         player.pause()
@@ -721,7 +734,10 @@ class ExoPlayerBackend(
         val id = currentSourceId ?: return
         val source = _sourceOptions.value.firstOrNull { it.id == id && !it.url.startsWith("magnet:") } ?: return
         _uiState.update { it.copy(errorMessage = null, isBuffering = true) }
+        val played = playedToken == loadToken
         switchToSource(id, source)
+        // (it did play: with the network still gone it goes on waiting for it)
+        if (played) playedToken = loadToken
     }
 
     override fun addSubtitle(subtitle: PlayerSubtitleSource): Boolean {
@@ -830,11 +846,12 @@ class ExoPlayerBackend(
 
     private fun switchToSource(sourceId: String, source: PlayerSourceOption) {
         val player = exoPlayer
-        val lastPosition = player?.currentPosition ?: _uiState.value.positionMs
+        val lastPosition = player?.let { placeIn(it) } ?: _uiState.value.positionMs
         val wasPlaying = player?.playWhenReady ?: _uiState.value.playWhenReady
         val currentSpeed = player?.playbackParameters?.speed ?: _uiState.value.playbackSpeed
 
         loadToken++
+        networkCut.back()
         pendingAudioTrackId = null
         pendingSubtitleTrackId = null
         hasAppliedAudioLanguagePref = false
@@ -1551,7 +1568,7 @@ class ExoPlayerBackend(
         }
 
         val source = _sourceOptions.value.firstOrNull { option -> option.id == sourceId } ?: return false
-        val resumePosition = player.currentPosition.coerceAtLeast(0L)
+        val resumePosition = placeIn(player)
         val shouldAutoPlay = player.playWhenReady
 
         ioAutoRetryCountForCurrentSource += 1
@@ -1575,6 +1592,27 @@ class ExoPlayerBackend(
             )
         }
         return true
+    }
+
+    /**
+     * Where the film is. While it is being prepared again the player itself says 0 until it is
+     * ready: a second error then, or Try again, took a film an hour in back to its beginning.
+     */
+    private fun placeIn(player: ExoPlayer): Long =
+        if (pendingStartPositionMs > 0L) pendingStartPositionMs else player.currentPosition.coerceAtLeast(0L)
+
+    /** The network went in the middle of the film: it plays on by itself where it was once it is back. */
+    private fun waitOutNetworkCut(error: PlaybackException): Boolean {
+        val player = exoPlayer ?: return false
+        // (a source that never started says so at once; one on this box has no network to wait for)
+        if (isTorrentStream || playedToken != loadToken) return false
+        val token = loadToken
+        val waits = networkCut.lost(error) {
+            if (released || loadToken != token || exoPlayer !== player) return@lost
+            player.prepare()
+        }
+        if (waits) _uiState.update { it.copy(errorMessage = "The connection was lost. The film goes on by itself when it is back.", isBuffering = false) }
+        return waits
     }
 
     private fun isParsingErrorNearEnd(error: PlaybackException): Boolean {

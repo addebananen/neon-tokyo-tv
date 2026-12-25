@@ -108,10 +108,15 @@ class TraktAuthManager @Inject constructor(
         if (pid == activeProfileId()) _isConnected.value = true
     }
 
+    /** Whose each token handed out is: a request may meet its refusal when another profile is in use. */
+    private val tokenOf = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     fun getAccessToken(): String? {
-        val token = prefs.getString(profileKey(KEY_ACCESS_TOKEN), null) ?: return null
+        val pid = activeProfileId()
+        val token = prefs.getString(profileKey(KEY_ACCESS_TOKEN, pid), null) ?: return null
+        tokenOf[token] = pid
         // Proactive expiry check: flag as needing refresh if within 60 seconds of expiry
-        val expiresAt = prefs.getLong(profileKey(KEY_EXPIRES_AT), 0L)
+        val expiresAt = prefs.getLong(profileKey(KEY_EXPIRES_AT, pid), 0L)
         needsRefresh = expiresAt > 0 && System.currentTimeMillis() / 1000 >= expiresAt - 60
         if (needsRefresh) Log.d(TAG, "Token expired or expiring soon, needs refresh")
         return token
@@ -239,7 +244,7 @@ class TraktAuthManager @Inject constructor(
     // ── Token Refresh ──
 
     private val refreshing = kotlinx.coroutines.sync.Mutex()
-    @Volatile private var refreshFailedAt = 0L
+    private val refreshFailedAt = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     /**
      * A new access token in place of [stale] (the one a request went out with), or null if there is
@@ -248,12 +253,18 @@ class TraktAuthManager @Inject constructor(
      * no, and that signed the profile out of Trakt.
      */
     suspend fun refreshAccessToken(stale: String): String? = refreshing.withLock {
+        // (the profile whose token it was: with another one chosen in the meantime its request went
+        // out again as the other's, and the two lists ran together)
+        val pid = tokenOf[stale] ?: activeProfileId()
         // (whoever waited here finds the token the one before it fetched)
-        val now = prefs.getString(profileKey(KEY_ACCESS_TOKEN), null) ?: return@withLock null
+        val now = prefs.getString(profileKey(KEY_ACCESS_TOKEN, pid), null) ?: return@withLock null
         if (now != stale) return@withLock now
         // (one that could not be reached is left alone for a while, not asked by every request)
-        if (refreshFailedAt != 0L && android.os.SystemClock.elapsedRealtime() - refreshFailedAt < REFRESH_AGAIN_MS) return@withLock null
-        fetchAccessToken(activeProfileId()).also { refreshFailedAt = if (it == null) android.os.SystemClock.elapsedRealtime() else 0L }
+        refreshFailedAt[pid]?.let { if (android.os.SystemClock.elapsedRealtime() - it < REFRESH_AGAIN_MS) return@withLock null }
+        fetchAccessToken(pid).also {
+            if (it == null) refreshFailedAt[pid] = android.os.SystemClock.elapsedRealtime()
+            else { refreshFailedAt.remove(pid); tokenOf.remove(stale) }
+        }
     }
 
     private suspend fun fetchAccessToken(profileId: Int): String? {

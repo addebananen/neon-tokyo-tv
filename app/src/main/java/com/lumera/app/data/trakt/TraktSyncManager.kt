@@ -808,6 +808,8 @@ class TraktSyncManager @Inject constructor(
         lastPlaybackActivity = null
         lastWatchedActivity = null
         progressAsked.clear()
+        // (what one profile's Trakt was sent says nothing of another's)
+        listSent.clear()
     }
 
     // ── Internal ──

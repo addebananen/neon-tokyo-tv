@@ -14,14 +14,17 @@ import androidx.media3.common.Player
  * go of in onDispose it kept for as long as the app stood behind Home.
  */
 @Composable
-internal fun PlayerRests(player: Player, live: Boolean) {
+internal fun PlayerRests(player: Player, live: Boolean, onRest: () -> Unit = {}) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, player) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> if (player.playbackState != Player.STATE_IDLE) {
-                    player.stop()
-                    android.util.Log.i("NeonLive", "player rests: ${player.currentMediaItem?.mediaId.orEmpty()}")
+                Lifecycle.Event.ON_STOP -> {
+                    onRest()
+                    if (player.playbackState != Player.STATE_IDLE) {
+                        player.stop()
+                        android.util.Log.i("NeonLive", "player rests: ${player.currentMediaItem?.mediaId.orEmpty()}")
+                    }
                 }
                 Lifecycle.Event.ON_START -> if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
                     if (live) player.seekToDefaultPosition()

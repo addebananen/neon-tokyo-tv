@@ -264,6 +264,10 @@ interface AddonDao {
     @Query("SELECT * FROM watch_history WHERE $WATCHING AND scrobbled = 0")
     suspend fun getUnscrobbledItems(): List<WatchHistoryEntity>
 
+    /** Whether Trakt has [id]'s place, alone: the row written whole took back a place saved in the meantime. */
+    @Query("UPDATE watch_history SET scrobbled = :there WHERE $WATCHING AND id = :id AND scrobbled != :there")
+    suspend fun setScrobbled(id: String, there: Boolean)
+
     @Query("SELECT id FROM watch_history WHERE $WATCHING AND watched = 1")
     fun getWatchedIds(): Flow<List<String>>
 

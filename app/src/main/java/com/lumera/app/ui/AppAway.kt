@@ -18,7 +18,7 @@ internal object AppAway {
     var backAt = 0L
         private set
 
-    /** Counts the returns, for the page to be made anew by. */
+    /** Counts the returns, for the page to look at its age by. */
     var returns by mutableIntStateOf(0)
         private set
 

@@ -935,6 +935,10 @@ fun BasePlayerScaffold(
                 if (panelOpen || episodeSwitchOpen || filmEndOpen || scenesOpen) return@onKeyEvent false
 
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
+                    if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND && pendingPreviewSeekPosition != null) {
+                        commitPreviewSeek()
+                        return@onKeyEvent true
+                    }
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_DPAD_LEFT,
                         KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -949,6 +953,17 @@ fun BasePlayerScaffold(
 
                 if (keyEvent.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) {
                     return@onKeyEvent false
+                }
+
+                // (Play held plays or pauses once, not at every repeat; Rewind held gathers into one
+                // jump, as the arrow does: each repeat was a jump, and a request, of its own)
+                if (keyEvent.nativeKeyEvent.repeatCount > 0) {
+                    if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return@onKeyEvent true
+                    if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                        previewSeekBy(-adaptiveSeekDeltaMs(keyEvent.nativeKeyEvent.repeatCount))
+                        if (showControls) scheduleHideControls()
+                        return@onKeyEvent true
+                    }
                 }
 
                 when (keyEvent.nativeKeyEvent.keyCode) {

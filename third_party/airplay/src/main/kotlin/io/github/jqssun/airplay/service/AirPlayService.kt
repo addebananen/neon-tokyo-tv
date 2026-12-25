@@ -720,6 +720,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     override fun onDestroy() {
         _destroyed = true
         stopServer()
+        _leaveFocus()
         _serverWork.shutdown()
         dacpPlayer.release()
         mediaReceiver?.let {
@@ -773,8 +774,46 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
 
     override fun onVideoStop() = _endVideoPlayback("AirPlay Video stopped")
 
+    // (Neon Tokyo: the phone's sound is the box's sound while it comes: the film or the music that
+    // played pauses, as it does for any other app. It played on underneath.)
+    private val _focus by lazy {
+        android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setOnAudioFocusChangeListener({ change ->
+                // (something on the box plays now: the phone is asked to pause its music)
+                if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                    _focusHeld = false
+                    if (_audioOnly.value && _connectionCount.value > 0 && _playing.value) {
+                        log("sound: something else plays, the sender is asked to pause")
+                        _setPlaying(false)
+                        dacpController?.pause()
+                    }
+                }
+            }, _mainHandler)
+            .build()
+    }
+    @Volatile private var _focusHeld = false
+
+    private fun _takeFocus() {
+        if (_focusHeld) return
+        _focusHeld = runCatching { audioManager.requestAudioFocus(_focus) }.getOrDefault(0) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        log("sound: focus ${if (_focusHeld) "taken" else "not given"}")
+    }
+
+    private fun _leaveFocus() {
+        if (!_focusHeld) return
+        _focusHeld = false
+        runCatching { audioManager.abandonAudioFocusRequest(_focus) }
+    }
+
     override fun onAudioFormat(ct: Int, spf: Int, usingScreen: Boolean) {
         clearPin()
+        _takeFocus()
         audioRenderer.start()
         audioRenderer.setFormat(ct, spf)
         if (!usingScreen) _setPlaying(true)
@@ -906,6 +945,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             _endVideoPlayback("AirPlay Video stopped (disconnect)")
             // last client gone: release audio output devices to save power
             audioRenderer.stop()
+            _leaveFocus()
             _audioOnly.value = false
             _lastVideoPollAt = 0
             _videoPollSuppressed = false
@@ -976,6 +1016,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
 
     override fun onAudioTeardown() {
         _setPlaying(false)
+        _leaveFocus()
     }
 
     override fun onDacpId(dacpId: String, activeRemote: String) {

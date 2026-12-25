@@ -461,6 +461,9 @@ fun YtPlayerScreen(
                         }
                     }
                 }
+                // (a Play or Next held counts once: each repeat played and paused, or ran through the queue)
+                if (repeat > 0 && (e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause ||
+                        e.key == Key.MediaNext || e.key == Key.MediaPrevious)) return@onPreviewKeyEvent true
                 when (e.key) {
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; if (!sheet) show(); true }
                     Key.MediaNext -> { YtPlayback.next(context); true }
