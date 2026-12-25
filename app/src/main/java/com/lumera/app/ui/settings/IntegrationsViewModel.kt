@@ -80,7 +80,7 @@ class IntegrationsViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(traktAuthState = authState)
                 // Push existing local watchlist + pull from Trakt after first auth
                 if (authState is DeviceAuthState.Success) {
-                    traktSyncManager.initialSync()
+                    traktSyncManager.syncWatchlist()
                 }
             }
         }

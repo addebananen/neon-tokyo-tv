@@ -37,6 +37,8 @@ class TraktAuthManager @Inject constructor(
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_EXPIRES_AT = "expires_at"
+        private const val KEY_LIST_SEEN = "watchlist_seen"
+        private const val KEY_LIST_TO_REMOVE = "watchlist_to_remove"
         private const val REFRESH_AGAIN_MS = 30_000L
     }
 
@@ -137,6 +139,8 @@ class TraktAuthManager @Inject constructor(
             .remove(profileKey(KEY_ACCESS_TOKEN, pid))
             .remove(profileKey(KEY_REFRESH_TOKEN, pid))
             .remove(profileKey(KEY_EXPIRES_AT, pid))
+            .remove(profileKey(KEY_LIST_SEEN, pid))
+            .remove(profileKey(KEY_LIST_TO_REMOVE, pid))
             .apply()
         if (pid == activeProfileId()) _isConnected.value = false
     }
@@ -147,7 +151,27 @@ class TraktAuthManager @Inject constructor(
             .remove(profileKey(KEY_ACCESS_TOKEN, profileId))
             .remove(profileKey(KEY_REFRESH_TOKEN, profileId))
             .remove(profileKey(KEY_EXPIRES_AT, profileId))
+            .remove(profileKey(KEY_LIST_SEEN, profileId))
+            .remove(profileKey(KEY_LIST_TO_REMOVE, profileId))
             .apply()
+    }
+
+    // ── The watchlist's own memory (gone with the tokens: another account has another list) ──
+
+    /** The titles that were on this profile's Trakt watchlist at the last sync. */
+    var listSeen: Set<String>
+        get() = prefs.getStringSet(profileKey(KEY_LIST_SEEN), null).orEmpty().toSet()
+        set(ids) = prefs.edit().putStringSet(profileKey(KEY_LIST_SEEN), ids).apply()
+
+    /** "type|id" of the titles taken off the list here that Trakt has not been told of yet. */
+    val listToRemove: Set<String>
+        get() = prefs.getStringSet(profileKey(KEY_LIST_TO_REMOVE), null).orEmpty().toSet()
+
+    @Synchronized
+    fun changeListToRemove(change: (Set<String>) -> Set<String>) {
+        val before = listToRemove
+        val after = change(before)
+        if (after != before) prefs.edit().putStringSet(profileKey(KEY_LIST_TO_REMOVE), after).apply()
     }
 
     // ── Device Code Auth Flow ──

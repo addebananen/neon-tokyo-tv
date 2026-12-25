@@ -149,9 +149,10 @@ class MainViewModel @Inject constructor(
         traktSyncJob = viewModelScope.launch(Dispatchers.IO) {
             // Immediate full sync on login; what was watched here before Trakt was linked goes up first
             traktSyncManager.pushLocalHistory()
-            traktSyncManager.syncWatchlist()
-            traktSyncManager.syncPlaybackProgress()
-            traktSyncManager.syncSeriesNextUp()
+            // (all three lists, as nothing is known of any yet; the check below then asks for a
+            // list only once it has changed, not for all of them again half a minute later)
+            traktSyncManager.resetActivityState()
+            traktSyncManager.checkAndSync()
 
             // Then lightweight activity check every 30 seconds —
             // only triggers a full sync when Trakt detects changes
