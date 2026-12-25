@@ -333,6 +333,7 @@ private fun ArtistPage(
     // Music's and Spotify's artist pages open: a round crop of it stood beside the name and the
     // page's right half was empty)
     val hero = page.banner
+    if (hero != null) LaunchedEffect(hero) { com.lumera.app.youtube.ArtistPictures.keep(page.id, hero) }
     if (hero != null) ArtistHero(hero) {
         // (it goes up with the page at half its pace, and out)
         if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat()

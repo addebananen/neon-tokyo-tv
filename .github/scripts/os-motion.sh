@@ -1913,8 +1913,10 @@ sleep 3
 # Now Playing at rest (after 45 s with no key; the hook asks at once): the song has the screen,
 # its words' line when they are timed; the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1
-sleep 3.5
+sleep 7
 yshot ytm-rest
+yt_log | grep "artist picture: " | tail -n 3 > "$OUT/ytm-rest-picture.txt" 2>&1 || true
+grep -q "artist picture: found" "$OUT/ytm-rest-picture.txt" || echo "::warning::The resting screen has no artist's picture behind the words"
 # (a media key wakes it and acts at once: Pause pauses, the shot shows it woken; Play plays on
 # for the steps after it; function critic round 36)
 rpp=$(yt_log | grep -c "remote pause: paused" || true)

@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -60,6 +61,14 @@ import kotlin.math.sin
  */
 @Composable
 internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, tone: () -> Color, pos: () -> Long, dur: () -> Long) {
+    // (Neon Tokyo OS: the artist's picture asked for a while into their song, so it is there when the
+    // screen comes to rest)
+    val artist = now.video?.takeIf { now.music }?.channelId
+    if (com.lumera.app.os.NeonOs.active) androidx.compose.runtime.LaunchedEffect(artist) {
+        if (artist == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(15_000)
+        runCatching { com.lumera.app.youtube.ArtistPictures.of(artist) }
+    }
     AnimatedVisibility(shown, enter = fadeIn(tween(1200)), exit = fadeOut(tween(260))) {
         val drift = rememberInfiniteTransition(label = "ambient")
         val t by drift.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(48_000, easing = LinearEasing)), label = "drift")
@@ -89,6 +98,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f))))
                 }
         ) {
+            // (Neon Tokyo OS: the artist's own wide picture far behind the words, dim, on the same slow
+            // drift: the cover stood on a wash of one colour, however long the music played)
+            if (com.lumera.app.os.NeonOs.active) RestPicture(artist) { t }
             val wide = cover?.contains("ytimg") == true
             // (Neon Tokyo OS: with the party's card under the words the cover grows a little and
             // the gaps close up, so the words stand about as tall as the cover beside them: looks
@@ -212,6 +224,41 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             if (!com.lumera.app.os.NeonOs.active) {
                 val party by com.lumera.app.youtube.YtParty.info.collectAsState()
                 party?.let { p -> RestPartyCard(p, Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = 30.dp)) }
+            }
+        }
+    }
+}
+
+/** Neon Tokyo OS: [artist]'s wide picture over the whole resting screen, dim; [t] 0 to 2π is where its slow drift is. */
+@Composable
+private fun RestPicture(artist: String?, t: () -> Float) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val url by produceState<String?>(artist?.let { com.lumera.app.youtube.ArtistPictures.known(it) }, artist) {
+        value = artist?.let { com.lumera.app.youtube.ArtistPictures.known(it) ?: runCatching { com.lumera.app.youtube.ArtistPictures.of(it) }.getOrNull() }
+    }
+    androidx.compose.animation.Crossfade(url, animationSpec = tween(1_600), label = "restPicture") { u ->
+        if (u != null) {
+            var came by remember(u) { androidx.compose.runtime.mutableStateOf(false) }
+            val shown by androidx.compose.animation.core.animateFloatAsState(if (came) 1f else 0f, tween(1_800), label = "restPictureIn")
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { alpha = 0.36f * shown }
+                    .drawWithContent {
+                        drawContent()
+                        // (darker under the words at the right and at the screen's foot and top)
+                        drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.1f), 0.42f to Color.Black.copy(alpha = 0.3f), 1f to Color.Black.copy(alpha = 0.62f)))
+                        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.3f), 0.3f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f)))
+                    }
+            ) {
+                AsyncImage(
+                    remember(u) { coil.request.ImageRequest.Builder(context).data(u).size(1440, 600).precision(coil.size.Precision.INEXACT).build() },
+                    null, contentScale = ContentScale.Crop, onSuccess = { came = true },
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        val s = 1.1f + 0.04f * sin(t())
+                        scaleX = s; scaleY = s
+                        translationX = size.width * 0.02f * cos(t())
+                    }
+                )
             }
         }
     }
