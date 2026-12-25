@@ -673,6 +673,12 @@ class YouTubeActivity : ComponentActivity() {
                     YtPlayback.channelTurnedDown()
                     android.util.Log.i("NeonYouTube", "card menu: channel $name turned down")
                     model.toast("Got it: $name won't be recommended on this TV (Library lets it back)")
+                    // (signed in, YouTube is told too, so its own feeds leave the channel out on
+                    // every screen of the account; function critic round 40)
+                    if (YtEngine.account.value != null && video.raw?.feedbackToken2 != null) lifecycleScope.launch {
+                        val told = YtEngine.notChannel(video)
+                        android.util.Log.i("NeonYouTube", "card menu: YouTube ${if (told) "told" else "refused"} not to recommend $name")
+                    }
                 } else model.toast("This card names no channel")
             }
             com.lumera.app.youtube.ui.CardAction.RestoreChannel -> {

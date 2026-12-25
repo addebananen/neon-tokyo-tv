@@ -420,6 +420,17 @@ object YtEngine {
         runCatching { items.markAsNotInterestedObserve(token).act().blockingSubscribe() }.isSuccess
     }
 
+    /**
+     * Neon Tokyo OS: "Don't recommend channel" said to YouTube as well, signed in, with the card's
+     * second feedback token (the one its own menu has for the channel). False when the card has none
+     * or YouTube refused (function critic round 40: the channel was turned down on this TV alone).
+     */
+    suspend fun notChannel(item: YtVideo): Boolean = io {
+        if (account.value == null) return@io false
+        val token = item.raw?.feedbackToken2?.takeIf { it.isNotBlank() && it != item.raw?.feedbackToken } ?: return@io false
+        runCatching { items.markAsNotInterestedObserve(token).act().blockingSubscribe() }.isSuccess
+    }
+
     /** A page of a video's comments ([key] from its metadata, then each page's next key). */
     suspend fun comments(key: String): YtCommentPage? = io {
         runCatching { manager.commentsService.getCommentsObserve(key).off().awaitFirstOrNull() }
