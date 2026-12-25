@@ -2,6 +2,7 @@ package com.lumera.app.data.tmdb
 
 import android.util.Log
 import com.lumera.app.BuildConfig
+import com.lumera.app.data.RecentCache
 import com.lumera.app.data.model.tmdb.*
 import com.lumera.app.data.remote.TmdbApiService
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +11,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,11 +22,11 @@ class TmdbMetadataService @Inject constructor(
 ) {
     private val apiKey get() = BuildConfig.TMDB_API_KEY
 
-    private val enrichmentCache = ConcurrentHashMap<String, TmdbEnrichment>()
-    private val episodeCache = ConcurrentHashMap<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
-    private val personCache = ConcurrentHashMap<String, TmdbPersonDetail>()
-    private val recommendationsCache = ConcurrentHashMap<String, List<TmdbMetaPreview>>()
-    private val collectionCache = ConcurrentHashMap<String, List<TmdbMetaPreview>>()
+    private val enrichmentCache = RecentCache<String, TmdbEnrichment>(most = 80, forMs = 6 * RecentCache.HOUR_MS)
+    private val episodeCache = RecentCache<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>(most = 40, forMs = 6 * RecentCache.HOUR_MS)
+    private val personCache = RecentCache<String, TmdbPersonDetail>(most = 40, forMs = 24 * RecentCache.HOUR_MS)
+    private val recommendationsCache = RecentCache<String, List<TmdbMetaPreview>>(most = 80, forMs = 24 * RecentCache.HOUR_MS)
+    private val collectionCache = RecentCache<String, List<TmdbMetaPreview>>(most = 40, forMs = 24 * RecentCache.HOUR_MS)
 
     /**
      * Fetch full metadata enrichment for a title: details, credits, images, age ratings — all in parallel.

@@ -128,7 +128,7 @@ object YtMusicApi {
     }
 
     private val relatedIds = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val relatedRows = java.util.concurrent.ConcurrentHashMap<String, List<YtRow>>()
+    private val relatedRows = com.lumera.app.data.RecentCache<String, List<YtRow>>(most = 24, forMs = 6 * com.lumera.app.data.RecentCache.HOUR_MS)
 
     /**
      * Neon Tokyo OS: a song's Related, as YouTube Music's Now Playing has it: songs you might

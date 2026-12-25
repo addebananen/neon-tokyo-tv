@@ -37,7 +37,8 @@ object VodLibrary {
     // Soft, so a big library gives its memory back when the TV needs it; the lists stay on disk
     private var movies: SoftReference<Library>? = null
     private var series: SoftReference<Library>? = null
-    private val episodes = HashMap<String, List<VodEpisode>>()
+    // (two hours at the longest: a series still running gets new ones)
+    private val episodes = com.lumera.app.data.RecentCache<String, List<VodEpisode>>(most = 40, forMs = 2 * com.lumera.app.data.RecentCache.HOUR_MS)
 
     private val http by lazy {
         com.lumera.app.os.OsNet.builder()
