@@ -1261,8 +1261,9 @@ class YtModel(private val scope: CoroutineScope) {
                 val at = rows.indexOfFirst { it.title == osEn("Spellistor", "Playlists") }
                 if (at >= 0) rows.add(at + 1, cards) else rows.add(minOf(rows.size, 1), cards)
             }
-            // (signed in too, the channels not recommended here, last: function critic round 40)
-            if (com.lumera.app.os.NeonOs.active && YtEngine.account.value != null) turnedDownChannelsRow()?.let { rows += it }
+            // (signed in too, the channels not recommended here: function critic round 40; after the
+            // playlists, never last where the 40-row cut dropped it: function critic round 41)
+            if (com.lumera.app.os.NeonOs.active && YtEngine.account.value != null) turnedDownChannelsRow()?.let { down -> rows.add(afterPlaylists(rows), down) }
             // (Neon Tokyo OS: signed out, the library is what this TV kept: the lists saved here and
             // what was heard here; function critic round 17 found the tab only saying "Sign in")
             if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) {
@@ -1296,6 +1297,13 @@ class YtModel(private val scope: CoroutineScope) {
         turnedDownChannelsRow()?.let { add(it) }
     }
 
+    /** Where a row of the TV's own goes among the account's: after Playlists (and the TV's own playlists), else second. */
+    private fun afterPlaylists(rows: List<YtRow>): Int {
+        val p = rows.indexOfFirst { it.title == osEn("Spellistor", "Playlists") }
+        if (p < 0) return minOf(rows.size, 1)
+        return if (rows.getOrNull(p + 1)?.type == YtLocalLists.CARDS_TYPE) p + 2 else p + 1
+    }
+
     /** Neon Tokyo OS: the channels not recommended on this TV, as channel cards to let back (function critic round 40). */
     private fun turnedDownChannelsRow(): YtRow? =
         YtLocalLists.turnedDownChannels().takeIf { it.isNotEmpty() }?.let { YtRow("Channels not recommended", it, null, 0) }
@@ -1319,19 +1327,26 @@ class YtModel(private val scope: CoroutineScope) {
         if (!com.lumera.app.os.NeonOs.active) return
         val f = library.value
         if (f.loading || f.loadedAt == 0L) return
-        // (signed in, only the TV's own playlists row is the TV's to make again)
+        // (signed in, only the TV's own rows are the TV's to make again: its playlists, and the
+        // channels not recommended here, so one let back leaves the row at once; function critic
+        // round 41 found it listed until the next load)
         if (YtEngine.account.value != null) {
             val cards = YtLocalLists.cardsRow()
             val at = f.rows.indexOfFirst { it.type == YtLocalLists.CARDS_TYPE }
-            val rows = when {
+            val rows: MutableList<YtRow> = when {
                 at >= 0 && cards != null -> f.rows.toMutableList().also { it[at] = cards }
-                at >= 0 -> f.rows.filterIndexed { i, _ -> i != at }
-                cards != null -> f.rows.toMutableList().also { r ->
-                    val p = r.indexOfFirst { it.title == osEn("Spellistor", "Playlists") }
-                    r.add(if (p >= 0) p + 1 else minOf(r.size, 1), cards)
-                }
-                else -> return
+                at >= 0 -> f.rows.filterIndexed { i, _ -> i != at }.toMutableList()
+                cards != null -> f.rows.toMutableList().also { r -> r.add(afterPlaylists(r), cards) }
+                else -> f.rows.toMutableList()
             }
+            val down = turnedDownChannelsRow()
+            val d = rows.indexOfFirst { it.title == "Channels not recommended" && it.type == 0 }
+            when {
+                d >= 0 && down != null -> rows[d] = down
+                d >= 0 -> rows.removeAt(d)
+                down != null -> rows.add(afterPlaylists(rows), down)
+            }
+            if (rows == f.rows) return
             library.value = f.copy(rows = rows)
             return
         }
