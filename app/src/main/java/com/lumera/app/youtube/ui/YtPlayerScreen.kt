@@ -1338,7 +1338,7 @@ private fun ControlDeck(
                 Spacer(Modifier.width(16.dp))
             }
             // Neon Tokyo OS: one line for the title, and the words fade in as they arrive instead of popping
-            val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(200), label = "metaIn")
+            val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(if (os) 360 else 200), label = "metaIn")
             Box(Modifier.weight(1f)) {
                 val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
                 if (os && titleIn < 1f) {
