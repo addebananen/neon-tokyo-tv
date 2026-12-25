@@ -705,6 +705,11 @@ fun YtCard(
         val sub = when {
             channel -> video.subtitle
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
+        }.let { line ->
+            // (Neon Tokyo OS: a list with no line of its own says what it is, so its row keeps the
+            // others' height: a channel search's album list stood a line short; looks critic round 41, m-107)
+            if (com.lumera.app.os.NeonOs.active && line.isBlank() && video.kind == YtVideo.Kind.Playlist && !square && !vertical)
+                playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP") else line
         }
         if (sub.isNotEmpty() && !vertical) {
             // OS: a line too long for the card gives up its last part (how long ago) rather than
