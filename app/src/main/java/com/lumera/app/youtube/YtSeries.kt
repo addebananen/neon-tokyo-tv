@@ -33,8 +33,10 @@ internal object YtSeries {
 
     private fun key(t: String): String = t.lowercase().filter { it.isLetterOrDigit() }
 
-    /** What [title] says of itself as an episode (null: nothing). */
-    fun of(title: String): Episode? {
+    /** [title] taken apart: how it counts, the words before and after the number in its own part, and the other parts. */
+    private class Read(val kind: String, val season: Int, val number: Int, val before: String, val after: String, val others: List<String>)
+
+    private fun read(title: String): Read? {
         if (title.isBlank()) return null
         class Hit(val range: IntRange, val kind: String, val season: Int, val number: Int)
         val hit = SEASON_EPISODE.find(title)?.let { Hit(it.range, "episode", it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
@@ -50,13 +52,60 @@ internal object YtSeries {
         parts += from until title.length
         val mine = parts.firstOrNull { hit.range.first in it || hit.range.first + 1 in it } ?: return null
         val seasonHit = SEASON.find(title)?.takeIf { hit.season == 0 }
-        // (what comes before the number names the show; only when nothing does, what comes after it)
         val before = title.substring(mine.first, hit.range.first.coerceAtLeast(mine.first)).let { SEASON.replace(it, " ") }
         val after = title.substring((hit.range.last + 1).coerceIn(mine.first, mine.last + 1), mine.last + 1)
-        val show = key(before).ifEmpty { if (hit.kind.startsWith("of")) key(after) else "" }
-        val others = parts.filter { it !== mine }.map { key(SEASON.replace(title.substring(it.first, it.last + 1), " ")) }.filter { it.length >= 3 }.toSet()
-        return Episode(show, others, hit.kind, if (hit.season > 0) hit.season else seasonHit?.groupValues?.get(1)?.toIntOrNull() ?: 0, hit.number)
+        val others = parts.filter { it !== mine }.map { SEASON.replace(title.substring(it.first, it.last + 1), " ") }
+        return Read(hit.kind, if (hit.season > 0) hit.season else seasonHit?.groupValues?.get(1)?.toIntOrNull() ?: 0, hit.number, before, after, others)
     }
+
+    /** What [title] says of itself as an episode (null: nothing). */
+    fun of(title: String): Episode? {
+        val r = read(title) ?: return null
+        // (what comes before the number names the show; only when nothing does, what comes after it)
+        val show = key(r.before).ifEmpty { if (r.kind.startsWith("of")) key(r.after) else "" }
+        return Episode(show, r.others.map { key(it) }.filter { it.length >= 3 }.toSet(), r.kind, r.season, r.number)
+    }
+
+    /**
+     * What the show [titles] are episodes of is called: the words before the number, or the part of
+     * the title they all share ("" when neither says it).
+     */
+    fun name(titles: List<String>): String {
+        fun bare(t: String) = t.replace(Regex("""\s+"""), " ").trim(' ', '-', '\u2013', '\u2014', '(', '[', ')', ']', ',', '.', ':', '|')
+        val told = titles.mapNotNull { read(it) }
+        val before = told.map { bare(it.before).ifEmpty { if (it.kind.startsWith("of")) bare(it.after) else "" } }.filter { key(it).length >= 2 }
+        before.groupingBy { key(it) }.eachCount().maxByOrNull { it.value }?.let { (k, _) -> return before.first { key(it) == k } }
+        val others = told.firstOrNull()?.others.orEmpty().map { bare(it) }.filter { key(it).length >= 3 }
+        return (if (told.size > 1) others.firstOrNull { o -> told.all { t -> t.others.any { key(it) == key(o) } } } else null) ?: others.maxByOrNull { it.length } ?: ""
+    }
+
+    /** "Episode 8", "S2 E8", "Part 3 of 8": the number [title] wears (null: none). */
+    fun label(title: String): String? = of(title)?.let { e ->
+        val word = e.kind.replaceFirstChar { it.uppercaseChar() }
+        when {
+            e.kind == "#" -> "#${e.number}"
+            e.kind.startsWith("of ") -> "Part ${e.number} of ${e.kind.drop(3)}"
+            e.season > 0 -> if (e.kind == "episode") "S${e.season} E${e.number}" else "S${e.season} $word ${e.number}"
+            else -> "$word ${e.number}"
+        }
+    }
+
+    /**
+     * An episode's own name on its show's page, where the show's name stands over them all:
+     * "1. Early Computing" ([name] left out, the number first), the number alone when it has none.
+     */
+    fun ownName(title: String, name: String): String? {
+        val r = read(title) ?: return null
+        val e = of(title) ?: return null
+        fun bare(t: String) = t.replace(Regex("""\s+"""), " ").trim(' ', '-', '\u2013', '\u2014', '(', '[', ')', ']', ',', '.', ':', '|', '/')
+        val mine = key(name)
+        val said = (r.others + r.after).map { bare(it) }.filter { t -> key(t).let { it.length >= 2 && it != mine } }.distinctBy { key(it) }
+        if (said.isEmpty()) return label(title)
+        return (if (e.season > 0) "S${e.season} E${e.number}  \u00B7  " else "${e.number}. ") + said.joinToString("  \u00B7  ")
+    }
+
+    /** "All episodes", or parts, chapters, lessons, as [title] counts. */
+    fun allWord(title: String): String = "All " + nextWord(title).removePrefix("Next ") + "s"
 
     /** Whether [a] and [b] are episodes of one thing; from [oneList] (a playlist, one show's page) their numbers alone say so. */
     fun kin(a: Episode, b: Episode, oneList: Boolean = false): Boolean {
@@ -116,7 +165,7 @@ internal object YtSeries {
     }
 
     /** "Next episode" where [title] counts episodes, "Next part" where it counts parts. */
-    fun nextWord(title: String): String = when (of(title)?.kind) {
+    fun nextWord(title: String): String = when (of(title)?.kind?.let { if (it.startsWith("of ")) "part" else it }) {
         "part" -> "Next part"
         "chapter" -> "Next chapter"
         "lesson", "lecture" -> "Next lesson"
@@ -178,6 +227,12 @@ internal object YtSeries {
         while (m.size > MAX) m.remove(m.keys.first())
         persist()
         Log.i("NeonYouTube", if (next != null) "series: ${next.id} is next in Continue watching after ${video.id}" else "series: ${video.id} was the last of it")
+    }
+
+    /** The episodes waiting to be begun, each after one of its show seen to its end, the newest first. */
+    @Synchronized fun waiting(): List<YtVideo> {
+        val now = System.currentTimeMillis()
+        return all().values.filter { now - it.at < KEEP_MS && !LocalResume.seen(it.video.id) && it.video.id !in HomeRows.dropped }.sortedByDescending { it.at }.map { it.video }
     }
 
     /** [id] is an episode waiting to be begun, after one seen to its end. */

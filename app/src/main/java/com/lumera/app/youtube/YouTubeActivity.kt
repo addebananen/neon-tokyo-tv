@@ -94,6 +94,7 @@ class YouTubeActivity : ComponentActivity() {
         CoverArt.init(this)
         KeptPages.init(this)
         YtSeries.init(this)
+        YtShows.init(this)
         if (NeonOs.active) YtSession.init(this)
         YtPlayback.know(this)
         model = YtModel(lifecycleScope)
@@ -251,7 +252,7 @@ class YouTubeActivity : ComponentActivity() {
                                     (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
                             }
                         },
-                        contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId + (it as? YtScreen.MusicPage)?.id + (it as? YtScreen.ChannelSearch)?.channelId },
+                        contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId + (it as? YtScreen.Show)?.show?.id + (it as? YtScreen.MusicPage)?.id + (it as? YtScreen.ChannelSearch)?.channelId },
                         label = "screen"
                     ) { screen ->
                         // Only the screen coming in keeps focus; one fading out lets it go
@@ -259,6 +260,7 @@ class YouTubeActivity : ComponentActivity() {
                         when (screen) {
                             null -> Box(Modifier)
                             is YtScreen.Grid -> YtGridScreen(model, screen, open)
+                            is YtScreen.Show -> com.lumera.app.youtube.ui.YtShowScreen(model, screen, open)
                             is YtScreen.Channel -> YtChannelScreen(model, screen, open, onPlayAll = { videos, shuffle -> playVideos(videos, shuffle) })
                             YtScreen.Player -> YtPlayerScreen(
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
@@ -266,7 +268,8 @@ class YouTubeActivity : ComponentActivity() {
                                 onChannel = { id, name -> model.push(YtScreen.Channel(id, name)) },
                                 homeRows = { model.home.value.rows },
                                 active = arriving,
-                                covered = { com.lumera.app.youtube.ui.YtCardMenu.shown.value != null || model.partySheet.value || model.pendingAdd.value != null }
+                                covered = { com.lumera.app.youtube.ui.YtCardMenu.shown.value != null || model.partySheet.value || model.pendingAdd.value != null },
+                                onShow = { showOfPlaying() }
                             )
                             YtScreen.NowPlaying -> YtMusicScreen(
                                 // (Neon Tokyo OS: a menu or the party's card over it keeps the focus: the
@@ -514,6 +517,20 @@ class YouTubeActivity : ComponentActivity() {
         android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}")
         val place = com.lumera.app.youtube.ui.YtCardMenu.place
         closeCardMenu()
+        // (Neon Tokyo OS: a show followed here, from its card in Your series)
+        if (NeonOs.active && video.id.startsWith(YtShows.CARD)) {
+            val show = YtShows.now().firstOrNull { it.id == video.id }
+            when (action) {
+                com.lumera.app.youtube.ui.CardAction.Play -> show?.on?.let { openCard(it, null, false) }
+                com.lumera.app.youtube.ui.CardAction.Forget -> {
+                    YtShows.letGo(video.id)
+                    model.showsChanged()
+                    model.toast("${video.title.take(40)} is out of Your series until you watch it again")
+                }
+                else -> show?.let { openShow(it) }
+            }
+            return
+        }
         when (action) {
             // (a song in Up next plays from there, the queue kept as picking it would)
             com.lumera.app.youtube.ui.CardAction.Play -> if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Queue) YtPlayback.pickFromQueue(this, video) else openCard(video, null, false)
@@ -776,6 +793,7 @@ class YouTubeActivity : ComponentActivity() {
                 // function critic round 41)
                 model.toast(if (YtEngine.account.value != null) "$name can be recommended again here. Your YouTube account keeps its own choice" else "$name can be recommended again")
             }
+            com.lumera.app.youtube.ui.CardAction.Episodes -> YtShows.around(video)?.let { openShow(it) }
             com.lumera.app.youtube.ui.CardAction.FromFirst -> {
                 model.toast("Finding the first one\u2026")
                 lifecycleScope.launch {
@@ -965,6 +983,21 @@ class YouTubeActivity : ComponentActivity() {
         closeAddSheet()
     }
 
+    /** Neon Tokyo OS: a show's page, one page a show however it was come to. */
+    private fun openShow(show: YtShows.Show) {
+        android.util.Log.i("NeonYouTube", "show: page of \"${show.name.take(40)}\", ${show.known.size} known, on ${show.on?.id}")
+        model.popTo { (it as? YtScreen.Show)?.show?.id == show.id }
+        model.push(YtScreen.Show(show))
+    }
+
+    /** ... and of what is playing, from the player's More. */
+    private fun showOfPlaying() {
+        val s = YtPlayback.state.value
+        val v = s.video ?: return
+        YtShows.around(v.copy(channel = v.channel.ifBlank { s.channel }, channelId = v.channelId ?: s.channelId), v.title.takeIf { YtShows.hasPage(it) } ?: s.title)
+            ?.let { openShow(it) } ?: YtPlayback.say("No other episodes were found")
+    }
+
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
         if (NeonOs.active && video.id == MusicListens.MIX_SHUFFLED) { cardAction(YtVideo.bare(MusicListens.MIX_ID), com.lumera.app.youtube.ui.CardAction.PageShuffle); return }
         // Neon Tokyo OS: "Your mix" plays the Quick picks through, the radio going on after them
@@ -981,6 +1014,11 @@ class YouTubeActivity : ComponentActivity() {
             miniGrowing.value = false
             YtPlayback.playMix(this, songs)
             model.push(YtScreen.NowPlaying)
+            return
+        }
+        // Neon Tokyo OS: a show followed here opens its page of episodes ([YtShows])
+        if (NeonOs.active && video.id.startsWith(YtShows.CARD)) {
+            YtShows.now().firstOrNull { it.id == video.id }?.let { openShow(it) } ?: model.toast("That show is no longer in this TV\u2019s history")
             return
         }
         // Neon Tokyo OS: an evening dealt from Home, one video after another ([HomeLead])
@@ -1146,7 +1184,7 @@ class YouTubeActivity : ComponentActivity() {
     private fun playNow(video: YtVideo, row: YtRow?, asMusic: Boolean) {
         // Music plays on through the rest of its row (an album, a playlist, your liked songs)
         // ...and so does a video playlist opened on its own page
-        val fromList = model.stack.value.lastOrNull() is YtScreen.Grid
+        val fromList = model.stack.value.lastOrNull().let { it is YtScreen.Grid || it is YtScreen.Show }
         val queue = if ((asMusic || fromList) && row != null) row.items.dropWhile { it.key != video.key }.drop(1).filter { it.playable } else emptyList()
         mini.value = false
         miniGrowing.value = false
@@ -1325,6 +1363,10 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS test hook: the player's More, "Start from the first episode"
         if (intent?.getBooleanExtra("from_first", false) == true && ciBox) { intent.removeExtra("from_first"); YtPlayback.fromFirst(this) }
+        // Neon Tokyo OS test hook: the page of all the episodes of what is playing, and Your series
+        // with a single show in it
+        if (intent?.getBooleanExtra("show_page", false) == true && ciBox) { intent.removeExtra("show_page"); showOfPlaying() }
+        if (intent?.getBooleanExtra("show_one", false) == true && ciBox) { intent.removeExtra("show_one"); YtShows.least = 1; model.showsChanged() }
         // Neon Tokyo OS test hook: hours with no key pressed (the CI's shot of "Still watching?")
         if (intent?.hasExtra("bedtime") == true && ciBox) { YtNight.testBedtime = intent.getBooleanExtra("bedtime", false); intent.removeExtra("bedtime") }
         if (intent?.getBooleanExtra("night_test", false) == true && ciBox) { intent.removeExtra("night_test"); YtNight.test() }

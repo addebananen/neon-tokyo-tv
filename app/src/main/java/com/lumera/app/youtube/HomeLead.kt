@@ -36,9 +36,11 @@ internal object HomeLead {
         }
         extras.subs?.items?.firstOrNull { ok(it) && it.isLive }?.let { return Lead(Kind.Live, it, "Live from your channels", who(it), extras.subs) }
         extras.subs?.items?.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && FRESH.containsMatchIn(it.subtitle) }?.let { return Lead(Kind.New, it, "New from your channels", line(it), extras.subs) }
-        rows.filterNot { HomeRows.isShorts(it) }.forEach { r ->
+        // (signed out, what goes with the last video watched here comes before what everyone is shown)
+        val own = if (extras.becauseFirst) extras.because else emptyList()
+        (own + rows.filterNot { HomeRows.isShorts(it) }).forEach { r ->
             r.items.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && it.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(it) }
-                ?.let { return Lead(Kind.Pick, it, "Picked for you", line(it), r) }
+                ?.let { return Lead(Kind.Pick, it, if (own.any { o -> o === r }) r.title else "Picked for you", line(it), r) }
         }
         return null
     }

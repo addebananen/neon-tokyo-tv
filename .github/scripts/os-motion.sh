@@ -1271,6 +1271,25 @@ if [ ${#YTS[@]} -gt 0 ]; then
   for i in $(seq 1 14); do yt_log | grep -q "series: the first of" && break; sleep 1; done
   yt_log | grep -E "series: the first of" | tail -n 2 >> "$OUT/yt-series.txt" 2>&1 || true
   grep -qE "series: the first of [^ ]+ is O5nskjZ_GoI" "$OUT/yt-series.txt" || echo "::warning::The first episode was not found from a later one ($(tail -n 1 "$OUT/yt-series.txt" | cut -c1-200))"
+  # (and the show's own page from the player's More: every episode in order, the one to go on with
+  # in focus, then Home with the show as one card and what goes with what was watched; gap critic 2)
+  sleep 5
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez show_page true > /dev/null 2>&1
+  for i in $(seq 1 25); do yt_log | grep -q "show: [0-9]* episodes" && break; sleep 1; done
+  sleep 3
+  yshot yt-show-page
+  key DPAD_DOWN; key DPAD_DOWN; sleep 2
+  yshot yt-show-page-down
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  sleep 9
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez show_one true > /dev/null 2>&1
+  sleep 4
+  key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 2
+  yshot yt-home-shows
+  key DPAD_DOWN; sleep 2
+  yshot yt-home-because
+  yt_log | grep -E "show: |because you watched: |home leads with" | tail -n 12 > "$OUT/yt-shows.txt" 2>&1 || true
+  grep -qE "show: ([5-9]|[1-9][0-9]+) episodes" "$OUT/yt-shows.txt" || echo "::warning::A show's page found fewer than five of its episodes ($(grep "show: " "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
   key BACK; sleep 1
 fi
 

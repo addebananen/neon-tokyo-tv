@@ -44,7 +44,14 @@ data class Feed(
 data class HomeExtras(
     val resume: YtRow? = null, val shorts: YtRow? = null, val ready: Boolean = false, val subs: YtRow? = null,
     /** Neon Tokyo OS: what streams live now (YouTube's Live page), a row after the Shorts. */
-    val live: YtRow? = null
+    val live: YtRow? = null,
+    /** Neon Tokyo OS: the shows followed on this TV ([YtShows]), after where you left off. */
+    val series: YtRow? = null,
+    /**
+     * Neon Tokyo OS: what goes with the last long videos watched on this TV ([YtBecause]);
+     * [becauseFirst]: over YouTube's own rows, signed out, where those are the same for everyone.
+     */
+    val because: List<YtRow> = emptyList(), val becauseFirst: Boolean = false
 )
 
 /** How Home is laid out, apart from Compose so the tests can read it. */
@@ -102,6 +109,7 @@ object HomeRows {
         val shorts = (inFeed ?: extras.shorts)?.let { it.copy(title = "Shorts") }
         return buildList {
             extras.resume?.let { add(it) }
+            extras.series?.takeIf { it.items.isNotEmpty() }?.let { add(it) }
             // Neon Tokyo OS: the channels you chose come right after where you left off, what they
             // stream right now before what they have put up (gap critic, 25 Dec)
             extras.subs?.takeIf { it.items.isNotEmpty() }?.let { s ->
@@ -109,7 +117,10 @@ object HomeRows {
                 if (live.isNotEmpty()) add(YtRow("Live from your channels", live, null, 0))
                 s.copy(items = s.items - live.toSet()).takeIf { it.items.isNotEmpty() }?.let { add(it) }
             }
+            val because = extras.because.filter { it.items.isNotEmpty() }
+            if (extras.becauseFirst) addAll(because)
             addAll(rest.take(SHORTS_AT))
+            if (!extras.becauseFirst && rest.isNotEmpty()) addAll(because)
             if (shorts != null && rest.isNotEmpty()) add(if (com.lumera.app.os.NeonOs.active) shorts.copy(seat = "shorts") else shorts)
             extras.live?.takeIf { it.items.isNotEmpty() && rest.isNotEmpty() }?.let { add(it) }
             addAll(rest.drop(SHORTS_AT))
@@ -315,6 +326,8 @@ sealed interface YtScreen {
         val grows: kotlinx.coroutines.flow.Flow<*>? = null,
         val load: suspend () -> YtRow?
     ) : YtScreen
+    /** Neon Tokyo OS: a show's page, its episodes in order ([YtShows]). */
+    internal data class Show(val show: YtShows.Show) : YtScreen
     /** A channel's page; [avatar] is the picture the card that opened it showed (Neon Tokyo OS header). */
     data class Channel(val channelId: String, val title: String, val avatar: String? = null) : YtScreen
     data object Player : YtScreen
@@ -490,7 +503,9 @@ class YtModel(private val scope: CoroutineScope) {
         take("home", Kept.home) { p ->
             if (Kept.homeExtras.value.ready) return@take
             val x = p.extras
-            Kept.homeExtras.value = HomeExtras(resume = if (Kept.diskWho == KeptPages.who(null)) localResume() else x["resume"], shorts = x["shorts"], ready = true, subs = x["subs"], live = x["live"])
+            Kept.homeExtras.value = HomeExtras(resume = if (Kept.diskWho == KeptPages.who(null)) localResume() else x["resume"], shorts = x["shorts"], ready = true, subs = x["subs"], live = x["live"],
+                series = if (com.lumera.app.os.NeonOs.active) runCatching { YtShows.row() }.getOrNull() else null,
+                because = listOfNotNull(x["because1"]?.copy(seat = "because1"), x["because2"]?.copy(seat = "because2")), becauseFirst = Kept.diskWho == KeptPages.who(null))
         }
         take("music", Kept.music) { p -> if (Kept.musicMoods.value.isEmpty()) Kept.musicMoods.value = steadyMoods(p.moods) }
         take("subscriptions", Kept.subscriptions)
@@ -511,7 +526,7 @@ class YtModel(private val scope: CoroutineScope) {
                 // (never a guest's: the owner's stay on the disk for when they are back)
                 if (YtGuest.has() || YtGuest.turning || guestTurned()) return@collect
                 val x = homeExtras.value
-                val extras = if (tab == "home") listOf("resume" to x.resume, "shorts" to x.shorts, "subs" to x.subs, "live" to x.live).mapNotNull { (k, r) -> r?.let { k to it } }.toMap() else emptyMap()
+                val extras = if (tab == "home") listOf("resume" to x.resume, "shorts" to x.shorts, "subs" to x.subs, "live" to x.live, "because1" to x.because.getOrNull(0), "because2" to x.because.getOrNull(1)).mapNotNull { (k, r) -> r?.let { k to it } }.toMap() else emptyMap()
                 val moods = if (tab == "music") Kept.musicMoods.value else emptyList()
                 val who = HomeRows.accountKey()
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { KeptPages.write(tab, who, KeptPages.Page(v.loadedAt, v.rows, extras, moods)) }
@@ -556,6 +571,11 @@ class YtModel(private val scope: CoroutineScope) {
             // moved a tenth; the player's save every 30 s rebuilt both each time: round 20)
             var shown: List<Pair<String, Int>>? = null
             LocalResume.version.drop(1).debounce(1_500).collect {
+                seriesNow()
+                // (the first long video watched here, or the history cleared: at once, not at Home's next reload)
+                // (one that brought nothing is not asked for again at every save)
+                val none = LocalResume.history(1).isEmpty()
+                if (homeExtras.value.because.isEmpty() != none && (none || android.os.SystemClock.uptimeMillis() - becauseAt > 5 * 60_000L)) becauseNow()
                 if (YtEngine.account.value != null) return@collect
                 val now = (LocalResume.history() + LocalResume.watching()).map { it.id to it.watchedPercent / 10 }
                 if (now == shown) return@collect
@@ -724,6 +744,7 @@ class YtModel(private val scope: CoroutineScope) {
 
     fun undropCard(id: String) {
         droppedIds -= id
+        if (com.lumera.app.os.NeonOs.active) becauseNow()
         val places = droppedFrom.remove(id) ?: return
         places.forEach { (f, title, at) ->
             f.update { feed ->
@@ -740,6 +761,7 @@ class YtModel(private val scope: CoroutineScope) {
         // (what is recommended only: Library and Subscriptions are one's own and stay as they are,
         // as YouTube's "Don't recommend channel" leaves them; function critic round 40)
         homeExtras.update { x -> x.shorts?.takeIf { r -> r.items.any(out) }?.let { r -> x.copy(shorts = r.copy(items = r.items.filterNot(out))) } ?: x }
+        homeExtras.update { x -> if (x.because.none { r -> r.items.any(out) }) x else x.copy(because = x.because.map { r -> r.copy(items = r.items.filterNot(out)) }) }
         // (and the music tab's rows of one's own keep their songs: Listen again, the likes, the
         // playlists and what is saved here; function critic round 43 found them stripped)
         val own = setOf("Listen again", "Lyssna igen", "Liked songs", "Gillade låtar", "Liked on this TV", "Gillat på TV:n",
@@ -756,6 +778,7 @@ class YtModel(private val scope: CoroutineScope) {
     fun dropCard(id: String) {
         val os = com.lumera.app.os.NeonOs.active
         if (os) droppedIds += id
+        if (os) homeExtras.update { x -> if (x.because.none { r -> r.items.any { it.id == id } }) x else x.copy(because = x.because.map { r -> r.copy(items = r.items.filterNot { it.id == id }) }) }
         val places = ArrayList<Triple<MutableStateFlow<Feed>, String, Pair<Int, YtVideo>>>()
         listOf(home, explore, music, library, subscriptions, searchResults).forEach { f ->
             // (a row left with nothing is let go, as before: there is no row to put it back into)
@@ -1190,6 +1213,8 @@ class YtModel(private val scope: CoroutineScope) {
         extrasJob?.cancel()
         extrasJob = scope.launch {
             val signedIn = YtEngine.account.value != null
+            launch { seriesNow() }
+            becauseNow()
             val shorts = launch {
                 runCatching { YtEngine.shorts() }.getOrNull()?.let { s ->
                     // (nor a channel's turned down here: function critic round 40)
@@ -1220,6 +1245,34 @@ class YtModel(private val scope: CoroutineScope) {
                 if (com.lumera.app.os.NeonOs.active && YtFollows.all().isNotEmpty()) launch { followedNow() }
             }
             shorts.join()
+        }
+    }
+
+    /** Neon Tokyo OS: Home's "Your series" as the shows followed here stand now. */
+    private suspend fun seriesNow() {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { YtShows.row() }.getOrNull() }
+        homeExtras.update { it.copy(series = pinned(it.series, r)) }
+    }
+
+    /** ... and a show taken out of it. */
+    fun showsChanged() { scope.launch { seriesNow() } }
+
+    private var becauseJob: Job? = null
+    private var becauseAt = 0L
+
+    /** Neon Tokyo OS: Home's "Because you watched ..." rows, made (again) from what was watched here last. */
+    private fun becauseNow() {
+        if (!com.lumera.app.os.NeonOs.active) return
+        becauseJob?.cancel()
+        becauseAt = android.os.SystemClock.uptimeMillis()
+        becauseJob = scope.launch {
+            val signedOut = YtEngine.account.value == null
+            val besides = homeExtras.value.resume?.items.orEmpty().mapTo(HashSet()) { it.id }
+            val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                try { YtBecause.rows(if (signedOut) 2 else 1, besides) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Log.w("NeonYouTube", "because you watched: nothing", e); null }
+            } ?: return@launch
+            homeExtras.update { x -> x.copy(because = rows.mapIndexed { i, r -> pinned(x.because.getOrNull(i)?.takeIf { it.title == r.title }, r) ?: r }, becauseFirst = signedOut) }
         }
     }
 

@@ -233,6 +233,12 @@ internal object LocalResume {
         return places.containsKey(id) || id in finished
     }
 
+    /** Seen to its end here, and not begun again. */
+    @Synchronized fun done(id: String): Boolean {
+        load()
+        return id in finished && !places.containsKey(id)
+    }
+
     /** The night's videos taken back: [video] is where someone was last awake, at [posMs], and [after] followed by themselves ([YtNight]). */
     @Synchronized fun dozed(video: YtVideo, posMs: Long, after: Set<String>) {
         if (!keeping()) return

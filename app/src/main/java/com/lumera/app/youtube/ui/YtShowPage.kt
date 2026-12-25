@@ -1,0 +1,149 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lumera.app.youtube.LocalResume
+import com.lumera.app.youtube.YtModel
+import com.lumera.app.youtube.YtScreen
+import com.lumera.app.youtube.YtSeries
+import com.lumera.app.youtube.YtShows
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.delay
+
+/** Neon Tokyo OS: what a card calls its video, where the page already says part of its name (null: its title). */
+internal val LocalYtTitleAs = androidx.compose.runtime.staticCompositionLocalOf<((YtVideo) -> String?)?> { null }
+
+/**
+ * Neon Tokyo OS: a show's page: its name and whose it is over the picture of the episode to go on
+ * with, that episode a press away, and every episode found in its order, each with how far it was
+ * seen here. It opens at once with the episodes known on this TV and fills in as the channel's own
+ * are found ([YtShows.find]), the card in focus staying where it is.
+ */
+@Composable
+internal fun YtShowScreen(model: YtModel, screen: YtScreen.Show, open: OpenCard) {
+    val show = screen.show
+    DisposableEffect(Unit) { YtFocusSpot.holdSmall(show, true); onDispose { YtFocusSpot.holdSmall(show, false) } }
+    var looking by remember(show.id) { mutableStateOf(!YtShows.complete(show)) }
+    var again by remember(show.id) { mutableStateOf(0) }
+    LaunchedEffect(show.id, again) {
+        looking = !YtShows.complete(show)
+        YtShows.find(show)
+        looking = false
+    }
+    // (the network back: what it couldn't find then is looked for again)
+    LaunchedEffect(show.id) { model.networkBack.collect { if (!YtShows.complete(show)) again++ } }
+    val grown by YtShows.grown.collectAsState()
+    val seenNow by LocalResume.version.collectAsState()
+    val row = remember(show, grown, seenNow) { YtShows.page(show) }
+    val items = row.items
+    val on = remember(row) { YtShows.goOn(show, items) }
+    val at = items.indexOfFirst { it.id == on?.id }.coerceAtLeast(0)
+    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = at)
+    val here = remember { FocusRequester() }
+    // The episode to go on with has the focus, until a key says otherwise
+    var moved by remember(show.id) { mutableStateOf(false) }
+    LaunchedEffect(on?.id, items.isEmpty()) {
+        if (moved || items.isEmpty()) return@LaunchedEffect
+        delay(60)
+        runCatching { grid.scrollToItem(at) }
+        delay(30)
+        runCatching { here.requestFocus() }
+    }
+    val names = remember(row) { items.associate { it.id to YtSeries.ownName(it.title, show.name) } }
+    val titleAs: (YtVideo) -> String? = remember(names) { { v: YtVideo -> names[v.id] } }
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { moved = true; false }) {
+        YtBackground()
+        val face = on ?: items.firstOrNull()
+        if (face != null) {
+            var step by remember(face.id) { mutableStateOf(0) }
+            // (its sharpest still; one that was never made gives way to the one every video has)
+            listOf("maxresdefault", "hq720", "hqdefault").getOrNull(step)?.let { size ->
+                ArtistHero("https://i.ytimg.com/vi/${face.id}/$size.jpg", { 0f }, what = "show") { step++ }
+            }
+        }
+        Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
+            Column(Modifier.padding(start = YtPageGutter).widthIn(max = 560.dp)) {
+                Text("SERIES", style = YtType.eyebrow(11.sp))
+                Text(show.name, style = YtType.headline(28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val word = items.firstOrNull()?.let { YtSeries.allWord(it.title).removePrefix("All ") } ?: "episodes"
+                val seen = items.count { it.watchedPercent >= 95 }
+                Text(
+                    listOfNotNull(
+                        show.channel.trim().takeIf { it.isNotEmpty() },
+                        if (looking) "Finding the $word\u2026" else "${items.size} ${if (items.size == 1) word.removeSuffix("s") else word}",
+                        if (seen > 0) "$seen seen" else null
+                    ).joinToString("  \u00B7  "),
+                    style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            Row(Modifier.padding(start = YtPageGutter, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val first = items.firstOrNull()
+                if (on != null) TextChip("${if (on.watchedPercent in 1..94) "Continue" else "Play"} ${said(on.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { open(on, row, false) }
+                if (first != null && first.id != on?.id) TextChip("${if (on == null) "Play again from" else "Start from"} ${said(first.title)}", lit = on == null) { open(first, row, false) }
+            }
+            CompositionLocalProvider(LocalYtTitleAs provides titleAs, LocalYtOwnChannel provides show.channel.trim().ifEmpty { null }) {
+                LazyVerticalGrid(
+                    state = grid,
+                    modifier = Modifier
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            if (grid.canScrollBackward) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()), blendMode = BlendMode.DstIn)
+                        },
+                    columns = GridCells.Fixed(4),
+                    contentPadding = PaddingValues(start = YtPageGutter, end = YtPageGutter, top = 12.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(26.dp)
+                ) {
+                    itemsIndexed(items, key = { _, v -> v.id }) { i, v ->
+                        YtCard(
+                            v, onClick = { open(v, row, false) }, onFocused = { model.focused.value = v },
+                            modifier = if (i == at) Modifier.focusRequester(here) else Modifier, fill = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "episode 8", "S2 E8": an episode's number inside a sentence. */
+private fun said(title: String): String {
+    val l = YtSeries.label(title) ?: return "it"
+    return if (l.length > 1 && l[1].isLowerCase()) l.replaceFirstChar { it.lowercaseChar() } else l
+}

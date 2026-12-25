@@ -161,7 +161,9 @@ enum class CardAction {
     /** Neon Tokyo OS: the card's channel never recommended on this TV, or let back (function critic round 39). */
     NotChannel, RestoreChannel,
     /** Neon Tokyo OS: an episode's card: the first one of its show, found on its channel ([com.lumera.app.youtube.YtSeries]). */
-    FromFirst
+    FromFirst,
+    /** ... and the page of all of them, in order ([com.lumera.app.youtube.YtShows]). */
+    Episodes
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -240,6 +242,13 @@ private fun actionsFor(
 ): List<Pair<CardAction, String>> = buildList {
     // (Neon Tokyo OS: "Your mix" is played, nothing more: no page, channel or list of YouTube's)
     if (video.id == com.lumera.app.youtube.MusicListens.MIX_ID) { add(CardAction.Play to "Play your mix"); add(CardAction.PageShuffle to "Shuffle your mix"); return@buildList }
+    // (a show followed here: the episode it is at, all of them, or out of the row)
+    if (video.id.startsWith(com.lumera.app.youtube.YtShows.CARD)) {
+        add(CardAction.Play to if (video.watchedPercent > 0) "Go on watching" else "Play the next one")
+        add(CardAction.Episodes to "All episodes")
+        add(CardAction.Forget to "Remove from Your series")
+        return@buildList
+    }
     // (the way back to the music: gone on with, or let go)
     if (video.id == com.lumera.app.youtube.YtSession.CARD) { add(CardAction.Play to "Go on listening"); add(CardAction.Forget to "Let it go"); return@buildList }
     // (an artist's mix from "Mixed for you" likewise: function critic round 42)
@@ -352,6 +361,8 @@ private fun actionsFor(
             // (Neon Tokyo OS: an episode met in the middle of its show: gap critic, 25 Dec)
             if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive && !video.isShorts && com.lumera.app.youtube.YtSeries.hasFirst(video.title))
                 add(CardAction.FromFirst to com.lumera.app.youtube.YtSeries.firstWord(video.title))
+            if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive && !video.isShorts && !video.isUpcoming && com.lumera.app.youtube.YtShows.hasPage(video.title))
+                add(CardAction.Episodes to com.lumera.app.youtube.YtSeries.allWord(video.title))
             add(CardAction.Listen to "Listen (sound only)")
             // (Neon Tokyo OS: with nothing playing too, then starting it, a video as a video:
             // function critic round 15 found a video's queue rows missing until something played)

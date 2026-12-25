@@ -1,0 +1,79 @@
+package com.lumera.app.youtube
+
+import android.util.Log
+
+/**
+ * Neon Tokyo OS: Home's "Because you watched ...": what YouTube itself puts beside the last long
+ * videos watched on this TV (gap critic, 25 Dec: signed out, Home stood on four shelves that were
+ * the same for everyone).
+ */
+internal object YtBecause {
+    private const val KEEP_MS = 6 * 3_600_000L
+    private const val BACK_MS = 21L * 24 * 3_600_000
+
+    private class Kept(val at: Long, val items: List<YtVideo>)
+    private val kept = LinkedHashMap<String, Kept>()
+
+    /**
+     * The videos to go from, the newest first, at most [max]: watched for real ([share] of a hundred
+     * or to the end), six minutes or longer, no music, one from a channel, within three weeks of [now].
+     */
+    fun seeds(history: List<YtVideo>, seenAt: (String) -> Long, now: Long, max: Int, share: Int = 30): List<YtVideo> =
+        history.filter { v ->
+            v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isLive && v.badge != "WAS LIVE" && v.watchedPercent >= share &&
+                (v.durationMs == 0L || v.durationMs >= 6 * 60_000L) && HomeRows.goesOn(v) && now - seenAt(v.id) < BACK_MS
+        }.distinctBy { v -> (v.channelId ?: v.channel).ifBlank { v.id } }.take(max)
+
+    /** What of [among] to show for [seed]: videos to watch, none of it seen, turned down or there already ([not]). */
+    fun picks(seed: YtVideo, among: List<YtVideo>, not: (YtVideo) -> Boolean): List<YtVideo> {
+        val by = HashMap<String, Int>()
+        return among.filter { v -> v.playable && v.kind == YtVideo.Kind.Video && v.id != seed.id && !v.isShorts && !v.isUpcoming && !not(v) && !HomeRows.looksLikeMusic(v) }
+            .distinctBy { it.id }
+            // (never a row of one channel's alone: its own page has them)
+            .filter { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! <= 4 }.take(16)
+    }
+
+    /** "Because you watched Harbour Days": the show's name, or the title's own first part, cut at a word. */
+    fun title(v: YtVideo): String {
+        val show = if (YtSeries.of(v.title) != null) YtSeries.name(listOf(v.title)).takeIf { it.length >= 5 }.orEmpty() else ""
+        val whole = show.ifEmpty { v.title.trim() }
+        val first = whole.split(Regex("""\s*[|\u2502\uFF5C]\s*|\s[-\u2013\u2014]\s""")).firstOrNull { it.isNotBlank() }?.trim() ?: whole
+        val said = if (first.length >= 8) first else whole
+        val cut = if (said.length <= MOST) said else said.take(MOST + 1).substringBeforeLast(' ', said.take(MOST)).trimEnd(' ', ',', ':', ';', '-', '\u2013', '(', '&').replace(DANGLING, "")
+        return "Because you watched $cut"
+    }
+
+    private const val MOST = 46
+    /** Small words a cut name never ends on. */
+    private val DANGLING = Regex("""(\s+(and|or|the|of|for|a|an|in|on|to|with|from|och|i|p\u00E5|av|med|en|ett|f\u00F6r|till|der|die|das|und|de|la|el|et|y))+$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The rows as they are now, at most [max] ([besides]: what stands on the page already). Null:
+     * YouTube didn't answer, so what is there stays.
+     */
+    suspend fun rows(max: Int, besides: Set<String>): List<YtRow>? {
+        val now = System.currentTimeMillis()
+        val seeds = seeds(LocalResume.history(80), { LocalResume.whenSeen(it) }, now, max + 1)
+        if (seeds.isEmpty()) return emptyList()
+        val nope = YtLocalLists.nope()
+        val shown = HashSet(besides)
+        val out = ArrayList<YtRow>()
+        var lost = false
+        for (seed in seeds) {
+            if (out.size >= max) break
+            val had = synchronized(kept) { kept[seed.id]?.takeIf { now - it.at < KEEP_MS } }
+            val all = had?.items ?: run {
+                val meta = YtEngine.metadata(seed)
+                if (meta == null) lost = true
+                meta?.suggestions.orEmpty().flatMap { g -> g.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) } }.map { it.copy(raw = null) }
+                    .also { l -> if (l.isNotEmpty()) synchronized(kept) { kept[seed.id] = Kept(now, l); while (kept.size > 12) kept.remove(kept.keys.first()) } }
+            }
+            val picks = picks(seed, all) { v -> v.id in shown || v.id in nope || v.id in HomeRows.dropped || LocalResume.seen(v.id) || YtLocalLists.channelTurnedDown(v) }
+            if (picks.size < 5) continue
+            shown += picks.map { it.id }
+            out += YtRow(title(seed), picks, null, 0, seat = "because${out.size + 1}")
+        }
+        Log.i("NeonYouTube", "because you watched: ${out.size} rows from ${seeds.size} videos${if (lost) ", some didn't answer" else ""}")
+        return if (out.isEmpty() && lost) null else out
+    }
+}

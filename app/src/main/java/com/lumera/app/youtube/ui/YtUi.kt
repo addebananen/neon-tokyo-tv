@@ -656,10 +656,12 @@ fun YtCard(
         // Home and cleaned in the player's browse view; looks critic round 40, m-90/m-95)
         // (and broken simply, a dash still keeps to the word before it, the line free to break after
         // it, so no line starts with "- ": looks critic round 40, m-108)
-        val titleText = if (osTitle) remember(video.title, plainTitle, ownName) {
+        // (on its show's page an episode goes by its own name, its number first: [YtShowScreen])
+        val calledAs = LocalYtTitleAs.current?.invoke(video)
+        val titleText = if (osTitle) remember(video.title, plainTitle, ownName, calledAs) {
             // (the channel's own name taken off the raw title first, then cleaned)
-            val bare = withoutOwnName(video.title, ownName)
-            val clean = if (video.kind == YtVideo.Kind.Video || video.kind == YtVideo.Kind.Music) playerTitle(bare) else bare
+            val bare = calledAs ?: withoutOwnName(video.title, ownName)
+            val clean = if (calledAs != null) bare else if (video.kind == YtVideo.Kind.Video || video.kind == YtVideo.Kind.Music) playerTitle(bare) else bare
             val t0 = halfWidthLatin(clean); val t = if (video.isLive) liveTitle(t0) else t0
             hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) dashToWordBefore(it) else titleBreaks(it) }
         } else video.title

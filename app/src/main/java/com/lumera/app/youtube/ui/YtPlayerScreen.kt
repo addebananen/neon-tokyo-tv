@@ -170,6 +170,8 @@ private const val MORE_NO_COMMENTS = 104
 private const val MORE_NOT_INTERESTED = 106
 private const val MORE_NOT_CHANNEL = 107
 private const val MORE_FROM_FIRST = 110
+/** Neon Tokyo OS: the page of the show the video is an episode of ([com.lumera.app.youtube.YtShows]). */
+private const val MORE_SHOW = 120
 private const val MORE_SHORTS_FLOW = 111
 /** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
 private const val SET_AUTOPLAY = 103
@@ -202,7 +204,9 @@ fun YtPlayerScreen(
     /** Neon Tokyo OS: the screen in front (false while it fades out under the next one) */
     active: Boolean = true,
     /** Neon Tokyo OS: a sheet of the app's own over the player holds the remote (a card's menu, the party) */
-    covered: () -> Boolean = { false }
+    covered: () -> Boolean = { false },
+    /** Neon Tokyo OS: the page of all the episodes of what is playing asked for from More */
+    onShow: () -> Unit = {}
 ) {
     com.lumera.app.ui.motion.FreeKeys()
     val context = LocalContext.current
@@ -1177,6 +1181,7 @@ fun YtPlayerScreen(
                     MORE_NOT_INTERESTED -> { YtPlayback.notInterested(); closeMenu() }
                     MORE_NOT_CHANNEL -> { YtPlayback.notChannel(); closeMenu() }
                     MORE_FROM_FIRST -> { YtPlayback.fromFirst(context); closeMenu() }
+                    MORE_SHOW -> { closeMenu(); onShow() }
                     // (it stays open, as Autoplay's switch in Settings does)
                     MORE_SHORTS_FLOW -> { shortsFlowOn.value = !shortsFlowOn.value; YtPlayback.shortsFlow(context, shortsFlowOn.value) }
                     else -> openMenu(Menu.values()[key], fromSettings = true)
@@ -2638,6 +2643,9 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         val counted = now.video?.title?.takeIf { com.lumera.app.youtube.YtSeries.hasFirst(it) } ?: now.title
         if (com.lumera.app.os.NeonOs.active && !now.music && !now.shorts && now.video?.isLive == false && com.lumera.app.youtube.YtSeries.hasFirst(counted))
             add(PickItem(MORE_FROM_FIRST, com.lumera.app.youtube.YtSeries.firstWord(counted), toggle = true))
+        val shown = now.video?.title?.takeIf { com.lumera.app.youtube.YtShows.hasPage(it) } ?: now.title
+        if (com.lumera.app.os.NeonOs.active && !now.music && !now.shorts && now.video?.isLive == false && com.lumera.app.youtube.YtShows.hasPage(shown))
+            add(PickItem(MORE_SHOW, com.lumera.app.youtube.YtSeries.allWord(shown)))
         if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
         // (always named, saying why when there are none to open: looks critic round 13 found More
         // two rows long, the comments gone without a word)

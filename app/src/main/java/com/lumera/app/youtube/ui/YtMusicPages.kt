@@ -531,7 +531,7 @@ private fun ArtistPage(
  * up, in pixels.
  */
 @Composable
-private fun ArtistHero(url: String, scrolled: () -> Float) {
+internal fun ArtistHero(url: String, scrolled: () -> Float, what: String = "artist", onFail: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var came by remember(url) { mutableStateOf(false) }
     val shown by animateFloatAsState(if (came) 1f else 0f, androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearOutSlowInEasing), label = "artistHero")
@@ -567,10 +567,10 @@ private fun ArtistHero(url: String, scrolled: () -> Float) {
                 // (it settles into its place as it comes)
                 modifier = Modifier.fillMaxSize().graphicsLayer { val s = 1.06f - 0.06f * shown; scaleX = s; scaleY = s },
                 onSuccess = { s ->
-                    if (!came) android.util.Log.i("NeonYouTube", "artist: a wide picture, ${s.result.drawable.intrinsicWidth} x ${s.result.drawable.intrinsicHeight}")
+                    if (!came) android.util.Log.i("NeonYouTube", "$what: a wide picture, ${s.result.drawable.intrinsicWidth} x ${s.result.drawable.intrinsicHeight}")
                     came = true
                 },
-                onError = { android.util.Log.w("NeonYouTube", "artist: the wide picture didn't come") }
+                onError = { android.util.Log.w("NeonYouTube", "$what: the wide picture didn't come"); onFail() }
             )
         }
     }
