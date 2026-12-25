@@ -190,10 +190,11 @@ internal object YtNight {
 
     /** Continue watching holds [from] where a key was last pressed, not where the night ended. */
     private fun remember(from: YtVideo) {
-        LocalResume.dozed(from, place(), slept - from.id)
+        val at = place()
+        LocalResume.dozed(from, at, slept - from.id)
         YtSeries.back(from)
-        if (YtEngine.account.value != null && !YtGuest.has()) YtEngine.saveProgress(from.id, place() / 1000f)
-        Log.i("NeonYouTube", "night: Continue watching holds ${from.id} at ${place() / 1000} s, where a key was last pressed")
+        if (YtEngine.account.value != null && !YtGuest.has()) scope.launch { YtEngine.saveProgress(from.id, at / 1000f) }
+        Log.i("NeonYouTube", "night: Continue watching holds ${from.id} at ${at / 1000} s, where a key was last pressed")
     }
 
     /** YouTube is in front: only then is there a screen to turn black, and keys to be seen. */
