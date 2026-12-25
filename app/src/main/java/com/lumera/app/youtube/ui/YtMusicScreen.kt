@@ -325,7 +325,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 start = if (NeonOs.active) 56.dp else 72.dp,
                 end = if (NeonOs.active) 56.dp else 48.dp,
                 top = if (NeonOs.active) 32.dp else 40.dp,
-                bottom = if (NeonOs.active) 28.dp else 32.dp
+                bottom = if (NeonOs.active) 36.dp else 32.dp
             )
         ) {
             // Left: the record and the song. The sleeve takes what the title, the bar and the buttons
@@ -383,9 +383,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                             return@AnimatedContent
                         }
                         Column {
-                            Text(title, style = Yt.body(26.sp, Color.White, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            CutText(title, style = Yt.body(26.sp, Color.White, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                                Text(
+                                CutText(
                                     artist, style = Yt.body(16.sp, Color.White.copy(alpha = 0.7f), FontWeight.Medium),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                                 )
@@ -415,7 +415,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        DeckSlot(disc) { DeckButton(Icons.Rounded.Shuffle, if (now.shuffled) "Shuffle on" else "Shuffle", lit = now.shuffled, compact = true, disc = disc) { YtPlayback.toggleShuffle() } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.Shuffle, if (now.shuffled) "Shuffle on" else "Shuffle", lit = now.shuffled, compact = true, disc = disc, labelStart = true) { YtPlayback.toggleShuffle() } }
                         Spacer(Modifier.width(inner))
                         DeckSlot(disc) { DeckButton(Icons.Rounded.SkipPrevious, "Previous", compact = true, disc = disc) { YtPlayback.previous(context) } }
                         Spacer(Modifier.width(inner))
@@ -477,9 +477,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     label = "song"
                 ) { _ ->
                     Column {
-                        Text(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(now.title) else now.title, style = YtType.display(30.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        CutText(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(now.title) else now.title, style = YtType.display(30.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                            Text(now.channel, style = Yt.body(19.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (NeonOs.active) Modifier.weight(1f, fill = false) else Modifier)
+                            CutText(now.channel, style = Yt.body(19.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (NeonOs.active) Modifier.weight(1f, fill = false) else Modifier)
                             now.video?.let { v -> now.addedBy[v.id] }?.let { by ->
                                 if (NeonOs.active) {
                                     Text("  \u00B7  ", style = Yt.body(19.sp, Yt.Muted, FontWeight.Medium), maxLines = 1)
@@ -947,7 +947,7 @@ private fun PartyCard(info: YtParty.Info) {
                 // (Neon Tokyo OS: the whole address, on two lines where it needs them: never cut;
                 // looks critic round 6 found it ending in "…")
                 // (quiet, broken after the host's name: looks critic round 17, m-130)
-                Text(if (NeonOs.active) info.shortUrl.replaceFirst(".io/", ".io/\u200B") else info.shortUrl, style = Yt.body(if (NeonOs.active) 13.sp else 14.sp, if (NeonOs.active) Yt.Muted else Yt.Text, if (NeonOs.active) FontWeight.Normal else FontWeight.Medium), maxLines = if (NeonOs.active) 2 else 1, overflow = TextOverflow.Ellipsis)
+                CutText(if (NeonOs.active) info.shortUrl.replaceFirst(".io/", ".io/\u200B") else info.shortUrl, style = Yt.body(if (NeonOs.active) 13.sp else 14.sp, if (NeonOs.active) Yt.Muted else Yt.Text, if (NeonOs.active) FontWeight.Normal else FontWeight.Medium), maxLines = if (NeonOs.active) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
             if (NeonOs.active) Spacer(Modifier.width(12.dp))
             if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(if (NeonOs.active) 84.dp else 96.dp).clip(RoundedCornerShape(10.dp)))
@@ -973,7 +973,7 @@ private fun PartyCard(info: YtParty.Info) {
         // goes: function critic round 25 saw the card jump)
         AnimatedContent(info.lastEvent?.takeIf { newsOn }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent",
             modifier = if (NeonOs.active) Modifier.height(22.dp) else Modifier) { e ->
-            if (e != null) Text("♪ $e", style = Yt.body(13.sp, Yt.Sun, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            if (e != null) CutText("♪ $e", style = Yt.body(13.sp, Yt.Sun, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -1131,11 +1131,11 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                 }
                 list.forEachIndexed { r, row ->
                     item(key = "h$r") {
-                        if (NeonOs.active) Text(
+                        if (NeonOs.active) CutText(
                             row.title.uppercase(), style = YtType.eyebrow(11.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 8.dp, top = if (r == 0) 0.dp else 14.dp, bottom = 4.dp)
                         )
-                        else Text(
+                        else CutText(
                             row.title, style = Yt.body(12.sp, Color.White.copy(alpha = 0.62f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 8.dp, top = if (r == 0) 0.dp else 14.dp, bottom = 4.dp)
                         )
@@ -1205,13 +1205,13 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
             modifier = Modifier.size(44.dp).clip(if (artist) CircleShape else RoundedCornerShape(6.dp)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(com.lumera.app.launcher.keepLastWord(v.title), style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CutText(com.lumera.app.launcher.keepLastWord(v.title), style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium))
             val second = when (v.kind) {
                 YtVideo.Kind.Channel -> "Artist"
                 YtVideo.Kind.Playlist -> listOfNotNull(playlistWord(v).lowercase().replaceFirstChar { it.uppercase() }, v.channel.ifBlank { null }).joinToString("  \u00b7  ")
                 else -> v.channel
             }
-            if (second.isNotBlank()) Text(second, style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (second.isNotBlank()) CutText(second, style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
         // (a song's length at the row's end, as the queue's rows have it: looks critic round 16)
         // (as wide as the length itself, the title running to 12 dp short of it: a 56 dp column cut
@@ -1357,7 +1357,10 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                 // (and the first line a step brighter while the dots breathe, so the words read in
                 // order, never one flat grey: whole-OS critic round 55, m-124/127/128)
                 LyricLine(line.text, lyrics.synced, {
-                    if (current < 0) (if (NeonOs.active && lyrics.synced) (if (i == 0) 0.8f else 0.45f) else 1f)
+                    // (Neon Tokyo OS: before the first sung line the dots are the lit line, the first
+                    // words only a step ahead of the rest: looks critic round 31 found the dots grey
+                    // while the next line glowed, m-143)
+                    if (current < 0) (if (NeonOs.active && lyrics.synced) (if (i == 0) 0.55f else 0.4f) else 1f)
                     // (the lines around it further back, so the sung one stands out from across the
                     // room: looks critic round 13 read 55 % against 100 % as nearly the same, m-127)
                     else if (i == current) 1f else if (i < current) (if (NeonOs.active) 0.26f else 0.32f) else if (NeonOs.active) 0.36f else 0.55f
@@ -1377,13 +1380,24 @@ private fun LyricsIntro(waiting: Boolean) {
     val pulse = remember { androidx.compose.animation.core.Animatable(0.4f) }
     LaunchedEffect(waiting) {
         if (!waiting) { pulse.animateTo(0f, tween(300)); return@LaunchedEffect }
+        // (Neon Tokyo OS: breathing between lit and nearly lit, never as grey as the lines to come)
+        // (by their size more than their light, held near white: looks critic round 32 still read
+        // them as grey caught mid-breath, m-143)
+        val low = if (NeonOs.active) 0.85f else 0.4f
         while (true) {
-            pulse.animateTo(0.95f, tween(800))
-            pulse.animateTo(0.4f, tween(800))
+            pulse.animateTo(if (NeonOs.active) 1f else 0.95f, tween(800))
+            pulse.animateTo(low, tween(800))
         }
     }
     // (the dots of every gap at one size: looks critic round 17 found 26 here and 22 between lines)
-    Text("•  •  •", style = Yt.body(if (NeonOs.active) 22.sp else 26.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = pulse.value })
+    Text("•  •  •", style = Yt.body(if (NeonOs.active) 22.sp else 26.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer {
+        alpha = pulse.value
+        if (NeonOs.active && waiting) {
+            val sc = 0.86f + 0.14f * ((pulse.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+            scaleX = sc; scaleY = sc
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+        }
+    })
 }
 
 /**
@@ -1403,7 +1417,25 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
         // line was a pause, grey at full strength, and the words read as never lit, m-125)
         // (and the same three dots as before the first line, one mark for every gap: looks
         // critic round 16 found a note here and dots there)
-        if (NeonOs.active) Text("•  •  •", style = Yt.body(22.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
+        // (and breathing while the pause is the sung line, as the dots before the first line do,
+        // so a lit pause reads as the song going on: looks critic round 31, m-143)
+        val lit = NeonOs.active && synced && light() >= 0.99f
+        val breathe = remember { androidx.compose.animation.core.Animatable(1f) }
+        LaunchedEffect(lit) {
+            if (!lit) { breathe.animateTo(1f, tween(300)); return@LaunchedEffect }
+            while (true) {
+                breathe.animateTo(0.85f, tween(800))
+                breathe.animateTo(1f, tween(800))
+            }
+        }
+        if (NeonOs.active) Text("•  •  •", style = Yt.body(22.sp, Yt.Text, FontWeight.Bold), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer {
+            alpha = shown * breathe.value
+            if (lit) {
+                val sc = 0.86f + 0.14f * ((breathe.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                scaleX = sc; scaleY = sc
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+            }
+        })
         else Text("♪", style = Yt.body(18.sp, Yt.Muted), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
         return
     }
@@ -1454,11 +1486,11 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(30.dp))
             }
             Spacer(Modifier.height(16.dp))
-            Text(
+            CutText(
                 "YouTube picks the next song for you", style = Yt.body(16.sp, Color.White.copy(alpha = 0.9f), FontWeight.Medium),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
-            Text(
+            CutText(
                 "Or choose them yourself while this one plays", style = Yt.body(12.5.sp, Yt.Muted),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
@@ -1489,7 +1521,7 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
     }
     if (now.queued == 0) {
         // OS: one short line, which the pane's width never breaks
-        if (NeonOs.active) Text("Add songs with Search & queue", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+        if (NeonOs.active) CutText("Add songs with Search & queue", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
         else Text(osEn("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", "Press Search & queue to add songs while the music plays"), style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
     }
     // (Neon Tokyo OS: with Repeat all, the songs queued go round and YouTube's never come: they
@@ -1536,8 +1568,13 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
                 QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, onPick)
             }
         }
+        // (a quiet note with the repeat mark, not a heading over nothing: looks critic round 33, m-131)
         if (looping) item(key = "again") {
-            Text("REPEAT ALL \u00B7 YOUR QUEUE PLAYS AGAIN", style = YtType.eyebrow(11.sp, Yt.Muted), modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 4.dp)) {
+                Icon(Icons.Rounded.Repeat, null, tint = Yt.Muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Repeat all: your queue plays again from the top", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+            }
         }
     }
 }
@@ -1605,7 +1642,7 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             val second = if (NeonOs.active) listOfNotNull(song?.first ?: v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  ") else ""
             // (a short last word is kept with the one before it: round 45 saw "Vol." end a line, "9" alone under it)
             val name = song?.second ?: v.title
-            Text(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(name) else name, style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
+            CutText(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(name) else name, style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (NeonOs.active) {
                 // (only the guest's name in the party's amber, the singer as on every row: critic round 6)
                 if (second.isNotEmpty()) Text(

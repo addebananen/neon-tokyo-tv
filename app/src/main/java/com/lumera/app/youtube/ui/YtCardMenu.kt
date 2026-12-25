@@ -242,6 +242,9 @@ private fun actionsFor(
         if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        // (a song whose artist's page isn't known still leads to more of them, by a search for the
+        // name: function critic round 32 found no way there at all)
+        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "More from ${channelName(video).take(40)}")
         // (function critic round 14: no sleep timer, which YouTube Music has on a phone)
         if (com.lumera.app.os.NeonOs.active) add(CardAction.Sleep to sleepLabel(com.lumera.app.youtube.YtPlayback.sleep.value))
         // (function critic round 26: no crossfade, which YouTube Music has on a phone)
@@ -267,6 +270,7 @@ private fun actionsFor(
         if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
+        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "More from ${channelName(video).take(40)}")
         // (as Now Playing's own More: function critic round 14 found no way to send a queued song to a phone)
         if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         return@buildList
@@ -533,7 +537,10 @@ fun CardMenuSheet(
                     // (Neon Tokyo OS: solid, the cards' titles no longer read through it: critic round 4)
                     .background(Yt.Panel.copy(alpha = if (com.lumera.app.os.NeonOs.active) 1f else 0.95f))
                     .border(1.dp, if (paneWidth != null) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f) else Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
-                    .padding(vertical = 14.dp)
+                    // (Neon Tokyo OS: in Now Playing's pane the rows run on to its foot, melting there,
+                    // with no band of their own under them: looks critic round 32 found 45 px empty
+                    // under the last row, m-133)
+                    .padding(top = 14.dp, bottom = if (com.lumera.app.os.NeonOs.active && paneWidth != null) 2.dp else 14.dp)
             ) {
                 // (Neon Tokyo OS: a header of words alone, beside its card, on the rows' words' line:
                 // looks critic round 19 found it 26 dp left of them, m-71)
@@ -563,11 +570,11 @@ fun CardMenuSheet(
                         Spacer(Modifier.width(14.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        CutText(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         // (Neon Tokyo OS: the channel alone, not YouTube's raw "• views • 12 hours ago"
                         // line, which no card writes so: looks critic round 18, m-71/m-79)
                         val who = if (com.lumera.app.os.NeonOs.active) channelName(v) else v.channel
-                        if (who.isNotBlank() && !round) Text(who, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (who.isNotBlank() && !round) CutText(who, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -603,7 +610,7 @@ fun CardMenuSheet(
                         Box(Modifier.size(176.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(9.dp)) {
                             if (qr != null) androidx.compose.foundation.Image(qr.asImageBitmap(), "QR code for the link", Modifier.fillMaxSize())
                         }
-                        Text(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
+                        CutText(url.removePrefix("https://"), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
                         Text(
                             if (asSong) "Point a phone\u2019s camera at the code to open the song in YouTube Music." else "Point a phone\u2019s camera at the code to open the video on YouTube.",
                             style = Yt.body(14.sp, Yt.Muted), maxLines = 3, modifier = Modifier.padding(top = 6.dp)
@@ -642,8 +649,17 @@ fun CardMenuSheet(
                             val peek = 36.dp.roundToPx()
                             // (in Now Playing's pane too, where its More opens: run 679 still ended on a
                             // whole row there, the next one's top under the foot's melt)
-                            val cap = if (c.hasBoundedHeight && actions.size * pitch > c.maxHeight)
-                                (((c.maxHeight - peek) / pitch).coerceAtLeast(1) * pitch + peek).coerceAtMost(c.maxHeight) else c.maxHeight
+                            // (and as near the room's foot as a cut partway into a row allows, never a
+                            // row's height short of it: looks critic round 31 found a dead band 65 px
+                            // tall under the melt, m-133)
+                            val cap = if (c.hasBoundedHeight && actions.size * pitch > c.maxHeight) {
+                                val r = c.maxHeight % pitch
+                                when {
+                                    r >= pitch / 5 && r <= pitch * 9 / 10 -> c.maxHeight
+                                    r > pitch * 9 / 10 -> c.maxHeight - (r - pitch * 4 / 5)
+                                    else -> (c.maxHeight - r - pitch / 5).coerceAtLeast(peek)
+                                }
+                            } else c.maxHeight
                             val p = m.measure(c.copy(minHeight = minOf(c.minHeight, cap), maxHeight = cap))
                             layout(p.width, p.height) { p.place(0, 0) }
                         }

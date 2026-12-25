@@ -279,7 +279,7 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
         Text(osEn("SPELAS NU", "NOW PLAYING"), style = YtType.eyebrow(11.sp).copy(color = Color.White.copy(alpha = 0.72f), shadow = soft))
         Spacer(Modifier.height(6.dp))
-        Text(
+        CutText(
             playerTitle(now.title),
             // (lines of even length, never one word alone under a long first line: looks critic round 19, m-94)
             style = YtType.headline(if (compact) 18.sp else 24.sp).copy(shadow = soft, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
@@ -288,7 +288,7 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
         )
         Spacer(Modifier.height(6.dp))
         val meta = listOf(now.channel, now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
-        Text(meta, style = Yt.body(14.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        CutText(meta, style = Yt.body(14.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // (round 49: an empty line under the words while the video can't play said nothing)
         if (now.problem == null) {
             Spacer(Modifier.height(14.dp))
@@ -421,7 +421,7 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
     var here by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (here) 1f else 0.72f, spring(stiffness = 400f), label = "rowLit")
     Column(Modifier.fillMaxWidth().onFocusChanged { here = it.hasFocus; if (it.hasFocus) onFocused() }) {
-        Text(
+        CutText(
             row.title,
             style = YtType.rowTitle(17.sp).copy(color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 10f)),
             maxLines = 1,

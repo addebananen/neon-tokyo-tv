@@ -30,6 +30,14 @@ object NeonOs {
     /** The OS experience: the box, or the Google TV app with the OS look on. */
     val active: Boolean get() = BuildConfig.NEON_OS || tvLook
 
+    /**
+     * The OS's own film player (its chrome, the neon start, the recede, popovers, scenes, end card):
+     * the box only. On the TCL it made watching lag (Adrian 25 Dec: episodes hard to change, the
+     * start stuttering), so the Google TV app plays films in the classic player it played them in for
+     * months, the OS look kept everywhere else.
+     */
+    val osPlayer: Boolean get() = BuildConfig.NEON_OS
+
     /** The Google TV app wearing the OS (the TCL edition): the same looks, the heavy parts lighter. */
     val lite: Boolean get() = !BuildConfig.NEON_OS && tvLook
 

@@ -108,7 +108,7 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(osEn("SPELA ELLER KÖA", "PLAY OR QUEUE"), style = YtType.eyebrow(10.sp))
-                        Text(v.title, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CutText(v.title, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
                     }
                 }

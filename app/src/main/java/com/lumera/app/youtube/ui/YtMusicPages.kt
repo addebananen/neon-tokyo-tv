@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -181,7 +182,11 @@ private fun AlbumPage(
             modifier = Modifier.osTopFade(56.dp, clear = 0.25f) { list.canScrollBackward }.osBottomFade(56.dp) { list.canScrollForward }
         ) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
+                // (Neon Tokyo OS: the eyebrow on the cover's top line and the buttons on its foot, as
+                // the channel's page keeps its picture on the eyebrow's line: looks critic round 31,
+                // m-125)
+                val osHead = com.lumera.app.os.NeonOs.active
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 22.dp), verticalAlignment = if (osHead) Alignment.Top else Alignment.Bottom) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(208.dp)
@@ -189,18 +194,22 @@ private fun AlbumPage(
                             .background(Color.White.copy(alpha = 0.06f))
                     )
                     Spacer(Modifier.width(28.dp))
-                    Column(Modifier.weight(1f)) {
+                    // (the cover's 208 dp and the chips' own 18 dp under their pills, so the pills end on
+                    // the cover's foot: looks critic round 32 found them 25 px short of it, m-125)
+                    Column(Modifier.weight(1f).then(if (osHead) Modifier.heightIn(min = 226.dp) else Modifier)) {
                         Text(eyebrowOf(page.id, page), style = YtType.eyebrow(11.sp))
-                        Text(
+                        CutText(
                             com.lumera.app.launcher.keepLastWord(page.title), style = YtType.headline(30.sp),
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
                         )
-                        Text(factsOf(page), style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                        if (page.description.isNotBlank()) Text(
-                            page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        CutText(factsOf(page), style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        if (page.description.isNotBlank()) CutText(
+                            page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2,
                             modifier = Modifier.padding(top = 8.dp).widthIn(max = 560.dp)
                         )
                         Spacer(Modifier.height(16.dp))
+                        // (the room the cover leaves under the words, so the buttons end on its foot)
+                        if (osHead) Spacer(Modifier.weight(1f))
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TextChip("▶  Play", lit = true, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
                             TextChip("Shuffle") { onPlay(page.songs, true) }
@@ -322,26 +331,39 @@ private fun ArtistPage(
     // (Neon Tokyo OS: every card on an artist's page is theirs: their name left off the cards, as
     // on a channel's page; looks critic round 13, m-117/m-118)
     androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides page.title.takeIf { com.lumera.app.os.NeonOs.active }) {
-    YtRowsPivot {
-        LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // (Neon Tokyo OS: a focused row stands lower, so a section's name over it keeps clear of the
+    // screen's top, and the page melts at its edges while more wait past them: looks critic
+    // round 31 found "Top songs" 30 px from the top and the list cut at the foot, m-127/m-128)
+    YtRowsPivot(at = if (com.lumera.app.os.NeonOs.active) 84.dp else 48.dp) {
+        LazyColumn(
+            state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = if (com.lumera.app.os.NeonOs.active) Modifier.osTopFade(56.dp, clear = 0.25f) { list.canScrollBackward }.osBottomFade(56.dp) { list.canScrollForward } else Modifier
+        ) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // (Neon Tokyo OS: the picture's top on the eyebrow's line, as on a channel's page:
+                // looks critic round 31, m-127)
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 8.dp), verticalAlignment = if (com.lumera.app.os.NeonOs.active) Alignment.Top else Alignment.CenterVertically) {
+                    // (Neon Tokyo OS: the album page's header in a round picture: as large as its cover,
+                    // the words at the same line, the eyebrow on the picture's top and the buttons on its
+                    // foot: looks critic round 32 found two headers, 206 px against 277, m-125/m-127)
+                    val osHead = com.lumera.app.os.NeonOs.active
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
+                        modifier = Modifier.size(if (osHead) 208.dp else 156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
                     )
                     Spacer(Modifier.width(28.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).then(if (osHead) Modifier.heightIn(min = 226.dp) else Modifier)) {
                         Text("ARTIST", style = YtType.eyebrow(11.sp))
-                        Text(page.title, style = YtType.headline(34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        CutText(page.title, style = YtType.headline(34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         if (com.lumera.app.os.NeonOs.active && page.audience.isNotBlank()) Text(
                             page.audience, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(top = 4.dp)
                         )
-                        if (page.description.isNotBlank()) Text(
-                            page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        if (page.description.isNotBlank()) CutText(
+                            page.description, style = Yt.body(13.sp, Yt.Muted.copy(alpha = 0.85f)), maxLines = 2,
                             modifier = Modifier.padding(top = 6.dp).widthIn(max = 600.dp)
                         )
                         Spacer(Modifier.height(14.dp))
+                        if (osHead) Spacer(Modifier.weight(1f))
                         // (Neon Tokyo OS: Shuffle plays all the artist's songs, not only the five on
                         // the page, and Radio is the artist's own; the page's songs when YouTube
                         // Music gives neither)
@@ -539,11 +561,11 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
         ) else Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(28.dp))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CutText(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             // (on the artist's own page: what YouTube Music says under it there, the plays and the
             // album, with the artist's name left out)
             val second = if (hideArtist && numbered) v.subtitle.split(" \u2022 ").map { it.trim() }.filter { it.isNotEmpty() && !it.equals(v.channel, true) }.joinToString("  \u00B7  ") else v.channel.takeIf { !hideArtist }.orEmpty()
-            if (second.isNotBlank()) Text(second, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (second.isNotBlank()) CutText(second, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // (no empty column where YouTube Music gives no length)
         if (v.durationMs > 0 || !numbered) {

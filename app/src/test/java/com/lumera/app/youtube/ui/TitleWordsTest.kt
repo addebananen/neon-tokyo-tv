@@ -81,5 +81,31 @@ class TitleWordsTest {
         assertEquals(listOf("Ola Berg\u2026", "Single"), ytShorter(listOf("Ola Berg Lantern\u2026", "Single")))
         assertEquals(listOf("Mira"), ytShorter(listOf("Mira", "Album")))
         assertEquals(listOf("Mira Vale", "12K views"), ytShorter(listOf("Mira Vale", "12K views", "3d ago")))
+        // (a one-word name gives way letter by letter while five letters stay, the kind kept;
+        // a longer line gives up the year before the kind: looks critic round 31, m-110)
+        assertEquals(listOf("LanternSon\u2026", "Album"), ytShorter(listOf("LanternSongs", "Album")))
+        assertEquals(listOf("Lanter\u2026", "Album"), ytShorter(listOf("LanternS\u2026", "Album")))
+        assertEquals(listOf("Ola Berg", "Album"), ytShorter(listOf("Ola Berg", "Album", "2019")))
+    }
+
+    @Test
+    fun aKindFirstLineGivesWayInTheName() {
+        // (kind first, as YouTube Music writes it: the name gives way word by word, a lone word shows alone; looks critic round 33)
+        assertEquals(listOf("Single", "Ola Berg\u2026"), ytShorter(listOf("Single", "Ola Berg Lantern")))
+        assertEquals(listOf("LanternSongs"), ytShorter(listOf("Single", "LanternSongs")))
+        assertEquals(listOf("Album", "Mira Vale"), ytShorter(listOf("Album", "Mira Vale", "2019")))
+    }
+
+    @Test
+    fun aCutInsideABracketEndsBeforeIt() {
+        assertEquals("Paper Lanterns\u2026", cutAtWord("Paper Lanterns (Remastered 2009)", 0, 25))
+    }
+
+    @Test
+    fun aCutLineEndsOnAWholeWordWithNoMarkBeforeTheDots() {
+        // (spaces and marks off together: no comma left before the dots; looks critic round 32)
+        assertEquals("Mira Vale\u2026", cutAtWord("Mira Vale, (Night Bus)", 0, 13))
+        assertEquals("Paper Lanterns\u2026", cutAtWord("Paper Lanterns - Ola Berg", 0, 17))
+        assertEquals(null, cutAtWord("Lanternsongsofthenight", 0, 12))
     }
 }
