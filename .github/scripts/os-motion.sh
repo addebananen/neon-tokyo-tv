@@ -1586,7 +1586,8 @@ yshot yt-bedtime
 yt_log | grep "sleep timer: " | tail -n 1 > "$OUT/yt-bedtime.txt" 2>&1 || true
 if grep -q "sleep timer: 15 min" "$OUT/yt-bedtime.txt"; then
   for i in 1 2 3 4 5; do key DPAD_CENTER; sleep 0.3; done; sleep 0.8
-  yt_log | grep "sleep timer: " | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer did not step round to off from the deck"
+  yt_log | grep "sleep timer: " | tail -n 7 > "$OUT/yt-bedtime.txt" 2>&1 || true
+  tail -n 1 "$OUT/yt-bedtime.txt" | grep -q "sleep timer: off" || echo "::warning::The sleep timer did not step round to off from the deck ($(sed 's/.*sleep timer: //' "$OUT/yt-bedtime.txt" | tr '\n' ',' | cut -c1-160))"
 else
   echo "::warning::In the evening the sleep timer did not stand before Previous on the deck"
 fi
@@ -2225,6 +2226,103 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"
 fi
+# An evening signed in, which no run had seen (critic of the signed-in evening, 25 Dec: 5.5, all of it
+# read out of the code): an account made for the test alone, from what a signed-out search finds and
+# kept in memory ([YtStandInAccount]). What can be done to its lists is done, once refused too, and
+# then one that Google no longer takes.
+yta() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" "$@" > /dev/null 2>&1; }
+menus() { yt_log | grep -c "card menu rows: " || true; }
+menu_rows() { yt_log | grep "card menu rows: " | tail -n 1 | sed 's/.*card menu rows: //'; }
+# card_menu <row's words> <tries> [key]: opens the menu of the card in focus, and of the one under it
+# (or where that key goes), until one has that row
+card_menu() {
+  local i n
+  for i in $(seq 1 "$2"); do
+    n=$(menus)
+    adb shell input keyevent --longpress DPAD_CENTER; sleep 1.8
+    if [ "$(menus)" -gt "$n" ]; then
+      menu_rows | grep -qE "$1" && return 0
+      key BACK; sleep 0.6
+    fi
+    key "${3:-DPAD_DOWN}"; sleep 0.6
+  done
+  return 1
+}
+# menu_pick <row's words>: from the menu's first row down to that one (its place read from the log)
+menu_pick() {
+  local at i
+  at=$(menu_rows | tr '|' '\n' | grep -nE "$1" | head -n 1 | cut -d: -f1)
+  [ -n "$at" ] || return 1
+  for i in $(seq 2 "$at"); do quick DPAD_DOWN; done
+}
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1; sleep 8
+inn=$(yt_log | grep -c "stand-in account: ready" || true)
+yta --es account_test "'Mira Vale'"
+for i in $(seq 1 50); do [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ] && break; sleep 1; done
+if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
+  sleep 9
+  yshot yt-in-home
+  yta --es tab subscriptions; sleep 6
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
+  yshot yt-in-subscriptions
+  yta --es tab library; sleep 7
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
+  yshot yt-in-library
+  # (a playlist of one's own: its card's menu, then its page, with what only its owner can do)
+  key DPAD_DOWN; sleep 1
+  if card_menu "Delete the playlist" 6 DPAD_RIGHT; then
+    sleep 0.6; yshot yt-in-playlist-menu
+    key BACK; sleep 0.8; key DPAD_CENTER; sleep 5
+    yshot yt-in-playlist-page
+    { screen_has "Delete playlist" && screen_has "Rename"; } || echo "::warning::A playlist of the account's own had no Rename or Delete on its page"
+    # (one of its videos taken out: the focus on the one that came into its place)
+    n=$(yt_log | grep -c "account: " || true)
+    if card_menu "Remove from" 2 && menu_pick "Remove from"; then
+      key DPAD_CENTER; sleep 2.5
+      yshot yt-in-playlist-removed
+      [ "$(yt_log | grep -c "account: " || true)" -gt "$n" ] || echo "::warning::A video was not taken out of the account's own playlist"
+    else
+      echo "::warning::A video on the account's own playlist could not be taken out of it"
+    fi
+    key BACK; sleep 2
+  else
+    echo "::warning::The library's own playlist offered no Delete ($(menu_rows | cut -c1-200))"
+  fi
+  # (Watch later: a card's menu, then Clear watched, asked twice)
+  if card_menu "Remove from Watch later" 5; then
+    sleep 0.6; yshot yt-in-later-menu
+    if menu_pick "Clear watched"; then
+      key DPAD_CENTER; sleep 1
+      yshot yt-in-later-asks
+      key DPAD_CENTER; sleep 4
+      yshot yt-in-later-cleared
+      yt_log | grep -q "account: WL off" || echo "::warning::Clear watched took nothing out of Watch later"
+    else
+      echo "::warning::Watch later's menu had no Clear watched ($(menu_rows | cut -c1-200))"; key BACK; sleep 1
+    fi
+  else
+    echo "::warning::The account's Watch later offered no way out of it ($(menu_rows | cut -c1-200))"
+  fi
+  # (YouTube says no: the card stays, and it is said)
+  yta --es account_test "'Mira Vale'" --ez account_refuses true; sleep 1.5
+  if card_menu "Remove from" 3 && menu_pick "Remove from"; then
+    key DPAD_CENTER; sleep 1.8
+    yshot yt-in-refused
+  fi
+  yta --es tab account; sleep 5
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
+  yshot yt-in-account
+  yta --es account_test "''"; sleep 3
+  # (and one signed out by Google: said once, and where to sign in again)
+  yta --es account_lost "'Mira Vale'"; sleep 2
+  yshot yt-in-lost
+  yta --es tab library; sleep 5
+  yshot yt-in-lost-library
+  yta --es account_lost "''"; sleep 1
+else
+  echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
+fi
+yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched" | tail -n 60 > "$OUT/yt-in.txt" 2>&1 || true
 fi
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 [ -n "${YT_LIVE_PID:-}" ] && { kill "$YT_LIVE_PID" 2> /dev/null; rm -f "$YT_LIVE"; }

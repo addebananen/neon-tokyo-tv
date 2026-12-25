@@ -130,6 +130,15 @@ public class RetrofitHelper {
         }
     }
 
+    /** Neon Tokyo: {@link #act} in the OS edition, the refusals YouTube spells out alone otherwise. */
+    public static <T> void actOrErrors(Call<T> wrapper) {
+        if (NeonEdition.os) {
+            act(wrapper);
+        } else {
+            getWithErrors(wrapper);
+        }
+    }
+
     public static <T> Headers getHeaders(Call<T> wrapper) {
         Response<T> response = getResponse(wrapper);
 

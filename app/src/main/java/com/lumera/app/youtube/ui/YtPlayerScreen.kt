@@ -3270,9 +3270,13 @@ internal fun loadingBreath(): androidx.compose.runtime.State<Float> =
 private val bracketTag = Regex("""\s*[\(\[][^\)\]]*(official|video|audio|4k|hd|hq|remaster|lyric|visuali[sz]er|music video|mv)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
 
 internal fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim().ifEmpty { raw }
+    // (one space between words, as the cards have it: "Rick Astley   Medley" stood in the player; run 771, m-97)
+    .let { if (com.lumera.app.os.NeonOs.active) it.replace(manySpaces, " ") else it }
     // (Neon Tokyo OS: " - " keeps to the words on both sides, never at a line's end or start:
     // whole-OS critic round 55, m-91 "...(Part 2) -" over "Rick Astley"; looks critic round 13)
     .let { if (com.lumera.app.os.NeonOs.active) titleBreaks(hangulKeepAll(it)) else it }
+
+private val manySpaces = Regex("[ \\t\\u00A0\\u2000-\\u200A\\u3000]{2,}")
 
 /** Neon Tokyo OS: YouTube's "Published on Oct 25, 2009" as "25 Oct 2009", the way dates read in the OS. */
 internal fun osDate(published: String, today: java.time.LocalDate = java.time.LocalDate.now()): String {

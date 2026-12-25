@@ -812,6 +812,8 @@ internal object MusicListens {
                     async {
                         runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.searchKind(a, -1) } }.getOrNull().orEmpty().flatMap { it.items }
                             .filter { it.playable && it.kind == YtVideo.Kind.Music && !it.isLive && it.id !in heard }
+                            // (the artist's own, where there are any: a search for "Toto" brought ElGrandeToto; run 771, m-213)
+                            .let { l -> if (com.lumera.app.os.NeonOs.active) l.filter { sameArtist(a, it.channel) }.takeIf { it.size >= 3 } ?: l else l }
                     }
                 }.awaitAll()
             }

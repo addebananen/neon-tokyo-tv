@@ -213,6 +213,20 @@ public class PlaylistServiceWrapper extends PlaylistService {
     }
 
     @Override
+    public void letGoOfPlaylist(String playlistId) {
+        super.letGoOfPlaylist(playlistId);
+
+        PlaylistGroupServiceImpl.removePlaylistGroup(playlistId);
+    }
+
+    @Override
+    public void deletePlaylist(String playlistId) {
+        super.deletePlaylist(playlistId);
+
+        PlaylistGroupServiceImpl.removePlaylistGroup(playlistId);
+    }
+
+    @Override
     public void removeFromPlaylist(String playlistId, String videoId) {
         super.removeFromPlaylist(playlistId, videoId);
 

@@ -102,5 +102,18 @@ class YtListsTest {
         assertEquals(0L, YtResume.pick(60 * min, YtResume.Told(0, 0), null, null, hereNewer = false))
         assertEquals(0L, YtResume.pick(60 * min, YtResume.Told(0, 0), null, 60 * min - 5_000, hereNewer = false))
         assertEquals(30 * min, YtResume.pick(60 * min, YtResume.Told(0, 50), null, null, hereNewer = false))
+        // (its second said too, in the end titles: begun again all the same)
+        assertEquals(0L, YtResume.pick(60 * min, YtResume.Told(3_500, 97), null, null, hereNewer = false))
+    }
+
+    @Test
+    fun aChangeIsSeenInTheListItWasMadeIn() {
+        val later = YtRow("Watch later", listOf(v("1"), v("2")), null, 0, list = YtLists.LATER)
+        assertEquals(listOf("2"), YtLists.after(later, YtChange.Listed(YtLists.LATER, "1", on = false))!!.items.map { it.id })
+        assertSame(later, YtLists.after(later, YtChange.Listed(a, "1", on = false)))
+        assertSame(later, YtLists.after(later, YtChange.Liked(v("1"), on = false)))
+        assertEquals(1, YtLists.after(later.copy(list = YtLists.LIKES), YtChange.Liked(v("1"), on = false))!!.items.size)
+        assertNull(YtLists.after(later.copy(list = a), YtChange.Dropped(a)))
+        assertSame(later, YtLists.after(later, YtChange.Dropped(a)))
     }
 }

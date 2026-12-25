@@ -318,7 +318,7 @@ class YouTubeActivity : ComponentActivity() {
                         com.lumera.app.youtube.ui.YtKeepsPlace(places, screen.takeIf { NeonOs.active }, front = { screen == model.stack.value.lastOrNull() && pageAlone() }) {
                         when (screen) {
                             null -> Box(Modifier)
-                            is YtScreen.Grid -> YtGridScreen(model, screen, open, onPlayList = { row, shuffle -> playList(row, shuffle) }, onDropList = { id, title -> dropAccountList(id, title) })
+                            is YtScreen.Grid -> YtGridScreen(model, screen, open, onPlayList = { row, shuffle -> playList(row, shuffle) }, onDropList = { id, title, own -> dropAccountList(id, title, own) })
                             is YtScreen.Show -> com.lumera.app.youtube.ui.YtShowScreen(model, screen, open, play = { v, row, music -> openCard(v, row, music) })
                             is YtScreen.Channel -> YtChannelScreen(model, screen, open, onPlayAll = { videos, shuffle -> playVideos(videos, shuffle) })
                             YtScreen.Player -> YtPlayerScreen(
@@ -919,11 +919,11 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.CardShuffle -> playListCard(video, shuffle = true)
             com.lumera.app.youtube.ui.CardAction.Subscribe -> lifecycleScope.launch {
                 val id = video.channelId ?: video.id
-                val on = id !in YtEngine.subscribedTo
+                val on = com.lumera.app.youtube.ui.YtCardMenu.follows != true
                 val name = com.lumera.app.youtube.ui.nameCut(video.title)
                 model.toast(if (!YtEngine.subscribe(id, on)) "YouTube didn\u2019t take it, try again" else if (on) "Subscribed to $name" else "No longer subscribed to $name")
             }
-            com.lumera.app.youtube.ui.CardAction.DropAccount -> com.lumera.app.youtube.YtLists.idOf(video)?.let { id -> dropAccountList(id, video.title) }
+            com.lumera.app.youtube.ui.CardAction.DropAccount -> com.lumera.app.youtube.YtLists.idOf(video)?.let { id -> dropAccountList(id, video.title, own = id in YtEngine.ownLists) }
             com.lumera.app.youtube.ui.CardAction.LeaveAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { row -> row.list?.let { list ->
                 lifecycleScope.launch {
                     val lists = com.lumera.app.youtube.YtLists
@@ -1024,10 +1024,9 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     /** Neon Tokyo OS, signed in: the playlist [id], called [title], deleted or let out of the library (asked twice where it was picked). */
-    private fun dropAccountList(id: String, title: String) {
-        val own = id in YtEngine.ownLists
+    private fun dropAccountList(id: String, title: String, own: Boolean) {
         lifecycleScope.launch {
-            val ok = YtEngine.dropList(id)
+            val ok = YtEngine.dropList(id, own)
             android.util.Log.i("NeonYouTube", "playlist ${if (own) "deleted" else "let out of the library"}: ${if (ok) "taken" else "refused"}")
             model.toast(if (!ok) "YouTube didn\u2019t take it, try again" else if (own) "“${title.take(40)}” deleted" else "“${title.take(40)}” is out of your library")
         }
@@ -1040,6 +1039,7 @@ class YouTubeActivity : ComponentActivity() {
      */
     private fun clearWatched(row: YtRow) {
         if (clearJob?.isActive == true) { model.toast("The watched ones are being taken out"); return }
+        val whose = YtEngine.account.value?.key ?: return
         clearJob = saveScope.launch {
             val gone = LinkedHashMap<String, YtVideo>()
             var page: YtRow? = row
@@ -1053,7 +1053,11 @@ class YouTubeActivity : ComponentActivity() {
             if (gone.size > 3) model.toast("Taking ${gone.size} watched videos out\u2026")
             var out = 0
             var refused = 0
-            for (v in gone.values) { if (YtEngine.keepIn(com.lumera.app.youtube.YtLists.LATER, v.id, false)) out++ else if (++refused >= 3) break }
+            for (v in gone.values) {
+                // (another account, or a guest, since: what is left is not theirs to have changed)
+                if (YtEngine.account.value?.key != whose || YtGuest.has()) return@launch
+                if (YtEngine.keepIn(com.lumera.app.youtube.YtLists.LATER, v.id, false)) out++ else if (++refused >= 3) break
+            }
             android.util.Log.i("NeonYouTube", "watch later: $out of ${gone.size} watched taken out in ${pages + 1} pages")
             model.toast(if (out == 0) "YouTube didn\u2019t take it, try again" else "${if (out == 1) "1 watched video" else "$out watched videos"} out of Watch later${if (refused > 0) ". YouTube kept the rest" else ""}")
         }
@@ -1398,7 +1402,10 @@ class YouTubeActivity : ComponentActivity() {
     private fun playListCard(card: YtVideo, shuffle: Boolean) {
         if (pageJob?.isActive == true) return
         pageJob = lifecycleScope.launch {
+            val was = YtPlayback.state.value.video?.id
             val row = runCatching { YtEngine.open(card) }.getOrNull()
+            // (something else picked while the list was on its way: that is what plays)
+            if (YtPlayback.state.value.video?.id != was) return@launch
             if (row == null || row.items.none { it.playable }) model.toast(if (row == null) "YouTube didn\u2019t send the playlist, try again" else "Nothing in it can be played")
             else playList(row, shuffle)
         }

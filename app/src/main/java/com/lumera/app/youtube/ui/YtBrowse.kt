@@ -107,7 +107,9 @@ import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.isActive
@@ -1150,7 +1152,7 @@ fun YtGridScreen(
     /** Neon Tokyo OS: the whole list from its first, or mixed, however many pages it has. */
     onPlayList: (com.lumera.app.youtube.YtRow, Boolean) -> Unit = { _, _ -> },
     /** Neon Tokyo OS, signed in: the account's playlist of this id and name deleted, or let out of the library. */
-    onDropList: (String, String) -> Unit = { _, _ -> }
+    onDropList: (String, String, Boolean) -> Unit = { _, _, _ -> }
 ) {
     // (Neon Tokyo OS: on the line every page without the rail has, 55 dp: looks critic round 26 measured 54 px against 75, m-118)
     val gridGutter = if (com.lumera.app.os.NeonOs.active) YtPageGutter else Yt.Gutter
@@ -1169,8 +1171,6 @@ fun YtGridScreen(
             }
         }
     }
-    // The page being fetched: the last eight cards each asked for it, up to eight times at once
-    var paging by remember(screen) { mutableStateOf<String?>(null) }
     var loading by remember(screen) { mutableStateOf(row == null) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
@@ -1247,25 +1247,39 @@ fun YtGridScreen(
             // (whose list it is, asked for once when the Library hasn't been looked at yet)
             if (com.lumera.app.youtube.YtEngine.ownLists.isEmpty()) row?.items?.firstOrNull { it.playable }?.let { v -> runCatching { com.lumera.app.youtube.YtEngine.playlistsFor(v.id) } }
             ownList = accountList in com.lumera.app.youtube.YtEngine.ownLists
-            savedList = accountList in com.lumera.app.youtube.YtEngine.savedLists
+            // (unknown whose, neither is offered)
+            savedList = com.lumera.app.youtube.YtEngine.ownLists.isNotEmpty() && accountList in com.lumera.app.youtube.YtEngine.savedLists
         }
         LaunchedEffect(screen, accountList) {
             com.lumera.app.youtube.YtEngine.changes.collect { c ->
-                when (c) {
-                    is com.lumera.app.youtube.YtChange.Listed -> if (c.list == accountList && !c.on) row = row?.let { r -> r.copy(items = r.items.filterNot { it.id == c.videoId }) }
-                    is com.lumera.app.youtube.YtChange.Liked -> if (accountList == com.lumera.app.youtube.YtLists.LIKES && !c.on) row = row?.let { r -> r.copy(items = r.items.filterNot { it.id == c.video.id }) }
-                    is com.lumera.app.youtube.YtChange.Dropped -> if (c.list == accountList && model.stack.value.lastOrNull() == screen) model.pop()
-                    com.lumera.app.youtube.YtChange.Lists -> savedList = accountList in com.lumera.app.youtube.YtEngine.savedLists
-                    else -> Unit
-                }
+                val r = row ?: return@collect
+                val now = com.lumera.app.youtube.YtLists.after(r, c)
+                if (now == null) { if (model.stack.value.lastOrNull() == screen) model.pop() } else if (now !== r) row = now
+                if (c == com.lumera.app.youtube.YtChange.Lists) savedList = com.lumera.app.youtube.YtEngine.ownLists.isNotEmpty() && accountList in com.lumera.app.youtube.YtEngine.savedLists
             }
         }
     }
-    val accountEmpty = accountList != null && row?.items?.isEmpty() == true
+    val accountEmpty = accountList != null && row?.let { it.items.isEmpty() && !it.canGrow } == true
     val listEmpty = (listKey != null || accountEmpty) && row?.items?.isEmpty() == true
     var renaming by remember(screen) { mutableStateOf(false) }
     val renameChip = remember { FocusRequester() }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // (Neon Tokyo OS: the next page asked for by the page itself, near its end: asked by the last
+    // cards, a card taken out meanwhile cut the ask short and the list never grew again)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) {
+        androidx.compose.runtime.snapshotFlow {
+            row?.takeIf { it.canGrow && (gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= it.items.size - 8 }?.raw?.nextPageKey
+        }.distinctUntilChanged().collectLatest { key ->
+            if (key == null) return@collectLatest
+            for (wait in longArrayOf(5_000L, 10_000L, 30_000L, 60_000L)) {
+                val asked = row ?: return@collectLatest
+                val more = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { com.lumera.app.youtube.YtEngine.more(asked) }.getOrNull() }
+                // (added to the list as it is by now)
+                if (more != null) { row = row?.takeIf { it.raw?.nextPageKey == key }?.grownBy(more) ?: row; return@collectLatest }
+                delay(wait)
+            }
+        }
+    }
     LaunchedEffect(row != null) { if (row != null) place.settle(first, 60) { gridState.scrollToItem(0) } }
     // (Neon Tokyo OS: a card taken out of the TV's own list hands the focus to the one that came
     // into its place, or to Delete playlist once none is left: function critic round 22 found the
@@ -1275,6 +1289,7 @@ fun YtGridScreen(
     var focusedId by remember(screen) { mutableStateOf<String?>(null) }
     var refocusAt by remember(screen) { mutableStateOf(-1) }
     var sizeWas by remember(screen) { mutableStateOf(-1) }
+    val headHeld = remember(screen) { booleanArrayOf(false) }
     val again = remember { FocusRequester() }
     if (com.lumera.app.os.NeonOs.active && (listKey != null || screen.library || accountList != null)) LaunchedEffect(row) {
         val items = row?.items ?: return@LaunchedEffect
@@ -1285,11 +1300,16 @@ fun YtGridScreen(
         val movedTo = focusedId?.let { id -> items.indexOfFirst { it.id == id } } ?: -1
         when {
             n == was && movedTo >= 0 && movedTo != focusedAt -> refocusAt = movedTo
-            n < was -> if (n > 0) refocusAt = focusedAt.coerceAtMost(n - 1)
+            // (one that went before it leaves the focus on the card it was on)
+            n < was -> if (n > 0) refocusAt = if (movedTo >= 0) movedTo else focusedAt.coerceAtMost(n - 1)
             else -> return@LaunchedEffect
         }
         delay(80)
+        // (never out of an open menu, nor off the buttons over the list)
+        com.lumera.app.youtube.ui.YtCardMenu.shown.first { it == null }
+        if (n > 0 && headHeld[0]) return@LaunchedEffect
         // (the last one taken out of a list with nothing else to do on its page: back to where it was opened)
+        if (n == 0 && row?.canGrow == true) return@LaunchedEffect
         if (n == 0 && accountList != null && !ownList) { if (model.stack.value.lastOrNull() == screen) model.pop(); return@LaunchedEffect }
         runCatching { if (n == 0) first.requestFocus() else again.requestFocus() }
     }
@@ -1311,7 +1331,7 @@ fun YtGridScreen(
             val ownPage = listKey != null || (accountList != null && (ownList || savedList))
             if (playable.size > 1 || ownPage) {
                 val asMusic = playable.count { it.kind == YtVideo.Kind.Music } > playable.size / 2
-                Row(Modifier.padding(start = gridGutter, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.padding(start = gridGutter, bottom = 4.dp).onFocusChanged { headHeld[0] = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (playable.size > 1) {
                         TextChip(if (com.lumera.app.os.NeonOs.active) "Play all" else osEn("▶  Spela allt", "▶  Play all"), lit = true, icon = if (com.lumera.app.os.NeonOs.active) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null) { if (com.lumera.app.os.NeonOs.active) onPlayList(r!!, false) else open(playable.first(), r!!.copy(items = playable), asMusic) }
                         // (Neon Tokyo OS: "Shuffle" in words alone, as the channel's and the albums' are: the
@@ -1341,7 +1361,7 @@ fun YtGridScreen(
                         LaunchedEffect(armed) { if (armed) { delay(4_000); armed = false } }
                         TextChip(if (armed) (if (ownList) "Press OK again to delete" else "Press OK again to remove") else if (ownList) "Delete playlist" else "Remove from library",
                             modifier = (if (listEmpty) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (!it.isFocused && armed) armed = false }) {
-                            if (armed) { armed = false; onDropList(accountList, called ?: screen.title) } else armed = true
+                            if (armed) { armed = false; onDropList(accountList, called ?: screen.title, ownList) } else armed = true
                         }
                     }
                 }
@@ -1361,6 +1381,11 @@ fun YtGridScreen(
                     val music = (r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2 &&
                         !(com.lumera.app.os.NeonOs.active && WIDE_MUSIC.containsMatchIn(screen.title) && r.items.count { it.thumb?.contains("ytimg.com") == true } > r.items.size / 2)) ||
                         (com.lumera.app.os.NeonOs.active && r.items.isNotEmpty() && r.items.all { it.kind == YtVideo.Kind.Playlist && it.thumb?.contains("googleusercontent.com") == true })
+                    // (Neon Tokyo OS: each card keeps its key as others leave before it, so the one in focus stays in it)
+                    val cardKeys = remember(r.items) {
+                        if (!com.lumera.app.os.NeonOs.active) null
+                        else { val seen = HashMap<String, Int>(); r.items.map { v -> val n = seen.merge(v.key, 1, Int::plus)!!; if (n == 1) v.key else "${v.key}#$n" } }
+                    }
                     LazyVerticalGrid(
                         state = gridState,
                         // (Neon Tokyo OS: rows scrolled up melt under the page's head, never sliced
@@ -1379,19 +1404,9 @@ fun YtGridScreen(
                         horizontalArrangement = Arrangement.spacedBy(22.dp),
                         verticalArrangement = Arrangement.spacedBy(26.dp)
                     ) {
-                        itemsIndexed(r.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
-                            if (i >= r.items.size - 8 && r.canGrow) {
-                                LaunchedEffect(r.items.size) {
-                                    val os = com.lumera.app.os.NeonOs.active
-                                    val key = r.raw?.nextPageKey
-                                    if (os && (key == null || key == paging)) return@LaunchedEffect
-                                    paging = key
-                                    val more = runCatching { com.lumera.app.youtube.YtEngine.more(r) }.getOrNull()
-                                    // (Neon Tokyo OS: a page that didn't come is asked for again later,
-                                    // the list keeps its way on)
-                                    if (more == null && os) { delay(5_000); paging = null; return@LaunchedEffect }
-                                    row = r.grownBy(more)
-                                }
+                        itemsIndexed(r.items, key = { i, v -> cardKeys?.getOrNull(i) ?: "${v.key}#$i" }) { i, v ->
+                            if (i >= r.items.size - 8 && r.canGrow && !com.lumera.app.os.NeonOs.active) {
+                                LaunchedEffect(r.items.size) { row = r.grownBy(runCatching { com.lumera.app.youtube.YtEngine.more(r) }.getOrNull()) }
                             }
                             // (the list it stands in for its menu, on its own page: function critic round 21)
                             androidx.compose.runtime.CompositionLocalProvider(LocalYtRowType provides r.type, LocalYtListPage provides (listKey != null), LocalYtAccountRow provides r.takeIf { it.list != null }) {

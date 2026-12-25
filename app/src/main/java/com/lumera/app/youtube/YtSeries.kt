@@ -150,6 +150,13 @@ internal object YtSeries {
         return oneList || a.others.any { it in b.others } || (a.show.isNotEmpty() && a.show in b.others) || (b.show.isNotEmpty() && b.show in a.others)
     }
 
+    /** [a] and [b] are episodes of one show. */
+    fun oneShow(a: YtVideo, b: YtVideo): Boolean {
+        if (a.channelId == null || a.channelId != b.channelId) return false
+        val x = of(a.title) ?: return false
+        return of(b.title)?.let { kin(x, it) } == true
+    }
+
     /** The episodes after [video] among [among], in order (empty: it is none, or its next one isn't there). */
     fun after(video: YtVideo, among: List<YtVideo>, title: String = video.title, oneList: Boolean = false): List<YtVideo> {
         val now = of(title) ?: return emptyList()

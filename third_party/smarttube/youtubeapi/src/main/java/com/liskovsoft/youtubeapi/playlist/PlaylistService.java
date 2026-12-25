@@ -42,7 +42,7 @@ public class PlaylistService {
         Call<ActionResult> wrapper =
                 mPlaylistManager.editPlaylist(PlaylistApiHelper.getRenamePlaylistsQuery(playlistId, newName));
 
-        RetrofitHelper.getWithErrors(wrapper);
+        RetrofitHelper.actOrErrors(wrapper);
     }
 
     public void setPlaylistOrder(String playlistId, int playlistOrder) {
@@ -56,7 +56,7 @@ public class PlaylistService {
         Call<ActionResult> wrapper =
                 mPlaylistManager.saveForeignPlaylist(PlaylistApiHelper.getSaveRemoveForeignPlaylistQuery(playlistId));
 
-        RetrofitHelper.getWithErrors(wrapper);
+        RetrofitHelper.actOrErrors(wrapper);
     }
 
     public void removePlaylist(String playlistId) {
@@ -71,6 +71,23 @@ public class PlaylistService {
             // Then, delete user playlist
             removeUserPlaylist(playlistId);
         }
+    }
+
+    /**
+     * Neon Tokyo: someone else's playlist let out of the library, and nothing more: never the delete
+     * that {@link #removePlaylist} goes on to when YouTube refuses this.
+     */
+    public void letGoOfPlaylist(String playlistId) {
+        RetrofitHelper.act(mPlaylistManager.removeForeignPlaylist(PlaylistApiHelper.getSaveRemoveForeignPlaylistQuery(playlistId)));
+    }
+
+    /** Neon Tokyo: one's own playlist deleted for good. */
+    public void deletePlaylist(String playlistId) {
+        if (playlistId.length() < 5) {
+            throw new IllegalStateException("Built-in playlists cannot be removed");
+        }
+
+        RetrofitHelper.act(mPlaylistManager.removePlaylist(PlaylistApiHelper.getRemovePlaylistQuery(playlistId)));
     }
 
     private void removeForeignPlaylist(String playlistId) {
@@ -89,6 +106,6 @@ public class PlaylistService {
         Call<ActionResult> wrapper =
                 mPlaylistManager.createPlaylist(PlaylistApiHelper.getCreatePlaylistQuery(playlistName, videoId));
 
-        RetrofitHelper.getWithErrors(wrapper); // ignore result
+        RetrofitHelper.actOrErrors(wrapper); // ignore result
     }
 }

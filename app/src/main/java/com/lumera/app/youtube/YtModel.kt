@@ -106,6 +106,9 @@ object HomeRows {
     fun withNext(resume: YtRow?): YtRow? {
         if (!com.lumera.app.os.NeonOs.active) return resume
         val next = YtSeries.upNextAt(resume?.items.orEmpty().map { it.id }.toSet()).filterNot { YtLetGo.gone(it.first) }
+            // (its show gone back to since, an earlier episode left part way: that one is what to go on
+            // with, and the same show stood here twice; run 771, m-109)
+            .filterNot { (v, at) -> resume?.items.orEmpty().any { r -> LocalResume.whenSeen(r.id) > at && YtSeries.oneShow(r, v) } }
         return if (next.isEmpty()) resume else (resume ?: YtRow(osEn("Fortsätt titta", "Continue watching"), emptyList(), null, 0)).let { r -> r.copy(items = byTime(r.items, next) { LocalResume.whenSeen(it) }) }
     }
 
@@ -687,8 +690,12 @@ class YtModel(private val scope: CoroutineScope) {
     private fun justStale() = System.currentTimeMillis() - 20 * 60_000L - 1L
 
     /** When an answer that just came counts as read: at once old, if what it shows was changed while it was on its way. */
-    private fun readAt(f: MutableStateFlow<Feed>, partly: Boolean = false): Long =
-        if (changedMeanwhile.remove(f)) justStale() else System.currentTimeMillis() - if (partly) 19 * 60_000L else 0L
+    private fun readAt(f: MutableStateFlow<Feed>, partly: Boolean = false): Long {
+        // (part of it missing is asked for again in a minute, then three, then ten: as [stays] does)
+        val n = if (partly) (missed[f] ?: -1) + 1 else -1
+        if (partly) missed[f] = n else missed.remove(f)
+        return if (changedMeanwhile.remove(f)) justStale() else System.currentTimeMillis() - if (partly) (20 - STAYS_MIN.getOrElse(n) { STAYS_MIN.last() }) * 60_000L else 0L
+    }
 
     /** The cards [out] says go out of the rows [of] of [f]; a row left with nothing goes with them. */
     private fun takeOut(f: MutableStateFlow<Feed>, of: (YtRow) -> Boolean, out: (YtVideo) -> Boolean) = f.update { feed ->
@@ -703,6 +710,14 @@ class YtModel(private val scope: CoroutineScope) {
      */
     private fun accountChanged(c: YtChange) {
         YtPlayback.accountChanged(c)
+        // (the lists' pages under what is in front, and those kept for next time)
+        YtPagesKept.changed(c)
+        stack.value.filterIsInstance<YtScreen.Grid>().forEach { g ->
+            val k = g.stood ?: return@forEach
+            val r = k.page as? YtRow ?: return@forEach
+            YtLists.after(r, c)?.let { now -> if (now !== r) g.stood = YtPagesKept.Kept(k.at, now) }
+        }
+        if (c is YtChange.Dropped) popTo { it is YtScreen.Grid && (it.keep == c.list || (it.stood?.page as? YtRow)?.list == c.list) }
         when (c) {
             is YtChange.Listed -> {
                 if (!c.on) {
@@ -1440,6 +1455,8 @@ class YtModel(private val scope: CoroutineScope) {
                 runCatching { YtEngine.liveNow() }.getOrNull()?.let { l -> homeExtras.update { it.copy(live = pinned(it.live, l)) } }
             }
             if (signedIn) {
+                // (whom the account follows, once: a channel's card then says whether it is one of them)
+                if (com.lumera.app.os.NeonOs.active && YtEngine.subscribedTo == null) launch { runCatching { YtEngine.subscribedChannels() } }
                 val subs = if (com.lumera.app.os.NeonOs.active) async {
                     runCatching { YtEngine.subscriptions() }.getOrNull()
                         ?.let { r -> r.copy(title = osEn("Senaste från dina kanaler", "Latest from your subscriptions"), items = r.items.filter { !it.isShorts }.take(16), raw = null) }
@@ -1879,11 +1896,13 @@ class YtModel(private val scope: CoroutineScope) {
             // (a list closed half read is no failure of YouTube's)
             if (os && listsCame.exceptionOrNull() is kotlinx.coroutines.CancellationException) return@launch
             // (Neon Tokyo OS: which of the account's playlists are its own, for a list's page to say what can be done with it)
-            if (os && YtEngine.account.value != null && YtEngine.ownLists.isEmpty()) rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.playable } }?.let { v -> launch { runCatching { YtEngine.playlistsFor(v.id) } } }
+            // (read again each time: one made on a phone since would pass for someone else's)
+            if (os && YtEngine.account.value != null) rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.playable } }?.let { v -> launch { runCatching { YtEngine.playlistsFor(v.id) } } }
             if (held && rows.isEmpty() && YtEngine.account.value != null && YtEngine.failedAt >= askedAt) { stays(library); return@launch }
             // (what YouTube didn't answer for stays as it was, and is asked for again in a minute)
-            val partly = os && held && YtEngine.account.value != null && (YtEngine.failedAt >= askedAt || listsCame.isFailure)
-            if (partly) HomeRows.filled(library.value.rows, rows).let { rows.clear(); rows += it }
+            val whole = if (os && held && YtEngine.account.value != null && (YtEngine.failedAt >= askedAt || listsCame.isFailure)) HomeRows.filled(library.value.rows, rows) else rows
+            val partly = whole.size > rows.size
+            if (partly) { rows.clear(); rows += whole }
             // (Neon Tokyo OS: signed in, the playlists made on this TV stay in the library too: they
             // can't go to the account, and function critic round 24 found them gone after signing in)
             // (next to the account's Playlists, never after 40 rows where the cut dropped it: function critic round 25)

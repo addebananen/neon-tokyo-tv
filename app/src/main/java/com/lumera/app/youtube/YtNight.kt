@@ -378,7 +378,9 @@ internal object YtNight {
     /** The CI's evening: five hours with no key, twelve seconds to answer, and the box left on. */
     fun test(away: Boolean = false) {
         keyAt = SystemClock.elapsedRealtime() - 5 * HOUR
-        boxAt = 0L
+        // (as old as the last key: at 0 it counted from when the box was turned on, and an emulator up for
+        // half an hour was never asked; run 771)
+        boxAt = keyAt
         if (away) { soon = true; awayJob?.cancel(); awayJob = null; awayWatch() }
         answerMs = 12_000L
         apartMs = 5_000L

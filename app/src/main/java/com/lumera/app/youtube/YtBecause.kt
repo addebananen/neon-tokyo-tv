@@ -79,13 +79,14 @@ internal object YtBecause {
      */
     suspend fun rows(max: Int, besides: Set<String>): List<YtRow>? {
         val now = System.currentTimeMillis()
-        val seeds = seeds(LocalResume.history(80), { LocalResume.whenSeen(it) }, now, max + 1, if (easy) 5 else 30)
+        val seeds = seeds(LocalResume.history(80), { LocalResume.whenSeen(it) }, now, max + 3, if (easy) 5 else 30)
         if (seeds.isEmpty()) { from = emptyList(); return emptyList() }
         val nope = YtLocalLists.nope()
         val shown = HashSet(besides)
         val out = ArrayList<YtRow>()
         val used = ArrayList<String>()
         var lost = false
+        val thin = ArrayList<String>()
         for (seed in seeds) {
             if (out.size >= max) break
             val had = synchronized(kept) { kept[seed.id]?.takeIf { now - it.at < KEEP_MS } }
@@ -96,12 +97,12 @@ internal object YtBecause {
                     .also { l -> if (l.isNotEmpty()) synchronized(kept) { kept[seed.id] = Kept(now, l); while (kept.size > 12) kept.remove(kept.keys.first()) } }
             }
             val picks = picks(seed, all) { v -> v.id in shown || v.id in nope || v.id in HomeRows.dropped || LocalResume.seen(v.id) || YtLocalLists.channelTurnedDown(v) }
-            if (picks.size < 5) continue
+            if (picks.size < 5) { thin += "${seed.id} ${picks.size} of ${all.size}"; continue }
             shown += picks.map { it.id }
             used += seed.id
             out += YtRow(title(seed), picks, null, 0)
         }
-        Log.i("NeonYouTube", "because you watched: ${out.size} rows from ${seeds.size} videos${if (lost) ", some didn't answer" else ""}")
+        Log.i("NeonYouTube", "because you watched: ${out.size} rows from ${seeds.size} videos${if (lost) ", some didn't answer" else ""}${if (thin.isEmpty()) "" else ", too few fit: " + thin.joinToString()}")
         if (out.isEmpty() && lost) return null
         from = used
         return out

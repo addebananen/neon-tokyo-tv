@@ -1056,7 +1056,7 @@ object YtParty {
         }
         Log.i("NeonYouTube", "party: $name added ${new.size} songs from a list" + if (turns) ", in turns" else "")
         note(g, "allin", "${new.size} låtar i kön", "${new.size} songs in the queue", JSONObject().put("n", new.size).put("ids", JSONArray(new.map { it.id })))
-        event(osEn("$name la till ${new.size} låtar från ${title.take(32)}", "$name added ${new.size} songs from ${title.take(32)}"))
+        event(osEn("$name la till ${new.size} låtar från ${title.take(32)}", "$name added ${if (new.size == 1) "1 song" else "${new.size} songs"} from ${title.take(32)}"))
         updateGuests()
         publishState(force = true)
     }

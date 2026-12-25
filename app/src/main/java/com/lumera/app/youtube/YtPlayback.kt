@@ -3072,6 +3072,7 @@ object YtPlayback {
      */
     fun goOn(context: Context): Boolean {
         val k = YtSession.now() ?: return false
+        readOnJob?.cancel()
         val party = k.party != null && (YtParty.info.value?.code == k.party || (YtParty.info.value == null && YtParty.stillOpen(context, k.party)))
         if (party && YtParty.info.value == null) YtParty.start(context)
         musicShuffle = k.shuffled
@@ -3427,6 +3428,7 @@ object YtPlayback {
     fun startRadio(context: Context, video: YtVideo) {
         val s = _state.value
         Log.i("NeonYouTube", "radio from ${video.id}")
+        readOnJob?.cancel()
         // (a radio asked for afresh: YouTube Music's from this song, not the one running)
         musicRadio = emptyList()
         musicRadioFor = null
@@ -3670,6 +3672,8 @@ object YtPlayback {
      */
     fun clearQueue(): Int {
         var gone = 0
+        // (a long list still being read on would fill it again)
+        readOnJob?.cancel()
         val party = YtParty.info.value != null
         _state.update { s ->
             val own = s.upNext.take(s.queued)
@@ -4748,6 +4752,7 @@ object YtPlayback {
 
     private fun forget() {
         turnDue = null
+        readOnJob?.cancel()
         stopJob?.cancel()
         saveNow()
         loadJob?.cancel()

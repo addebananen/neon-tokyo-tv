@@ -72,8 +72,10 @@ internal object YtGuest {
             p.getString("who", null)?.let { who ->
                 turning = true
                 scope.launch { lock.withLock { try {
-                    if (YtEngine.who() == null) Log.i("NeonYouTube", "guest: the owner's account ${if (YtEngine.asAgain(who) != null) "back" else "not on this TV any more"}")
-                    p.edit().clear().apply()
+                    // (forgotten once someone is signed in; else kept, and tried again at the next start)
+                    val back = YtEngine.who() != null || YtEngine.asAgain(who) != null
+                    Log.i("NeonYouTube", "guest: the owner's account ${if (back) "back" else "not found, tried again at the next start"}")
+                    if (back) p.edit().clear().apply()
                 } finally { turning = false } } }
             }
             return

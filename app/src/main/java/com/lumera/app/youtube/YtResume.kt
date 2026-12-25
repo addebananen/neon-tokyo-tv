@@ -84,8 +84,8 @@ internal object YtResume {
     fun pick(lengthMs: Long, card: Told, theirs: Told?, here: Long?, hereNewer: Boolean): Long {
         fun ms(t: Told?): Long? = when {
             t == null -> null
-            t.sec > 0 -> t.sec * 1000L
             t.percent > 94 -> if (lengthMs > 0L) lengthMs else 0L
+            t.sec > 0 -> t.sec * 1000L
             t.percent >= 3 && lengthMs > 0L -> lengthMs * t.percent / 100
             else -> null
         }

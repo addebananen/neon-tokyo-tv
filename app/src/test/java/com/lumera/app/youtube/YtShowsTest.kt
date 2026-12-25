@@ -16,6 +16,14 @@ class YtShowsTest {
     private val seven = v("seven", "Harbour Days Ep. 7 - Rain", percent = 0)
 
     @Test
+    fun twoEpisodesAreOfOneShow() {
+        assertTrue(YtSeries.oneShow(five, seven))
+        assertFalse(YtSeries.oneShow(five, v("p", "Paper Lanterns Ep. 5 - The Ferry")))
+        assertFalse(YtSeries.oneShow(five, v("o", "Harbour Days Ep. 6 - The Lighthouse", channel = "UCother")))
+        assertFalse(YtSeries.oneShow(five, v("b", "The boat")))
+    }
+
+    @Test
     fun aShowGoesByItsNameAndItsEpisodesByTheirs() {
         assertEquals("Harbour Days", YtSeries.name(listOf(five.title, six.title)))
         assertEquals("Harbour Days", YtSeries.name(listOf("The Ferry: Harbour Days #5")))

@@ -91,6 +91,15 @@ internal object YtPagesKept {
     @Synchronized fun keep(id: String, page: Channel, at: Long) { if (at > clearedAt) channels[id] = Kept(at, page) }
 
     @Synchronized fun list(id: String): Kept? = lists[id]
+
+    /** What was just changed on the account, in the lists kept here too: a video taken out of one stood there again on the way back to it. */
+    @Synchronized internal fun changed(c: YtChange) {
+        lists.entries.toList().forEach { (id, k) ->
+            val r = k.page as? YtRow ?: return@forEach
+            val now = YtLists.after(r, c)
+            if (now == null) lists.remove(id) else if (now !== r) lists[id] = Kept(k.at, now)
+        }
+    }
     @Synchronized fun keep(id: String, row: Kept) { if (row.at > clearedAt) lists[id] = row }
 
     /**

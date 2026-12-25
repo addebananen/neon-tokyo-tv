@@ -102,11 +102,15 @@ object YtCardMenu {
     /** Neon Tokyo OS, signed in: the row or page of one of the account's lists the card was shown in. */
     internal var account: com.lumera.app.youtube.YtRow? = null
         private set
+    /** Neon Tokyo OS, signed in: whether the card's channel was followed as the menu opened (what its row says is what it does); null: not known. */
+    var follows: Boolean? = null
+        private set
 
     internal fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false, later: Boolean = false, account: com.lumera.app.youtube.YtRow? = null) {
         sharing.value = false
         this.later = later
         this.account = account
+        follows = if (video.kind == YtVideo.Kind.Channel) com.lumera.app.youtube.YtEngine.subscribedTo?.let { (video.channelId ?: video.id) in it } else null
         place = from
         onPage = page
         listKey = list
@@ -118,9 +122,14 @@ object YtCardMenu {
     /** Neon Tokyo OS: where a menu that just closed was asked from (Now Playing puts its focus back by it). */
     val closedFrom = kotlinx.coroutines.flow.MutableSharedFlow<Place>(extraBufferCapacity = 1)
 
+    /** When a menu last closed ([android.os.SystemClock.uptimeMillis]). */
+    var closedAt = 0L
+        private set
+
     fun close() {
         val was = shown.value
         shown.value = null
+        if (was != null) closedAt = android.os.SystemClock.uptimeMillis()
         sharing.value = false
         if (was != null) closedFrom.tryEmit(place)
     }
@@ -382,7 +391,7 @@ private fun actionsFor(
             // (signed in, the account's own: critic of the signed-in evening found a followed channel's
             // card with no way to let go of it)
             if (com.lumera.app.os.NeonOs.active && signedIn && (video.channelId ?: video.id).startsWith("UC"))
-                add(CardAction.Subscribe to if ((video.channelId ?: video.id) in com.lumera.app.youtube.YtEngine.subscribedTo) "Unsubscribe" else "Subscribe")
+                YtCardMenu.follows?.let { add(CardAction.Subscribe to if (it) "Unsubscribe" else "Subscribe") }
             if (com.lumera.app.os.NeonOs.active && !com.lumera.app.youtube.YtGuest.on.value && page == null && (video.channelId ?: video.id).startsWith("UC"))
                 add(CardAction.Bell to if (com.lumera.app.youtube.YtBells.isSet(video.channelId ?: video.id)) "Stop telling me when live" else "Tell me when live")
             // (one turned down, as the Library's row shows them: let back from there; function critic round 40)
@@ -408,7 +417,8 @@ private fun actionsFor(
                 // and the likes are YouTube's own two, and stay)
                 if (signedIn && id != null && com.lumera.app.youtube.YtLists.fixed(id)) Unit
                 else if (signedIn && id != null && id in com.lumera.app.youtube.YtEngine.ownLists) add(CardAction.DropAccount to "Delete the playlist “${video.title.take(32)}”")
-                else if (signedIn && id != null && id in com.lumera.app.youtube.YtEngine.savedLists) add(CardAction.DropAccount to "Remove “${video.title.take(32)}” from your library")
+                // (only once it is known which are the account's own)
+                else if (signedIn && id != null && com.lumera.app.youtube.YtEngine.ownLists.isNotEmpty() && id in com.lumera.app.youtube.YtEngine.savedLists) add(CardAction.DropAccount to "Remove “${video.title.take(32)}” from your library")
                 else if (signedIn || (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
             }
         }
@@ -650,7 +660,7 @@ fun CardMenuSheet(
             val menuContext = androidx.compose.ui.platform.LocalContext.current
             val sleepNow by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
             val fadeNow by com.lumera.app.youtube.YtPlayback.songFadeSeconds.collectAsState()
-            val actions = remember(v.key, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null, sleepNow, fadeNow) {
+            val actions = remember(v.key, YtCardMenu.account, YtCardMenu.follows, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null, sleepNow, fadeNow) {
                 actionsFor(v, now.video != null, account != null, place, now, party != null)
             }
             // (Neon Tokyo OS: the rows as they stand, so the CI finds a row by its name, not its place)
@@ -838,8 +848,8 @@ fun CardMenuSheet(
                         // (Delete the playlist asks once more right here: the first OK says so on
                         // the row itself, a second deletes; function critic round 21 found the
                         // menu had to be opened again for the second ask)
-                        val drops = action == CardAction.DropList || action == CardAction.DropAccount
-                        val shown = if (!drops || !dropArmed) label else if (label.startsWith("Remove")) "Press OK again to remove it" else "Press OK again to delete “" + label.substringAfter("“")
+                        val drops = action == CardAction.DropList || action == CardAction.DropAccount || action == CardAction.ClearAccount
+                        val shown = if (!drops || !dropArmed) label else if (action == CardAction.ClearAccount) "Press OK again to clear them" else if (label.startsWith("Remove")) "Press OK again to remove it" else "Press OK again to delete “" + label.substringAfter("“")
                         val fadeRow = action == CardAction.SongFade
                         PickRow(
                             if (sleepRow) PickItem(i, "Sleep timer", label.substringAfter(": ", "Off").replaceFirstChar { it.uppercase() })
@@ -856,7 +866,7 @@ fun CardMenuSheet(
                                 CardAction.Share -> YtCardMenu.sharing.value = true
                                 CardAction.Sleep -> com.lumera.app.youtube.YtPlayback.sleepNext()
                                 CardAction.SongFade -> com.lumera.app.youtube.YtPlayback.songFadeNext(menuContext)
-                                CardAction.DropList, CardAction.DropAccount -> if (dropArmed) onAction(v, action) else dropArmed = true
+                                CardAction.DropList, CardAction.DropAccount, CardAction.ClearAccount -> if (dropArmed) onAction(v, action) else dropArmed = true
                                 else -> onAction(v, action)
                             }
                         }

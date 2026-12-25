@@ -39,6 +39,8 @@ internal class YtPlace(private val kept: MutableState<String?>) {
     var settled = false
     /** Something on the page has the focus. */
     var inside = false
+    /** What the page gives the focus to as it opens ([settle]). */
+    var first: FocusRequester? = null
 
     fun at(spot: String) { kept.value = spot }
 }
@@ -87,8 +89,14 @@ internal fun YtKeepsPlace(holder: SaveableStateHolder, screen: YtScreen?, /** th
                 delay(400)
                 if (held[0] || !inFront()) { none = 0; continue }
                 if (++none < 2) continue
+                // (the page's own first button, waited for a little: asked for as a whole, a channel
+                // gave the focus to its leftmost card and stood scrolled past its head; run 771, m-120)
+                val own = place.first
+                if (own == null || runCatching { own.requestFocus() }.isFailure) {
+                    if (own != null && none < 6) continue
+                    runCatching { page.requestFocus() }
+                }
                 none = 0
-                runCatching { page.requestFocus() }
                 delay(60)
                 if (held[0]) { place.settled = true; android.util.Log.w("NeonYouTube", "focus: nothing had it on ${key.take(50)}, its first now does") }
             }
@@ -139,6 +147,7 @@ internal fun Modifier.keepsPlace(spot: String): Modifier {
  * scrolled down.
  */
 internal suspend fun YtPlace?.settle(first: FocusRequester, waitMs: Long = 80, toTop: suspend () -> Unit = {}) {
+    if (this != null) this.first = first
     if (this != null && settled) return
     if (this != null && wanted != null) {
         repeat(45) { if (wanted != null) withFrameNanos { } }

@@ -951,12 +951,35 @@ fun YtRowView(
             if (!com.lumera.app.os.NeonOs.active) null
             else { val seen = HashMap<String, Int>(); row.items.map { v -> val n = seen.merge(v.key, 1, Int::plus)!!; if (n == 1) v.key else "${v.key}#$n" } }
         }
+        // (Neon Tokyo OS: a card taken out from its menu, of Watch later or a playlist, hands the focus to
+        // the one that came into its place; it went to the page's first card)
+        val heir = remember { FocusRequester() }
+        var heirAt by remember { mutableStateOf(-1) }
+        val heldKey = remember { arrayOfNulls<String>(1) }
+        val lostAt = remember { longArrayOf(0L) }
+        val toMenu = remember { booleanArrayOf(false) }
+        if (com.lumera.app.os.NeonOs.active) LaunchedEffect(row.items) {
+            val k = heldKey[0] ?: return@LaunchedEffect
+            val now = android.os.SystemClock.uptimeMillis()
+            // (gone before its menu had given the focus back, as one of the TV's own lists is)
+            val byMenu = toMenu[0] && lostAt[0] != 0L && YtCardMenu.shown.value == null && now - YtCardMenu.closedAt < 1_000L
+            if (row.items.isEmpty() || row.items.any { it.key == k } || (lostAt[0] != 0L && now - lostAt[0] > 500L && !byMenu)) return@LaunchedEffect
+            heirAt = focusedIndex.coerceAtMost(row.items.lastIndex)
+            repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+            // (after the menu's own giving back, which finds no card and falls to the page's first)
+            delay(if (byMenu) 140 else 40)
+            runCatching { heir.requestFocus() }
+            heirAt = -1
+        }
         LazyRow(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
             // In the OS, cards that have gone past the start fade out before the menu, and the
             // ones still to come melt into the right margin instead of being cut by the screen
-            modifier = Modifier.focusRestorer()
+            modifier = Modifier.onFocusChanged {
+                    if (it.hasFocus) lostAt[0] = 0L
+                    else if (lostAt[0] == 0L) { lostAt[0] = android.os.SystemClock.uptimeMillis(); toMenu[0] = YtCardMenu.shown.value != null }
+                }.focusRestorer()
                 .osLeadingFade(clearUntil = gutter - Yt.CardGap, opaqueAt = gutter - 5.dp)
                 .osTrailingFade(gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
             contentPadding = PaddingValues(start = gutter, end = gutter, top = if (com.lumera.app.os.NeonOs.active) 12.dp else 8.dp, bottom = 8.dp), // (the ring clear of the row's name over it: looks critic round 44, m-171)
@@ -972,10 +995,10 @@ fun YtRowView(
                 YtCard(
                     v,
                     onClick = { onOpen(v, row) },
-                    onFocused = { focusedIndex = i; onFocused(v) },
+                    onFocused = { focusedIndex = i; heldKey[0] = v.key; onFocused(v) },
                     square = square,
                     vertical = vertical,
-                    modifier = m
+                    modifier = if (i == heirAt) m.focusRequester(heir) else m
                 )
             }
             if (seeAllShown) item(key = "see-all") {

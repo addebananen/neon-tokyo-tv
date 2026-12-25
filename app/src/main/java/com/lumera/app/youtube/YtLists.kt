@@ -59,6 +59,17 @@ internal object YtLists {
         return s.copy(upNext = list + s.upNext.drop(s.queued).filterNot { it.id in ids }, queued = list.size)
     }
 
+    /** [row] once [c] is done: without what was taken out of it; null when it is the list that went. The same row when it isn't its. */
+    fun after(row: YtRow, c: YtChange): YtRow? {
+        fun without(id: String) = if (row.items.none { it.id == id }) row else row.copy(items = row.items.filterNot { it.id == id })
+        return when (c) {
+            is YtChange.Listed -> if (row.list == c.list && !c.on) without(c.videoId) else row
+            is YtChange.Liked -> if (row.list == LIKES && !c.on) without(c.video.id) else row
+            is YtChange.Dropped -> if (row.list == c.list) null else row
+            is YtChange.Subscribed, YtChange.Lists -> row
+        }
+    }
+
     /** What of [row] has been seen to its end. */
     fun watched(row: YtRow?): List<YtVideo> = row?.items.orEmpty().filter { it.playable && it.watchedPercent >= WATCHED }
 }

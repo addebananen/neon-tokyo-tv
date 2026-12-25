@@ -468,7 +468,8 @@ fun YtSignInScreen(onDone: () -> Unit) {
 /** Neon Tokyo OS: the sign-in page, on the sheets' keyline: what to do, and the code with its square. */
 @Composable
 private fun OsSignIn(code: String?, problem: String?, qr: android.graphics.Bitmap?) {
-    val again by YtEngine.lost.collectAsState()
+    // (not while someone else is signed in: then another account is being added)
+    val again = YtEngine.lost.collectAsState().value.takeIf { YtEngine.account.collectAsState().value == null }
     Box(Modifier.fillMaxSize()) {
         YtBackground()
         Row(
