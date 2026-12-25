@@ -113,6 +113,14 @@ for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep
 # Each shot waits for its title to stand still (the shelf turns every 7 s; round 38 caught
 # Inception's logo half faded in and read it as grey)
 shelf_wait() { local i; for i in $(seq 1 40); do adb logcat -d -s TopShelf:I | grep showing | tail -n +$((shelf_base + 1)) | grep -q "showing $1" && { sleep 1.5; return 0; }; sleep 0.5; done; echo "::warning::the Top Shelf never showed $1"; }
+# (the emulator's software GL held Home's first frames past Android's limit and Android's own launcher
+# stood in every shot, run 773: started once more then)
+if ! adb shell dumpsys activity activities 2>/dev/null | grep -m1 "ResumedActivity" | grep -q NeonHomeActivity; then
+  echo "Home is gone from the front: started again"
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf demo > /dev/null 2>&1
+  sleep 20
+  for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 1.2; done
+fi
 shelf_wait Interstellar
 shot top-shelf
 # The second title has only a poster: it stands beside the words over the home picture
