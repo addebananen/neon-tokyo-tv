@@ -785,7 +785,11 @@ object YtParty {
                     val yt = async(start = if (asHost) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT) {
                         withTimeoutOrNull(if (asHost) 8_000 else 10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }?.also { answered = true }.orEmpty()
                     }
+                    // (and started anyway once YouTube Music has taken 4 s, so the two together stay well
+                    // inside the phone's 20 s: function critic round 43)
+                    val kick = if (asHost) launch { delay(4_000); yt.start() } else null
                     val muRows = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.searchOrNull(q) }.getOrNull() }?.also { answered = true }.orEmpty() else emptyList()
+                    kick?.cancel()
                     val mu = muRows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id }
                     albums = muRows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Playlist && YtMusicApi.pageOf(it) == YtMusicParse.Type.Album }.distinctBy { it.id }.take(4)
                     if (mu.size >= 6) { yt.cancel(); mu to emptyList<YtRow>() } else mu to yt.await()

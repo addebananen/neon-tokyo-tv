@@ -319,7 +319,10 @@ private fun PartyLately(info: YtParty.Info) {
             // (the newest in white with an amber note, not amber through: looks critic round 15)
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
-                    withStyle(androidx.compose.ui.text.SpanStyle(color = if (i == 0) Yt.Sun else Yt.Muted)) { append("\u266A ") }
+                    // (the note only for a song added; a removal, a skip, a guest coming or going a
+                    // plain dash: looks critic round 43 found a removal wearing the add mark, m-137)
+                    val added = e.contains(" added ") || e.contains(" la till ")
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = if (i == 0 && added) Yt.Sun else Yt.Muted)) { append(if (added) "\u266A " else "\u2013 ") }
                     append(e)
                 },
                 style = Yt.body(14.sp, if (i == 0) Yt.Text else Yt.Muted, FontWeight.Medium),

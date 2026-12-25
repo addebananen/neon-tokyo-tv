@@ -468,7 +468,9 @@ function renderNow(changed = false) {
   // first; function critic round 42)
   const me = shownAs || myName;
   const g = (state?.g || []).slice().sort((a, b) => (b === me) - (a === me));
-  $('guests').textContent = g.length ? T.here(g.length, `${g.slice(0, 3).map((n) => (n === me ? T.meTag(n) : n)).join(', ')}${g.length > 3 ? '…' : ''}`) : '';
+  // ("You" in its place, short, so the line holds more names: looks critic round 43)
+  $('guests').textContent = g.length ? T.here(g.length, `${g.slice(0, 3).map((n) => (n === me ? T.you : n)).join(', ')}${g.length > 3 ? '…' : ''}`) : '';
+  $('guests').title = g.map((n) => (n === me ? T.meTag(n) : n)).join(', ');
   renderRules();
   const np = state?.np;
   const box = $('now');
