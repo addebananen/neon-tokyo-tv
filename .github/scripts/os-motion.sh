@@ -1206,11 +1206,19 @@ if [ ${#YTS[@]} -gt 0 ]; then
     eplb=$(yt_log | grep -cE "end card: (playing|.* played again)" || true)
     epn=$(yt_log | grep -c "end card: playing " || true)
     epa=$(yt_log | grep -c "end card: .* played again" || true)
+    epm=$(yt_log | grep -c 'end card: Play on the "More videos" chip' || true)
     key DPAD_RIGHT; sleep 1
     key MEDIA_PLAY; sleep 2.5
     [ "$(yt_log | grep -c "end card: Play pressed the chip in focus" || true)" -gt "$epb" ] || echo "::warning::The remote's Play on the end card did not press the chip in focus"
+    yt_log | grep 'end card: Play on the ' | tail -n 1 || true
+    # (with no next video the card has no Play now: one step right is More videos, and Play opening
+    # more videos is right there; run 724 warned "played nothing" for it)
+    if [ "$(yt_log | grep -c 'end card: Play on the "More videos" chip' || true)" -gt "${epm:-0}" ]; then
+      echo "end card: no next video named, so one step right was More videos and Play opened them"
+    else
     # (counted from before the press: any old "played again" line passed it; function critic round 37)
     [ "$(yt_log | grep -cE "end card: (playing|.* played again)" || true)" -gt "${eplb:-0}" ] || echo "::warning::The remote's Play on the end card played nothing"
+    fi
     # (with a next video named, one step right is Play now: Play must start that video, never play
     # the ended one again; function critic round 39 found a stale chip action passing the check above)
     if yt_log | grep -q "end card: next video shown with its still"; then

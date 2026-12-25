@@ -956,12 +956,14 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             // runs with the chip now lit: a read inside the SideEffect alone is not watched, and
             // Play kept the chip lit at the last recomposition; function critic round 39)
             val chip = litChip
+            // (each said in the log by its name as Play presses it, so the walk knows which it was)
+            fun named(n: String, f: (() -> Unit)?): (() -> Unit)? = f?.let { g -> { android.util.Log.i("NeonYouTube", "end card: Play on the \"$n\" chip"); g() } }
             androidx.compose.runtime.SideEffect {
                 focusedAction?.set(0, when (chip) {
-                    "again" -> onAgain.takeIf { !live }
-                    "next" -> onNext.takeIf { next != null }
-                    "replay" -> onReplay?.takeIf { live }
-                    "more" -> onMore
+                    "again" -> named("Play again", onAgain.takeIf { !live })
+                    "next" -> named("Play now", onNext.takeIf { next != null })
+                    "replay" -> named("Watch from the start", onReplay?.takeIf { live })
+                    "more" -> named("More videos", onMore)
                     else -> null
                 })
             }
