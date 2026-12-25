@@ -166,6 +166,7 @@ private const val MORE_NO_COMMENTS = 104
 private const val MORE_NOT_INTERESTED = 106
 private const val MORE_NOT_CHANNEL = 107
 private const val MORE_FROM_FIRST = 110
+private const val MORE_SHORTS_FLOW = 111
 /** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
 private const val SET_AUTOPLAY = 103
 /** Neon Tokyo OS: the settings' sleep timer row, OK stepping through its times (function critic round 15). */
@@ -282,6 +283,10 @@ fun YtPlayerScreen(
             }
         }
     }
+    // (Shorts going on by themselves wait while one's own buttons or a sheet are in use)
+    val shortsBusy = shortsActs || menu != null
+    androidx.compose.runtime.SideEffect { YtPlayback.shortsHeld = shortsBusy }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { YtPlayback.shortsHeld = false } }
     val playButton = remember { FocusRequester() }
     // Neon Tokyo OS: "Skip intro" while an offered SponsorBlock segment plays; the deck opens on it
     val skipChip = remember { FocusRequester() }
@@ -1105,6 +1110,8 @@ fun YtPlayerScreen(
                     MORE_NOT_INTERESTED -> { YtPlayback.notInterested(); closeMenu() }
                     MORE_NOT_CHANNEL -> { YtPlayback.notChannel(); closeMenu() }
                     MORE_FROM_FIRST -> { YtPlayback.fromFirst(context); closeMenu() }
+                    // (it stays open, as Autoplay's switch in Settings does)
+                    MORE_SHORTS_FLOW -> { shortsFlowOn.value = !shortsFlowOn.value; YtPlayback.shortsFlow(context, shortsFlowOn.value) }
                     else -> openMenu(Menu.values()[key], fromSettings = true)
                 }
             }
@@ -2491,6 +2498,8 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
     val rows = buildList {
         add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }))
         if (now.chapters.isNotEmpty()) add(PickItem(Menu.Chapters.ordinal, "Chapters", "${now.chapters.size}"))
+        // (Shorts hands free, as YouTube's own "Auto-scroll" on a phone)
+        if (com.lumera.app.os.NeonOs.active && now.shorts) add(PickItem(MORE_SHORTS_FLOW, "Play one after another", if (shortsFlowOn.value) "On" else "Off", toggle = true))
         // (an episode met in the middle of its show: gap critic, 25 Dec)
         val counted = now.video?.title?.takeIf { com.lumera.app.youtube.YtSeries.hasFirst(it) } ?: now.title
         if (com.lumera.app.os.NeonOs.active && !now.music && !now.shorts && now.video?.isLive == false && com.lumera.app.youtube.YtSeries.hasFirst(counted))

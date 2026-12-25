@@ -75,6 +75,11 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("live_chat", true)
         set(value) = prefs.edit().putBoolean("live_chat", value).apply()
 
+    /** Neon Tokyo OS: a Short that ends goes on to the next by itself, hands free (off: it loops, as YouTube's do). */
+    var shortsFlow: Boolean
+        get() = prefs.getBoolean("shorts_flow", false)
+        set(value) = prefs.edit().putBoolean("shorts_flow", value).apply()
+
     /** Neon Tokyo OS: a card rested on plays a few silent seconds of its video. */
     var movingPreviews: Boolean
         get() = prefs.getBoolean("moving_previews", true)

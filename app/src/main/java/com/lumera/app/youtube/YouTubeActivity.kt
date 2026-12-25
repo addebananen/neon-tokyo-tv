@@ -1268,6 +1268,7 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.liveChatOn.value = YtSettings.get(this).liveChat
             com.lumera.app.youtube.ui.chatReplayOn.value = YtSettings.get(this).chatReplay
             com.lumera.app.youtube.ui.chatBesideOn.value = YtSettings.get(this).chatBeside
+            com.lumera.app.youtube.ui.shortsFlowOn.value = YtSettings.get(this).shortsFlow
         }
         if (intent?.hasExtra("chat") == true && ciBox) {
             com.lumera.app.youtube.ui.liveChatOn.value = intent.getBooleanExtra("chat", false)

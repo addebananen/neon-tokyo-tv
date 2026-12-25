@@ -1412,7 +1412,13 @@ quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 0.8
 key DPAD_CENTER; sleep 1.8
 yshot yt-shorts-more
+# "Play one after another" is its second row: on, a Short that ends goes on to the next by itself
+key DPAD_DOWN DPAD_CENTER; sleep 1
 key BACK; sleep 1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 4000 > /dev/null 2>&1
+sleep 9
+yt_log | grep -E "shorts: (one after|each loop|.* over, on by itself|next )" | tail -n 4 > "$OUT/yt-shorts-flow.txt" 2>&1 || true
+grep -q "over, on by itself" "$OUT/yt-shorts-flow.txt" || echo "::warning::A Short that ended did not go on to the next by itself"
 key BACK; sleep 1
 key BACK; sleep 1.5
 

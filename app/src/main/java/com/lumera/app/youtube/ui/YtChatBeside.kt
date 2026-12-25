@@ -41,6 +41,8 @@ import com.lumera.app.youtube.YtNowPlaying
 
 /** Neon Tokyo OS: the chat stands beside the picture, not over it (kept: [com.lumera.app.youtube.YtSettings.chatBeside]). */
 internal val chatBesideOn = androidx.compose.runtime.mutableStateOf(true)
+/** Neon Tokyo OS: Shorts go on by themselves ([com.lumera.app.youtube.YtSettings.shortsFlow]). */
+internal val shortsFlowOn = androidx.compose.runtime.mutableStateOf(false)
 
 internal val BESIDE_LEFT = 32.dp
 internal val BESIDE_TOP = 36.dp

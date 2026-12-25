@@ -541,7 +541,7 @@ object YtPlayback {
         if (os && music) synchronized(radioHeard) { radioHeard.add(video.id) }
         // (a song started afresh starts its own radio)
         if (fresh) radioCarriedFor = null
-        if (os) player.repeatMode = if (repeatNow == YtRepeat.One || shortsNow) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        if (os) player.repeatMode = if (repeatNow == YtRepeat.One || (shortsNow && !YtSettings.get(context).shortsFlow)) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         YtEngine.init(context)
         stopJob?.cancel()
         saveNow()
@@ -3240,6 +3240,16 @@ object YtPlayback {
 
     /** Neon Tokyo OS: Shorts are being played one after another (from a row of them). */
     private var shortsMode = false
+    /** Neon Tokyo OS: a Short's buttons or a sheet over it are being used: it loops until they are put away. */
+    @Volatile var shortsHeld = false
+
+    /** Neon Tokyo OS: Shorts one after another by themselves, or each looping until Down. */
+    fun shortsFlow(context: Context, on: Boolean) {
+        YtSettings.get(context).shortsFlow = on
+        if (_state.value.shorts) exo?.repeatMode = if (on) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+        Log.i("NeonYouTube", "shorts: ${if (on) "one after another" else "each looping"}")
+    }
+
     private var shortsMoreJob: Job? = null
 
     /**
@@ -3502,6 +3512,15 @@ object YtPlayback {
     }
 
     private fun onEnded() {
+        // (Neon Tokyo OS: a Short that doesn't loop: on to the next, or round again while its own
+        // buttons are in use or none has come yet)
+        if (_state.value.shorts) {
+            val s = _state.value
+            val ctx = app
+            if (ctx != null && !shortsHeld && s.queued > 0) { Log.i("NeonYouTube", "shorts: ${s.video?.id} over, on by itself"); nextShort(ctx) }
+            else exo?.let { it.seekTo(0); it.playWhenReady = true }
+            return
+        }
         // (Neon Tokyo OS: a stream that ended goes into History as WAS LIVE, not LIVE: the save
         // came before the end was marked, and the stream stayed red there for good; function
         // critic round 36)
