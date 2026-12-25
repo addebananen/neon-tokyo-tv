@@ -624,7 +624,16 @@ fun YtCard(
         val ownName = LocalYtOwnChannel.current
         var plainTitle by remember(video.title) { mutableStateOf(false) }
         val cjkTitle = remember(video.title) { osTitle && video.title.any { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL } } }
-        val titleText = if (osTitle) remember(video.title, plainTitle, ownName) { val t0 = halfWidthLatin(withoutOwnName(video.title, ownName)); val t = if (video.isLive) liveTitle(t0) else t0; hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) it else titleBreaks(it) } } else video.title
+        // (Neon Tokyo OS: a video's or song's title without "(Official Video)", "[HD]" and their kind,
+        // as the player and its browse view show it, on every card: one card had two names, raw on
+        // Home and cleaned in the player's browse view; looks critic round 40, m-90/m-95)
+        // (and broken simply, a dash still keeps to the word before it, the line free to break after
+        // it, so no line starts with "- ": looks critic round 40, m-108)
+        val titleText = if (osTitle) remember(video.title, plainTitle, ownName) {
+            val clean = if (video.kind == YtVideo.Kind.Video || video.kind == YtVideo.Kind.Music) playerTitle(video.title) else video.title
+            val t0 = halfWidthLatin(withoutOwnName(clean, ownName)); val t = if (video.isLive) liveTitle(t0) else t0
+            hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) dashToWordBefore(it) else titleBreaks(it) }
+        } else video.title
         // (a title still cut once it's broken simply ends on its last whole word: looks critic round 31
         // found "Gamin…" and "70s …" on cards)
         var cutTitle by remember(titleText) { mutableStateOf<String?>(null) }
@@ -1407,6 +1416,10 @@ internal fun brokeInWord(r: androidx.compose.ui.text.TextLayoutResult): Boolean 
     }
     return false
 }
+
+/** Neon Tokyo OS: " - " kept to the word before it, the line free to break after it (no line starts with a dash). */
+internal fun dashToWordBefore(t: String): String =
+    listOf(" - ", " \u2013 ", " \u2014 ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + " ") }
 
 internal fun titleBreaks(t0: String): String = halfWidthLatin(t0).let { t ->
     // (with the bars of other scripts too, "\u2502" and the full-width "\uFF5C": run 636's countdown

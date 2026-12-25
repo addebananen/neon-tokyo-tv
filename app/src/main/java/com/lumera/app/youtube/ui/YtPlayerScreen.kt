@@ -770,9 +770,6 @@ fun YtPlayerScreen(
                         // sheet's width as well as the Short's own sides left them no room, and none
                         // were drawn; function critic round 32, m-114)
                         os && short && menu in SHORT_ASIDE_MENUS -> 0f
-                        // (the reading panels, 600 dp and their 55 dp margin: the words kept clear of
-                        // them as of the narrower sheets; looks critic round 38's one width for them)
-                        os && !tall && (menu == Menu.Description || menu == Menu.Comments || menu == Menu.Share) -> 655f
                         menu != null && menu != Menu.Stats && !tall && !overSheet -> if (os) 476f else 436f
                         // (only while the card shows: put away under the deck, it left the words
                         // standing left over an empty right; whole-OS critic round 54, m-93)
