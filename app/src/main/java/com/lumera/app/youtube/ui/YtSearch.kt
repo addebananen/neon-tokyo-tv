@@ -304,7 +304,22 @@ fun YtSearch(
                     Text(osEn("SENASTE SÖKNINGAR", "RECENT SEARCHES"), style = YtType.eyebrow(10.sp), modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
                 }
                 itemsIndexed(lines, key = { _, s -> (if (showingHistory) "h:" else "s:") + s }) { _, s ->
-                    SuggestionLine(s, if (showingHistory) Icons.Rounded.History else Icons.Rounded.Search, query) { go(s) }
+                    // (a past search held is taken out, the first press asking: one word looked up for a
+                    // present stood there for good, or all of them went; function critic round 46)
+                    var asks by remember { mutableStateOf(false) }
+                    val holds = com.lumera.app.os.NeonOs.active && showingHistory
+                    LaunchedEffect(asks) { if (asks) { delay(6_000); asks = false } }
+                    SuggestionLine(
+                        if (asks) "Remove \u201C$s\u201D?" else s, if (asks) Icons.Rounded.Clear else if (showingHistory) Icons.Rounded.History else Icons.Rounded.Search, if (asks) "" else query,
+                        modifier = if (!holds) Modifier else Modifier.onFocusChanged { if (!it.hasFocus) asks = false }.holdForMenu { asks = true }
+                    ) {
+                        if (asks) {
+                            settings.forgetSearch(s)
+                            history = settings.searchHistory
+                            model.toast("Removed from your searches")
+                            focusKeyboard()
+                        } else go(s)
+                    }
                 }
                 // Neon Tokyo OS: what a phone can do here, told where the typing is slow (gap critic,
                 // 25 Dec: the phone's keyboard and Cast were there and nobody would find them)
@@ -339,9 +354,11 @@ fun YtSearch(
                     model.search(query)
                 }
             }
+            // (a channel's: the videos named by the words first, its Shorts in a row of their own under them)
+            val (found, shorts) = remember(results, channel) { if (channel == null || !com.lumera.app.os.NeonOs.active) results to null else com.lumera.app.youtube.HomeRows.inChannel(results, query) }
             Box(Modifier.weight(1f)) {
                 SearchResults(
-                    results = results,
+                    results = found,
                     query = query,
                     firstRequester = firstResult,
                     open = openResult,
@@ -350,6 +367,7 @@ fun YtSearch(
                     onRetry = if (com.lumera.app.os.NeonOs.active) ({ runSearch(query) }) else null,
                     own = own,
                     songs = if (channel == null) songs?.takeIf { it.first == query.trim() }?.second else null,
+                    shorts = if (channel != null) shorts else null,
                     asked = !com.lumera.app.os.NeonOs.active || (if (channel != null) model.askedIn(channel.channelId, query) else model.searchedFor == query.trim()),
                     music = forMusic
                 )
@@ -672,7 +690,7 @@ private fun RowScope.KbKey(
 
 /** One suggestion or past search; the letters you typed stay grey, the rest of the words bright. */
 @Composable
-private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted: Boolean = false, onClick: () -> Unit) {
+private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "sug")
     Row(
@@ -680,6 +698,7 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
             .fillMaxWidth()
             .height(34.dp)
             .drawBehind { if (f > 0.01f) drawRoundRect(Yt.GlowCore, cornerRadius = CornerRadius(17.dp.toPx()), alpha = f) }
+            .then(modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 10.dp),
@@ -783,6 +802,8 @@ private fun SearchResults(
     own: List<YtRow> = emptyList(),
     /** Neon Tokyo OS: the songs the words name, a row among the videos */
     songs: YtRow? = null,
+    /** Neon Tokyo OS: a channel's Shorts for the words, a row under its videos */
+    shorts: YtRow? = null,
     /** Neon Tokyo OS: whether these words have been searched for, so nothing found means nothing there */
     asked: Boolean = true,
     /** Neon Tokyo OS: YouTube Music is what is searched. */
@@ -810,7 +831,7 @@ private fun SearchResults(
     // (words typed and not asked for yet are waited for, not said to have found nothing)
     val waiting = results.loading || (!asked && query.trim().length >= 2)
     val state = when {
-        hits.isNotEmpty() || (own.isNotEmpty() && query.isNotBlank()) -> 0
+        hits.isNotEmpty() || shorts != null || (own.isNotEmpty() && query.isNotBlank()) -> 0
         waiting -> 1
         query.isBlank() && own.isNotEmpty() -> 4
         query.isBlank() || !asked -> 2
@@ -871,7 +892,7 @@ private fun SearchResults(
                     if (com.lumera.app.os.NeonOs.active && mine.isNotEmpty() && hits.isNotEmpty()) item(key = "theirs", span = { GridItemSpan(maxLineSpan) }) {
                         Text(if (music) "On YouTube Music" else "On YouTube", style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1)
                     }
-                    if (hits.isEmpty()) item(key = "wait", span = { GridItemSpan(maxLineSpan) }) {
+                    if (hits.isEmpty() && shorts == null) item(key = "wait", span = { GridItemSpan(maxLineSpan) }) {
                         if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
                         // (this TV's own finds stay, YouTube's answer said under them: they came and went
                         // again when YouTube failed or found nothing; function critic round 44)
@@ -916,6 +937,13 @@ private fun SearchResults(
                             key = { i, h -> "${h.video.key}#${cut + i}" },
                             span = { _, h -> if (h is Hit.Channel) GridItemSpan(maxLineSpan) else GridItemSpan(1) }
                         ) { i, h -> one(cut + i, h) }
+                    }
+                    if (shorts != null) item(key = "shorts", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.outOfGrid(6.dp)) {
+                            androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides 6.dp) {
+                                YtRowView(shorts, onOpen = { v, r -> open(v, r, false) }, onFocused = onFocused, onNeedMore = {}, vertical = true)
+                            }
+                        }
                     }
                 }
             }

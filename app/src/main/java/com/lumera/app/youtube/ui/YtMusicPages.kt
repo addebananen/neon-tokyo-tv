@@ -603,7 +603,12 @@ private fun ArtistPage(
  * up, in pixels.
  */
 @Composable
-internal fun ArtistHero(url: String, what: String = "artist", onFail: () -> Unit = {}, scrolled: () -> Float) {
+internal fun ArtistHero(
+    url: String, what: String = "artist", onFail: () -> Unit = {},
+    /** a still with lettering of its own, under a name and a page of cards: further right, dimmer, and gone where the cards begin (looks critic round 46) */
+    behind: Boolean = false,
+    scrolled: () -> Float
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var came by remember(url) { mutableStateOf(false) }
     val shown by animateFloatAsState(if (came) 1f else 0f, androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearOutSlowInEasing), label = "artistHero")
@@ -612,17 +617,18 @@ internal fun ArtistHero(url: String, what: String = "artist", onFail: () -> Unit
             Modifier
                 .align(Alignment.TopEnd)
                 .width(660.dp)
-                .height(348.dp)
+                .height(if (behind) 262.dp else 348.dp)
                 .graphicsLayer {
                     val up = scrolled()
                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                     translationY = -(up * 0.5f).coerceAtMost(size.height)
-                    alpha = shown * (1f - up / (size.height * 0.8f)).coerceIn(0f, 1f)
+                    alpha = shown * (1f - up / (size.height * 0.8f)).coerceIn(0f, 1f) * (if (behind) 0.72f else 1f)
                 }
                 .drawWithContent {
                     drawContent()
                     drawRect(
-                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        if (behind) androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.36f to Color.Transparent, 0.52f to Color.Black.copy(alpha = 0.36f), 0.74f to Color.Black.copy(alpha = 0.9f), 0.86f to Color.Black)
+                        else androidx.compose.ui.graphics.Brush.horizontalGradient(
                             0f to Color.Transparent, 0.14f to Color.Black.copy(alpha = 0.06f), 0.32f to Color.Black.copy(alpha = 0.42f), 0.52f to Color.Black.copy(alpha = 0.92f), 0.66f to Color.Black
                         ),
                         blendMode = androidx.compose.ui.graphics.BlendMode.DstIn

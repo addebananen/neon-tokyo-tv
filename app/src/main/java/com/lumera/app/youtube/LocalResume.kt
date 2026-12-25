@@ -88,6 +88,17 @@ internal object LocalResume {
     /** When [id] was last watched here (0: not known, watched before the times were kept). */
     @Synchronized fun whenSeen(id: String): Long { load(); return seenAt[id] ?: 0L }
 
+    /** How each video stood before this evening's autoplay came to it, for [dozed] to put back. */
+    private class Before(val place: Long?, val done: Boolean, val at: Long?, val card: YtVideo?, val inHist: Boolean)
+    private val before = HashMap<String, Before>()
+
+    /** [id] is about to be played by itself: how it stands now is remembered ([YtNight]). */
+    @Synchronized fun playsItself(id: String) {
+        load()
+        if (before.size > 60) before.clear()
+        before[id] = Before(places[id], id in finished, seenAt[id], cards[id], id in hist)
+    }
+
     private fun touch(id: String) {
         seenAt[id] = System.currentTimeMillis()
         hist.remove(id)
@@ -170,6 +181,7 @@ internal object LocalResume {
         load()
         YtSeries.clear()
         YtShows.clear()
+        YtShortsSeen.clear()
         hist.clear()
         finished.clear()
         places.clear()
@@ -184,6 +196,8 @@ internal object LocalResume {
         load()
         cards.remove(id)
         liveKeptAt.remove(id)
+        // (nor when: a show's page went on from an episode taken out of the History; function critic round 46)
+        seenAt.remove(id)
         val inHist = hist.remove(id)
         // (and no longer counted as seen: function critic round 21 found a video taken out of the
         // History still skipped by autoplay as watched)
@@ -196,7 +210,7 @@ internal object LocalResume {
         return places[id]
     }
 
-    /** The last 300 videos seen to their end here (function critic round 16: let go, they counted as never seen). */
+    /** The last videos seen to their end here (function critic round 16: let go, they counted as never seen). */
     private val finished = LinkedHashSet<String>()
 
     /** [id] seen to its end: its place let go, kept among the finished. */
@@ -223,9 +237,29 @@ internal object LocalResume {
         if (id !in hist) cards.remove(id) else if (move) touch(id)
         finished.remove(id)
         finished.add(id)
-        while (finished.size > 300) finished.remove(finished.first())
+        while (finished.size > SEEN_MAX) finished.remove(finished.first())
         persist()
         version.value++
+    }
+
+    private const val SEEN_MAX = 900
+
+    /**
+     * [videos], a show's episodes in their order, said to be seen (elsewhere, or before this TV): the
+     * show goes on after the last of them, which alone is put in the History ([YtShows]).
+     * False: nothing is kept on this TV now.
+     */
+    @Synchronized fun mark(videos: List<YtVideo>): Boolean {
+        val here = videos.lastOrNull() ?: return false
+        if (!keeping()) return false
+        load()
+        videos.forEach { places.remove(it.id); finished.remove(it.id); finished.add(it.id) }
+        while (finished.size > SEEN_MAX) finished.remove(finished.first())
+        cards[here.id] = here.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        touch(here.id)
+        persist()
+        version.value++
+        return true
     }
 
     /** Begun or seen to the end on this box. */
@@ -244,7 +278,19 @@ internal object LocalResume {
     @Synchronized fun dozed(video: YtVideo, posMs: Long, after: Set<String>) {
         if (!keeping()) return
         load()
-        after.forEach { places.remove(it); hist.remove(it); finished.remove(it) }
+        // (one seen before that evening is as it was then: a film watched to its end last week lost
+        // its mark because autoplay came by it in the night; function critic round 46)
+        after.forEach { id ->
+            places.remove(id); hist.remove(id); finished.remove(id); seenAt.remove(id)
+            val b = before[id] ?: return@forEach
+            if (b.place != null) places[id] = b.place
+            if (b.done) finished.add(id)
+            if (b.at != null) seenAt[id] = b.at
+            if (b.card != null) cards[id] = b.card
+            if (b.inHist) hist.add(id)
+        }
+        // (in the order they were watched in, the newest last)
+        if (after.any { it in hist }) { val order = hist.sortedBy { seenAt[it] ?: 0L }; hist.clear(); hist.addAll(order) }
         finished.remove(video.id)
         // (its length kept as it was known: one opened from a link had none, and its card no time left)
         val length = if (video.durationMs > 0L) video.durationMs else cards[video.id]?.durationMs ?: 0L
@@ -257,7 +303,7 @@ internal object LocalResume {
 
     /** Another's set from now on, read when next asked for ([YtGuest]). */
     @Synchronized fun turned() {
-        places.clear(); cards.clear(); liveKeptAt.clear(); hist.clear(); finished.clear(); seenAt.clear()
+        places.clear(); cards.clear(); liveKeptAt.clear(); hist.clear(); finished.clear(); seenAt.clear(); before.clear()
         loaded = false
         version.value++
     }

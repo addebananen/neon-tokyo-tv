@@ -56,6 +56,25 @@ data class HomeExtras(
 
 /** How Home is laid out, apart from Compose so the tests can read it. */
 object HomeRows {
+    private const val HEAD = 12
+
+    /**
+     * What a search in one channel found, as it is shown: among its first videos those whose name
+     * holds every word come first, and its Shorts stand in a row of their own (function critic
+     * round 46: six Shorts came before the one video asked for). Later pages stay as they come, so
+     * nothing moves under the focus.
+     */
+    fun inChannel(found: Feed, query: String): Pair<Feed, YtRow?> {
+        val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val shorts = found.rows.flatMap { r -> r.items.filter { it.isShorts } }.distinctBy { it.id }
+        val rows = found.rows.map { r ->
+            val whole = r.items.filterNot { it.isShorts }
+            val (named, other) = whole.take(HEAD).partition { v -> v.playable && v.title.lowercase().let { t -> words.all { it in t } } }
+            r.copy(items = named + other + whole.drop(HEAD))
+        }
+        return found.copy(rows = rows) to shorts.takeIf { it.isNotEmpty() }?.let { YtRow("Shorts", it.take(30), null, 0) }
+    }
+
     /** A row of Shorts: named so, or mostly Shorts. */
     fun isShorts(row: YtRow): Boolean =
         // (never by the name of a video in it: "Because you watched ... shorts")
@@ -64,7 +83,7 @@ object HomeRows {
 
     /** Videos started and not finished, here or on the phone: YouTube keeps the place for the account. */
     fun resume(history: YtRow?): YtRow? {
-        val items = history?.items.orEmpty().filter { it.playable && !it.isLive && !it.isShorts && it.watchedPercent in 3..95 && goesOn(it) }.take(20)
+        val items = history?.items.orEmpty().filter { it.playable && !it.isLive && !it.isShorts && it.watchedPercent in 3..95 && goesOn(it) && !(com.lumera.app.os.NeonOs.active && YtLetGo.gone(it)) }.take(20)
         return if (items.isEmpty()) null else history!!.copy(title = osEn("Fortsätt titta", "Continue watching"), items = items, raw = null)
     }
 
@@ -85,7 +104,7 @@ object HomeRows {
     /** Neon Tokyo OS: [resume] with the next episodes of what was seen to its end here among them ([YtSeries]). */
     fun withNext(resume: YtRow?): YtRow? {
         if (!com.lumera.app.os.NeonOs.active) return resume
-        val next = YtSeries.upNextAt(resume?.items.orEmpty().map { it.id }.toSet())
+        val next = YtSeries.upNextAt(resume?.items.orEmpty().map { it.id }.toSet()).filterNot { YtLetGo.gone(it.first) }
         return if (next.isEmpty()) resume else (resume ?: YtRow(osEn("Fortsätt titta", "Continue watching"), emptyList(), null, 0)).let { r -> r.copy(items = byTime(r.items, next) { LocalResume.whenSeen(it) }) }
     }
 
@@ -108,6 +127,7 @@ object HomeRows {
         // YouTube's own "continue watching" row goes when ours is there, whatever language it came in
         val rest = rows.filterNot { isShorts(it) }.filterNot { extras.resume != null && RESUME.containsMatchIn(it.title) }
         val shorts = (inFeed ?: extras.shorts)?.let { it.copy(title = "Shorts") }
+        YtLetGo.offered = extras.resume?.items.orEmpty().map { it.id }.toSet()
         return buildList {
             extras.resume?.let { add(it) }
             extras.series?.takeIf { it.items.isNotEmpty() }?.let { add(it) }
@@ -118,7 +138,12 @@ object HomeRows {
                 if (live.isNotEmpty()) add(YtRow("Live from your channels", live, null, 0))
                 s.copy(items = s.items - live.toSet()).takeIf { it.items.isNotEmpty() }?.let { add(it) }
             }
-            val because = extras.because.filter { it.items.isNotEmpty() }
+            // (never what another row on the page shows already: the same cartoon stood in two; looks critic round 46)
+            val shown = if (extras.because.isEmpty()) emptySet() else (rest + listOfNotNull(extras.resume, extras.subs)).flatMap { r -> r.items.map { it.id } }.toHashSet()
+            val because = extras.because.filter { it.items.isNotEmpty() }.mapNotNull { r ->
+                val left = r.items.filter { it.id !in shown }
+                if (left.size == r.items.size) r else r.copy(items = left).takeIf { left.size >= 4 }
+            }
             if (extras.becauseFirst) addAll(because)
             addAll(rest.take(SHORTS_AT))
             if (!extras.becauseFirst && rest.isNotEmpty()) addAll(because)
@@ -458,6 +483,9 @@ class YtModel(private val scope: CoroutineScope) {
         musicLeadMood = mood
         return next
     }
+
+    /** Neon Tokyo OS: what Home led with last (null: nothing, or Home not shown yet). */
+    internal fun leads(): HomeLead.Lead? = lead
 
     /** Neon Tokyo OS: what Home leads with over [rows], its rows as they are laid out ([HomeLead]). */
     internal fun leadNow(rows: List<YtRow>): HomeLead.Lead? {
@@ -1232,7 +1260,14 @@ class YtModel(private val scope: CoroutineScope) {
         extrasJob?.cancel()
         extrasJob = scope.launch {
             val signedIn = YtEngine.account.value != null
-            launch { seriesNow() }
+            launch {
+                seriesNow()
+                // (a show seen as far as it went, and its next episode out since: it leads Home again)
+                if (com.lumera.app.os.NeonOs.active && runCatching { YtShows.news() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else false }) {
+                    seriesNow()
+                    homeExtras.update { it.copy(resume = pinned(it.resume, HomeRows.withNext(it.resume))) }
+                }
+            }
             becauseNow()
             val shorts = launch {
                 runCatching { YtEngine.shorts() }.getOrNull()?.let { s ->
@@ -1281,6 +1316,14 @@ class YtModel(private val scope: CoroutineScope) {
         scope.launch { seriesNow() }
     }
 
+    /** [video] taken out of Continue watching, from its card's menu. */
+    fun letGo(video: YtVideo) {
+        val card = homeExtras.value.resume?.items?.firstOrNull { it.id == video.id } ?: video
+        YtLetGo.let(card)
+        homeExtras.update { x -> x.copy(resume = x.resume?.let { r -> r.copy(items = r.items.filterNot { it.id == video.id }) }?.takeIf { it.items.isNotEmpty() }) }
+        Log.i("NeonYouTube", "continue watching: ${video.id} let go at ${card.watchedPercent} %")
+    }
+
     /** The tests' box: the rows asked for now. */
     fun becauseAgain() = becauseNow()
 
@@ -1317,7 +1360,7 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** Neon Tokyo OS, signed out: "Continue watching" from the videos begun on this TV (null: none, or not the OS). */
     private fun localResume(): YtRow? = if (!com.lumera.app.os.NeonOs.active) null
-        else HomeRows.withNext(LocalResume.watching(60).filter { HomeRows.goesOn(it) }.take(20).takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Fortsätt titta", "Continue watching"), it, null, 0) })
+        else HomeRows.withNext(LocalResume.watching(60).filter { HomeRows.goesOn(it) && !YtLetGo.gone(it) }.take(20).takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Fortsätt titta", "Continue watching"), it, null, 0) })
 
     private class StopFeed : kotlinx.coroutines.CancellationException("enough rows")
 

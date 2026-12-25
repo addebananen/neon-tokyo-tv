@@ -47,8 +47,11 @@ class YtShowsTest {
         val s = YtShows.of(listOf(six, five), listOf(seven)) { true }.single()
         assertEquals("seven", s.on!!.id)
         assertFalse(s.begun)
-        // (nothing known after the last one seen: nothing to go on with)
-        assertTrue(YtShows.of(listOf(six, five), emptyList()) { true }.isEmpty())
+        // (nothing known after the last one seen: it stays, with nothing to go on with)
+        val upToDate = YtShows.of(listOf(six, five), emptyList()) { true }.single()
+        assertNull(upToDate.on)
+        assertFalse(upToDate.begun)
+        assertEquals(YtShows.UP_TO_DATE, YtShows.card(upToDate).subtitle)
         // (one episode alone is no show followed, nor is another channel's of the same name)
         assertTrue(YtShows.of(listOf(six), emptyList()) { false }.isEmpty())
         assertTrue(YtShows.of(listOf(six, v("far", "Harbour Days Ep. 5", "UCother")), emptyList()) { false }.isEmpty())
@@ -74,8 +77,11 @@ class YtShowsTest {
         assertEquals("Because you watched Harbour Days", YtBecause.title(five))
         assertEquals("Because you watched Building a boat by hand", YtBecause.title(hist[5]))
         assertEquals("Because you watched A very long name for a film about boats", YtBecause.title(v("x", "A very long name for a film about boats and harbours in the north")))
-        val among = (1..8).map { v("same$it", "Knots $it of many", "UCsame") } + listOf(five, v("new", "Sails for beginners", "UCsail"))
+        // (about the same first, four from a channel at most; what is about nothing of it after them)
+        val among = listOf(five, v("new", "Sails for beginners", "UCsail")) + (1..8).map { v("same$it", "Ferries $it of many", "UCsame") }
         assertEquals(listOf("same2", "same3", "same4", "same5", "new"), YtBecause.picks(five, among) { it.id == "same1" }.map { it.id })
+        // (hardly anything about the same: no row at all)
+        assertTrue(YtBecause.picks(five, (1..8).map { v("far$it", "Kites $it", "UCkite$it") } + v("one", "The old ferry", "UCone")) { false }.isEmpty())
     }
 
     @Test

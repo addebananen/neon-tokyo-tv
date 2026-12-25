@@ -183,7 +183,8 @@ object YtType {
     fun eyebrow(size: TextUnit = 11.sp, color: Color = Yt.Muted) =
         TextStyle(
             fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp,
-            color = if (color == Yt.Red) Yt.Red else Yt.Muted
+            // (white where it stands on a red mark: LIVE over a chat read grey on red; looks critic round 46)
+            color = if (color == Yt.Red) Yt.Red else if (color == Color.White && com.lumera.app.os.NeonOs.active) Color.White else Yt.Muted
         )
 }
 
@@ -1285,6 +1286,16 @@ internal fun ytShorter(parts: List<String>): List<String> {
     if (com.lumera.app.os.NeonOs.active && parts.size > 2 && parts.any { it.lowercase() in kinds }) {
         val drop = parts.indices.drop(1).lastOrNull { parts[it].lowercase() !in kinds }
         if (drop != null) return parts.filterIndexed { i, _ -> i != drop }
+    }
+    // (a video's line gives up how long ago first, then its channel word by word: its views, or how
+    // many watch, are what tells one card from the next, and went before the channel gave way at
+    // all; looks critic round 46, m-152/m-119)
+    if (com.lumera.app.os.NeonOs.active && parts.size == 2 && Regex("\\b(views?|watching)$", RegexOption.IGNORE_CASE).containsMatchIn(parts.last())) {
+        val bare = first.trimEnd('\u2026')
+        val w = bare.split(' ').filter { it.isNotEmpty() }
+        if (w.size >= 2) return listOf(cutEnd(w.dropLast(1).joinToString(" ")), parts.last())
+        val cut = maxOf(2, bare.length / 6)
+        if (bare.length - cut >= 5) return listOf(bare.dropLast(cut).trimEnd() + "\u2026", parts.last())
     }
     if (parts.size > 1) return parts.dropLast(1)
     val words = first.split(' ')

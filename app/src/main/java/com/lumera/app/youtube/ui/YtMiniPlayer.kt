@@ -83,6 +83,9 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
         val h = w * 9f / 16f
         val full = maxWidth / w
         val padPx = with(density) { PAD.toPx() }
+        // (its right edge on the keyline every page and the search end on: looks critic round 46)
+        val side = if (com.lumera.app.os.NeonOs.active) 55.dp else PAD
+        val sidePx = with(density) { side.toPx() }
         val shape = RoundedCornerShape(CORNER)
         // Neon Tokyo OS: the window keeps its one corner and steps out of the way of what you're
         // looking at by shrinking there: focus on a card under it tucks it into a small chip of the
@@ -95,7 +98,7 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
         var tucked by remember { androidx.compose.runtime.mutableStateOf(false) }
         if (com.lumera.app.os.NeonOs.active) LaunchedEffect(wPx, hPx, screenW, screenH) {
             val room = with(density) { 10.dp.toPx() }
-            val low = androidx.compose.ui.geometry.Rect(screenW - padPx - wPx - room, screenH - padPx - hPx - room, screenW, screenH)
+            val low = androidx.compose.ui.geometry.Rect(screenW - sidePx - wPx - room, screenH - padPx - hPx - room, screenW, screenH)
             fun set(on: Boolean) { if (on != tucked) { tucked = on; android.util.Log.i("YtPlayer", if (on) "mini: tucked, out of the focused card's way" else "mini: out again") } }
             var first = true
             // (and small while the focus moves from card to card, full again after three quiet
@@ -128,13 +131,13 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
             scaleX = s
             scaleY = s
             transformOrigin = TransformOrigin(1f, 1f)
-            translationX = -padPx * v - padPx * 0.33f * tuck * v
+            translationX = -sidePx * v - padPx * 0.33f * tuck * v
             translationY = -padPx * v + padPx * 0.25f * tuck * v
         }
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(PAD)
+                .padding(end = side, bottom = PAD)
                 .size(w, h)
                 .graphicsLayer {
                     val v = p.value
@@ -150,7 +153,7 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                     // (tucked, it keeps inside the screen's safe edges, no nearer the right than the
                     // pages' cards and a little lower: at half a pad nearer both edges it stood 25 px
                     // from them; looks critic round 19, m-91/m-92/m-106)
-                    translationX = padPx * (1f - v) - padPx * 0.33f * tuck * v
+                    translationX = sidePx * (1f - v) - padPx * 0.33f * tuck * v
                     translationY = padPx * (1f - v) + padPx * 0.25f * tuck * v
                     this.shape = RoundedCornerShape(CORNER * v)
                     clip = true
@@ -215,8 +218,8 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                         androidx.compose.foundation.text.BasicText(
                             if (cd != null) androidx.compose.ui.text.buildAnnotatedString {
                                 withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append("Up next in ${countdownLeft(cd)} s") }
-                                withStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.72f))) { append("  \u00B7  ${cd.next.title}") }
-                            } else androidx.compose.ui.text.AnnotatedString(now.title.ifBlank { v.title }),
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.72f))) { append("  \u00B7  ${playerTitle(cd.next.title)}") }
+                            } else androidx.compose.ui.text.AnnotatedString(playerTitle(now.title.ifBlank { v.title })),
                             style = Yt.body(12.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
@@ -232,7 +235,7 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                         ) {
                             androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
                                 Box(Modifier.background(Color.White.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                                    androidx.compose.foundation.text.BasicText("Up", style = Yt.body(10.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium))
+                                    androidx.compose.foundation.text.BasicText("Up", style = Yt.body(11.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium))
                                 }
                                 androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
                                 androidx.compose.foundation.text.BasicText("Full screen", style = Yt.body(11.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1)
@@ -258,7 +261,7 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                             // (the key in its chip, then the word, as every hint in the OS: round 46)
                             androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                                 Box(Modifier.background(Color.White.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                                    androidx.compose.foundation.text.BasicText("Up", style = Yt.body(10.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium))
+                                    androidx.compose.foundation.text.BasicText("Up", style = Yt.body(11.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium))
                                 }
                                 androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
                                 androidx.compose.foundation.text.BasicText(if (now.upcomingAt > 0L) "Full screen" else "Try again", style = Yt.body(12.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1)
@@ -278,7 +281,7 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
             player, tuck * p.value,
             when {
                 inRail -> Modifier.align(Alignment.BottomStart).offset(x = 36.dp - 20.dp, y = -(91.dp - 20.dp))
-                else -> Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = PAD * 0.66f)
+                else -> Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = if (com.lumera.app.os.NeonOs.active) 55.dp - 12.dp else PAD * 0.66f)
             },
             origin = if (inRail) TransformOrigin.Center else TransformOrigin(1f, 0f)
         )

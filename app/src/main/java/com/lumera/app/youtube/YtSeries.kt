@@ -79,7 +79,26 @@ internal object YtSeries {
     }
 
     private val GAPS = Regex("""\s+""")
-    private fun bare(t: String): String = t.replace(GAPS, " ").trim(' ', '-', '\u2013', '\u2014', '(', '[', ')', ']', ',', '.', ':', '|', '/')
+    private val EDGES = charArrayOf(' ', '-', '\u2013', '\u2014', ',', '.', ':', '|', '/')
+    /** [t] without the marks at its ends; a bracket only when its other half isn't there ("Kept Lights (Part of the Bay)" lost its last; critics round 46). */
+    private fun bare(t: String): String {
+        var s = t.replace(GAPS, " ").trim(*EDGES)
+        while (s.isNotEmpty()) {
+            val opens = s.count { it == '(' || it == '[' }
+            val closes = s.count { it == ')' || it == ']' }
+            val cut = when {
+                s.first() == ')' || s.first() == ']' -> s.drop(1)
+                s.last() == '(' || s.last() == '[' -> s.dropLast(1)
+                closes > opens && (s.last() == ')' || s.last() == ']') -> s.dropLast(1)
+                opens > closes && (s.first() == '(' || s.first() == '[') -> s.drop(1)
+                // (all of it in one pair)
+                opens == 1 && closes == 1 && (s.first() == '(' || s.first() == '[') && (s.last() == ')' || s.last() == ']') -> s.drop(1).dropLast(1)
+                else -> return s
+            }
+            s = cut.trim(*EDGES)
+        }
+        return s
+    }
 
     /** What else the show of [title] may be called than [name] says of it alone: its other parts, the longest first. */
     fun otherNames(title: String, name: String): List<String> =
@@ -175,6 +194,19 @@ internal object YtSeries {
         return found
     }
 
+    /** What to ask the channel for, to find number [number] of [season] of what [title] is one of. */
+    fun numbered(title: String, season: Int, number: Int): String? = of(title)?.let { ask(title, it, season, number) }
+
+    /**
+     * The numbers missing between the first and the last of [have], season by season (season, number):
+     * a search of the channel leaves some out. None when most are missing: they aren't a run then.
+     */
+    fun gaps(have: List<Episode>, most: Int = 8): List<Pair<Int, Int>> = have.groupBy { it.season }.toSortedMap().flatMap { (season, l) ->
+        val n = l.map { it.number }.toSortedSet()
+        val missing = (n.first()..n.last()).filter { it !in n }
+        if (n.size < 3 || missing.size > n.size) emptyList() else missing.map { season to it }
+    }.take(most)
+
     private fun ask(title: String, e: Episode, season: Int, number: Int): String? {
         val hit = listOf(SEASON_EPISODE, CROSS, WORD, OF, HASH).firstNotNullOfOrNull { it.find(title) } ?: return null
         val parts = title.split(SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
@@ -192,6 +224,9 @@ internal object YtSeries {
         else -> "Next episode"
     }
 
+    /** "New episode", or part, chapter, lesson, as [title] counts. */
+    fun newWord(title: String): String = "New " + nextWord(title).removePrefix("Next ")
+
     /** "Start from the first episode", or part, chapter, lesson, as [title] counts. */
     fun firstWord(title: String): String = "Start from the first " + nextWord(title).removePrefix("Next ")
 
@@ -202,7 +237,8 @@ internal object YtSeries {
     private const val MAX = 30
     private const val KEEP_MS = 45L * 24 * 3_600_000
 
-    private class Next(val video: YtVideo, val at: Long)
+    /** [fresh]: it came out after the one before it was seen to its end ([YtShows.news]). */
+    private class Next(val video: YtVideo, val at: Long, val fresh: Boolean = false)
     @Volatile private var app: Context? = null
     private var cache: LinkedHashMap<String, Next>? = null
 
@@ -217,7 +253,7 @@ internal object YtSeries {
         val ctx = app ?: return m
         runCatching {
             val o = JSONObject(YtGuest.prefs(ctx, PREFS).getString(KEY, "{}") ?: "{}")
-            o.keys().forEach { k -> o.getJSONObject(k).let { n -> KeptPages.fromJson(n.getJSONObject("v"))?.let { v -> m[k] = Next(v, n.optLong("at")) } } }
+            o.keys().forEach { k -> o.getJSONObject(k).let { n -> KeptPages.fromJson(n.getJSONObject("v"))?.let { v -> m[k] = Next(v, n.optLong("at"), n.optBoolean("n")) } } }
         }
         cache = m
         return m
@@ -225,12 +261,12 @@ internal object YtSeries {
 
     private fun persist() {
         val ctx = app ?: return
-        val o = JSONObject().apply { all().forEach { (k, n) -> put(k, JSONObject().put("v", KeptPages.toJson(n.video)).put("at", n.at)) } }
+        val o = JSONObject().apply { all().forEach { (k, n) -> put(k, JSONObject().put("v", KeptPages.toJson(n.video)).put("at", n.at).apply { if (n.fresh) put("n", true) }) } }
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, o.toString()).apply() }
     }
 
     /** [video] seen to its end: [next] is what Continue watching offers in its place (null: that was the last). */
-    @Synchronized fun finished(video: YtVideo, next: YtVideo?) {
+    @Synchronized fun finished(video: YtVideo, next: YtVideo?, fresh: Boolean = false) {
         val ctx = app ?: return
         if (!YtSettings.get(ctx).keepHistory) return
         val e = of(video.title)
@@ -243,7 +279,7 @@ internal object YtSeries {
         if (next == null && before.isEmpty()) return
         before.forEach { m.remove(it) }
         // (a card found by a search of the channel doesn't name it: the one before it does; run 748)
-        if (next != null) m[next.id] = Next(next.copy(raw = null, watchedPercent = 0, channel = next.channel.ifBlank { video.channel }, channelId = next.channelId ?: video.channelId), System.currentTimeMillis())
+        if (next != null) m[next.id] = Next(next.copy(raw = null, watchedPercent = 0, channel = next.channel.ifBlank { video.channel }, channelId = next.channelId ?: video.channelId), System.currentTimeMillis(), fresh)
         while (m.size > MAX) m.remove(m.keys.first())
         persist()
         Log.i("NeonYouTube", if (next != null) "series: ${next.id} is next in Continue watching after ${video.id}" else "series: ${video.id} was the last of it")
@@ -259,6 +295,9 @@ internal object YtSeries {
 
     /** [id] is an episode waiting to be begun, after one seen to its end. */
     @Synchronized fun waits(id: String): Boolean = id in all()
+
+    /** ... and came out since. */
+    @Synchronized fun isNew(id: String): Boolean = all()[id]?.fresh == true
 
     /** ... and the one before it was seen to its end within [ms]. */
     @Synchronized fun waits(id: String, ms: Long): Boolean = all()[id]?.let { System.currentTimeMillis() - it.at < ms } == true
@@ -280,7 +319,7 @@ internal object YtSeries {
     @Synchronized fun upNextAt(begun: Set<String>): List<Pair<YtVideo, Long>> {
         val now = System.currentTimeMillis()
         return all().values.filter { now - it.at < KEEP_MS && it.video.id !in begun && !LocalResume.seen(it.video.id) && it.video.id !in HomeRows.dropped }
-            .sortedByDescending { it.at }.take(3).map { it.video.copy(subtitle = nextWord(it.video.title)) to it.at }
+            .sortedByDescending { it.at }.take(3).map { it.video.copy(subtitle = if (it.fresh) newWord(it.video.title) else nextWord(it.video.title)) to it.at }
     }
 
     @Synchronized fun clear() {

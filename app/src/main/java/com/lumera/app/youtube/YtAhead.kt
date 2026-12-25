@@ -235,6 +235,9 @@ internal object YtAhead {
 
     /** The row of them. */
     const val ROW = "On this TV"
+    /** The card that plays them all, and mixed ([HomeLead.onDisk]). */
+    const val CARD = "neon-on-this-tv"
+    const val CARD_SHUFFLED = "neon-on-this-tv-mixed"
 
     fun megabytes(context: Context): Long = (cache(context)?.cacheSpace ?: 0L) / (1024 * 1024)
 }

@@ -10,7 +10,7 @@ internal object HomeLead {
     /** The card's id for "Play something". */
     const val SOMETHING = "neon-something"
 
-    enum class Kind { Resume, Next, Live, New, Pick, Session, Mix }
+    enum class Kind { Resume, Next, Live, New, Pick, Session, Mix, Disk }
 
     /** [video] led with, [why] over its name and [facts] under it; [row]: where it came from. */
     data class Lead(val kind: Kind, val video: YtVideo, val why: String, val facts: String, val row: YtRow?)
@@ -53,7 +53,7 @@ internal object HomeLead {
      */
     fun music(rows: List<YtRow>): Lead? {
         fun of(id: String): Pair<YtVideo, YtRow>? = rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.id == id }?.let { it to r } }
-        of(YtSession.CARD)?.let { (v, r) -> return Lead(Kind.Session, v.copy(title = v.title.removePrefix("Go on: ")), "Back to your music", v.subtitle, r) }
+        of(YtSession.CARD)?.let { (v, r) -> return Lead(Kind.Session, v.copy(title = v.title.removePrefix("Continue: ")), "Back to your music", v.subtitle, r) }
         of(MusicListens.MIX_ID)?.let { (v, r) ->
             val names = r.items.filter { it.id != v.id }.map { MusicListens.leadArtist(it.channel).trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(3)
             return Lead(Kind.Mix, v, "Made for you", if (names.isEmpty()) "Endless, from what you play" else names.joinToString(", ") + " and more like them", r)
@@ -61,11 +61,27 @@ internal object HomeLead {
         return null
     }
 
+    /**
+     * With no network: the music as it was left ([left]) while its own song is whole on this TV
+     * ([ready]), else the songs that are, all of [row]; never something that could only fail
+     * (function critic round 46: the music tab led with a mix it couldn't play).
+     */
+    fun onDisk(row: YtRow, left: Lead?, ready: (String) -> Boolean): Lead {
+        if (left?.kind == Kind.Session && ready(YtSession.now()?.song?.id.orEmpty())) return left
+        val n = row.items.size
+        val min = (row.items.sumOf { it.durationMs } + 30_000L) / 60_000L
+        return Lead(Kind.Disk, YtVideo.bare(YtAhead.CARD, if (n == 1) "1 song is on this TV" else "$n songs are on this TV"), "No network",
+            "Plays without it" + if (min >= 2) "  \u00B7  about " + (if (min >= 90) "${(min + 30) / 60} h" else "$min min") else "", row)
+    }
+
+    /** A count with nothing said of what it counts ("22M"), as the cards' own lines have it; never a year. */
+    private val COUNT = Regex("(?!(?:19|20)\\d\\d$)[\\d.,]+\\s?[KMB]?")
+
     private fun who(v: YtVideo): String = v.channel.trim().ifBlank { v.subtitle.trim() }
 
     /** "Red Arcade · 1.8M views · 2y ago", as the cards under it say it. */
     internal fun line(v: YtVideo): String = HomeRows.cardLine(v.channel.trim(), v.subtitle.trim()).split(" \u2022 ").filter { it.isNotBlank() }
-        .joinToString("  \u00B7  ") { p -> HomeRows.shortAge(p).let { if (it != p) "$it ago" else p } }
+        .mapIndexed { i, p -> HomeRows.shortAge(p).let { if (it != p) "$it ago" else if (i > 0 && COUNT.matches(p)) "$p views" else p } }.joinToString("  \u00B7  ")
 
     /** "24 min", how long [v] is ("" when it isn't known). */
     private fun lasts(v: YtVideo): String {

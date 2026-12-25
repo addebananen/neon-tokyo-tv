@@ -1562,7 +1562,7 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onSeek: (Long) -> Uni
             Spacer(Modifier.height(12.dp))
             TextChip("Try again") { tries++ }
         } else Text(
-            osEn("Ingen text hittades till den här låten", "No lyrics found for this song"),
+            if (NeonOs.active && com.lumera.app.youtube.LyricsFinder.instrumental(video?.id)) "Instrumental: this one has no words" else osEn("Ingen text hittades till den här låten", "No lyrics found for this song"),
             style = Yt.body(15.sp, Yt.Muted), modifier = Modifier.padding(top = 24.dp, start = 4.dp)
         )
         is LyricsLoad.Found -> LyricsLines(l.lyrics, pos, onSeek)

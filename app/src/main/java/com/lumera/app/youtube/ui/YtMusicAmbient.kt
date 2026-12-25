@@ -209,7 +209,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.55f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent, center = c, radius = r), r, c, alpha = night.value)
                         }
                     } else Modifier)
-                    .graphicsLayer { alpha = night.value }.then(if (partyOn && !wide) Modifier.heightIn(min = 352.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min) else if (tall) Modifier.height(320.dp) else Modifier)) {
+                    // (the words once the page under them is dark: they came in over the lyrics still full
+                    // there; looks critic round 46, m-172)
+                    .graphicsLayer { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f) }.then(if (partyOn && !wide) Modifier.heightIn(min = 352.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min) else if (tall) Modifier.height(320.dp) else Modifier)) {
                     val by = now.video?.id?.let { now.addedBy[it] }
                     // (Neon Tokyo OS: a sleep timer running says so at rest too, beside what plays:
                     // function critic round 15 found it only under Now Playing's bar)

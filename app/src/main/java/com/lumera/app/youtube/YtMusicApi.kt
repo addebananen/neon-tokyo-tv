@@ -73,8 +73,11 @@ object YtMusicApi {
         if (albumLines[v.id] == null) {
             val want = CoverRules.plainTitle(song)
             row.firstOrNull()?.items.orEmpty().take(6)
-                .firstOrNull { s -> albumLines[s.id] != null && CoverRules.plainTitle(s.title) == want && CoverRules.sameArtist(s.channel, who) &&
+                .filter { s -> albumLines[s.id] != null && CoverRules.plainTitle(s.title) == want && CoverRules.sameArtist(s.channel, who) &&
                     (v.durationMs <= 0 || s.durationMs <= 0 || kotlin.math.abs(s.durationMs - v.durationMs) <= maxOf(20_000L, v.durationMs / 8)) }
+                // (the earliest of the records it is on, its own rather than a collection years after:
+                // function critic round 46 found a song dated nine years late)
+                .minByOrNull { s -> albumLines[s.id].orEmpty().substringAfterLast(" \u00B7 ", "").toIntOrNull() ?: 9999 }
                 ?.let { albumLines.putIfAbsent(v.id, albumLines[it.id] ?: return@let) }
         }
         Log.i(TAG, "album of ${v.id}: ${if (albumLines[v.id] != null) "found" else "none"}")

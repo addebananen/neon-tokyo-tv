@@ -234,14 +234,18 @@ internal object YtReminders {
         return on
     }
 
-    /** The reminders whose start has come (within the last six hours), taken out as they are handed over. */
-    @Synchronized fun due(now: Long = System.currentTimeMillis()): List<Reminder> {
-        val was = all()
-        val (ready, rest) = was.partition { it.at <= now + 30_000L }
-        if (ready.isEmpty()) return emptyList()
-        save(rest)
-        return ready.filter { now - it.at < 6 * 3_600_000L }
-    }
+    /**
+     * The reminders whose start has come. Each stays until something has been said of it: taken out
+     * first, one was lost when the box went off in between, and one of the night before went without
+     * a word (function critic round 46).
+     */
+    @Synchronized fun due(now: Long = System.currentTimeMillis()): List<Reminder> = all().filter { it.at <= now + 30_000L }
+
+    /** [r] has been said, or let go. */
+    @Synchronized private fun told(r: Reminder) { save(all().filter { it.id != r.id }) }
+
+    /** "12 min ago", "9 h ago", "2 d ago". */
+    fun agoWord(min: Long): String = if (min < 60) "$min min ago" else if (min < 48 * 60) "${min / 60} h ago" else "${min / (24 * 60)} d ago"
 
     /** [r] looked at again at [at]: a stream put off, or not begun yet. */
     @Synchronized private fun again(r: Reminder, at: Long, since: Long = r.since) {
@@ -288,7 +292,8 @@ internal object YtReminders {
                     if (f != null && !f.isUnplayable && f.containsMedia()) {
                         val ago = ((now - r.since) / 60_000L).coerceAtLeast(0L)
                         Log.i("NeonYouTube", "reminder: ${r.id} began${if (ago >= 3) " $ago min ago" else ""}")
-                        val title = if (ago >= 3) "Began $ago min ago on YouTube" else "Starting now on YouTube"
+                        told(r)
+                        val title = if (ago >= 3) "Began ${agoWord(ago)} on YouTube" else "Starting now on YouTube"
                         runCatching { com.lumera.app.os.OsNotices.add(ctx, com.lumera.app.launcher.Glyph.Bell, title, listOf(r.title, r.channel).filter { it.isNotBlank() }.joinToString(" \u00B7 ")) }
                         fired.tryEmit(Fired(r, ago))
                         continue
@@ -302,7 +307,13 @@ internal object YtReminders {
                         // is not begun either, and it was let go of half a minute before its time;
                         // function critic round 19)
                         now - r.since < 3 * 3_600_000L -> { Log.i("NeonYouTube", "reminder: ${r.id} not begun yet, looked at again"); again(r, now + 120_000L) }
-                        else -> Log.i("NeonYouTube", "reminder: ${r.id} never began, let go")
+                        // (no answer at all says nothing of the stream: asked again for a day)
+                        f == null && now - r.since < 24 * 3_600_000L -> again(r, now + 10 * 60_000L)
+                        else -> {
+                            Log.i("NeonYouTube", "reminder: ${r.id} never began, or is over with nothing kept: let go")
+                            told(r)
+                            runCatching { com.lumera.app.os.OsNotices.add(ctx, com.lumera.app.launcher.Glyph.Bell, "Not on YouTube any more", listOf(r.title, r.channel).filter { it.isNotBlank() }.joinToString(" \u00B7 ")) }
+                        }
                     }
                 }
             }

@@ -196,6 +196,11 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         searchHistory = listOf(q) + searchHistory.filterNot { it.equals(q, ignoreCase = true) }
     }
 
+    /** One past search taken out. */
+    fun forgetSearch(query: String) {
+        searchHistory = searchHistory.filterNot { it.equals(query.trim(), ignoreCase = true) }
+    }
+
     companion object {
         private const val KEY_HISTORY = "search_history"
         private const val MAX_HISTORY = 20

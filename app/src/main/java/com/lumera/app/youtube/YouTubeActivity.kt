@@ -96,8 +96,11 @@ class YouTubeActivity : ComponentActivity() {
         YtPlayback.warm()
         CoverArt.init(this)
         KeptPages.init(this)
+        LyricsFinder.init(this)
         YtSeries.init(this)
         YtShows.init(this)
+        YtShortsSeen.init(this)
+        YtLetGo.init(this)
         if (NeonOs.active) { YtSession.init(this); YtEvening.init(this) }
         YtPlayback.know(this)
         model = YtModel(lifecycleScope)
@@ -119,10 +122,10 @@ class YouTubeActivity : ComponentActivity() {
                     // are busy there)
                     if (model.stack.value.lastOrNull() == YtScreen.Player && YtPlayback.state.value.video?.id != f.reminder.id) {
                         val stream = YtVideo.bare(f.reminder.id, f.reminder.title).copy(channel = f.reminder.channel, isLive = true)
-                        if (YtNight.live(stream, if (f.live) "${f.reminder.channel.take(28)} is live" else if (f.agoMin >= 3) "Began ${f.agoMin} min ago" else "Starting now")) return@collect
+                        if (YtNight.live(stream, if (f.live) "${f.reminder.channel.take(28)} is live" else if (f.agoMin >= 3) "Began ${YtReminders.agoWord(f.agoMin)}" else "Starting now")) return@collect
                     }
                     if (f.live) { model.toast("${f.reminder.channel.take(40)} is live now: ${f.reminder.title.take(60)}"); return@collect }
-                    model.toast(if (f.agoMin >= 3) "Began ${f.agoMin} min ago: ${f.reminder.title.take(60)}" else "Starting now: ${f.reminder.title.take(60)}")
+                    model.toast(if (f.agoMin >= 3) "Began ${YtReminders.agoWord(f.agoMin)}: ${f.reminder.title.take(60)}" else "Starting now: ${f.reminder.title.take(60)}")
                 }
             }
         }
@@ -228,7 +231,9 @@ class YouTubeActivity : ComponentActivity() {
                     // draw, no offscreen copy of the whole page; at 0 they are not drawn at all.
                     val tabsShown by androidx.compose.animation.core.animateFloatAsState(
                         if (top == null) 1f else 0f,
-                        tween(if (top == null) 240 else 200, delayMillis = if (top == null) 0 else 80),
+                        // (Neon Tokyo OS: under a card's picture on its way the page stays until the picture
+                        // covers it: it grew over plain black; looks critic round 46, m-127)
+                        tween(if (top == null) 240 else if (com.lumera.app.youtube.ui.YtFlight.flight != null) 110 else 200, delayMillis = if (top == null) 0 else if (com.lumera.app.youtube.ui.YtFlight.flight != null) 250 else 80),
                         label = "tabs"
                     )
                     YtTabs(model, account, open, Modifier
@@ -256,8 +261,10 @@ class YouTubeActivity : ComponentActivity() {
                             if (targetState == YtScreen.Player || initialState == YtScreen.Player) {
                                 // (Neon Tokyo OS: under a card's picture on its way in, the night closes round it quickly)
                                 // (and the page the corner video grew over goes at once: the picture covers it already)
-                                fadeIn(tween(if (com.lumera.app.youtube.ui.YtFlight.flight != null) 130 else 180)) togetherWith
-                                    fadeOut(if (NeonOs.active && miniLanded.value) androidx.compose.animation.core.snap() else tween(140))
+                                // (the player comes in once the picture has grown over most of the page, not before)
+                                val flies = com.lumera.app.youtube.ui.YtFlight.flight != null
+                                fadeIn(if (flies) tween(130, delayMillis = 220) else tween(180)) togetherWith
+                                    fadeOut(if (NeonOs.active && miniLanded.value) androidx.compose.animation.core.snap() else if (flies) tween(110, delayMillis = 250) else tween(140))
                             } else {
                                 (fadeIn(tween(220)) + scaleIn(tween(320), initialScale = 0.96f)) togetherWith
                                     (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
@@ -355,7 +362,7 @@ class YouTubeActivity : ComponentActivity() {
                         com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {
                             model.partySheet.value = false
                             lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
-                        }, onKeep = { songs -> keepAsPlaylist(songs, "Party", "party") })
+                        }, onKeep = { songs -> keepAsPlaylist(songs, "Party", "party", quiet = true) })
                     }
                     val toast by model.toast.collectAsState()
                     // Neon Tokyo OS: the player's own few words (a like that needs an account) in the same toast
@@ -757,6 +764,19 @@ class YouTubeActivity : ComponentActivity() {
                 LocalResume.remove(video.id)
                 model.toast("Removed from History on this TV")
             }
+            com.lumera.app.youtube.ui.CardAction.LetGo -> { model.letGo(video); model.toast("Out of Continue watching until you watch more of it") }
+            com.lumera.app.youtube.ui.CardAction.Seen, com.lumera.app.youtube.ui.CardAction.SeenTo -> {
+                val run = com.lumera.app.youtube.ui.YtCardMenu.episodes
+                val at = run.indexOfFirst { it.id == video.id }
+                val upTo = action == com.lumera.app.youtube.ui.CardAction.SeenTo && at >= 0
+                if (!LocalResume.mark(if (upTo) run.take(at + 1) else listOf(video))) model.toast("History on this TV is paused, so nothing is marked")
+                else {
+                    YtSeries.finished(video, run.getOrNull(at + 1)?.takeIf { at >= 0 && !LocalResume.done(it.id) })
+                    val said = YtSeries.label(video.title)
+                    model.toast(if (upTo) "Watched up to ${said ?: "here"}" else "${said ?: "It"} is marked as watched")
+                }
+            }
+            com.lumera.app.youtube.ui.CardAction.NotSeen -> { LocalResume.remove(video.id); YtSeries.back(video); model.toast("Marked as not watched") }
             com.lumera.app.youtube.ui.CardAction.Unlike -> {
                 if (MusicListens.isLiked(video.id)) MusicListens.like(video, false)
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.LIKED, video, false)
@@ -848,7 +868,7 @@ class YouTubeActivity : ComponentActivity() {
      * Neon Tokyo OS: [songs] kept as a playlist called after [what] and the day: the account's own,
      * private, when signed in, else this TV's. [word] names them in the toasts.
      */
-    private fun keepAsPlaylist(songs: List<YtVideo>, what: String, word: String): Boolean {
+    private fun keepAsPlaylist(songs: List<YtVideo>, what: String, word: String, quiet: Boolean = false): Boolean {
         val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date())
         // (signed in: a new private playlist of the account's, the first song in it as it is
         // made, the rest added one by one; function critic round 24)
@@ -887,7 +907,8 @@ class YouTubeActivity : ComponentActivity() {
         }
         val made = com.lumera.app.youtube.YtLocalLists.newListOf("$what, $day", songs)
         val kept = made?.let { com.lumera.app.youtube.YtLocalLists.items(it.first).size } ?: 0
-        model.toast(when {
+        // ([quiet]: where it was asked says so itself)
+        if (made == null || !quiet) model.toast(when {
             made != null -> "Saved as \u201C${made.second}\u201D on this TV: ${if (kept == 1) "1 song" else "$kept songs"}"
             com.lumera.app.youtube.YtLocalLists.lists().size >= com.lumera.app.youtube.YtLocalLists.MAX_LISTS -> "This TV keeps ${com.lumera.app.youtube.YtLocalLists.MAX_LISTS} playlists: delete one first"
             else -> "Not saved, try again"
@@ -1044,6 +1065,14 @@ class YouTubeActivity : ComponentActivity() {
             model.push(YtScreen.NowPlaying)
             return
         }
+        // Neon Tokyo OS: with no network, the songs whole on this TV, in order or mixed ([YtAhead])
+        if (NeonOs.active && (video.id == YtAhead.CARD || video.id == YtAhead.CARD_SHUFFLED)) {
+            lifecycleScope.launch {
+                val songs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { YtAhead.songs(applicationContext) }
+                if (songs.isEmpty()) model.toast("No network, and no songs on this TV to play without it") else playAll(songs, shuffle = video.id == YtAhead.CARD_SHUFFLED)
+            }
+            return
+        }
         // Neon Tokyo OS: a show followed here opens its page of episodes ([YtShows])
         if (NeonOs.active && video.id.startsWith(YtShows.CARD)) {
             YtShows.now().firstOrNull { it.id == video.id }?.let { openShow(it) } ?: model.toast("That show is no longer in this TV\u2019s history")
@@ -1161,7 +1190,7 @@ class YouTubeActivity : ComponentActivity() {
                 // (any song or video you could listen to: most search hits are plain videos)
                 // ...and so does a new video while one plays in the corner: Spela nu or Spela härnäst
                 val cornerPlays = mini.value && !s.music && s.video != null
-                if ((s.music || cornerPlays) && s.video != null && s.video.id != video.id && !video.isLive && model.stack.value.lastOrNull() != YtScreen.NowPlaying) {
+                if ((s.music || cornerPlays) && s.video != null && s.video.id != video.id && !video.isLive && !(NeonOs.active && video.isShorts && !asMusic) && model.stack.value.lastOrNull() != YtScreen.NowPlaying) {
                     placePick(video, row, asMusic, plain)
                     return
                 }
@@ -1597,6 +1626,8 @@ class YouTubeActivity : ComponentActivity() {
      * and pauses as ever, as the key comes up; on the player and Now Playing themselves at once.
      */
     private fun playKey(e: android.view.KeyEvent): Boolean {
+        if (e.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && e.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_PLAY) return false
+        if (playFresh || YtPlayback.state.value.video == null) return playFreshKey(e)
         if (e.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return false
         if (e.action == android.view.KeyEvent.ACTION_DOWN) {
             if (e.repeatCount > 0) {
@@ -1617,6 +1648,74 @@ class YouTubeActivity : ComponentActivity() {
         playHeld = null
         super.dispatchKeyEvent(android.view.KeyEvent.changeAction(e, android.view.KeyEvent.ACTION_DOWN))
         super.dispatchKeyEvent(e)
+        return true
+    }
+
+    /** Play pressed while nothing played, until it is let go. */
+    private var playFresh = false
+
+    /**
+     * Play with nothing playing: the card in focus starts, as OK on it would (an album, a playlist
+     * or an artist plays, without its page); held, or with no card in focus, what one was in the
+     * middle of goes on ([goOn]). It did nothing at all (function critic round 46: "quick start").
+     */
+    private fun playFreshKey(e: android.view.KeyEvent): Boolean {
+        if (e.action == android.view.KeyEvent.ACTION_DOWN) {
+            if (e.repeatCount > 0) {
+                if (playFresh && playHeld != null && e.isLongPress) { playHeld?.cancel(); playHeld = null; playJumped = goOn("held") }
+                return playFresh
+            }
+            val top = model.stack.value.lastOrNull()
+            if (top == YtScreen.Player || top == YtScreen.NowPlaying || top == YtScreen.SignIn || top == YtScreen.LinkPhone ||
+                model.partySheet.value || model.pendingAdd.value != null || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return false
+            playHeld?.cancel()
+            playFresh = true
+            playJumped = false
+            playHeld = lifecycleScope.launch { delay(500); playHeld = null; playJumped = goOn("held") }
+            return true
+        }
+        if (!playFresh) return false
+        playFresh = false
+        if (playJumped) { playJumped = false; return true }
+        val held = playHeld ?: return true
+        held.cancel()
+        playHeld = null
+        // (in the search, with the keys in focus, Play is nobody's)
+        if (!playCard() && !(model.stack.value.isEmpty() && model.tab.value == YtTab.Search) && model.stack.value.lastOrNull() !is YtScreen.ChannelSearch) goOn("pressed")
+        return true
+    }
+
+    /** The card in focus started ([playFreshKey]); false with none in focus. */
+    private fun playCard(): Boolean {
+        val spot = com.lumera.app.youtube.ui.YtFocusSpot
+        if (spot.picture == null && spot.rect == null) return false
+        val v = model.focused.value?.takeIf { spot.pictureId != null && it.id == spot.pictureId }
+        android.util.Log.i("NeonYouTube", "play key: the card in focus starts (${spot.pictureId ?: "a row"})")
+        if (v != null && YtMusicApi.pageOf(v) != null) playPageFromCard(v, com.lumera.app.youtube.ui.CardAction.PagePlay)
+        else for (what in intArrayOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) super.dispatchKeyEvent(android.view.KeyEvent(what, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+        return true
+    }
+
+    /**
+     * What one was in the middle of goes on: on the music tab the music as it was left, else the
+     * mix; elsewhere the video Home leads with while it is one begun or the episode after it, else
+     * the music, else what Home leads with.
+     */
+    private fun goOn(why: String): Boolean {
+        val lead = model.leads()
+        val begun = lead?.kind == HomeLead.Kind.Resume || lead?.kind == HomeLead.Kind.Next
+        val music = model.stack.value.isEmpty() && model.tab.value == YtTab.Music
+        // (with no network only what is whole on this TV)
+        val away = YtPlayback.offline.value
+        val (what, row) = when {
+            away && YtSession.now()?.song?.let { YtAhead.ready(it.id) } != true -> YtVideo.bare(YtAhead.CARD) to null
+            YtSession.now() != null && (music || away || !begun) -> YtVideo.bare(YtSession.CARD) to null
+            music && MusicListens.mixSongs().isNotEmpty() -> YtVideo.bare(MusicListens.MIX_ID) to null
+            lead != null -> lead.video to lead.row
+            else -> { model.toast("Nothing to go on with yet: pick something to play"); return false }
+        }
+        android.util.Log.i("NeonYouTube", "play key ($why): goes on with ${what.id}")
+        openCard(what, row, music = false)
         return true
     }
 

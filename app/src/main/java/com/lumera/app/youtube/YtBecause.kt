@@ -31,13 +31,32 @@ internal object YtBecause {
                 (v.durationMs == 0L || v.durationMs >= if (easy) 60_000L else 6 * 60_000L) && HomeRows.goesOn(v) && !HomeRows.looksLikeMusic(v) && !HomeRows.isMix(v) && now - seenAt(v.id) < BACK_MS
         }.distinctBy { v -> (v.channelId ?: v.channel).ifBlank { v.id } }.take(max)
 
-    /** What of [among] to show for [seed]: videos to watch, none of it seen, turned down or there already ([not]). */
+    /** Words that say nothing of what a video is about. */
+    private val PLAIN = setOf("this", "that", "with", "from", "your", "what", "when", "where", "which", "have", "were", "will", "they", "them", "then", "than", "into", "over", "about", "after", "before", "every", "most", "more", "best", "full", "video", "videos", "official", "part",
+        "episode", "season", "series", "chapter", "lesson", "watch", "world", "first", "last", "ever", "make", "made", "here", "there", "just", "like", "only", "really", "never", "always", "2023", "2024", "2025", "2026", "2027", "inte", "eller", "efter", "avsnitt", "hela", "bara", "alla", "detta")
+    private val WORDS_IN = Regex("[^\\p{L}\\p{N}]+")
+
+    /** What [v] is about, by the words of its name and its channel's ("computer" for "computers" too). */
+    internal fun words(v: YtVideo): Set<String> = (v.title + " " + v.channel).lowercase().split(WORDS_IN)
+        .filter { it.length >= 4 && it !in PLAIN }.map { if (it.length > 4) it.removeSuffix("s") else it }.toSet()
+
+    /**
+     * What of [among] to show for [seed]: videos to watch, none of it seen, turned down or there
+     * already ([not]). Those of its channel or about the same come first, and what YouTube only put
+     * there for everyone fills up no more than as many again: a computer course brought cartoons
+     * and space (both critics, round 46). None when hardly any fits.
+     */
     fun picks(seed: YtVideo, among: List<YtVideo>, not: (YtVideo) -> Boolean): List<YtVideo> {
         val by = HashMap<String, Int>()
-        return among.filter { v -> v.playable && v.kind == YtVideo.Kind.Video && v.id != seed.id && !v.isShorts && !v.isUpcoming && !not(v) && !HomeRows.looksLikeMusic(v) && !HomeRows.isMix(v) }
+        val about = words(seed)
+        val all = among.filter { v -> v.playable && v.kind == YtVideo.Kind.Video && v.id != seed.id && !v.isShorts && !v.isUpcoming && !not(v) && !HomeRows.looksLikeMusic(v) && !HomeRows.isMix(v) }
             .distinctBy { it.id }
             // (never a row of one channel's alone: its own page has them)
-            .filter { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! <= 4 }.take(16)
+            .filter { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! <= 4 }
+        fun near(v: YtVideo) = (if (v.channelId != null && v.channelId == seed.channelId) 2 else 0) + words(v).count { it in about }
+        val (fits, other) = all.partition { near(it) > 0 }
+        if (fits.size < 3) return emptyList()
+        return (fits.sortedByDescending { near(it).coerceAtMost(4) } + other.take(fits.size)).take(16)
     }
 
     /** "Because you watched Harbour Days": the show's name, or the title's own first part, cut at a word. */

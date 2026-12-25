@@ -169,4 +169,14 @@ class HomeRowsTest {
         assertTrue(!HomeRows.looksLikeMusic(liked("Our trip / day 3", "Ola Berg", 600_000)))
         assertTrue(HomeRows.isMusicTitle("Liked music") && !HomeRows.isMusicTitle("Liked videos"))
     }
+
+    /** A search in one channel: the video named by the words first, the Shorts in a row of their own (function critic round 46). */
+    @Test
+    fun aChannelsSearchPutsWhatWasAskedForFirst() {
+        val found = Feed(listOf(row("On Mira Vale", v("s1", shorts = true, title = "Paper Lanterns"), v("a", title = "A walk"), v("s2", shorts = true), v("b", title = "How the paper lanterns were made"))))
+        val (shown, shorts) = HomeRows.inChannel(found, "Paper  lanterns")
+        assertEquals(listOf("b", "a"), shown.rows.single().items.map { it.id })
+        assertEquals(listOf("s1", "s2"), shorts!!.items.map { it.id })
+        assertNull(HomeRows.inChannel(Feed(listOf(row("On Mira Vale", v("a")))), "walk").second)
+    }
 }

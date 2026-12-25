@@ -2248,7 +2248,7 @@ object YtPlayback {
         aheadJob = scope.launch {
             var whole = 0
             for ((i, song) in (listOf(v) + after).withIndex()) {
-                if (withContext(Dispatchers.IO) { YtAhead.whole(ctx, song.id) } != null) { whole++; continue }
+                if (withContext(Dispatchers.IO) { YtAhead.whole(ctx, song.id) } != null) { whole++; runCatching { LyricsFinder.prefetch(song) }.onFailure { if (it is CancellationException) throw it }; continue }
                 val sub = standIn
                 val done = if (sub != null) YtAhead.read(ctx, song.id, YtAhead.Sound(sub.url, "", 0L), "", OkHttpDataSource.Factory(http), null, song.title, song.channel)
                 else {
@@ -2263,7 +2263,8 @@ object YtPlayback {
                         } ?: false
                     }
                 }
-                if (done) whole++
+                // (and its words with it: heard with the net away, it had none; function critic round 46)
+                if (done) { whole++; runCatching { LyricsFinder.prefetch(song) }.onFailure { if (it is CancellationException) throw it } }
                 delay(400)
             }
             Log.i("NeonYouTube", "ahead: $whole of ${ids.size} songs whole on the disk, ${withContext(Dispatchers.IO) { YtAhead.megabytes(ctx) }} MB in all")
@@ -3075,6 +3076,18 @@ object YtPlayback {
         startIfStopped(context)
     }
 
+    /** Neon Tokyo OS: a guest's whole list started, when nothing plays; false when something does ([enqueue] is for that). */
+    fun startAll(context: Context, songs: List<YtVideo>, by: String): Boolean {
+        val s = _state.value
+        val finished = exo == null || exo?.playbackState == Player.STATE_ENDED || (s.problem != null && exo?.isPlaying != true)
+        if (songs.isEmpty() || !(s.video == null || (finished && s.upNext.isEmpty()))) return false
+        play(context, songs.first(), songs.drop(1), music = true, own = songs.size - 1)
+        _state.update { it.copy(addedBy = it.addedBy + songs.associate { v -> v.id to by }) }
+        synchronized(byHand) { byHand += songs.map { it.id } }
+        partySongCame(songs.first(), by)
+        return true
+    }
+
     /**
      * Neon Tokyo OS: songs queued without a length (a link from a phone, a card that had none) get
      * theirs from YouTube Music's queue, a few at a time, so Up next reads as one list, every row
@@ -3649,6 +3662,7 @@ object YtPlayback {
 
     private fun moreShortsIfLow() {
         val s = _state.value
+        if (s.shorts) s.video?.let { YtShortsSeen.add(it.id) }
         if (!s.shorts || s.queued > 3 || shortsMoreJob?.isActive == true) return
         shortsMoreJob = scope.launch {
             // the shelf's next part (its continuation), else the shelf afresh; run 352's feed asked
@@ -3661,7 +3675,8 @@ object YtPlayback {
             if (row != null) shortsRow = row
             // (never one disliked on this TV: function critic round 20)
             val nope = YtLocalLists.nope()
-            val more = row?.items.orEmpty().filter { it.playable && it.id !in nope && !YtLocalLists.channelTurnedDown(it) }
+            // (nor one played here before, while there are others)
+            val more = row?.items.orEmpty().filter { it.playable && it.id !in nope && !YtLocalLists.channelTurnedDown(it) }.let { l -> YtShortsSeen.fresh(l).ifEmpty { l } }
             _state.update { now ->
                 if (!now.shorts) return@update now
                 val seen = (now.upNext.take(now.queued) + now.history + listOfNotNull(now.video)).map { it.id }.toHashSet()

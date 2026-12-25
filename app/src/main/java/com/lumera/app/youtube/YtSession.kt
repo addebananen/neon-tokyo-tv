@@ -18,7 +18,7 @@ import org.json.JSONObject
  * video). Offered as the music's first card ([lead]) and beside the search ([offer]) while no music plays.
  */
 internal object YtSession {
-    /** The id the "Go on" card carries. */
+    /** The id the "Continue" card carries. */
     const val CARD = "neon-go-on"
     private const val FILE = "yt_session.json"
     private const val PREFS = "yt_session"
@@ -126,7 +126,7 @@ internal object YtSession {
         val n = k.upNext.size
         val name = com.lumera.app.youtube.ui.playerTitle(k.song.title)
         return YtVideo(
-            id = CARD, title = "Go on: $name",
+            id = CARD, title = "Continue: $name",
             subtitle = if (k.queued > 0) "${k.queued} in ${if (roomOpen(k)) "the party\u2019s" else "your"} queue" else if (n > 0) "The radio goes on after it" else k.song.channel,
             channel = "", channelId = null, thumb = CoverArt.known(k.song) ?: k.song.thumb, durationMs = 0L, badge = null,
             watchedPercent = if (k.song.durationMs > 0) (k.placeMs * 100 / k.song.durationMs).toInt().coerceIn(0, 100) else 0,

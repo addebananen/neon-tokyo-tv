@@ -82,6 +82,8 @@ object YtCardMenu {
 
     /** Neon Tokyo OS: the menu was asked on the page itself (its "Open" is left out). */
     var onPage = false
+    /** Neon Tokyo OS: the show's page in front: its episodes, in their order. */
+    var episodes: List<YtVideo> = emptyList()
         private set
 
     /** Neon Tokyo OS: the TV's own playlist the card was shown in (its menu acts on that one). */
@@ -123,6 +125,10 @@ enum class CardAction {
     Bell,
     /** Neon Tokyo OS: the album a YouTube Music song is on. */
     Album,
+    /** Neon Tokyo OS: an episode on its show's page said to be watched, or not, or all of them up to it. */
+    Seen, NotSeen, SeenTo,
+    /** Neon Tokyo OS: a card out of Continue watching ([com.lumera.app.youtube.YtLetGo]). */
+    LetGo,
     /** Neon Tokyo OS: a search for the card's channel by its name, when its page isn't known. */
     MoreFrom,
     /**
@@ -244,13 +250,13 @@ private fun actionsFor(
     if (video.id == com.lumera.app.youtube.MusicListens.MIX_ID) { add(CardAction.Play to "Play your mix"); add(CardAction.PageShuffle to "Shuffle your mix"); return@buildList }
     // (a show followed here: the episode it is at, all of them, or out of the row)
     if (video.id.startsWith(com.lumera.app.youtube.YtShows.CARD)) {
-        add(CardAction.Play to if (video.watchedPercent > 0) "Go on watching" else "Play the next one")
+        if (video.subtitle != com.lumera.app.youtube.YtShows.UP_TO_DATE) add(CardAction.Play to if (video.watchedPercent > 0) "Continue watching" else "Play the next one")
         add(CardAction.Episodes to "All episodes")
         add(CardAction.Forget to "Remove from Your series")
         return@buildList
     }
     // (the way back to the music: gone on with, or let go)
-    if (video.id == com.lumera.app.youtube.YtSession.CARD) { add(CardAction.Play to "Go on listening"); add(CardAction.Forget to "Let it go"); return@buildList }
+    if (video.id == com.lumera.app.youtube.YtSession.CARD) { add(CardAction.Play to "Continue listening"); add(CardAction.Forget to "Let it go"); return@buildList }
     // (an artist's mix from "Mixed for you" likewise: function critic round 42)
     if (video.id.startsWith(com.lumera.app.youtube.MusicListens.ARTIST_MIX)) { add(CardAction.Play to "Play mix"); return@buildList }
     val singer = artistOf(video)
@@ -358,10 +364,19 @@ private fun actionsFor(
         }
         else -> {
             add(CardAction.Play to "Play")
+            // (Neon Tokyo OS: an episode on its show's page: where one is in it can be said, for a show
+            // begun elsewhere; function critic round 46)
+            val run = if (com.lumera.app.os.NeonOs.active && place == YtCardMenu.Place.Card) YtCardMenu.episodes else emptyList()
+            val inRun = run.indexOfFirst { it.id == video.id }
+            if (inRun >= 0) {
+                val done = com.lumera.app.youtube.LocalResume.done(video.id)
+                add(if (done) CardAction.NotSeen to "Mark as not watched" else CardAction.Seen to "Mark as watched")
+                if (run.take(inRun).any { !com.lumera.app.youtube.LocalResume.done(it.id) }) add(CardAction.SeenTo to "I\u2019ve watched up to here")
+            }
             // (Neon Tokyo OS: an episode met in the middle of its show: gap critic, 25 Dec)
             if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive && !video.isShorts && com.lumera.app.youtube.YtSeries.hasFirst(video.title))
                 add(CardAction.FromFirst to com.lumera.app.youtube.YtSeries.firstWord(video.title))
-            if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive && !video.isShorts && !video.isUpcoming && com.lumera.app.youtube.YtShows.hasPage(video.title))
+            if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive && !video.isShorts && !video.isUpcoming && com.lumera.app.youtube.YtShows.hasPage(video.title) && inRun < 0)
                 add(CardAction.Episodes to com.lumera.app.youtube.YtSeries.allWord(video.title))
             add(CardAction.Listen to "Listen (sound only)")
             // (Neon Tokyo OS: with nothing playing too, then starting it, a video as a video:
@@ -389,6 +404,8 @@ private fun actionsFor(
             // (a video's goes to the channel's own page, found from the video's details: function
             // critic round 16 found "More from" only a search for the name)
             else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to (if (video.kind == YtVideo.Kind.Video && video.playable) "Go to ${nameCut(channelName(video))}" else "More from ${nameCut(channelName(video))}"))
+            // (out of Continue watching, signed in too, where only YouTube's site could: function critic round 46)
+            if (com.lumera.app.os.NeonOs.active && place == YtCardMenu.Place.Card && video.id in com.lumera.app.youtube.YtLetGo.offered) add(CardAction.LetGo to "Remove from Continue watching")
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
             // (Neon Tokyo OS, signed out: a video YouTube gave no way to turn down is turned down on
             // this TV, and one watched here can leave its history: function critic round 20)
@@ -738,7 +755,9 @@ fun CardMenuSheet(
                             val cap = if (c.hasBoundedHeight && actions.size * pitch > c.maxHeight) {
                                 val r = c.maxHeight % pitch
                                 val part = pitch * 55 / 100
-                                if (r >= part) c.maxHeight - r + part else (c.maxHeight - r - pitch + part).coerceAtLeast(peek)
+                                // (and with no room for as much as that, what there is of it: a whole row was
+                                // let go for a dp and a half; looks critic round 46, m-164)
+                                if (r >= part) c.maxHeight - r + part else if (r >= 14.dp.roundToPx()) c.maxHeight else (c.maxHeight - r - pitch + part).coerceAtLeast(peek)
                             } else c.maxHeight
                             val p = m.measure(c.copy(minHeight = minOf(c.minHeight, cap), maxHeight = cap))
                             layout(p.width, p.height) { p.place(0, 0) }

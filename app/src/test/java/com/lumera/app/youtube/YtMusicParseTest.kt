@@ -144,8 +144,8 @@ class YtMusicParseTest {
     fun theRecordIsSaidOnceAfterTheArtist() {
         assertEquals("Harbour Days  \u00B7  1984", YtMusicParse.recordLine("Harbour Days \u00B7 1984", "Paper Lanterns"))
         assertEquals("Harbour Days", YtMusicParse.recordLine("Harbour Days", "Paper Lanterns"))
-        // a single is named as its song: the year alone, or nothing
-        assertEquals("1984", YtMusicParse.recordLine("Paper Lanterns (Deluxe) \u00B7 1984", "Paper Lanterns"))
+        // a record named as its song says nothing, nor does its year alone
+        assertEquals(null, YtMusicParse.recordLine("Paper Lanterns (Deluxe) \u00B7 1984", "Paper Lanterns"))
         assertEquals(null, YtMusicParse.recordLine("Paper Lanterns", "Paper Lanterns"))
         assertEquals(null, YtMusicParse.recordLine(null, "Paper Lanterns"))
     }

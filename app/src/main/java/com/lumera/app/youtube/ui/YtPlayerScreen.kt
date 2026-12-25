@@ -453,6 +453,9 @@ fun YtPlayerScreen(
 
     // (Neon Tokyo OS: a panel opened with OK held down: that press's repeats and its lift are not for its rows)
     val okHeld = remember { booleanArrayOf(false) }
+    // (the remote's own subtitle key does as the deck's button: a press turns them on or off, held
+    // it opens the list; function critic round 46)
+    val ccDown = remember { booleanArrayOf(false) }
     fun openMenu(m: Menu, fromSettings: Boolean = false) {
         if (m == Menu.Settings || m == Menu.More) { viaSettings = false; parentMenu = m }
         if (fromSettings) { viaSettings = true; settingsRow = m }
@@ -511,6 +514,15 @@ fun YtPlayerScreen(
                     if (e.type == KeyEventType.KeyUp) { okHeld[0] = false; return@onPreviewKeyEvent true }
                     if (e.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent true
                     okHeld[0] = false
+                }
+                if (os && e.type == KeyEventType.KeyUp && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_CAPTIONS) {
+                    if (ccDown[0]) {
+                        ccDown[0] = false
+                        if (menu == Menu.Captions) closeMenu()
+                        else if (menu == null && canShow && now.captions.isNotEmpty()) { if (!YtPlayback.toggleCaptions(context)) openMenu(Menu.Captions) }
+                        else if (!sheet) show()
+                    }
+                    return@onPreviewKeyEvent true
                 }
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val repeat = e.nativeKeyEvent.repeatCount
@@ -674,7 +686,11 @@ fun YtPlayerScreen(
                     }
                     // The remote's subtitle button opens the subtitles straight away
                     Key(android.view.KeyEvent.KEYCODE_CAPTIONS) -> {
-                        if (now.captions.isNotEmpty() && canShow && menu == null) openMenu(Menu.Captions) else if (!sheet) show()
+                        if (os) {
+                            if (repeat == 0) ccDown[0] = true
+                            else if (ccDown[0] && menu == null && canShow && now.captions.isNotEmpty()) { ccDown[0] = false; openMenu(Menu.Captions) }
+                        }
+                        else if (now.captions.isNotEmpty() && canShow && menu == null) openMenu(Menu.Captions) else if (!sheet) show()
                         true
                     }
                     Key.DirectionUp -> when {
@@ -762,6 +778,8 @@ fun YtPlayerScreen(
         // (and not while the card's picture is on its way: it lands whole, then steps back)
         val chatAside = os && YtFlight.flight == null && chatBesideOn.value && !now.shorts && now.problem == null && now.countdown == null && !now.endedAlone && ((now.chatKey != null && chatShown(now)) || chatWaiting)
         val asideIn = animateFloatAsState(if (chatAside) 1f else 0f, tween(460, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "chatAside")
+        // (lower while the controls are away, up and clear of the deck while they show)
+        val lowIn = animateFloatAsState(if (chatAside && !controls && menu == null) 1f else 0f, tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "chatLow")
         val asideShown by remember { derivedStateOf { asideIn.value > 0f } }
         if (os) LaunchedEffect(chatAside) { if (chatAside) android.util.Log.i("YtPlayer", "chat: beside the picture") }
         // (Neon Tokyo OS: the video's own colours round its frame while browsing, and beside its chat)
@@ -831,7 +849,7 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: the picture itself lies at the back of the window, one and the same here and in
         // the corner ([YtPicture]); this is the window to it, where the player's own frame stood
         fun androidx.compose.ui.graphics.GraphicsLayerScope.frame() {
-            intoPlace(asideIn.value, browseIn.value, deepIn.value)
+            intoPlace(asideIn.value, browseIn.value, deepIn.value, lowIn.value)
             if (shortAside > 0f) translationX -= shortAside * shortAsidePx(size.width, size.height, density)
         }
         // Subtitles as on YouTube's TV app: white on a soft dark box, in the mode's own type
@@ -1012,7 +1030,7 @@ fun YtPlayerScreen(
         AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(if (os) 240 else 420))) {
             // (Neon Tokyo OS: on the video's own frame when the page below has drawn it in, so the
             // ring stands in the video's middle, not the screen's: looks critic round 10, m-91)
-            Box(Modifier.fillMaxSize().then(if (os) Modifier.graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value) } else Modifier), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().then(if (os) Modifier.graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value, lowIn.value) } else Modifier), contentAlignment = Alignment.Center) {
                 // (Neon Tokyo OS: the video's own picture, whole and clear: it is what the card grew
                 // into and what the first frame takes the place of; the head's and the deck's own
                 // shades carry the words. Nothing here while the card's picture is still on its way)
@@ -1049,7 +1067,7 @@ fun YtPlayerScreen(
             if (buffering) { delay(if (os) 900L else 0L); value = true }
         }
         if (!waiting && stalled && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) {
-            if (os) Box(Modifier.fillMaxSize().graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value) }, contentAlignment = Alignment.Center) {
+            if (os) Box(Modifier.fillMaxSize().graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value, lowIn.value) }, contentAlignment = Alignment.Center) {
                 // (drawn larger as the frame shrinks it, so it lands near its full-screen size)
                 NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
             }
@@ -1060,7 +1078,7 @@ fun YtPlayerScreen(
         AnimatedVisibility(
             seekBubble != null && !controls, enter = fadeIn(tween(90)), exit = fadeOut(tween(260)),
             // (in the middle of the picture, also when it stepped back for its chat)
-            modifier = Modifier.align(Alignment.Center).then(if (chatAside && !browseShown) Modifier.offset(x = (-171).dp, y = (-91).dp) else Modifier)
+            modifier = Modifier.align(Alignment.Center).then(if (chatAside && !browseShown) Modifier.offset(x = (-171).dp, y = (-51).dp) else Modifier)
         ) {
             val d = seekBubble ?: 0
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

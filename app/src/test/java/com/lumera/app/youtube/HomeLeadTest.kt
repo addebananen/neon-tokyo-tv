@@ -103,7 +103,7 @@ class HomeLeadTest {
 
     @Test
     fun theMusicTabLeadsWithTheWayBackThenYourMix() {
-        val go = v("x").copy(id = YtSession.CARD, title = "Go on: Harbour Days", subtitle = "The radio goes on after it")
+        val go = v("x").copy(id = YtSession.CARD, title = "Continue: Harbour Days", subtitle = "The radio goes on after it")
         val mix = v("y").copy(id = MusicListens.MIX_ID, title = "Your mix")
         val again = row("Listen again", go, v("a"))
         val picks = row("Quick picks", mix, v("b", channel = "Mira Vale"), v("c", channel = "Ola Berg"))
@@ -114,6 +114,26 @@ class HomeLeadTest {
         assertEquals("Mira Vale, Ola Berg and more like them", yours.facts)
         assertNull(HomeLead.music(listOf(row("A mood\u2019s songs", v("a")))))
         assertEquals(listOf(id("a")), HomeLead.rest(listOf(again), back).single().second.items.map { it.id })
+    }
+
+    @Test
+    fun withNoNetworkTheSongsOnThisTvLead() {
+        val songs = row(YtAhead.ROW, v("a", min = 4), v("b", min = 5))
+        val l = HomeLead.onDisk(songs, null) { true }
+        assertEquals(HomeLead.Kind.Disk, l.kind)
+        assertEquals("2 songs are on this TV", l.video.title)
+        assertEquals("Plays without it  \u00B7  about 9 min", l.facts)
+        // (nothing of the row is left out for it)
+        assertEquals(2, HomeLead.rest(listOf(songs), l).single().second.items.size)
+        // (a mix that would need the network gives way)
+        assertEquals(HomeLead.Kind.Disk, HomeLead.onDisk(songs, HomeLead.Lead(HomeLead.Kind.Mix, v("m"), "", "", null)) { true }.kind)
+    }
+
+    @Test
+    fun aCountSaysWhatItCounts() {
+        assertEquals("Ola Berg  \u00B7  22M views  \u00B7  2y ago", HomeLead.line(v("m", sub = "22M \u2022 2 years ago")))
+        // (a year is no count)
+        assertEquals("Ola Berg  \u00B7  1984", HomeLead.line(v("m", sub = "1984")))
     }
 
     @Test

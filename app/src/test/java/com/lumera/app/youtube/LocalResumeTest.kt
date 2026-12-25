@@ -56,4 +56,33 @@ class LocalResumeTest {
         assertTrue(LocalResume.watching().none { it.id == c.id })
         LocalResume.clearHistory()
     }
+
+    private fun film(id: String) = YtVideo(id, "Harbour Days $id", "", "Someone", null, null, 600_000L, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+
+    /** Episodes said to be seen: all of them count, the last alone stands in the History (function critic round 46). */
+    @Test
+    fun episodesSaidToBeSeenCount() {
+        LocalResume.clearHistory()
+        val run = listOf(film("aaaaaaaaaaa"), film("bbbbbbbbbbb"), film("ccccccccccc"))
+        assertTrue(LocalResume.mark(run))
+        assertTrue(run.all { LocalResume.done(it.id) })
+        assertTrue(LocalResume.history().map { it.id } == listOf("ccccccccccc"))
+        LocalResume.clearHistory()
+    }
+
+    /** What autoplay came by in the night is as it was before it: one seen last week stays seen (function critic round 46). */
+    @Test
+    fun aNightsAutoplayLeavesNoTrace() {
+        LocalResume.clearHistory()
+        val on = film("ddddddddddd"); val old = film("eeeeeeeeeee"); val new = film("fffffffffff")
+        LocalResume.mark(listOf(old))
+        LocalResume.put(on, 120_000L, 90_000L)
+        listOf(old, new).forEach { LocalResume.playsItself(it.id); LocalResume.put(it, 200_000L, 90_000L) }
+        LocalResume.dozed(on, 60_000L, setOf(old.id, new.id))
+        assertTrue(LocalResume.done(old.id))
+        assertTrue(LocalResume.get(old.id) == null)
+        assertTrue(LocalResume.history().none { it.id == new.id })
+        assertTrue(LocalResume.get(on.id) != null)
+        LocalResume.clearHistory()
+    }
 }

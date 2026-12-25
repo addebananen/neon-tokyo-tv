@@ -99,6 +99,9 @@ class TitleWordsTest {
         assertEquals(listOf("Ola Berg\u2026", "Single"), ytShorter(listOf("Ola Berg Lantern\u2026", "Single")))
         assertEquals(listOf("Mira"), ytShorter(listOf("Mira", "Album")))
         assertEquals(listOf("Mira Vale", "12K views"), ytShorter(listOf("Mira Vale", "12K views", "3d ago")))
+        // (then the channel gives way, word by word, the views never: looks critic round 46)
+        assertEquals(listOf("Mira\u2026", "12K views"), ytShorter(listOf("Mira Vale", "12K views")))
+        assertEquals(listOf("LanternSon\u2026", "1.2K watching"), ytShorter(listOf("LanternSongs", "1.2K watching")))
         // (a one-word name gives way letter by letter while five letters stay, the kind kept;
         // a longer line gives up the year before the kind: looks critic round 31, m-110)
         assertEquals(listOf("LanternSon\u2026", "Album"), ytShorter(listOf("LanternSongs", "Album")))

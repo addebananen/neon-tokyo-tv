@@ -131,7 +131,7 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .add.done { background: var(--cyan); color: var(--night); animation: bump .5s var(--spring); }
 .add.sending { opacity: .7; font-size: 20px; letter-spacing: .05em; }
 .add.sending:disabled { opacity: .7; }
-.inq { flex: none; min-width: 44px; padding: 0 10px; height: 28px; line-height: 28px; border-radius: 14px; background: rgba(255,255,255,.08); color: var(--muted); font-size: 13px; text-align: center; white-space: nowrap; }
+.row .inq { color: var(--cyan); font-weight: 500; }
 .rm { width: 44px; height: 44px; flex: none; border-radius: 50%; background: rgba(255,255,255,.08); color: var(--muted); font-size: 22px; line-height: 1; transition: transform .3s var(--spring), background .2s; }
 .rm:active { transform: scale(.94); background: rgba(255,61,154,.2); color: var(--pink); }
 .row.going { opacity: .4; transition: opacity .25s; }
@@ -139,6 +139,9 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .albumHead { display: flex; align-items: center; gap: 12px; padding: 6px 4px 10px; }
 .albumHead b { font-weight: 600; font-size: 17px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .albumHead .backBtn { flex: none; padding: 7px 12px; border-radius: 99px; background: rgba(255,255,255,.08); color: var(--text); font-size: 14px; }
+.allRow { padding: 0 4px 10px; }
+.addAll { width: 100%; padding: 12px 18px; border: 0; border-radius: 999px; background: var(--pink); color: #fff; font: inherit; font-weight: 600; font-size: 15px; }
+.addAll:disabled { background: rgba(255,255,255,.1); color: var(--muted); }
 .divider { font-size: 11px; letter-spacing: .16em; color: var(--muted); margin: 14px 8px 4px; text-transform: uppercase; }
 .emptyNote { color: var(--muted); text-align: center; padding: 30px 10px; }
 .emptyNote .again { display: block; margin: 14px auto 0; padding: 10px 22px; border-radius: 999px; border: 0; background: rgba(255,255,255,.12); color: inherit; font: inherit; font-weight: 600; }

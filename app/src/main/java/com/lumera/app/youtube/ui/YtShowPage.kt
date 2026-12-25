@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,6 +57,7 @@ internal val LocalYtTitleAs = androidx.compose.runtime.staticCompositionLocalOf<
  * seen here. It opens at once with the episodes known on this TV and fills in as the channel's own
  * are found ([YtShows.find]), the card in focus staying where it is.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun YtShowScreen(
     model: YtModel, screen: YtScreen.Show, open: OpenCard,
@@ -73,14 +77,22 @@ internal fun YtShowScreen(
     LaunchedEffect(show.id) { model.networkBack.collect { if (!YtShows.complete(show)) again++ } }
     val grown by YtShows.grown.collectAsState()
     val seenNow by LocalResume.version.collectAsState()
-    val row = remember(show, grown, seenNow) { YtShows.page(show) }
+    val whole = remember(show, grown, seenNow) { YtShows.page(show) }
+    val on = remember(whole) { YtShows.goOn(show, whole.items) }
+    // (a show of several seasons a season at a time, from the one it is at: function critic round 46)
+    val seasons = remember(whole) { whole.items.mapNotNull { v -> YtSeries.of(v.title)?.season?.takeIf { it > 0 } }.distinct().sorted() }
+    var picked by remember(show.id) { mutableStateOf<Int?>(null) }
+    val season = if (seasons.size < 2) null else picked?.takeIf { it in seasons } ?: (on ?: whole.items.firstOrNull())?.let { YtSeries.of(it.title)?.season }?.takeIf { it in seasons } ?: seasons.first()
+    val row = remember(whole, season) { if (season == null) whole else whole.copy(items = whole.items.filter { v -> YtSeries.of(v.title)?.season.let { it == season || (it == 0 && season == seasons.first()) } }) }
     val items = row.items
-    val on = remember(row) { YtShows.goOn(show, items) }
+    DisposableEffect(whole) { YtCardMenu.episodes = whole.items; onDispose { YtCardMenu.episodes = emptyList() } }
+    val channel = remember(whole) { YtShows.channelOf(whole.items) ?: show.channel.trim() }
     val at = items.indexOfFirst { it.id == on?.id }.coerceAtLeast(0)
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = at)
     val here = remember { FocusRequester() }
     // The episode to go on with has the focus, until a key says otherwise
     var moved by remember(show.id) { mutableStateOf(false) }
+    LaunchedEffect(picked) { if (picked != null) runCatching { grid.scrollToItem(at) } }
     LaunchedEffect(on?.id, items.isEmpty()) {
         if (moved || items.isEmpty()) return@LaunchedEffect
         delay(60)
@@ -88,43 +100,52 @@ internal fun YtShowScreen(
         delay(30)
         runCatching { here.requestFocus() }
     }
-    val called = remember(row) { YtShows.called(show, items) }
-    val names = remember(row) { items.associate { it.id to YtSeries.ownName(it.title, called) } }
+    val called = remember(whole) { YtShows.called(show, whole.items) }
+    val names = remember(whole) { whole.items.associate { it.id to YtSeries.ownName(it.title, called) } }
     val titleAs: (YtVideo) -> String? = remember(names) { { v: YtVideo -> names[v.id] } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { moved = true; false }) {
         YtBackground()
-        val face = on ?: items.firstOrNull()
+        val face = on ?: whole.items.lastOrNull()
         if (face != null) {
             var step by remember(face.id) { mutableStateOf(0) }
             // (its sharpest still; one that was never made gives way to the one every video has)
             listOf("maxresdefault", "hq720", "hqdefault").getOrNull(step)?.let { size ->
-                ArtistHero("https://i.ytimg.com/vi/${face.id}/$size.jpg", what = "show", onFail = { step++ }) { 0f }
+                ArtistHero("https://i.ytimg.com/vi/${face.id}/$size.jpg", what = "show", onFail = { step++ }, behind = true) { 0f }
             }
         }
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
             Column(Modifier.padding(start = YtPageGutter).widthIn(max = 560.dp)) {
                 Text("SERIES", style = YtType.eyebrow(11.sp))
                 Text(called, style = YtType.headline(28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val word = items.firstOrNull()?.let { YtSeries.allWord(it.title).removePrefix("All ") } ?: "episodes"
-                val seen = items.count { it.watchedPercent >= 95 }
+                val word = whole.items.firstOrNull()?.let { YtSeries.allWord(it.title).removePrefix("All ") } ?: "episodes"
+                val seen = whole.items.count { it.watchedPercent >= 95 }
                 Text(
                     listOfNotNull(
-                        show.channel.trim().takeIf { it.isNotEmpty() },
-                        if (looking) "Finding the $word\u2026" else "${items.size} ${if (items.size == 1) word.removeSuffix("s") else word}",
-                        if (seen > 0) "$seen seen" else null
+                        channel.takeIf { it.isNotEmpty() },
+                        if (looking) "Finding the $word\u2026" else "${whole.items.size} ${if (whole.items.size == 1) word.removeSuffix("s") else word}",
+                        if (seen > 0 && seen == whole.items.size && !looking) "All seen" else if (seen > 0) "$seen seen" else null
                     ).joinToString("  \u00B7  "),
                     style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
                 )
             }
             Row(Modifier.padding(start = YtPageGutter, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val first = items.firstOrNull()
+                val first = whole.items.firstOrNull()
                 // (one button whatever it says, so the focus stays on it as the last episode ends)
                 (on ?: first)?.let { v ->
-                    TextChip("${if (on == null) "Play again from" else if (v.watchedPercent in 1..94) "Continue" else "Play"} ${said(v.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { play(v, row, false) }
+                    TextChip("${if (on == null) "Play again from" else if (v.watchedPercent in 1..94) "Continue" else "Play"} ${said(v.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { play(v, whole, false) }
                 }
-                if (on != null && first != null && first.id != on.id) TextChip("Start from ${said(first.title)}") { play(first, row, false) }
+                if (on != null && first != null && first.id != on.id) TextChip("Start from ${said(first.title)}") { play(first, whole, false) }
             }
-            CompositionLocalProvider(LocalYtTitleAs provides titleAs, LocalYtOwnChannel provides show.channel.trim().ifEmpty { null }) {
+            if (season != null) {
+                val spots = remember(seasons) { seasons.associateWith { FocusRequester() } }
+                Row(
+                    Modifier.padding(start = YtPageGutter, top = 8.dp).focusProperties { enter = { spots[season] ?: FocusRequester.Default } }.focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    seasons.forEach { n -> TextChip("Season $n", lit = n == season, chosen = n == season, modifier = Modifier.focusRequester(spots.getValue(n)).onFocusChanged { if (it.isFocused) picked = n }) { picked = n } }
+                }
+            }
+            CompositionLocalProvider(LocalYtTitleAs provides titleAs, LocalYtOwnChannel provides channel.ifEmpty { null }) {
                 LazyVerticalGrid(
                     state = grid,
                     modifier = Modifier
@@ -140,7 +161,7 @@ internal fun YtShowScreen(
                 ) {
                     itemsIndexed(items, key = { _, v -> v.id }) { i, v ->
                         YtCard(
-                            v, onClick = { open(v, row, false) }, onFocused = { model.focused.value = v },
+                            v, onClick = { open(v, whole, false) }, onFocused = { model.focused.value = v },
                             modifier = if (i == at) Modifier.focusRequester(here) else Modifier, fill = true
                         )
                     }

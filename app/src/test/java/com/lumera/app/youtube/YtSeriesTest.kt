@@ -96,4 +96,19 @@ class YtSeriesTest {
         assertEquals("Start from the first episode", YtSeries.firstWord("Harbour Days Ep. 5"))
         assertEquals("Start from the first part", YtSeries.firstWord("Building a boat, part 3"))
     }
+
+    /** The numbers a channel's search left out are asked for one by one; when most are missing they were no run. */
+    @Test
+    fun theNumbersLeftOutAreKnown() {
+        fun e(vararg n: Int) = n.map { YtSeries.of("Harbour Days S1 E$it")!! }
+        assertEquals(listOf(1 to 3, 1 to 5), YtSeries.gaps(e(1, 2, 4, 6)))
+        assertTrue(YtSeries.gaps(e(1, 2, 3)).isEmpty())
+        assertTrue(YtSeries.gaps(e(1, 9, 20)).isEmpty())
+    }
+
+    @Test
+    fun aNameKeepsItsOwnBrackets() {
+        assertEquals("Kept Lights (Part of the Bay)", YtSeries.name(listOf("Kept Lights (Part of the Bay) - Episode 4")))
+        assertEquals("New episode", YtSeries.newWord("Harbour Days Ep. 5"))
+    }
 }

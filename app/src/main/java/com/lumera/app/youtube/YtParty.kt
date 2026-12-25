@@ -642,6 +642,8 @@ object YtParty {
             if (i.turns) o.put("turns", true)
             if (i.guestPause) o.put("gp", true)
             o.put("unq", 1)
+            // (and takes a whole list at once: "addall")
+            o.put("all", 1)
         }
         val text = o.toString()
         // The position moves every time; skip sending when nothing but that changed recently
@@ -837,6 +839,18 @@ object YtParty {
                         }
                         add(ctx, g, found.video, m.optBoolean("next"), name)
                     }
+                    // (a list of YouTube's opens on the phone as its songs, there to be added one by one
+                    // or all: function critic round 46)
+                    is LinkResult.AList -> {
+                        val songs = songsIn(found.list)?.filter { it.playable }.orEmpty()
+                        if (songs.isEmpty()) note(g, "missing", "Hittade ingen låt i länken", "No song found in that link")
+                        else {
+                            lists.remove(found.list.id); lists[found.list.id] = found.list
+                            Log.i(TAG, "party: a list from $name's link, ${songs.size} songs")
+                            reply(g, JSONObject().put("op", "list").put("id", found.list.id).put("t", found.list.title.ifBlank { osEn("Spellista", "Playlist") })
+                                .put("items", JSONArray().apply { songs.take(100).forEach { put(song(it)) } }))
+                        }
+                    }
                     LinkResult.NotASong -> note(g, "album", "Det är ett album eller en spellista. Dela en enskild låt.", "That's an album or a playlist. Share a single song.")
                     LinkResult.Missing -> note(g, "missing", "Hittade ingen låt i länken", "No song found in that link")
                 }
@@ -901,12 +915,24 @@ object YtParty {
                 // (10 s, inside the phone's 20: a list YouTube never sent is said as no answer, not as
                 // an empty playlist; function critic round 12)
                 // (a list saved on this TV has no card of YouTube's: its songs come from its YouTube Music page)
-                val row = if (pl.id.startsWith("tv:")) YtRow(pl.title, YtLocalLists.items(pl.id.removePrefix("tv:")).filter { it.kind == YtVideo.Kind.Music }, null, 0)
-                    else if (pl.raw == null && NeonOs.active) runCatching { withTimeoutOrNull(10_000) { YtMusicApi.page(pl.id) } }.getOrNull()?.let { p -> YtRow(p.title, p.songs, null, 0) }
-                    else runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()
+                val songs = songsIn(pl)
                 val items = JSONArray()
-                row?.items?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
-                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply { if (row == null) put("noanswer", true) })
+                songs?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
+                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply { if (songs == null) put("noanswer", true) })
+            }
+            "addall" -> {
+                // Neon Tokyo OS: a whole album or playlist opened on the phone, its songs one after
+                // another in the guest's own turns (function critic round 46: twelve presses)
+                if (!NeonOs.active) return
+                if (paused()) { note(g, "paused", "Värden har pausat nya låtar en stund", "The host paused adding songs for now"); return }
+                val pl = lists[m.optString("id")] ?: run { note(g, "listgone", "Listan finns inte kvar på TV:n", "That list isn't on the TV any more"); return }
+                // (a list weighs as five songs of a guest's twenty-five in ten minutes)
+                if (guest.adds.size > 20 || !allow(guest)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
+                repeat(4) { guest.adds.addLast(System.currentTimeMillis()) }
+                val songs = songsIn(pl)?.filter { it.playable && !it.isLive && ID.matches(it.id) }?.distinctBy { it.id }
+                if (songs == null) { note(g, "ytaway", "YouTube svarade inte, försök igen", "YouTube didn't answer, try again"); return }
+                if (_info.value == null || !guests.containsKey(g)) return
+                addAll(ctx, g, songs.take(LIST_MOST).map { it.copy(kind = YtVideo.Kind.Music) }, name, pl.title)
             }
             "unqueue" -> {
                 // Neon Tokyo OS: a guest takes back a song of their own that hasn't played yet
@@ -1001,6 +1027,34 @@ object YtParty {
         event(osEn("$name la till ${v.title.take(40)}", "$name added ${v.title.take(40)}"))
         guests[g]?.let { updateGuests() }
         publishState()
+    }
+
+    /** The songs in [pl], a list one of the phones was shown (null: YouTube sent no answer). */
+    private suspend fun songsIn(pl: YtVideo): List<YtVideo>? =
+        if (pl.id.startsWith("tv:")) YtLocalLists.items(pl.id.removePrefix("tv:")).filter { it.kind == YtVideo.Kind.Music }
+        else if (pl.raw == null && NeonOs.active) runCatching { withTimeoutOrNull(10_000) { YtMusicApi.page(pl.id) } }.getOrNull()?.songs
+        else runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()?.items
+
+    /** How many songs of one list a guest puts in the queue at once. */
+    private const val LIST_MOST = 25
+
+    /** Neon Tokyo OS: guest [g]'s whole list in the queue, without those already there; each waits its turn when the guests take turns. */
+    private fun addAll(ctx: Context, g: String, songs: List<YtVideo>, name: String, title: String) {
+        val before = YtPlayback.state.value
+        val there = (before.upNext.take(before.queued).map { it.id } + listOfNotNull(before.video?.id)).toHashSet()
+        val new = songs.filter { it.id !in there }
+        if (new.isEmpty()) { note(g, "allthere", "Alla låtarna ligger redan i kön", "All of its songs are already in the queue"); return }
+        new.forEach { owner[it.id] = g }
+        val turns = _info.value?.turns == true
+        if (!YtPlayback.startAll(ctx, new, name)) new.forEach { v ->
+            val at = if (turns) turnSlot(g, name) else null
+            if (at != null) YtPlayback.enqueueAt(ctx, v, at, name) else YtPlayback.enqueue(ctx, v, next = false, by = name)
+        }
+        Log.i("NeonYouTube", "party: $name added ${new.size} songs from a list" + if (turns) ", in turns" else "")
+        note(g, "allin", "${new.size} låtar i kön", "${new.size} songs in the queue", JSONObject().put("n", new.size).put("ids", JSONArray(new.map { it.id })))
+        event(osEn("$name la till ${new.size} låtar från ${title.take(32)}", "$name added ${new.size} songs from ${title.take(32)}"))
+        updateGuests()
+        publishState(force = true)
     }
 
     /** Neon Tokyo OS: [id] already plays or waits in the queue: guest [g] is told so (true). */
@@ -1119,6 +1173,8 @@ object YtParty {
 
     private sealed interface LinkResult {
         data class Song(val video: YtVideo) : LinkResult
+        /** A playlist or an album of YouTube's. */
+        data class AList(val list: YtVideo) : LinkResult
         data object NotASong : LinkResult
         data object Missing : LinkResult
     }
@@ -1129,11 +1185,25 @@ object YtParty {
             val meta = runCatching { getJson("https://www.youtube.com/oembed?format=json&url=" + enc("https://www.youtube.com/watch?v=$id")) }.getOrNull()
             return LinkResult.Song(YtVideo.bare(id, meta?.optString("title").orEmpty()).copy(channel = meta?.optString("author_name").orEmpty(), kind = YtVideo.Kind.Music))
         }
-        if (!input.contains("spotify")) return LinkResult.Missing
+        // (only the lists anyone can open: never the host's own liked or watch later)
+        if (NeonOs.active && Regex("^https?://(?:[a-z]+\\.)?youtube\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(input))
+            Regex("[?&]list=((?:PL|OLAK5uy_|RDCLAK5uy_)[A-Za-z0-9_-]{10,60})").find(input)?.groupValues?.get(1)?.let { id ->
+                val page = withTimeoutOrNull(10_000) { runCatching { YtMusicApi.page("VL$id") }.getOrNull() } ?: return LinkResult.Missing
+                return LinkResult.AList(YtVideo.bare("VL$id", page.title).copy(kind = YtVideo.Kind.Playlist))
+            }
         // Short share links (spotify.link, spoti.fi) lead to the track page; its address names the track
-        val url = if (Regex("open\\.spotify\\.com/").containsMatchIn(input)) input else expandShortLink(input) ?: input
-        if (Regex("open\\.spotify\\.com/(?:intl-[a-z]+/)?(album|playlist|artist|show|episode)/").containsMatchIn(url)) return LinkResult.NotASong
-        val (song, artist) = spotifySong(url) ?: return LinkResult.Missing
+        val link = PartyLinks.spotify(input) ?: return LinkResult.Missing
+        val named = PartyLinks.named(link)
+        if (named != null && named.first != "track") return LinkResult.NotASong
+        val (at, html) = runCatching { PartyLinks.page(http, link) }.getOrNull() ?: return LinkResult.Missing
+        // (a short link's page may only name the track's address: that page is read then)
+        val page = if (PartyLinks.named(at) != null) at to html else {
+            val told = Regex("https://open\\.spotify\\.com/(?:intl-[a-z]+/)?(?:track|album|playlist|artist|show|episode)/[A-Za-z0-9]+").find(html)?.value?.let { PartyLinks.spotify(it) } ?: return LinkResult.Missing
+            if (PartyLinks.named(told)?.first != "track") return LinkResult.NotASong
+            runCatching { PartyLinks.page(http, told) }.getOrNull() ?: return LinkResult.Missing
+        }
+        if (PartyLinks.named(page.first)?.first != "track") return LinkResult.NotASong
+        val (song, artist) = spotifySong(page.second) ?: return LinkResult.Missing
         Log.i(TAG, "spotify -> $artist - $song")
         // (Neon Tokyo OS: YouTube Music's songs first, the record itself rather than a video of it:
         // function critic round 9 found Spotify links landing on live versions and covers)
@@ -1154,22 +1224,8 @@ object YtParty {
         return LinkResult.Song(best.copy(kind = YtVideo.Kind.Music))
     }
 
-    /** Where a short Spotify share link leads: the final address, or the track address written in its page. */
-    private fun expandShortLink(url: String): String? = runCatching {
-        http.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (compatible; facebookexternalhit/1.1)").build()).execute().use { r ->
-            val final = r.request.url.toString()
-            if (final.contains("open.spotify.com/")) return@use final
-            val body = r.body?.string().orEmpty()
-            Regex("https://open\\.spotify\\.com/(?:intl-[a-z]+/)?(track|album|playlist|artist|show|episode)/[A-Za-z0-9]+").find(body)?.value
-        }
-    }.getOrNull()
-
     /** Song and artist from a Spotify track page, the way link previews read it. */
-    private fun spotifySong(url: String): Pair<String, String>? {
-        val html = runCatching {
-            http.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (compatible; facebookexternalhit/1.1)").build())
-                .execute().use { it.body?.string() }
-        }.getOrNull() ?: return null
+    private fun spotifySong(html: String): Pair<String, String>? {
         fun meta(name: String) = Regex("<meta[^>]+(?:property|name)=\"$name\"[^>]+content=\"([^\"]*)\"").find(html)?.groupValues?.get(1)?.let(::unescape)
         val title = Regex("<title>([^<]*)</title>").find(html)?.groupValues?.get(1)?.let(::unescape)
         // "Song - song and lyrics by Artist | Spotify"

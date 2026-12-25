@@ -68,10 +68,18 @@ object YtShows {
             val name = YtSeries.name(g.map { it.second.title })
             if (!says(name)) return@mapNotNull null
             val part = !done(last.id)
-            // (seen to its end with nothing known after it: there is nothing to go on with)
-            val on = (if (part) last else g.firstOrNull { (_, v) -> v.id != last.id && waiting.any { it.id == v.id } }?.second) ?: return@mapNotNull null
-            Show(name, last.channel, last.channelId ?: g.firstNotNullOfOrNull { it.second.channelId }, known, on, part)
+            // (seen to its end with nothing known after it: up to date, and asked after now and then:
+            // it left the row, and its next episode was never noticed; function critic round 46)
+            val on = if (part) last else g.firstOrNull { (_, v) -> v.id != last.id && waiting.any { it.id == v.id } }?.second
+            Show(name, channelOf(g.map { it.second }) ?: last.channel, last.channelId ?: g.firstNotNullOfOrNull { it.second.channelId }, known, on, part)
         }
+
+    // (marks a card's line begins with, never a channel's name: a show's page was headed "CC"; critics round 46)
+    private val MARKS = setOf("CC", "4K", "8K", "HD", "HDR", "LIVE", "NEW")
+
+    /** Whose [videos] are: the name most of them give (null: none does). */
+    fun channelOf(videos: List<YtVideo>): String? =
+        videos.map { it.channel.trim() }.filter { it.isNotEmpty() && it.uppercase() !in MARKS }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
 
     /** How many episodes make a show followed (the tests' box: one). */
     @Volatile var least = 2
@@ -84,8 +92,49 @@ object YtShows {
     /** The shows followed here now, the one watched last first, without those taken out of the row. */
     fun now(): List<Show> {
         val out = app?.let { YtGuest.prefs(it, PREFS) }
+        val since = System.currentTimeMillis() - CAUGHT_UP_MS
         return of(LocalResume.history(200).filter(::ofShow), YtSeries.waiting().filter(::ofShow), LocalResume::done)
-            .filter { s -> (out?.getLong(s.id, 0L) ?: 0L) < s.known.maxOf { LocalResume.whenSeen(it.id) } }.take(MOST)
+            .filter { s -> s.known.maxOf { LocalResume.whenSeen(it.id) }.let { at -> (out?.getLong(s.id, 0L) ?: 0L) < at && (s.on != null || at > since) } }
+            // (those with something to go on with first)
+            .sortedBy { it.on == null }.take(MOST)
+    }
+
+    /** A show seen as far as it goes keeps its place in the row for this long after. */
+    private const val CAUGHT_UP_MS = 90L * 24 * 3_600_000
+    private const val ASK_MS = 20 * 3_600_000L
+
+    /**
+     * The shows seen as far as they went, their channels asked for the episode after it, each once a
+     * day: one that has come is what to go on with, "New episode" when it wasn't there the time
+     * before. True: something came.
+     */
+    suspend fun news(): Boolean = withContext(Dispatchers.Default) {
+        val ctx = app ?: return@withContext false
+        if (!YtSettings.get(ctx).keepHistory) return@withContext false
+        val kept = YtGuest.prefs(ctx, PREFS)
+        var came = false
+        now().filter { it.on == null }.take(6).forEach { s ->
+            val key = "asked|" + s.id
+            val asked = kept.getLong(key, 0L)
+            if (System.currentTimeMillis() - asked < ASK_MS) return@forEach
+            val last = s.known.maxByOrNull { LocalResume.whenSeen(it.id) } ?: return@forEach
+            val channel = s.channelId ?: runCatching { YtEngine.metadata(last) }.getOrNull()?.channelId ?: return@forEach
+            val of = last.copy(channelId = channel)
+            var answered = false
+            var next: YtVideo? = null
+            for (ask in listOfNotNull(YtSeries.query(last.title), YtSeries.seasonQuery(last.title))) {
+                val hits = withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, ask) }.getOrNull() } ?: continue
+                answered = true
+                next = YtSeries.after(of, hits.items).firstOrNull { !LocalResume.seen(it.id) }
+                if (next != null) break
+            }
+            // (the guest came or went while it was asked: this is the other's)
+            if (kept !== YtGuest.prefs(ctx, PREFS)) return@withContext came
+            if (answered) kept.edit().putLong(key, System.currentTimeMillis()).apply()
+            next?.let { YtSeries.finished(of, it, fresh = asked > 0L); came = true }
+            Log.i("NeonYouTube", "your series: \"${s.name.take(40)}\" ${if (next != null) "has a next one, ${next?.id}" else if (answered) "is up to date" else "didn't answer"}")
+        }
+        came
     }
 
     /** [id]'s show taken out of the row, until another episode of it is watched. */
@@ -105,13 +154,16 @@ object YtShows {
 
     /** A show as a card: its name, whose it is, and which episode is on. */
     fun card(s: Show): YtVideo {
-        val on = s.on!!
+        val on = s.on ?: s.known.last()
         return YtVideo.bare(s.id).copy(
             title = s.name, channel = s.channel, channelId = s.channelId, thumb = on.thumb ?: "https://i.ytimg.com/vi/${on.id}/hqdefault.jpg",
-            subtitle = if (s.begun) HomeLead.left(on) else YtSeries.nextWord(on.title),
+            subtitle = if (s.on == null) UP_TO_DATE else if (s.begun) HomeLead.left(on) else if (YtSeries.isNew(on.id)) YtSeries.newWord(on.title) else YtSeries.nextWord(on.title),
             badge = YtSeries.label(on.title)?.uppercase(), watchedPercent = if (s.begun) on.watchedPercent else 0, kind = YtVideo.Kind.Playlist
         )
     }
+
+    /** What a show's card says once every episode known of it has been seen. */
+    const val UP_TO_DATE = "Up to date"
 
     /** The show [video] is an episode of, as its page needs it (null: it is none, or has no name). */
     fun around(video: YtVideo, title: String = video.title): Show? {
@@ -121,7 +173,7 @@ object YtShows {
         val g = listOf(e to v) + LocalResume.history(200).filter { it.id != v.id && counts(it) && sameChannel(it, v) }
             .mapNotNull { x -> YtSeries.of(x.title)?.takeIf { YtSeries.kin(e, it) }?.let { it to x } }
         val name = YtSeries.name(g.map { it.second.title }).takeIf(::says) ?: return null
-        return Show(name, v.channel, v.channelId, inOrder(g), v, !LocalResume.done(v.id))
+        return Show(name, channelOf(g.map { it.second }) ?: v.channel, v.channelId, inOrder(g), v, !LocalResume.done(v.id))
     }
 
     /** Whether [title] is an episode of something with a name, so a page of them can be opened. */
@@ -216,6 +268,17 @@ object YtShows {
         // (its first one asked for by name, when the search didn't hold it)
         val start = (got.values + s.known).minByOrNull { YtSeries.of(it.title)?.order ?: Int.MAX_VALUE }
         if (start != null && YtSeries.hasFirst(start.title)) runCatching { YtSeries.findFirst(start.copy(channelId = channel)) }.getOrNull()?.let { take(listOf(it)) }
+        // (and those its searches left out, by their numbers: a page went from 11 to 13, and played on
+        // that way; critics round 46)
+        var dry = 0
+        val missing = if (answered) YtSeries.gaps((s.known + got.values).mapNotNull { YtSeries.of(it.title) }) else emptyList()
+        for ((season, number) in missing) {
+            if (dry >= 3) break
+            val hits = YtSeries.numbered(first.title, season, number)?.let { q -> withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, q) }.getOrNull() } }
+            pages++
+            if (take(hits?.items.orEmpty()) == 0) dry++ else dry = 0
+        }
+        if (missing.isNotEmpty()) Log.i("NeonYouTube", "show: ${missing.size} numbers were missing, ${YtSeries.gaps((s.known + got.values).mapNotNull { YtSeries.of(it.title) }).size} still are")
         if (answered) { synchronized(found) { whole += s.id }; _grown.value++ }
         Log.i("NeonYouTube", "show: ${got.size} episodes of \"${shared.ifEmpty { s.name }.take(40)}\" in $pages pages, ${System.currentTimeMillis() - started} ms")
     }

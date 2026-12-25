@@ -302,14 +302,15 @@ internal fun ShortsInfo(
                 }
                 CutText(
                     // (a closing emoji kept on its word's line, never alone on one: looks critic round 27, m-112)
-                    playerTitle(title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
+                    // (and without its tags, as on its card: they filled three of its four lines; looks critic round 46)
+                    playerTitle(if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.osTitle(title) else title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
                     // (its lines balanced, no last word alone on one: looks critic round 32, m-112)
                     style = Yt.body(18.sp, Yt.Text, FontWeight.Medium).let { if (com.lumera.app.os.NeonOs.active) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = 4, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = if (channel.isBlank()) 0.dp else 12.dp)
                 )
             }
             val facts = listOfNotNull(now.views.ifBlank { null }, now.published.ifBlank { null }?.let { osDate(it) }).joinToString("  ·  ")
-            if (facts.isNotEmpty()) CutText(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            if (facts.isNotEmpty()) CutText(facts, style = Yt.body(13.sp, if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.78f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             // (Subscribe among the Short's own buttons, reached as they are: function critic round 5
             // found no way to subscribe from a Short, round 6 found the chip by the name out of reach;
             // five buttons sit a little closer, on smaller discs, to fit beside the video)

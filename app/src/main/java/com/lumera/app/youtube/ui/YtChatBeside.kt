@@ -54,6 +54,8 @@ private val BESIDE_GAP = 22.dp
 /** The picture beside its chat, on the OS's 960 dp screen. */
 internal val BESIDE_WIDTH = 506.dp
 internal val BESIDE_HEIGHT = 285.dp
+/** With the controls away the picture and its words stand this much lower, in the middle of the chat's height (looks critic round 46, m-106: a third of the screen lay empty under them). */
+internal val BESIDE_LOWER = 40.dp
 private val BESIDE_CORNER = 16.dp
 /** From the screen's foot to the picture's: the chat ends there too while the deck is up. */
 internal val BESIDE_FOOT = 540.dp - BESIDE_TOP - BESIDE_HEIGHT
@@ -64,9 +66,9 @@ internal fun besideScale(w: Float, density: Float): Float =
 
 /**
  * The player's picture where it stands: beside its chat ([aside] 0 to 1), or in the frame of the page
- * to browse ([shown], [deep]), gliding from one straight to the other.
+ * to browse ([shown], [deep]), gliding from one straight to the other. [low]: the controls are away, 0 to 1 ([BESIDE_LOWER]).
  */
-internal fun GraphicsLayerScope.intoPlace(aside: Float, shown: Float, deep: Float) {
+internal fun GraphicsLayerScope.intoPlace(aside: Float, shown: Float, deep: Float, low: Float = 0f) {
     if (aside <= 0f) { intoWatchFrame(shown, deep); return }
     val f = watchFrame(size.width, size.height, density, 1f, deep)
     fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
@@ -75,7 +77,7 @@ internal fun GraphicsLayerScope.intoPlace(aside: Float, shown: Float, deep: Floa
     scaleY = s
     transformOrigin = TransformOrigin(0f, 0f)
     translationX = mix(BESIDE_LEFT.toPx() * aside, f.left, shown)
-    translationY = mix(BESIDE_TOP.toPx() * aside, f.top, shown)
+    translationY = mix((BESIDE_TOP.toPx() + BESIDE_LOWER.toPx() * low) * aside, f.top, shown)
     shape = RoundedCornerShape(BESIDE_CORNER.toPx() * maxOf(aside, shown) / s)
     clip = true
 }
@@ -86,7 +88,7 @@ internal fun BoxScope.BesideTitle(now: YtNowPlaying, shown: Boolean) {
     AnimatedVisibility(
         shown && now.title.isNotBlank(), enter = fadeIn(tween(260, delayMillis = 160)), exit = fadeOut(tween(120)),
         // (24 dp under the picture's foot: far below it the words read as someone else's; looks critic round 44, m-106)
-        modifier = Modifier.align(Alignment.TopStart).padding(start = BESIDE_LEFT, top = BESIDE_TOP + BESIDE_HEIGHT + 24.dp).width(BESIDE_WIDTH)
+        modifier = Modifier.align(Alignment.TopStart).padding(start = BESIDE_LEFT, top = BESIDE_TOP + BESIDE_LOWER + BESIDE_HEIGHT + 24.dp).width(BESIDE_WIDTH)
     ) {
         Row(verticalAlignment = Alignment.Top) {
             val who = now.channel.trim()
