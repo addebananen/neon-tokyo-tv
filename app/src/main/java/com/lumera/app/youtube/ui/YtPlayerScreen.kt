@@ -63,6 +63,9 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1432,10 +1435,12 @@ private fun ControlDeck(
                 val moments: @Composable () -> Unit = {
                     // Neon Tokyo OS: a video that went on from where it was left, from its start
                     // (for the first minute; function critic round 13)
-                    if (osDeck && now.resumedFrom > 0) TextChip("Start over") { YtPlayback.startOver() }
+                    // (each with its own small mark, as Skip intro has: looks critic round 40 found the
+                    // marks on one chip of the moment only, m-86/m-88/m-97)
+                    if (osDeck && now.resumedFrom > 0) TextChip("Start over", icon = Icons.Rounded.Replay) { YtPlayback.startOver() }
                     // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
                     if (osDeck && now.skippedFrom >= 0) TextChip(
-                        "Undo skip",
+                        "Undo skip", icon = Icons.AutoMirrored.Rounded.Undo,
                         modifier = (if (skipChip != null && now.asking == null) Modifier.focusRequester(skipChip) else Modifier).onFocusChanged { undoFocused = it.isFocused }
                     ) { YtPlayback.undoSkip() }
                     // Neon Tokyo OS: an offered segment playing now
@@ -1447,11 +1452,11 @@ private fun ControlDeck(
                         if (skipChip != null) chipScope.launch { repeat(8) { delay(if (it == 0) 90L else 70L); if (undoFocused) return@launch; runCatching { skipChip.requestFocus() } } }
                     } }
                     // Neon Tokyo OS: a live video watched from behind its edge goes back to it
-                    if (osDeck && now.video?.isLive == true && behindLive) TextChip("Go live", lit = true) { YtPlayback.goLive() }
+                    if (osDeck && now.video?.isLive == true && behindLive) TextChip("Go live", lit = true, icon = Icons.Rounded.FiberManualRecord) { YtPlayback.goLive() }
                     // Neon Tokyo OS: the next video counting down over this one's end, played now
                     // from the deck too (its card steps aside while the deck shows; function critic
                     // round 11 found no way to it but Next)
-                    if (early) TextChip("Play next now", lit = true) { YtPlayback.playCountdown() }
+                    if (early) TextChip("Play next now", lit = true, icon = Icons.Rounded.PlayArrow) { YtPlayback.playCountdown() }
                 }
                 val apart = com.lumera.app.os.NeonOs.active && osDeck
                 // (the chips of the moment are never held back for the channel: with no channel known
