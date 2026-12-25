@@ -1568,8 +1568,13 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
                 QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, onPick)
             }
         }
+        // (a quiet note with the repeat mark, not a heading over nothing: looks critic round 33, m-131)
         if (looping) item(key = "again") {
-            Text("REPEAT ALL \u00B7 YOUR QUEUE PLAYS AGAIN", style = YtType.eyebrow(11.sp, Yt.Muted), modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 4.dp)) {
+                Icon(Icons.Rounded.Repeat, null, tint = Yt.Muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Repeat all: your queue plays again from the top", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+            }
         }
     }
 }

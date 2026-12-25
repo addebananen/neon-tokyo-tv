@@ -672,7 +672,9 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
         var cut by remember(shown) { mutableStateOf<String?>(null) }
         // (focused, a line cut short runs on slowly to show the rest, as a focused song's name does
         // in the Control Center: looks critic round 32 could not read the end of a long one, m-107)
-        val runs = os && focused && cut != null
+        // (also a line no word end could cut, a long Japanese one: function critic round 33)
+        var long by remember(shown) { mutableStateOf(false) }
+        val runs = os && focused && (cut != null || long)
         val body = if (runs) shown else cut ?: shown
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
@@ -691,7 +693,9 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
             style = Yt.body(15.sp, ink).let { if (os && opensFullWidth(shown)) it.copy(fontFeatureSettings = "halt") else it }, maxLines = 1,
             overflow = if (runs) TextOverflow.Clip else TextOverflow.Ellipsis,
             modifier = if (runs) Modifier.suggestionRuns() else Modifier,
-            onTextLayout = { r -> if (os && cut == null && r.lineCount > 0 && r.isLineEllipsized(0)) cutAtWord(shown, 0, r.getLineEnd(0, visibleEnd = true))?.let { cut = it } }
+            onTextLayout = { r ->
+                if (os && cut == null && r.lineCount > 0 && r.isLineEllipsized(0)) { long = true; cutAtWord(shown, 0, r.getLineEnd(0, visibleEnd = true))?.let { cut = it } }
+            }
         )
     }
 }
@@ -701,7 +705,8 @@ private val GAP_BEFORE_MARK = Regex("\\s+([:;,!?])")
 /** A focused suggestion's whole line running on slowly, from a pause, with a gap before it comes round. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun Modifier.suggestionRuns(): Modifier = basicMarquee(
-    iterations = Int.MAX_VALUE, initialDelayMillis = 1200, repeatDelayMillis = 0,
+    // (a pause each time round, the line's start read at rest: looks critic round 33)
+    iterations = Int.MAX_VALUE, initialDelayMillis = 1200, repeatDelayMillis = 1500,
     spacing = androidx.compose.foundation.MarqueeSpacing(48.dp)
 )
 

@@ -472,7 +472,7 @@ internal object MusicListens {
         while (out.size < 20 && radios.any { i < it.size }) {
             radios.forEach { l ->
                 l.getOrNull(i)?.let { v ->
-                    val who = v.channel.ifBlank { v.id }
+                    val who = v.channel.substringBefore(" - Topic").trim().lowercase().ifBlank { v.id }
                     if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 }
                 }
             }
@@ -498,7 +498,7 @@ internal object MusicListens {
             }
             var j = 0
             while (out.size < 20 && picks.any { j < it.size }) {
-                picks.forEach { l -> l.getOrNull(j)?.let { v -> val who = v.channel.ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                picks.forEach { l -> l.getOrNull(j)?.let { v -> val who = v.channel.substringBefore(" - Topic").trim().lowercase().ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
                 j++
             }
             from = "YouTube's picks"
@@ -517,7 +517,7 @@ internal object MusicListens {
             }
             var k = 0
             while (out.size < 20 && found.any { k < it.size }) {
-                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = v.channel.ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = v.channel.substringBefore(" - Topic").trim().lowercase().ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
                 k++
             }
             if (out.size >= 6) from = "YouTube Music's search for ${artists.joinToString { it.take(20) }}"

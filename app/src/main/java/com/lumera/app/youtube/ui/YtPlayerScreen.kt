@@ -466,6 +466,9 @@ fun YtPlayerScreen(
                 // Back puts it away and leaves as Back does (the first key showed the deck and hid the
                 // card, so it could never be pressed: both critics, round 29)
                 if (os && now.endedAlone && now.countdown == null && now.problem == null && !browse && !controls && !upNext && menu == null) {
+                    // (any key on the card: a next video found late then waits on it, not counted down
+                    // under a key meant for Play again; function critic round 33)
+                    YtPlayback.touchEndCard()
                     when (e.key) {
                         Key.Back, Key.Escape -> YtPlayback.endCardAway()
                         // (the remote's Play plays it again, as the card's first button does: function
@@ -475,10 +478,11 @@ fun YtPlayerScreen(
                         Key.MediaPlayPause, Key.MediaPlay -> {
                             // (and with nothing next, its replay from the start when YouTube sends one, else
                             // more videos: Play did nothing there; function critic round 32)
+                            // (a stream: its replay first, then what is next: function critic round 33)
                             if (repeat == 0) {
                                 if (now.video?.isLive != true) YtPlayback.playAgain()
-                                else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context)
                                 else if (YtPlayback.liveReplay == now.video?.id) YtPlayback.watchReplay(context)
+                                else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context)
                                 else { browse = true; controls = false }
                             }
                             return@onPreviewKeyEvent true
@@ -528,8 +532,10 @@ fun YtPlayerScreen(
                     // (Neon Tokyo OS: at the video's end, Play plays it again: flipping playWhenReady
                     // there does nothing; function critic round 30)
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
-                        if (os && player.playbackState == Player.STATE_ENDED && e.key != Key.MediaPause) {
-                            if (now.video?.isLive != true) YtPlayback.playAgain() else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context)
+                        // (a stream stopped by its end counts as ended too: Play did nothing there;
+                        // function critic round 33)
+                        if (os && YtPlayback.hasEnded() && e.key != Key.MediaPause) {
+                            if (!YtPlayback.playAtEnd(context) && now.video?.isLive == true) { browse = true; controls = false }
                         }
                         else player.playWhenReady = !player.playWhenReady
                         if (!sheet) show(); true
@@ -633,12 +639,19 @@ fun YtPlayerScreen(
         // beside it, not over half of it (looks critic round 31, m-114); the wide reading panels
         // leave no room beside an upright video, so under those it stays put
         val detailsCame by com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState()
+        /** The ended stream YouTube now sends as a replay (its end card and countdown offer it). */
+        val replayFor by com.lumera.app.youtube.YtPlayback.liveReplayOf.collectAsState()
         // (once the asks ran out, the waiting panel says so for 8 s and goes, the picture whole again;
         // the description keeps saying it: function critic round 32)
+        // (and 8 s after the first three asks failed already: the asks every 30 s go on unseen and
+        // the chat comes in its place when they bring it; the panel stood over the picture for ten
+        // minutes and more, function critic round 33)
         val asksOverFor by com.lumera.app.youtube.YtPlayback.liveAsksOver.collectAsState()
-        val chatGone by androidx.compose.runtime.produceState(false, asksOverFor, now.video?.id) {
+        val failedFor by com.lumera.app.youtube.YtPlayback.detailsFailed.collectAsState()
+        val chatGone by androidx.compose.runtime.produceState(false, asksOverFor, failedFor, now.video?.id) {
             value = false
-            if (asksOverFor != null && asksOverFor == now.video?.id) { delay(8_000); value = true }
+            val id = now.video?.id
+            if (id != null && (asksOverFor == id || failedFor == id)) { delay(8_000); value = true }
         }
         val chatWaiting = os && now.chatKey == null && now.video?.isLive == true && liveChatOn.value && detailsCame != now.video?.id && !chatGone
         val shortAside by animateFloatAsState(
@@ -956,7 +969,7 @@ fun YtPlayerScreen(
                 // (Neon Tokyo OS: on a video that has ended, Play plays it again from its start: play()
                 // alone did nothing there; function critic round 29)
                 onPlayPause = {
-                    if (os && player.playbackState == Player.STATE_ENDED) { if (now.video?.isLive != true) YtPlayback.playAgain() else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context) }
+                    if (os && YtPlayback.hasEnded()) { if (!YtPlayback.playAtEnd(context) && now.video?.isLive == true) { browse = true; controls = false } }
                     else if (player.isPlaying) player.pause() else player.play()
                     poke.longValue = System.currentTimeMillis()
                 },
@@ -1048,7 +1061,9 @@ fun YtPlayerScreen(
             val sampleOn by androidx.compose.runtime.produceState(false, capSteppedAt) {
                 if (capSteppedAt == 0L) return@produceState
                 value = player.currentCues.cues.isEmpty()
-                delay(2_600)
+                // (gone the moment real words come, never the two at once: both critics, round 33)
+                val until = System.currentTimeMillis() + 2_600
+                while (value && System.currentTimeMillis() < until) { delay(100); if (player.currentCues.cues.isNotEmpty()) value = false }
                 value = false
             }
             val density = androidx.compose.ui.platform.LocalDensity.current
@@ -1062,13 +1077,14 @@ fun YtPlayerScreen(
                 val face = remember { captionFace(context) }
                 val fs = with(density) { (androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * capScale * screenH).toSp() }
                 Text(
-                    "Captions look like this at this size",
+                    "${captionScaleLabel(capScale)}: captions look like this",
                     style = androidx.compose.ui.text.TextStyle(
                         color = Color.White, fontSize = fs,
                         fontFamily = face?.let { androidx.compose.ui.text.font.FontFamily(it) }
                     ),
                     modifier = Modifier
-                        .offset { androidx.compose.ui.unit.IntOffset(0, (captionSheetTop - sampleH - 28.dp.toPx()).toInt().coerceAtLeast(0)) }
+                        // (on the words' own line over the sheet, 18 dp: looks critic round 33)
+                        .offset { androidx.compose.ui.unit.IntOffset(0, (captionSheetTop - sampleH - 18.dp.toPx()).toInt().coerceAtLeast(0)) }
                         .onSizeChanged { sampleH = it.height }
                         .background(Color(0xB3000000))
                         .padding(horizontal = 6.dp)
@@ -1112,17 +1128,20 @@ fun YtPlayerScreen(
         now.countdown?.let { c ->
             // (over a video still playing, the count steps aside while the deck or a panel is up)
             // (and while Skip intro or the like is offered: two cards at once, looks critic round 14, m-86)
-            if (os && !browseShown && !(c.early && (controls || upNext || menu != null || now.asking != null))) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); if (!os || c.early) controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
+            if (os && !browseShown && !(c.early && (controls || upNext || menu != null || now.asking != null))) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); if (!os || c.early) controls = true }, modifier = Modifier.align(Alignment.BottomEnd),
+                // (a stream that ended with a replay: from its start, beside what comes next; the
+                // countdown hid it: function critic round 33)
+                onReplay = if (!c.early && now.video?.isLive == true && replayFor == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null)
         }
 
         // Neon Tokyo OS: the video ended with nothing found after it: Play again or more videos
         if (os && now.endedAlone && now.countdown == null && now.problem == null && !browseShown && !controls && menu == null)
-            EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
+            EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { YtPlayback.touchEndCard(); browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
                 // (a next video with no name yet still offered: function critic round 30)
                 next = now.upNext.firstOrNull()?.let { v -> v.title.ifBlank { "the next video" } }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) },
                 still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, live = now.video?.isLive == true,
                 finding = now.findingNext,
-                onReplay = if (now.video?.isLive == true && YtPlayback.liveReplay == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null)
+                onReplay = if (now.video?.isLive == true && replayFor == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null)
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
         if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
@@ -1266,17 +1285,26 @@ private fun ControlDeck(
                     val pic by androidx.compose.runtime.produceState<String?>(null, now.video?.id, now.channelAvatar, who) {
                         value = now.channelAvatar ?: now.channelId?.let { ChannelPictures.of(it) }
                         if (value != null || who.isBlank() || !com.lumera.app.os.NeonOs.active) return@produceState
-                        delay(4_000)
+                        delay(1_500)
                         val artists = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(who, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
                         val bare = who.substringBefore(" - Topic").trim()
-                        val same = artists.firstOrNull { it.id == now.channelId } ?: artists.firstOrNull { it.title.trim().equals(bare, ignoreCase = true) }
+                        // (by its id, or by its name only where the channel is an artist's (a Topic
+                        // channel, a song): a creator sharing an artist's name got the artist's face,
+                        // kept for the channel page and search too; function critic round 33)
+                        val byId = artists.firstOrNull { it.id == now.channelId }
+                        val artistLike = who.endsWith(" - Topic") || now.music || now.songMode || now.video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music
+                        val same = byId ?: artists.firstOrNull { artistLike && it.title.trim().equals(bare, ignoreCase = true) }
                         same?.thumb?.takeIf { it.isNotBlank() }?.replace(Regex("""=w\d+-h\d+"""), "=w240-h240")?.let { url ->
                             value = url
-                            now.channelId?.let { ChannelPictures.keep(it, url) }
+                            if (byId != null) now.channelId?.let { ChannelPictures.keep(it, url) }
                             android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube Music's artist")
                         }
                     }
-                    if (pic != null && com.lumera.app.os.NeonOs.active) AsyncImage(pic, null, Modifier.matchParentSize().clip(CircleShape))
+                    // (faded in over the letter, not swapped: looks critic round 33, m-72/m-74)
+                    if (pic != null && com.lumera.app.os.NeonOs.active) AsyncImage(
+                        coil.request.ImageRequest.Builder(LocalContext.current).data(pic).crossfade(200).build(), null,
+                        Modifier.matchParentSize().clip(CircleShape)
+                    )
                 }
                 Spacer(Modifier.width(16.dp))
             }

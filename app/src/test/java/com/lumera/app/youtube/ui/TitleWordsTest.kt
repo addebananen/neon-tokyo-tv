@@ -89,6 +89,19 @@ class TitleWordsTest {
     }
 
     @Test
+    fun aKindFirstLineGivesWayInTheName() {
+        // (kind first, as YouTube Music writes it: the name gives way word by word, a lone word shows alone; looks critic round 33)
+        assertEquals(listOf("Single", "Ola Berg\u2026"), ytShorter(listOf("Single", "Ola Berg Lantern")))
+        assertEquals(listOf("LanternSongs"), ytShorter(listOf("Single", "LanternSongs")))
+        assertEquals(listOf("Album", "Mira Vale"), ytShorter(listOf("Album", "Mira Vale", "2019")))
+    }
+
+    @Test
+    fun aCutInsideABracketEndsBeforeIt() {
+        assertEquals("Paper Lanterns\u2026", cutAtWord("Paper Lanterns (Remastered 2009)", 0, 25))
+    }
+
+    @Test
     fun aCutLineEndsOnAWholeWordWithNoMarkBeforeTheDots() {
         // (spaces and marks off together: no comma left before the dots; looks critic round 32)
         assertEquals("Mira Vale\u2026", cutAtWord("Mira Vale, (Night Bus)", 0, 13))

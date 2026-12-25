@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -603,7 +604,7 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
  * OK plays it now, Back (or Cancel) stays on the video that ended.
  */
 @Composable
-internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, onReplay: (() -> Unit)? = null) {
     val play = remember { FocusRequester() }
     // (Neon Tokyo OS: over a video still playing, the card takes no focus: it only says what comes)
     val passive = com.lumera.app.os.NeonOs.active && countdown.early
@@ -611,7 +612,12 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
     // has it: looks critic round 17 caught Play now unlit, m-99)
     var playHas by remember(countdown) { mutableStateOf(false) }
     LaunchedEffect(countdown) { if (!passive) repeat(12) { if (playHas) return@LaunchedEffect; runCatching { play.requestFocus() }; delay(50) } }
-    var left by remember(countdown) { mutableStateOf(1f) }
+    // (from the time truly left, not full: a card coming back as the deck went read 10 beside the
+    // chip's 3 s; looks critic round 33, m-98)
+    var left by remember(countdown) { mutableStateOf(((countdown.at - android.os.SystemClock.uptimeMillis()).toFloat() / countdown.lengthMs).coerceIn(0f, 1f)) }
+    // (the small card fades in a moment after the deck has gone, never over it: looks critic round 33, m-98)
+    val cardIn = remember(countdown) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(countdown) { cardIn.animateTo(1f, androidx.compose.animation.core.tween(220, delayMillis = if (com.lumera.app.os.NeonOs.active && countdown.early) 180 else 0)) }
     LaunchedEffect(countdown) {
         while (true) {
             val rest = countdown.at - android.os.SystemClock.uptimeMillis()
@@ -648,6 +654,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
     if (com.lumera.app.os.NeonOs.active && !small) {
         Column(
             modifier
+                .graphicsLayer { alpha = cardIn.value }
                 .padding(end = 55.dp, bottom = 36.dp)
                 .width(460.dp)
                 .clip(RoundedCornerShape(24.dp))
@@ -662,18 +669,19 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                        // (the seconds as large as on the small card: looks critic round 33)
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                                val w = 2.5.dp.toPx()
+                                val w = 3.dp.toPx()
                                 val inset = w / 2
                                 val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
                                 drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
                                 drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                             }
-                            Text("$secondsNow", style = Yt.body(12.sp, Yt.Text, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"))
+                            Text("$secondsNow", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"))
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text("UP NEXT  \u00B7  STARTS ON ITS OWN", style = YtType.eyebrow(11.sp), maxLines = 1)
+                        Spacer(Modifier.width(10.dp))
+                        Text("UP NEXT", style = YtType.eyebrow(11.sp), maxLines = 1)
                     }
                     Spacer(Modifier.height(6.dp))
                     CutText(playerTitle(v.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -685,12 +693,14 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play).onFocusChanged { playHas = it.hasFocus }) { onPlay() }
                 TextChip("Cancel") { onCancel() }
+                onReplay?.let { TextChip("From the start") { it() } }
             }
         }
         return
     }
     Column(
         modifier
+            .graphicsLayer { alpha = cardIn.value }
             .padding(end = 56.dp, bottom = 48.dp)
             .width(if (small) 330.dp else 420.dp)
             .clip(RoundedCornerShape(24.dp))

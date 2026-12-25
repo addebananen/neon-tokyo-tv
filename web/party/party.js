@@ -533,11 +533,12 @@ function songRow(s, i, opts = {}) {
   // (its length kept on one's own row too, as every other row has it: looks critic round 16)
   // (the artist the one part that gives way: the length and who picked it never cut, looks
   // critic round 17 found the length gone behind a wide "plays in" pill)
+  // (the dots with the same room round them as the now-playing line's: looks critic round 33)
   const sub = (s.c ? `<span class="a">${esc(s.c)}</span>` : '') +
     // (and one's own song tagged as one's own, as the others' are with their names: looks critic round 23)
     // (but not where the row says when it plays, "ca 12 min": the length there cut the artist,
     // looks critic round 24)
-    [!opts.mine && s.d && fmt(s.d), opts.mine ? `<span class="by">♪ ${esc(T.you)}</span>` : s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? ' · ' : ''}${x}</span>`).join('');
+    [!opts.mine && s.d && fmt(s.d), opts.mine ? `<span class="by">♪ ${esc(T.you)}</span>` : s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? '<span class="sep">·</span>' : ''}${x}</span>`).join('');
   li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(tidy(s.t))}" data-key="${esc(s.id || s.t)}"><div class="txt"><div class="t">${esc(tidy(s.t))}</div><div class="s">${sub}</div></div>` +
     (opts.add && there ? `<span class="inq">${esc(there)}</span>` : '') +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${state?.lock ? ' disabled' : ''}>+</button>` : '') +
@@ -709,7 +710,7 @@ function albumRow(a, i, items, seq) {
   const li = document.createElement('li');
   li.className = 'row album';
   li.style.setProperty('--i', Math.min(i, 12));
-  li.innerHTML = `<img loading="lazy" alt="" src="${esc(a.th || '')}" data-name="${esc(a.t)}" data-key="${esc(a.id)}"><div class="txt"><div class="t">${esc(a.t)}</div><div class="s"><span class="a">${esc(T.album)}${a.s ? ' · ' + esc(a.s) : ''}</span></div></div><span class="chev">›</span>`;
+  li.innerHTML = `<img loading="lazy" alt="" src="${esc(a.th || '')}" data-name="${esc(a.t)}" data-key="${esc(a.id)}"><div class="txt"><div class="t">${esc(a.t)}</div><div class="s"><span class="k">${esc(T.album)}${a.s ? '<span class="sep">·</span>' : ''}</span>${a.s ? `<span class="a">${esc(a.s)}</span>` : ''}</div></div><span class="chev">›</span>`;
   li.addEventListener('click', async function open() {
     if (seq !== searchSeq) return;
     const at = $('results').closest('.pane')?.scrollTop || 0;

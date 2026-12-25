@@ -273,6 +273,17 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 ) { YtPlayback.toggleSubscribe() }
                 acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, disc = disc, named = true, onClick = it) }
                 acts.onMore?.let { DeckButton(Icons.Rounded.MoreHoriz, "More", compact = true, disc = disc, named = true, onClick = it) }
+            } else if (com.lumera.app.os.NeonOs.active) {
+                // (Neon Tokyo OS: the buttons' row's height kept at rest, the likes at its top, so the
+                // words above never jump when the buttons come: looks critic round 33, m-112/m-113)
+                val restDisc = if (now.channelId != null) 38.dp else 46.dp
+                Box(Modifier.height(18.dp + restDisc + 25.dp)) {
+                    if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+                        Icon(Icons.Rounded.ThumbUp, null, tint = if (now.liked) Yt.Glow else Yt.Text, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(now.likeCount, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium))
+                    }
+                }
             } else if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
                 Icon(Icons.Rounded.ThumbUp, null, tint = if (now.liked) Yt.Glow else Yt.Text, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
