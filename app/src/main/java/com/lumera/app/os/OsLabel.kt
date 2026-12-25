@@ -9,3 +9,11 @@ import androidx.compose.ui.unit.sp
  * tight beside them (critic film rounds 28 and 29). Only in the OS; elsewhere the style as it is.
  */
 internal fun TextStyle.osLabelSpaced(spacing: Float): TextStyle = if (NeonOs.active) copy(letterSpacing = spacing.sp) else this
+
+/**
+ * A page's name over its lists in the grey every list head has ("CHANNELS", "SOURCES",
+ * "CREDITS"): cyan "WATCHLIST" and "LIVE TV" broke that rule at the top of their pages (critic
+ * film round 42). Only in the OS.
+ */
+internal fun TextStyle.osPageHead(): TextStyle =
+    if (NeonOs.active) copy(color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f)) else this

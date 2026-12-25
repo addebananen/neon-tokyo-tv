@@ -12,10 +12,19 @@ class OsDayWordTest {
     private fun t(s: String) = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ENGLISH).apply { timeZone = zone }.parse(s)!!.time
     private val now = t("2026-12-24 01:17")
 
-    @Test fun eveningIsTonightTheSmallHoursToday() {
-        assertEquals("Today", osDayWord(t("2026-12-24 02:40"), now, far, zone))
-        assertEquals("Today", osDayWord(t("2026-12-24 05:13"), now, far, zone))
-        assertEquals("Tonight", osDayWord(t("2026-12-24 21:00"), now, far, zone))
+    @Test fun theSmallHoursAreTonightsTillFive() {
+        // (one TV day, 05:00 to 05:00: at 01:17 the night is still tonight, the evening to come
+        // tomorrow's, critic film round 42)
+        assertEquals("Tonight", osDayWord(t("2026-12-24 02:40"), now, far, zone))
+        assertEquals("Tomorrow", osDayWord(t("2026-12-24 05:13"), now, far, zone))
+        assertEquals("Tomorrow", osDayWord(t("2026-12-24 21:00"), now, far, zone))
+    }
+
+    @Test fun pastMidnightTheEveningIsEarlierTonight() {
+        val late = t("2026-12-25 00:02")
+        assertEquals("Earlier tonight", osDayWord(t("2026-12-24 22:53"), late, far, zone))
+        assertEquals("Tonight", osDayWord(t("2026-12-25 01:08"), late, far, zone))
+        assertEquals("Yesterday", osDayWord(t("2026-12-24 14:00"), late, far, zone))
     }
 
     @Test fun anEveningAlreadyPastIsToday() {
@@ -37,13 +46,16 @@ class OsDayWordTest {
         assertEquals("Tonight", osGuideDayWord(t("2026-12-25 00:00"), evening, zone))
         assertEquals("Tomorrow", osGuideDayWord(t("2026-12-25 05:00"), evening, zone))
         assertEquals(null, osGuideDayWord(t("2026-12-24 23:00"), evening, zone))
+        assertEquals("Tonight", osGuideDayWord(t("2026-12-25 01:30"), t("2026-12-25 00:30"), zone))
     }
 
-    @Test fun dayTimeIsToday() = assertEquals("Today", osDayWord(t("2026-12-24 12:00"), now, far, zone))
+    private val noon = t("2026-12-24 14:00")
+
+    @Test fun dayTimeIsToday() = assertEquals("Today", osDayWord(t("2026-12-24 12:00"), noon, far, zone))
 
     @Test fun neighbours() {
-        assertEquals("Tomorrow", osDayWord(t("2026-12-25 20:00"), now, far, zone))
-        assertEquals("Yesterday", osDayWord(t("2026-12-23 23:40"), now, far, zone))
+        assertEquals("Tomorrow", osDayWord(t("2026-12-25 20:00"), noon, far, zone))
+        assertEquals("Yesterday", osDayWord(t("2026-12-23 23:40"), noon, far, zone))
     }
 
     @Test fun anotherDayOnlyWhenItIsOne() {

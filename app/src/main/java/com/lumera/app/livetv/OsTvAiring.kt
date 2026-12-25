@@ -35,6 +35,8 @@ internal fun osTitleKey(name: String): String =
 /** When an airing is, as a page says it: "21:00" today, "Tomorrow 21:00", "Fri 21:00". */
 internal fun osAiringWhen(start: Long, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
     val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).apply { timeZone = zone }.format(java.util.Date(start))
-    val day = osOtherDayWord(start, now, zone)
+    // (by the TV day: "Tonight 00:17" as the page's Will record says it, not "Tomorrow 00:17",
+    // critic film round 42)
+    val day = osGuideDayWord(start, now, zone)
     return if (day == null) clock else "$day $clock"
 }

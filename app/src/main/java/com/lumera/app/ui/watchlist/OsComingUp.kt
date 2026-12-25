@@ -120,12 +120,13 @@ internal fun osUpcomingWhen(u: OsUpcoming, now: Long, zone: ZoneId = ZoneId.syst
     val at = java.time.Instant.ofEpochMilli(u.at).atZone(zone)
     val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     val gap = java.time.temporal.ChronoUnit.DAYS.between(today, at.toLocalDate())
-    val day = when (gap) {
-        // ("Tonight" from 17:00, the Recordings list's word for the same airing, critic film
-        // round 38: "Today 20:28" here, "Tonight 20:28" there)
-        0L -> if (u.kind != OsUpcoming.Kind.OUT && at.hour >= 17) "Tonight" else "Today"
-        // (tomorrow's small hours are tonight's, as the guide's words say them, critic film round 40)
-        1L -> if (u.kind != OsUpcoming.Kind.OUT && at.hour < 5) "Tonight" else "Tomorrow"
+    // (an airing in the TV day's words the Recordings list and the guide use, "Tonight 01:08"
+    // past midnight too: the calendar said "Today 01:08" there, critic film round 42)
+    val day = if (u.kind != OsUpcoming.Kind.OUT) com.lumera.app.livetv.osDayWord(
+        u.at, now, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH), java.util.TimeZone.getTimeZone(zone)
+    ) else when (gap) {
+        0L -> "Today"
+        1L -> "Tomorrow"
         in 2L..6L -> at.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
         else -> at.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))
     }

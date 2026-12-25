@@ -303,7 +303,7 @@ internal fun OsMultiview(
                                 onNow = onNowShow?.title,
                                 // (the score its own words at the caption's end, never cut: in a
                                 // small picture "… · 3…" lost it, critic film round 39)
-                                score = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.takeIf { !OsLiveScore.hidden }?.words },
+                                score = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.takeIf { !OsLiveScore.hidden }?.let { if (it.live) "\u25CF${it.words}" else it.words } },
                                 framed = i == framed && !onAddTile,
                                 sound = i == soundAt,
                                 onDead = { onDead(i) },
@@ -672,12 +672,17 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 val style = androidx.compose.material3.LocalTextStyle.current.merge(
                     androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
                 )
-                val scoreWords = score?.let { "  \u00B7  $it" }
+                // (the score in the small live pill every other score has, its dot when live
+                // ("\u25CF" first): plain "· 3 – 1" here alone, critic film round 42)
+                val scoreLive = score?.startsWith("\u25CF") == true
+                val scoreWords = score?.removePrefix("\u25CF")
+                val pillStyle = style.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                val pillExtraPx = with(androidx.compose.ui.platform.LocalDensity.current) { (8.dp + 16.dp + if (scoreLive) 10.dp else 0.dp).roundToPx() }
                 // (with no picture the middle names the programme, so the foot the channel alone)
                 val programme = if (picture < 0.5f && onNow != null) null else onNow
                 val room = constraints.maxWidth
-                val words = remember(channel.name, programme, scoreWords, room) {
-                    val scorePx = scoreWords?.let { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width } ?: 0
+                val words = remember(channel.name, programme, scoreWords, scoreLive, room) {
+                    val scorePx = scoreWords?.let { measurer.measure(it, pillStyle, softWrap = false, maxLines = 1).size.width + pillExtraPx } ?: 0
                     osCaptionFit(channel.name, programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -689,13 +694,21 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (scoreWords != null) Text(
-                        scoreWords,
-                        color = Color.White.copy(alpha = 0.9f),
-                        style = style,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    if (scoreWords != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Row(
+                            Modifier
+                                .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                                .padding(horizontal = 8.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (scoreLive) {
+                                Box(Modifier.size(5.dp).background(OsRecRed, androidx.compose.foundation.shape.CircleShape))
+                                Spacer(Modifier.width(5.dp))
+                            }
+                            Text(scoreWords, color = Color.White.copy(alpha = 0.92f), style = pillStyle, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
             // (a small picture with no lines under it says how long is left at its caption's end:

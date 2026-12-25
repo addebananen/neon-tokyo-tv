@@ -1,6 +1,7 @@
 package com.lumera.app.ui.watchlist
 
 import com.lumera.app.os.osLabelSpaced
+import com.lumera.app.os.osPageHead
 import com.lumera.app.ui.theme.themed
 
 import androidx.compose.foundation.background
@@ -159,7 +160,7 @@ fun WatchlistScreen(
             Column(Modifier.fillMaxSize().padding(top = topPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NeonText(
                     text = watchlistCount(0, 0),
-                    style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f),
+                    style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f).osPageHead(),
                     maxLines = 1,
                     modifier = Modifier.padding(start = startPadding, end = 50.dp)
                 )
@@ -223,7 +224,7 @@ fun WatchlistScreen(
             val os = com.lumera.app.os.NeonOs.active
             Box(Modifier.fillMaxSize().then(if (os) Modifier.padding(start = startPadding, end = 50.dp) else Modifier), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f))
+                    NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f).osPageHead())
                     Spacer(Modifier.height(8.dp))
                     NeonText(if (osAfter) "Nothing on your list" else "Nothing on your list yet", style = NeonType.headline(30.sp).themed())
                     Spacer(Modifier.height(12.dp))
@@ -295,7 +296,7 @@ fun WatchlistScreen(
                 ) {
                     NeonText(
                         text = watchlistCount(movies.size, series.size),
-                        style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f),
+                        style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f).osPageHead(),
                         maxLines = 1
                     )
                     Spacer(Modifier.weight(1f))

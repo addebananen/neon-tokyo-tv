@@ -3,6 +3,7 @@
 package com.lumera.app.livetv
 
 import com.lumera.app.os.osLabelSpaced
+import com.lumera.app.os.osPageHead
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -46,6 +47,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.FiberSmartRecord
+import androidx.compose.material.icons.rounded.ArrowLeft
+import androidx.compose.material.icons.rounded.ArrowRight
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.MoreTime
 import androidx.compose.material.icons.rounded.Schedule
@@ -506,7 +509,7 @@ fun LiveTvScreen(
                         }
                     else Modifier.width(250.dp)).fillMaxHeight()
                 ) {
-                    NeonText("LIVE TV", style = NeonType.eyebrow(13.sp).osLabelSpaced(3f))
+                    NeonText("LIVE TV", style = NeonType.eyebrow(13.sp).osLabelSpaced(3f).let { if (osGuide) it.osPageHead() else it })
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if ((state as? LiveTv.State.Ready)?.refreshing == true) "Updating the channels…" else "${channels.size} channels",
@@ -1319,7 +1322,10 @@ fun LiveTvScreen(
                 if (aboutLater) {
                     val at = remindable!!.start
                     val wait = ((at - t) / 60_000L).coerceAtLeast(1)
-                    "${channel.name}  ·  ${hhmm(at)}  ·  " + (if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min")
+                    // (with its day, "Tonight 00:28", as the guide's head behind it says it, critic
+                    // film round 42)
+                    val dayWord = osDayWord(at, t, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH))
+                    "${channel.name}  ·  $dayWord ${hhmm(at)}  ·  " + (if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min")
                 }
                 // (with the menu's own NOW and NEXT heads, the channel's number and group, not
                 // "On now · Football Tonight" twice over, critic film round 24)
@@ -1388,7 +1394,9 @@ fun LiveTvScreen(
                 // critic film round 39)
                 group("Will record", set) { r ->
                     val every = LiveRecordings.follows(r.channelId, r.title)
-                    (if (every) 'e' else 's') to "${r.title}\n${at(r)}${if (every) "  \u00B7  every time" else ""}"
+                    // ("Every time" first, as Coming up's head says it: at the line's end here,
+                    // critic film round 42)
+                    (if (every) 'e' else 's') to "${r.title}\n${if (every) "Every time  \u00B7  " else ""}${at(r)}"
                 }
                 // (where it was left, "12 min left", as Continue watching says it)
                 fun left(r: LiveRecordings.Recording): String {
@@ -2300,16 +2308,18 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                 modifier = if (onFocusOnly) Modifier.graphicsLayer { alpha = lit } else Modifier
             ) {
                 if (line.startsWith(arrows)) {
-                    Box(
+                    // (the arrows drawn as icons, centred: as text they sat 4 px tall on the cap's
+                    // foot, an empty grey box, critic film round 42)
+                    Row(
                         Modifier
-                            .padding(top = 2.dp)
                             .height(18.dp)
                             .background(ink.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
-                            .border(1.dp, ink.copy(alpha = 0.16f), RoundedCornerShape(5.dp))
-                            .padding(horizontal = 5.dp),
-                        contentAlignment = Alignment.Center
+                            .border(1.dp, ink.copy(alpha = 0.18f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("\u25C0 \u25B6", color = ink.copy(alpha = 0.78f), fontSize = 8.sp, maxLines = 1, softWrap = false)
+                        Icon(Icons.Rounded.ArrowLeft, contentDescription = null, tint = ink.copy(alpha = 0.82f), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.ArrowRight, contentDescription = null, tint = ink.copy(alpha = 0.82f), modifier = Modifier.size(16.dp))
                     }
                     Spacer(Modifier.width(6.dp))
                 }

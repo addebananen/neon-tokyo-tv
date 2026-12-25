@@ -1008,6 +1008,10 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   else
     echo "::warning::no Recordings among the Live TV groups"
   fi
+  # (the made-up sources addon again from here to the On TV page: killed after the series' page,
+  # the pages opened from Live TV and On TV had no source line, critic film rounds 40-42)
+  (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
+  adb reverse tcp:8092 tcp:8092 > /dev/null
   # The guide to the catalog: into the channels, up to the top and down to Cinema Blue (next on it,
   # "Dune: Part Two"), OK held, the focus down to "About the film · Dune: Part Two" (a bare cap),
   # OK opens the film's page (a bare cap once Play shows; logged)
@@ -1046,11 +1050,6 @@ grep -q "programmes: .*News at Eight" "$OUT/search-live.txt" || echo "::warning:
 key BACK; sleep 1
 # A film of the catalog on a channel later (the guide's last airing on Cinema Blue): its page
 # says so beside Play, "On TV ... · Cinema Blue" (a bare cap with the button in focus)
-# (the made-up sources addon again for it: killed after the series' page, the page had no
-# source line under its buttons, critic film rounds 40-41)
-(cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
-adb reverse tcp:8092 tcp:8092 > /dev/null
-sleep 1
 adb logcat -c
 open_title movie tt15239678 "Dune: Part Two"
 if wait_for "Play\\|Resume" 30; then
