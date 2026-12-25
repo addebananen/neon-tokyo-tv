@@ -210,6 +210,7 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             player.release()
         }
     }
+    PlayerRests(player, live = true)
     // The sound follows the frame
     LaunchedEffect(framed) { player.volume = if (framed) 1f else 0f }
     val lit by animateFloatAsState(if (framed) 1f else 0f, tween(180), label = "multiview")

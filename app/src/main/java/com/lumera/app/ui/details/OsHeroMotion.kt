@@ -92,7 +92,11 @@ internal fun OsHeroMotion(youtubeKey: String?, active: Boolean, keys: androidx.c
             }
         }
         player.addListener(listener)
+        // (Home pressed: a stopped screen draws no more, so [playing] below may never turn false)
+        val stops = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) player.stop() }
+        lifecycle.addObserver(stops)
         onDispose {
+            lifecycle.removeObserver(stops)
             player.removeListener(listener)
             player.release()
         }

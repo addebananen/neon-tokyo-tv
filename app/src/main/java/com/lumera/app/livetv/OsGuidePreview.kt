@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.withStarted
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -113,6 +114,8 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
             player.release()
         }
     }
+    PlayerRests(player, live = true)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(channel?.id, active) {
         shown = false
         failed = false
@@ -121,9 +124,12 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
         val target = channel ?: return@LaunchedEffect
         if (!active || target.url.isBlank()) return@LaunchedEffect
         delay(PREVIEW_AFTER_MS)
-        player.setMediaItem(MediaItem.Builder().setUri(target.url).setMediaId(target.name).build())
-        player.prepare()
-        player.play()
+        // (Home pressed within that moment: it starts once the guide is back on the screen)
+        lifecycle.withStarted {
+            player.setMediaItem(MediaItem.Builder().setUri(target.url).setMediaId(target.name).build())
+            player.prepare()
+            player.play()
+        }
     }
     val picture by animateFloatAsState(if (shown && active) 1f else 0f, tween(if (shown) 420 else 160), label = "guidePreview")
     val shape = RoundedCornerShape(12.dp)

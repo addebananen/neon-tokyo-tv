@@ -197,6 +197,7 @@ private fun ClipPlayer(
         player.addListener(listener)
         onDispose { player.removeListener(listener); player.release() }
     }
+    com.lumera.app.livetv.PlayerRests(player, live = false)
     // OK pauses and plays it again
     LaunchedEffect(player, playing) { player.playWhenReady = playing }
     // Where it is, for the line under it and the time in its words

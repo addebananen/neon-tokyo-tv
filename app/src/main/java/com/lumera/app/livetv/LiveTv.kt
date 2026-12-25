@@ -7,11 +7,18 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -60,6 +67,7 @@ object LiveTv {
     private const val GUIDE_FRESH_MS = 6 * 60 * 60_000L
     private const val GUIDE_BEHIND_MS = 3 * 60 * 60_000L
     private const val GUIDE_AHEAD_MS = 24 * 60 * 60_000L
+    private const val GUIDE_IDLE_MS = 30 * 60_000L
     /** Programmes this soon keep their description; later ones only need a title and a time. */
     private const val GUIDE_DETAIL_MS = 3 * 60 * 60_000L
 
@@ -180,9 +188,44 @@ object LiveTv {
 
     // ---- Channels and guide ----
 
+    private val tidying = java.util.concurrent.atomic.AtomicBoolean()
+
+    /**
+     * Neon Tokyo OS on the box: the guide (27 hours of every channel, tens of MB with a big
+     * service) leaves the memory once nothing on the screen has shown it for half an hour; it is
+     * read from its file again as Live TV or the search opens. The box's process runs for weeks,
+     * and one search kept the whole guide for all of them.
+     */
+    private fun letGoOfTheGuide() {
+        if (!com.lumera.app.os.NeonOs.box || !tidying.compareAndSet(false, true)) return
+        CoroutineScope(SupervisorJob() + Dispatchers.Default + com.lumera.app.os.OsHealth.guard("the guide's rest")).launch {
+            // (this watch is one of the guide's readers itself)
+            combine(_guide, _guide.subscriptionCount) { guide, readers -> guide.isNotEmpty() && readers <= 1 }
+                .distinctUntilChanged()
+                .collectLatest { idle ->
+                    if (!idle) return@collectLatest
+                    delay(GUIDE_IDLE_MS)
+                    dropGuide()
+                }
+        }
+        com.lumera.app.os.OsMemory.onLow { if (_guide.value.isNotEmpty() && _guide.subscriptionCount.value <= 1) dropGuide() }
+    }
+
+    /** The guide was let go of to save memory, and is read again by [load]. */
+    @Volatile
+    var guideLetGo = false
+        private set
+
+    private fun dropGuide() {
+        guideLetGo = true
+        _guide.value = emptyMap()
+        Log.i(TAG, "guide let go")
+    }
+
     /** Shows what is kept on the TV at once, then fetches anew when it is old or [force] is set. */
     suspend fun load(context: Context, force: Boolean = false) = loadLock.withLock {
         withContext(Dispatchers.IO) {
+            letGoOfTheGuide()
             init(context)
             val source = source(context)
             if (source == null) {
@@ -194,6 +237,7 @@ object LiveTv {
                 ?: ChannelIndex.EMPTY
             val kept = keptIndex.channels
             if (_guide.value.isEmpty()) readGuide()?.let { _guide.value = it }
+            guideLetGo = false
             val now = System.currentTimeMillis()
             val channelsAt = prefs?.getLong("channels.at", 0L) ?: 0L
             val stale = force || kept.isEmpty() || now - channelsAt > CHANNELS_FRESH_MS
