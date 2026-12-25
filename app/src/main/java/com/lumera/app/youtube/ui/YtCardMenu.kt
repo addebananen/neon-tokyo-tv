@@ -546,6 +546,10 @@ fun CardMenuSheet(
                 // looks critic round 19 found it 26 dp left of them, m-71)
                 // (in Now Playing's pane, the picture and the rows' words both on the pane's cover
                 // line, as Your queue and Related have theirs: looks critic round 20, m-127/130)
+                // (Neon Tokyo OS, sharing: "‹ SHARE" first, over what is shared, as the player's
+                // panels name themselves at their top; it stood between the song and its code;
+                // looks critic round 34, m-135)
+                if (sharing && com.lumera.app.os.NeonOs.active) Text("\u2039  SHARE", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = (if (anchor != null) 46.dp else if (paneWidth != null) 28.dp else 20.dp) - 14.dp, top = 2.dp, bottom = 12.dp))
                 Row(Modifier.padding(start = if (com.lumera.app.os.NeonOs.active && anchor != null) 46.dp else if (paneWidth != null) 28.dp else 20.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     val round = v.kind == YtVideo.Kind.Channel
                     // Neon Tokyo OS: a song whose square cover is known (Now Playing shows it) wears
@@ -603,7 +607,8 @@ fun CardMenuSheet(
                     // the menu's rows: looks critic round 26)
                     val os = com.lumera.app.os.NeonOs.active
                     Column(Modifier.padding(horizontal = if (paneWidth != null) 28.dp else 20.dp, vertical = 6.dp).then(if (timed) Modifier else Modifier.focusRequester(first).focusable())) {
-                        Text((if (os) "‹  " else "") + "SHARE", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp).then(if (os) Modifier.offset(x = (-14).dp) else Modifier))
+                        if (!os) Text("SHARE", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp))
+                        else Spacer(Modifier.height(4.dp))
                         // (the code, its link under it, and what to do in two lines under that, one
                         // column: the words in a narrow strip beside the code ran to five lines;
                         // looks critic round 15, m-126)
