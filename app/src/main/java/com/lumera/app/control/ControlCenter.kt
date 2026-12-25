@@ -1374,6 +1374,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private fun powerOff() {
         model.poweringOff = true
         handler.postDelayed({
+            com.lumera.app.os.SleepQuiet.now(service)
             val asleep = Build.VERSION.SDK_INT >= 28 && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
             if (!asleep) Toast.makeText(service, "This TV doesn't let apps turn it off", Toast.LENGTH_LONG).show()
             closeNow()
@@ -1406,6 +1407,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (left <= 0L) {
             setSleep(0, quiet = true)
             closeNow()
+            com.lumera.app.os.SleepQuiet.now(service)
             if (Build.VERSION.SDK_INT >= 28) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
             return
         }

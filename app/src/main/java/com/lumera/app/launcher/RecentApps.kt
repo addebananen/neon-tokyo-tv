@@ -368,8 +368,8 @@ object RecentApps {
         val part = File(file.parentFile, "${file.name}.part")
         val ok = runCatching {
             file.parentFile?.mkdirs()
-            part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 84, it) }
-            part.renameTo(file)
+            // (false on a full disk: the picture kept before stays rather than half a new one)
+            part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 84, it) } && part.renameTo(file)
         }.getOrDefault(false)
         if (ok) {
             cache.remove(pkg)

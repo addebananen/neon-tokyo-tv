@@ -353,6 +353,9 @@ private fun rememberLights(on: Boolean, bump: Int): LightsState {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val lookedLately = os && TodayCache.noBridgeAt > 0L && now - TodayCache.noBridgeAt < 60 * 60_000L
                 var found = TodayCache.bridge
+                // (with no network yet there is nothing to look on: a box that came up before its
+                // router looked in vain and offered no bridge for the hour after)
+                while (os && found == null && !lookedLately && !com.lumera.app.data.Online.connected(context)) delay(10_000L)
                 if (found == null && !lookedLately) {
                     found = HomeLights.findHueBridge(context)
                     if (found != null) TodayCache.bridge = found

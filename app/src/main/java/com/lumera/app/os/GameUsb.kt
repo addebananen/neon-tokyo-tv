@@ -137,13 +137,25 @@ object GameUsb {
 
     /** The games on every stick, listed as root in one call. Null without root. */
     fun scanAsRoot(): List<Found>? {
-        val list = "for d in /mnt/media_rw/*; do [ -d \"\$d\" ] && find \"\$d\" -maxdepth ${DEEP + 1} -type f 2>/dev/null; done" +
-            " | while IFS= read -r f; do s=\$(stat -c %s \"\$f\" 2>/dev/null) && echo \"\$s|\$f\"; done"
+        val list = listScript("/mnt/media_rw")
         // (in the box's own mount space, where the sticks are: root in the app's own may see an
         // empty /mnt/media_rw, Magisk's default; function critic 7)
         val script = "${IN_GLOBAL}l=${RootShell.quote(list)}; if [ -n \"\$g\" ]; then nsenter -t 1 -m -- sh -c \"\$l\"; else sh -c \"\$l\"; fi; echo end"
-        val text = RootShell.run(script, timeoutMs = 20_000) ?: return null
+        val text = RootShell.run(script, timeoutMs = 120_000) ?: return null
         return parseRootList(text).also { Log.i(TAG, "scan as root: ${it.size} found") }
+    }
+
+    /**
+     * The shell's list of what may be games on every stick in [root], "size|path" a line. Only the
+     * folders and endings that count, and their sizes asked for many at a time: one process for
+     * every file on a disk of photos took longer than the box waited, and it "couldn't open it"
+     * (the speed critic, round 17).
+     */
+    internal fun listScript(root: String): String {
+        val skipped = (listOf(".*") + SKIPPED).joinToString(" -o ") { "-iname '$it'" }
+        val games = (GameDrop.ENDINGS + "rom").distinct().joinToString(" -o ") { "-iname '*.$it'" }
+        return "for d in $root/*; do [ -d \"\$d\" ] && " +
+            "find \"\$d\" -maxdepth ${DEEP + 1} \\( $skipped \\) -prune -o -type f \\( $games \\) -exec stat -c '%s|%n' {} + 2>/dev/null; done"
     }
 
     /** Sets g when root can step into the box's own mount space (init's), else leaves it empty. */

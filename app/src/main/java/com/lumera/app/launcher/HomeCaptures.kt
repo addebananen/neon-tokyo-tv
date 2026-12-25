@@ -272,6 +272,14 @@ internal fun CaptureViewer(
                 android.util.Log.i("HomeCaptures", "shown ${at + 1} (small)")
             }
         }
+        // (only the one shown and its neighbours whole: a 4K picture is 33 MB, and paging through
+        // all 48 held a gigabyte and a half; the others go back to their small copies)
+        val near = listOfNotNull(captures.getOrNull(at - 1), now, captures.getOrNull(at + 1)).map { it.uri }
+        for (uri in whole.filter { it !in near }) {
+            whole -= uri
+            val small = CaptureThumbs.small[uri]
+            if (small != null) pictures[uri] = small else pictures.remove(uri)
+        }
         for (i in listOf(at, at + 1, at - 1)) {
             val c = captures.getOrNull(i) ?: continue
             // (one already read as a neighbour says so too: the CI waits for the word)

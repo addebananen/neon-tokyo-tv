@@ -288,8 +288,9 @@ object GameDrop {
         } else run { why(NOT_A_GAME); return null }
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/${kind.folder}/"
-        // (one of the same name sent again takes the place of the first, and of a part of it kept)
-        forget(context, kind.folder, clean)
+        // (one of the same name sent again takes the place of a part of it kept; the whole one from
+        // before goes first once this is in, [finish]: a phone that left the Wi-Fi half way took
+        // the game with it)
         forgetPart(context, clean)
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, clean)
@@ -401,7 +402,13 @@ object GameDrop {
 
     /** A file in whole: no longer pending, no longer a part, and a disc named by its code called by its title. */
     private fun finish(context: Context, uri: android.net.Uri, clean: String, kind: Kind, total: Long, head: ByteArray, progress: (Long) -> Unit): Kept {
-        context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+        // (one of the same name from before gives it its place now; the name said once more, as
+        // Android may have called this one "Mario (1).sfc" while the first was there)
+        forget(context, kind.folder, clean, but = uri)
+        context.contentResolver.update(uri, ContentValues().apply {
+            put(MediaStore.Downloads.IS_PENDING, 0)
+            put(MediaStore.Downloads.DISPLAY_NAME, clean)
+        }, null, null)
         parts(context).edit().remove(partKey(kind.folder, clean)).apply()
         progress(total)
         val path = "$ROOT_PATH/${kind.folder}/$clean"
@@ -415,13 +422,13 @@ object GameDrop {
         return Kept(clean, kind, path, total, System.currentTimeMillis())
     }
 
-    /** Takes away a game of this name in [folder] that was sent before. */
-    private fun forget(context: Context, folder: String, name: String) {
+    /** Takes away a game of this name in [folder] that was sent before, never [but]. */
+    private fun forget(context: Context, folder: String, name: String, but: android.net.Uri) {
         runCatching {
             context.contentResolver.delete(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
-                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/", name)
+                "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads._ID} != ?",
+                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/", name, android.content.ContentUris.parseId(but).toString())
             )
         }
     }
@@ -517,7 +524,7 @@ object GameDrop {
         // "Nintendo/SNES/…"; function critic 4: one level only)
         val out = RootShell.run(
             // (in a subshell: root's shell is kept between calls, and its folder with it)
-            "( cd ${RootShell.quote(dir)} 2>/dev/null && find . -maxdepth 4 -type f 2>/dev/null | head -n 4000 | while IFS= read -r f; do echo \"\$(stat -c '%s %Y' \"\$f\")|\${f#./}\"; done ); echo end",
+            "( cd ${RootShell.quote(dir)} 2>/dev/null && find . -maxdepth 4 -type f -exec stat -c '%s %Y|%n' {} + 2>/dev/null | head -n 4000 ); echo end",
             12_000
         ) ?: return own
         val seen = own.map { it.path }.toSet()
@@ -525,7 +532,7 @@ object GameDrop {
         val found = out.lineSequence().mapNotNull { line ->
             val bar = line.indexOf('|').takeIf { it > 0 } ?: return@mapNotNull null
             val (size, at) = line.substring(0, bar).split(' ').let { it.getOrNull(0)?.toLongOrNull() to it.getOrNull(1)?.toLongOrNull() }
-            val rel = line.substring(bar + 1)
+            val rel = line.substring(bar + 1).removePrefix("./")
             val name = rel.substringAfterLast('/')
             if (name.startsWith(".") || name.endsWith(".neon") || size == null) return@mapNotNull null
             val folders = rel.split('/').dropLast(1)

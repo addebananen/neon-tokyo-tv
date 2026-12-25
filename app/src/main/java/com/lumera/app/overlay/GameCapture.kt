@@ -98,7 +98,9 @@ internal object GameCapture {
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         return runCatching {
-            resolver.openOutputStream(uri)?.use { pic.compress(Bitmap.CompressFormat.JPEG, 93, it) } ?: error("no stream")
+            // (false: the box has no room left for it, and half a picture is none)
+            val whole = resolver.openOutputStream(uri)?.use { pic.compress(Bitmap.CompressFormat.JPEG, 93, it) } ?: error("no stream")
+            if (!whole) error("not written")
             resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
             uri
         }.getOrElse {

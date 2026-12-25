@@ -71,6 +71,10 @@ object LiveRecordings {
     private const val LATE_MS = 60_000L
     /** Below this much free room a recording does not start (and one under way stops). */
     private const val MIN_FREE = 1_500L * 1024 * 1024
+    /** Less than this from one connection and nothing was sent at all. */
+    private const val LITTLE = 64L * 1024
+    private const val FOLLOW_LOOK_MS = 15 * 60_000L
+    private const val FOLLOW_GUIDE_MS = 6 * 60 * 60_000L
 
     private val gson = Gson()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -104,6 +108,31 @@ object LiveRecordings {
         prefs().getStringSet("skipped", null)?.let { skipped.addAll(it) }
         save()
         list.filter { it.state == SCHEDULED || it.state == RECORDING }.forEach { arm(it) }
+        scope.launch { followOn(context.applicationContext) }
+    }
+
+    /**
+     * Keeps the followed programmes set when Live TV isn't opened: the guide reaches a day ahead and
+     * was only read as the channels showed, so two days away meant nothing recorded (the speed
+     * critic, round 17). Only while something is followed; the guide is let go again by itself.
+     */
+    private suspend fun followOn(context: Context) {
+        while (true) {
+            delay(FOLLOW_LOOK_MS)
+            if (rules.isEmpty() || !com.lumera.app.data.Online.connected(context)) continue
+            if (System.currentTimeMillis() - LiveTv.guideAt(context) in 0 until FOLLOW_GUIDE_MS) continue
+            try {
+                if (LiveTv.source(context) == null) continue
+                LiveTv.load(context)
+                val ready = LiveTv.state.value as? LiveTv.State.Ready ?: continue
+                keepFollowed(context, ready.index.channels, LiveTv.guide.value)
+                Log.i(TAG, "guide read for ${rules.size} followed")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w(TAG, "guide for the followed: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     fun follows(channelId: String, title: String): Boolean = rules.any { it.channelId == channelId && it.title.equals(title, ignoreCase = true) }
@@ -265,11 +294,15 @@ object LiveRecordings {
                 while (coroutineContext.isActive && System.currentTimeMillis() < until) {
                     if ((out.parentFile?.usableSpace ?: Long.MAX_VALUE) < MIN_FREE / 3) { problem = "The box ran out of room"; break }
                     try {
-                        val got = keep(r.url, os, until, hls) { written -> update(r.id) { it.copy(bytes = it.bytes + written) } }
+                        var came = 0L
+                        val got = keep(r.url, os, until, hls) { written -> came += written; update(r.id) { it.copy(bytes = it.bytes + written) } }
                         if (got == Kept.LOCKED) { problem = "The channel's stream is locked, so it can't be kept"; break }
                         // (a stream of a set length is a file, not a channel going on: kept whole
                         // once, not again and again: CI's looped test channel kept 697 MB in 28 s)
                         if (got == Kept.WHOLE) { Log.i(TAG, "${r.title}: the whole file is kept"); break }
+                        // (a line that closes with next to nothing sent is a failure too: asked for
+                        // again at once, for hours, it is what gets an account blocked)
+                        if (came < LITTLE && System.currentTimeMillis() < until) throw java.io.IOException("the line closed after ${came / 1024} KB")
                         failures = 0
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -279,7 +312,7 @@ object LiveRecordings {
                         failures++
                         Log.w(TAG, "${r.title}: ${e.message} (try $failures)")
                         // (a stream that drops comes back: the provider's own hiccups)
-                        delay(if (failures < 5) 2_000L else 10_000L)
+                        delay(if (failures < 5) 2_000L else if (failures < 30) 10_000L else 30_000L)
                     }
                 }
             }
@@ -322,8 +355,19 @@ object LiveRecordings {
             val body = response.body ?: throw java.io.IOException("no body")
             val hls = "mpegurl" in type || url.substringBefore('?').lowercase().endsWith(".m3u8")
             if (hls) {
-                val text = body.string()
+                val text = playlist(body.string())
                 return if (keepHls(response.request.url.toString(), text, os, until, hlsKept, onWritten)) Kept.LOCKED else Kept.GOING
+            }
+            // (an error page answered as if it were the channel: a few KB of it was "the whole
+            // file", and the match was called recorded. Told by its first byte too, as some
+            // providers name the stream itself text: a TS packet starts with 'G')
+            if (type.startsWith("text/") || "json" in type) {
+                val first = body.source().let { if (it.request(1)) it.buffer[0].toInt() else -1 }
+                // (a playlist by neither its name nor its type)
+                if (first == '#'.code) {
+                    return if (keepHls(response.request.url.toString(), playlist(body.string()), os, until, hlsKept, onWritten)) Kept.LOCKED else Kept.GOING
+                }
+                if (first != 0x47) throw java.io.IOException("a page came, not the channel ($type)")
             }
             val sized = response.header("Content-Length")?.toLongOrNull()?.let { it > 0 } == true
             val input = body.byteStream()
@@ -390,9 +434,13 @@ object LiveRecordings {
     private fun fetchText(url: String): String {
         streamHttp.newCall(Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
-            return r.body?.string().orEmpty()
+            return playlist(r.body?.string().orEmpty())
         }
     }
+
+    /** [text] when it is a playlist; a page of the provider's in its place is a failure, not an empty list. */
+    private fun playlist(text: String): String =
+        if (text.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("#EXTM3U")) text else throw java.io.IOException("a page came, not the channel's list")
 
     private fun fetchTo(url: String, os: OutputStream): Long {
         streamHttp.newCall(Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()).execute().use { r ->

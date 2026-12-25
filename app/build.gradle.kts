@@ -283,6 +283,19 @@ abstract class OsManifestPermissions : DefaultTask() {
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 """
         if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
+        // The film app is kept through a keyboard, a remote or a screen size that comes and goes, as
+        // Home and YouTube are: Android made it anew in the middle of a film when a remote with
+        // letter keys woke up (the speed critic, round 17)
+        val films = Regex("<activity\\s[^>]*android:name=\"com\\.lumera\\.app\\.MainActivity\"[^>]*>").find(out)?.value
+        check(films != null) { "the OS manifest has no MainActivity to keep through a change of keyboard" }
+        if ("configChanges" !in films) out = out.replace(
+            films,
+            films.replace(
+                "android:name=\"com.lumera.app.MainActivity\"",
+                "android:name=\"com.lumera.app.MainActivity\"\n            " +
+                    "android:configChanges=\"keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density\""
+            )
+        )
         // A page sent from the phone opens in the TV app that takes its links (Netflix, SVT Play):
         // Android 11+ shows the app which apps take web links only when it says it looks for them
         val webLinks = """

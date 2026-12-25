@@ -315,6 +315,7 @@ object YtPlayback {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player.setWakeMode(C.WAKE_MODE_NETWORK)
+        com.lumera.app.os.ModeSwitchSound.playOn(player)
         if (com.lumera.app.os.NeonOs.active) {
             // the video's own frame rate, read from the frames as they show (frame-rate matching)
             player.setVideoFrameMetadataListener(frameMeter)

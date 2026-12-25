@@ -111,6 +111,12 @@ object LiveTv {
         dir = File(app.filesDir, "livetv").apply { mkdirs() }
     }
 
+    /** When the guide last came in (epoch ms, 0 never). */
+    fun guideAt(context: Context): Long {
+        init(context)
+        return prefs?.getLong("guide.at", 0L) ?: 0L
+    }
+
     // ---- The service ----
 
     fun source(context: Context): IptvSource? {

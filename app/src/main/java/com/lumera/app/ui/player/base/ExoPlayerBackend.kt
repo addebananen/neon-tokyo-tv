@@ -1329,6 +1329,7 @@ class ExoPlayerBackend(
             .build()
         player.setAudioAttributes(audioAttributes, true)
         player.setHandleAudioBecomingNoisy(true)
+        com.lumera.app.os.ModeSwitchSound.playOn(player)
         // Our own sound session, so night mode can sit on it
         runCatching {
             val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager

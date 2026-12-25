@@ -89,7 +89,10 @@ object RemoteActions {
         "voldown" -> volume(context, AudioManager.ADJUST_LOWER)
         "mute" -> volume(context, AudioManager.ADJUST_TOGGLE_MUTE)
         "control" -> if (NeonOverlayService.openControlCenter()) "ok" else "service"
-        "sleep" -> if (Build.VERSION.SDK_INT >= 28) global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) else "none"
+        "sleep" -> {
+            com.lumera.app.os.SleepQuiet.now(context)
+            if (Build.VERSION.SDK_INT >= 28) global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) else "none"
+        }
         else -> "none"
     }
 

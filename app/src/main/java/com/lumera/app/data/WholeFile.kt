@@ -1,5 +1,6 @@
 package com.lumera.app.data
 
+import android.graphics.Bitmap
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -30,4 +31,12 @@ internal object WholeFile {
     }
 
     fun text(to: File, text: String) = write(to) { it.write(text.toByteArray()) }
+
+    /**
+     * A picture whole or not at all. compress swallows what the disk says and answers false: on a
+     * full box half a picture was moved in place and counted as whole (the speed critic, round 17).
+     */
+    fun picture(to: File, picture: Bitmap, format: Bitmap.CompressFormat, quality: Int = 100) = write(to) {
+        if (!picture.compress(format, quality, it)) throw IOException("${to.name} could not be written")
+    }
 }

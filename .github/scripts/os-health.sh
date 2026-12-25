@@ -626,6 +626,18 @@ if [ -z "$LITE" ]; then
   elif ! adb logcat -d -s HomeLights:W 2>/dev/null | grep -q "doesn't answer"; then echo "::warning::the light hub that doesn't answer was never asked"
   else echo "a light hub that doesn't answer: Home stands, pid $p2"; fi
   adb shell am broadcast -a com.neontokyo.os.HEALTH --es do hubgone > /dev/null 2>&1; sleep 2
+  # The screen's size changed under the film app (the TV set to bring films up does it, and to
+  # Android a remote with letter keys waking up is the same): it is kept, not made anew in the
+  # middle of a film (the speed critic, round 17)
+  adb shell am start -W -n "$FILMS_ACT" > /dev/null 2>&1; sleep 5
+  adb logcat -b events -c 2>/dev/null || true
+  adb shell wm size 1280x720; sleep 5
+  now=$(adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -m1 "ResumedActivity")
+  adb shell wm size 1920x1080; sleep 5
+  again=$(adb logcat -b events -d 2>/dev/null | tr -d '\r' | grep "relaunch" | grep "lumera" || true)
+  if [ -n "$again" ]; then fail "the film app was made anew as the screen changed its size: $(echo "$again" | head -n 1 | cut -c1-200)"
+  elif ! echo "$now" | grep -q MainActivity; then warn "the film app wasn't in front as the screen changed its size ($now)"
+  else echo "the screen's size changed under the film app: kept"; fi
 fi
 
 # --- 5. The summary ----------------------------------------------------------------------------------

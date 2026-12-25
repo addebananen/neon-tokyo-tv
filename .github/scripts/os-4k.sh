@@ -795,6 +795,10 @@ s.close()
 print('cut the send at 5 MB')
 PY2
   sleep 2
+  # (the whole one of that name from before stands until the new one is in: it went first, and a phone
+  # that left the Wi-Fi half way took the game with it)
+  old_box=$(adb shell md5sum "'/sdcard/Download/Neon Tokyo Games/SNES/$cut_name'" 2>/dev/null | awk '{print $1}')
+  [ "$old_box" = "$(md5sum "/tmp/drop/$cut_name" | awk '{print $1}')" ] || echo "::warning::a send cut half way took the game of that name with it"
   cut_q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$cut_name")
   cut_have=$(curl -s "http://127.0.0.1:$drop_port/$drop_token/have?name=$cut_q&size=6291456")
   echo "have after the cut: $cut_have" >> "$OUT/game-drop.txt"

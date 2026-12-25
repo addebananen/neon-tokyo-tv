@@ -921,7 +921,7 @@ object RetroLibrary {
     private fun keepScene(context: Context, game: Game, raw: ByteArray) {
         val small = scaled(raw, 720) ?: return
         runCatching {
-            com.lumera.app.data.WholeFile.write(sceneFile(context, game)) { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            com.lumera.app.data.WholeFile.picture(sceneFile(context, game), small, android.graphics.Bitmap.CompressFormat.PNG)
         }
         scenes.put(game.path, small.asImageBitmap())
         Log.i(TAG, "scene for ${game.name} (${small.width}x${small.height})")
@@ -1020,7 +1020,7 @@ object RetroLibrary {
         fun keep(game: Game, raw: ByteArray?) {
             val small = raw?.let { scaled(it, ART_PX) }
             if (small == null) { missing += game.path; return }
-            runCatching { com.lumera.app.data.WholeFile.write(artFile(context, game)) { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            runCatching { com.lumera.app.data.WholeFile.picture(artFile(context, game), small, android.graphics.Bitmap.CompressFormat.PNG) }
             arts.put(game.path, small.asImageBitmap())
             came++
         }

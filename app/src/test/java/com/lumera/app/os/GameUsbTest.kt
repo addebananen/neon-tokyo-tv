@@ -47,6 +47,36 @@ class GameUsbTest {
     }
 
     @Test
+    fun theShellsListIsTheGamesAloneWithTheirSizes() {
+        val root = java.nio.file.Files.createTempDirectory("sticks").toFile()
+        try {
+            fun put(path: String, size: Int) = java.io.File(root, path).apply { parentFile?.mkdirs(); writeBytes(ByteArray(size)) }
+            put("1234-ABCD/Roms/SNES/Super Metroid (USA).sfc", 700)
+            put("1234-ABCD/Roms/It's a \$5 game.GBA", 30)
+            put("1234-ABCD/scph5501.bin", 12)
+            put("1234-ABCD/DCIM/holiday.zip", 5)
+            put("1234-ABCD/Android/data/x/y.gba", 5)
+            put("1234-ABCD/\$RECYCLE.BIN/old.gba", 5)
+            put("1234-ABCD/.Trashes/a.nes", 5)
+            put("1234-ABCD/Roms/._Super Metroid (USA).sfc", 5)
+            repeat(300) { put("1234-ABCD/Photos/$it.jpg", 1) }
+            val shell = ProcessBuilder("sh", "-c", GameUsb.listScript(root.path)).redirectErrorStream(true).start()
+            val lines = shell.inputStream.bufferedReader().readLines().sorted()
+            shell.waitFor()
+            assertEquals(
+                listOf(
+                    "12|${root.path}/1234-ABCD/scph5501.bin",
+                    "30|${root.path}/1234-ABCD/Roms/It's a \$5 game.GBA",
+                    "700|${root.path}/1234-ABCD/Roms/SNES/Super Metroid (USA).sfc"
+                ),
+                lines
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun framesAreReadOneAfterAnotherWhateverIsLeftUnread() {
         val out = ByteArrayOutputStream()
         fun frame(bytes: ByteArray) { out.write("${bytes.size}\n".toByteArray()); out.write(bytes) }

@@ -882,6 +882,20 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     echo "::warning::no Record every in the channel menu"
     key BACK; sleep 1
   fi
+  # A provider that closes the line ends the stream with no error: the channel is asked for again by
+  # itself, and once more, the wait growing (its last picture stood for good; the speed critic,
+  # round 17). Both channels that play are five seconds long for this
+  if ffmpeg -hide_banner -loglevel error -y -i /tmp/iptv/hockey.ts -t 5 -c copy -f mpegts /tmp/iptv/short.ts; then
+    cp /tmp/iptv/short.ts /tmp/iptv/hockey.ts; mv /tmp/iptv/short.ts /tmp/iptv/sport.ts
+    adb logcat -c
+    key DPAD_CENTER
+    ended() { adb logcat -d -s NeonLive:I | grep -c "the stream ended, asked for again"; }
+    for _ in $(seq 1 45); do [ "$(ended)" -ge 2 ] && break; sleep 1; done
+    adb logcat -d | grep -E "LiveTvPlayer: tuned|NeonLive" | tail -n 30 > "$OUT/live-ended-log.txt"
+    if ! grep -q "tuned to" "$OUT/live-ended-log.txt"; then echo "::warning::no channel opened for its stream to end"
+    elif [ "$(ended)" -lt 2 ]; then echo "::warning::a live channel whose stream ended was not asked for again twice ($(ended))"; fi
+    key BACK; sleep 2
+  fi
 fi
 key BACK; sleep 1; key BACK; sleep 1
 # The one search finds the live channels too, with what is on them now, and the programmes on

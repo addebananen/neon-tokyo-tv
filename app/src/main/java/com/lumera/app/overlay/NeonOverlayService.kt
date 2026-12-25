@@ -331,6 +331,21 @@ class NeonOverlayService : AccessibilityService() {
             usbGames = UsbGames(this, { foreground == packageName && foregroundClass?.endsWith("NeonHomeActivity") == true }) { showBanner(it) }
                 .also { it.start() }
         }
+        // Neon Tokyo OS: started again behind a game (the box short of memory), it heard of no window
+        // and took the game for Home: no low latency, no replay, no play time, and a pad's Guide
+        // button left the game (the speed critic, round 17). Asked off the main thread: the app in
+        // front answers, in its own time
+        if (com.lumera.app.os.NeonOs.active && foreground == null) handler.postDelayed({
+            if (foreground == null) Thread({
+                val pkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return@Thread
+                handler.post {
+                    if (foreground == null) {
+                        Log.i(TAG, "in front as the service came up: $pkg")
+                        windowChanged(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, pkg, null)
+                    }
+                }
+            }, "neon-front").start()
+        }, 1_000L)
         // Neon Tokyo OS: reminders for programmes kept across restarts, and said over any app
         if (com.lumera.app.os.NeonOs.active) {
             com.lumera.app.livetv.LiveReminders.attach(this)
