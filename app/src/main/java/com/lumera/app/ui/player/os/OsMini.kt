@@ -164,6 +164,8 @@ object OsMini {
     internal val WIDTH = 320.dp
     internal val HEIGHT = 180.dp
     internal val CORNER = 16.dp
+    /** Where the box's top-right notices stand (the corner's "Stopped at", the Watchlist's Undo). */
+    internal val NOTICE_TOP = 28.dp
     private const val HOLD_MS = 600L
 }
 
@@ -311,23 +313,26 @@ fun OsMiniStopped() {
         delay(6_000)
         OsMini.clearStopped()
     }
+    // (one line in the pill the Watchlist's Undo notice has, on its top line: a two-line card
+    // lower down made the two notices two kinds, critic film round 48)
     Box(Modifier.fillMaxSize()) {
-        Column(
+        Row(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = OsMini.TOP, end = OsMini.RIGHT)
-                .background(Color(0xF00A1426), RoundedCornerShape(16.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .padding(top = OsMini.NOTICE_TOP, end = OsMini.RIGHT)
+                .background(Color(0xF00A1426), RoundedCornerShape(50))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 "Stopped at $at",
-                style = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f), fontFeatureSettings = "tnum")),
+                style = LocalTextStyle.current.merge(TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f), fontFeatureSettings = "tnum")),
                 maxLines = 1
             )
             Text(
-                "Its place is kept in Continue watching",
-                style = LocalTextStyle.current.merge(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Color.White.copy(alpha = 0.62f))),
+                "  \u00B7  Kept in Continue watching",
+                style = LocalTextStyle.current.merge(TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Color.White.copy(alpha = 0.62f))),
                 maxLines = 1
             )
         }

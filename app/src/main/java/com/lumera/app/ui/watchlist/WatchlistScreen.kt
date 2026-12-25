@@ -473,7 +473,8 @@ fun WatchlistScreen(
                                     com.lumera.app.livetv.LiveReminders.all.removeAll { it.channelId == u.channelId && it.start == u.at }
                                 OsUpcoming.Kind.OUT -> Unit
                             }
-                        }
+                        },
+                        holdsOff = forgotten != null
                     )
                 }
 
@@ -490,7 +491,8 @@ fun WatchlistScreen(
                         onForget = { viewModel.forget(it) },
                         // (after Undo the focus to the title put back, critic film round 47)
                         focusId = restoredId,
-                        onFocusedId = { viewModel.restored.value = null }
+                        onFocusedId = { viewModel.restored.value = null },
+                        holdsOff = forgotten != null
                     )
                 }
             }
@@ -499,7 +501,7 @@ fun WatchlistScreen(
             visible = forgotten != null,
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it / 2 },
             exit = androidx.compose.animation.fadeOut(),
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = topPadding - 6.dp, end = 48.dp)
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = com.lumera.app.ui.player.os.OsMini.NOTICE_TOP, end = 48.dp)
         ) {
             var shownName by remember { mutableStateOf("") }
             forgotten?.let { shownName = it.name }
@@ -509,7 +511,7 @@ fun WatchlistScreen(
                 Modifier
                     .background(Color(0xF00A1426), androidx.compose.foundation.shape.RoundedCornerShape(50))
                     .border(1.dp, Color.White.copy(alpha = 0.1f), androidx.compose.foundation.shape.RoundedCornerShape(50))
-                    .padding(start = 16.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Cleared $shownName", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
@@ -576,7 +578,9 @@ private fun OsWatchedRow(
     onForget: (OsWatched) -> Unit,
     /** A title to put the focus on once it is in the row (one Undo put back), then [onFocusedId]. */
     focusId: String? = null,
-    onFocusedId: () -> Unit = {}
+    onFocusedId: () -> Unit = {},
+    /** No hold hint while the Undo notice stands: OK then only undoes. */
+    holdsOff: Boolean = false
 ) {
     val now = remember { System.currentTimeMillis() }
     var focusedAt by remember { mutableStateOf(-1) }
@@ -615,7 +619,7 @@ private fun OsWatchedRow(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.9f)
             )
-            if (focusedAt >= 0) {
+            if (focusedAt >= 0 && !holdsOff) {
                 Spacer(Modifier.width(18.dp))
                 // (it clears the title from what was watched, not from the list, critic film round 33)
                 com.lumera.app.os.OsHoldHint("Hold to clear it from Watched lately")

@@ -150,7 +150,9 @@ internal fun OsComingUpRow(
     firstRequester: FocusRequester? = null,
     onTune: (String) -> Unit,
     onOpen: (OsUpcoming) -> Unit,
-    onCancel: (OsUpcoming) -> Unit
+    onCancel: (OsUpcoming) -> Unit,
+    /** No hold hint: a hold does nothing while the Watchlist's Undo notice stands (critic film round 48). */
+    holdsOff: Boolean = false
 ) {
     if (list.isEmpty()) return
     val now = remember(list) { System.currentTimeMillis() }
@@ -168,7 +170,7 @@ internal fun OsComingUpRow(
                 color = Color.White.copy(alpha = 0.9f)
             )
             val f = list.getOrNull(focusedAt)
-            if (f != null && f.kind != OsUpcoming.Kind.OUT) {
+            if (f != null && f.kind != OsUpcoming.Kind.OUT && !holdsOff) {
                 Spacer(Modifier.width(18.dp))
                 com.lumera.app.os.OsHoldHint(if (f.kind == OsUpcoming.Kind.REMIND) "Hold to cancel the reminder" else if (f.kind == OsUpcoming.Kind.RECORDING) "Hold to stop recording" else "Hold to cancel the recording")
             }

@@ -1700,6 +1700,14 @@ private fun DetailsScreenBody(
 private val osHoldShown = androidx.compose.runtime.mutableFloatStateOf(0f)
 
 /**
+ * The title page button in focus, by its words, when a hold does something on it ("" when it does
+ * not): the hint under the row follows it, "Hold for all 5 sources" on Play, "Hold for Record or
+ * Remind" on On TV, none on the rating (it stayed on Play's words wherever the focus was, critic
+ * film round 48).
+ */
+private val osHoldWho = androidx.compose.runtime.mutableStateOf("Play")
+
+/**
  * The remote's round OK key in a whole thin ring; held, the ring fills with cyan as the button
  * does (three quarters of a ring at rest read as a loading spinner, critic film round 22).
  */
@@ -2081,6 +2089,9 @@ private fun ExpandableIconButton(
 
     Row(
         modifier = modifier
+            // (Neon Tokyo OS: which button the hold hint under the row speaks for, critic film
+            // round 48)
+            .onFocusChanged { if (it.isFocused && com.lumera.app.os.NeonOs.active) osHoldWho.value = if (onHold == null) "" else label }
             // (Neon Tokyo OS: the room the lift takes, kept in the row, so the buttons beside it
             // step aside by as much and every gap stays its 14 dp: the lift ate the gap, Play
             // stood 5 px from the trailer button and the Remind pill over its rim, critic film
@@ -2964,8 +2975,15 @@ private fun BestSourceLine(
                     maxLines = 1
                 )
             }
-            if (best.count > 1) {
-                if (com.lumera.app.os.NeonOs.active) {
+            val who = osHoldWho.value
+            val osHoldWords = when {
+                who.startsWith("On TV") || who.startsWith("Will record") || who.startsWith("Recording") -> "Hold for Record or Remind"
+                who.isEmpty() -> null
+                best.count > 1 -> "Hold for all ${best.count} sources"
+                else -> null
+            }
+            if (com.lumera.app.os.NeonOs.active && osHoldWords != null) {
+                run {
                     // the key in its chip, as every hint in the OS says it
                     // (round 7: the OS's one keycap)
                     // (a hairline between what the best source is and the key to the others)
@@ -2978,12 +2996,14 @@ private fun BestSourceLine(
                     OsHoldOkMark()
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Hold for all ${best.count} sources",
+                        osHoldWords,
                         style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
                         color = textColor.copy(alpha = 0.7f),
                         maxLines = 1
                     )
-                } else Text(
+                }
+            } else if (!com.lumera.app.os.NeonOs.active && best.count > 1) {
+                Text(
                     text = "     Hold OK for all ${best.count}",
                     style = MaterialTheme.typography.bodySmall.copy(shadow = shade),
                     color = textColor.copy(alpha = 0.42f),

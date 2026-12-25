@@ -193,6 +193,15 @@ internal fun OsMultiview(
                         return@onPreviewKeyEvent true
                     }
                 }
+                // (three in the big picture: Up from the large one adds a fourth, the strip at once,
+                // as the grid's fourth place does; nothing said how, critic film round 48)
+                if (featured && n == 3 && canAdd && framed == 0 && e.key == Key.DirectionUp) {
+                    adding = true
+                    picking = true
+                    pick = 0
+                    android.util.Log.i("NeonLive", "multiview: channel strip to add a fourth")
+                    return@onPreviewKeyEvent true
+                }
                 if ((addInBig && e.key == Key.DirectionUp) ||
                     (addInGrid && ((framed == 2 && e.key == Key.DirectionRight) || (framed == 1 && e.key == Key.DirectionDown)))
                 ) {
@@ -357,6 +366,7 @@ internal fun OsMultiview(
             com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", if (onAddTile || channels.getOrNull(framed)?.id in dead) "Move" else "Move the sound")
             com.lumera.app.os.OsKeyHint("OK", if (onAddTile) "Add a channel" else "Watch it alone")
             PlayPauseHint(if (featured) "Grid" else "Big picture")
+            if (featured && channels.size == 3 && framed == 0 && onAdd != null && choices.isNotEmpty()) com.lumera.app.os.OsKeyHint("\u25B2", "Add a fourth")
             if (onAddTile) Unit
             else if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 else framed + columns >= channels.size && !(framed == 1 && channels.size == 3 && onAdd != null))) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
             // (the words Back has everywhere else, critic film round 26: "Leave" only here)

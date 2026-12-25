@@ -273,14 +273,19 @@ internal fun OsGuideHero(
         )
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // (a size smaller before it is cut: beside the groups the hero read "SHL: Luleå –
+            // Frölu…", critic film round 48)
+            val heroTitle = on?.title ?: channel?.name ?: " "
+            var titleSmaller by remember(heroTitle) { mutableStateOf(false) }
             Text(
-                on?.title ?: channel?.name ?: " ",
+                heroTitle,
                 color = Color.White,
-                fontSize = 26.sp,
+                fontSize = if (titleSmaller) 22.sp else 26.sp,
                 lineHeight = 29.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { r -> if (r.hasVisualOverflow && !titleSmaller) titleSmaller = true },
                 modifier = Modifier.weight(1f, fill = false)
             )
             // (OS on the box: the programme being kept says so, in the red of LIVE, critic film
@@ -325,14 +330,18 @@ internal fun OsGuideHero(
             }
             // (beside a due reminder only when nothing is on: there "Next 15:01 · Hock…" was cut to a
             // stub and took the bar's room, critic film round 21)
-            if (next != null && !(narrow && on != null)) {
-                Text(
-                    (if (on != null) "     " else "") + "Next ${hhmm(next.start)}  ·  ${next.title}",
+            // (whole or not at all, else its time alone: in the narrow hero beside the groups it was
+            // cut to "26 min left." with its dot read as a full stop, critic film round 48)
+            if (next != null && !(narrow && on != null)) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                var nextStep by remember(next.title, next.start, constraints.maxWidth) { mutableStateOf(0) }
+                if (nextStep < 2) Text(
+                    (if (on != null) "     " else "") + "Next ${hhmm(next.start)}" + if (nextStep == 0) "  ·  ${next.title}" else "",
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 15.sp,
                     lineHeight = 19.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = false,
+                    onTextLayout = { r -> if (r.hasVisualOverflow && nextStep < 2) nextStep++ }
                 )
             }
             if (on == null && next == null && channel != null) {
