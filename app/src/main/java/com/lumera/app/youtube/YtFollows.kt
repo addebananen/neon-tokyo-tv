@@ -242,7 +242,8 @@ internal object YtReminders {
     }
 
     /** A reminder whose stream has begun: what it was and how long ago it began (0: just now). */
-    data class Fired(val reminder: Reminder, val agoMin: Long)
+    /** ([live]: a channel with a bell that went live, [YtBells]) */
+    data class Fired(val reminder: Reminder, val agoMin: Long, val live: Boolean = false)
 
     /** Each reminder as its stream begins, for the YouTube screen to say while it is open. */
     val fired = kotlinx.coroutines.flow.MutableSharedFlow<Fired>(extraBufferCapacity = 8)
@@ -257,15 +258,17 @@ internal object YtReminders {
      */
     fun watch(context: Context) {
         init(context)
+        YtBells.init(context)
         synchronized(this) { if (watching) return; watching = true }
         val ctx = context.applicationContext
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
             // (the look ends once no reminder is left, so a box with none wakes for nothing; a new
             // reminder starts it again: function critic round 19)
             while (true) {
-                val none = synchronized(this@YtReminders) { all().isEmpty().also { if (it) watching = false } }
+                val none = synchronized(this@YtReminders) { (all().isEmpty() && YtBells.none()).also { if (it) watching = false } }
                 if (none) break
                 kotlinx.coroutines.delay(20_000)
+                YtBells.look(ctx)
                 for (r in due()) {
                     // (the engine started first: a box whose YouTube was never opened since it
                     // started had none, and every look failed for the 3 h: function critic round 20)

@@ -245,6 +245,21 @@ internal fun ChannelHeader(
                             if (!YtEngine.subscribe(screen.channelId, !on)) { subscribed = on; YtPlayback.say("YouTube didn\u2019t take it, try again") }
                         }
                     }
+                    // Neon Tokyo OS: told when a channel one follows goes live ([YtBells])
+                    if (com.lumera.app.os.NeonOs.active && screen.channelId.startsWith("UC")) {
+                        val bellTick by com.lumera.app.youtube.YtBells.changes.collectAsState()
+                        val followTick by com.lumera.app.youtube.YtFollows.changes.collectAsState()
+                        val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
+                        val bell = remember(bellTick, screen.channelId) { com.lumera.app.youtube.YtBells.isSet(screen.channelId) }
+                        val mine = remember(followTick, subscribed, screen.channelId) { if (account != null) subscribed == true else com.lumera.app.youtube.YtFollows.isFollowed(screen.channelId) }
+                        if (!guest && (mine || bell)) TextChip(if (bell) "Told when live" else "Tell me when live", chosen = bell) {
+                            YtPlayback.say(when (com.lumera.app.youtube.YtBells.toggle(screen.channelId, screen.title)) {
+                                true -> "You\u2019ll be told when ${screen.title.take(40)} goes live"
+                                false -> "No longer told when ${screen.title.take(40)} goes live"
+                                null -> "${com.lumera.app.youtube.YtBells.MAX} channels have it already: take one off first"
+                            })
+                        }
+                    }
                     if (com.lumera.app.os.NeonOs.active && onSearch != null) TextChip("Search") { onSearch() }
                 }
             }

@@ -119,6 +119,8 @@ object YtCardMenu {
 enum class CardAction {
     Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary,
     StartRadio, MoveUp, MoveDown, Remove, Dislike, Party,
+    /** Neon Tokyo OS: told when the card's channel goes live, or no longer ([com.lumera.app.youtube.YtBells]). */
+    Bell,
     /** Neon Tokyo OS: the album a YouTube Music song is on. */
     Album,
     /** Neon Tokyo OS: a search for the card's channel by its name, when its page isn't known. */
@@ -326,6 +328,8 @@ private fun actionsFor(
             // critic round 18)
             if (com.lumera.app.os.NeonOs.active && !signedIn && (video.channelId ?: video.id).startsWith("UC"))
                 add(CardAction.Follow to if (com.lumera.app.youtube.YtFollows.isFollowed(video.channelId ?: video.id) || com.lumera.app.youtube.YtFollows.byMusic(video.id) != null) "Stop following" else "Follow")
+            if (com.lumera.app.os.NeonOs.active && !com.lumera.app.youtube.YtGuest.on.value && page == null && (video.channelId ?: video.id).startsWith("UC"))
+                add(CardAction.Bell to if (com.lumera.app.youtube.YtBells.isSet(video.channelId ?: video.id)) "Stop telling me when live" else "Tell me when live")
             // (one turned down, as the Library's row shows them: let back from there; function critic round 40)
             if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtLocalLists.channelIsTurnedDown(video))
                 add(CardAction.RestoreChannel to "Recommend ${nameCut(video.title.ifBlank { channelName(video) })} again")

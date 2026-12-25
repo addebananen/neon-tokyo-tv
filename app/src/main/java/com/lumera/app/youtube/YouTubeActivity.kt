@@ -111,6 +111,7 @@ class YouTubeActivity : ComponentActivity() {
             YtReminders.watch(this)
             lifecycleScope.launch {
                 YtReminders.fired.collect { f ->
+                    if (f.live) { model.toast("${f.reminder.channel.take(40)} is live now: ${f.reminder.title.take(60)}"); return@collect }
                     model.toast(if (f.agoMin >= 3) "Began ${f.agoMin} min ago: ${f.reminder.title.take(60)}" else "Starting now: ${f.reminder.title.take(60)}")
                 }
             }
@@ -624,6 +625,11 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast("Removed from the queue")
             }
             com.lumera.app.youtube.ui.CardAction.Dislike -> YtPlayback.toggleDislike()
+            com.lumera.app.youtube.ui.CardAction.Bell -> model.toast(when (YtBells.toggle(video.channelId ?: video.id, video.title.ifBlank { video.channel })) {
+                true -> "You\u2019ll be told when ${video.title.take(40)} goes live"
+                false -> "No longer told when ${video.title.take(40)} goes live"
+                null -> "${YtBells.MAX} channels have it already: take one off first"
+            })
             com.lumera.app.youtube.ui.CardAction.Follow -> lifecycleScope.launch {
                 // (a YouTube Music artist's card: the artist's own channel, read from its page, with
                 // the page kept, so it shows in "Artists you follow" and Subscriptions reads that
