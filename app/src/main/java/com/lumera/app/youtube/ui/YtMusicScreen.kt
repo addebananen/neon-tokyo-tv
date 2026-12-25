@@ -576,7 +576,10 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         LyricsPane(now, { pos.longValue }) { t -> player.seekTo(t); pos.longValue = t }
                     } else Column {
                         AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
-                            party?.let { PartyCard(it) }
+                            // (Neon Tokyo OS: once guests are in, one short band, the code still on it
+                            // for one who comes late, so the queue keeps its rows: the full card took
+                            // 40 % of the pane; looks critic round 35, m-138)
+                            party?.let { PartyCard(it, compact = NeonOs.active && it.guests.isNotEmpty()) }
                         }
                         QueueList(now, firstRowRequester, queueList, onSearch) { v ->
                             if (NeonOs.active) { YtPlayback.pickFromQueue(context, v); return@QueueList }
@@ -933,7 +936,8 @@ fun PartySheet(visible: Boolean, onClose: () -> Unit) {
 }
 
 @Composable
-private fun PartyCard(info: YtParty.Info) {
+private fun PartyCard(info: YtParty.Info, compact: Boolean = false) {
+    if (compact) { PartyBand(info); return }
     val qr = remember(info.url) { com.lumera.app.ui.profiles.qrCode(info.url, 300) }
     Column(
         Modifier
@@ -985,6 +989,44 @@ private fun PartyCard(info: YtParty.Info) {
         AnimatedContent(info.lastEvent?.takeIf { newsOn }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent",
             modifier = if (NeonOs.active) Modifier.height(22.dp) else Modifier) { e ->
             if (e != null) CutText("♪ $e", style = Yt.body(13.sp, Yt.Sun, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: the party card folded to a band in the queue pane once guests are in: the open
+ * dot, the code, who is here, and the party's news under them for a moment.
+ */
+@Composable
+private fun PartyBand(info: YtParty.Info) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3EF0FF) else Yt.Sun))
+            Spacer(Modifier.width(8.dp))
+            Text(if (info.online) "PARTY" else "CONNECTING", style = YtType.eyebrow(11.sp, Yt.Sun), maxLines = 1)
+            Spacer(Modifier.width(12.dp))
+            Text(info.pretty, style = YtType.display(20.sp, Yt.Text), maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(12.dp))
+            val g = info.guests
+            CutText("${g.size} here: " + g.take(4).joinToString(", ") + if (g.size > 4) " +${g.size - 4}" else "", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        val newsAt = info.lastEventAt
+        val newsOn by androidx.compose.runtime.produceState(true, newsAt) {
+            value = true
+            if (newsAt <= 0L) return@produceState
+            val left = PARTY_NEWS_MS - (android.os.SystemClock.uptimeMillis() - newsAt)
+            if (left > 0) delay(left)
+            value = false
+        }
+        AnimatedVisibility(info.lastEvent != null && newsOn, enter = fadeIn(tween(200)) + androidx.compose.animation.expandVertically(), exit = fadeOut(tween(150)) + androidx.compose.animation.shrinkVertically()) {
+            CutText("\u266A ${info.lastEvent.orEmpty()}", style = Yt.body(13.sp, Yt.Sun, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
