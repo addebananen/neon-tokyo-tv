@@ -497,6 +497,9 @@ internal object MusicListens {
         )
     }
 
+    /** Four different covers of the mix's first songs (album covers where known), for its card; fewer when there aren't four. */
+    fun mixCovers(): List<String> = mixShown.take(12).mapNotNull { CoverArt.known(it) ?: it.thumb?.takeIf { t -> t.isNotBlank() } }.distinct().take(4)
+
     /** The songs "Your mix" starts with: the Quick picks as the shelf shows them (as last made when it showed none). */
     fun mixSongs(): List<YtVideo> = mixShown.filter { it.id !in HomeRows.dropped }.ifEmpty { picksRow?.items.orEmpty().filter { it.id != MIX_ID && it.playable } }
 

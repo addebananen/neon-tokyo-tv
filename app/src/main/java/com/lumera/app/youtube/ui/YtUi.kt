@@ -17,6 +17,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -542,6 +543,23 @@ fun YtCard(
                     .fillMaxSize()
                     .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z; alpha = if (plate) 0f else 1f }
             )
+            // (Neon Tokyo OS: "Your mix" wears four of its songs' covers, as YouTube Music's own
+            // lists of one's songs do, never the first pick's cover beside the pick itself)
+            if (com.lumera.app.os.NeonOs.active && video.id == com.lumera.app.youtube.MusicListens.MIX_ID) {
+                val covers = remember(video.thumb, video.subtitle) { com.lumera.app.youtube.MusicListens.mixCovers() }
+                if (covers.size >= 4) Column(Modifier.fillMaxSize().graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }) {
+                    for (r in 0..1) Row(Modifier.weight(1f).fillMaxWidth()) {
+                        for (c in 0..1) {
+                            val url = covers[r * 2 + c]
+                            AsyncImage(
+                                model = url, contentDescription = null, contentScale = ContentScale.Crop,
+                                modifier = Modifier.weight(1f).fillMaxSize().clipToBounds().background(Yt.Raised)
+                                    .graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z }
+                            )
+                        }
+                    }
+                }
+            }
             if (plate) {
                 val lit = remember(video.channel, video.title) {
                     androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Color(0xFF0A1222), 0.5f)
