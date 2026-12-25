@@ -531,7 +531,7 @@ object YtPlayback {
         // Neon Tokyo OS: a song started afresh leaves the radio that ran (critic round 5: a fresh
         // song that happened to be in the old radio carried that radio on); a radio's own first
         // song, as Start radio or an artist's Radio plays it, keeps it
-        if (os && fresh && musicRadio.firstOrNull()?.id != video.id) { musicRadio = emptyList(); musicRadioFor = null; musicRadioJob?.cancel() }
+        if (os && fresh && musicRadio.firstOrNull()?.id != video.id) { musicRadio = emptyList(); musicRadioFor = null; musicRadioJob?.cancel(); mixSeedsNow = emptyList() }
         // (a song started afresh starts its own radio)
         if (fresh) radioCarriedFor = null
         if (os) player.repeatMode = if (repeatNow == YtRepeat.One || shortsNow) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -2115,7 +2115,7 @@ object YtPlayback {
                 stand = true
             }
             // (what plays after the queue dealt in: the songs queued by hand first, then the radio)
-            fun deal(list: List<YtVideo>, blended: Int) {
+            fun deal(list: List<YtVideo>, blended: Int, mix: Boolean = false) {
                 if (!stand) musicRadio = listOf(video) + list
                 var used = false
                 _state.update { s ->
@@ -2128,7 +2128,8 @@ object YtPlayback {
                         .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
                     s.copy(upNext = (own + radio).take(200))
                 }
-                if (used) Log.i("NeonYouTube", if (blended > 0) "music radio from ${video.id}: ${list.size} songs blended with $blended more guests' songs' radios (party mix)"
+                if (used) Log.i("NeonYouTube", if (blended > 0 && mix) "music radio from ${video.id}: ${list.size} songs blended with $blended of your picks' radios (your mix)"
+                    else if (blended > 0) "music radio from ${video.id}: ${list.size} songs blended with $blended more guests' songs' radios (party mix)"
                     else if (stand) "music radio for ${video.id}: ${list.size} songs from a search for its artist and this TV's songs, YouTube Music's radio refused"
                     else "music radio from ${video.id}: ${list.size} songs from YouTube Music")
             }
@@ -2140,7 +2141,8 @@ object YtPlayback {
             // never 8 s of nothing after the queue; the guests' latest songs kept apart from the
             // queue, so a song already played still seeds it: function critic round 40 found the
             // blend almost never made)
-            val seeds = if (com.lumera.app.os.NeonOs.active) partyBlendSeeds(video) else emptyList()
+            val party = if (com.lumera.app.os.NeonOs.active) partyBlendSeeds(video) else emptyList()
+            val seeds = party.ifEmpty { mixSeedsNow.filter { it != video.id }.shuffled().take(2) }
             deal(songs, 0)
             if (seeds.isNotEmpty()) {
                 val others = kotlinx.coroutines.coroutineScope {
@@ -2157,7 +2159,7 @@ object YtPlayback {
                             if (v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 }
                         }
                     }
-                    if (out.size >= 3) deal(out.values.toList(), others.size)
+                    if (out.size >= 3) deal(out.values.toList(), others.size, mix = party.isEmpty())
                 }
             }
         }
@@ -2540,6 +2542,20 @@ object YtPlayback {
         unshuffled = if (_state.value.shuffled) list.map { it.id } else null
         Log.i("NeonYouTube", "radio list from ${first.id}: ${list.size} songs${if (own.isNotEmpty()) ", after ${own.size} queued by hand" else ""}")
     }
+
+    /**
+     * Neon Tokyo OS: "Your mix" (Quick picks played as a radio): once its songs run short, what
+     * follows blends the radios of the playing song and two of the picks, as a mix of one's own
+     * goes on, not one song's radio (function critic round 40).
+     */
+    fun playMix(context: Context, songs: List<YtVideo>) {
+        playRadioList(context, songs)
+        mixSeedsNow = songs.map { it.id }.take(12)
+        Log.i("NeonYouTube", "your mix: ${songs.size} songs, then a radio blended from the picks")
+    }
+
+    /** The picks "Your mix" started from, while it plays on (empty: no mix running). */
+    @Volatile private var mixSeedsNow: List<String> = emptyList()
 
     /** Neon Tokyo OS: the order of the songs before shuffle mixed them, to put back when it goes off. */
     private var unshuffled: List<String>? = null

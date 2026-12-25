@@ -865,7 +865,7 @@ class YouTubeActivity : ComponentActivity() {
             // and a party's guests waited behind twenty songs; function critic round 40)
             mini.value = false
             miniGrowing.value = false
-            YtPlayback.playRadioList(this, songs)
+            YtPlayback.playMix(this, songs)
             model.push(YtScreen.NowPlaying)
             return
         }
