@@ -855,6 +855,14 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
+        // Neon Tokyo OS: "Your mix" plays the Quick picks through, the radio going on after them
+        if (NeonOs.active && video.id == MusicListens.MIX_ID) {
+            val songs = MusicListens.mixSongs()
+            if (songs.isEmpty()) { model.toast("Your mix needs a few songs played first"); return }
+            android.util.Log.i("NeonYouTube", "your mix: ${songs.size} songs from Quick picks, the radio goes on after them")
+            playAll(songs, false)
+            return
+        }
         // Neon Tokyo OS: a card of this TV's own playlist opens its page (function critic round 23)
         YtLocalLists.keyOfCard(video.id)?.let { key ->
             YtLocalLists.listName(key)?.let { name -> model.push(YtScreen.Grid(name, "ON THIS TV") { YtLocalLists.listRow(key) }) }

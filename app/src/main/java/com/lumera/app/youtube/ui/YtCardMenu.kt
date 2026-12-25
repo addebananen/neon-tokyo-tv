@@ -234,6 +234,8 @@ private fun actionsFor(
     video: YtVideo, playing: Boolean, signedIn: Boolean, place: YtCardMenu.Place,
     now: com.lumera.app.youtube.YtNowPlaying, party: Boolean
 ): List<Pair<CardAction, String>> = buildList {
+    // (Neon Tokyo OS: "Your mix" is played, nothing more: no page, channel or list of YouTube's)
+    if (video.id == com.lumera.app.youtube.MusicListens.MIX_ID) { add(CardAction.Play to "Play your mix"); return@buildList }
     val singer = artistOf(video)
     val artist = singer != null
     val album = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtMusicApi.albumOf(video.id) != null

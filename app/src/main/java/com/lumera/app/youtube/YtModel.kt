@@ -1002,6 +1002,9 @@ class YtModel(private val scope: CoroutineScope) {
                 val all = if (mood != null) musicHome else buildList {
                     // (named apart from a shelf of YouTube Music's own with the same name)
                     val picksRow = picks?.let { p -> if (musicHome.any { it.title.equals(p.title, true) }) p.copy(title = osEn("Valt åt dig", "Picked for you")) else p }
+                        // (Neon Tokyo OS: led by "Your mix", the picks and an endless radio after them:
+                        // function critic round 39)
+                        ?.let { p -> if (com.lumera.app.os.NeonOs.active && p.items.size >= 6 && p.items.none { it.id == MusicListens.MIX_ID }) p.copy(items = listOf(MusicListens.mixCard(p)) + p.items) else p }
                     // (Neon Tokyo OS: this box's own Listen again after YouTube Music's first shelf,
                     // where YouTube Music has its own: see MusicListens; with Quick picks of the
                     // box's own on top, right under them, the two that are the listener's together)

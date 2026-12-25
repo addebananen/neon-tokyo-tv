@@ -476,6 +476,26 @@ internal object MusicListens {
         return n.split(LEAD_SPLIT).firstOrNull { it.isNotBlank() }?.trim()?.ifBlank { null } ?: n
     }
 
+    /**
+     * Neon Tokyo OS: "Your mix", the first card of Quick picks: the picks played through, then the
+     * radio after them goes on with no end, as YouTube Music's own mix of what one plays (function
+     * critic round 39 found no endless mix of one's own).
+     */
+    const val MIX_ID = "neon-your-mix"
+
+    fun mixCard(row: YtRow): YtVideo {
+        val who = row.items.filter { it.id != MIX_ID }.map { leadArtist(it.channel) }.filter { it.isNotBlank() }.distinctBy { it.lowercase().filter { c -> c.isLetterOrDigit() } }.take(2)
+        val sub = when (who.size) { 0 -> "Endless, from what you play"; 1 -> "${who[0]} and more"; else -> "${who[0]}, ${who[1]} and more" }
+        return YtVideo(
+            id = MIX_ID, title = "Your mix", subtitle = sub, channel = sub, channelId = null, thumb = row.items.firstOrNull { it.id != MIX_ID }?.thumb,
+            durationMs = 0L, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+            kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
+        )
+    }
+
+    /** The songs "Your mix" starts with: the Quick picks as last made. */
+    fun mixSongs(): List<YtVideo> = picksRow?.items.orEmpty().filter { it.id != MIX_ID && it.playable }
+
     internal fun sameArtist(a: String, b: String): Boolean = artistNames(a).let { x -> x.isNotEmpty() && artistNames(b).any { it in x } }
 
     suspend fun picks(): YtRow? {
