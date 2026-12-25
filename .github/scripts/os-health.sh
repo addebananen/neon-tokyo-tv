@@ -615,6 +615,17 @@ if [ -z "$LITE" ]; then
   elif [ "${lived:-0}" -ne 6 ]; then fail "only ${lived:-0} of the probe's 6 lines about uncaught exceptions were lived through"
   else echo "uncaught exceptions: all lived through, pid $p1"; fi
   lived_note="${lived:-0} of 6 lines: lived through"
+  # A linked light hub that doesn't answer (unplugged, moved, no network yet after a boot): Home asks
+  # it from its Today row every 15 s, and each ask ended the app (the speed critic, round 15)
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do hubaway > /dev/null 2>&1
+  start_home > /dev/null
+  for _ in $(seq 1 30); do adb logcat -d -s HomeLights:W 2>/dev/null | grep -q "doesn't answer" && break; sleep 1; done
+  sleep 3
+  p2=$(adb shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
+  if [ "$p1" != "$p2" ]; then fail "a light hub that doesn't answer took the whole OS down (pid ${p1:-none} -> ${p2:-none})"
+  elif ! adb logcat -d -s HomeLights:W 2>/dev/null | grep -q "doesn't answer"; then echo "::warning::the light hub that doesn't answer was never asked"
+  else echo "a light hub that doesn't answer: Home stands, pid $p2"; fi
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do hubgone > /dev/null 2>&1; sleep 2
 fi
 
 # --- 5. The summary ----------------------------------------------------------------------------------

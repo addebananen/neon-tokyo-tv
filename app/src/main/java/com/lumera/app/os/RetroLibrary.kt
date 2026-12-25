@@ -1061,7 +1061,10 @@ object RetroLibrary {
         // Not on the box: libretro's own boxes, by the game's name or the game it is in libretro's
         // list of its console (a file sent to the box is called what its owner called it), see
         // [RetroCovers]. Each shows as it comes
-        val online = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }.take(24)
+        val absent = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }
+        val online = absent.take(48)
+        // (those past them haven't been asked for: at the next look, not after a restart)
+        absent.drop(online.size).forEach { missing -= it.path }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var named = false
         for (g in online) {
@@ -1131,7 +1134,8 @@ object RetroLibrary {
      * them, else libretro's by name. Twelve to a call. Never on the main thread.
      */
     private fun fetchScenes(context: Context, games: List<Game>) {
-        val due = games.filter { g -> g.db.isNotBlank() && artFile(context, g).exists() && !sceneFile(context, g).exists() && sceneAsked.add(g.path) }.take(12)
+        val due = games.filter { g -> g.db.isNotBlank() && artFile(context, g).exists() && !sceneFile(context, g).exists() && g.path !in sceneAsked }.take(12)
+            .filter { sceneAsked.add(it.path) }
         if (due.isEmpty()) return
         var kept = 0
         for (g in due) {

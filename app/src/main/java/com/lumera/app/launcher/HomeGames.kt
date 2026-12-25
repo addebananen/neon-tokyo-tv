@@ -562,7 +562,14 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                 // (and the cards still to come melt into the right margin, not cut by the screen, round 24)
                 // (while the row is moving the card leaving fades softly across the margin, words and
                 // all: round 41 caught one mid-glide, its last letters cut flat at the gap)
-                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startOn = { along.canScrollBackward }, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
+                // (Right from a row's last card stays there: it went on to a card further right in
+                // another row)
+                modifier = Modifier.fillMaxWidth()
+                    .focusProperties {
+                        exit = { if (it == androidx.compose.ui.focus.FocusDirection.Left || it == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default }
+                    }
+                    .focusGroup()
+                    .fadeEdges(start = Side, startOn = { along.canScrollBackward }, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
                     .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }
                     .paneTrail(trail)
                     .onFocusChanged { held = it.hasFocus }

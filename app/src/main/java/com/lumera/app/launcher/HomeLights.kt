@@ -73,6 +73,10 @@ internal object HomeLights {
     private const val SECURE = "neon_home_lights"
     private const val HUE_IP = "hue_ip"
     private const val HUE_USER = "hue_user"
+    private const val HUE_ID = "hue_id"
+    // (asks without an answer, 15 s apart: looked for at the fourth, then every 20 min)
+    private const val HUE_LOOK_FIRST = 4
+    private const val HUE_LOOK_EVERY = 80
     private const val HA_URL = "ha_url"
     private const val HA_TOKEN = "ha_token"
     private const val SHOWN = "shown"
@@ -99,10 +103,17 @@ internal object HomeLights {
     fun forget(context: Context, hub: LightHub) {
         prefs(context).edit().apply {
             when (hub) {
-                LightHub.Hue -> { remove(HUE_IP); remove(HUE_USER) }
+                LightHub.Hue -> { remove(HUE_IP); remove(HUE_USER); remove(HUE_ID) }
                 LightHub.HomeAssistant -> { remove(HA_URL); remove(HA_TOKEN) }
             }
         }.apply()
+        heard.remove(hub)
+        _version.update { it + 1 }
+    }
+
+    /** The CI's health pass: a hub linked at an address where nothing answers. */
+    internal fun linkForTest(context: Context) {
+        prefs(context).edit().putString(HA_URL, "http://127.0.0.1:9").putString(HA_TOKEN, "test").apply()
         _version.update { it + 1 }
     }
 
@@ -125,10 +136,56 @@ internal object HomeLights {
 
     // ---- Every light there is ----
 
+    /**
+     * Never throws: a hub that is off, has moved or answers with something else leaves its lights as
+     * they were last, out of reach from the third miss in a row (Home asks every 15 s from a
+     * LaunchedEffect, where an unplugged bridge ended the app each time: the speed critic, round 15).
+     */
     suspend fun all(context: Context): List<HomeLight> = coroutineScope {
-        val hue = async(Dispatchers.IO) { if (hueLinked(context)) hueRooms(context) else emptyList() }
-        val ha = async(Dispatchers.IO) { if (homeAssistantLinked(context)) haLights(context) else emptyList() }
+        val hue = async(Dispatchers.IO) { if (hueLinked(context)) read(context, LightHub.Hue) { hueRooms(context) } else emptyList() }
+        val ha = async(Dispatchers.IO) { if (homeAssistantLinked(context)) read(context, LightHub.HomeAssistant) { haLights(context) } else emptyList() }
         listOf(hue, ha).awaitAll().flatten()
+    }
+
+    /** What a hub last said, and how many times in a row it has said nothing since. */
+    private class Heard(@Volatile var lights: List<HomeLight> = emptyList(), @Volatile var missed: Int = 0)
+    private val heard = java.util.concurrent.ConcurrentHashMap<LightHub, Heard>()
+
+    private suspend fun read(context: Context, hub: LightHub, ask: () -> List<HomeLight>?): List<HomeLight> {
+        val h = heard.getOrPut(hub) { Heard() }
+        val got = runCatching { ask() }.onFailure { if (h.missed == 0) Log.w(TAG, "$hub doesn't answer: $it") }.getOrNull()
+        if (got != null) {
+            h.lights = got
+            h.missed = 0
+            if (hub == LightHub.Hue) runCatching { learnHueId(context) }
+            return got
+        }
+        h.missed++
+        // (its address may have changed with the router's: looked for again now and then)
+        if (hub == LightHub.Hue && h.missed % HUE_LOOK_EVERY == HUE_LOOK_FIRST && hueMoved(context)) {
+            runCatching { ask() }.getOrNull()?.let { h.lights = it; h.missed = 0; return it }
+        }
+        return if (h.missed < 3) h.lights else h.lights.map { it.copy(reachable = false) }
+    }
+
+    /** Which bridge it is, by its own number, so it is known again at another address. */
+    private fun learnHueId(context: Context) {
+        if (prefs(context).getString(HUE_ID, null) != null) return
+        val ip = prefs(context).getString(HUE_IP, null) ?: return
+        hueIdAt(ip)?.let { prefs(context).edit().putString(HUE_ID, it).apply() }
+    }
+
+    private fun hueIdAt(ip: String): String? =
+        get("http://$ip/api/config")?.let { JSONObject(it).optString("bridgeid").takeIf(String::isNotBlank) }
+
+    /** Whether the linked bridge was found at a new address, kept now. (The key goes to no other bridge.) */
+    private suspend fun hueMoved(context: Context): Boolean {
+        val id = prefs(context).getString(HUE_ID, null) ?: return false
+        val ip = findHueBridge(context) ?: return false
+        if (ip == prefs(context).getString(HUE_IP, null) || runCatching { hueIdAt(ip) }.getOrNull() != id) return false
+        prefs(context).edit().putString(HUE_IP, ip).apply()
+        Log.i(TAG, "the Hue bridge has a new address")
+        return true
     }
 
     /** Turns [light] on or off, sets how bright it is (0..1) or its [tone]; true when the hub took it. */
@@ -161,7 +218,7 @@ internal object HomeLights {
         val first = runCatching { JSONArray(answer).getJSONObject(0) }.getOrNull() ?: return@withContext HuePairing.Unreachable
         val user = first.optJSONObject("success")?.optString("username")
         if (!user.isNullOrBlank()) {
-            prefs(context).edit().putString(HUE_IP, ip).putString(HUE_USER, user).apply()
+            prefs(context).edit().putString(HUE_IP, ip).putString(HUE_USER, user).remove(HUE_ID).apply()
             _version.update { it + 1 }
             HuePairing.Paired
         } else if (first.optJSONObject("error")?.optInt("type") == 101) HuePairing.PressButton
@@ -174,10 +231,10 @@ internal object HomeLights {
         return "http://$ip/api/$user"
     }
 
-    /** The bridge's rooms and zones, each with its lights' state taken together. */
-    private fun hueRooms(context: Context): List<HomeLight> {
+    /** The bridge's rooms and zones, each with its lights' state taken together; null when it didn't say. */
+    private fun hueRooms(context: Context): List<HomeLight>? {
         val base = hueBase(context) ?: return emptyList()
-        val groups = JSONObject(get("$base/groups") ?: return emptyList())
+        val groups = JSONObject(get("$base/groups") ?: return null)
         val lights = runCatching { JSONObject(get("$base/lights") ?: "{}") }.getOrDefault(JSONObject())
         val rooms = ArrayList<HomeLight>()
         for (id in groups.keys()) {
@@ -258,10 +315,10 @@ internal object HomeLights {
         answer
     }
 
-    private fun haLights(context: Context): List<HomeLight> {
+    private fun haLights(context: Context): List<HomeLight>? {
         val base = prefs(context).getString(HA_URL, null) ?: return emptyList()
         val token = prefs(context).getString(HA_TOKEN, null) ?: return emptyList()
-        val states = JSONArray(get("$base/api/states", token) ?: return emptyList())
+        val states = JSONArray(get("$base/api/states", token) ?: return null)
         val list = ArrayList<HomeLight>()
         for (i in 0 until states.length()) {
             val s = states.optJSONObject(i) ?: continue

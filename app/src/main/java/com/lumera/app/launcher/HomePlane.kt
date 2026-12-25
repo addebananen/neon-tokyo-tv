@@ -86,6 +86,12 @@ internal class Plane {
      */
     var onGlass by mutableStateOf<Set<Uri>>(emptySet())
 
+    /** Those of [failed] the TV's decoder can't do at all: never tried again. */
+    var beyond: Set<Uri> = emptySet()
+
+    /** How many times in a row a failed film has been tried again. */
+    var again = 0
+
     /** Whether [media] has to be drawn instead: there is none, or the TV can't play it. */
     fun drawn(media: PlaneMedia?) = media == null || media.uri in failed
 }
@@ -157,6 +163,7 @@ private class GlassMade(private val plane: Plane) {
                 // and a film that surface couldn't show is tried once more, on the glass)
                 if (done && r != null) {
                     plane.shown = null
+                    plane.beyond = emptySet()
                     plane.failed = emptySet()
                     android.util.Log.i("PlaneSurface", "the glass came up late: it takes over from the plain surface")
                 }
@@ -288,6 +295,7 @@ private fun PlaneFilm(plane: Plane, media: PlaneMedia?, view: PlaneView, poster:
                         plane.onGlass = plane.onGlass + uri
                     } else {
                         android.util.Log.i("PlaneSurface", "beyond the decoder: drawn instead")
+                        plane.beyond = plane.beyond + uri
                         plane.failed = plane.failed + uri
                     }
                     return
@@ -450,6 +458,7 @@ private fun PlaneFilm(plane: Plane, media: PlaneMedia?, view: PlaneView, poster:
             if (moving) {
                 errors[0] = 0
                 renewals[0] = 0
+                plane.again = 0
             }
             last = at
             lastFrames = frames
@@ -460,6 +469,21 @@ private fun PlaneFilm(plane: Plane, media: PlaneMedia?, view: PlaneView, poster:
                 return@LaunchedEffect
             }
         }
+    }
+    // A film that failed is tried again, with a new player, after 30 s, 2 and 10 min and then every
+    // half hour in front: an app that kept the decoder as Home came back, or the media service
+    // starting again, left the painting for as long as Home lived (the speed critic, round 15)
+    val failed = plane.failed
+    LaunchedEffect(media, failed, started) {
+        val uri = media?.uri ?: return@LaunchedEffect
+        if (!started || uri !in failed || uri in plane.beyond) return@LaunchedEffect
+        delay(PLANE_AGAIN_MS[plane.again.coerceAtMost(PLANE_AGAIN_MS.lastIndex)])
+        plane.again++
+        errors[0] = 0
+        renewals[0] = 0
+        android.util.Log.i("PlaneSurface", "tried again after it failed (${plane.again})")
+        plane.failed = plane.failed - uri
+        generation++
     }
     if (view.renderer != null) {
         val showing = plane.shown != null
@@ -530,6 +554,9 @@ private const val PLANE_STUCK_CHECKS = 3
 
 // Tries again after an error, before the painting stands in for good
 private const val PLANE_TRIES = 3
+
+// How long after a film failed it is tried again, the last one over and over
+private val PLANE_AGAIN_MS = longArrayOf(30_000L, 2 * 60_000L, 10 * 60_000L, 30 * 60_000L)
 
 // New players a stuck film gets, after loading it again in the same one did not help
 private const val PLANE_RENEWALS = 1

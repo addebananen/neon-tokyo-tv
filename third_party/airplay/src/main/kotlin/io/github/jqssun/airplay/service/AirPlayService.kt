@@ -1069,6 +1069,8 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     private fun _setPlaying(playing: Boolean) {
+        // (Neon Tokyo: going on again after something else took the sound takes it back)
+        if (playing && _connectionCount.value > 0) _takeFocus()
         _playing.value = playing
         _refreshDacpPlayer()
         if (playing) {

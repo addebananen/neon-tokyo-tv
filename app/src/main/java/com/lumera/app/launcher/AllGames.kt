@@ -413,7 +413,15 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                 .coversFade(topOn = { grid.canScrollBackward })
                                 .focusProperties {
                                     enter = { first }
-                                    exit = { if (it == androidx.compose.ui.focus.FocusDirection.Up) pillFocus.getValue(shelf) else FocusRequester.Default }
+                                    exit = {
+                                        when (it) {
+                                            androidx.compose.ui.focus.FocusDirection.Up -> pillFocus.getValue(shelf)
+                                            // (Right from the last cover of a short row found a pill further
+                                            // right above it, and the shelf changed)
+                                            androidx.compose.ui.focus.FocusDirection.Left, androidx.compose.ui.focus.FocusDirection.Right -> FocusRequester.Cancel
+                                            else -> FocusRequester.Default
+                                        }
+                                    }
                                 }
                                 .focusGroup()
                         ) {

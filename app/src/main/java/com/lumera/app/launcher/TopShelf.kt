@@ -120,6 +120,14 @@ internal fun TopShelf(
     val first = list.getOrNull(index.coerceAtMost((list.size - 1).coerceAtLeast(0)))
     LaunchedEffect(first?.id) { if (first != null && first.id !in loaded) fetch(first) }
     val wanted = shown && first != null && first.id in loaded
+    // (a picture that failed is asked for again after a while, whenever the shelf isn't up: a boot
+    // before the network left every title out for as long as Home lived: the speed critic, round 15)
+    LaunchedEffect(wanted, failed, noLogo) {
+        if (wanted || (failed.isEmpty() && noLogo.isEmpty())) return@LaunchedEffect
+        delay(FAILED_AGAIN_MS)
+        failed = emptySet()
+        noLogo = emptySet()
+    }
     val on by animateFloatAsState(if (wanted) 1f else 0f, tween(if (wanted) 650 else 420), label = "shelf")
     if (now != null) LaunchedEffect(wanted) { if (!wanted) now.value = null }
     if (on == 0f && !wanted) return
@@ -594,6 +602,7 @@ internal object TopShelfDemo {
 
 private const val MAX = 5
 private const val CYCLE_MS = 7_000L
+private const val FAILED_AGAIN_MS = 5 * 60_000L
 
 /** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
 private fun shelfArt(context: android.content.Context, url: String): ImageRequest =

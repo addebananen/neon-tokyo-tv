@@ -41,11 +41,15 @@ internal object SecureStore {
         return app.getSharedPreferences(name + PLAIN, Context.MODE_PRIVATE)
     }
 
-    /** What was kept in the plain store while the keystore didn't work moves into [store], if that has nothing. */
+    /**
+     * What was kept in the plain store while the keystore didn't work moves into [store], over what
+     * that has: it is the newer (a sign-in made meanwhile was thrown away where there was an older
+     * one: the speed critic, round 15).
+     */
     private fun takeOver(app: Context, name: String, store: SharedPreferences) {
         if (!File(app.dataDir, "shared_prefs/$name$PLAIN.xml").exists()) return
         val kept = app.getSharedPreferences(name + PLAIN, Context.MODE_PRIVATE).all
-        if (store.all.isEmpty()) {
+        if (kept.isNotEmpty()) {
             val edit = store.edit()
             for ((k, v) in kept) when (v) {
                 is String -> edit.putString(k, v)

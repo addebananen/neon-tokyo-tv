@@ -47,6 +47,7 @@ object SteamArt {
     /** Brings the art of [titles] into the cache, at most [most] new ones a call. */
     fun fetch(context: Context, titles: List<String>, most: Int = 40) {
         var fetched = 0
+        var unanswered = 0
         for (title in titles.distinct()) {
             if (fetched >= most) break
             if (PcLibrary.frontEnd(title) || tried.putIfAbsent(title, true) != null) continue
@@ -55,7 +56,16 @@ object SteamArt {
             val none = File(d, "none")
             if (none.isFile && System.currentTimeMillis() - none.lastModified() < RETRY_MS) continue
             fetched++
-            val id = runCatching { find(title) }.onFailure { Log.w(TAG, "search $title: ${it.message}") }.getOrNull()
+            val search = runCatching { find(title) }.onFailure { Log.w(TAG, "search $title: ${it.message}") }
+            // (no network, or Steam wants a rest: asked again at the next look, and three in a row
+            // end this one; it was taken as "not on Steam", kept for a week: the speed critic, round 15)
+            if (search.isFailure) {
+                tried.remove(title)
+                if (++unanswered >= 3) return
+                continue
+            }
+            unanswered = 0
+            val id = search.getOrNull()
             d.mkdirs()
             if (id == null) {
                 runCatching { none.writeText("") }
@@ -75,10 +85,10 @@ object SteamArt {
         }
     }
 
-    /** The Steam app id whose name is [title] (or one the title names in full), or null. */
+    /** The Steam app id whose name is [title] (or one the title names in full), or null; throws when Steam didn't answer. */
     private fun find(title: String): Int? {
         val q = URLEncoder.encode(title, "UTF-8")
-        val body = get("https://store.steampowered.com/api/storesearch/?term=$q&l=english&cc=US") ?: return null
+        val body = get("https://store.steampowered.com/api/storesearch/?term=$q&l=english&cc=US") ?: throw java.io.IOException("no answer")
         val items = JSONObject(body).optJSONArray("items") ?: return null
         val candidates = (0 until items.length()).map { items.getJSONObject(it) }.filter { it.optString("type", "app") == "app" }
         return pick(title, candidates.map { it.optString("name") to it.optInt("id") })

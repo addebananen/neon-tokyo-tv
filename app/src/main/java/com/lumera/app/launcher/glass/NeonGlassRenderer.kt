@@ -618,7 +618,8 @@ internal class NeonGlassRenderer private constructor() {
         // locked the film small for days before), waiting twice as long each time that failed
         val relitPlaying = progCopy != 0 && perfN >= 100 && perfRelit * 10 >= perfN * 8
         if (relitPlaying && p95 >= TIDE_LATE_MS && tideLevel < TIDE_SCALES.lastIndex && now >= TIDE_SETTLE_MS) {
-            if (tideUpFrom == tideLevel + 1) tideUpWait = (tideUpWait * 2).coerceAtMost(TIDE_UP_WAIT_MAX)
+            // (a size that has held half an hour didn't fail: the next blip waits ten minutes again)
+            tideUpWait = if (tideUpFrom == tideLevel + 1 && tideHeld < TIDE_HELD) (tideUpWait * 2).coerceAtMost(TIDE_UP_WAIT_MAX) else TIDE_UP_WAIT
             tideUpFrom = -1
             tideLevel++
             tideCalm = 0
@@ -626,6 +627,7 @@ internal class NeonGlassRenderer private constructor() {
         } else if (relitPlaying && tideLevel > 0 && p95 <= TIDE_CALM_MS) {
             if (++tideCalm >= tideUpWait) {
                 tideCalm = 0
+                tideHeld = 0
                 tideUpFrom = tideLevel
                 tideLevel--
                 Log.i("NeonGlassPerf", "relit film back at ${TIDE_SCALES[tideLevel]} of the screen (frames have had room for ${tideUpWait * 10 / 60} min)")
@@ -633,6 +635,7 @@ internal class NeonGlassRenderer private constructor() {
         } else if (relitPlaying) {
             tideCalm = 0
         }
+        if (relitPlaying) tideHeld++
         perfN = 0
         perfRelit = 0
         perfAt = now
@@ -1383,11 +1386,14 @@ internal class NeonGlassRenderer private constructor() {
         /** Calm 10 s windows in a row before a step back up (10 min), doubled at each failed try, up to a day. */
         private const val TIDE_UP_WAIT = 60
         private const val TIDE_UP_WAIT_MAX = 8_640
+        private const val TIDE_HELD = 180
 
         /** Learned per process and kept by every glass after it (Home, the screensaver). */
         @Volatile private var tideLevel = 0
         private var tideCalm = 0
         private var tideUpWait = TIDE_UP_WAIT
+        // (10 s windows the film has played since the last step up)
+        private var tideHeld = 0
         private var tideUpFrom = -1
 
         /** A renderer whose GL setup has been asked for: [done] once [setup] has answered ([ok], in [setupMs]). */

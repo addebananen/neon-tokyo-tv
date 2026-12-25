@@ -223,9 +223,11 @@ internal object HomeHockey {
             val first = pick.getString("gameType")
             val types = filter.optJSONArray("gameType")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("uuid")?.takeIf(String::isNotBlank) } }.orEmpty()
             val all = ArrayList<HockeyGame>()
+            var answered = false
             for (type in listOf(first) + types.filter { it != first }) {
                 val json = get("$BASE/game-schedule?seasonUuid=$season&seriesUuid=$series&gameTypeUuid=$type&gamePlace=all&played=all") ?: continue
                 val list = JSONObject(json).optJSONArray("gameInfo") ?: continue
+                answered = true
                 for (i in 0 until list.length()) {
                     val g = list.optJSONObject(i) ?: continue
                     val game = runCatching { gameFromShl(g) }.getOrNull() ?: continue
@@ -234,6 +236,9 @@ internal object HomeHockey {
                 // The regular season is enough while it has games to come
                 if (type == first && all.any { it.coming }) break
             }
+            // (no schedule came at all: not a season without games, which took the kept one's place
+            // for four hours: the speed critic, round 15)
+            if (!answered) return@runCatching null
             all.distinctBy { it.id }.sortedBy { it.start }
         }.onFailure { Log.w(TAG, "SHL schedule failed", it) }.getOrNull()
     }

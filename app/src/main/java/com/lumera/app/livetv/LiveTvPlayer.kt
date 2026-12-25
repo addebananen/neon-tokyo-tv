@@ -141,6 +141,7 @@ fun LiveTvPlayer(
     // How many times this channel has been retried, and whether it was tried as HLS
     val attempt = remember { intArrayOf(0) }
     val triedHls = remember { booleanArrayOf(false) }
+    val refusedOnce = remember { booleanArrayOf(false) }
 
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
@@ -233,7 +234,7 @@ fun LiveTvPlayer(
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                if (state == Player.STATE_READY) attempt[0] = 0
+                if (state == Player.STATE_READY) { attempt[0] = 0; refusedOnce[0] = false }
                 // The programme played from its start has caught up with its end: on live
                 if (state == Player.STATE_ENDED && fromStart != 0L) {
                     channels.getOrNull(index)?.let {
@@ -262,7 +263,15 @@ fun LiveTvPlayer(
                         triedHls[0] = true
                         tune(current, asHls = true)
                     }
-                    // The provider said no (a channel not in the package, a login used up): retrying will not help
+                    // The provider said no: asked once more a moment later, as a plan with one connection
+                    // says no while the last channel (or the guide's preview) is still counted
+                    refusal(error) != null && !refusedOnce[0] -> {
+                        refusedOnce[0] = true
+                        buffering = false
+                        problem = PROVIDER_BUSY
+                        banner = true
+                    }
+                    // ...and again: a channel not in the package, a login used up; retrying will not help
                     refusal(error) != null -> {
                         buffering = false
                         problem = "Your provider refused this channel (${refusal(error)})"
@@ -313,6 +322,7 @@ fun LiveTvPlayer(
         shownIndex = index
         ahead = 0
         attempt[0] = 0
+        refusedOnce[0] = false
         triedHls[0] = false
         tune(channel)
         onChannel(channel)
@@ -333,7 +343,7 @@ fun LiveTvPlayer(
     // A pause that outlasts a few seconds of the stream is retried quietly
     LaunchedEffect(index, problem) {
         if (problem == null) return@LaunchedEffect
-        delay(8_000)
+        delay(if (problem == PROVIDER_BUSY) 4_000 else 8_000)
         // Never behind the home screen: that would take the TV's decoder back while away
         val inFront = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         if (inFront && problem != null && problem?.startsWith("Your provider refused") != true) { attempt[0] = 0; tune(channel, triedHls[0]) }
@@ -728,6 +738,9 @@ private fun Banner(
         }
     }
 }
+
+/** Said while a refusal is asked about once more, 4 s later. */
+private const val PROVIDER_BUSY = "Your provider is busy, trying once more"
 
 /** The HTTP status when the provider refused the stream outright (4xx), else null. */
 private fun refusal(error: PlaybackException): Int? =

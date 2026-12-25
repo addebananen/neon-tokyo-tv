@@ -261,10 +261,11 @@ object LiveRecordings {
         try {
             RoomGuard(FileOutputStream(out, true), MIN_FREE / 3) { out.parentFile?.usableSpace ?: Long.MAX_VALUE }.use { os ->
                 var failures = 0
+                val hls = HlsKept()
                 while (coroutineContext.isActive && System.currentTimeMillis() < until) {
                     if ((out.parentFile?.usableSpace ?: Long.MAX_VALUE) < MIN_FREE / 3) { problem = "The box ran out of room"; break }
                     try {
-                        val got = keep(r.url, os, until) { written -> update(r.id) { it.copy(bytes = it.bytes + written) } }
+                        val got = keep(r.url, os, until, hls) { written -> update(r.id) { it.copy(bytes = it.bytes + written) } }
                         if (got == Kept.LOCKED) { problem = "The channel's stream is locked, so it can't be kept"; break }
                         // (a stream of a set length is a file, not a channel going on: kept whole
                         // once, not again and again: CI's looped test channel kept 697 MB in 28 s)
@@ -299,11 +300,21 @@ object LiveRecordings {
     private enum class Kept { GOING, LOCKED, WHOLE }
 
     /**
+     * What one recording has of its HLS stream so far: a connection made again after a hiccup goes on
+     * after it (each kept what was still in the channel's window a second time: the speed critic,
+     * round 15).
+     */
+    private class HlsKept {
+        val seen = LinkedHashSet<String>()
+        var map: String? = null
+    }
+
+    /**
      * Writes the stream at [url] to [os] until [until] or the stream ends: [Kept.LOCKED] for an
      * encrypted HLS stream that can't be kept, [Kept.WHOLE] for one of a set length read to its
      * end. [onWritten] hears how much each piece added.
      */
-    private suspend fun keep(url: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Kept {
+    private suspend fun keep(url: String, os: OutputStream, until: Long, hlsKept: HlsKept, onWritten: (Long) -> Unit): Kept {
         val request = Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()
         streamHttp.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
@@ -312,7 +323,7 @@ object LiveRecordings {
             val hls = "mpegurl" in type || url.substringBefore('?').lowercase().endsWith(".m3u8")
             if (hls) {
                 val text = body.string()
-                return if (keepHls(response.request.url.toString(), text, os, until, onWritten)) Kept.LOCKED else Kept.GOING
+                return if (keepHls(response.request.url.toString(), text, os, until, hlsKept, onWritten)) Kept.LOCKED else Kept.GOING
             }
             val sized = response.header("Content-Length")?.toLongOrNull()?.let { it > 0 } == true
             val input = body.byteStream()
@@ -333,7 +344,7 @@ object LiveRecordings {
         }
     }
 
-    private suspend fun keepHls(firstUrl: String, firstText: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Boolean {
+    private suspend fun keepHls(firstUrl: String, firstText: String, os: OutputStream, until: Long, kept: HlsKept, onWritten: (Long) -> Unit): Boolean {
         var listUrl = firstUrl
         var text = firstText
         // a master list: the variant with the most bits
@@ -346,20 +357,25 @@ object LiveRecordings {
             listUrl = resolve(listUrl, variant.trim())
             text = fetchText(listUrl)
         }
-        val seen = LinkedHashSet<String>()
-        var mapDone = false
+        val seen = kept.seen
         while (coroutineContext.isActive && System.currentTimeMillis() < until) {
             if (Regex("#EXT-X-KEY:METHOD=(?!NONE)").containsMatchIn(text)) return true
-            if (!mapDone) {
-                Regex("#EXT-X-MAP:URI=\"([^\"]+)\"").find(text)?.groupValues?.get(1)?.let { onWritten(fetchTo(resolve(listUrl, it), os)) }
-                mapDone = true
+            Regex("#EXT-X-MAP:URI=\"([^\"]+)\"").find(text)?.groupValues?.get(1)?.let { resolve(listUrl, it) }?.takeIf { it != kept.map }?.let {
+                onWritten(fetchTo(it, os))
+                kept.map = it
             }
             val segments = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
             for (s in segments) {
                 if (!coroutineContext.isActive || System.currentTimeMillis() >= until) break
                 val u = resolve(listUrl, s)
                 if (!seen.add(u)) continue
-                onWritten(fetchTo(u, os))
+                try {
+                    onWritten(fetchTo(u, os))
+                } catch (e: java.io.IOException) {
+                    // (this one is still to come)
+                    seen.remove(u)
+                    throw e
+                }
             }
             while (seen.size > 400) seen.remove(seen.first())
             if ("#EXT-X-ENDLIST" in text) break

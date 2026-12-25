@@ -569,6 +569,9 @@ object OsHealth {
                     "strict" -> io.execute { strictSummary() }
                     "heap" -> io.execute { heap() }
                     "slowglass" -> slowGlass.set(8_000L)
+                    // (a light hub that doesn't answer: Home asks it every 15 s)
+                    "hubaway" -> io.execute { com.lumera.app.launcher.HomeLights.linkForTest(app) }
+                    "hubgone" -> io.execute { com.lumera.app.launcher.HomeLights.forget(app, com.lumera.app.launcher.LightHub.HomeAssistant) }
                     // (what nobody caught, on a thread and in coroutines: the process lives on)
                     "throw" -> {
                         kotlin.concurrent.thread(name = "neon-health-test") { error(OsSurvive.TEST) }

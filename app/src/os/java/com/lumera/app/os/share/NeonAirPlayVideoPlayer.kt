@@ -69,6 +69,8 @@ internal class NeonAirPlayVideoPlayer(private val context: Context) : AirPlayVid
             stopNow(reportStopped = false)
             val p = ExoPlayer.Builder(context).build().also {
                 it.addListener(listener)
+                // (the box's sound is its own while it plays: YouTube Music went on under it)
+                it.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
                 pendingSurface?.let { s -> it.setVideoSurface(s) }
                 it.volume = clientGain
             }
