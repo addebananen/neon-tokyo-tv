@@ -457,6 +457,8 @@ fun YtCard(
     // (Neon Tokyo OS: the waiting plate breathes until its picture comes, as every loading shape in
     // the OS does: still plates in a row of them read as pictures that failed; looks critic round 36, m-144)
     var picCame by remember(request.data) { mutableStateOf(false) }
+    // (where the picture lies in memory: the card grows into the player with it, see [YtFlight])
+    val picKey = remember(request.data) { arrayOfNulls<coil.memory.MemoryCache.Key>(1) }
     val waitBreath = if (com.lumera.app.os.NeonOs.active && !picCame) loadingBreath() else null
     val waitTint = if (com.lumera.app.os.NeonOs.active) remember(video.channel, video.title) {
         androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Yt.Raised, 0.8f)
@@ -483,7 +485,7 @@ fun YtCard(
                 .fillMaxWidth()
                 .aspectRatio(ratio)
                 // (where the picture stands, for the ring an open menu leaves on it)
-                .ytPictureSpot(focused, if (channel) width / 2 else Yt.CardCorner)
+                .ytPictureSpot(focused, if (channel) width / 2 else Yt.CardCorner, id = video.id, url = request.data as? String, key = { picKey[0] }, lift = if (com.lumera.app.ui.motion.NeonMotion.enabled) 1.08f else 1.06f)
                 // Neon Tokyo OS: the card tips toward you from where focus came, as on Apple TV
                 .then(
                     if (com.lumera.app.ui.motion.NeonMotion.enabled) {
@@ -546,6 +548,7 @@ fun YtCard(
                 onError = { picCame = true; if (flat) plate = true else if (!broken && fallback != null && request.data != fallback) broken = true else if (com.lumera.app.os.NeonOs.active && !channel) plate = true },
                 onSuccess = { st ->
                     picCame = true
+                    picKey[0] = st.result.memoryCacheKey
                     if (vertical) shortCame = true
                     if (squareArt) artCame = true
                     val d = st.result.drawable
@@ -558,6 +561,10 @@ fun YtCard(
                     .fillMaxSize()
                     .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z; alpha = if (plate) 0f else 1f }
             )
+            // Neon Tokyo OS: a video's card rested on asks for its streams, so OK starts it at once
+            if (com.lumera.app.os.NeonOs.active && !square && !channel && video.playable) LaunchedEffect(focused, video.id) {
+                if (focused) { delay(700); com.lumera.app.youtube.YtPlayback.warm(video) }
+            }
             // Neon Tokyo OS: a video's card rested on plays YouTube's own few seconds of it
             if (com.lumera.app.os.NeonOs.active && !square && !vertical && !channel && !squareArt && video.kind == YtVideo.Kind.Video) MovingStill(video, focused)
             // (Neon Tokyo OS: "Your mix" wears four of its songs' covers, as YouTube Music's own

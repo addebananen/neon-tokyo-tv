@@ -242,7 +242,8 @@ class YouTubeActivity : ComponentActivity() {
                             // The video player only fades: scaling it scaled the video's surface on every
                             // frame of the change, a stutter going into and out of a video
                             if (targetState == YtScreen.Player || initialState == YtScreen.Player) {
-                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                                // (Neon Tokyo OS: under a card's picture on its way in, the night closes round it quickly)
+                                fadeIn(tween(if (com.lumera.app.youtube.ui.YtFlight.flight != null) 130 else 180)) togetherWith fadeOut(tween(140))
                             } else {
                                 (fadeIn(tween(220)) + scaleIn(tween(320), initialScale = 0.96f)) togetherWith
                                     (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
@@ -300,6 +301,8 @@ class YouTubeActivity : ComponentActivity() {
                             )
                         }
                     }
+                    // Neon Tokyo OS: the picked card's picture on its way to the whole screen
+                    if (NeonOs.active) com.lumera.app.youtube.ui.YtFlightLayer()
                     // Neon Tokyo OS: the video in the corner over the tabs, channels and lists
                     if (NeonOs.active) MiniCorner(top)
                     val pending by model.pendingAdd.collectAsState()
@@ -1145,6 +1148,8 @@ class YouTubeActivity : ComponentActivity() {
         val queue = if ((asMusic || fromList) && row != null) row.items.dropWhile { it.key != video.key }.drop(1).filter { it.playable } else emptyList()
         mini.value = false
         miniGrowing.value = false
+        // Neon Tokyo OS: the card's picture grows into the player
+        if (!asMusic) com.lumera.app.youtube.ui.YtFlight.launch(video)
         // Neon Tokyo OS: a Short plays as Shorts do, the rest of its row after it
         if (NeonOs.active && video.isShorts && !asMusic) {
             YtPlayback.playShorts(this, video, row?.items?.dropWhile { it.key != video.key }?.drop(1).orEmpty())
@@ -1218,6 +1223,21 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.controlsHoldForTest = intent.getIntExtra("controls_hold", 0).coerceIn(0, 120) * 1000L
             android.util.Log.i("NeonYouTube", "test hook: controls held ${com.lumera.app.youtube.ui.controlsHoldForTest / 1000} s")
             intent.removeExtra("controls_hold")
+        }
+        // Neon Tokyo OS test hooks: an opening video's name stays (`--ei opening_hold 20`), the card's
+        // picture stops part of the way (`--ei flight_hold 45`, 100 lets it go on), and a card rested
+        // on asks for its streams though the stand-in plays in their place
+        if (intent?.hasExtra("opening_hold") == true && ciBox) {
+            com.lumera.app.youtube.ui.openingHoldForTest = intent.getIntExtra("opening_hold", 0).coerceIn(0, 120) * 1000L
+            intent.removeExtra("opening_hold")
+        }
+        if (intent?.hasExtra("flight_hold") == true && ciBox) {
+            com.lumera.app.youtube.ui.YtFlight.holdAt = intent.getIntExtra("flight_hold", 100).coerceIn(1, 100) / 100f
+            intent.removeExtra("flight_hold")
+        }
+        if (intent?.hasExtra("warm_test") == true && ciBox) {
+            YtPlayback.warmForTest = intent.getBooleanExtra("warm_test", false)
+            intent.removeExtra("warm_test")
         }
         // Neon Tokyo OS test hook: the stats for nerds over the video (the CI's stats shot)
         if (intent?.hasExtra("stats") == true && ciBox) {
@@ -1583,8 +1603,17 @@ class YouTubeActivity : ComponentActivity() {
         val key = "${p.videoId}@${p.fps}"
         if (claimedFor == key) return
         claimedFor = key
-        val switched = com.lumera.app.os.HdmiModeOwner.claim(this, "youtube", p.fps, false, p.width, p.height)
-        android.util.Log.i("NeonYouTube", "frame rate ${p.videoId}: ${String.format(java.util.Locale.US, "%.3f", p.fps)} fps, ${if (switched) "the TV switches" else "the TV's mode stays"}")
+        // (a rate read from YouTube's rounded name alone never blanks a TV whose own mode shows it
+        // evenly; and 25 and 30 fps go out at twice that, each frame shown twice, so the deck and
+        // the pages over the video still move at the TV's full pace)
+        val own = com.lumera.app.os.HdmiModeOwner.uiMode(com.lumera.app.os.HdmiModeOwner.read(this).first, com.lumera.app.os.DisplayPrefs.uiPick(this))?.hz ?: 0f
+        val rate = when {
+            p.guessed && YtRates.fits(own, p.fps) -> own
+            p.fps in 24.9f..30.1f -> p.fps * 2f
+            else -> p.fps
+        }
+        val switched = com.lumera.app.os.HdmiModeOwner.claim(this, "youtube", rate, false, p.width, p.height)
+        android.util.Log.i("NeonYouTube", "frame rate ${p.videoId}: ${String.format(java.util.Locale.US, "%.3f", p.fps)} fps, ${if (switched) "the TV switches${if (YtPlayback.firstFrame.value == p.videoId) "" else " before the picture"}" else "the TV's mode stays"}")
         if (switched) holdForSwitch(p.videoId)
     }
 
@@ -1593,6 +1622,7 @@ class YouTubeActivity : ComponentActivity() {
         val player = YtPlayback.playerOrNull ?: return
         if (!player.playWhenReady) return
         player.pause()
+        YtPlayback.switching.value = videoId
         val dm = getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager
         val changed = kotlinx.coroutines.CompletableDeferred<Unit>()
         val listener = object : android.hardware.display.DisplayManager.DisplayListener {
@@ -1609,6 +1639,7 @@ class YouTubeActivity : ComponentActivity() {
                 delay(900)
             } finally {
                 dm.unregisterDisplayListener(listener)
+                if (YtPlayback.switching.value == videoId) YtPlayback.switching.value = null
             }
             if (YtPlayback.state.value.video?.id == videoId && !player.playWhenReady) player.play()
         }

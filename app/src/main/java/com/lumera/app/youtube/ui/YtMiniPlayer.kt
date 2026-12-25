@@ -317,16 +317,32 @@ internal object YtFocusSpot {
     var picture: androidx.compose.ui.geometry.Rect? = null
     var pictureCorner: androidx.compose.ui.unit.Dp = 0.dp
     internal var pictureOwner: Any? = null
+    /** Whose picture it is, where it came from and how much larger the focus draws it: what the card grows into the player from ([YtFlight]). */
+    var pictureId: String? = null
+    var pictureUrl: String? = null
+    var pictureKey: () -> coil.memory.MemoryCache.Key? = { null }
+    var pictureLift: Float = 1f
 }
 
 /** Neon Tokyo OS: tells [YtFocusSpot] where this card's picture is while the card has the focus. */
-internal fun Modifier.ytPictureSpot(focused: Boolean, corner: androidx.compose.ui.unit.Dp): Modifier = if (!com.lumera.app.os.NeonOs.active) this else this.composed {
+internal fun Modifier.ytPictureSpot(
+    focused: Boolean, corner: androidx.compose.ui.unit.Dp,
+    /** The video, its picture's address and its place in memory, and how much larger the focus draws it ([YtFlight]). */
+    id: String? = null, url: String? = null, key: () -> coil.memory.MemoryCache.Key? = { null }, lift: Float = 1f
+): Modifier = if (!com.lumera.app.os.NeonOs.active) this else this.composed {
     val me = remember { Any() }
-    androidx.compose.runtime.DisposableEffect(focused) {
-        onDispose { if (YtFocusSpot.pictureOwner === me) { YtFocusSpot.pictureOwner = null; YtFocusSpot.picture = null } }
+    val where = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    fun tell(c: androidx.compose.ui.layout.LayoutCoordinates) {
+        YtFocusSpot.pictureOwner = me; YtFocusSpot.picture = c.boundsInRoot(); YtFocusSpot.pictureCorner = corner
+        YtFocusSpot.pictureId = id; YtFocusSpot.pictureUrl = url; YtFocusSpot.pictureKey = key; YtFocusSpot.pictureLift = lift
+    }
+    androidx.compose.runtime.DisposableEffect(focused, id, url) {
+        if (focused) where[0]?.takeIf { it.isAttached }?.let { tell(it) }
+        onDispose { if (YtFocusSpot.pictureOwner === me) { YtFocusSpot.pictureOwner = null; YtFocusSpot.picture = null; YtFocusSpot.pictureId = null; YtFocusSpot.pictureUrl = null; YtFocusSpot.pictureKey = { null } } }
     }
     this.then(Modifier.onGloballyPositioned { c ->
-        if (focused) { YtFocusSpot.pictureOwner = me; YtFocusSpot.picture = c.boundsInRoot(); YtFocusSpot.pictureCorner = corner }
+        where[0] = c
+        if (focused) tell(c)
     })
 }
 

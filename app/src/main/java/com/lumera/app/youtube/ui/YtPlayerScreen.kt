@@ -139,6 +139,10 @@ import java.util.Locale
 
 /** How long the controls stay up after the last button while the video plays (YouTube's TV app: a few seconds). */
 private const val CONTROLS_HIDE_MS = 5_000L
+/** Neon Tokyo OS: how long a video's name stays over it once its picture came. */
+private const val OPENING_WORDS_MS = 2_800L
+/** CI hook: the opening's words stay this long, for an emulator that takes seconds a shot. */
+@Volatile internal var openingHoldForTest = 0L
 
 /**
  * Neon Tokyo OS test hook (`--ei controls_hold <s>`, the CI only): the controls stay up this long
@@ -228,7 +232,10 @@ fun YtPlayerScreen(
     }
 
     // (Neon Tokyo OS: a Short opens with its own words beside it rather than the controls over it)
-    var controls by remember { mutableStateOf(!(com.lumera.app.os.NeonOs.active && YtPlayback.state.value.shorts)) }
+    // (and a video just picked opens as itself, its name over it for a moment, not under a panel of
+    // buttons; one that plays already, back from the corner or from its song, opens with its deck:
+    // gap critic, 25 Dec)
+    var controls by remember { mutableStateOf(!(com.lumera.app.os.NeonOs.active && (YtPlayback.state.value.shorts || YtPlayback.state.value.loading))) }
     var upNext by remember { mutableStateOf(false) }
     // Neon Tokyo OS: more videos to browse while this one plays on in a frame ([WatchMore])
     val os = com.lumera.app.os.NeonOs.active
@@ -244,6 +251,13 @@ fun YtPlayerScreen(
     val browseIn = remember { androidx.compose.animation.core.Animatable(0f) }
     val deepIn = remember { androidx.compose.animation.core.Animatable(0f) }
     val browseShown by remember { derivedStateOf { browse || browseIn.value > 0f } }
+    // Neon Tokyo OS: a video opening: its still until its own first frame, its name and channel over
+    // it until a moment after ([OpeningStill], [PlayerHead])
+    val firstFrame by YtPlayback.firstFrame.collectAsState()
+    val switching by YtPlayback.switching.collectAsState()
+    val framed = !os || now.shorts || !now.showVideo || firstFrame == now.video?.id && switching != now.video?.id
+    var opening by remember { mutableStateOf(os && !controls && !now.shorts) }
+    LaunchedEffect(now.video?.id, now.loading) { if (os && now.loading && !now.shorts && !controls && !browse) opening = true }
     // The panel open over the video, and whether it was reached through the gear's settings
     // (Back then steps up to them) or straight from a button (Back goes to the controls)
     var menu by remember { mutableStateOf<Menu?>(null) }
@@ -325,10 +339,22 @@ fun YtPlayerScreen(
         )
     }
 
+    // Neon Tokyo OS: the opening's words go a moment after the picture came, and at once for the
+    // deck (which brings the same words with it), a panel, the rows or a page saying it can't play
+    if (os) {
+        val overOpening = controls || browse || menu != null || upNext || now.problem != null || now.shorts || now.countdown != null || now.endedAlone
+        val began = framed && !now.loading
+        LaunchedEffect(opening, overOpening, began) {
+            if (!opening) return@LaunchedEffect
+            if (overOpening) { opening = false; return@LaunchedEffect }
+            if (began) { delay(maxOf(OPENING_WORDS_MS, openingHoldForTest)); opening = false }
+        }
+    }
+
     // The clock only ticks while something on screen shows it
-    LaunchedEffect(controls, upNext, seekBubble != null) {
+    LaunchedEffect(controls, upNext, seekBubble != null, opening) {
         readClock()
-        while (controls || upNext || seekBubble != null) { delay(250); readClock() }
+        while (controls || upNext || seekBubble != null || opening) { delay(250); readClock() }
     }
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -914,24 +940,39 @@ fun YtPlayerScreen(
         )
 
         // Loading: the video's own picture, dim, with the neon ring running over it
-        val waiting = now.loading || startBuffering
-        AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(420))) {
+        // (Neon Tokyo OS: until its first frame is on the screen, not only until it could be: the
+        // still gave way to a black screen in between)
+        val waiting = now.loading || startBuffering || !framed
+        AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(if (os) 240 else 420))) {
             // (Neon Tokyo OS: on the video's own frame when the page below has drawn it in, so the
             // ring stands in the video's middle, not the screen's: looks critic round 10, m-91)
             Box(Modifier.fillMaxSize().then(if (os) Modifier.graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value) } else Modifier), contentAlignment = Alignment.Center) {
-                // (Neon Tokyo OS: the picture plainly there, round 28 read the waiting player as
-                // ~90 % dark under the controls' own scrims)
-                val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
-                now.video?.let { v ->
-                    // (a Short waits as its upright self in the middle, not its wide still cropped
-                    // across the screen behind the dark sides: looks critic round 15, m-110)
-                    if (os && now.shorts) AsyncImage(v.thumb ?: v.wideThumb, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxHeight().aspectRatio(9f / 16f).graphicsLayer { alpha = 0.78f })
-                    else AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (osWait) 0.78f else 0.35f })
+                // (Neon Tokyo OS: the video's own picture, whole and clear: it is what the card grew
+                // into and what the first frame takes the place of; the head's and the deck's own
+                // shades carry the words. Nothing here while the card's picture is still on its way)
+                if (os) {
+                    val v = now.video
+                    if (v != null) Box(
+                        (if (now.shorts) Modifier.fillMaxHeight().aspectRatio(9f / 16f) else Modifier.fillMaxSize())
+                            .graphicsLayer { alpha = if (YtFlight.flight != null) 0f else 1f }
+                    ) { OpeningStill(v.id, upright = now.shorts, thumb = v.thumb) }
+                    // (a light along the place of the seek line once the wait is one; with the deck up
+                    // the ring goes round Play)
+                    val slow by androidx.compose.runtime.produceState(false, v?.id) { value = false; delay(700); value = true }
+                    androidx.compose.animation.AnimatedVisibility(slow && !controls && !browseShown && !now.shorts, enter = fadeIn(tween(240)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomCenter)) {
+                        OpeningLine(Modifier.padding(start = 56.dp, end = 56.dp, bottom = 46.dp).fillMaxWidth().height(3.dp))
+                    }
+                    // (a Short, and the small frame over the rows, wait with the ring)
+                    if (slow && (now.shorts || browseShown) && !controls) NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
+                } else {
+                    val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
+                    now.video?.let { v ->
+                        AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (osWait) 0.78f else 0.35f })
+                    }
+                    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, if (osWait) Color(0x73000000) else Color(0xCC000000)))))
+                    // OS: with the controls up the ring goes round Play, never a second one in the middle
+                    if (!(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) NeonSpinner(size = 72.dp)
                 }
-                Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, if (osWait) Color(0x73000000) else Color(0xCC000000)))))
-                // OS: with the controls up the ring goes round Play, never a second one in the middle
-                if (!(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) NeonSpinner(size = 72.dp)
             }
         }
         // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
@@ -1047,10 +1088,18 @@ fun YtPlayerScreen(
 
         // Neon Tokyo OS: the stats sit at the top left while the controls are away (the title is there with them)
         AnimatedVisibility(
-            os && statsForNerds.value && !controls && !browseShown && menu == null,
+            os && statsForNerds.value && !controls && !opening && !browseShown && menu == null,
             enter = fadeIn(tween(160)), exit = fadeOut(tween(200)),
             modifier = Modifier.align(Alignment.TopStart)
         ) { StatsForNerds() }
+
+        // Neon Tokyo OS: who and what plays: over the video as it opens, and with the deck, which
+        // comes up under the same words
+        // (a picture that stepped back for its chat has its name under it: only the deck brings this)
+        if (os) AnimatedVisibility(
+            (controls || opening && !chatAside && !browseShown && YtFlight.flight == null) && now.problem == null,
+            enter = fadeIn(tween(200)), exit = fadeOut(tween(320))
+        ) { Box(Modifier.fillMaxSize()) { PlayerHead(now) { clock } } }
 
         AnimatedVisibility(
             controls && now.problem == null,
@@ -1294,6 +1343,197 @@ private fun BoxScope.SidePanel(visible: Boolean, content: @Composable () -> Unit
     ) { content() }
 }
 
+/**
+ * Who and what plays, at the top left, and the clock at the right: the channel's picture, the title
+ * and the channel's line. On Neon Tokyo OS over the video while it opens, and with the deck.
+ */
+@Composable
+private fun PlayerHead(now: YtNowPlaying, clock: () -> Clock) {
+    // A little night along the top, deeper in a soft pool right under the words, so they hold over
+    // a bright picture and the picture's middle stays clear
+    if (com.lumera.app.os.NeonOs.active) {
+        Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.verticalGradient(0f to Color(0x6B000000), 0.5f to Color(0x2E000000), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().drawBehind {
+            val c1 = androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.07f)
+            // (round 40: still too light, "RICK" read through the channel line: deeper where the
+            // words are, the picture's middle as clear as before)
+            // (round 41: the lettering still read through: deeper where the words are, and flat, an
+            // ellipse along the lines of words rather than a disc, so the picture under it shows)
+            val r1 = size.width * 0.4f
+            scale(1f, 0.5f, pivot = c1) {
+                // (round 47: lighter, the words' own pool now carries them)
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.45f to Color.Black.copy(alpha = 0.3f), 0.78f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
+            }
+            // (tighter and deeper while the still waits: a poster's own lettering read through)
+            if (now.loading || clock().pos < 1000) {
+                val c4 = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.13f)
+                val r4 = size.width * 0.2f
+                scale(1f, 0.55f, pivot = c4) {
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.7f), 0.5f to Color.Black.copy(alpha = 0.38f), 1f to Color.Transparent, center = c4, radius = r4), r4, c4)
+                }
+            }
+        })
+    }
+    val edge = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter
+    Row(Modifier.padding(start = edge, top = 40.dp, end = edge), verticalAlignment = Alignment.CenterVertically) {
+        val os = com.lumera.app.ui.motion.NeonMotion.enabled
+        if (now.channelAvatar != null && !(os && com.lumera.app.os.NeonOs.active)) {
+            AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
+            Spacer(Modifier.width(16.dp))
+        } else if (os) {
+            // Neon Tokyo OS: while the video's page loads, quiet shapes stand where its words will
+            // be; the channel's picture keeps its place until it comes, so the title never
+            // jumps over when it does (round 22: 85 px)
+            val breath = loadingBreath()
+            // Once the channel's name is there, its initial on its colour holds the place, so the
+            // disc never reads as a hole (round 23: an empty dark disc)
+            val who = now.channel.trim()
+            Box(
+                Modifier.size(48.dp).graphicsLayer { alpha = if (now.title.isBlank()) breath.value else 1f }.clip(CircleShape)
+                    .background(
+                        if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
+                        else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                // (Neon Tokyo OS: the initial only once no picture is coming, an empty dark disc
+                // while one is asked or loading, so a letter never gives way to a face: looks
+                // critic round 39, m-72/m-74)
+                var letterOk by remember(now.video?.id, who) { mutableStateOf(!com.lumera.app.os.NeonOs.active) }
+                if (who.isNotEmpty()) { if (letterOk) Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold)) }
+                // (the title there and no channel: YouTube's mark, not an empty disc; looks critic round 10)
+                else if (now.title.isNotBlank()) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
+                // (Neon Tokyo OS: the channel's picture over its initial, so a picture slow to
+                // come, or never coming, leaves the initial rather than an empty spot: looks
+                // critic round 20, m-72)
+                // (and with the video's details refused, the picture its channel's page already
+                // found, else the artist's round picture from YouTube Music's Artists search, as
+                // the channel's page has it: looks critic round 32 found a letter here while the
+                // same channel's face showed on its page, m-72/m-104)
+                val pic by androidx.compose.runtime.produceState<String?>(null, now.video?.id, now.channelAvatar, who) {
+                    value = now.channelAvatar ?: now.channelId?.let { ChannelPictures.of(it) }
+                    if (value != null) return@produceState
+                    if (who.isBlank() || !com.lumera.app.os.NeonOs.active) { letterOk = true; return@produceState }
+                    // (asked at once, not after 1.5 s: the details' own picture, when it comes,
+                    // starts this again and wins; looks critic round 34 found the letter there
+                    // for seconds)
+                    // (the channel's own page asked beside the artist search, not after it, and a
+                    // channel that is no artist's waits for it alone: a creator's face took 10 to
+                    // 20 s; function critic round 43)
+                    val ownPage: kotlinx.coroutines.Deferred<String?>? = now.channelId?.takeIf { it.startsWith("UC") }?.let { id ->
+                        async { kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.channelAvatar(id) }.getOrNull() } }
+                    }
+                    val bare = who.substringBefore(" - Topic").trim()
+                    val artistKind = who.endsWith(" - Topic") || now.music || now.songMode || now.video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music
+                    if (!artistKind && ownPage != null) ownPage.await()?.let { url ->
+                        value = url
+                        now.channelId?.let { ChannelPictures.keep(it, url) }
+                        android.util.Log.i("NeonYouTube", "player: channel picture for $bare from its own page")
+                        return@produceState
+                    }
+                    delay(250)
+                    val artists = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(who, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
+                    // (by its id, or by its name only where the channel is an artist's (a Topic
+                    // channel, a song): a creator sharing an artist's name got the artist's face,
+                    // kept for the channel page and search too; function critic round 33)
+                    val byId = artists.firstOrNull { it.id == now.channelId }
+                    val artistLike = who.endsWith(" - Topic") || now.music || now.songMode || now.video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music
+                    val same = byId ?: artists.firstOrNull { artistLike && it.title.trim().equals(bare, ignoreCase = true) }
+                    same?.thumb?.takeIf { it.isNotBlank() }?.replace(Regex("""=w\d+-h\d+"""), "=w240-h240")?.let { url ->
+                        value = url
+                        if (byId != null) now.channelId?.let { ChannelPictures.keep(it, url) }
+                        android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube Music's artist")
+                    }
+                    // (and else YouTube's own search for the channel, its channel card of that very
+                    // name: a creator, not an artist, kept its letter all session though its page
+                    // had its face; looks critic round 40, m-72/m-104)
+                    // (signed out only: a search asked for the account would stand in its YouTube
+                    // search history; function critic round 41)
+                    // (the channel's own page read signed out, its round picture with its banner,
+                    // before any search: signed in, a search would stand in the account's history;
+                    // function critic round 42)
+                    if (value == null) now.channelId?.let { id ->
+                        ownPage?.await()?.let { url ->
+                            value = url
+                            ChannelPictures.keep(id, url)
+                            android.util.Log.i("NeonYouTube", "player: channel picture for $bare from its own page")
+                        }
+                    }
+                    if (value == null && com.lumera.app.youtube.YtEngine.account.value == null) {
+                        val found = kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { com.lumera.app.youtube.YtEngine.search(bare).first() }.getOrNull() }.orEmpty().flatMap { it.items }
+                        val chan = found.firstOrNull { it.kind == com.lumera.app.youtube.YtVideo.Kind.Channel && (it.id == now.channelId || it.channelId == now.channelId && now.channelId != null || it.title.trim().equals(bare, ignoreCase = true)) }
+                        chan?.thumb?.takeIf { it.isNotBlank() }?.let { url ->
+                            value = if (url.startsWith("//")) "https:$url" else url
+                            // (kept for the channel only when the found card is that channel by its id:
+                            // a match by name alone shows now, never saved under another's id; function
+                            // critic round 41)
+                            val sure = now.channelId != null && (chan.id == now.channelId || chan.channelId == now.channelId)
+                            if (sure) ChannelPictures.keep(now.channelId!!, value!!)
+                            android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube's search")
+                        }
+                    }
+                    if (value == null) letterOk = true
+                }
+                // (faded in over the letter, not swapped: looks critic round 33, m-72/m-74)
+                if (pic != null && com.lumera.app.os.NeonOs.active) AsyncImage(
+                    coil.request.ImageRequest.Builder(LocalContext.current).data(pic).crossfade(200).build(), null,
+                    Modifier.matchParentSize().clip(CircleShape), onError = { letterOk = true }
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+        }
+        // Neon Tokyo OS: one line for the title, and the words fade in as they arrive instead of popping
+        val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(if (os) 360 else 200), label = "metaIn")
+        Box(Modifier.weight(1f)) {
+            val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
+            if (os && titleIn < 1f) {
+                val breath = loadingBreath()
+                Column(Modifier.graphicsLayer { alpha = (1f - titleIn) * breath.value }) {
+                    Box(Modifier.padding(top = 6.dp).width(420.dp).height(22.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.09f)))
+                    Box(Modifier.padding(top = 12.dp).width(240.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f)))
+                }
+            }
+            // (Neon Tokyo OS, round 47: the title's end stood on the poster's own lettering
+            // before the video played, m-71: a pool shaped to the words, as deep at the last
+            // word as at the first, reaching back under the channel's picture; deeper only
+            // while the still waits, lighter once the video itself plays)
+            val pool = if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(
+                // (round 49: deeper while the poster is up, until the video has played its
+                // first second, a failed one too: "RICK" still read under the title)
+                alpha = { if (now.loading || clock().pos < 1000) 0.74f else 0.4f },
+                // (critic round 4: the right and lower edges still read as a box's: a longer
+                // feather there, out to nothing well past the last word)
+                padStart = 96.dp, padEnd = 132.dp, padY = 36.dp
+            ) else Modifier
+            // (beside its chat the words end inside the picture they stand on; run 748, m-107)
+            val narrow = os && chatBesideOn.value && !now.shorts && now.chatKey != null && chatShown(now)
+            if (!os || titleIn > 0f) Column((if (narrow) Modifier.widthIn(max = 430.dp) else Modifier).then(pool)) {
+                // (dealt by Home's "Play something": which of the evening's it is; looks critic
+                // round 44 found nothing saying it was picked, m-120)
+                val dealt = if (os) remember(now.video?.id) { com.lumera.app.youtube.YtPlayback.eveningPlace(now.video?.id) } else null
+                if (dealt != null) Text(dealt.uppercase(), style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1, modifier = Modifier.padding(bottom = 3.dp))
+                CutText(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
+                val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).map { if (os) it.trim() else it }.filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
+                // the channel alone is already worth reading: dimmed only a little until the views and date come
+                val metaStyle = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }
+                // (Neon Tokyo OS: the views and the date fade in after the channel's name, which
+                // stays where it stands, never the line set again: looks critic round 36, m-72/m-74)
+                if (os && now.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(now.channel.trim(), style = metaStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 420.dp))
+                    // (and where it went on from, for the minute the deck offers Start over)
+                    val from = if (now.resumedFrom > 0) "Resumed at ${formatDuration(now.resumedFrom)}" else ""
+                    val facts = listOf(from, now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
+                    if (facts.isNotEmpty()) CutText("  ·  $facts", style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).graphicsLayer { alpha = if (from.isNotEmpty()) 1f else metaIn })
+                }
+                else CutText(meta, style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
+            }
+        }
+        // Neon Tokyo OS: the title ends well clear of the clock
+        if (os) Spacer(Modifier.width(32.dp))
+        WallClock()
+    }
+}
+
 @Composable
 private fun ControlDeck(
     now: YtNowPlaying,
@@ -1333,7 +1573,8 @@ private fun ControlDeck(
         // (deeper in the OS since round 37: the title's line stood at luma 105 over a bright video)
         // (lighter again in the OS, 2026-12-19: Adrian found the player too dark and wanted more
         // of the video seen; the words carry their own soft shadow instead)
-        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.verticalGradient(0f to Color(0x6B000000), 0.5f to Color(0x2E000000), 1f to Color.Transparent)))
+        // (Neon Tokyo OS: the top's own shade came with the words: [PlayerHead])
+        if (com.lumera.app.os.NeonOs.active) {}
         else if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color(0xEB000000), 0.45f to Color(0xB3000000), 1f to Color.Transparent)))
         else Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
         // (OS: the night reaches the buttons' row, so they and the times hold over a bright picture,
@@ -1345,16 +1586,6 @@ private fun ControlDeck(
         // at the top left and the time at the foot, so the middle of the picture stays clear
         // (round 39: the channel's line sat on the video's own grey lettering)
         if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxSize().drawBehind {
-            val c1 = androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.07f)
-            // (round 40: still too light, "RICK" read through the channel line: deeper where the
-            // words are, the picture's middle as clear as before)
-            // (round 41: the lettering still read through: deeper where the words are, and flat, an
-            // ellipse along the lines of words rather than a disc, so the picture under it shows)
-            val r1 = size.width * 0.4f
-            scale(1f, 0.5f, pivot = c1) {
-                // (round 47: lighter, the words' own pool now carries them)
-                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.45f to Color.Black.copy(alpha = 0.3f), 0.78f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
-            }
             // (round 48: "0:00" and the line's dot stood on the poster's "4K" before the video
             // played: wider along the line and deeper while the still waits)
             val waitingNow = now.loading || clock().pos < 1000
@@ -1373,11 +1604,6 @@ private fun ControlDeck(
                 scale(1f, 0.6f, pivot = c3) {
                     drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.72f), 0.5f to Color.Black.copy(alpha = 0.4f), 1f to Color.Transparent, center = c3, radius = r3), r3, c3)
                 }
-                val c4 = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.13f)
-                val r4 = size.width * 0.2f
-                scale(1f, 0.55f, pivot = c4) {
-                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.7f), 0.5f to Color.Black.copy(alpha = 0.38f), 1f to Color.Transparent, center = c4, radius = r4), r4, c4)
-                }
             }
         })
 
@@ -1385,162 +1611,9 @@ private fun ControlDeck(
         // every frame the seek bar moves)
         // (Neon Tokyo OS: the title, its mark and the clock on the OS's keylines, as the deck below
         // is; round 37 found them 22 px outside the seek line at both ends)
-        val edge = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter
-        Row(Modifier.padding(start = edge, top = 40.dp, end = edge), verticalAlignment = Alignment.CenterVertically) {
-            val os = com.lumera.app.ui.motion.NeonMotion.enabled
-            if (now.channelAvatar != null && !(os && com.lumera.app.os.NeonOs.active)) {
-                AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
-                Spacer(Modifier.width(16.dp))
-            } else if (os) {
-                // Neon Tokyo OS: while the video's page loads, quiet shapes stand where its words will
-                // be; the channel's picture keeps its place until it comes, so the title never
-                // jumps over when it does (round 22: 85 px)
-                val breath = loadingBreath()
-                // Once the channel's name is there, its initial on its colour holds the place, so the
-                // disc never reads as a hole (round 23: an empty dark disc)
-                val who = now.channel.trim()
-                Box(
-                    Modifier.size(48.dp).graphicsLayer { alpha = if (now.title.isBlank()) breath.value else 1f }.clip(CircleShape)
-                        .background(
-                            if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
-                            else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // (Neon Tokyo OS: the initial only once no picture is coming, an empty dark disc
-                    // while one is asked or loading, so a letter never gives way to a face: looks
-                    // critic round 39, m-72/m-74)
-                    var letterOk by remember(now.video?.id, who) { mutableStateOf(!com.lumera.app.os.NeonOs.active) }
-                    if (who.isNotEmpty()) { if (letterOk) Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold)) }
-                    // (the title there and no channel: YouTube's mark, not an empty disc; looks critic round 10)
-                    else if (now.title.isNotBlank()) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
-                    // (Neon Tokyo OS: the channel's picture over its initial, so a picture slow to
-                    // come, or never coming, leaves the initial rather than an empty spot: looks
-                    // critic round 20, m-72)
-                    // (and with the video's details refused, the picture its channel's page already
-                    // found, else the artist's round picture from YouTube Music's Artists search, as
-                    // the channel's page has it: looks critic round 32 found a letter here while the
-                    // same channel's face showed on its page, m-72/m-104)
-                    val pic by androidx.compose.runtime.produceState<String?>(null, now.video?.id, now.channelAvatar, who) {
-                        value = now.channelAvatar ?: now.channelId?.let { ChannelPictures.of(it) }
-                        if (value != null) return@produceState
-                        if (who.isBlank() || !com.lumera.app.os.NeonOs.active) { letterOk = true; return@produceState }
-                        // (asked at once, not after 1.5 s: the details' own picture, when it comes,
-                        // starts this again and wins; looks critic round 34 found the letter there
-                        // for seconds)
-                        // (the channel's own page asked beside the artist search, not after it, and a
-                        // channel that is no artist's waits for it alone: a creator's face took 10 to
-                        // 20 s; function critic round 43)
-                        val ownPage: kotlinx.coroutines.Deferred<String?>? = now.channelId?.takeIf { it.startsWith("UC") }?.let { id ->
-                            async { kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.channelAvatar(id) }.getOrNull() } }
-                        }
-                        val bare = who.substringBefore(" - Topic").trim()
-                        val artistKind = who.endsWith(" - Topic") || now.music || now.songMode || now.video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music
-                        if (!artistKind && ownPage != null) ownPage.await()?.let { url ->
-                            value = url
-                            now.channelId?.let { ChannelPictures.keep(it, url) }
-                            android.util.Log.i("NeonYouTube", "player: channel picture for $bare from its own page")
-                            return@produceState
-                        }
-                        delay(250)
-                        val artists = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(who, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
-                        // (by its id, or by its name only where the channel is an artist's (a Topic
-                        // channel, a song): a creator sharing an artist's name got the artist's face,
-                        // kept for the channel page and search too; function critic round 33)
-                        val byId = artists.firstOrNull { it.id == now.channelId }
-                        val artistLike = who.endsWith(" - Topic") || now.music || now.songMode || now.video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music
-                        val same = byId ?: artists.firstOrNull { artistLike && it.title.trim().equals(bare, ignoreCase = true) }
-                        same?.thumb?.takeIf { it.isNotBlank() }?.replace(Regex("""=w\d+-h\d+"""), "=w240-h240")?.let { url ->
-                            value = url
-                            if (byId != null) now.channelId?.let { ChannelPictures.keep(it, url) }
-                            android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube Music's artist")
-                        }
-                        // (and else YouTube's own search for the channel, its channel card of that very
-                        // name: a creator, not an artist, kept its letter all session though its page
-                        // had its face; looks critic round 40, m-72/m-104)
-                        // (signed out only: a search asked for the account would stand in its YouTube
-                        // search history; function critic round 41)
-                        // (the channel's own page read signed out, its round picture with its banner,
-                        // before any search: signed in, a search would stand in the account's history;
-                        // function critic round 42)
-                        if (value == null) now.channelId?.let { id ->
-                            ownPage?.await()?.let { url ->
-                                value = url
-                                ChannelPictures.keep(id, url)
-                                android.util.Log.i("NeonYouTube", "player: channel picture for $bare from its own page")
-                            }
-                        }
-                        if (value == null && com.lumera.app.youtube.YtEngine.account.value == null) {
-                            val found = kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { com.lumera.app.youtube.YtEngine.search(bare).first() }.getOrNull() }.orEmpty().flatMap { it.items }
-                            val chan = found.firstOrNull { it.kind == com.lumera.app.youtube.YtVideo.Kind.Channel && (it.id == now.channelId || it.channelId == now.channelId && now.channelId != null || it.title.trim().equals(bare, ignoreCase = true)) }
-                            chan?.thumb?.takeIf { it.isNotBlank() }?.let { url ->
-                                value = if (url.startsWith("//")) "https:$url" else url
-                                // (kept for the channel only when the found card is that channel by its id:
-                                // a match by name alone shows now, never saved under another's id; function
-                                // critic round 41)
-                                val sure = now.channelId != null && (chan.id == now.channelId || chan.channelId == now.channelId)
-                                if (sure) ChannelPictures.keep(now.channelId!!, value!!)
-                                android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube's search")
-                            }
-                        }
-                        if (value == null) letterOk = true
-                    }
-                    // (faded in over the letter, not swapped: looks critic round 33, m-72/m-74)
-                    if (pic != null && com.lumera.app.os.NeonOs.active) AsyncImage(
-                        coil.request.ImageRequest.Builder(LocalContext.current).data(pic).crossfade(200).build(), null,
-                        Modifier.matchParentSize().clip(CircleShape), onError = { letterOk = true }
-                    )
-                }
-                Spacer(Modifier.width(16.dp))
-            }
-            // Neon Tokyo OS: one line for the title, and the words fade in as they arrive instead of popping
-            val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(if (os) 360 else 200), label = "metaIn")
-            Box(Modifier.weight(1f)) {
-                val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
-                if (os && titleIn < 1f) {
-                    val breath = loadingBreath()
-                    Column(Modifier.graphicsLayer { alpha = (1f - titleIn) * breath.value }) {
-                        Box(Modifier.padding(top = 6.dp).width(420.dp).height(22.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.09f)))
-                        Box(Modifier.padding(top = 12.dp).width(240.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f)))
-                    }
-                }
-                // (Neon Tokyo OS, round 47: the title's end stood on the poster's own lettering
-                // before the video played, m-71: a pool shaped to the words, as deep at the last
-                // word as at the first, reaching back under the channel's picture; deeper only
-                // while the still waits, lighter once the video itself plays)
-                val pool = if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(
-                    // (round 49: deeper while the poster is up, until the video has played its
-                    // first second, a failed one too: "RICK" still read under the title)
-                    alpha = { if (now.loading || clock().pos < 1000) 0.74f else 0.4f },
-                    // (critic round 4: the right and lower edges still read as a box's: a longer
-                    // feather there, out to nothing well past the last word)
-                    padStart = 96.dp, padEnd = 132.dp, padY = 36.dp
-                ) else Modifier
-                // (beside its chat the words end inside the picture they stand on; run 748, m-107)
-                val narrow = os && chatBesideOn.value && !now.shorts && now.chatKey != null && chatShown(now)
-                if (!os || titleIn > 0f) Column((if (narrow) Modifier.widthIn(max = 430.dp) else Modifier).then(pool)) {
-                    // (dealt by Home's "Play something": which of the evening's it is; looks critic
-                    // round 44 found nothing saying it was picked, m-120)
-                    val dealt = if (os) remember(now.video?.id) { com.lumera.app.youtube.YtPlayback.eveningPlace(now.video?.id) } else null
-                    if (dealt != null) Text(dealt.uppercase(), style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1, modifier = Modifier.padding(bottom = 3.dp))
-                    CutText(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
-                    val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).map { if (os) it.trim() else it }.filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
-                    // the channel alone is already worth reading: dimmed only a little until the views and date come
-                    val metaStyle = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }
-                    // (Neon Tokyo OS: the views and the date fade in after the channel's name, which
-                    // stays where it stands, never the line set again: looks critic round 36, m-72/m-74)
-                    if (os && now.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(now.channel.trim(), style = metaStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 420.dp))
-                        val facts = listOf(now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
-                        if (facts.isNotEmpty()) CutText("  ·  $facts", style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).graphicsLayer { alpha = metaIn })
-                    }
-                    else CutText(meta, style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
-                }
-            }
-            // Neon Tokyo OS: the title ends well clear of the clock
-            if (os) Spacer(Modifier.width(32.dp))
-            WallClock()
-        }
+        // (Neon Tokyo OS: a piece of its own, [PlayerHead]: a video opens with it alone, and the deck
+        // comes up under the same words without moving them)
+        if (!com.lumera.app.os.NeonOs.active) PlayerHead(now, clock)
 
         // (Neon Tokyo OS: the same 60 dp margins as the film player's controls, round 19 measured 40 here)
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter, vertical = 40.dp)) {

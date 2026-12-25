@@ -260,6 +260,83 @@ object YtPlayback {
      */
     private class Prefetched(val id: String, val formats: MediaItemFormatInfo, val at: Long)
     private var prefetched: Prefetched? = null
+
+    // ---- Neon Tokyo OS: from OK to the picture ----
+
+    /** The video whose first frame is on the screen (its still stands until then). */
+    private val _firstFrame = MutableStateFlow<String?>(null)
+    val firstFrame: StateFlow<String?> = _firstFrame.asStateFlow()
+    /** When what plays was asked for, and whether its streams were read ahead: for the log. */
+    private var askedAt = 0L
+    private var askedWarm = false
+
+    /** The video waiting while the TV changes to its frame rate, dark for a moment (its still stands through it). */
+    val switching = MutableStateFlow<String?>(null)
+
+    private fun firstFrameShown(told: Boolean) {
+        val id = _state.value.video?.id ?: return
+        if (_firstFrame.value == id) return
+        _firstFrame.value = id
+        if (askedAt > 0L) Log.i("NeonYouTube", "opening: first frame of $id after ${android.os.SystemClock.uptimeMillis() - askedAt} ms, ${if (askedWarm) "warm" else "cold"}${if (told) "" else " (never told)"}")
+        askedAt = 0L
+    }
+
+    /** Streams asked for while their cards were rested on, the four last, good for twenty minutes. */
+    private val warmed = LinkedHashMap<String, Prefetched>()
+    private var warmJob: Job? = null
+    private var warmFor: String? = null
+    private val warmTimes = ArrayDeque<Long>()
+
+    /**
+     * Neon Tokyo OS: a card rested on asks for its video's streams ahead, so OK starts it without
+     * the wait (gap critic, 25 Dec). One at a time, twelve a minute at most, never while a video
+     * plays, and never for what is live or was asked for already.
+     */
+    fun warm(video: YtVideo) {
+        if (!com.lumera.app.os.NeonOs.active || standIn != null && !warmForTest) return
+        val s = _state.value
+        val player = exo
+        if (!video.playable || video.isLive || video.isUpcoming || video.kind == YtVideo.Kind.Music || video.id == s.video?.id && player?.playbackState != Player.STATE_IDLE) return
+        if (warmFor == video.id && warmJob?.isActive == true || warmed[video.id]?.let { System.currentTimeMillis() - it.at < 20 * 60_000L } == true) return
+        if (loadJob?.isActive == true && s.loading || recoverJob?.isActive == true || prefetchJob?.isActive == true) return
+        if (player != null && player.isPlaying && !s.songMode) return
+        val now = android.os.SystemClock.uptimeMillis()
+        while (warmTimes.isNotEmpty() && now - warmTimes.first() > 60_000L) warmTimes.removeFirst()
+        if (warmTimes.size >= 12) return
+        warmTimes.addLast(now)
+        warmJob?.cancel()
+        warmFor = video.id
+        warmJob = scope.launch {
+            val f = runCatching { YtEngine.formats(video.id) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            val good = f != null && !f.isUnplayable && f.containsMedia() && !f.isLive && fullQuality(f)
+            Log.i("NeonYouTube", "warm: ${video.id} ${if (good) "ready" else "not to be had"} after ${android.os.SystemClock.uptimeMillis() - now} ms")
+            if (!good) return@launch
+            warmed.remove(video.id)
+            warmed[video.id] = Prefetched(video.id, f!!, System.currentTimeMillis())
+            while (warmed.size > 4) warmed.remove(warmed.keys.first())
+            knock(f)
+        }
+    }
+
+    /** The CI's stand-in takes the streams' place; its test of the rest itself asks all the same. */
+    @Volatile var warmForTest = false
+
+    /** The way to the server that sends [f]'s streams, opened ahead (as YouTube's own page does): its first piece then comes at once. */
+    private fun knock(f: MediaItemFormatInfo) {
+        val url = f.adaptiveFormats?.firstOrNull { !it.url.isNullOrBlank() }?.url ?: return
+        val host = runCatching { Uri.parse(url).host }.getOrNull()?.takeIf { it.endsWith(".googlevideo.com") } ?: return
+        val ask = okhttp3.Request.Builder().url("https://$host/generate_204").build()
+        http.newCall(ask).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
+        })
+    }
+
+    /** [id]'s streams read ahead while its card was rested on, waited for when they are on their way. */
+    private suspend fun takeWarmed(id: String): MediaItemFormatInfo? {
+        if (warmFor == id) warmJob?.takeIf { it.isActive }?.let { j -> kotlinx.coroutines.withTimeoutOrNull(8_000L) { j.join() } }
+        return warmed.remove(id)?.takeIf { System.currentTimeMillis() - it.at < 20 * 60_000L }?.formats
+    }
     private var prefetchJob: Job? = null
 
     /** Keeps the media session (Neon Home's now-playing card, the remote's media keys) alive while there is something to play. */
@@ -378,6 +455,10 @@ object YtPlayback {
                 // puts the end card away: it stayed over the video played again from the session)
                 if (isPlaying && (_state.value.endedAlone || _state.value.findingNext)) _state.update { it.copy(endedAlone = false, findingNext = false) }
                 if (isPlaying) {
+                    // (a stream with sound alone, or a frame never told of: the still never stands for good)
+                    if (com.lumera.app.os.NeonOs.active && _firstFrame.value != _state.value.video?.id && _state.value.showVideo) _state.value.video?.id?.let { id ->
+                        scope.launch { delay(2_500); if (_state.value.video?.id == id && exo?.isPlaying == true) firstFrameShown(told = false) }
+                    }
                     startTicking(); failedInARow = 0
                     if (outputGoodSince == 0L) outputGoodSince = android.os.SystemClock.uptimeMillis()
                     // (Neon Tokyo OS: when a live stream began to play here, for its end card and
@@ -395,6 +476,8 @@ object YtPlayback {
             }
 
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) = showPlayingQuality()
+
+            override fun onRenderedFirstFrame() = firstFrameShown(told = true)
 
             override fun onPlayerError(error: PlaybackException) {
                 Log.w(TAG, "player error ${_state.value.video?.id}: ${error.errorCodeName}", error)
@@ -558,6 +641,9 @@ object YtPlayback {
         // History; reset before, it never did; function critic round 36)
         liveSince = 0L
         loadJob?.cancel()
+        // (another card's streams still on their way hold up this one's: the engine asks for one at a time)
+        if (warmFor != video.id) warmJob?.cancel()
+        if (!continued) { _firstFrame.value = null; askedAt = android.os.SystemClock.uptimeMillis(); askedWarm = false }
         skippedOnce.clear()
         recoverJob?.cancel()
         recoveries = 0
@@ -661,7 +747,8 @@ object YtPlayback {
                 return@launch
             }
             val formats = continuedFormats
-                ?: takePrefetched(video.id)?.also { Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
+                ?: takePrefetched(video.id)?.also { askedWarm = true; Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
+                ?: takeWarmed(video.id)?.also { askedWarm = true; Log.i("NeonYouTube", "warm: ${video.id} starts from what its card asked for") }
                 ?: fetchFormats(video)
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
                 // (Neon Tokyo OS: a song read ahead plays though YouTube didn't answer for it now)
@@ -725,8 +812,9 @@ object YtPlayback {
                 moveOnFromProblem(video)
                 return@launch
             }
-            // Neon Tokyo OS: the thumbnails along it, for the seek bar's preview
-            if (com.lumera.app.os.NeonOs.active && !video.isLive) {
+            // Neon Tokyo OS: the thumbnails along it, for the seek bar's preview (beside the start,
+            // not before it: nothing needs them before a key is pressed)
+            if (com.lumera.app.os.NeonOs.active && !video.isLive) launch {
                 val board = runCatching { withContext(Dispatchers.IO) { YtStoryboard.of(formats.createStoryboard()) } }.getOrNull()
                 if (board != null) _state.update { if (it.video?.id == video.id) it.copy(storyboard = board) else it }
             }
@@ -754,6 +842,8 @@ object YtPlayback {
             } else {
                 player.prepare()
                 player.playWhenReady = true
+                // (after Play is asked: a TV that has to change its mode holds the start for it)
+                if (os && source != null) foretellPicture(context, video, formats.channelId ?: video.channelId)
             }
             // subtitles ride in the manifest the engine writes; the other stream kinds carry none
             val inManifest = formats.containsDashFormats() && !(formats.isLive && formats.containsHlsUrl())
@@ -1358,7 +1448,11 @@ object YtPlayback {
      * What the video's picture is once its own frame rate is measured, for the TV's mode
      * (YouTubeActivity hands it to HdmiModeOwner). Null: nothing to match (sound only, stopped).
      */
-    data class Picture(val videoId: String, val fps: Float, val width: Int, val height: Int, val hdr: Boolean)
+    data class Picture(
+        val videoId: String, val fps: Float, val width: Int, val height: Int, val hdr: Boolean,
+        /** Foretold by YouTube's rounded name alone ([YtRates]): a TV that shows it evenly already is left alone. */
+        val guessed: Boolean = false
+    )
     private val _picture = MutableStateFlow<Picture?>(null)
     val picture: StateFlow<Picture?> = _picture.asStateFlow()
 
@@ -1369,6 +1463,34 @@ object YtPlayback {
         var last = -1L
     }
     @Volatile private var rateRun: RateRun? = null
+    /** The video whose rate was foretold before its first frame and not measured yet ([YtRates]). */
+    private var foretoldFor: String? = null
+    /** What the streams of the video being opened are named, read with its manifest (off the main thread). */
+    private class NamedPicture(val videoId: String, val fps: Float, val width: Int, val height: Int, val hdr: Boolean)
+    @Volatile private var namedPicture: NamedPicture? = null
+
+    private fun namePicture(video: YtVideo, manifest: androidx.media3.exoplayer.dash.manifest.DashManifest) {
+        namedPicture = null
+        if (manifest.periodCount < 1) return
+        val streams = manifest.getPeriod(0).adaptationSets.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { it.representations }.map { it.format }
+        val best = streams.maxByOrNull { it.width.toLong() * it.height } ?: return
+        val fps = streams.maxOf { it.frameRate }
+        if (fps <= 0f || best.width <= 0) return
+        namedPicture = NamedPicture(video.id, fps, best.width, best.height, YtAv.isHdr(best.codecs))
+    }
+
+    /** Neon Tokyo OS: the TV's mode asked for before the first frame, while the video still loads behind its still. */
+    private fun foretellPicture(context: Context, video: YtVideo, channelId: String?) {
+        foretoldFor = null
+        val named = namedPicture?.takeIf { it.videoId == video.id } ?: return
+        // (upright videos leave the TV's mode as it is)
+        if (!_state.value.showVideo || named.height > named.width) return
+        val told = YtRates.foretell(named.fps, YtRates.learned(context, channelId, named.fps)) ?: return
+        foretoldFor = video.id
+        rateRun = null
+        Log.i("NeonYouTube", "frame rate ${video.id}: ${"%.3f".format(java.util.Locale.US, told.fps)} fps foretold (${if (told.learned) "its channel's own" else "YouTube names it ${named.fps.toInt()}"}), before the picture")
+        _picture.value = Picture(video.id, told.fps, named.width, named.height, named.hdr, guessed = !told.learned)
+    }
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** On the player's own thread, every frame about to show; only times frames while a run is open. */
@@ -1395,6 +1517,13 @@ object YtPlayback {
     private fun showPicture(run: RateRun, fps: Float, how: String) {
         if (_state.value.video?.id != run.videoId || !_state.value.showVideo) return
         Log.i("NeonYouTube", "frame rate ${run.videoId}: ${"%.3f".format(java.util.Locale.US, fps)} fps ($how), ${run.width}x${run.height}${if (run.hdr) " HDR" else ""}")
+        // (measured: the channel's next video is foretold by it. This one plays on in the mode it
+        // began in: a switch now would blank a picture already playing, for one frame in forty
+        // seconds. Only a rate foretold plainly wrong is put right)
+        if (how.startsWith("measured")) app?.let { YtRates.learn(it, _state.value.channelId ?: _state.value.video?.channelId, run.bestFps, fps) }
+        val told = _picture.value?.takeIf { it.videoId == run.videoId && foretoldFor == run.videoId }
+        foretoldFor = null
+        if (told != null && YtRates.sameName(told.fps, fps)) return
         _picture.value = Picture(run.videoId, fps, run.width, run.height, run.hdr)
     }
 
@@ -1404,7 +1533,7 @@ object YtPlayback {
         val s = _state.value
         val id = s.video?.id ?: return
         if (!s.showVideo) { dropPicture(); return }
-        if (_picture.value?.videoId == id || rateRun?.videoId == id) return
+        if (_picture.value?.videoId == id && foretoldFor != id || rateRun?.videoId == id) return
         val formats = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
             .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g.getTrackFormat(it) } }
         val best = formats.maxByOrNull { it.width.toLong() * it.height } ?: return
@@ -1427,6 +1556,7 @@ object YtPlayback {
 
     private fun dropPicture() {
         rateRun = null
+        foretoldFor = null
         if (_picture.value != null) _picture.value = null
     }
 
@@ -2076,7 +2206,7 @@ object YtPlayback {
                 HlsMediaSource.Factory(data).createMediaSource(item.setUri(formats.hlsManifestUrl).build())
             formats.containsDashFormats() -> {
                 val parsed = formats.createMpdStream().use { DashManifestParser().parse(Uri.parse("https://www.youtube.com/"), it) }
-                val manifest = if (com.lumera.app.os.NeonOs.active) fitDynamicRange(parsed, video) else parsed
+                val manifest = if (com.lumera.app.os.NeonOs.active) fitDynamicRange(parsed, video).also { namePicture(video, it) } else parsed
                 DashMediaSource.Factory(DefaultDashChunkSource.Factory(data), data)
                     .createMediaSource(manifest, item.setUri(Uri.parse("https://www.youtube.com/watch?v=${video.id}")).build())
             }

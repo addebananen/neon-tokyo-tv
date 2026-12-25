@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,10 +57,15 @@ import com.lumera.app.youtube.HomeLead
 @Composable
 internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -> Unit, onSomething: (() -> Unit)?, onFocused: () -> Unit) {
     val v = lead.video
+    // (with Play in focus the picture grows into the player, as a card's does: [YtFlight])
+    var playLit by remember(v.id) { mutableStateOf(false) }
+    // (what Home leads with is what is most likely played: its streams are asked for as it shows)
+    androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(1_200); com.lumera.app.youtube.YtPlayback.warm(v) }
     LeadFrame(lead, v.title.let { playerTitle(it) }, picture = {
         // (its large still, then the ones every video has, as the card's own do)
         val stills = remember(v.id) { listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
         var tried by remember(v.id) { mutableIntStateOf(0) }
+        val picKey = remember(v.id) { arrayOfNulls<coil.memory.MemoryCache.Key>(1) }
         Box(
             Modifier
                 .align(Alignment.CenterEnd)
@@ -67,6 +73,7 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
                 // (as wide as a whole 16:9 picture of the card's height: wider, a fifth of it was cut
                 // at the top and the foot, lettering and faces; looks critic round 44, m-117)
                 .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
+                .ytPictureSpot(playLit, 0.dp, id = v.id, url = stills[tried], key = { picKey[0] })
                 .drawWithContent {
                     drawContent()
                     // the picture melts into the card where the words begin
@@ -78,13 +85,13 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
                 stills[tried], null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 onError = { if (tried < stills.lastIndex) tried++ },
                 // (YouTube's grey "no picture" is 120 x 90: the next still)
-                onSuccess = { s -> if (s.result.drawable.intrinsicWidth == 120 && tried < stills.lastIndex) tried++ }
+                onSuccess = { s -> picKey[0] = s.result.memoryCacheKey; if (s.result.drawable.intrinsicWidth == 120 && tried < stills.lastIndex) tried++ }
             )
         }
     }, words = 0.52f) {
         val word = when (lead.kind) { HomeLead.Kind.Resume -> "Resume"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
         // (OK held on them opens the video's own menu, as on its card in a row)
-        LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null, onHold = { YtCardMenu.ask(v) }, onClick = onPlay)
+        LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null, onHold = { YtCardMenu.ask(v) }, onLit = { playLit = it }, onClick = onPlay)
         if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onHold = null, onClick = onSomething)
     }
 }
@@ -137,14 +144,15 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable B
             .background(Yt.Raised)
     ) {
         picture()
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 12.dp).fillMaxWidth(words)) {
+        // (as much over the words as the chips carry under them, so what is seen stands in the
+        // card's middle: 28 px over it and 42 under, run 751's m-126)
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 12.dp, top = 18.dp).fillMaxWidth(words)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (lead.kind == HomeLead.Kind.Live) Box(Modifier.padding(end = 8.dp).width(8.dp).height(8.dp).drawBehind { drawCircle(Yt.Red) })
                 Text(lead.why.uppercase(), style = YtType.eyebrow(11.sp), maxLines = 1)
             }
             CutText(title, style = YtType.headline(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             if (lead.facts.isNotBlank()) CutText(lead.facts, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-            // (the chips carry 18 dp of their own under them, so the words stand in the card's middle)
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), content = buttons)
         }
         // How far one got, along the card's foot
@@ -159,7 +167,7 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable B
 
 /** One of the lead card's buttons; the [last] one keeps Right from leaving for another row. */
 @Composable
-private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onLit: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     val sink = LocalFocusSink.current
     val self = remember { FocusRequester() }
     TextChip(
@@ -168,7 +176,7 @@ private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .focusRequester(self)
             .then(if (last) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
-            .onFocusChanged { if (it.isFocused) { sink(self); onFocused() } }
+            .onFocusChanged { onLit(it.isFocused); if (it.isFocused) { sink(self); onFocused() } }
             .then(if (onHold != null) Modifier.holdForMenu(onHold) else Modifier),
         onClick = onClick
     )

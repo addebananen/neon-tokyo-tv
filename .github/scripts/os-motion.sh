@@ -937,7 +937,8 @@ key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
 if [ ${#YTS[@]} -gt 0 ]; then
   ytn=$((ytn + 1)); standin_wait "$ytn" 3
-  # the controls come up with the video, over it while it plays
+  # (the video opens as itself, with its name for a moment; a key brings the deck: gap critic, 25 Dec)
+  key DPAD_DOWN; sleep 0.8
   yshot yt-playing
   # left alone they go after five seconds: the video and nothing over it
   sleep 7
@@ -1389,12 +1390,36 @@ grep -q "preview: .* moves" "$OUT/yt-preview.txt" || echo "::warning::A card res
 key DPAD_UP; sleep 1
 key DPAD_RIGHT; sleep 1
 yshot yt-home-something
+# (the opening's words held for the slow emulator's shot: they carry "Play something, 1 of 15")
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei opening_hold 20 > /dev/null 2>&1; sleep 1
 key DPAD_CENTER
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 4; else sleep 12; fi
 yshot yt-play-something
 yt_log | grep -E "home leads with|play something: " | tail -n 6 > "$OUT/yt-lead.txt" 2>&1 || true
 grep -qE "home leads with (Resume|Next|Live|New|Pick)" "$OUT/yt-lead.txt" || echo "::warning::Nothing led YouTube's Home"
 grep -qE "play something: [1-9]" "$OUT/yt-lead.txt" || echo "::warning::Play something dealt no videos"
+# A card rested on asks for its video's streams; picked, its picture grows into the player (held
+# part of the way for the shot), and the video opens as itself with its name over it, no panel of
+# buttons until a key asks (gap critic, 25 Dec)
+if [ ${#YTS[@]} -gt 0 ]; then
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  ytn=$(yt_seen)
+  sleep 9
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 40 --ei opening_hold 25 --ez warm_test true > /dev/null 2>&1; sleep 1.5
+  key DPAD_DOWN; sleep 4
+  key DPAD_CENTER
+  for i in $(seq 1 30); do yt_log | grep -q "opening: held at" && break; sleep 0.4; done
+  sleep 0.4
+  yshot yt-opening-grows
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 100 > /dev/null 2>&1
+  standin_wait "$((ytn + 1))" 2
+  yshot yt-opening
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei opening_hold 0 --ez warm_test false > /dev/null 2>&1
+  yt_log | grep -E "opening: |warm: " | tail -n 12 > "$OUT/yt-opening.txt" 2>&1 || true
+  grep -q "opening: .* grows from its card" "$OUT/yt-opening.txt" || echo "::warning::The picked card's picture did not grow into the player ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
+  grep -q "opening: first frame of" "$OUT/yt-opening.txt" || echo "::warning::A video's first frame was never told of ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
+  grep -q "warm: " "$OUT/yt-opening.txt" || echo "::warning::A card rested on never asked for its streams"
+fi
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
 ytn=$(yt_seen)
 sleep 9
