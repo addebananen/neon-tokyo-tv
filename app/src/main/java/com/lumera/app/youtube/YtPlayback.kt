@@ -2703,11 +2703,29 @@ object YtPlayback {
     private fun detailsAgain(video: YtVideo) {
         detailsRetry?.cancel()
         detailsRetry = scope.launch {
-            for (wait in longArrayOf(2_000, 6_000, 15_000)) {
+            // (Neon Tokyo OS: what comes next looked for once the first ask after it failed, beside
+            // the asks still to come, not only after all three: the deck's Up next and the early
+            // countdown stood empty for half a minute; function critic round 41)
+            fun lookable(): Boolean {
+                val st = _state.value
+                return com.lumera.app.os.NeonOs.active && st.video?.id == video.id && !st.songMode && !video.isLive && !video.isShorts && st.queued == 0 && st.upNext.isEmpty()
+            }
+            var looked: Job? = null
+            for ((i, wait) in longArrayOf(2_000, 6_000, 15_000).withIndex()) {
                 delay(wait)
                 if (_state.value.video?.id != video.id) return@launch
-                val meta = YtEngine.metadata(video) ?: continue
+                val meta = YtEngine.metadata(video)
+                if (meta == null) {
+                    if (i == 0 && looked == null && lookable()) looked = launch {
+                        Log.i("NeonYouTube", "up next: looked for while ${video.id} plays, its details not come")
+                        val asks = nextAsks(video)
+                        nextFallbacks(video, asks)
+                        asks.cancel()
+                    }
+                    continue
+                }
                 if (_state.value.video?.id != video.id) return@launch
+                looked?.cancel()
                 applyMetadata(meta)
                 Log.i("NeonYouTube", "details of ${video.id} came on a later ask (${_state.value.upNext.size} in Up next)")
                 return@launch
@@ -2718,8 +2736,8 @@ object YtPlayback {
             // uploads and YouTube's search, so the deck's Up next, the early countdown and the end
             // all have a video; it was looked for only at the end, behind "Finding what's next…" and
             // a second wait for the details; function critic round 40)
-            val st = _state.value
-            if (com.lumera.app.os.NeonOs.active && st.video?.id == video.id && !st.songMode && !video.isLive && !video.isShorts && st.queued == 0 && st.upNext.isEmpty()) {
+            looked?.join()
+            if (lookable()) {
                 Log.i("NeonYouTube", "up next: looked for while ${video.id} plays, its details refused")
                 val asks = nextAsks(video)
                 nextFallbacks(video, asks)
