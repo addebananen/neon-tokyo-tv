@@ -430,9 +430,12 @@ fun YtCard(
     // still every video has (looks critic round 7: a channel's Shorts stood as empty tiles)
     val fallback = if (com.lumera.app.os.NeonOs.active && video.playable && video.id.length == 11) "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" else null
     var broken by remember(video.id) { mutableStateOf(false) }
-    val request = remember(video.thumb, cover, pxW, broken) {
+    // (Neon Tokyo OS: a Short whose still is one flat tone, a white first frame, shows a frame from
+    // its middle instead: looks critic round 35 found a pure white tile in the Shorts row, m-91)
+    var flat by remember(video.id) { mutableStateOf(false) }
+    val request = remember(video.thumb, cover, pxW, broken, flat) {
         ImageRequest.Builder(context)
-            .data(if (broken) fallback else (cover ?: video.thumb?.takeIf { it.isNotBlank() } ?: fallback))
+            .data(if (flat) "https://i.ytimg.com/vi/${video.id}/hq2.jpg" else if (broken) fallback else (cover ?: video.thumb?.takeIf { it.isNotBlank() } ?: fallback))
             .size(pxW, (pxW / ratio).toInt())
             // The video's picture stays up while the real cover comes in over it: no empty blink
             .apply { if (cover != null) video.thumb?.let { placeholderMemoryCacheKey(it) } }
@@ -509,11 +512,17 @@ fun YtCard(
             // video's other still is tried, then a night plate lit in the channel's colour with a
             // white mark; whole-OS critic round 55 found the pale grey plate glaring, m-92)
             var plate by remember(video.id) { mutableStateOf(false) }
+            var shortCame by remember(request.data) { mutableStateOf(false) }
+            if (com.lumera.app.os.NeonOs.active && vertical && shortCame && !flat && video.playable && video.id.length == 11) LaunchedEffect(request.data) {
+                val r = runCatching { coil.Coil.imageLoader(context).execute(ImageRequest.Builder(context).data(request.data).size(8, 14).allowHardware(false).build()) }.getOrNull()
+                if ((r as? coil.request.SuccessResult)?.drawable?.let { blankPicture(it) } == true) flat = true
+            }
             AsyncImage(
                 model = request,
                 contentDescription = null,
-                onError = { if (!broken && fallback != null && request.data != fallback) broken = true else if (com.lumera.app.os.NeonOs.active && !channel) plate = true },
+                onError = { if (flat) plate = true else if (!broken && fallback != null && request.data != fallback) broken = true else if (com.lumera.app.os.NeonOs.active && !channel) plate = true },
                 onSuccess = { st ->
+                    if (vertical) shortCame = true
                     if (squareArt) artCame = true
                     val d = st.result.drawable
                     if (com.lumera.app.os.NeonOs.active && !channel && d.intrinsicWidth == 120 && d.intrinsicHeight == 90 && (request.data as? String)?.contains("ytimg.com") == true) {
