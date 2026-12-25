@@ -827,6 +827,12 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean, sleeve: a
     }
 }
 
+/** A party's news that a song came in (the rest: a skip, a removal, a guest coming or going). */
+internal fun partyAdds(news: String): Boolean = !NeonOs.active || news.contains(" added ") || news.contains(" la till ")
+
+/** A party's news as its line says it, the note before a song alone: "Erik skipped" wore it too (looks critic round 44). */
+internal fun partyNews(news: String): String = if (partyAdds(news)) "\u266A $news" else news
+
 /** The network away, on the time line for as long as it is: how far the music goes by itself. */
 internal fun offlineLine(songs: Int): String = when {
     songs <= 0 -> "Offline  \u00B7  this song plays on"
@@ -1030,7 +1036,7 @@ private fun PartyCard(info: YtParty.Info, compact: Boolean = false, onOpen: () -
         // goes: function critic round 25 saw the card jump)
         AnimatedContent(info.lastEvent?.takeIf { newsOn }, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent",
             modifier = if (NeonOs.active) Modifier.height(22.dp) else Modifier) { e ->
-            if (e != null) CutText("♪ $e", style = Yt.body(13.sp, Yt.Sun, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            if (e != null) CutText(partyNews(e), style = Yt.body(13.sp, if (partyAdds(e)) Yt.Sun else Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -1079,7 +1085,7 @@ private fun PartyBand(info: YtParty.Info, onOpen: () -> Unit = {}) {
         }
         val news = info.lastEvent?.takeIf { newsOn }
         AnimatedContent(news, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "bandLine") { n ->
-            if (n != null) CutText("\u266A $n", style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(Yt.Sun, Color(0xFF7A4E00), f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            if (n != null) CutText(partyNews(n), style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(if (partyAdds(n)) Yt.Sun else Yt.Text, if (partyAdds(n)) Color(0xFF7A4E00) else Color.Black, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
             else CutText(g.joinToString(", "), style = Yt.body(13.sp, plateInk(Yt.Muted, f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         }
     }

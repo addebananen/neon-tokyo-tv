@@ -88,7 +88,10 @@ private fun Question(c: YtNight.Card) {
                         .height(40.dp)
                         .drawBehind {
                             val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
-                            drawRoundRect(Color.White.copy(alpha = 0.10f), cornerRadius = r)
+                            // (the dark glass and fine edge the app's other buttons wear: looks critic round 44)
+                            drawRoundRect(Color(0x99101318), cornerRadius = r)
+                            val w = 1.dp.toPx()
+                            drawRoundRect(Color.White.copy(alpha = 0.18f), androidx.compose.ui.geometry.Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), r, androidx.compose.ui.graphics.drawscope.Stroke(w))
                             if (lit > 0.01f) drawRoundRect(Color.White, cornerRadius = r, alpha = lit)
                         }
                         .padding(horizontal = 20.dp),
