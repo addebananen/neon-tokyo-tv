@@ -442,6 +442,10 @@ fun YtCard(
             .crossfade(180)
             .build()
     }
+    // (Neon Tokyo OS: the waiting plate breathes until its picture comes, as every loading shape in
+    // the OS does: still plates in a row of them read as pictures that failed; looks critic round 36, m-144)
+    var picCame by remember(request.data) { mutableStateOf(false) }
+    val waitBreath = if (com.lumera.app.os.NeonOs.active && !picCame) loadingBreath() else null
     val waitTint = if (com.lumera.app.os.NeonOs.active) remember(video.channel, video.title) {
         androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(video.channel.ifBlank { video.title }.ifBlank { "?" }), Yt.Raised, 0.8f)
     } else Yt.Raised
@@ -485,7 +489,8 @@ fun YtCard(
                 // (on a night plate faintly lit in the channel's own colour, so a row still loading
                 // reads as cards on their way, not empty navy squares: looks critic round 22)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
-                    drawRect(waitTint)
+                    drawRect(Yt.Raised)
+                    drawRect(waitTint, alpha = waitBreath?.value ?: 1f)
                     ytWaiting(channel, Color.White.copy(alpha = 0.13f), waitTint)
                 } else Modifier.background(Yt.Raised))
         ) {
@@ -522,8 +527,9 @@ fun YtCard(
             AsyncImage(
                 model = request,
                 contentDescription = null,
-                onError = { if (flat) plate = true else if (!broken && fallback != null && request.data != fallback) broken = true else if (com.lumera.app.os.NeonOs.active && !channel) plate = true },
+                onError = { picCame = true; if (flat) plate = true else if (!broken && fallback != null && request.data != fallback) broken = true else if (com.lumera.app.os.NeonOs.active && !channel) plate = true },
                 onSuccess = { st ->
+                    picCame = true
                     if (vertical) shortCame = true
                     if (squareArt) artCame = true
                     val d = st.result.drawable
@@ -604,6 +610,9 @@ fun YtCard(
         // (a title still cut once it's broken simply ends on its last whole word: looks critic round 31
         // found "Gamin…" and "70s …" on cards)
         var cutTitle by remember(titleText) { mutableStateOf<String?>(null) }
+        // (the cut title set again in balanced lines, the simple breaking kept only should the
+        // balanced lines not hold it: looks critic round 36 found one word alone on the cut line, m-115)
+        var cutPlain by remember(titleText) { mutableStateOf(false) }
         Text(
             // (and " - " keeps to the words after it, as in the player: looks critic round 12 found
             // "THE LEGEND OF ZELDA -" hanging at a card's line end, m-92/91/106)
@@ -630,6 +639,7 @@ fun YtCard(
                         androidx.compose.ui.text.style.LineBreak.Strategy.Balanced, androidx.compose.ui.text.style.LineBreak.Strictness.Strict,
                         androidx.compose.ui.text.style.LineBreak.WordBreak.Phrase
                     ), localeList = androidx.compose.ui.text.intl.LocaleList(if (video.title.any { it in '\uAC00'..'\uD7A3' } && video.title.none { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA } }) "ko" else "ja"))
+                    cutTitle != null && !cutPlain -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
                     plainTitle -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple)
                     else -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
                 }.let { s2 -> if (osTitle && opensFullWidth(video.title)) s2.copy(fontFeatureSettings = "halt") else s2 }
@@ -639,7 +649,8 @@ fun YtCard(
             maxLines = if (vertical && !com.lumera.app.os.NeonOs.active) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
-                if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
+                if (cutTitle != null && !cutPlain && !cjkTitle && (r.hasVisualOverflow || brokeInWord(r))) cutPlain = true
+                else if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
                 // (a Short's title too, upright in its tile: function and looks critics round 32 found
                 // a word cut midway and a comma before the dots there, m-91/m-92)
                 else if ((osTitle || (vertical && com.lumera.app.os.NeonOs.active)) && cutTitle == null && r.lineCount > 0) {
@@ -690,14 +701,24 @@ fun YtCard(
                         }
                 )
             }
+            // OS: the one separator the whole OS uses, a middle dot with room round it
+            val subLine = parts.joinToString(if (com.lumera.app.os.NeonOs.active) "  \u00B7  " else " • ")
+            // (and a line that can give up nothing more ends at a word, without an open bracket
+            // before its dots: looks critic round 36 found "Neon City Pop (…", m-108)
+            var cutSub by remember(subLine) { mutableStateOf<String?>(null) }
             Text(
-                // OS: the one separator the whole OS uses, a middle dot with room round it
-                parts.joinToString(if (com.lumera.app.os.NeonOs.active) "  \u00B7  " else " • "),
+                cutSub ?: subLine,
                 style = Yt.body(11.5.sp, Yt.Muted),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 // (an ellipsis on the line doesn't always count as overflow: ask the line itself too)
-                onTextLayout = { if (com.lumera.app.os.NeonOs.active && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(0)))) parts = ytShorter(parts) },
+                onTextLayout = {
+                    if (com.lumera.app.os.NeonOs.active && cutSub == null && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(0)))) {
+                        val shorter = ytShorter(parts)
+                        if (shorter != parts) parts = shorter
+                        else if (it.lineCount > 0) cutAtWord(subLine, it.getLineStart(0), it.getLineEnd(0, visibleEnd = true))?.let { c -> cutSub = c }
+                    }
+                },
                 modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = 4.dp.toPx() * lift }
             )
         }
@@ -1021,6 +1042,7 @@ internal fun CutText(
 ) {
     if (!com.lumera.app.os.NeonOs.active) { Text(text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = textAlign); return }
     var shown by remember(text) { mutableStateOf(text) }
+    var passes by remember(text) { mutableStateOf(0) }
     // (a cut text over two lines or more set again with balanced lines: the cut left one word and
     // its dots alone on the last line; looks critic round 35, m-115)
     val cutStyle = if (shown != text && maxLines >= 2) style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else style
@@ -1030,6 +1052,18 @@ internal fun CutText(
             if (shown == text && r.lineCount > 0) {
                 val last = minOf(r.lineCount, maxLines) - 1
                 if (r.isLineEllipsized(last)) cutAtWord(text, r.getLineStart(last), r.getLineEnd(last, visibleEnd = true))?.let { shown = it }
+            }
+            // (a cut that still runs out, its own dots pushing the last word past the edge, cut again
+            // at the word before, twice more at most: looks critic round 36 found the platform's dots
+            // mid-word after the first cut, m-140)
+            else if (shown != text && passes < 2 && r.lineCount > 0) {
+                val last = minOf(r.lineCount, maxLines) - 1
+                if (r.isLineEllipsized(last)) {
+                    passes++
+                    val base = shown.removeSuffix("\u2026")
+                    val end = minOf(r.getLineEnd(last, visibleEnd = true), base.length - 1)
+                    if (end > r.getLineStart(last)) cutAtWord(base, r.getLineStart(last), end)?.takeIf { it.length < shown.length }?.let { shown = it }
+                }
             }
         }
     )
@@ -1079,6 +1113,18 @@ internal fun cutAtWord(text: String, lineStart: Int, end: Int): String? {
 /** The kinds a music list's line names ("Album", "Single"…), kept when its line is shortened. */
 internal val LIST_KINDS = setOf("album", "single", "ep", "playlist")
 
+/**
+ * A line given up word by word ends without a mark before its dots, nor inside a bracket it opened
+ * and never closed: looks critic round 36 found "Neon City Pop (…" under a card, m-108.
+ */
+internal fun cutEnd(t: String): String {
+    var s = t.trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026', '(', '[', '\uFF08', '\u3010')
+    val open = maxOf(s.lastIndexOf('('), s.lastIndexOf('['), s.lastIndexOf('\uFF08'), s.lastIndexOf('\u3010'))
+    val close = maxOf(s.lastIndexOf(')'), s.lastIndexOf(']'), s.lastIndexOf('\uFF09'), s.lastIndexOf('\u3011'))
+    if (open > 0 && open > close) s = s.substring(0, open).trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ')
+    return s.ifEmpty { t.trimEnd() } + "\u2026"
+}
+
 internal fun ytShorter(parts: List<String>): List<String> {
     if (parts.isEmpty()) return parts
     // (Neon Tokyo OS, the kind first: the name after it gives way word by word; a name of one word
@@ -1086,8 +1132,13 @@ internal fun ytShorter(parts: List<String>): List<String> {
     // round 33, m-110)
     if (parts.size == 2 && parts.first().lowercase() in LIST_KINDS && parts.last().lowercase() !in LIST_KINDS) {
         val words = parts.last().trimEnd('\u2026').split(' ').filter { it.isNotEmpty() }
-        return if (words.size >= 2) listOf(parts.first(), words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026")
-        else listOf(parts.last())
+        if (words.size >= 2) return listOf(parts.first(), cutEnd(words.dropLast(1).joinToString(" ")))
+        // (one word: cut letter by letter beside its kind while five letters stay, as its
+        // neighbours keep theirs; looks critic round 36 found "ForeverSongs" alone among
+        // "Album · Queen", m-110)
+        val bare = parts.last().trimEnd('\u2026')
+        val cut = maxOf(2, bare.length / 6)
+        return if (bare.length - cut >= 5) listOf(parts.first(), bare.dropLast(cut).trimEnd() + "\u2026") else listOf(parts.last())
     }
     val first = parts.first()
     val joint = Regex("\\s+(and|&|feat\\.?|ft\\.)\\s+", RegexOption.IGNORE_CASE).find(first)
@@ -1097,7 +1148,7 @@ internal fun ytShorter(parts: List<String>): List<String> {
     val kinds = LIST_KINDS
     if (parts.size == 2 && parts.last().lowercase() in kinds && first.split(' ').size >= 2) {
         val words = first.split(' ')
-        return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026", parts.last())
+        return listOf(cutEnd(words.dropLast(1).joinToString(" ")), parts.last())
     }
     // (and a name of one word gives way letter by letter, never the kind: looks critic round 31
     // found "ForeverSongs" alone where its line said Album, m-110)
@@ -1116,7 +1167,7 @@ internal fun ytShorter(parts: List<String>): List<String> {
     val words = first.split(' ')
     if (words.size < 2) return parts
     // (with an ellipsis where the words stop: "LOS DOS DE" read as a whole name; looks critic round 5)
-    return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026")
+    return listOf(cutEnd(words.dropLast(1).joinToString(" ")))
 }
 
 /**

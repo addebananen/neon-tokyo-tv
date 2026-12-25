@@ -835,7 +835,7 @@ object YtParty {
                 lastPauseAt = nowMs
                 // (what the phone asked for, never a toggle: a press while the song was still
                 // buffering after a seek flipped it the other way; function critic round 34)
-                if (play) YtPlayback.resume() else YtPlayback.hold()
+                if (play) YtPlayback.resume("party") else YtPlayback.hold("party")
                 event(if (play) osEn("$name startade musiken igen", "$name played the music") else osEn("$name pausade musiken", "$name paused the music"))
                 Log.i("NeonYouTube", "party ${if (play) "play" else "pause"} by $name")
                 publishState(force = true)

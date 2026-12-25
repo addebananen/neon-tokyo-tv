@@ -37,9 +37,16 @@ internal object SongMatch {
      */
     fun same(title: String, channels: List<String>, otherTitle: String): Boolean {
         val own = channels.flatMap { titleWords(it) }.toSet() + SAME_SONG_STOP
-        val a = titleWords(title) - own
+        // (a year written short is no episode number, but two different ones are two different
+        // songs, "Summer of '69" and "'89"; and a title that is only one, "'39", is that word:
+        // function critic round 36 found it emptied and never matched)
+        val ya = shortYears(title)
+        val yb = shortYears(otherTitle)
+        if (ya.isNotEmpty() && yb.isNotEmpty() && ya != yb) return false
+        val core = titleWords(title) - own
+        val a = core.ifEmpty { ya.map { "yr$it" }.toSet() }
         if (a.isEmpty()) return false
-        val b = titleWords(otherTitle) - own
+        val b = (titleWords(otherTitle) - own).let { if (core.isEmpty()) it + yb.map { y -> "yr$y" } else it }
         if (b.isEmpty()) return false
         // (a number one has and the other lacks, other than a year, is another part, episode or
         // day of a series, never the same song: function critic round 33 found YouTube's next
@@ -49,6 +56,10 @@ internal object SongMatch {
         val nb = titleTokens(otherTitle).filter { it[0].isDigit() && !YEAR.matches(it) && it !in own }.distinct()
         if (na != nb) return false
         val shared = (a intersect b).size
+        if (core.isEmpty()) return shared == a.size
         return shared >= 0.6f * maxOf(a.size, b.size) || (a.size >= 2 && shared == a.size)
     }
+
+    /** The years a title writes short ("'86"), as their two digits. */
+    private fun shortYears(t: String) = SHORT_YEAR.findAll(t).map { it.value.takeLast(2) }.toSet()
 }

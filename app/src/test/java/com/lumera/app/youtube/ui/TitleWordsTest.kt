@@ -94,7 +94,11 @@ class TitleWordsTest {
     fun aKindFirstLineGivesWayInTheName() {
         // (kind first, as YouTube Music writes it: the name gives way word by word, a lone word shows alone; looks critic round 33)
         assertEquals(listOf("Single", "Ola Berg\u2026"), ytShorter(listOf("Single", "Ola Berg Lantern")))
-        assertEquals(listOf("LanternSongs"), ytShorter(listOf("Single", "LanternSongs")))
+        // (a one-word name cut beside its kind while five letters stay: looks critic round 36)
+        assertEquals(listOf("Single", "LanternSon\u2026"), ytShorter(listOf("Single", "LanternSongs")))
+        assertEquals(listOf("Mira"), ytShorter(listOf("Single", "Mira")))
+        // (and never ending inside a bracket it opened: looks critic round 36)
+        assertEquals(listOf("Neon City Pop\u2026"), ytShorter(listOf("Neon City Pop (Lantern")))
         assertEquals(listOf("Album", "Mira Vale"), ytShorter(listOf("Album", "Mira Vale", "2019")))
     }
 

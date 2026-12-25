@@ -492,7 +492,6 @@ object YtPlayback {
         if (!video.isShorts) shortsMode = false
         // (a next video turned down once is offered again the next time anything plays)
         countdownRefusedFor = null
-        liveSince = 0L
         problemCode = null
         // (a step back is kept only for the video it led to; previous() sets it again after this)
         steppedBack = null
@@ -539,6 +538,9 @@ object YtPlayback {
         YtEngine.init(context)
         stopJob?.cancel()
         saveNow()
+        // (after the save: a stream left for another video kept its half minute and went into
+        // History; reset before, it never did; function critic round 36)
+        liveSince = 0L
         loadJob?.cancel()
         skippedOnce.clear()
         recoverJob?.cancel()
@@ -1964,8 +1966,14 @@ object YtPlayback {
             // function critic round 35)
             ?.let { n -> if (os) suggestions.firstOrNull { it.id == n.id }?.let { rich ->
                 n.copy(
+                    // (its full title too where the bare one is only a part of it, "Bad" for "Artist -
+                    // Bad (Official Video)": the countdown and the end card named one video two ways;
+                    // looks critic round 36, m-99/m-100)
+                    title = if (rich.title.length > n.title.length && n.title.isNotBlank() && rich.title.contains(n.title.trim(), ignoreCase = true)) rich.title else n.title,
                     durationMs = n.durationMs.takeIf { it > 0 } ?: rich.durationMs,
-                    subtitle = n.subtitle.ifBlank { rich.subtitle },
+                    // (the bare "next" line holds the channel alone: the suggestions' line, with
+                    // its views and age, wins unless the bare one says more; function critic round 36, m-94)
+                    subtitle = if (n.subtitle.isBlank() || n.subtitle.none { it.isDigit() } || n.subtitle.trim().equals(n.channel.trim(), ignoreCase = true)) rich.subtitle.ifBlank { n.subtitle } else n.subtitle,
                     channel = n.channel.ifBlank { rich.channel },
                     channelId = n.channelId ?: rich.channelId,
                     badge = n.badge ?: rich.badge,
@@ -2897,7 +2905,15 @@ object YtPlayback {
     }
 
     private fun onEnded() {
-        saveNow()
+        // (Neon Tokyo OS: a stream that ended goes into History as WAS LIVE, not LIVE: the save
+        // came before the end was marked, and the stream stayed red there for good; function
+        // critic round 36)
+        val endedNow = _state.value.video
+        if (com.lumera.app.os.NeonOs.active && endedNow != null && endedNow.isLive && !endedNow.isShorts && !_state.value.songMode &&
+            liveSince > 0L && android.os.SystemClock.uptimeMillis() - liveSince >= 30_000L) {
+            lastSaveAt = System.currentTimeMillis()
+            LocalResume.watchedLive(endedNow, ended = true)
+        } else saveNow()
         val ctx = app ?: return
         val s = _state.value
         if (com.lumera.app.os.NeonOs.active && s.video?.isLive == true) askForReplay(s.video)
@@ -3401,9 +3417,9 @@ object YtPlayback {
      * again. Play on a playing video paused it, as both keys went through the toggle: function
      * critic round 34.
      */
-    fun resume() {
+    fun resume(by: String = "remote") {
         val player = exo ?: return
-        Log.i("NeonYouTube", "remote play: ${if (player.isPlaying) "kept playing" else "plays"}")
+        Log.i("NeonYouTube", "$by play: ${if (player.isPlaying) "kept playing" else "plays"}")
         if (com.lumera.app.os.NeonOs.active && hasEnded()) { app?.let { if (!playAtEnd(it) && _state.value.video?.isLive == true) say("The stream is over") }; return }
         if (com.lumera.app.os.NeonOs.active && _state.value.endedAlone && _state.value.video?.isLive == true && player.playbackState != Player.STATE_READY) return
         if (com.lumera.app.os.NeonOs.active && _state.value.problem != null && !_state.value.loading && !player.isPlaying) { app?.let { retry(it) }; return }
@@ -3413,7 +3429,7 @@ object YtPlayback {
     }
 
     /** Pauses, never plays (the remote's own Pause key, a guest's pause). */
-    fun hold() { exo?.let { Log.i("NeonYouTube", "remote pause: ${if (it.isPlaying || it.playWhenReady) "paused" else "kept paused"}"); it.pause() } }
+    fun hold(by: String = "remote") { exo?.let { Log.i("NeonYouTube", "$by pause: ${if (it.isPlaying || it.playWhenReady) "paused" else "kept paused"}"); it.pause() } }
 
     /** Neon Tokyo OS: how many likes and unlikes were made on this TV with an account (the party reads Liked music again on a change). */
     @Volatile var likesMadeHere = 0
@@ -3544,6 +3560,14 @@ object YtPlayback {
             while (isActive) {
                 val player = exo ?: break
                 if (!player.isPlaying) {
+                    // (Neon Tokyo OS: a rebuffer over the last seconds holds the early countdown's
+                    // ring where it stands, its end moved on with the wait: it drained on the
+                    // clock while the video stood still; function critic round 36)
+                    if (com.lumera.app.os.NeonOs.active && _state.value.countdown?.early == true && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) {
+                        _state.update { st -> st.countdown?.takeIf { it.early }?.let { st.copy(countdown = it.copy(at = it.at + 250L)) } ?: st }
+                        delay(250)
+                        continue
+                    }
                     // (paused over its last seconds: the next video waits until it plays on)
                     // (only a real pause: a rebuffer over the last seconds kept dropping the card and
                     // dealing it again, "up next in 9 s" twice in a second in run 375's log)

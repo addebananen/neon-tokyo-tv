@@ -326,7 +326,19 @@ private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
                 }
                 Spacer(Modifier.height(6.dp))
                 // (QR only: the code still names the room, dimmed: typing it isn't enough tonight)
-                Text(info.pretty, style = YtType.display(40.sp, if (info.scanOnly) Yt.Muted else Yt.Text), maxLines = 1)
+                // (Neon Tokyo OS: stepped down to fit its column with 16 dp to spare, never under
+                // 30 sp: a code heavy in W and M ran up to the QR, looks critic round 36, m-137)
+                if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                    val room = constraints.maxWidth - with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
+                    val sp = remember(info.pretty, room) {
+                        var v = 40f
+                        while (v > 30f && measurer.measure(info.pretty, YtType.display(v.sp)).size.width > room) v -= 2f
+                        v
+                    }
+                    Text(info.pretty, style = YtType.display(sp.sp, if (info.scanOnly) Yt.Muted else Yt.Text), maxLines = 1, softWrap = false)
+                }
+                else Text(info.pretty, style = YtType.display(40.sp, if (info.scanOnly) Yt.Muted else Yt.Text), maxLines = 1)
                 // (the whole address, on two lines where it needs them: run 395's showed only its
                 // first part, the rest cut off)
                 // (quiet, so the code is the one thing read first, broken after the host's name:

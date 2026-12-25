@@ -46,6 +46,14 @@ class SongMatchTest {
     }
 
     @Test
+    fun differentShortYearsAreDifferentSongsAndAShortYearAloneIsATitle() {
+        assertFalse(SongMatch.same("Lantern Summer of '69", by, "Lantern Summer of '89"))
+        assertTrue(SongMatch.same("Lantern Summer of '69", by, "Lantern Summer Of '69 (Official Video)"))
+        assertTrue(SongMatch.same("'39", by, "'39 (2011 Remaster)"))
+        assertFalse(SongMatch.same("'39", by, "Paper Lanterns"))
+    }
+
+    @Test
     fun aTitleOfOnlyTheChannelsNameMatchesNothing() {
         assertFalse(SongMatch.same("Mira Vale", by, "Mira Vale - Paper Lanterns"))
     }

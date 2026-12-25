@@ -571,11 +571,19 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
                 // (Neon Tokyo OS: the white focus plate every other list has, dark words on it: a
                 // 10 % lift read as no focus at all; looks critic round 15, m-84)
                 if (f > 0.01f) {
-                    drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = if (os) 0.15f * f else 0.10f * f)
+                    drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = if (os) 0.16f * f else 0.10f * f)
                     if (os) {
-                        val w = 2.dp.toPx()
+                        // (a soft light round it and a fine rim, not a hard white outline no other
+                        // list wears: looks critic round 36, m-84)
+                        val glow = 6.dp.toPx()
                         drawRoundRect(
-                            Color.White.copy(alpha = 0.85f * f), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                            Color.White.copy(alpha = 0.08f * f), topLeft = androidx.compose.ui.geometry.Offset(-glow / 2, -glow / 2),
+                            size = androidx.compose.ui.geometry.Size(size.width + glow, size.height + glow),
+                            cornerRadius = CornerRadius(18.dp.toPx() + glow / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(glow)
+                        )
+                        val w = 1.5.dp.toPx()
+                        drawRoundRect(
+                            Color.White.copy(alpha = 0.5f * f), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                             size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
                             cornerRadius = CornerRadius(18.dp.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w)
                         )
@@ -717,14 +725,18 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                     }
                 }
                 Spacer(Modifier.width(14.dp))
+                // (the channel and the length as the words' third line, beside the still: alone under
+                // it they left the card's right half empty; looks critic round 36, m-99)
                 Column(Modifier.weight(1f)) {
                     Text("UP NEXT", style = YtType.eyebrow(11.sp), maxLines = 1)
                     Spacer(Modifier.height(6.dp))
                     CutText(playerTitle(v.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (facts.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        CutText(facts, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            CutText(facts.ifBlank { " " }, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play).onFocusChanged { playHas = it.hasFocus }) { onPlay() }
@@ -826,7 +838,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
  * last frame isn't left alone once a note has gone (function and looks critics round 28, m-98/m-99).
  */
 @Composable
-internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}, still: String? = null, live: Boolean = false, finding: Boolean = false, onReplay: (() -> Unit)? = null) {
+internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}, still: String? = null, live: Boolean = false, finding: Boolean = false, onReplay: (() -> Unit)? = null, focusedAction: Array<(() -> Unit)?>? = null) {
     val first = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { first.requestFocus() }; delay(50) } }
@@ -894,14 +906,16 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
         // menus' "after this one"; looks critic round 30)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val focus = Modifier.focusRequester(first).onFocusChanged { has = it.hasFocus }
-            if (!live) TextChip("Play again", lit = true, modifier = focus) { onAgain() }
+            // (each chip says what it does while it has the focus, for the remote's Play key)
+            fun Modifier.tells(a: () -> Unit) = this.onFocusChanged { if (it.isFocused) focusedAction?.set(0, a) }
+            if (!live) TextChip("Play again", lit = true, modifier = focus.tells(onAgain)) { onAgain() }
             // (a stream that ended and is a replay now: from its start; function critic round 32)
             // (one name and one place for the replay on both cards, after Play now: looks critic
             // round 34 found "From the start" last on the countdown and "Watch from the start"
             // first here)
-            if (next != null) TextChip("Play now", lit = live, modifier = if (live) focus else Modifier) { onNext() }
-            if (live && onReplay != null) TextChip("Watch from the start", lit = next == null, modifier = if (next == null) focus else Modifier) { onReplay() }
-            TextChip("More videos", modifier = if (live && next == null && onReplay == null) focus else Modifier) { onMore() }
+            if (next != null) TextChip("Play now", lit = live, modifier = (if (live) focus else Modifier).tells(onNext)) { onNext() }
+            if (live && onReplay != null) TextChip("Watch from the start", lit = next == null, modifier = (if (next == null) focus else Modifier).tells(onReplay)) { onReplay() }
+            TextChip("More videos", modifier = (if (live && next == null && onReplay == null) focus else Modifier).tells(onMore)) { onMore() }
         }
     }
 }

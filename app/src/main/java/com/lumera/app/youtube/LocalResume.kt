@@ -39,6 +39,13 @@ internal object LocalResume {
 
     private const val CARDS = "cards"
     private val cards = LinkedHashMap<String, YtVideo>()
+    /**
+     * When each stream marked LIVE was kept (wall clock): after [LIVE_FOR] it reads WAS LIVE, as
+     * a stream left while live has most likely ended by then; function critic round 36 found one
+     * red LIVE for days. One kept with no time (before this) reads WAS LIVE at once.
+     */
+    private val liveKeptAt = HashMap<String, Long>()
+    private const val LIVE_FOR = 12 * 3_600_000L
 
     /** [video] left at [posMs], kept with what it was, for "Continue watching" on this TV. */
     /** Whether the TV keeps what is watched here (YtSettings.keepHistory; kept where no settings are reachable). */
@@ -75,7 +82,11 @@ internal object LocalResume {
         if (!keeping()) return
         load()
         val badge = if (ended) "WAS LIVE" else "LIVE"
-        if (hist.lastOrNull() == video.id && cards[video.id]?.badge.let { it == badge || it == "WAS LIVE" }) return
+        if (hist.lastOrNull() == video.id && cards[video.id]?.badge.let { it == badge || it == "WAS LIVE" }) {
+            // (still being watched live: its time moves on with it, written with the next save)
+            if (badge == "LIVE" && cards[video.id]?.badge == "LIVE") liveKeptAt[video.id] = System.currentTimeMillis()
+            return
+        }
         // (kept as a video, not a LIVE card: by the time History is opened the stream has most
         // likely ended; the player asks YouTube again either way; function critic round 32)
         // (with "WAS LIVE" where a length would stand, so the card says what it was: looks critic
@@ -84,6 +95,7 @@ internal object LocalResume {
         // alone, never "… watching" beside an ended stream: critics round 35)
         cards[video.id] = video.copy(raw = null, badge = badge, watchedPercent = 0, playlistId = null, playlistIndex = 0, isLive = false, durationMs = 0L,
             subtitle = bylineName(video.channel))
+        liveKeptAt[video.id] = System.currentTimeMillis()
         touch(video.id)
         persist()
         version.value++
@@ -97,7 +109,8 @@ internal object LocalResume {
         return hist.toList().asReversed().asSequence().mapNotNull { id ->
             val v = cards[id] ?: return@mapNotNull null
             val pos = places[id]
-            v.copy(watchedPercent = when {
+            val stale = v.badge == "LIVE" && System.currentTimeMillis() - (liveKeptAt[id] ?: 0L) > LIVE_FOR
+            (if (stale) v.copy(badge = "WAS LIVE") else v).copy(watchedPercent = when {
                 pos == null -> if (id in finished) 100 else 0
                 v.durationMs > 0 -> (pos * 100 / v.durationMs).toInt().coerceIn(1, 99)
                 else -> 0
@@ -194,6 +207,7 @@ internal object LocalResume {
                     durationMs = o.optLong("d"), badge = o.optString("b").takeIf { it.isNotBlank() }, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
                     kind = YtVideo.Kind.Video, playlistId = null, playlistIndex = 0, raw = null
                 )
+                o.optLong("bt").takeIf { it > 0L }?.let { liveKeptAt[id] = it }
             }
         }
         prefs.getString(HIST, null)?.split(',')?.filter { it.isNotBlank() }?.let { hist.addAll(it) }
@@ -211,7 +225,7 @@ internal object LocalResume {
         val arr = org.json.JSONArray()
         cards.values.forEach { v ->
             arr.put(org.json.JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel)
-                .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs).apply { if (v.badge == "WAS LIVE" || v.badge == "LIVE") put("b", v.badge) })
+                .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs).apply { if (v.badge == "WAS LIVE" || v.badge == "LIVE") put("b", v.badge); liveKeptAt[v.id]?.let { put("bt", it) } })
         }
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
     }

@@ -384,6 +384,16 @@ object YtMusicApi {
             return@withContext null
         }
         val items = root?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty().distinctBy { it.key }
+            // (Neon Tokyo OS: an album whose line names no kind says Album, as the chip it came
+            // under and its neighbours do; looks critic round 36, m-110)
+            .let { list ->
+                if (filter != -3 || !com.lumera.app.os.NeonOs.active) list
+                else list.map { v ->
+                    val first = v.subtitle.split('\u00B7', '\u2022').firstOrNull()?.trim()?.lowercase().orEmpty()
+                    if (first in setOf("album", "single", "ep") || v.kind != YtVideo.Kind.Playlist) v
+                    else v.copy(subtitle = if (v.subtitle.isBlank()) "Album" else "Album \u2022 ${v.subtitle}")
+                }
+            }
         Log.i(TAG, "search '$query' ($name): ${items.size}")
         if (items.isEmpty()) emptyList() else listOf(YtRow(name, items, null, 0))
     }

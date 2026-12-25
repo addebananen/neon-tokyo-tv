@@ -857,7 +857,15 @@ yshot() { step=$((step + 1)); timeout 30 adb exec-out screencap -p > "$OUT/$(pri
 yt_wire() {
   local up
   up=$(timeout 10 adb shell cut -d. -f1 /proc/uptime 2> /dev/null | tr -dc '0-9')
-  if [ -n "$up" ] && [ -n "${YT_UP:-}" ] && [ "$up" -lt "$YT_UP" ]; then echo "::warning::the box started again by the YouTube step $1 (up ${up} s)"; fi
+  if [ -n "$up" ] && [ -n "${YT_UP:-}" ] && [ "$up" -lt "$YT_UP" ]; then
+    echo "::warning::the box started again by the YouTube step $1 (up ${up} s)"
+    # (and the test's own setting and the stand-in, kept only in the app's memory, given again,
+    # or the hooks and every video after it go quiet: function critic round 36)
+    timeout 10 adb shell setprop debug.neon.ci 1 > /dev/null 2>&1 || true
+    timeout 10 adb reverse tcp:8091 tcp:8091 > /dev/null 2>&1 || true
+    timeout 15 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1 || true
+    sleep 6
+  fi
   [ -n "$up" ] && YT_UP=$up
   [ -n "${YT_LIVE_PID:-}" ] && yt_live_on
   [ -n "${YSRV:-}" ] || return 0
@@ -927,8 +935,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-clear
   # the remote's own Play key on a playing video keeps it playing, only Play/Pause toggles (TV
   # remotes over HDMI-CEC send them apart; function critic rounds 34 and 35)
+  rpb=$(yt_log | grep -c "remote play: kept playing" || true)
   adb shell input keyevent 126; sleep 2
-  yt_log | grep -q "remote play: kept playing" || echo "::warning::The remote's Play key on a playing video did not keep it playing ($(yt_log | grep -E "remote (play|pause)" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
+  [ "$(yt_log | grep -c "remote play: kept playing" || true)" -gt "$rpb" ] || echo "::warning::The remote's Play key on a playing video did not keep it playing ($(yt_log | grep -E "remote (play|pause)" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
 else
   sleep 16
   for i in 1 2 3; do
@@ -1185,8 +1194,13 @@ if [ ${#YTS[@]} -gt 0 ]; then
   sleep 2
   yshot yt-end-card
   if [ "$(yt_log | grep -c "end card: " || true)" -gt "${ecb:-0}" ]; then
+    # (the chip in focus is what Play presses: one step right, off Play again, and Play plays what
+    # that chip offers; function critic round 36)
+    epb=$(yt_log | grep -c "end card: Play pressed the chip in focus" || true)
+    key DPAD_RIGHT; sleep 1
     key MEDIA_PLAY; sleep 2.5
-    yt_log | grep -q "end card: .* played again" || echo "::warning::The remote's Play on the end card did not play the video again"
+    [ "$(yt_log | grep -c "end card: Play pressed the chip in focus" || true)" -gt "$epb" ] || echo "::warning::The remote's Play on the end card did not press the chip in focus"
+    yt_log | grep -qE "end card: (playing|.* played again)" || echo "::warning::The remote's Play on the end card played nothing"
   else
     echo "::warning::No end card over a video that ended with Autoplay off"
   fi
@@ -1679,8 +1693,13 @@ sleep 3
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1
 sleep 3.5
 yshot ytm-rest
-key DPAD_LEFT; sleep 1.5
+# (a media key wakes it and acts at once: Pause pauses, the shot shows it woken; Play plays on
+# for the steps after it; function critic round 36)
+rpp=$(yt_log | grep -c "remote pause: paused" || true)
+key MEDIA_PAUSE; sleep 1.5
 yshot ytm-rest-woken
+[ "$(yt_log | grep -c "remote pause: paused" || true)" -gt "$rpp" ] || echo "::warning::The remote's Pause at rest did not pause the song"
+key MEDIA_PLAY; sleep 1.5
 # Gapless music: in a song's last seconds the next one waits in the player behind it, and the
 # music runs into it with no pause (the log says so; the shot shows the next song playing)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1

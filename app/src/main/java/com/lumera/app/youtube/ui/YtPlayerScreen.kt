@@ -282,6 +282,8 @@ fun YtPlayerScreen(
     // Where focus lands when the controls come up: the bar after a seek, the button whose panel
     // just closed, else the play button
     val toBar = remember { booleanArrayOf(false) }
+    // (Neon Tokyo OS: what the end card's chip in focus does, for the remote's Play: function critic round 36)
+    val endCardLit = remember(now.video?.id) { arrayOfNulls<(() -> Unit)>(1) }
     val returnTo = remember { arrayOfNulls<FocusRequester>(1) }
     var deckFocus by remember { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -479,7 +481,11 @@ fun YtPlayerScreen(
                             // (and with nothing next, its replay from the start when YouTube sends one, else
                             // more videos: Play did nothing there; function critic round 32)
                             // (a stream: its replay first, then what is next: function critic round 33)
-                            if (repeat == 0) {
+                            // (the chip in focus first, as OK would press it: Play on "Play now" played
+                            // the video again; function critic round 36)
+                            val lit = endCardLit[0]
+                            if (repeat == 0 && lit != null) { android.util.Log.i("NeonYouTube", "end card: Play pressed the chip in focus"); lit() }
+                            else if (repeat == 0) {
                                 if (now.video?.isLive != true) YtPlayback.playAgain()
                                 // (what is next first, then the replay: the card's own first, lit chip,
                                 // Play now, since round 34; function critic round 35)
@@ -519,7 +525,9 @@ fun YtPlayerScreen(
                                 // toggles: function critic round 34)
                                 Key.MediaPlay -> YtPlayback.resume()
                                 Key.MediaPause -> YtPlayback.hold()
-                                else -> { player.playWhenReady = !player.playWhenReady }
+                                // (through the player's own toggle, which tries a failed Short again:
+                                // flipping playWhenReady left it on its problem; function critic round 36)
+                                else -> { if (os) YtPlayback.togglePause() else player.playWhenReady = !player.playWhenReady }
                             }
                             return@onPreviewKeyEvent true
                         }
@@ -547,8 +555,12 @@ fun YtPlayerScreen(
                         // them apart; only Play/Pause toggles: function critic round 34)
                         else if (os && e.key == Key.MediaPlay) YtPlayback.resume()
                         else if (os && e.key == Key.MediaPause) YtPlayback.hold()
+                        // (Play/Pause, the one play key most remotes have, through the player's own
+                        // toggle: on a video that failed it tries again, where flipping
+                        // playWhenReady did nothing; function critic round 36)
+                        else if (os) YtPlayback.togglePause()
                         else player.playWhenReady = !player.playWhenReady
-                        if (!sheet) show(); true
+                        if (!sheet && !(os && now.problem != null)) show(); true
                     }
                     Key.MediaNext -> { YtPlayback.next(context); true }
                     Key.MediaPrevious -> { YtPlayback.previous(context); true }
@@ -1154,7 +1166,8 @@ fun YtPlayerScreen(
                 next = now.upNext.firstOrNull()?.let { v -> v.title.ifBlank { "the next video" } }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) },
                 still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, live = now.video?.isLive == true,
                 finding = now.findingNext,
-                onReplay = if (now.video?.isLive == true && replayFor == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null)
+                onReplay = if (now.video?.isLive == true && replayFor == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null,
+                focusedAction = endCardLit)
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
         if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }

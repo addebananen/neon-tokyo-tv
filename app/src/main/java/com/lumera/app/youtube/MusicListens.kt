@@ -5,6 +5,8 @@ import android.util.Log
 import com.lumera.app.os.osEn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -430,7 +432,7 @@ internal object MusicListens {
      * songs heard, or when the radios bring under six. (Function critic rounds 11 and 12.)
      */
     /** One artist's key everywhere in Quick picks: the name without " - Topic", any case. */
-    private fun artistKeyOf(name: String) = name.substringBefore(" - Topic").trim().lowercase()
+    internal fun artistKeyOf(name: String) = name.substringBefore(" - Topic").trim().lowercase()
     private fun artistKey(v: YtVideo) = artistKeyOf(v.channel).ifBlank { v.id }
 
     suspend fun picks(): YtRow? {
@@ -472,7 +474,12 @@ internal object MusicListens {
         // not after them and YouTube's picks, 12 s each: with the radios refused no row came before
         // the tab was left; function critic round 35)
         val artists = seeds.map { it.channel.substringBefore(" - Topic").trim() }.filter { it.isNotBlank() }.distinct().take(4)
-        val searchAhead = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async {
+        // (a child of this ask, so leaving the tab cancels it too, and started only 2 s in, or when
+        // the radios came back thin: four searches ran on every rebuild while the radios filled the
+        // row, in a scope nothing cancelled; function critic round 36)
+        val searchScope = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext + kotlinx.coroutines.SupervisorJob(kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]) + kotlinx.coroutines.Dispatchers.IO)
+        try {
+        val searchAhead = searchScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             kotlinx.coroutines.coroutineScope {
                 artists.map { a ->
                     async {
@@ -482,11 +489,13 @@ internal object MusicListens {
                 }.awaitAll()
             }
         }
+        val searchStart = searchScope.launch { kotlinx.coroutines.delay(2_000); searchAhead.start() }
         val radios = kotlinx.coroutines.coroutineScope {
             seeds.map { s ->
                 async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.radio(s.id) } }.getOrNull().orEmpty() }
             }.awaitAll()
         }.map { l -> l.filter { it.playable && !it.isLive && !it.isShorts && it.id !in heard } }
+        searchStart.cancel()
         val out = LinkedHashMap<String, YtVideo>()
         val perArtist = HashMap<String, Int>()
         var i = 0
@@ -549,6 +558,7 @@ internal object MusicListens {
         savePicks()
         Log.i("NeonYouTube", "quick picks: ${row.items.size} songs from $from of ${seeds.joinToString { it.channel.ifBlank { it.title }.take(24) }}")
         return withFamiliar(row, heardAll, counts)
+        } finally { searchScope.cancel() }
     }
 
     /**
