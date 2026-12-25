@@ -487,6 +487,10 @@ object YtEngine {
     @Volatile var noAnswerAt = 0L
         private set
 
+    /** Neon Tokyo OS: when a single row last failed or went unanswered: what is on screen then stays. */
+    @Volatile var failedAt = 0L
+        private set
+
     private fun rows(source: Observable<List<MediaGroup>>, seconds: Long = ROWS_S): Flow<List<YtRow>> = source.off(seconds).asFlow()
         // (a source that went quiet past ROWS_S ends as if it had no more, never as a crash)
         .catch { e -> if (e is java.util.concurrent.TimeoutException) { noAnswerAt = System.currentTimeMillis(); Log.w(TAG, "rows: no answer in $seconds s") } else throw e }
@@ -501,6 +505,7 @@ object YtEngine {
         runCatching { source.off(ROWS_S).awaitFirstOrNull() }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it
             if (it is java.util.concurrent.TimeoutException) noAnswerAt = System.currentTimeMillis()
+            failedAt = System.currentTimeMillis()
             Log.w(TAG, "Group failed", it)
         }.getOrNull()?.let { YtRow.from(it) }
     }
@@ -549,7 +554,11 @@ data class YtComment(
 )
 
 /** A row of cards, as YouTube groups them ("Recommended", "Mixes", a channel's uploads...). */
-data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGroup?, val type: Int) {
+data class YtRow(
+    val title: String, val items: List<YtVideo>, val raw: MediaGroup?, val type: Int,
+    /** Neon Tokyo OS: the row's place on the page, kept as a fresh answer takes over from the last one ([HomeRows.freshen]) */
+    val seat: String? = null
+) {
     val canGrow: Boolean get() = raw?.nextPageKey != null
 
     /** This row with the next page YouTube sent added on; with none, a row that grows no more. */

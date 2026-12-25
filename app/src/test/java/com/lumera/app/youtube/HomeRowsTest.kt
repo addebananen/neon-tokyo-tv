@@ -52,6 +52,49 @@ class HomeRowsTest {
         assertNull(HomeRows.resume(row("History", v("x", 0))))
     }
 
+    /** A fresh page takes over under the remote: the card in focus stays where it is (gap critic, 25 Dec). */
+    @Test
+    fun aFreshPageLeavesTheFocusWhereItIs() {
+        if (!com.lumera.app.os.NeonOs.active) return
+        fun kept(title: String, vararg items: YtVideo) = row(title, *items).copy(seat = "kept|$title")
+        val now = listOf(kept("Recommended", v("a"), v("b"), v("c")), kept("Mixes", v("m1"), v("m2")), kept("Old", v("o")))
+        val fresh = listOf(row("News", v("n")), row("Mixes", v("m3"), v("m4"), v("m5")), row("Recommended", v("d"), v("e"), v("b")))
+        val keys = HomeRows.keys(now)
+        // Nothing chosen yet: the fresh page as it came, its rows in the old ones' seats
+        val plain = HomeRows.freshen(now, fresh)
+        assertEquals(listOf("News", "Mixes", "Recommended"), plain.map { it.title })
+        assertEquals(keys[1], HomeRows.keys(plain)[1])
+        assertEquals(keys[0], HomeRows.keys(plain)[2])
+        // The second card of the first row in focus: same row, same place, fresh cards round it
+        val first = HomeRows.freshen(now, fresh, keys[0], v("b").key)
+        assertEquals(listOf("Recommended", "News", "Mixes"), first.map { it.title })
+        assertEquals(listOf("d", "b", "e"), first[0].items.map { it.id })
+        assertEquals(keys[0], HomeRows.keys(first)[0])
+        // A card YouTube no longer sends, and a whole row it no longer sends, stay while in focus
+        assertEquals(listOf("m3", "m2", "m4", "m5"), HomeRows.freshen(now, fresh, keys[1], v("m2").key).first { it.title == "Mixes" }.items.map { it.id })
+        val gone = HomeRows.freshen(now, fresh, keys[2], v("o").key)
+        assertEquals("Old", gone[2].title)
+        assertEquals(keys[2], HomeRows.keys(gone)[2])
+        // Nothing came: what is there stays
+        assertEquals(now, HomeRows.freshen(now, emptyList(), keys[0], v("b").key))
+        // Landed twice, the same page changes nothing
+        assertEquals(HomeRows.keys(first), HomeRows.keys(HomeRows.freshen(first, fresh, keys[0], v("b").key)))
+    }
+
+    /** When the last visit's rows are from, said as one says it. */
+    @Test
+    fun keptPagesSayWhenTheyAreFrom() {
+        val z = java.util.TimeZone.getTimeZone("UTC")
+        val day = 24 * 3_600_000L
+        val now = 20_000 * day + 20 * 3_600_000L // 2024-10-04, a Friday, 20:00
+        assertEquals("at 19:40", KeptPages.whenWas(now - 20 * 60_000L, now, z))
+        assertEquals("yesterday at 23:00", KeptPages.whenWas(now - 21 * 3_600_000L, now, z))
+        assertEquals("on Tuesday at 20:00", KeptPages.whenWas(now - 3 * day, now, z))
+        assertEquals("on 14 Sep", KeptPages.whenWas(now - 20 * day, now, z))
+        assertEquals("-", KeptPages.who(null))
+        assertEquals(16, KeptPages.who("ola@example.com").length)
+    }
+
     /** Songs and minute-long clips are nothing to go on with, a long video is (gap critic, 25 Dec). */
     @Test
     fun songsStayOutOfContinueWatching() {

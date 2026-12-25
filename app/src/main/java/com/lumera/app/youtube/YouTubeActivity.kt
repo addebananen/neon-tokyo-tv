@@ -91,6 +91,8 @@ class YouTubeActivity : ComponentActivity() {
         YtEngine.init(this)
         YtPlayback.warm()
         CoverArt.init(this)
+        KeptPages.init(this)
+        YtPlayback.know(this)
         model = YtModel(lifecycleScope)
         // (Neon Tokyo OS: a phone that stops casting closes the video it sent: back to the page
         // that was open, or out of YouTube if the cast opened it; the phone function critic)
@@ -157,6 +159,8 @@ class YouTubeActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Feeds wait for the account, so the first one fetched is already the right one
             YtEngine.refreshAccount()
+            // (Neon Tokyo OS: the tabs as they last looked first: the fresh answers take their places)
+            model.fromDisk?.join()
             shownEmail = YtEngine.account.value?.email
             model.accountSeen(shownEmail)
             model.ready = true
@@ -1312,7 +1316,11 @@ class YouTubeActivity : ComponentActivity() {
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { super.dispatchKeyEvent(it) }
+        com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) {
+            // (what is in focus from now on was chosen: a fresh answer leaves it there)
+            if (it.action == android.view.KeyEvent.ACTION_DOWN && ::model.isInitialized) model.touched = true
+            super.dispatchKeyEvent(it)
+        }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

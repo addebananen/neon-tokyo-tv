@@ -646,6 +646,12 @@ fun FeedScreen(
     LaunchedEffect(showing) {
         if (showing && model.lastFocus == null) runCatching { delay(120); if (model.stack.value.isEmpty()) first.requestFocus() }
     }
+    // (Neon Tokyo OS: before the first key, a fresh answer that brings another first card takes the
+    // focus to it: nothing was chosen yet)
+    val firstCard = state.rows.firstOrNull()?.items?.firstOrNull()?.key
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(firstCard) {
+        if (showing && firstCard != null && !model.touched && model.lastFocus == null && model.stack.value.isEmpty()) { delay(60); runCatching { first.requestFocus() } }
+    }
     val title = model.tab.collectAsState().value.label
     // Neon Tokyo OS: YouTube Music's moods over the music tab (Relax, Workout, Energize...)
     val moods by model.musicMoods.collectAsState()
@@ -654,12 +660,12 @@ fun FeedScreen(
     Column(Modifier.fillMaxSize()) {
         when {
             (state.rows.isEmpty() && state.loading) || (holding && state.rows.isNotEmpty()) -> {
-                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note)
                 if (moodsShown) MoodChips(model)
                 YtSkeletonRows(square = music)
             }
             state.rows.isEmpty() -> {
-                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note)
                 if (moodsShown) MoodChips(model)
                 // (signed out, the way in comes first: the empty account tab's own note is an error
                 // too, and it stood with a Try again that could only fail again; function critic round 11)
@@ -686,7 +692,7 @@ fun FeedScreen(
                 verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
-                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }) }
+                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note) }
                 if (moodsShown) item(key = "moods") { MoodChips(model, moodsFirst) }
                 itemsIndexed(state.rows, key = { i, _ -> rowKeys[i] }) { i, row ->
                     val squareRow = musicSquare(music, row)
@@ -706,7 +712,7 @@ fun FeedScreen(
                         row,
                         onOpen = { v, r -> open(v, r, music) },
                         onFocused = {
-                            model.focused.value = it; focusedKey = rowKeys[i]
+                            model.focused.value = it; focusedKey = rowKeys[i]; model.focusedRow = rowKeys[i]
                             rowZero[0] = i == 0
                             // (back up to the first row from deeper ones: the list to its top, the tab's name in sight)
                             if ((moodsShown || (hero && com.lumera.app.os.NeonOs.active)) && i == 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.animateScrollToItem(0) }
@@ -772,14 +778,20 @@ fun FeedScreen(
 private val HEADER_H = 70.dp
 
 @Composable
-private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null, onNowPlaying: (() -> Unit)? = null) {
+private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null, onNowPlaying: (() -> Unit)? = null, note: String? = null) {
     Row(
         // (Neon Tokyo OS: the search ends on the OS's right keyline, 55 dp in, as Home's buttons
         // do; round 38 found it at 1226 px, past every other right edge)
         Modifier.fillMaxWidth().height(HEADER_H).padding(start = Yt.Gutter, top = 20.dp, end = if (com.lumera.app.os.NeonOs.active) 55.dp else 40.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.weight(1f).padding(top = 6.dp))
+        if (note == null) Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.weight(1f).padding(top = 6.dp))
+        // (Neon Tokyo OS: the last visit's rows, shown while no fresh ones come, say so and from when,
+        // on the name's own line)
+        else Row(Modifier.weight(1f).padding(top = 6.dp, end = 16.dp)) {
+            Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.alignByBaseline())
+            Text(note, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp).weight(1f, fill = false).alignByBaseline())
+        }
         // Music on (a song, or a video put to Lyssna): one press up from the rows takes you back to it
         val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()
         if (onNowPlaying != null && now.music && now.video != null) {

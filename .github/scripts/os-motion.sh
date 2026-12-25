@@ -1318,9 +1318,15 @@ adb logcat -d -s NeonYtMusic:I | grep -E "search 'queen' \(Albums\)" | tail -n 1
 if ! grep -qE "\(Albums\): [1-9]" "$OUT/yt-search.txt"; then echo "::warning::YouTube Music's Albums chip found no albums"; fi
 # Shorts in the menu down the left (started afresh on Home): the menu opens on Home, Down is
 # Shorts, OK goes straight into the Shorts player as YouTube's TV app does
+# (and the restart opens on Home as it last looked, read from the disk, before YouTube has answered:
+# gap critic, 25 Dec found every cold start on empty cards)
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
 ytn=$(yt_seen)
-sleep 12
+sleep 2.5
+yshot yt-home-from-disk
+sleep 9
+yt_log | grep -E "from disk: |kept on disk: " | tail -n 12 > "$OUT/yt-from-disk.txt" 2>&1 || true
+grep -qE "home from disk: [1-9]" "$OUT/yt-from-disk.txt" || echo "::warning::Home did not open on its last look after a restart ($(tr '\n' ' ' < "$OUT/yt-from-disk.txt" | cut -c1-200))"
 quick DPAD_LEFT DPAD_LEFT DPAD_LEFT
 sleep 1.2
 key DPAD_DOWN; sleep 1.2
@@ -1344,6 +1350,21 @@ yshot yt-shorts-more
 key BACK; sleep 1
 key BACK; sleep 1
 key BACK; sleep 1.5
+
+# The network away: YouTube started again still shows its last rows and says from when, and reads
+# them afresh by itself once the network is back (gap critic, 25 Dec)
+adb shell cmd connectivity airplane-mode enable > /dev/null 2>&1; sleep 2
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+sleep 12
+yshot yt-home-offline
+yt_log | grep -E "no fresh answer" | tail -n 3 > "$OUT/yt-offline.txt" 2>&1 || true
+grep -qE "no fresh answer, [1-9]" "$OUT/yt-offline.txt" || echo "::warning::With the network away, YouTube's Home did not keep its last rows"
+adb shell cmd connectivity airplane-mode disable > /dev/null 2>&1
+for i in $(seq 1 30); do adb shell dumpsys connectivity 2> /dev/null | grep -q "VALIDATED" && break; sleep 1; done
+sleep 14
+yshot yt-home-back-online
+yt_log | grep -E "network back: " | tail -n 2 >> "$OUT/yt-offline.txt" 2>&1 || true
+grep -q "network back: Home" "$OUT/yt-offline.txt" || echo "::warning::With the network back, YouTube's Home did not load again"
 
 # A second video watched past half a minute, so History on this TV holds two and its library row
 # ends in See all (run 636's held one, and the tile shows from two); paused by its media key, which

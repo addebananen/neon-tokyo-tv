@@ -1,0 +1,147 @@
+package com.lumera.app.youtube
+
+import android.content.Context
+import android.util.Log
+import java.io.File
+import java.security.MessageDigest
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Neon Tokyo OS: each tab as it last looked, kept on the box, so YouTube opens on its rows in the
+ * first frames after a restart and still shows them with the network down (gap critic, 25 Dec: every
+ * cold start stood on empty cards for seconds, and with the net away on nothing at all).
+ *
+ * One file a tab, with whose it is ([who], a hash of the account), never shown to another account
+ * and thrown away when the account changes.
+ */
+internal object KeptPages {
+    private const val DIR = "yt_pages"
+    private const val PREFS = "yt_kept_pages"
+    private const val WHO = "who"
+    private const val VERSION = 1
+    /** What a tab keeps: enough for a screenful each way, not the whole of it. */
+    private const val ROWS = 10
+    private const val CARDS = 14
+    /** Older than this, a page says more about last month than about now. */
+    private const val MAX_AGE_MS = 21L * 24 * 3_600_000
+    private const val LIVE_MS = 3 * 3_600_000L
+
+    /** A tab as it was at [at]: its rows, Home's own rows beside YouTube's ([extras], by name) and the music's moods. */
+    class Page(val at: Long, val rows: List<YtRow>, val extras: Map<String, YtRow> = emptyMap(), val moods: List<YtMusicParse.Mood> = emptyList())
+
+    @Volatile private var app: Context? = null
+    /** What was last written for each tab, so an unchanged one is not written again. */
+    private val written = HashMap<String, Int>()
+
+    fun init(context: Context) { if (app == null) app = context.applicationContext }
+
+    /** The account's mark in the files: never its address. */
+    fun who(account: String?): String = if (account == null) "-" else
+        MessageDigest.getInstance("SHA-256").digest("neon:$account".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+
+    /** Whose pages these are, as the last visit left them (null: never kept). */
+    fun lastWho(): String? = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(WHO, null)
+
+    private fun file(tab: String): File? = app?.let { File(File(it.filesDir, DIR).apply { mkdirs() }, "$tab.json") }
+
+    @Synchronized fun read(tab: String): Page? {
+        val f = file(tab)?.takeIf { it.isFile } ?: return null
+        return runCatching {
+            val o = JSONObject(f.readText())
+            if (o.optInt("v") != VERSION || o.optString("who") != lastWho()) return null
+            val at = o.optLong("at")
+            if (System.currentTimeMillis() - at !in 0..MAX_AGE_MS) return null
+            // (what was live or about to be has most likely ended since)
+            val old = System.currentTimeMillis() - at > LIVE_MS
+            fun live(r: YtRow?): YtRow? = if (r == null || !old) r else r.copy(items = r.items.filterNot { it.isLive || it.isUpcoming }).takeIf { it.items.isNotEmpty() }
+            val rows = o.getJSONArray("rows").let { a -> (0 until a.length()).mapNotNull { live(row(a.getJSONObject(it), it)) } }
+            val extras = o.optJSONObject("extras")?.let { x -> x.keys().asSequence().mapNotNull { k -> live(row(x.getJSONObject(k), -1))?.let { r -> k to r } }.toMap() }.orEmpty()
+            val moods = o.optJSONArray("moods")?.let { a -> (0 until a.length()).map { i -> a.getJSONArray(i).let { m -> YtMusicParse.Mood(m.getString(0), m.getString(1)) } } }.orEmpty()
+            Page(at, rows, extras, moods)
+        }.onFailure { Log.w("NeonYouTube", "kept page $tab unreadable", it) }.getOrNull()?.takeIf { it.rows.isNotEmpty() || it.extras.isNotEmpty() }
+    }
+
+    /** [page] kept for [tab] (off the main thread). */
+    @Synchronized fun write(tab: String, account: String?, page: Page) {
+        val ctx = app ?: return
+        val f = file(tab) ?: return
+        val mark = who(account)
+        val rows = JSONArray().apply { page.rows.mapNotNull { json(it) }.take(ROWS).forEach { put(it) } }
+        val extras = JSONObject().apply { page.extras.forEach { (k, r) -> json(r)?.let { put(k, it) } } }
+        val moods = JSONArray().apply { page.moods.forEach { put(JSONArray().put(it.name).put(it.params)) } }
+        if (rows.length() == 0 && extras.length() == 0) return
+        val sum = (mark + rows + extras + moods).hashCode()
+        val o = JSONObject().put("v", VERSION).put("who", mark).put("at", page.at).put("rows", rows).put("extras", extras).put("moods", moods)
+        runCatching {
+            // (whole or not at all: a box switched off in the middle keeps the one before)
+            val part = File(f.path + ".part")
+            part.writeText(o.toString())
+            if (!part.renameTo(f)) { f.delete(); part.renameTo(f) }
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(WHO, mark).apply()
+        }.onFailure { Log.w("NeonYouTube", "page $tab not kept", it); return }
+        if (written.put(tab, sum) != sum) Log.i("NeonYouTube", "$tab kept on disk: ${rows.length()} rows, ${extras.length()} beside them")
+    }
+
+    /** Every tab's page thrown away (another account). */
+    @Synchronized fun clear() {
+        written.clear()
+        app?.let { runCatching { File(it.filesDir, DIR).deleteRecursively() } }
+    }
+
+    /**
+     * What can be opened from here without YouTube's own card behind it: a video, a channel, an
+     * album or a playlist of YouTube Music's.
+     */
+    private fun opens(v: YtVideo): Boolean = v.playable || (v.kind == YtVideo.Kind.Channel && (v.channelId ?: v.id).isNotEmpty()) ||
+        YtMusicApi.pageOf(v.copy(raw = null)) != null || YtLocalLists.keyOfCard(v.id) != null || v.id == MusicListens.MIX_ID || v.id.startsWith(MusicListens.ARTIST_MIX)
+
+    private fun json(r: YtRow): JSONObject? {
+        val cards = r.items.filter { opens(it) }.take(CARDS)
+        if (cards.isEmpty()) return null
+        return JSONObject().put("t", r.title).put("k", r.type).put("fed", r.raw != null).put("c", JSONArray().apply { cards.forEach { put(json(it)) } })
+    }
+
+    private fun json(v: YtVideo) = JSONObject().put("i", v.id).put("t", v.title).put("s", v.subtitle).put("c", v.channel)
+        .put("k", v.kind.name).apply {
+            v.channelId?.let { put("ci", it) }
+            v.thumb?.let { put("th", it) }
+            v.badge?.let { put("b", it) }
+            v.playlistId?.let { put("p", it); put("pi", v.playlistIndex) }
+            if (v.durationMs > 0) put("d", v.durationMs)
+            if (v.watchedPercent > 0) put("w", v.watchedPercent)
+            if (v.isLive) put("live", true)
+            if (v.isUpcoming) put("soon", true)
+            if (v.isShorts) put("sh", true)
+            YtMusicApi.pageOf(v.copy(raw = null))?.let { put("pg", it.name) }
+        }
+
+    private fun row(o: JSONObject, at: Int): YtRow? {
+        val c = o.getJSONArray("c")
+        val cards = (0 until c.length()).mapNotNull { i -> card(c.getJSONObject(i)) }
+        if (cards.isEmpty()) return null
+        // (a row YouTube sent keeps a seat of its own, for the fresh one to sit down in: [HomeRows.freshen])
+        return YtRow(o.optString("t"), cards, null, o.optInt("k"), seat = if (o.optBoolean("fed")) "kept|${o.optString("t")}|$at" else null)
+    }
+
+    private fun card(o: JSONObject): YtVideo? {
+        val kind = runCatching { YtVideo.Kind.valueOf(o.optString("k")) }.getOrNull() ?: return null
+        val id = o.optString("i").ifEmpty { return null }
+        o.optString("pg").takeIf { it.isNotEmpty() }?.let { p -> runCatching { YtMusicApi.notePage(id, YtMusicParse.Type.valueOf(p)) } }
+        fun text(k: String) = o.optString(k).ifEmpty { null }
+        return YtVideo(id, o.optString("t"), o.optString("s"), o.optString("c"), text("ci"), text("th"), o.optLong("d"), text("b"), o.optInt("w"),
+            o.optBoolean("live"), o.optBoolean("soon"), o.optBoolean("sh"), kind, text("p"), if (o.has("pi")) o.optInt("pi") else -1, null)
+    }
+
+    /** When [at] was, as one says it: "at 19:40", "yesterday at 19:40", "on Tuesday at 19:40", "on 3 Dec". */
+    fun whenWas(at: Long, now: Long = System.currentTimeMillis(), zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
+        fun format(p: String) = java.text.SimpleDateFormat(p, java.util.Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(at))
+        fun day(t: Long) = Math.floorDiv(t + zone.getOffset(t), 24 * 3_600_000L)
+        return when (day(now) - day(at)) {
+            0L -> "at ${format("HH:mm")}"
+            1L -> "yesterday at ${format("HH:mm")}"
+            in 2L..6L -> "on ${format("EEEE")} at ${format("HH:mm")}"
+            else -> "on ${format("d MMM")}"
+        }
+    }
+}

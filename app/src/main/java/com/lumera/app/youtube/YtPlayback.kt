@@ -2402,6 +2402,9 @@ object YtPlayback {
     /** Whether the box's network reaches the internet now (validated; true when it can't be told). */
     fun onlineNow(): Boolean = online()
 
+    /** Neon Tokyo OS: the box known before anything plays, so [onlineNow] can tell. */
+    fun know(context: Context) { if (app == null) app = context.applicationContext }
+
     /** Whether the box has a network that reaches the internet now (true when it can't be told). */
     private fun online(): Boolean {
         val ctx = app ?: return true
