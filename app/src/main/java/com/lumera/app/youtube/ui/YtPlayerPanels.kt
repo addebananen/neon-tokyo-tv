@@ -576,17 +576,11 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
                 if (f > 0.01f) {
                     drawRoundRect(Color.White, cornerRadius = CornerRadius(18.dp.toPx()), alpha = if (os) 0.16f * f else 0.10f * f)
                     if (os) {
-                        // (a soft light round it and a fine rim, not a hard white outline no other
-                        // list wears: looks critic round 36, m-84)
-                        val glow = 6.dp.toPx()
+                        // (the cards' own focus, one white ring of 2 dp, no halo round it: a third
+                        // focus style of its own; looks critic round 41, m-84)
+                        val w = 2.dp.toPx()
                         drawRoundRect(
-                            Color.White.copy(alpha = 0.08f * f), topLeft = androidx.compose.ui.geometry.Offset(-glow / 2, -glow / 2),
-                            size = androidx.compose.ui.geometry.Size(size.width + glow, size.height + glow),
-                            cornerRadius = CornerRadius(18.dp.toPx() + glow / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(glow)
-                        )
-                        val w = 1.5.dp.toPx()
-                        drawRoundRect(
-                            Color.White.copy(alpha = 0.5f * f), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                            Color.White.copy(alpha = 0.92f * f), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                             size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
                             cornerRadius = CornerRadius(18.dp.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w)
                         )

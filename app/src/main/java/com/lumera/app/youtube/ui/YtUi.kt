@@ -494,7 +494,9 @@ fun YtCard(
                     drawRect(waitTint, alpha = waitBreath?.value ?: 1f)
                     // (a sleeve still to come is a plain breathing plate: a row of play marks on grey
                     // read as pictures that failed; looks critic round 40, m-144)
-                    ytWaiting(channel, Color.White.copy(alpha = 0.13f), waitTint, glyph = !square || channel)
+                    // (and a video's too, every card still to come one way: looks critic round 41 found
+                    // play marks on video plates beside plain music ones, m-105)
+                    ytWaiting(channel, Color.White.copy(alpha = 0.13f), waitTint, glyph = channel)
                 } else Modifier.background(Yt.Raised))
         ) {
             // Neon Tokyo OS: an album's square picture on a wide card (a YouTube Music song or
