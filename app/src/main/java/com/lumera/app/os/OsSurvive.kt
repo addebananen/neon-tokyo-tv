@@ -19,6 +19,10 @@ internal object OsSurvive {
      */
     fun keeps(main: Boolean, looper: Boolean, ends: Boolean, e: Throwable): Boolean {
         if (fatal(e)) return false
+        // Work a screen launched itself takes the whole of Compose's drawing with it, whichever
+        // thread it failed on: the process would live on behind a picture that never changes
+        // again. Such a coroutine names the screen's frame clock among its context
+        if (e.suppressed.any { it.toString().contains("FrameClock") }) return false
         // A thread with a queue leaves everything posted to it later unanswered (the box's own
         // go on by themselves, see OsLane; this is one that kept failing, or a library's)
         if (!main) return !(looper && ends)
@@ -27,15 +31,19 @@ internal object OsSurvive {
         return !ends && e.suppressed.any { it.toString().contains("Dispatchers.Main") }
     }
 
-    /** Whether a queue goes on after a fault at [now]: not after more than [FAULTS] in a minute. */
-    fun again(faults: ArrayDeque<Long>, now: Long, e: Throwable): Boolean {
+    /**
+     * Whether a queue goes on after a fault at [now]: not after more than [most] in a minute (the
+     * whole process: [LOOPING], a fault that comes back as fast as it is lived through).
+     */
+    fun again(faults: ArrayDeque<Long>, now: Long, e: Throwable, most: Int = FAULTS): Boolean {
         if (fatal(e)) return false
         while (faults.isNotEmpty() && now - faults.first() > 60_000) faults.removeFirst()
         faults.addLast(now)
-        return faults.size <= FAULTS
+        return faults.size <= most
     }
 
     private const val FAULTS = 5
+    const val LOOPING = 30
 
     /** Out of memory, or a stack run out: a fresh process is the cure. */
     private fun fatal(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(8).any { it is VirtualMachineError }

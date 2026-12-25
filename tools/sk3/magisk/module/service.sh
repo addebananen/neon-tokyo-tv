@@ -80,7 +80,9 @@ esac
       echo 0 > "$state/boots"
       log "Neon Home came up (${waited}s after the checks began)"
     fi
-    java=$(logcat -b crash -d 2>/dev/null | grep -c "Process: $pkg,")
+    # (by process, not by line: a fault in a thread the box lives through is logged as a crash too,
+    # and three of those in one Home that never went away are no loop)
+    java=$(logcat -b crash -d 2>/dev/null | sed -n "s/.*Process: $pkg, PID: \([0-9]*\).*/\1/p" | sort -u | grep -c .)
     native=$(logcat -b crash -d 2>/dev/null | grep -c ">>> $pkg <<<")
     anr=$(logcat -b events -d 2>/dev/null | grep "am_anr" | grep -c "$pkg")
     # (a Home that came up and then did not answer for a while counts only its crashes: its first

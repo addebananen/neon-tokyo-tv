@@ -68,10 +68,13 @@ object OsHealth {
     private const val STALL_MS_EMULATOR = 5_000L
     private const val TICK_MS = 1_000L
     private const val CALM_ANSWER_MS = 100L
+    /** No answer for this long (it is asked every second) is a main that is busy now. */
+    private const val CALM_SILENCE_MS = 2_000L
     private const val JOURNAL_MAX = 256 * 1024
     private const val MAX_STALLS = 40
     private const val MAX_STRICT_KINDS = 300
     private const val MAX_DUMPS = 4
+    private const val MAX_FAULT_KINDS = 200
     private val OWN = listOf("com.lumera.", "io.github.jqssun.", "fi.iki.elonen.")
     /** Native calls a thread sits in while it has nothing to do (see [idle]). */
     private val IDLE_WAITS = setOf("nativePollOnce", "poll", "recvfromBytes", "accept", "socketAccept", "socketRead0", "epollWait", "waitForMessage")
@@ -90,8 +93,13 @@ object OsHealth {
     fun mainCalmMs(): Long {
         if (!started) return Long.MAX_VALUE
         val since = calmSince
-        return if (since == 0L) 0L else SystemClock.uptimeMillis() - since
+        val now = SystemClock.uptimeMillis()
+        // (a main frozen right now answers nothing, so [calmSince] still tells of before it froze)
+        return if (since == 0L || now - answeredAt > CALM_SILENCE_MS) 0L else now - since
     }
+
+    /** When main last answered the watchdog (uptime ms). */
+    @Volatile private var answeredAt = 0L
     @Volatile private var dir: File? = null
     private lateinit var app: Application
     private val io = Executors.newSingleThreadExecutor { r ->
@@ -203,8 +211,20 @@ object OsHealth {
     fun caught(where: String, e: Throwable) {
         // (the pass's own, thrown to see that the box lives on)
         if (testing && e.message == OsSurvive.TEST) Log.i(TAG, "lived through the test's exception in $where")
-        else note("CAUGHT in $where (the OS kept running)\n" + Log.getStackTraceString(e).take(6_000))
+        else {
+            // (its whole trace the first times, then only how many: one that keeps coming back
+            // would write the journal full and push its own beginning out)
+            val times = faultKinds.getOrPut("$where ${e.javaClass.name} ${e.stackTrace.firstOrNull()}".take(300)) { AtomicInteger() }.incrementAndGet()
+            if (faultKinds.size > MAX_FAULT_KINDS) faultKinds.clear()
+            if (times <= 3) note("CAUGHT in $where (the OS kept running)\n" + Log.getStackTraceString(e).take(6_000))
+            else if (times == 10 || times == 100 || times % 1_000 == 0) note("CAUGHT in $where (the OS kept running): $times times now, ${e.javaClass.simpleName}")
+        }
     }
+
+    private val faultKinds = ConcurrentHashMap<String, AtomicInteger>()
+
+    /** The process's faults lived through in the last minute, under its own lock (see OsSurvive.again). */
+    private val faults = ArrayDeque<Long>()
 
     /**
      * Work a screen waits for behind it (lists read as root, a folder scanned, pictures fetched).
@@ -228,7 +248,9 @@ object OsHealth {
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
             // (the box: only that thread's or coroutine's work is lost, see OsSurvive; counted by
             // the CI's health pass like every other exception caught)
-            if (NeonOs.box && OsSurvive.keeps(thread === mainThread, thread is android.os.HandlerThread, OsSurvive.ends(Thread.currentThread().stackTrace), e)) {
+            if (NeonOs.box && OsSurvive.keeps(thread === mainThread, thread is android.os.HandlerThread, OsSurvive.ends(Thread.currentThread().stackTrace), e) &&
+                synchronized(faults) { OsSurvive.again(faults, SystemClock.uptimeMillis(), e, OsSurvive.LOOPING) }
+            ) {
                 runCatching { caught("thread ${thread.name}", e) }
                 return@setDefaultUncaughtExceptionHandler
             }
@@ -297,7 +319,8 @@ object OsHealth {
                     val askedAt = SystemClock.uptimeMillis()
                     main.post {
                         synchronized(answered) { answered[0] = true }
-                        if (SystemClock.uptimeMillis() - askedAt <= CALM_ANSWER_MS) { if (calmSince == 0L) calmSince = askedAt } else calmSince = 0L
+                        answeredAt = SystemClock.uptimeMillis()
+                        if (answeredAt - askedAt <= CALM_ANSWER_MS) { if (calmSince == 0L) calmSince = askedAt } else calmSince = 0L
                     }
                     Thread.sleep(TICK_MS)
                     if (synchronized(answered) { answered[0] }) continue

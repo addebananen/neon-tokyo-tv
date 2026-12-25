@@ -34,6 +34,19 @@ class OsSurviveTest {
         assertFalse(OsSurvive.keeps(main = true, looper = true, ends = false, e = fault()))
     }
 
+    @Test fun `work a screen launched takes the process with it on any thread`() {
+        val worker = fault().apply { addSuppressed(RuntimeException("[androidx.compose.runtime.PausableMonotonicFrameClock@1, StandaloneCoroutine{Cancelling}@2, Dispatchers.IO]")) }
+        assertFalse(OsSurvive.keeps(main = false, looper = false, ends = false, e = worker))
+        val onMain = fault().apply { addSuppressed(RuntimeException("[androidx.compose.runtime.BroadcastFrameClock@1, StandaloneCoroutine{Cancelling}@2, Dispatchers.Main]")) }
+        assertFalse(OsSurvive.keeps(main = true, looper = true, ends = false, e = onMain))
+    }
+
+    @Test fun `a fault that keeps coming back ends the process in the end`() {
+        val faults = ArrayDeque<Long>()
+        for (i in 1..OsSurvive.LOOPING) assertTrue(OsSurvive.again(faults, i * 100L, fault(), OsSurvive.LOOPING))
+        assertFalse(OsSurvive.again(faults, 4_000L, fault(), OsSurvive.LOOPING))
+    }
+
     @Test fun `out of memory is never lived through`() {
         assertFalse(OsSurvive.keeps(main = false, looper = false, ends = true, e = OutOfMemoryError()))
         assertFalse(OsSurvive.keeps(main = false, looper = false, ends = true, e = RuntimeException(OutOfMemoryError())))
