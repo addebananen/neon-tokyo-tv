@@ -66,6 +66,9 @@ class TitleWordsTest {
         // (and the cached pattern of one channel never strips another's name)
         assertEquals("Paper Lanterns", withoutOwnName("Mira Vale - Paper Lanterns", "Mira Vale"))
         assertEquals("Mira Vale - Paper Lanterns", withoutOwnName("Mira Vale - Paper Lanterns", "Ola Berg"))
+        // (a title already broken for the screen, its dash held by no-break marks, leaves no mark
+        // in front of the song: looks critic round 41, m-95)
+        assertEquals("Paper Lanterns", withoutOwnName("Mira Vale\u00A0-\u2060\u00A0Paper Lanterns", "Mira Vale"))
     }
 
     @Test

@@ -634,8 +634,10 @@ fun YtCard(
         // (and broken simply, a dash still keeps to the word before it, the line free to break after
         // it, so no line starts with "- ": looks critic round 40, m-108)
         val titleText = if (osTitle) remember(video.title, plainTitle, ownName) {
-            val clean = if (video.kind == YtVideo.Kind.Video || video.kind == YtVideo.Kind.Music) playerTitle(video.title) else video.title
-            val t0 = halfWidthLatin(withoutOwnName(clean, ownName)); val t = if (video.isLive) liveTitle(t0) else t0
+            // (the channel's own name taken off the raw title first, then cleaned)
+            val bare = withoutOwnName(video.title, ownName)
+            val clean = if (video.kind == YtVideo.Kind.Video || video.kind == YtVideo.Kind.Music) playerTitle(bare) else bare
+            val t0 = halfWidthLatin(clean); val t = if (video.isLive) liveTitle(t0) else t0
             hangulKeepAll(cjkKeepEnd(cjkKeepWords(if (plainTitle) t else ytKeepLastWord(t)))).let { if (plainTitle) dashToWordBefore(it) else titleBreaks(it) }
         } else video.title
         // (a title still cut once it's broken simply ends on its last whole word: looks critic round 31
@@ -1481,11 +1483,14 @@ internal fun withoutOwnName(title: String, own: String?): String {
     val name = own?.trim().orEmpty()
     if (name.length < 2) return title
     val re = ownNamePattern?.takeIf { it.first == name }?.second
-        ?: Regex("^(\\s*[\\[(\u3010][^\\])\u3011]{1,24}[\\])\u3011]\\s*)?" + Regex.escape(name) + "\\s*[-\u2013\u2014:|\u2502\uFF5C]\\s*", RegexOption.IGNORE_CASE).also { ownNamePattern = name to it }
+        // (the marks a title's dash holds once broken for the screen, no-break spaces and the word
+        // joiner, taken as spaces: one was left in front of the song, a gap before every title
+        // in the browse view's row; looks critic round 41, m-95)
+        ?: Regex("^([\\s\u00A0\u2060]*[\\[(\u3010][^\\])\u3011]{1,24}[\\])\u3011][\\s\u00A0\u2060]*)?" + Regex.escape(name) + "[\\s\u00A0\u2060]*[-\u2013\u2014:|\u2502\uFF5C][\\s\u00A0\u2060]*", RegexOption.IGNORE_CASE).also { ownNamePattern = name to it }
     val m = re.find(title) ?: return title
-    val rest = title.substring(m.range.last + 1).trim()
+    val rest = title.substring(m.range.last + 1).trim { it.isWhitespace() || it == '\u00A0' || it == '\u2060' }
     if (rest.length < 2) return title
-    val mark = m.groupValues[1].trim()
+    val mark = m.groupValues[1].trim { it.isWhitespace() || it == '\u00A0' || it == '\u2060' }
     // (a full-width bracket carries its own space)
     return if (mark.isEmpty()) rest else if (mark.last() == '\u3011') "$mark$rest" else "$mark $rest"
 }
