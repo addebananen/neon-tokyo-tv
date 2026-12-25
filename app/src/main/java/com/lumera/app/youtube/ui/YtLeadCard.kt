@@ -98,16 +98,18 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
     val session = lead.kind == HomeLead.Kind.Session
     val covers = remember(lead.video.id, lead.row) {
         val songs = if (session) com.lumera.app.youtube.YtSession.now()?.let { listOf(it.song) + it.upNext }.orEmpty() else lead.row?.items.orEmpty().filter { it.id != lead.video.id }
-        songs.take(24).mapNotNull { s -> com.lumera.app.youtube.CoverArt.known(s) ?: s.thumb?.takeIf { it.isNotBlank() } }.distinct().take(5)
+        songs.take(24).mapNotNull { s -> com.lumera.app.youtube.CoverArt.known(s) ?: s.thumb?.takeIf { it.isNotBlank() } }.distinct().take(4)
     }
     LeadFrame(lead, lead.video.title, picture = {
         // (the last sleeve first, so the first stands in front; each a little smaller, further right and dimmer)
+        // (and all of them clear of the words: five at 96 dp lay over the song's name; run 751's m-170)
+        val step = if (covers.size > 1) minOf(96.dp, 172.dp / covers.lastIndex) else 0.dp
         covers.withIndex().reversed().forEach { (i, url) ->
             val side = 172.dp - 14.dp * i
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 34.dp + 96.dp * (covers.lastIndex - i))
+                    .padding(end = 34.dp + step * (covers.lastIndex - i))
                     .graphicsLayer { rotationZ = (i - 1) * 2.2f; shadowElevation = 14.dp.toPx(); shape = RoundedCornerShape(12.dp); clip = true }
                     .size(side)
                     .background(Yt.Panel)

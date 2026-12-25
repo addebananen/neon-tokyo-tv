@@ -334,6 +334,23 @@ private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, 
     var open by remember { mutableStateOf(false) }
     // Coming into the rail lands on the tab you are on, never on Search just because it is on top
     val requesters = remember { railItems.associate { it.tab to FocusRequester() } }
+    // (Neon Tokyo OS: open while one of its own buttons has the focus, told by the buttons
+    // themselves. The column's word for it stood at "has it" on a start with the page read from the
+    // disk, its first card taking the focus just as the window got its own: the menu lay open over
+    // the page for good, run 751's m-116 to m-119)
+    val os = com.lumera.app.os.NeonOs.active
+    val held = remember { mutableStateOf<Any?>(null) }
+    val tells: (Any, Boolean) -> Unit = remember { fun(who: Any, on: Boolean) { if (on) held.value = who else if (held.value == who) held.value = null } }
+    if (os) LaunchedEffect(held.value) {
+        // (from one button to the next there may be a moment with none)
+        if (held.value == null) delay(50)
+        val now = held.value != null
+        if (open != now) {
+            open = now
+            onOpen(now)
+            android.util.Log.i("NeonYouTube", if (now) "menu: open" else "menu: shut")
+        }
+    }
     // One spring opens the menu. It is read only while laying out and drawing: the menu's insides
     // are measured once at full width and shown through a widening window, so nothing is measured
     // again and the names never squeeze into "Pr…" on the way
@@ -352,7 +369,7 @@ private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, 
                 }
             }
             .onFocusChanged {
-                if (open != it.hasFocus) {
+                if (!os && open != it.hasFocus) {
                     open = it.hasFocus
                     onOpen(it.hasFocus)
                 }
@@ -382,12 +399,12 @@ private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, 
         }
         Spacer(Modifier.height(18.dp))
         railItems.filter { it.tab != YtTab.Account && ((it.tab != YtTab.Shorts && it.tab != YtTab.Explore) || com.lumera.app.os.NeonOs.active) }.forEach { item ->
-            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick, dot = live && item.tab == YtTab.Subscriptions)
+            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick, dot = live && item.tab == YtTab.Subscriptions, tells = tells)
         }
         Spacer(Modifier.weight(1f))
-        RailMusicButton(labels)
+        RailMusicButton(labels, tells)
         railItems.first { it.tab == YtTab.Account }.let { item ->
-            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick)
+            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick, tells = tells)
         }
     }
 }
@@ -443,7 +460,7 @@ private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp, music: Boolean = f
  * shows while paused; open, the song's name sits beside it. Only drawing moves.
  */
 @Composable
-private fun RailMusicButton(labels: () -> Float) {
+private fun RailMusicButton(labels: () -> Float, tells: (Any, Boolean) -> Unit) {
     val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()
     val player = com.lumera.app.youtube.YtPlayback.playerOrNull
     var playing by remember(player) { mutableStateOf(player?.isPlaying == true) }
@@ -456,6 +473,7 @@ private fun RailMusicButton(labels: () -> Float) {
     androidx.compose.animation.AnimatedVisibility(shown, enter = androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.shrinkVertically()) {
         var focused by remember { mutableStateOf(false) }
         val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "musicLit")
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tells("music", false) } }
         // The bars dance only while they can be seen: under a video or the music screen a loop
         // would redraw the whole screen every frame for nothing. Read only while drawing.
         val dancing = playing && !focused && LocalTabsShown.current
@@ -478,7 +496,7 @@ private fun RailMusicButton(labels: () -> Float) {
                         drawRoundRect(Yt.Glow, size = androidx.compose.ui.geometry.Size(size.height, size.height), cornerRadius = r, alpha = 0.14f * (1f - labels()))
                     }
                 }
-                .onFocusChanged { focused = it.isFocused }
+                .onFocusChanged { focused = it.isFocused; tells("music", it.isFocused) }
                 .clickable(remember { MutableInteractionSource() }, indication = null) { com.lumera.app.youtube.YtPlayback.togglePause() },
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -507,7 +525,7 @@ private fun RailMusicButton(labels: () -> Float) {
 }
 
 @Composable
-private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier, onSearchClick: () -> Unit = {}, dot: Boolean = false) {
+private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier, onSearchClick: () -> Unit = {}, dot: Boolean = false, tells: (Any, Boolean) -> Unit = { _, _ -> }) {
     val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "lit")
@@ -534,7 +552,7 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
                 val w = size.height
                 if (quiet > 0.01f) drawRoundRect(Yt.Glow, size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = r, alpha = 0.12f * quiet)
             }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged { focused = it.isFocused; tells(item.tab, it.isFocused) }
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(item.tab); if (item.tab == YtTab.Search) onSearchClick() },
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -731,7 +749,9 @@ fun FeedScreen(
     // Neon Tokyo OS: YouTube Music's moods over the music tab (Relax, Workout, Energize...)
     val moods by model.musicMoods.collectAsState()
     val moodsShown = music && com.lumera.app.os.NeonOs.active && moods.isNotEmpty()
-    val rowZero = remember { booleanArrayOf(false) }
+    // (Neon Tokyo OS: from the start, before anything has the focus: the first card to take it pulled
+    // the page up under its own name, run 751's m-71)
+    val rowZero = remember { booleanArrayOf(com.lumera.app.os.NeonOs.active) }
     Column(Modifier.fillMaxSize()) {
         when {
             (state.rows.isEmpty() && state.loading) || (holding && state.rows.isNotEmpty()) -> {

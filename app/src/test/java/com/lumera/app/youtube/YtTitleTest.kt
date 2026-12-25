@@ -9,6 +9,7 @@ class YtTitleTest {
     fun tagsGoAndNumbersStay() {
         assertEquals("A walk by the harbour", osTitle("A walk by the harbour #calm #sea2024"))
         assertEquals("Harbour Days #2", osTitle("Harbour Days #2"))
+        assertEquals("Retro Mix, Harbour Hits", osTitle("Retro Mix , Harbour Hits"))
         assertEquals("#calm #sea", osTitle("#calm #sea"))
     }
 

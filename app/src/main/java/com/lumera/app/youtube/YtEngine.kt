@@ -728,6 +728,6 @@ private val air = Regex(AIR)
 /** "Appreciate today 💚 #pov #wordoftheday" -> "Appreciate today 💚"; a title of only tags keeps them. */
 internal fun osTitle(raw: String): String {
     val whole = raw.replace(spelledOut) { m -> listOf(m.groupValues[1], m.groupValues[2]).filter { it.isNotEmpty() }.joinToString(" ") { it.replace(air, "") } }
-    val cut = whole.replace(tagWord, "").replace(manySpaces, " ").trim().trimEnd('|', '/', '-', '·', ' ')
+    val cut = whole.replace(tagWord, "").replace(manySpaces, " ").replace(" , ", ", ").trim().trimEnd('|', '/', '-', '·', ' ')
     return if (cut.length >= 3) cut else whole
 }
