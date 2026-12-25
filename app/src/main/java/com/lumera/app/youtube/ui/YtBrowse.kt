@@ -546,8 +546,15 @@ fun FeedScreen(
     // Home: where you left off first, then your recommendations, with one row of Shorts a few rows down
     val isHome = feed === model.home
     val extras by model.homeExtras.collectAsState()
-    val state = remember(raw, extras, isHome) { if (isHome) raw.copy(rows = com.lumera.app.youtube.HomeRows.arrange(raw.rows, extras)) else raw }
-    val rowKeys = remember(state.rows) { com.lumera.app.youtube.HomeRows.keys(state.rows) }
+    // (Neon Tokyo OS: Home leads with one thing, large, which its own row then leaves out: [HomeLead])
+    val arranged = remember(raw.rows, extras, isHome) { if (isHome) com.lumera.app.youtube.HomeRows.arrange(raw.rows, extras) else raw.rows }
+    val watchedNow = if (isHome) com.lumera.app.youtube.LocalResume.version.collectAsState().value else 0
+    val lead = remember(arranged, watchedNow) { if (isHome) model.leadNow(arranged) else null }
+    val keyed = remember(arranged, lead) { com.lumera.app.youtube.HomeLead.rest(arranged, lead) }
+    val state = remember(raw, keyed) { if (isHome) raw.copy(rows = keyed.map { it.second }) else raw }
+    // The list's items before its rows: the tab's name, and what leads
+    val before = (if (hero) 1 else 0) + (if (lead != null) 1 else 0)
+    val rowKeys = remember(keyed) { keyed.map { it.first } }
     // Home waits a moment for "Fortsätt titta" before it shows, so that row is there from the
     // start instead of arriving above the rows you are already looking at
     var waited by remember { mutableStateOf(false) }
@@ -563,6 +570,7 @@ fun FeedScreen(
     val safeFoot = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.roundToPx() }
     val restTop = with(androidx.compose.ui.platform.LocalDensity.current) { (if (hero) HEADER_H else 11.dp).roundToPx() }
     val keysNow = androidx.compose.runtime.rememberUpdatedState(rowKeys)
+    val beforeNow = androidx.compose.runtime.rememberUpdatedState(before)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(list) {
         // A quiet watch, not a flow on every frame: once the list has been still a moment, the
         // row in focus is brought whole above the foot (or back from below the screen)
@@ -580,7 +588,7 @@ fun FeedScreen(
                 val by = minOf(over, item.offset - restTop)
                 if (over > 1 && by > 1) { list.animateScrollBy(by.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f)); stillFor = 0 }
             } else {
-                val index = keysNow.value.indexOf(key).takeIf { it >= 0 }?.plus(if (hero) 1 else 0)
+                val index = keysNow.value.indexOf(key).takeIf { it >= 0 }?.plus(beforeNow.value)
                 if (index != null && index > (info.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE)) {
                     list.scrollToItem(index)
                     list.animateScrollBy(-restTop.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f))
@@ -653,7 +661,7 @@ fun FeedScreen(
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.focusLost.collect { delay(40); runCatching { first.requestFocus() } } }
     // (Neon Tokyo OS: before the first key, a fresh answer that brings another first card takes the
     // focus to it: nothing was chosen yet)
-    val firstCard = state.rows.firstOrNull()?.items?.firstOrNull()?.key
+    val firstCard = if (lead != null) "lead" else state.rows.firstOrNull()?.items?.firstOrNull()?.key
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(firstCard) {
         if (showing && firstCard != null && !model.touched && model.lastFocus == null && model.stack.value.isEmpty()) { delay(60); runCatching { first.requestFocus() } }
     }
@@ -699,6 +707,19 @@ fun FeedScreen(
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
                 if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null) }
                 if (moodsShown) item(key = "moods") { MoodChips(model, moodsFirst) }
+                if (lead != null) item(key = "lead") {
+                    val some = remember(state.rows) { com.lumera.app.youtube.HomeLead.something(raw.rows, extras, { com.lumera.app.youtube.LocalResume.seen(it) }, { it }).size >= 3 }
+                    YtLeadCard(
+                        lead, first,
+                        onPlay = { open(lead.video, lead.row, false) },
+                        onSomething = if (some) ({ open(com.lumera.app.youtube.YtVideo.bare(com.lumera.app.youtube.HomeLead.SOMETHING), null, false) }) else null,
+                        onFocused = {
+                            model.focused.value = lead.video; focusedKey = null; model.focusedRow = "lead"
+                            rowZero[0] = true
+                            if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) scope.launch { list.animateScrollToItem(0) }
+                        }
+                    )
+                }
                 itemsIndexed(state.rows, key = { i, _ -> rowKeys[i] }) { i, row ->
                     val squareRow = musicSquare(music, row)
                     val shortsRow = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
@@ -718,14 +739,14 @@ fun FeedScreen(
                         onOpen = { v, r -> open(v, r, music) },
                         onFocused = {
                             model.focused.value = it; focusedKey = rowKeys[i]; model.focusedRow = rowKeys[i]
-                            rowZero[0] = i == 0
+                            rowZero[0] = i == 0 && lead == null
                             // (back up to the first row from deeper ones: the list to its top, the tab's name in sight)
-                            if ((moodsShown || (hero && com.lumera.app.os.NeonOs.active)) && i == 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.animateScrollToItem(0) }
+                            if ((moodsShown || (hero && com.lumera.app.os.NeonOs.active)) && i == 0 && lead == null && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.animateScrollToItem(0) }
                         },
                         onNeedMore = { model.more(feed, it) },
                         square = squareRow,
                         vertical = shortsRow,
-                        firstRequester = if (i == 0) first else null,
+                        firstRequester = if (i == 0 && lead == null) first else null,
                         // (Neon Tokyo OS: each library row ends in its own page, with Play all:
                         // function critic round 22; a TV playlist's page is the live one)
                         onSeeAll = if (com.lumera.app.os.NeonOs.active && feed === model.library && !shortsRow) ({

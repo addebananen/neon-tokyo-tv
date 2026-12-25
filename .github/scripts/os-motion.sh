@@ -1345,6 +1345,20 @@ yshot yt-home-from-disk
 sleep 9
 yt_log | grep -E "from disk: |kept on disk: " | tail -n 12 > "$OUT/yt-from-disk.txt" 2>&1 || true
 grep -qE "home from disk: [1-9]" "$OUT/yt-from-disk.txt" || echo "::warning::Home did not open on its last look after a restart ($(tr '\n' ' ' < "$OUT/yt-from-disk.txt" | cut -c1-200))"
+# What Home leads with, large at its top, and "Play something" beside it: an evening dealt from the
+# page, one video after another (gap critic, 25 Dec: a grid of equal cards gave no answer to "what now?")
+yshot yt-home-lead
+key DPAD_RIGHT; sleep 1
+yshot yt-home-something
+key DPAD_CENTER
+if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 4; else sleep 12; fi
+yshot yt-play-something
+yt_log | grep -E "home leads with|play something: " | tail -n 6 > "$OUT/yt-lead.txt" 2>&1 || true
+grep -qE "home leads with (Resume|Next|Live|New|Pick)" "$OUT/yt-lead.txt" || echo "::warning::Nothing led YouTube's Home"
+grep -qE "play something: [1-9]" "$OUT/yt-lead.txt" || echo "::warning::Play something dealt no videos"
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+ytn=$(yt_seen)
+sleep 9
 quick DPAD_LEFT DPAD_LEFT DPAD_LEFT
 sleep 1.2
 key DPAD_DOWN; sleep 1.2

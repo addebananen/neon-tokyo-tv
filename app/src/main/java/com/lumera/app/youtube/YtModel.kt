@@ -88,8 +88,13 @@ object HomeRows {
         val shorts = (inFeed ?: extras.shorts)?.let { it.copy(title = "Shorts") }
         return buildList {
             extras.resume?.let { add(it) }
-            // Neon Tokyo OS: the channels you chose come right after where you left off
-            extras.subs?.takeIf { it.items.isNotEmpty() }?.let { add(it) }
+            // Neon Tokyo OS: the channels you chose come right after where you left off, what they
+            // stream right now before what they have put up (gap critic, 25 Dec)
+            extras.subs?.takeIf { it.items.isNotEmpty() }?.let { s ->
+                val live = if (com.lumera.app.os.NeonOs.active) s.items.filter { it.isLive } else emptyList()
+                if (live.isNotEmpty()) add(YtRow("Live from your channels", live, null, 0))
+                s.copy(items = s.items - live.toSet()).takeIf { it.items.isNotEmpty() }?.let { add(it) }
+            }
             addAll(rest.take(SHORTS_AT))
             if (shorts != null && rest.isNotEmpty()) add(if (com.lumera.app.os.NeonOs.active) shorts.copy(seat = "shorts") else shorts)
             extras.live?.takeIf { it.items.isNotEmpty() && rest.isNotEmpty() }?.let { add(it) }
@@ -384,6 +389,23 @@ class YtModel(private val scope: CoroutineScope) {
     var focusedRow: String? = null
     /** Neon Tokyo OS: a key has been pressed since the page opened: what is in focus was chosen, and stays. */
     var touched = false
+
+    private var lead: HomeLead.Lead? = null
+    private var leadSince = 0L
+
+    /** Neon Tokyo OS: what Home leads with over [rows], its rows as they are laid out ([HomeLead]). */
+    fun leadNow(rows: List<YtRow>): HomeLead.Lead? {
+        if (!com.lumera.app.os.NeonOs.active || rows.isEmpty()) return null
+        val now = System.currentTimeMillis()
+        val fresh = HomeLead.pick(home.value.rows, homeExtras.value, now, { LocalResume.whenSeen(it) }, { LocalResume.seen(it) }, { YtSeries.waits(it.id) })
+        val next = HomeLead.keep(lead, leadSince, fresh, rows, touched, now) { LocalResume.whenSeen(it) }
+        if (next?.video?.id != lead?.video?.id) {
+            leadSince = now
+            Log.i("NeonYouTube", "home leads with ${next?.let { "${it.kind} ${it.video.id}, ${it.why}" } ?: "nothing"}")
+        }
+        lead = next
+        return next
+    }
 
     /** The row and the card a fresh answer must leave where they are (none before the first key). */
     private fun held(): Pair<String?, String?> = if (touched) focusedRow to focused.value?.key else null to null

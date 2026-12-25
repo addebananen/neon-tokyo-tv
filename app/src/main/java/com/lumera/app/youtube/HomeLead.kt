@@ -1,0 +1,94 @@
+package com.lumera.app.youtube
+
+/**
+ * Neon Tokyo OS: the one thing Home leads with, large: where one left off, the next episode, a
+ * channel one follows live, its newest, or YouTube's first pick; and beside it "Play something",
+ * a run of videos dealt from the page for an evening with nothing chosen (gap critic, 25 Dec: Home
+ * read as an even grid of a hundred equal cards, with no answer to "what now?").
+ */
+internal object HomeLead {
+    /** The card's id for "Play something". */
+    const val SOMETHING = "neon-something"
+
+    enum class Kind { Resume, Next, Live, New, Pick }
+
+    /** [video] led with, [why] over its name and [facts] under it; [row]: where it came from. */
+    data class Lead(val kind: Kind, val video: YtVideo, val why: String, val facts: String, val row: YtRow?)
+
+    private val FRESH = Regex("\\b(\\d+)\\s*(second|minute|min|hour|hr|h)s?\\b\\s*(ago)?|\\b(just now|today)\\b", RegexOption.IGNORE_CASE)
+    private const val DAY = 24 * 3_600_000L
+
+    /**
+     * What to lead with: [seenAt] tells when a video was last watched here (0: not known, taken as
+     * lately), [seen] whether it was begun or seen here, [next] whether a card is an episode to come.
+     * Null: nothing that can lead.
+     */
+    fun pick(rows: List<YtRow>, extras: HomeExtras, now: Long, seenAt: (String) -> Long, seen: (String) -> Boolean, next: (YtVideo) -> Boolean): Lead? {
+        fun ok(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isUpcoming && v.title.isNotBlank() && v.id.length == 11
+        extras.resume?.let { r ->
+            r.items.firstOrNull { ok(it) && !it.isLive }?.let { v ->
+                val at = seenAt(v.id)
+                if (next(v)) return Lead(Kind.Next, v, v.subtitle.ifBlank { "Next episode" }, who(v), r)
+                if (v.watchedPercent in 1..94 && (at == 0L || now - at < 4 * DAY)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
+            }
+        }
+        extras.subs?.items?.firstOrNull { ok(it) && it.isLive }?.let { return Lead(Kind.Live, it, "Live from your channels", who(it), extras.subs) }
+        extras.subs?.items?.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && FRESH.containsMatchIn(it.subtitle) }?.let { return Lead(Kind.New, it, "New from your channels", it.subtitle.ifBlank { who(it) }, extras.subs) }
+        rows.filterNot { HomeRows.isShorts(it) }.forEach { r ->
+            r.items.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && it.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(it) }
+                ?.let { return Lead(Kind.Pick, it, "Picked for you", it.subtitle.ifBlank { who(it) }, r) }
+        }
+        return null
+    }
+
+    private fun who(v: YtVideo): String = v.channel.trim().ifBlank { v.subtitle.trim() }
+
+    /** "14 min left", from the length and how much was seen. */
+    internal fun left(v: YtVideo): String {
+        if (v.durationMs <= 0L) return ""
+        val min = ((v.durationMs * (100 - v.watchedPercent.coerceIn(0, 100)) / 100) + 30_000L) / 60_000L
+        return if (min < 1) "Almost done" else if (min >= 60) "${min / 60} h ${min % 60} min left" else "$min min left"
+    }
+
+    /**
+     * [rows], each with its key ([HomeRows.keys]), without the card that leads: standing large at the
+     * top, it isn't said twice. The keys are the whole rows' own, so a row whose first card leads
+     * (or no longer does) is the same row, and what is in focus in it stays.
+     */
+    fun rest(rows: List<YtRow>, lead: Lead?): List<Pair<String, YtRow>> {
+        val keyed = HomeRows.keys(rows) zip rows
+        if (lead == null) return keyed
+        val from = rows.indexOfFirst { r -> r.items.any { it.id == lead.video.id } }
+        return keyed.mapIndexedNotNull { i, (k, r) ->
+            if (i != from) k to r
+            else r.copy(items = r.items.filterNot { it.id == lead.video.id }).takeIf { it.items.isNotEmpty() }?.let { k to it }
+        }
+    }
+
+    private const val HOLD_MS = 20 * 60_000L
+
+    /**
+     * Which of the two leads: [old] ([since] when), once a key was pressed ([touched]), stays while the
+     * page fills in and freshens round it, so Play never comes to mean another video under the thumb;
+     * until it has been watched ([seenAt]), is gone from [rows], or has led a good while.
+     */
+    fun keep(old: Lead?, since: Long, fresh: Lead?, rows: List<YtRow>, touched: Boolean, now: Long, seenAt: (String) -> Long): Lead? {
+        if (old == null || fresh == null || !touched || fresh.video.id == old.video.id) return fresh
+        return if (now - since < HOLD_MS && seenAt(old.video.id) <= since && rows.any { r -> r.items.any { it.id == old.video.id } }) old else fresh
+    }
+
+    /**
+     * An evening dealt from the page: the channels one follows first in line, then YouTube's rows,
+     * none seen or begun, no songs, four minutes to an hour, one from a channel until the others
+     * have had theirs. [order] deals them (a shuffle; the tests' own).
+     */
+    fun something(rows: List<YtRow>, extras: HomeExtras, seen: (String) -> Boolean, order: (List<YtVideo>) -> List<YtVideo> = { it.shuffled() }): List<YtVideo> {
+        fun fits(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isLive && !v.isUpcoming &&
+            v.durationMs in 4 * 60_000L..60 * 60_000L && v.watchedPercent < 5 && !seen(v.id) && !HomeRows.looksLikeMusic(v)
+        val own = extras.subs?.items.orEmpty().filter { fits(it) }.take(8)
+        val page = rows.filterNot { HomeRows.isShorts(it) }.take(10).flatMap { r -> r.items.filter { fits(it) }.take(5) }
+        val dealt = order((own + page).distinctBy { it.id })
+        val by = HashMap<String, Int>()
+        return dealt.map { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! to v }.sortedBy { it.first }.map { it.second }.take(15)
+    }
+}

@@ -939,6 +939,13 @@ class YouTubeActivity : ComponentActivity() {
             model.push(YtScreen.NowPlaying)
             return
         }
+        // Neon Tokyo OS: an evening dealt from Home, one video after another ([HomeLead])
+        if (NeonOs.active && video.id == HomeLead.SOMETHING) {
+            val run = HomeLead.something(model.home.value.rows, model.homeExtras.value, { LocalResume.seen(it) })
+            android.util.Log.i("NeonYouTube", "play something: ${run.size} videos dealt")
+            if (run.isEmpty()) model.toast("Nothing new to play just now") else playVideos(run, shuffle = false, uploadsAfter = false)
+            return
+        }
         // Neon Tokyo OS: the way back to the music as it was left, its queue and its place with it
         if (NeonOs.active && video.id == YtSession.CARD) {
             mini.value = false

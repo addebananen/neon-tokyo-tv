@@ -1,0 +1,84 @@
+package com.lumera.app.youtube
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What Home leads with, and the evening "Play something" deals (gap critic, 25 Dec). */
+class HomeLeadTest {
+    private fun id(s: String) = s.padEnd(11, '0')
+    private fun v(id: String, pct: Int = 0, min: Int = 12, sub: String = "20K views \u2022 3 days ago", live: Boolean = false, channel: String = "Ola Berg", title: String = "A walk by the harbour $id") =
+        YtVideo(id(id), title, sub, channel, "UC$channel", null, min * 60_000L, null, pct, live, false, false, YtVideo.Kind.Video, null, -1, null)
+    private fun row(title: String, vararg items: YtVideo) = YtRow(title, items.toList(), null, 0)
+    private val now = 1_000_000_000_000L
+    private fun lead(rows: List<YtRow>, x: HomeExtras = HomeExtras(), at: Map<String, Long> = emptyMap(), seen: Set<String> = emptySet(), next: Set<String> = emptySet()) =
+        HomeLead.pick(rows, x, now, { at[it] ?: 0L }, { it in seen }, { it.id in next })
+
+    @Test
+    fun whatOneIsInTheMiddleOfLeads() {
+        val rows = listOf(row("Recommended", v("a"), v("b")))
+        val half = v("r", 50, min = 28)
+        val l = lead(rows, HomeExtras(resume = row("Continue watching", half)))!!
+        assertEquals(HomeLead.Kind.Resume, l.kind)
+        assertEquals("Ola Berg  \u00B7  14 min left", l.facts)
+        // left a week ago: no longer what the evening begins with
+        assertEquals(HomeLead.Kind.Pick, lead(rows, HomeExtras(resume = row("Continue watching", half)), at = mapOf(half.id to now - 8L * 24 * 3_600_000))!!.kind)
+        val ep = v("e", title = "Harbour Days Ep. 6")
+        assertEquals(HomeLead.Kind.Next, lead(rows, HomeExtras(resume = row("Continue watching", ep, half)), next = setOf(ep.id))!!.kind)
+    }
+
+    @Test
+    fun thenOnesChannelsLiveThenTheirNewest() {
+        val rows = listOf(row("Recommended", v("a")))
+        val live = v("l", live = true); val new = v("n", sub = "4K views \u2022 3 hours ago"); val old = v("o")
+        assertEquals(live.id, lead(rows, HomeExtras(subs = row("Latest", old, new, live)))!!.video.id)
+        assertEquals(new.id, lead(rows, HomeExtras(subs = row("Latest", old, new)))!!.video.id)
+        assertEquals(id("a"), lead(rows, HomeExtras(subs = row("Latest", old, new)), seen = setOf(new.id))!!.video.id)
+        assertNull(lead(listOf(row("Recommended", v("a", 100)))))
+    }
+
+    @Test
+    fun theLeadIsNotSaidTwiceAndItsRowStaysTheSameRow() {
+        val rows = listOf(row("Recommended", v("a"), v("b")), row("Mixes", v("a"), v("c")), row("One", v("d")))
+        val l = lead(rows)!!
+        assertEquals(id("a"), l.video.id)
+        val out = HomeLead.rest(rows, l)
+        assertEquals(HomeRows.keys(rows), out.map { it.first })
+        assertEquals(listOf(listOf(id("b")), listOf(id("a"), id("c")), listOf(id("d"))), out.map { p -> p.second.items.map { it.id } })
+        // the only card of its row: the row goes, the others keep their keys
+        val one = HomeLead.rest(rows, l.copy(video = v("d")))
+        assertEquals(HomeRows.keys(rows).take(2), one.map { it.first })
+    }
+
+    @Test
+    fun whatLeadsStaysUnderTheThumb() {
+        val rows = listOf(row("Recommended", v("a"), v("b")))
+        val a = lead(rows)!!
+        val b = a.copy(video = v("b"))
+        assertEquals(b, HomeLead.keep(a, now, b, rows, touched = false, now = now) { 0L })
+        assertEquals(a, HomeLead.keep(a, now, b, rows, touched = true, now = now + 5_000) { 0L })
+        // watched since, or gone from the page: the new one
+        assertEquals(b, HomeLead.keep(a, now, b, rows, touched = true, now = now + 5_000) { now + 1 })
+        assertEquals(b, HomeLead.keep(a, now, b, listOf(row("Recommended", v("b"))), touched = true, now = now + 5_000) { 0L })
+    }
+
+    @Test
+    fun somethingIsUnseenNotLiveAndNotOneChannelInARow() {
+        val rows = listOf(row("Recommended", v("a", channel = "X"), v("b", channel = "X"), v("c", channel = "Y"), v("short", min = 1), v("long", min = 180)), row("Shorts", v("s", min = 0)))
+        val x = HomeExtras(subs = row("Latest", v("new", channel = "Z"), v("live", live = true)))
+        val out = HomeLead.something(rows, x, { it == id("c") }, { it }).map { it.id }
+        assertEquals(listOf(id("new"), id("a"), id("b")), out)
+        assertTrue(HomeLead.something(rows, x, { true }).isEmpty())
+        val two = HomeLead.something(rows, x, { false }, { it }).map { it.channel }
+        assertFalse(two[1] == two[2])
+    }
+
+    @Test
+    fun whatIsLeftReadsAsTime() {
+        assertEquals("14 min left", HomeLead.left(v("r", 50, min = 28)))
+        assertEquals("1 h 30 min left", HomeLead.left(v("r", 50, min = 180)))
+        assertEquals("Almost done", HomeLead.left(v("r", 99, min = 10)))
+    }
+}

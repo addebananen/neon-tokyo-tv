@@ -150,6 +150,9 @@ internal object YtSeries {
         Log.i("NeonYouTube", if (next != null) "series: ${next.id} is next in Continue watching after ${video.id}" else "series: ${video.id} was the last of it")
     }
 
+    /** [id] is an episode waiting to be begun, after one seen to its end. */
+    @Synchronized fun waits(id: String): Boolean = id in all()
+
     /** [video] was not seen to its end after all, nor what followed it: its show goes on from it ([YtNight]). */
     @Synchronized fun back(video: YtVideo) {
         val e = of(video.title) ?: return
