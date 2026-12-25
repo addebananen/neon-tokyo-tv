@@ -1819,13 +1819,18 @@ adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journ
 # Freezes over 5 s with the main thread in the app or in Compose (not waiting on the emulator's
 # software draw): told here, as the 4K emulator is too slow for a verdict; the health pass fails
 # on them (the speed critic, round 8: the 4K parts judged no freezes at all)
+# (one where main stood in plain code but was hardly on a core is the machine's, as in the health
+# pass: run 768 told of 16.7 s "in Compose" with main on a core for 1 % of it)
 own_stalls=$(awk '
-  function out() { if (own && !draw) print head }
-  /^[0-9-]+ [0-9:]+ .* STALL / { if (head != "") out(); head = $2 " " $5 " ms"; n = 0; draw = 0; own = 0; next }
+  function out() { if (own && !draw && !starved) print head }
+  /^[0-9-]+ [0-9:]+ .* STALL / { if (head != "") out(); head = $2 " " $5 " ms"; n = 0; draw = 0; own = 0; starved = 0
+    core = 100; if (match($0, /on a core [0-9]+/)) core = substr($0, RSTART + 10, RLENGTH - 10) + 0
+    next }
   /^[0-9-]+ [0-9:]+ / { if (head != "") out(); head = ""; next }
   head != "" && n < 40 && /^ +at / {
     n++
     if (n <= 2 && $0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
+    if (n == 1 && core < 35 && $0 !~ /Native Method|:-2|[.]wait\(|[.]park/) starved = 1
     if ($0 ~ /at com[.]lumera[.]|at androidx[.]compose[.]/) own = 1
   }
   END { if (head != "") out() }' "$OUT/journal.txt" 2>/dev/null)
