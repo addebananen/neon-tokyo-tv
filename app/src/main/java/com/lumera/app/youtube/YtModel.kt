@@ -337,6 +337,10 @@ class YtModel(private val scope: CoroutineScope) {
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             YtPlayback.notWanted.collect { dropCard(it) }
         }
+        // (and a channel turned down there, its cards gone from every row: function critic round 42)
+        if (com.lumera.app.os.NeonOs.active) scope.launch {
+            YtPlayback.channelDropped.collect { dropWhere { YtLocalLists.channelTurnedDown(it) } }
+        }
     }
 
     /**

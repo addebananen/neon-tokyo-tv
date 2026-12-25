@@ -552,9 +552,14 @@ internal object MusicListens {
         // (with songs of one's own among them, one in three: liked here, and the songs heard of the
         // artists played most, as YouTube Music's own mix holds what one plays as well as what is
         // new; it held none of them; function critic round 41)
+        // (signed in, likes go to the account, not this TV: its liked songs then, and the artists
+        // played most ranked by their plays, the top five: function critic round 42 found any
+        // artist heard twice counted and no likes at all signed in)
         val nope = disliked()
         val counts = plays().entries.groupBy({ artistKeyOf(it.key) }, { it.value }).mapValues { it.value.sum() }
-        val mine = (liked().take(30) + all().filter { (counts[artistKeyOf(it.channel)] ?: 0) >= 2 }.take(40))
+        val topArtists = counts.entries.filter { it.value >= 2 && it.key.isNotBlank() }.sortedByDescending { it.value }.take(5).map { it.key }.toHashSet()
+        val loved = liked().ifEmpty { runCatching { HomeRows.likedSongsFor(HomeRows.accountKey()) }.getOrDefault(emptyList()) }
+        val mine = (loved.take(30) + all().filter { artistKeyOf(it.channel) in topArtists }.take(40))
             .filter { it.playable && it.id !in nope && it.id !in HomeRows.dropped && picks.none { p -> p.id == it.id } }
             .distinctBy { it.id }.shuffled().take((picks.size / 2).coerceAtLeast(2))
         if (mine.isEmpty()) return picks

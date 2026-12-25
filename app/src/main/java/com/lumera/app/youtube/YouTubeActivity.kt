@@ -656,11 +656,17 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.Party -> if (YtParty.info.value == null) YtParty.start(this) else model.partySheet.value = true
             // (Neon Tokyo OS: "Your mix" shuffled, its songs dealt in a fresh order: function critic round 41)
             com.lumera.app.youtube.ui.CardAction.PageShuffle -> if (NeonOs.active && video.id == MusicListens.MIX_ID) {
-                val songs = MusicListens.mixSongs().shuffled()
+                // (shuffle on as the mode, so the deck says so and the radio after the mix plays mixed
+                // too; a random first song and the rest in the mix's order for Shuffle off to go back
+                // to: function critic round 42)
+                val all = MusicListens.mixSongs()
+                val first = all.randomOrNull()
+                val songs = if (first == null) emptyList() else listOf(first) + all.filter { it.id != first.id }
                 if (songs.isEmpty()) model.toast("Your mix needs a few songs played first") else {
                     android.util.Log.i("NeonYouTube", "your mix: ${songs.size} songs shuffled")
                     mini.value = false
                     miniGrowing.value = false
+                    YtPlayback.shuffleNext()
                     YtPlayback.playMix(this, songs)
                     model.push(YtScreen.NowPlaying)
                 }
@@ -683,7 +689,8 @@ class YouTubeActivity : ComponentActivity() {
                     model.dropWhere { YtLocalLists.channelTurnedDown(it) }
                     YtPlayback.channelTurnedDown()
                     android.util.Log.i("NeonYouTube", "card menu: channel $name turned down")
-                    model.toast("Got it: $name won't be recommended. Library lets it back")
+                    // (the name cut as the menu cuts it, and the way back said plainly: looks critic round 42)
+                    model.toast("Got it: ${com.lumera.app.youtube.ui.nameCut(name)} won't be recommended. Undo in Library")
                     // (signed in, YouTube is told too, so its own feeds leave the channel out on
                     // every screen of the account; function critic round 40)
                     if (YtEngine.account.value != null && video.raw?.feedbackToken2 != null) lifecycleScope.launch {

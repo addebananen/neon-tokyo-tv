@@ -33,7 +33,7 @@ const WORDS = {
     connecting: 'Ansluter…', codeSix: 'Koden har sex tecken, som KX7-42M', noCrypto: 'Den här webbläsaren saknar kryptering. Prova Safari eller Chrome.',
     tvAway: 'TV:N ÄR INTE ANSLUTEN', tvBack: (n) => (n === 1 ? 'TV:n är tillbaka, din låt är skickad' : `TV:n är tillbaka, ${n} låtar skickade`),
     ended: 'Partyt är slut. Tack för låtarna!', removed: 'Värden tog bort dig från partyt.', scanOnly: 'Värden släpper bara in den som skannar QR-koden på TV:n i kväll.', waitingTv: 'Väntar på TV:n… stämmer koden?', noTv: 'Ingen TV svarade på koden. Kolla koden på TV:n och försök igen.', leave: 'Lämna partyt och gå med i ett annat rum?',
-    here: (n, names) => `${n} här: ${names}`, nowPlaying: 'SPELAS NU', paused: 'PAUSAD', pickedBy: (n) => `VALD AV ${n}`, nothing: 'Inget spelas just nu',
+    here: (n, names) => `${n} här: ${names}`, youAre: (n) => `Du heter ${n} här, någon annan har redan ditt namn`, meTag: (n) => `${n} (du)`, nowPlaying: 'SPELAS NU', paused: 'PAUSAD', pickedBy: (n) => `VALD AV ${n}`, nothing: 'Inget spelas just nu',
     addFirst: 'Lägg till den första låten!', toTv: 'Ansluter till TV:n…', skipAsk: (t) => `Hoppa över ”${t}”?`,
     add: 'Lägg till', songAway: 'TV:n är inte ansluten. Låten skickas när den är tillbaka', songLater: 'Ingen anslutning just nu. Låten skickas så fort den är tillbaka',
     plays: (t) => `Spelas härnäst: ${t}`, sent: (t) => `Skickad: ${t}`, queuedAt: (p, t) => `I kön som nr ${p}: ${t}`, playingNow: (t) => `Spelas nu: ${t}`,
@@ -56,7 +56,7 @@ const WORDS = {
     connecting: 'Connecting…', codeSix: 'The code has six characters, like KX7-42M', noCrypto: 'This browser can’t encrypt. Try Safari or Chrome.',
     tvAway: 'THE TV IS OFFLINE', tvBack: (n) => (n === 1 ? 'The TV is back, your song is sent' : `The TV is back, ${n} songs sent`),
     ended: 'The party is over. Thanks for the songs!', removed: 'The host removed you from the party.', scanOnly: 'Tonight the host lets in only phones that scan the QR code on the TV.', waitingTv: 'Waiting for the TV… is the code right?', noTv: 'No TV answered that code. Check the code on the TV and try again.', leave: 'Leave the party and join another room?',
-    here: (n, names) => `${n} here: ${names}`, nowPlaying: 'NOW PLAYING', paused: 'PAUSED', pickedBy: (n) => `PICKED BY ${n}`, nothing: 'Nothing playing yet',
+    here: (n, names) => `${n} here: ${names}`, youAre: (n) => `You're ${n} here, someone else has your name`, meTag: (n) => `${n} (you)`, nowPlaying: 'NOW PLAYING', paused: 'PAUSED', pickedBy: (n) => `PICKED BY ${n}`, nothing: 'Nothing playing yet',
     addFirst: 'Add the first song!', toTv: 'Connecting to the TV…', skipAsk: (t) => `Skip “${t}”?`,
     add: 'Add', songAway: 'The TV is offline. The song goes out when it’s back', songLater: 'No connection right now. The song goes out as soon as it’s back',
     plays: (t) => `Plays next: ${t}`, sent: (t) => `Sent: ${t}`, queuedAt: (p, t) => `In the queue at #${p}: ${t}`, playingNow: (t) => `Playing now: ${t}`,
@@ -464,8 +464,11 @@ $('roomPill').addEventListener('click', () => {
 // ---- Now playing ----
 let progressTimer;
 function renderNow(changed = false) {
-  const g = state?.g || [];
-  $('guests').textContent = g.length ? T.here(g.length, `${g.slice(0, 3).join(', ')}${g.length > 3 ? '…' : ''}`) : '';
+  // (this phone's own name marked, first, as the TV calls it: "Sara 2" when another Sara came
+  // first; function critic round 42)
+  const me = shownAs || myName;
+  const g = (state?.g || []).slice().sort((a, b) => (b === me) - (a === me));
+  $('guests').textContent = g.length ? T.here(g.length, `${g.slice(0, 3).map((n) => (n === me ? T.meTag(n) : n)).join(', ')}${g.length > 3 ? '…' : ''}`) : '';
   renderRules();
   const np = state?.np;
   const box = $('now');
@@ -591,7 +594,16 @@ function settle(id, taken) {
   else { btn.textContent = '+'; btn.disabled = !!state?.lock; }
 }
 
+// The name the TV calls this phone by, numbered when another guest already had it
+let shownAs = '';
+
 function onReply(m) {
+  // (told once, in words, when the TV numbered this phone's name: function critic round 42)
+  if (m.op === 'welcome') {
+    const n = typeof m.n === 'string' ? m.n.slice(0, 30) : '';
+    if (n && n !== shownAs) { if (n.toLowerCase() !== myName.trim().toLowerCase()) toast(T.youAre(n)); shownAs = n; renderNow(); }
+    return;
+  }
   // (noanswer: the TV asked YouTube and got nothing back in time, said as such, not as an empty list)
   // ('noanswer': the TV answered, YouTube didn't; null alone means the TV itself never did)
   // (the TV's albums for a search ride along on the songs: function critic round 23)

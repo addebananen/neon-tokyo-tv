@@ -161,6 +161,7 @@ private const val MORE_WATCH_LATER = 101
 private const val MORE_CHAT = 102
 private const val MORE_NO_COMMENTS = 104
 private const val MORE_NOT_INTERESTED = 106
+private const val MORE_NOT_CHANNEL = 107
 /** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
 private const val SET_AUTOPLAY = 103
 /** Neon Tokyo OS: the settings' sleep timer row, OK stepping through its times (function critic round 15). */
@@ -1063,6 +1064,7 @@ fun YtPlayerScreen(
                     MORE_CHAT -> { toggleChat(context, now); closeMenu() }
                     MORE_NO_COMMENTS -> if (YtPlayback.detailsOf.value != now.video?.id) YtPlayback.refreshDetails()
                     MORE_NOT_INTERESTED -> { YtPlayback.notInterested(); closeMenu() }
+                    MORE_NOT_CHANNEL -> { YtPlayback.notChannel(); closeMenu() }
                     else -> openMenu(Menu.values()[key], fromSettings = true)
                 }
             }
@@ -1369,6 +1371,16 @@ private fun ControlDeck(
                         // had its face; looks critic round 40, m-72/m-104)
                         // (signed out only: a search asked for the account would stand in its YouTube
                         // search history; function critic round 41)
+                        // (the channel's own page read signed out, its round picture with its banner,
+                        // before any search: signed in, a search would stand in the account's history;
+                        // function critic round 42)
+                        if (value == null) now.channelId?.let { id ->
+                            kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.channelAvatar(id) }.getOrNull() }?.let { url ->
+                                value = url
+                                ChannelPictures.keep(id, url)
+                                android.util.Log.i("NeonYouTube", "player: channel picture for $bare from its own page")
+                            }
+                        }
                         if (value == null && com.lumera.app.youtube.YtEngine.account.value == null) {
                             val found = kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { com.lumera.app.youtube.YtEngine.search(bare).first() }.getOrNull() }.orEmpty().flatMap { it.items }
                             val chan = found.firstOrNull { it.kind == com.lumera.app.youtube.YtVideo.Kind.Channel && (it.id == now.channelId || it.channelId == now.channelId && now.channelId != null || it.title.trim().equals(bare, ignoreCase = true)) }
@@ -2434,6 +2446,13 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         // (fewer like this, as a card's menu says it: function critic round 16 found a Short without it)
         // (signed out too, kept off this TV's rows: function critic round 21)
         if (com.lumera.app.os.NeonOs.active && (now.video?.raw?.feedbackToken != null || (!signedIn && now.video != null && !now.music))) add(PickItem(MORE_NOT_INTERESTED, "Not interested"))
+        // (and the channel turned down, as a card's menu and YouTube's own Shorts menu have it:
+        // function critic round 42)
+        val playingNow = now.video
+        if (com.lumera.app.os.NeonOs.active && playingNow != null && !now.music && !playingNow.isLive && (now.channelId != null || now.channel.isNotBlank())) {
+            val who = com.lumera.app.youtube.ui.channelName(playingNow.copy(channel = playingNow.channel.ifBlank { now.channel })).ifBlank { now.channel }
+            add(PickItem(MORE_NOT_CHANNEL, "Don\u2019t recommend channel", com.lumera.app.youtube.ui.nameCut(who).ifBlank { null }))
+        }
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet("MORE", rows, start, active, dots = false, more = true, onPick = onPick)

@@ -281,7 +281,11 @@ private fun GuestRow(person: YtParty.Person) {
         armed -> "OK again removes them"
         // (in words, never "#2 · +1", which read as code on a TV: looks critic round 41)
         next != null -> {
-            val place = when (next.index) { 0 -> "next up"; 1 -> "2nd in line"; 2 -> "3rd in line"; else -> "${next.index + 1}th in line" }
+            // (21st, 22nd, 23rd as English writes them, not "21th": looks and function critics round 42)
+            val place = if (next.index == 0) "next up" else (next.index + 1).let { n ->
+                val end = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+                "$n$end in line"
+            }
             val t = playerTitle(next.value.title).let { full ->
                 if (full.length <= 22) full else full.take(21).let { c -> c.lastIndexOf(' ').takeIf { it >= 12 }?.let { c.take(it) } ?: c }.trimEnd(' ', ',', '-', '\u00A0', '\u2060', '\u00B7') + "\u2026"
             }

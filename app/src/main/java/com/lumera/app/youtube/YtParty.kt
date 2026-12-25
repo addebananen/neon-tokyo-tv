@@ -294,6 +294,7 @@ object YtParty {
         val theirs = YtPlayback.state.value.let { s -> s.upNext.take(s.queued).filter { ownedBy(s, it.id) == ownerKey(id, g.name) } }
         theirs.forEach { YtPlayback.removeFromQueue(it.id); owner.remove(it.id) }
         reply(id, JSONObject().put("op", "removed"))
+        YtPlayback.partyForget(id, blendAgain = true)
         event(osEn("${g.name} är inte med längre", "${g.name} left the party"))
         Log.i("NeonYouTube", "party removed ${g.name} and ${theirs.size} songs")
         publishState(force = true)
@@ -708,10 +709,11 @@ object YtParty {
         val ctx = app ?: return
         when (m.optString("op")) {
             "hello" -> {
-                reply(g, JSONObject().put("op", "welcome"))
+                // (the name the TV calls the phone by, so "Sara 2" is told it is: function critic round 42)
+                reply(g, JSONObject().put("op", "welcome").apply { if (NeonOs.active) put("n", name) })
                 if (!isNew) publishState()
             }
-            "bye" -> { guests.remove(g); updateGuests(); publishState() }
+            "bye" -> { guests.remove(g); YtPlayback.partyForget(g, blendAgain = false); updateGuests(); publishState() }
             "add" -> {
                 val id = m.optString("id")
                 if (!ID.matches(id)) return
@@ -766,7 +768,12 @@ object YtParty {
                 // phone as a list of its songs: function critic round 23 found songs alone)
                 var albums = emptyList<YtVideo>()
                 val (music, rows) = kotlinx.coroutines.coroutineScope {
-                    val yt = async { withTimeoutOrNull(10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }?.also { answered = true }.orEmpty() }
+                    // (signed in, YouTube's search runs as the host's account and lands in their search
+                    // history: asked only when YouTube Music finds too few; function critic round 42)
+                    val asHost = NeonOs.active && YtEngine.account.value != null
+                    val yt = async(start = if (asHost) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT) {
+                        withTimeoutOrNull(if (asHost) 8_000 else 10_000) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() }?.also { answered = true }.orEmpty()
+                    }
                     val muRows = if (NeonOs.active) withTimeoutOrNull(8_000) { runCatching { YtMusicApi.searchOrNull(q) }.getOrNull() }?.also { answered = true }.orEmpty() else emptyList()
                     val mu = muRows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id }
                     albums = muRows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Playlist && YtMusicApi.pageOf(it) == YtMusicParse.Type.Album }.distinctBy { it.id }.take(4)
@@ -932,9 +939,12 @@ object YtParty {
 
     /** Neon Tokyo OS: the name [asked] by phone [g], numbered when another guest in already has it; kept while it asks the same. */
     private fun uniqueName(g: String, asked: String, guest: Guest, isNew: Boolean): String {
-        if (!isNew && guest.asked == asked && guest.name.isNotBlank()) return guest.name
+        // (only guests seen in the last five minutes: a phone gone quiet without a goodbye kept its
+        // name, so a newcomer was numbered for nobody; function critic round 42)
+        val cutoff = System.currentTimeMillis() - 5 * 60_000
+        val taken = guests.filter { it.key != g && it.value.seen >= cutoff }.values.map { it.name.lowercase() }.toHashSet()
+        if (!isNew && guest.asked == asked && guest.name.isNotBlank() && guest.name.lowercase() !in taken) return guest.name
         guest.asked = asked
-        val taken = guests.filter { it.key != g && it.value.seen > 0L }.values.map { it.name.lowercase() }.toHashSet()
         if (asked.lowercase() !in taken) return asked
         var n = 2
         while ("$asked $n".lowercase() in taken) n++
