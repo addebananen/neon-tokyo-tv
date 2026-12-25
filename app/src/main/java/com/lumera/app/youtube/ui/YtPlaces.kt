@@ -1,5 +1,8 @@
 package com.lumera.app.youtube.ui
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -8,6 +11,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -54,7 +58,7 @@ internal fun placeKey(screen: YtScreen?): String? = when (screen) {
 /** [screen]'s content, its lists' places and the card last in focus kept in [holder] while it is under another. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-internal fun YtKeepsPlace(holder: SaveableStateHolder, screen: YtScreen?, content: @Composable () -> Unit) {
+internal fun YtKeepsPlace(holder: SaveableStateHolder, screen: YtScreen?, /** the page is the one in front, nothing over it */ front: () -> Boolean, content: @Composable () -> Unit) {
     val key = placeKey(screen)
     if (key == null) { content(); return }
     holder.SaveableStateProvider(key) {
@@ -69,7 +73,27 @@ internal fun YtKeepsPlace(holder: SaveableStateHolder, screen: YtScreen?, conten
                 if (!place.settled) focus.moveFocus(FocusDirection.Enter)
             }
         }
-        CompositionLocalProvider(LocalYtPlace provides place, content = content)
+        // (a page in front never stands with nothing in focus: a channel whose first button wasn't
+        // there yet as the focus was given out took no key at all; run 765, m-117)
+        val page = remember { FocusRequester() }
+        val held = remember { booleanArrayOf(false) }
+        val inFront by rememberUpdatedState(front)
+        LaunchedEffect(page) {
+            var none = 0
+            delay(1_200)
+            while (true) {
+                delay(400)
+                if (held[0] || !inFront()) { none = 0; continue }
+                if (++none < 2) continue
+                none = 0
+                runCatching { page.requestFocus() }
+                delay(60)
+                if (held[0]) { place.settled = true; android.util.Log.w("NeonYouTube", "focus: nothing had it on ${key.take(50)}, its first now does") }
+            }
+        }
+        Box(Modifier.fillMaxSize().focusRequester(page).onFocusChanged { held[0] = it.hasFocus }.focusGroup()) {
+            CompositionLocalProvider(LocalYtPlace provides place, content = content)
+        }
     }
 }
 
@@ -121,5 +145,9 @@ internal suspend fun YtPlace?.settle(first: FocusRequester, waitMs: Long = 80, t
         toTop()
         withFrameNanos { }
     } else delay(waitMs)
-    if (runCatching { first.requestFocus() }.isSuccess) this?.settled = true
+    // (Neon Tokyo OS: not there yet, on a TV busy with the page itself: asked again as it comes)
+    repeat(if (this == null) 1 else 90) {
+        if (runCatching { first.requestFocus() }.isSuccess) { this?.settled = true; return }
+        withFrameNanos { }
+    }
 }

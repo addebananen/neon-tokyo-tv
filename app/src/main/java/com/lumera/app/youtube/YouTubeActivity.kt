@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -236,7 +237,23 @@ class YouTubeActivity : ComponentActivity() {
                         tween(if (top == null) 240 else if (com.lumera.app.youtube.ui.YtFlight.flight != null) 110 else 200, delayMillis = if (top == null) 0 else if (com.lumera.app.youtube.ui.YtFlight.flight != null) 250 else 80),
                         label = "tabs"
                     )
+                    // (and a tab in front never stands with nothing in focus, as no page does: [YtKeepsPlace])
+                    val tabsHeld = remember { booleanArrayOf(false) }
+                    if (NeonOs.active) LaunchedEffect(Unit) {
+                        var none = 0
+                        delay(4_000)
+                        while (true) {
+                            delay(500)
+                            if (tabsHeld[0] || model.stack.value.isNotEmpty() || !pageAlone()) { none = 0; continue }
+                            if (++none < 2) continue
+                            none = 0
+                            model.focusLost.tryEmit(Unit)
+                            delay(200)
+                            if (tabsHeld[0]) android.util.Log.w("NeonYouTube", "focus: nothing had it on the ${model.tab.value} tab, its first card now does")
+                        }
+                    }
                     YtTabs(model, account, open, Modifier
+                        .onFocusChanged { tabsHeld[0] = it.hasFocus }
                         .graphicsLayer {
                             alpha = tabsShown
                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
@@ -275,7 +292,7 @@ class YouTubeActivity : ComponentActivity() {
                     ) { screen ->
                         // Only the screen coming in keeps focus; one fading out lets it go
                         val arriving = screen == top
-                        com.lumera.app.youtube.ui.YtKeepsPlace(places, screen.takeIf { NeonOs.active }) {
+                        com.lumera.app.youtube.ui.YtKeepsPlace(places, screen.takeIf { NeonOs.active }, front = { screen == model.stack.value.lastOrNull() && pageAlone() }) {
                         when (screen) {
                             null -> Box(Modifier)
                             is YtScreen.Grid -> YtGridScreen(model, screen, open)
@@ -388,6 +405,10 @@ class YouTubeActivity : ComponentActivity() {
 
     /** Neon Tokyo OS: when the hidden feed last said it swallowed a key (said once in a while). */
     private var keyUnderSaid = 0L
+
+    /** Nothing stands over the page in front: no sheet, no night card, no other window. */
+    private fun pageAlone(): Boolean = hasWindowFocus() && model.pendingAdd.value == null && !model.partySheet.value &&
+        com.lumera.app.youtube.ui.YtCardMenu.shown.value == null && YtNight.card.value == null && !YtNight.dark.value
 
     /** Neon Tokyo OS: a key went to the feed under a screen: the focus was left there (runs 422, 435). */
     private fun keyUnderScreen(key: String) {

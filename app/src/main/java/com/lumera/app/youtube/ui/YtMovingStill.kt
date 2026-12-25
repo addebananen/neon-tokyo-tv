@@ -111,15 +111,45 @@ private fun BoxScope.Moments(id: String, focused: Boolean) {
     }
 }
 
+/**
+ * The black bars of a still of [w] x [h] pixels, beside it and over it ([light]: how light a pixel
+ * is, 0 to 255); null for one with nothing on it: a series' card stood as an empty green plate, a
+ * moment of its chalkboard before anything was drawn (run 765, m-108).
+ */
+internal fun stillBars(w: Int, h: Int, light: (Int, Int) -> Int): Pair<Int, Int>? {
+    if (w < 40 || h < 24) return null
+    fun column(x: Int) = (0 until 14).all { light(x, (2 * it + 1) * h / 28) < 22 }
+    fun line(y: Int) = (0 until 24).all { light((2 * it + 1) * w / 48, y) < 22 }
+    var side = 0
+    while (side < w / 5 && column(side) && column(w - 1 - side)) side++
+    var over = 0
+    while (over < h / 5 && line(over) && line(h - 1 - over)) over++
+    val inner = w - 2 * side
+    val tall = h - 2 * over
+    val seen = (0 until 14).flatMap { y -> (0 until 24).map { x -> light(side + (2 * x + 1) * inner / 48, over + (2 * y + 1) * tall / 28).toDouble() } }
+    val mean = seen.average()
+    if (kotlin.math.sqrt(seen.sumOf { (it - mean) * (it - mean) } / seen.size) < 12.0) return null
+    return (if (side * 50 < w) 0 else side) to (if (over * 50 < h) 0 else over)
+}
+
+/** [b] without its black bars, as its card's own picture fills the card; null when it shows nothing. */
+private fun tidy(b: android.graphics.Bitmap): ImageBitmap? {
+    val (side, over) = stillBars(b.width, b.height) { x, y -> b.getPixel(x, y).let { ((it shr 16 and 255) * 3 + (it shr 8 and 255) * 6 + (it and 255)) / 10 } } ?: return null
+    // (a pixel more than the bar, whose edge is soft)
+    val x = if (side == 0) 0 else side + 2
+    val y = if (over == 0) 0 else over + 2
+    return (if (x == 0 && y == 0) b else android.graphics.Bitmap.createBitmap(b, x, y, b.width - 2 * x, b.height - 2 * y)).asImageBitmap()
+}
+
 /** Those stills, large where the video has them large (none of a video too new or taken away). */
-private suspend fun moments(context: android.content.Context, id: String): List<ImageBitmap> {
+private suspend fun moments(context: android.content.Context, id: String): List<ImageBitmap> = withContext(Dispatchers.Default) {
     val loader = coil.Coil.imageLoader(context)
-    suspend fun one(name: String): ImageBitmap? = runCatching {
-        val r = loader.execute(coil.request.ImageRequest.Builder(context).data("https://i.ytimg.com/vi/$id/$name.jpg").size(640, 360).precision(coil.size.Precision.INEXACT).build())
-        ((r as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.takeIf { it.width > 120 }?.asImageBitmap()
+    suspend fun one(name: String): android.graphics.Bitmap? = runCatching {
+        val r = loader.execute(coil.request.ImageRequest.Builder(context).data("https://i.ytimg.com/vi/$id/$name.jpg").size(640, 360).precision(coil.size.Precision.INEXACT).allowHardware(false).build())
+        ((r as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.takeIf { it.width > 120 }
     }.getOrNull()
     val large = one("maxres1")
-    return if (large != null) listOfNotNull(large, one("maxres2"), one("maxres3")) else listOfNotNull(one("mq1"), one("mq2"), one("mq3"))
+    (if (large != null) listOfNotNull(large, one("maxres2"), one("maxres3")) else listOfNotNull(one("mq1"), one("mq2"), one("mq3"))).mapNotNull { tidy(it) }
 }
 
 @RequiresApi(Build.VERSION_CODES.P)

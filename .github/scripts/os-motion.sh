@@ -1616,7 +1616,7 @@ yshot yt-library-see-all
 if screen_has "See all"; then
   key DPAD_CENTER; sleep 3
   yshot yt-library-page
-  screen_has "Play all" || echo "::warning::The library row's See all page showed no Play all"
+  screen_has "Play all" || { sleep 2; screen_has "Play all"; } || echo "::warning::The library row's See all page showed no Play all"
   # (given time to land: run 643's BACK came after the account tab's start below and closed it,
   # the account shots showing Home; function critic round 24)
   key BACK; sleep 3
