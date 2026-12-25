@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -196,7 +197,7 @@ class DetailsViewModel @Inject constructor(
         ) {
             refreshResumeStateIfNeeded(_state.value.meta)
             if (_state.value.sidebarState !is SidebarState.Closed) {
-                _state.value = _state.value.copy(sidebarState = SidebarState.Closed)
+                _state.update { now -> now.copy(sidebarState = SidebarState.Closed) }
             }
             return
         }
@@ -257,7 +258,7 @@ class DetailsViewModel @Inject constructor(
                     buildEpisodeProgressMap(streamFetchId)
                 } else emptyMap()
 
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     meta = details,
                     resolvedId = streamFetchId,
                     contentKey = requestKey,
@@ -280,7 +281,7 @@ class DetailsViewModel @Inject constructor(
                     findingBestSource = true,
                     tmdbEnabled = isTmdbEnabled,
                     tmdbLoading = isTmdbEnabled
-                )
+                ) }
                 // Update next-up entry when details load
                 if (details.type == "series") {
                     computeAndStoreNextUp(streamFetchId, details.name, details.poster, details.videos)
@@ -307,14 +308,14 @@ class DetailsViewModel @Inject constructor(
             } catch (e: Exception) {
                 if (requestVersion != loadRequestVersion) return@launch
                 loadedContentKey = null
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     meta = null,
                     isLoading = false,
                     resumePlaybackId = null,
                     autoPlayStream = null,
                     addonSubtitles = emptyList(),
                     availableStreams = emptyList()
-                )
+                ) }
             }
         }
     }
@@ -329,7 +330,7 @@ class DetailsViewModel @Inject constructor(
     private fun refreshResumeStateIfNeeded(meta: MetaItem?) {
         if (meta == null) {
             if (_state.value.resumePlaybackId != null) {
-                _state.value = _state.value.copy(resumePlaybackId = null)
+                _state.update { now -> now.copy(resumePlaybackId = null) }
             }
             return
         }
@@ -362,13 +363,13 @@ class DetailsViewModel @Inject constructor(
                     buildEpisodeProgressMap(historyId)
                 } else emptyMap()
                 val previousResume = _state.value.resumePlaybackId
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     resumePlaybackId = resumePlaybackId,
                     isMovieWatched = isMovieWatched,
                     movieLeftMs = movieLeft(movieRecord),
                     autoPlayStream = null,
                     episodeProgressMap = episodeProgressMap
-                )
+                ) }
                 // Watched on to the next episode: the best source shown is for that one now,
                 // and a source picked in the player is what Play reuses for a film
                 if (meta.type == "series" && resumePlaybackId != null && resumePlaybackId != previousResume) {
@@ -513,11 +514,11 @@ class DetailsViewModel @Inject constructor(
                 val profileId = profileConfigurationManager.getLastActiveProfileId()
                 val profile = profileId?.let { dao.getProfileById(it) }
                 if (profile?.tmdbEnabled != true) {
-                    _state.value = _state.value.copy(tmdbEnabled = false, tmdbLoading = false)
+                    _state.update { now -> now.copy(tmdbEnabled = false, tmdbLoading = false) }
                     return@launch
                 }
 
-                _state.value = _state.value.copy(tmdbEnabled = true, tmdbLoading = true)
+                _state.update { now -> now.copy(tmdbEnabled = true, tmdbLoading = true) }
 
                 val language = profile.tmdbLanguage.ifBlank { null } ?: "en"
                 val mediaType = tmdbService.normalizeMediaType(type)
@@ -525,7 +526,7 @@ class DetailsViewModel @Inject constructor(
                 // Resolve TMDB ID — if unresolvable (e.g. Kitsu IDs), stop loading and show addon data
                 val tmdbId = tmdbService.ensureTmdbId(videoId, mediaType)
                 if (tmdbId == null) {
-                    _state.value = _state.value.copy(tmdbLoading = false)
+                    _state.update { now -> now.copy(tmdbLoading = false) }
                     return@launch
                 }
 
@@ -593,7 +594,7 @@ class DetailsViewModel @Inject constructor(
                     } else emptyMap()
                 } else emptyMap()
 
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     meta = enrichedMeta,
                     tmdbLoading = false,
                     tmdbEnrichment = enrichment,
@@ -604,12 +605,12 @@ class DetailsViewModel @Inject constructor(
                     tmdbCollectionName = enrichment?.collectionName,
                     tmdbSelfId = tmdbId.toIntOrNull(),
                     episodeEnrichmentMap = episodeEnrichmentMap
-                )
+                ) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("DetailsViewModel", "TMDB enrichment failed: ${e.message}")
-                _state.value = _state.value.copy(tmdbLoading = false)
+                _state.update { now -> now.copy(tmdbLoading = false) }
             }
         }
     }
@@ -642,10 +643,10 @@ class DetailsViewModel @Inject constructor(
                 dao.upsertHistory(entry)
                 if (traktSyncManager.pushMovieWatched(itemId)) dao.upsertHistory(entry.copy(scrobbled = true))
             }
-            _state.value = _state.value.copy(
+            _state.update { now -> now.copy(
                 isMovieWatched = !isCurrentlyWatched,
                 resumePlaybackId = null
-            )
+            ) }
         }
     }
 
@@ -697,7 +698,7 @@ class DetailsViewModel @Inject constructor(
 
             // Refresh the progress map and next-up entry
             val updatedMap = buildEpisodeProgressMap(streamId)
-            _state.value = _state.value.copy(episodeProgressMap = updatedMap)
+            _state.update { now -> now.copy(episodeProgressMap = updatedMap) }
             computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
         }
     }
@@ -763,7 +764,7 @@ class DetailsViewModel @Inject constructor(
                 }
             }
             val updatedMap = buildEpisodeProgressMap(streamId)
-            _state.value = _state.value.copy(episodeProgressMap = updatedMap)
+            _state.update { now -> now.copy(episodeProgressMap = updatedMap) }
             computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
             Log.i("NeonFilm", "$what ${if (watched) "watched" else "unwatched"}: ${episodes.size} episodes")
         }
@@ -772,12 +773,12 @@ class DetailsViewModel @Inject constructor(
     // 1. Open Episodes (Series)
     fun openEpisodes() {
         val videos = _state.value.meta?.videos ?: emptyList()
-        _state.value = _state.value.copy(
+        _state.update { now -> now.copy(
             autoPlayStream = null,
             addonSubtitles = emptyList(),
             availableStreams = emptyList(),
             sidebarState = SidebarState.Episodes(videos)
-        )
+        ) }
     }
 
     private fun prefetchStreams(type: String, id: String, selectionId: String = id) {
@@ -788,7 +789,7 @@ class DetailsViewModel @Inject constructor(
         prefetchedStreams = null
         prefetchedSubtitles = null
         prefetchedSelectionId = selectionId
-        _state.value = _state.value.copy(bestSource = null, findingBestSource = true)
+        _state.update { now -> now.copy(bestSource = null, findingBestSource = true) }
         prefetchStreamsJob = viewModelScope.launch {
             try {
                 val (streams, subtitles) = fetchSources(type, id)
@@ -817,7 +818,7 @@ class DetailsViewModel @Inject constructor(
     private suspend fun showBestSource(type: String, key: String) {
         val raw = prefetchedStreams
         if (raw == null || prefetchedStreamKey != key) {
-            if (prefetchedStreamKey == key) _state.value = _state.value.copy(bestSource = null, findingBestSource = false)
+            if (prefetchedStreamKey == key) _state.update { now -> now.copy(bestSource = null, findingBestSource = false) }
             return
         }
         val best = try {
@@ -846,7 +847,7 @@ class DetailsViewModel @Inject constructor(
             null
         }
         if (prefetchedStreamKey != key) return
-        _state.value = _state.value.copy(bestSource = best, findingBestSource = false)
+        _state.update { now -> now.copy(bestSource = best, findingBestSource = false) }
         warmBestSource(key)
     }
 
@@ -971,14 +972,14 @@ class DetailsViewModel @Inject constructor(
             val hasRemembered = rememberSourceSelection && sourceSelectionStore.hasRememberedSelection(sourceSelectionId)
             val showSidebar = forceSourcePicker || (!autoSelectSource && !hasRemembered)
 
-            _state.value = _state.value.copy(
+            _state.update { now -> now.copy(
                 autoPlayStream = null,
                 addonSubtitles = emptyList(),
                 availableStreams = emptyList(),
                 isLoadingStreams = true,
                 sidebarState = if (showSidebar) SidebarState.Sources(displayTitle, null)
                                else SidebarState.Closed
-            )
+            ) }
 
             try {
                 val prefetchKey = "$type:$id"
@@ -1000,13 +1001,13 @@ class DetailsViewModel @Inject constructor(
                 }
 
                 if (preferredStream != null) {
-                    _state.value = _state.value.copy(
+                    _state.update { now -> now.copy(
                         isLoadingStreams = false,
                         sidebarState = SidebarState.Closed,
                         autoPlayStream = preferredStream,
                         addonSubtitles = addonSubtitles,
                         availableStreams = streams
-                    )
+                    ) }
                     return@launch
                 }
 
@@ -1016,19 +1017,19 @@ class DetailsViewModel @Inject constructor(
                         !it.url.isNullOrBlank() || !it.infoHash.isNullOrBlank()
                     }
                     if (firstPlayable != null) {
-                        _state.value = _state.value.copy(
+                        _state.update { now -> now.copy(
                             isLoadingStreams = false,
                             sidebarState = SidebarState.Closed,
                             autoPlayStream = firstPlayable,
                             addonSubtitles = addonSubtitles,
                             availableStreams = streams
-                        )
+                        ) }
                         return@launch
                     }
                 }
 
                 // Update sidebar with results
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     isLoadingStreams = false,
                     autoPlayStream = null,
                     addonSubtitles = addonSubtitles,
@@ -1038,25 +1039,25 @@ class DetailsViewModel @Inject constructor(
                         streams,
                         hiddenByFilters = hiddenByFilters
                     )
-                )
+                ) }
             } catch (e: CancellationException) {
                 // Closed or replaced by newer sources: leave the screen to whoever cancelled
                 throw e
             } catch (e: Exception) {
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     isLoadingStreams = false,
                     autoPlayStream = null,
                     addonSubtitles = emptyList(),
                     availableStreams = emptyList(),
                     sidebarState = SidebarState.Sources(displayTitle, emptyList())
-                )
+                ) }
             }
         }
     }
 
     fun consumeAutoPlayStream() {
         if (_state.value.autoPlayStream == null) return
-        _state.value = _state.value.copy(autoPlayStream = null)
+        _state.update { now -> now.copy(autoPlayStream = null) }
     }
 
     // --- Clear Progress (with confirmation dialog) ---
@@ -1109,10 +1110,10 @@ class DetailsViewModel @Inject constructor(
             val streamId = _state.value.resolvedId ?: meta.id
             val updatedMap = if (meta.type == "series") buildEpisodeProgressMap(streamId) else emptyMap()
 
-            _state.value = _state.value.copy(
+            _state.update { now -> now.copy(
                 resumePlaybackId = null,
                 episodeProgressMap = updatedMap
-            )
+            ) }
         }
     }
 
@@ -1143,12 +1144,12 @@ class DetailsViewModel @Inject constructor(
     fun closeSidebar() {
         loadStreamsJob?.cancel()
         loadStreamsJob = null
-        _state.value = _state.value.copy(
+        _state.update { now -> now.copy(
             isLoadingStreams = false,
             autoPlayStream = null,
             availableStreams = emptyList(),
             sidebarState = SidebarState.Closed
-        )
+        ) }
     }
 
     // 4. Back Button Logic (Drill Up)

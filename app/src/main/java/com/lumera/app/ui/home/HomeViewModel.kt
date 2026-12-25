@@ -220,7 +220,7 @@ class HomeViewModel @Inject constructor(
     fun setLastFocusedKey(key: String?) {
         if (lastFocusedKeyMemory == key) return
         lastFocusedKeyMemory = key
-        _state.value = _state.value.copy(lastFocusedKey = key)
+        _state.update { now -> now.copy(lastFocusedKey = key) }
     }
     
     fun setRowScrollPosition(rowKey: String, position: Pair<Int, Int>) {
@@ -355,10 +355,10 @@ class HomeViewModel @Inject constructor(
     fun invalidate() {
         pendingRowItems.clear()
         allFetchedRowIds.clear()
-        _state.value = _state.value.copy(
+        _state.update { now -> now.copy(
             loadedScreen = null,
             loadedProfileId = null
-        )
+        ) }
     }
     
     /**
@@ -573,7 +573,8 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private val tmdbEnrichmentInFlight = mutableSetOf<String>()
+    // (added to on main, taken from by each lookup's own IO thread)
+    private val tmdbEnrichmentInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private var tmdbProfileCache: com.lumera.app.data.model.ProfileEntity? = null
 
     /**
@@ -692,25 +693,28 @@ class HomeViewModel @Inject constructor(
                     runtime = fallback.runtime ?: meta.runtime,
                     genres = fallback.genres ?: meta.genres
                 )
-                if (updated != meta) rowsChanged = true
-                return updated
+                return if (updated != meta) updated.also { rowsChanged = true } else meta
+            }
+
+            // (null where no title of the list changed: that row stays the very row it was. One title
+            // found used to copy every row after its own too, and all of them composed again)
+            fun patchedOrNull(items: List<MetaItem>): List<MetaItem>? {
+                if (items.none { it.id == id && it.type == type }) return null
+                val patched = items.map { overwriteMeta(it) }
+                return patched.takeIf { it.indices.any { i -> it[i] !== items[i] } }
             }
 
             val updatedRows = current.rows.map { row ->
-                val patched = row.items.map { overwriteMeta(it) }
-                if (rowsChanged) row.copy(items = patched) else row
+                patchedOrNull(row.items)?.let { row.copy(items = it) } ?: row
             }
 
             val updatedMixedRows = current.mixedRows.map { rowItem ->
-                if (rowItem is CategoryRow) {
-                    val patched = rowItem.items.map { overwriteMeta(it) }
-                    if (rowsChanged) rowItem.copy(items = patched) else rowItem
-                } else rowItem
+                if (rowItem is CategoryRow) patchedOrNull(rowItem.items)?.let { rowItem.copy(items = it) } ?: rowItem
+                else rowItem
             }
 
             val updatedHeroRow = current.heroRow?.let { hero ->
-                val patched = hero.items.map { overwriteMeta(it) }
-                if (rowsChanged) hero.copy(items = patched) else hero
+                patchedOrNull(hero.items)?.let { hero.copy(items = it) } ?: hero
             }
 
             // Always store enriched preview in enrichedMeta so continue watching
@@ -774,7 +778,7 @@ class HomeViewModel @Inject constructor(
             // Clear 'rows' immediately so the UI doesn't show "Ghost Data" from the previous tab
             pendingRowItems.clear()
             allFetchedRowIds.clear()
-            _state.value = _state.value.copy(
+            _state.update { now -> now.copy(
                 isLoading = true,
                 mixedRows = emptyList(),
                 rows = emptyList(),
@@ -786,7 +790,7 @@ class HomeViewModel @Inject constructor(
                 enrichedMeta = emptyMap(),
                 tmdbEnrichedIds = emptySet(),
                 tmdbEnabled = currentProfile?.tmdbEnabled == true
-            )
+            ) }
             tmdbEnrichmentInFlight.clear()
             lastFocusedKeyMemory = null
             rowScrollPositionsMemory.clear()
@@ -807,7 +811,7 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             } else {
-                _state.value = _state.value.copy(history = emptyList(), seriesNextUp = emptyList())
+                _state.update { now -> now.copy(history = emptyList(), seriesNextUp = emptyList()) }
             }
 
             // Load watched IDs for all tabs (watched indicator on posters)

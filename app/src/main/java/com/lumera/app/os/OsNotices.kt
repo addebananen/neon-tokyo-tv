@@ -40,8 +40,10 @@ object OsNotices {
     /** How many came since the list was last opened. */
     var unread by mutableIntStateOf(0)
         private set
+    // (one at a time: a coming film out adds its notice from an IO thread, the rest from main)
     private var loaded = false
 
+    @Synchronized
     fun load(context: Context) {
         if (loaded) return
         loaded = true
@@ -51,6 +53,7 @@ object OsNotices {
         unread = prefs.getInt("unread", 0).coerceIn(0, list.size)
     }
 
+    @Synchronized
     fun add(context: Context, glyph: Glyph, title: String, detail: String?, now: Long = System.currentTimeMillis()) {
         if (!NeonOs.active) return
         load(context)
@@ -66,6 +69,7 @@ object OsNotices {
      * app posts again under the same [key] (a download's progress, a score) takes its own place and
      * counts as new only when its words changed.
      */
+    @Synchronized
     fun addApp(context: Context, pkg: String, app: String, title: String, detail: String?, key: String, now: Long = System.currentTimeMillis()): Boolean {
         if (!NeonOs.active) return false
         load(context)
@@ -78,6 +82,7 @@ object OsNotices {
     }
 
     /** The list was opened: nothing new any more. */
+    @Synchronized
     fun seen(context: Context) {
         load(context)
         if (unread == 0) return
@@ -86,6 +91,7 @@ object OsNotices {
     }
 
     /** One notice is done with (it was opened): it leaves the list. */
+    @Synchronized
     fun drop(context: Context, notice: Notice) {
         load(context)
         list = list.filterNot { it == notice }
@@ -94,6 +100,7 @@ object OsNotices {
     }
 
     /** A notice just cleared comes back (Undo), in its place by its time; it stays seen. */
+    @Synchronized
     fun restore(context: Context, notice: Notice) {
         load(context)
         if (notice in list) return
@@ -102,12 +109,14 @@ object OsNotices {
     }
 
     /** Neon Tokyo OS: Clear all taken back: what it took comes back, read, by its time, among any new. */
+    @Synchronized
     fun restoreAll(context: Context, notices: List<Notice>) {
         load(context)
         list = (list + notices.filterNot { it in list }).sortedByDescending { it.at }.take(MAX)
         save(context)
     }
 
+    @Synchronized
     fun clear(context: Context) {
         list = emptyList()
         unread = 0
