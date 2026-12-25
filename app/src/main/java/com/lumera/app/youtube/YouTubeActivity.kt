@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.lumera.app.youtube.ui.AddToQueueSheet
 import com.lumera.app.youtube.ui.QueueChoice
+import com.lumera.app.youtube.ui.pictureWindow
 import com.lumera.app.youtube.ui.QueueToast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,6 +70,8 @@ class YouTubeActivity : ComponentActivity() {
     private val mini = androidx.compose.runtime.mutableStateOf(false)
     /** The corner video growing back to the whole screen, before the full player takes over. */
     private val miniGrowing = androidx.compose.runtime.mutableStateOf(false)
+    /** The corner video has just grown to the whole screen, and the player is coming in. */
+    private val miniLanded = androidx.compose.runtime.mutableStateOf(false)
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -217,6 +220,8 @@ class YouTubeActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalFocusSink provides { model.lastFocus = it }, com.lumera.app.youtube.ui.LocalTabsShown provides (top == null)) {
                 Box(Modifier.fillMaxSize()) {
+                    // Neon Tokyo OS: the video's one picture, under every page; the player and the corner are windows to it
+                    if (NeonOs.active) com.lumera.app.youtube.ui.YtPictureLayer()
                     // The tabs stay underneath so going back lands where you were; hidden, they cost nothing to draw
                     // The tabs ease out under a screen opening on top and back in when it closes, instead
                     // of vanishing in one frame (which flashed black behind the fading screen). Alpha per
@@ -479,8 +484,15 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.YtMiniPlayer(miniGrowing.value, onGrown = {
                 mini.value = false
                 miniGrowing.value = false
+                miniLanded.value = true
                 model.push(YtScreen.Player)
             }, preferUp = top is YtScreen.Channel, inRail = top == null)
+        }
+        // (the picture stays whole over the page it grew from while the player comes in under it: the
+        // page used to show through for a moment)
+        if (miniLanded.value) {
+            LaunchedEffect(Unit) { delay(240); miniLanded.value = false }
+            Box(Modifier.fillMaxSize().pictureWindow())
         }
     }
 
@@ -1305,6 +1317,11 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.hasExtra("page_hold") == true && ciBox) {
             YtPagesKept.holdForTest = intent.getIntExtra("page_hold", 0).coerceIn(0, 30) * 1000L
             intent.removeExtra("page_hold")
+        }
+        // (and the video stops part of the way to the corner: `--ei corner_hold 40`)
+        if (intent?.hasExtra("corner_hold") == true && ciBox) {
+            com.lumera.app.youtube.ui.YtPicture.holdAt = intent.getIntExtra("corner_hold", 100).coerceIn(1, 100) / 100f
+            intent.removeExtra("corner_hold")
         }
         // (and Shorts' band stops part of the way: `--ei band_hold 45`)
         if (intent?.hasExtra("band_hold") == true && ciBox) {

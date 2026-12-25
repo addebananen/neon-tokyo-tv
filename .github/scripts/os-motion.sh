@@ -1115,7 +1115,15 @@ if [ ${#YTS[@]} -gt 0 ]; then
   key DPAD_CENTER; sleep 6
 fi
 sleep 2
+# (held part of the way there for a picture; the same surface all the way to the corner and back:
+# the decoder is never given another one, gap critic 2's eighth move)
+pic_base=$(yt_log | grep -c "picture: a surface" || true)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei corner_hold 45 > /dev/null 2>&1; sleep 1
 key BACK
+for i in $(seq 1 12); do adb logcat -d -s YtPlayer:I | grep -q "mini: held at" && break; sleep 0.5; done
+sleep 1.5
+yshot yt-mini-on-its-way
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei corner_hold 100 > /dev/null 2>&1
 sleep 2.5
 # (the focus comes back to a card, under which the corner video tucks small at once: run 591's
 # three corner shots were all the tucked one. One Up to the sort chips, off the cards, lets it out
@@ -1145,6 +1153,8 @@ done
 [ "$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")" -gt "$grow_base" ] || echo "::warning::Up never brought the corner video back to the whole screen"
 sleep 3
 yshot yt-grown
+pic_now=$(yt_log | grep -c "picture: a surface" || true)
+[ "${pic_base:-0}" -gt 0 ] && [ "${pic_now:-0}" -eq "${pic_base:-0}" ] || echo "::warning::The video got another surface on its way to the corner and back (${pic_base:-0} then ${pic_now:-0})"
 # (back near the start again: run 598's walk reached the browse step with the stand-in at its end,
 # "3:42 / 3:42" under Now playing and the next video loading in the deep shot)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 200000 > /dev/null 2>&1

@@ -734,8 +734,8 @@ fun YtPlayerScreen(
             .focusable()
     ) {
         // Neon Tokyo OS: a subtitle too long for one line breaks near its middle, two even lines,
-        // never a long line over one lone word (looks critic round 8). The player's own view hands
-        // the words over first; this listener, added after it, hands them over again re-broken.
+        // never a long line over one lone word (looks critic round 8). This listener hands the words
+        // over as they come, and once more re-broken.
         // (only words that come as one line: two lines as sent stay as they are, as auto-captions
         // roll a line up at a time)
         // Neon Tokyo OS: a Short steps left from under a list sheet at the right, so the sheet stands
@@ -784,11 +784,10 @@ fun YtPlayerScreen(
         )
         val subRef = remember { arrayOfNulls<androidx.media3.ui.SubtitleView>(1) }
         // Neon Tokyo OS: Shorts on one long band: each leaves with its last picture as the next comes in
-        val surfaceRef = remember { arrayOfNulls<android.view.SurfaceView>(1) }
         val bandScope = androidx.compose.runtime.rememberCoroutineScope()
         val band = remember { ShortsBand(bandScope) }
         if (os) androidx.compose.runtime.DisposableEffect(band) {
-            val turn: (Int, YtVideo, () -> Unit) -> Unit = { way, to, go -> band.turn(way, YtPlayback.state.value.video, to, surfaceRef[0], go) }
+            val turn: (Int, YtVideo, () -> Unit) -> Unit = { way, to, go -> band.turn(way, YtPlayback.state.value.video, to, YtPicture.surface, go) }
             YtPlayback.shortsTurn = turn
             onDispose { if (YtPlayback.shortsTurn === turn) YtPlayback.shortsTurn = null }
         }
@@ -821,6 +820,7 @@ fun YtPlayerScreen(
                 override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
                     val sv = subRef[0] ?: return
                     cuesSent[0] = cueGroup.cues
+                    sv.setCues(cueGroup.cues)
                     rebalance(sv, cueGroup.cues, always = false)
                 }
             }
@@ -828,37 +828,42 @@ fun YtPlayerScreen(
             onDispose { player.removeListener(l) }
         }
         val nightAsks = os && com.lumera.app.youtube.YtNight.card.collectAsState().value != null
-        AndroidView(
-            factory = { ctx ->
-                // From a layout with only the picture and the subtitles: building media3's own
-                // controls (never shown here) cost a good part of every video's opening
-                (android.view.LayoutInflater.from(ctx).inflate(com.lumera.app.R.layout.yt_player_view, null) as PlayerView).apply {
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    subRef[0] = subtitleView
-                    surfaceRef[0] = videoSurfaceView as? android.view.SurfaceView
-                    // Subtitles as on YouTube's TV app: white on a soft dark box, in the mode's own type
-                    subtitleView?.apply {
-                        setStyle(androidx.media3.ui.CaptionStyleCompat(
-                            android.graphics.Color.WHITE, 0xB3000000.toInt(), android.graphics.Color.TRANSPARENT,
-                            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE, android.graphics.Color.WHITE, captionFace(ctx)
-                        ))
-                        setApplyEmbeddedStyles(false)
-                        setApplyEmbeddedFontSizes(false)
-                        setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f)
-                        setBottomPaddingFraction(0.07f)
+        // Neon Tokyo OS: the picture itself lies at the back of the window, one and the same here and in
+        // the corner ([YtPicture]); this is the window to it, where the player's own frame stood
+        fun androidx.compose.ui.graphics.GraphicsLayerScope.frame() {
+            intoPlace(asideIn.value, browseIn.value, deepIn.value)
+            if (shortAside > 0f) translationX -= shortAside * shortAsidePx(size.width, size.height, density)
+        }
+        // Subtitles as on YouTube's TV app: white on a soft dark box, in the mode's own type
+        fun dressWords(sv: androidx.media3.ui.SubtitleView) {
+            sv.setStyle(androidx.media3.ui.CaptionStyleCompat(
+                android.graphics.Color.WHITE, 0xB3000000.toInt(), android.graphics.Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE, android.graphics.Color.WHITE, captionFace(sv.context)
+            ))
+            sv.setApplyEmbeddedStyles(false)
+            sv.setApplyEmbeddedFontSizes(false)
+            sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f)
+            sv.setBottomPaddingFraction(0.07f)
+        }
+        if (os) {
+            ShowsPicture { frame() }
+            Box(Modifier.fillMaxSize().graphicsLayer { frame() }.pictureWindow())
+            AndroidView(
+                factory = { ctx ->
+                    androidx.media3.ui.SubtitleView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        dressWords(this)
+                        subRef[0] = this
+                        cuesSent[0] = player.currentCues.cues
+                        setCues(player.currentCues.cues)
                     }
-                    this.player = player
-                    screenOnWhilePlaying(player)
-                }
-            },
-            onRelease = { screenOnReleased(it); it.player = null },
-            // Neon Tokyo OS: with the deck up the subtitles stand over its buttons, white and clear
-            // of the bar, as YouTube's TV app lifts them (critic round 4: they sank under the Up next
-            // hint at the frame's very edge, greyed by the bar's shade)
-            // (run 375: a bottom padding did nothing for subtitles that carry their own place, as
-            // YouTube's do: the subtitles' layer itself is lifted)
-            update = { v ->
-                if (os) v.subtitleView?.let { sv ->
+                },
+                // Neon Tokyo OS: with the deck up the subtitles stand over its buttons, white and clear
+                // of the bar, as YouTube's TV app lifts them (critic round 4: they sank under the Up next
+                // hint at the frame's very edge, greyed by the bar's shade)
+                // (run 375: a bottom padding did nothing for subtitles that carry their own place, as
+                // YouTube's do: the subtitles' layer itself is lifted)
+                update = { sv ->
                     val short = now.shorts
                     // (a Short's words sized to its narrow upright picture: looks critic round 6 found
                     // three lines of the full size covering most of it)
@@ -871,14 +876,14 @@ fun YtPlayerScreen(
                     // (the screen's own height before the view is laid out: right after the corner
                     // video grew, both were 0 and the words sat at the frame's foot, on the Up next
                     // chip; looks critic round 8)
-                    val h = sv.height.takeIf { it > 0 } ?: v.height.takeIf { it > 0 } ?: v.resources.displayMetrics.heightPixels
+                    val h = sv.height.takeIf { it > 0 } ?: sv.resources.displayMetrics.heightPixels
                     // (on a Short the words stay over the upright video, clear of its line at the
                     // foot: run 381's ran out over the dark either side and over the line)
-                    val side = if (short && v.width > 0 && v.height > 0) ((v.width - v.height * 9f / 16f) / 2f).toInt().coerceAtLeast(0) + v.height / 40 else 0
+                    val side = if (short && sv.width > 0 && sv.height > 0) ((sv.width - sv.height * 9f / 16f) / 2f).toInt().coerceAtLeast(0) + sv.height / 40 else 0
                     // (with a panel or the up-next card at the right, the words stand in the picture
                     // left of it; under a tall panel, the description or the comments, they rest:
                     // run 395's ran on under the panels and the card, cut off)
-                    val dp = v.resources.displayMetrics.density
+                    val dp = sv.resources.displayMetrics.density
                     val tall = menu == Menu.Description || menu == Menu.Comments || menu == Menu.Share
                     // (Neon Tokyo OS: with the captions' own sheet open the words stand over it, across
                     // the picture's width, their lines as sent, so the size being picked is seen as it
@@ -980,14 +985,22 @@ fun YtPlayerScreen(
                     // m-76/m-82/m-86)
                     val lift = if (chatAside && !browseShown) (if (controls) -64f else -30f) * dp else if (overSheet) sheetLift else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) (if (os) -0.09f * h else -0.06f * h) else if (os) -36f * dp else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
+                },
+                modifier = Modifier.fillMaxSize().graphicsLayer { frame() }
+            )
+        } else AndroidView(
+            factory = { ctx ->
+                // From a layout with only the picture and the subtitles: building media3's own
+                // controls (never shown here) cost a good part of every video's opening
+                (android.view.LayoutInflater.from(ctx).inflate(com.lumera.app.R.layout.yt_player_view, null) as PlayerView).apply {
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    subtitleView?.let { dressWords(it) }
+                    this.player = player
+                    screenOnWhilePlaying(player)
                 }
             },
-            modifier = Modifier.fillMaxSize().then(
-                if (os) Modifier.graphicsLayer {
-                    intoPlace(asideIn.value, browseIn.value, deepIn.value)
-                    if (shortAside > 0f) translationX -= shortAside * shortAsidePx(size.width, size.height, density)
-                } else Modifier
-            )
+            onRelease = { screenOnReleased(it); it.player = null },
+            modifier = Modifier.fillMaxSize()
         )
 
         // Loading: the video's own picture, dim, with the neon ring running over it

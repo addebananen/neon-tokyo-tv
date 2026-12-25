@@ -1,6 +1,5 @@
 package com.lumera.app.youtube.ui
 
-import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -44,8 +43,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.ui.PlayerView
 import com.lumera.app.youtube.YtPlayback
 import androidx.compose.ui.text.withStyle
 import kotlinx.coroutines.delay
@@ -55,7 +52,7 @@ import kotlinx.coroutines.flow.map
 
 /**
  * Neon Tokyo OS: the video in the bottom-right corner while you browse for more (Back from a
- * playing video). The same player and the same kind of video surface as the full player, only
+ * playing video). The same player and the same picture as the full player ([YtPicture]), only
  * smaller: it shrinks there from the whole screen on a spring and grows back on [growing] before
  * the full player takes over. Never takes the focus; Play/Pause runs it, Up from the top of the
  * page brings it back to the whole screen, Back on the Home tab closes it.
@@ -72,6 +69,11 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
             p.animateTo(0f, tween(260))
             grown()
         } else {
+            if (YtPicture.holdAt < 1f) {
+                p.animateTo(YtPicture.holdAt, tween(200))
+                android.util.Log.i("YtPlayer", "mini: held at ${YtPicture.holdAt}")
+                repeat(600) { if (YtPicture.holdAt < 1f) delay(50) }
+            }
             p.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 260f))
         }
     }
@@ -117,6 +119,18 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
         // (a video that can't play keeps its small window with what happened on it)
         val problemNow by remember { YtPlayback.state.map { it.problem != null }.distinctUntilChanged() }.collectAsState(false)
         val disc = com.lumera.app.os.NeonOs.active && !problemNow
+        // (tucked, the window goes all the way into its corner and a small disc stands there for it)
+        fun sizeNow(v: Float) = (full + (1f - full) * v) * (if (disc) (1f - tuck * v).coerceAtLeast(0.002f) else 1f - TUCK * tuck * v)
+        // The picture at the back, laid out over the whole screen, where the window below is
+        ShowsPicture {
+            val v = p.value
+            val s = sizeNow(v) * wPx / size.width
+            scaleX = s
+            scaleY = s
+            transformOrigin = TransformOrigin(1f, 1f)
+            translationX = -padPx * v - padPx * 0.33f * tuck * v
+            translationY = -padPx * v + padPx * 0.25f * tuck * v
+        }
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
@@ -127,7 +141,7 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                     // (Neon Tokyo OS: tucked, the window goes all the way into its corner and a small
                     // disc stands there for it: the chip at a third of its size still covered a
                     // card's name and length in every browse shot; looks critic round 20, m-90..92)
-                    val s = (full + (1f - full) * v) * (if (disc) (1f - tuck * v).coerceAtLeast(0.002f) else 1f - TUCK * tuck * v)
+                    val s = sizeNow(v)
                     scaleX = s
                     scaleY = s
                     transformOrigin = TransformOrigin(1f, 1f)
@@ -162,18 +176,8 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                 // (an upright video leaves bars at its sides: black, not the cards showing through; critic round 4)
                 .background(Color.Black)
         ) {
-            AndroidView(
-                factory = { ctx ->
-                    (android.view.LayoutInflater.from(ctx).inflate(com.lumera.app.R.layout.yt_player_view, null) as PlayerView).apply {
-                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                        subtitleView?.visibility = android.view.View.GONE
-                        this.player = player
-                        screenOnWhilePlaying(player)
-                    }
-                },
-                onRelease = { screenOnReleased(it); it.player = null },
-                modifier = Modifier.fillMaxSize()
-            )
+            // (the same picture as the whole player's, at the back of the window: [YtPicture])
+            Box(Modifier.fillMaxSize().pictureWindow())
             // Neon Tokyo OS: a video that can't play keeps its picture in the corner, with what
             // happened on it, never a black slab (round 44); Up brings back the whole player,
             // where Try again is
@@ -181,20 +185,11 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                 val now by YtPlayback.state.collectAsState()
                 val problem = now.problem
                 val v = now.video
-                // (the corner's own surface starts empty, and a paused video sends it no frame: the
-                // video's still stands in until the first frame is drawn there, never a black slab
-                // as it shrinks; looks critic round 8, shot m-88)
-                // (each video its own: the next video in the corner showed black until its frame;
-                // function critic round 8; a video already running when it came is taken as drawn)
-                var framed by remember(v?.id) { androidx.compose.runtime.mutableStateOf(false) }
-                LaunchedEffect(v?.id) { kotlinx.coroutines.delay(1_500); if (player.isPlaying) framed = true }
-                androidx.compose.runtime.DisposableEffect(player, v?.id) {
-                    val l = object : androidx.media3.common.Player.Listener {
-                        override fun onRenderedFirstFrame() { framed = true }
-                    }
-                    player.addListener(l)
-                    onDispose { player.removeListener(l) }
-                }
+                // (the next video in the corner, until its first frame is drawn there: its still, never
+                // a black slab; function critic round 8. The one that came down from the whole screen
+                // is on it already)
+                val firstFrame by YtPlayback.firstFrame.collectAsState()
+                val framed = YtPicture.drawn && firstFrame == v?.id
                 val still by androidx.compose.animation.core.animateFloatAsState(if (framed) 0f else 1f, tween(if (framed) 260 else 0), label = "miniStill")
                 if (problem == null && v != null && still > 0.01f) coil.compose.AsyncImage(
                     v.thumb ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg", null,
